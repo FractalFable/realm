@@ -205,7 +205,8 @@ extension _Zones on GameEngine {
     int others = 0,
   }) =>
       state.mayPlay(controller, card, catalog, fromHand: fromHand) &&
-      !(fromHand && state.hasKeyword(card, .notPlayedByEffects, catalog)) &&
+      !(fromHand &&
+          state.hasKeywordWhereItIs(card, .notPlayedByEffects, catalog)) &&
       switch (catalog.require(card.cardId).type) {
         .character =>
           _rules.fullBoard == .replace ||
@@ -276,16 +277,21 @@ extension _Zones on GameEngine {
     );
   }
 
-  /// [state] in which [card], just played, has nothing left of the keywords
-  /// that it had when it was in play before, and has not battled.
-  ///
-  /// The oldest keywords stay, so that stored matches go on as they did.
+  /// [state] in which [card], just played, has nothing left of the power, cost,
+  /// and keywords that effects gave it when it was in play before, and has not
+  /// battled.
   GameState _asNewCard(GameState state, CardInstance card) => state.copyWith(
+    powerModifiers: [
+      for (final m in state.powerModifiers)
+        if (m.targetInstanceId != card.instanceId) m,
+    ],
+    costModifiers: [
+      for (final m in state.costModifiers)
+        if (m.targetInstanceId != card.instanceId) m,
+    ],
     keywordModifiers: [
       for (final m in state.keywordModifiers)
-        if (m.targetInstanceId != card.instanceId ||
-            m.keyword.index <= CardKeyword.steadfast.index)
-          m,
+        if (m.targetInstanceId != card.instanceId) m,
     ],
     remembered: {
       for (final memory in state.remembered)

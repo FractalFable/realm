@@ -28,6 +28,7 @@ Open `lib/src/ability.dart` and write down, before you build, each part that:
 | **Without an attack**: did an older part mean "in battle" when it said "damage" or "Life lost"? | Damage by an effect was taken for an attack |
 | **Old fields**: which older fields contradict the new one? The loader has to refuse each | A new flag was ignored next to an older field |
 | **Itself**: can it start itself, or two cards each other? Can it reach a Stage, a Leader, a card that has just left? | Abilities went on forever, and Energy on a Stage was lost |
+| **Left play**: does something ask about a card in the hand or the trash? It is a new card there, without what effects gave it in play, but with its own always-on abilities | A cheaper Character was K.O.'d, still counted as cheaper in the trash, and brought itself back |
 | **Turn end and origin**: does it end with the right turn, and does the engine still know where the card came from? | The zone that a card came from was forgotten once the card had passed another one |
 
 ## 3. Build all of its parts in one PR

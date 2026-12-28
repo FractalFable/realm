@@ -66,6 +66,24 @@ extension MatchRules on MatchView {
       catalog.require(card.cardId).hasKeyword(keyword) &&
           !_isGiven(card, .silenced, continuous);
 
+  /// Like [hasKeyword], but a card that is not in play has only the keywords
+  /// that it has by itself, whatever effects did to it when it was there.
+  bool hasKeywordWhereItIs(
+    CardInstance card,
+    CardKeyword keyword,
+    CardCatalog catalog,
+  ) => _hasWhereItIs(card, keyword, catalog, _continuous(catalog));
+
+  bool _hasWhereItIs(
+    CardInstance card,
+    CardKeyword keyword,
+    CardCatalog catalog,
+    _Continuous continuous,
+  ) => findInPlay(card.instanceId) == null
+      ? catalog.require(card.cardId).hasKeyword(keyword) ||
+            (continuous.keywords[card.instanceId]?.contains(keyword) ?? false)
+      : _hasKeyword(card, keyword, catalog, continuous);
+
   /// Whether an effect gives [keyword] to [card].
   bool _isGiven(
     CardInstance card,
@@ -440,6 +458,11 @@ extension MatchRules on MatchView {
   int effectiveCost(CardInstance card, CardCatalog catalog) =>
       _cost(card, catalog, _continuous(catalog));
 
+  /// Whether what an effect did to the card [targetId] counts for [card]. Once
+  /// a card has left play, it is a new one, and nothing of that is left.
+  bool _reaches(String targetId, CardInstance card) =>
+      targetId == card.instanceId && findInPlay(targetId) != null;
+
   int _power(
     PlayerSeat owner,
     CardInstance card,
@@ -451,12 +474,12 @@ extension MatchRules on MatchView {
       power += card.attachedEnergy * catalog.rules.attachedPower;
     }
     for (final mod in powerModifiers) {
-      if (mod.targetInstanceId == card.instanceId && !mod.isBase) {
+      if (!mod.isBase && _reaches(mod.targetInstanceId, card)) {
         power += mod.delta;
       }
     }
     if (battle case final battle?
-        when battle.targetInstanceId == card.instanceId) {
+        when _reaches(battle.targetInstanceId, card)) {
       power += battle.counterPowerBonus;
     }
     return power + (continuous.power[card.instanceId] ?? 0);
@@ -472,8 +495,8 @@ extension MatchRules on MatchView {
     var base = continuous.basePower[card.instanceId];
     for (final mod in powerModifiers) {
       if (mod.isBase &&
-          mod.targetInstanceId == card.instanceId &&
-          mod.delta > (base ?? mod.delta - 1)) {
+          mod.delta > (base ?? mod.delta - 1) &&
+          _reaches(mod.targetInstanceId, card)) {
         base = mod.delta;
       }
     }
@@ -577,7 +600,7 @@ extension MatchRules on MatchView {
   ) {
     var cost = catalog.require(card.cardId).cost ?? 0;
     for (final mod in costModifiers) {
-      if (mod.targetInstanceId == card.instanceId) {
+      if (_reaches(mod.targetInstanceId, card)) {
         cost += mod.delta;
       }
     }
@@ -732,7 +755,7 @@ extension MatchRules on MatchView {
       moreAttributes: {
         if (asksForAttribute)
           for (final mod in keywordModifiers)
-            if (mod.targetInstanceId == card.instanceId) ?mod.attribute,
+            if (_reaches(mod.targetInstanceId, card)) ?mod.attribute,
       },
     )) {
       return false;
@@ -750,11 +773,11 @@ extension MatchRules on MatchView {
       return false;
     }
     if (filter.requiredKeyword case final keyword?
-        when !_hasKeyword(card, keyword, catalog, continuous)) {
+        when !_hasWhereItIs(card, keyword, catalog, continuous)) {
       return false;
     }
     if (filter.withoutKeyword case final keyword?
-        when _hasKeyword(card, keyword, catalog, continuous)) {
+        when _hasWhereItIs(card, keyword, catalog, continuous)) {
       return false;
     }
     if (filter.anyOf.isNotEmpty &&
