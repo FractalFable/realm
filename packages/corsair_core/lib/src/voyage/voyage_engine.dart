@@ -525,8 +525,8 @@ class VoyageEngine {
       return null;
     }
     final isEncounter = mapOf(run).rows[row][column] == .encounter;
-    return content.places[(isEncounter ? _encounterAt(run).place : null) ??
-        islandsOf(run)[row][column]];
+    final place = isEncounter ? _encounterAt(run).place : null;
+    return content.places[place] ?? content.places[islandsOf(run)[row][column]];
   }
 
   /// The sea where [run] is.

@@ -142,6 +142,9 @@ class PlacePicture {
     final read = VoyageReader(json, where, const {
       'shapes', 'ground', 'shore', 'air', //
     });
+    if (json['ground'] == null && read.objects('shapes').isEmpty) {
+      throw FormatException('$where: nothing to see, no "ground" or "shapes"');
+    }
     return PlacePicture(
       shapes: List.unmodifiable([
         for (final (index, shape) in read.objects('shapes').indexed)

@@ -524,7 +524,7 @@ class VoyageContent {
       },
       places: {
         for (final name in places.json.keys)
-          name: .fromJson(
+          name.trim(): .fromJson(
             places.object(name) ?? const {},
             'voyage.places.$name',
           ),

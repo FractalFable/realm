@@ -73,13 +73,14 @@ void main() {
       <double>[],
     ]);
 
-    final plain = PlacePicture.fromJson(const {'shapes': <Object>[]}, 'sea');
-    expect(plain.ground, isNull);
+    final plain = PlacePicture.fromJson(const {'ground': '#000000'}, 'sea');
+    expect(plain.shapes, isEmpty);
+    expect(PlacePicture.fromJson(hut()..remove('ground'), '').ground, isNull);
     expect(plain.air, PlaceAir.clear);
   });
 
   test('says where a mistake in a picture is', () {
-    void refuses(Map<String, Object?> json, String message) => expect(
+    void refuses(Map<String, Object?>? json, String message) => expect(
       () => VoyageContent.fromJson({
         'places': {'Hut': json},
       }),
@@ -108,6 +109,13 @@ void main() {
       ('M0 0L1e1 1', 'something unknown'),
     ]) {
       refuses(hut(path: path), message);
+    }
+    for (final empty in [
+      null,
+      <String, Object?>{},
+      <String, Object?>{'shapes': <Object>[], 'air': 'fog'},
+    ]) {
+      refuses(empty, 'nothing to see');
     }
     refuses(hut()..['ground'] = 'green', '"ground"');
     refuses(hut()..['shore'] = '#FFF', '"shore"');
@@ -180,6 +188,29 @@ void main() {
       // The story still shows where it happens.
       expect(engine.pictureAt(run), same(engine.content.places['Hut']));
     }
+  });
+
+  test('a story at a place that nobody has drawn looks like its island', () {
+    final engine = engineOf({
+      'seas': [
+        {
+          'name': 'Sea',
+          'islands': [for (var i = 0; i < 24; i++) 'Isle $i'],
+        },
+      ],
+      'encounters': [story('visit', place: 'Nowhere')],
+      'places': {for (var i = 0; i < 24; i++) 'Isle $i ': hut()},
+    });
+    var others = 0;
+    for (final run in encounters(engine)) {
+      final name = engine.islandsOf(run)[run.row][run.column!];
+      expect(engine.pictureAt(run), same(engine.content.places[name]));
+      if (name.startsWith('Isle')) {
+        expect(engine.pictureAt(run), isNotNull);
+        others++;
+      }
+    }
+    expect(others, greaterThan(3));
   });
 
   test('an island without a picture, and no island at all', () {
