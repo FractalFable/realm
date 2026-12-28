@@ -36,35 +36,55 @@ class _CardPanelState extends State<CardPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Both words take the room of the longer one, so that the button is as wide
+    // before and after a tap.
+    Widget label(String text, {required bool isShown}) => Visibility(
+      visible: isShown,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: Text(text),
+    );
     final toggle = Semantics(
       identifier: 'corsair_panel_toggle',
       child: RealmButton.outline(
         key: const ValueKey('corsair_panel_toggle'),
         onPressed: () => setState(() => _isAside = !_isAside),
-        icon: _isAside || !widget.isLow
-            ? Icon(_isAside ? RealmIcons.cards : RealmIcons.eye)
-            : null,
-        child: Text(
-          _isAside
-              ? widget.title
-              : widget.isLow
-              ? 'Hide'
-              : 'Table',
+        icon: widget.isLow
+            ? null
+            : Icon(_isAside ? RealmIcons.cards : RealmIcons.eye),
+        child: Stack(
+          alignment: .center,
+          children: [
+            label(widget.isLow ? 'Hide' : 'Table', isShown: !_isAside),
+            label(widget.isLow ? 'Show' : 'Cards', isShown: _isAside),
+          ],
         ),
       ),
     );
     if (_isAside) {
-      return Align(
-        alignment: .bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.raised,
-              borderRadius: Leaf.card,
+      return _place(
+        Padding(
+          padding: _padding,
+          child: _buttons([
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.raised,
+                borderRadius: Leaf.card,
+              ),
+              child: toggle,
             ),
-            child: toggle,
-          ),
+            // They keep their room, so that the toggle stays where it is and a
+            // second tap on the same spot brings the cards back.
+            for (final action in widget.actions)
+              Visibility(
+                visible: false,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: action,
+              ),
+          ]),
         ),
       );
     }
@@ -78,7 +98,7 @@ class _CardPanelState extends State<CardPanel> {
             : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        padding: _padding,
         child: Column(
           crossAxisAlignment: .stretch,
           mainAxisSize: .min,
@@ -103,26 +123,27 @@ class _CardPanelState extends State<CardPanel> {
               ],
             ),
             if (widget.isLow) widget.child else Expanded(child: widget.child),
-            Wrap(
-              alignment: .center,
-              spacing: 8,
-              runSpacing: 6,
-              children: [toggle, ...widget.actions],
-            ),
+            _buttons([toggle, ...widget.actions]),
           ],
         ),
       ),
     );
-    return widget.isLow
-        ? Align(
-            alignment: .bottomCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: panel,
-            ),
-          )
-        : panel;
+    return widget.isLow ? _place(panel) : panel;
   }
+
+  static const _padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
+
+  Widget _buttons(List<Widget> buttons) =>
+      Wrap(alignment: .center, spacing: 8, runSpacing: 6, children: buttons);
+
+  /// On the lower edge, and as wide as the panel.
+  Widget _place(Widget child) => Align(
+    alignment: .bottomCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: widget.isLow ? 680 : .infinity),
+      child: child,
+    ),
+  );
 }
 
 /// The largest width with which [count] cards fit into [room], and no more than
