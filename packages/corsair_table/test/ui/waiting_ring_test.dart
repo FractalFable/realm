@@ -363,6 +363,53 @@ void main() {
     }
   });
 
+  testWidgets('rings that start one after the other beat together', (
+    tester,
+  ) async {
+    Future<void> show({required bool both}) => tester.pumpWidget(
+      Column(
+        children: [
+          const WaitingRing(
+            color: Color(0xFF00FF00),
+            child: SizedBox.square(dimension: 50),
+          ),
+          WaitingRing(
+            isOn: both,
+            color: const Color(0xFF00FF00),
+            child: const SizedBox.square(dimension: 50),
+          ),
+        ],
+      ),
+    );
+    await show(both: false);
+    await tester.pump(const Duration(milliseconds: 800));
+    await show(both: true);
+    // The new one joins the beat, and does not start it again.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // One that comes during a rest waits for the next beat with it.
+    await show(both: false);
+    await tester.pumpAndSettle();
+    await show(both: true);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // With a time of its own, one would always move while the other rests.
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // The other one goes on alone.
+    await show(both: false);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+  });
+
   testWidgets('a ring that was never on goes away quietly', (tester) async {
     await tester.pumpWidget(
       const WaitingRing(isOn: false, child: SizedBox.expand()),

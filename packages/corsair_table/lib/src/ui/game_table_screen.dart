@@ -1635,6 +1635,7 @@ class _BoardZoneSection extends StatelessWidget {
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) =>
       CardButtons(
         buttons: _buttonsOn(context, card),
+        colors: catalog.require(card.cardId).colors,
         rested: card.rested,
         child: _playCardTile(context, card),
       );

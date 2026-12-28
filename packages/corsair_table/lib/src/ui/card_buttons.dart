@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
+import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
 import 'table_effects.dart';
+import 'waiting_ring.dart';
 
 /// How large the words on a card are that is [width] wide.
 double _fontSizeFor(double width) => (width * 0.11).clamp(14, 22);
@@ -30,9 +34,9 @@ class const CardButtonsRoom._({
   bool fits(List<String> labels) {
     // About as wide as a bold letter is. The card may be rested, and smaller.
     final perLine =
-        (_width * 0.85 - 12) / (_fontSizeFor(_width) * 0.56 * _textScale);
+        (_width * 0.85 - 32) / (_fontSizeFor(_width) * 0.56 * _textScale);
     return labels.isNotEmpty &&
-        labels.length * 52 * _textScale <= _height * 0.65 &&
+        labels.length * 54 * _textScale <= _height * 0.65 &&
         labels.every((label) => label.length <= perLine * 1.7);
   }
 }
@@ -46,12 +50,16 @@ class const CardButton({
   required final VoidCallback onPressed,
 });
 
-/// A card in play with [buttons] on it: see-through bands with a word, above the
-/// arrow of an attack. The rest of the card can be seen and tapped as always.
+/// A card in play with [buttons] at its base, in the colors of the card and
+/// above the arrow of an attack. Sparks rise from them over the picture. The
+/// rest of the card can be seen and tapped as always.
 class const CardButtons({
   required final List<CardButton> buttons,
 
-  /// Whether the card leans to the side, and the bands with it.
+  /// The colors of the card.
+  required final Set<CardColor> colors,
+
+  /// Whether the card leans to the side, and the buttons with it.
   required final bool rested,
   required final Widget child,
   super.key,
@@ -66,45 +74,112 @@ class const CardButtons({
           child: AboveTableEffects(
             child: CardTilt(
               rested: rested,
-              child: LayoutBuilder(
-                builder: (context, card) => Align(
-                  // On the picture, so that the text below it can be read.
-                  alignment: const Alignment(0, -0.5),
-                  child: FittedBox(
-                    fit: .scaleDown,
-                    child: SizedBox(
-                      key: const ValueKey('corsair_card_buttons'),
-                      width: card.maxWidth,
-                      child: Column(
-                        mainAxisSize: .min,
-                        crossAxisAlignment: .stretch,
-                        spacing: 4,
-                        children: [
-                          for (final button in buttons)
-                            _Band(
-                              button: button,
-                              fontSize: _fontSizeFor(card.maxWidth),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child: LayoutBuilder(builder: _onCard),
             ),
           ),
         ),
     ],
   );
+
+  Widget _onCard(BuildContext context, BoxConstraints card) {
+    final look = CardButtonLook.of(colors);
+    final gap = card.maxWidth * 0.045;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: WaitingPulse(
+              builder: (context, pulse) => pulse == null
+                  ? const SizedBox.shrink()
+                  : CustomPaint(
+                      key: const ValueKey('corsair_card_sparks'),
+                      painter: _SparksPainter(pulse: pulse, look: look),
+                    ),
+            ),
+          ),
+        ),
+        Align(
+          alignment: .bottomCenter,
+          child: FittedBox(
+            fit: .scaleDown,
+            child: Container(
+              key: const ValueKey('corsair_card_buttons'),
+              width: card.maxWidth,
+              padding: .fromLTRB(gap, 0, gap, gap),
+              child: Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
+                spacing: 6,
+                children: [
+                  for (final button in buttons)
+                    _Button(
+                      button: button,
+                      look: look,
+                      fontSize: _fontSizeFor(card.maxWidth),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class const _Band({
+/// The colors of the buttons on a card. They are the same in every theme,
+/// because they lie on a picture.
+@immutable
+class const CardButtonLook._({
+  /// From the left to the right of a button.
+  required final List<Color> fills,
+
+  /// The words, which can be read on all of the [fills].
+  required final Color ink,
+
+  /// The line around a button.
+  required final Color edge,
+
+  /// The sparks and the shine around a button.
+  required final List<Color> glows,
+}) {
+  factory of(Set<CardColor> colors) {
+    // Yellow is too light for white words. Beside another color it is the line
+    // around a button, as gold is.
+    final fills = [
+      for (final color in colors)
+        if (color != .yellow) cardColorAccent(color, .light),
+    ];
+    final glows = [for (final color in colors) cardColorAccent(color, .dark)];
+    if (fills.isEmpty && glows.isNotEmpty) {
+      return CardButtonLook._(
+        fills: const [_gold, Color(0xFFF9A825)],
+        ink: const Color(0xFF221500),
+        edge: const Color(0xFFFFF3C4),
+        glows: glows,
+      );
+    }
+    if (fills.isEmpty) fills.add(cardColorAccent(.black, .light));
+    return CardButtonLook._(
+      fills: fills.length > 1
+          ? fills
+          : [fills.first, Color.lerp(fills.first, _black, 0.25)!],
+      ink: const Color(0xFFFFFFFF),
+      edge: colors.contains(CardColor.yellow) ? _gold : const Color(0xB3FFFFFF),
+      glows: glows.isEmpty ? [cardColorAccent(.black, .dark)] : glows,
+    );
+  }
+
+  static const _gold = Color(0xFFFFCA28);
+  static const _black = Color(0xFF000000);
+}
+
+class const _Button({
   required final CardButton button,
+  required final CardButtonLook look,
   required final double fontSize,
 }) extends StatelessWidget {
-  // The same in every theme, because they lie on a picture.
-  static const _ink = Color(0xFFFFFFFF);
-  static const _ground = Color(0xFF101010);
+  static const _corners = BorderRadius.all(.circular(14));
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -113,29 +188,109 @@ class const _Band({
       key: ValueKey(button.id),
       onPressed: button.onPressed,
       builder: (context, states) {
+        final isPressed = states.contains(WidgetState.pressed);
         final isTouched =
+            isPressed ||
             states.contains(WidgetState.hovered) ||
-            states.contains(WidgetState.pressed) ||
             states.contains(WidgetState.focused);
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           constraints: const BoxConstraints(minHeight: 48),
           alignment: .center,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          color: _ground.withValues(alpha: isTouched ? 0.8 : 0.66),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: _corners,
+            gradient: LinearGradient(colors: look.fills),
+            border: Border.all(
+              color: isTouched ? const Color(0xFFFFFFFF) : look.edge,
+              width: 2,
+            ),
+            boxShadow: [
+              const BoxShadow(
+                color: Color(0x99000000),
+                blurRadius: 6,
+                offset: Offset(0, 2),
+              ),
+              for (final (index, glow) in look.glows.indexed)
+                BoxShadow(
+                  color: glow.withValues(alpha: isTouched ? 0.95 : 0.6),
+                  blurRadius: isPressed ? 8 : 16,
+                  // Each color shines on its own side.
+                  offset: Offset(look.glows.length < 2 ? 0 : index * 8 - 4, 0),
+                ),
+            ],
+          ),
           child: Text(
             button.label,
             textAlign: .center,
             style: context.texts.label.copyWith(
-              color: _ink,
+              color: look.ink,
               fontSize: fontSize,
               fontWeight: .w800,
+              letterSpacing: 0.4,
               height: 1.1,
-              shadows: const [Shadow(color: _ground, blurRadius: 6)],
             ),
           ),
         );
       },
     ),
   );
+}
+
+/// Sparks that rise from the buttons with every beat and go out over the card.
+class _SparksPainter({
+  required final Animation<double> pulse,
+  required final CardButtonLook look,
+}) extends CustomPainter {
+  this : super(repaint: pulse);
+
+  static const _count = 26;
+
+  /// The same number from 0 to 1 every time, so that a spark keeps its way.
+  static double _any(int spark, int what) {
+    final value = math.sin(spark * 12.9898 + what * 78.233) * 43758.5453;
+    return value - value.floorToDouble();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.width / 200;
+    for (var spark = 0; spark < _count; spark++) {
+      // All of them are out before the beat ends.
+      final start = _any(spark, 1) * 0.4;
+      final age = (pulse.value - start) / (0.45 + _any(spark, 2) * 0.15);
+      if (age <= 0 || age >= 1) continue;
+      final across = 0.06 + 0.88 * _any(spark, 3);
+      final rise = Curves.easeOut.transform(age);
+      final at = Offset(
+        size.width * across + math.sin(age * 5 + spark) * 7 * unit,
+        size.height * (0.86 - (0.15 + 0.4 * _any(spark, 4)) * rise),
+      );
+      final glow = look.glows[(across * look.glows.length).floor()];
+      final strength = math.sin(math.pi * age);
+      final radius = (1.2 + 1.8 * _any(spark, 5)) * unit;
+      canvas
+        ..drawCircle(
+          at,
+          radius * 3,
+          Paint()
+            ..color = glow.withValues(alpha: 0.7 * strength)
+            ..maskFilter = .blur(.normal, radius * 1.5),
+        )
+        ..drawCircle(
+          at,
+          radius,
+          Paint()
+            ..color = Color.lerp(
+              glow,
+              const Color(0xFFFFFFFF),
+              0.7,
+            )!.withValues(alpha: strength),
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparksPainter old) =>
+      old.pulse != pulse || old.look != look;
 }
