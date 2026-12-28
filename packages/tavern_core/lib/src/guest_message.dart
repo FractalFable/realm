@@ -53,10 +53,11 @@ String? normalizeCountryCode(String input) {
   return RegExp(r'^[1-9][0-9]{0,2}$').hasMatch(code) ? code : null;
 }
 
-/// Whether text messages can come from [sender]: a name of up to 11 letters and
-/// digits, or a phone number.
+/// Whether text messages can come from [sender]: a name of up to 11 letters,
+/// digits and spaces that is not only a number, or a phone number.
 bool isSmsSender(String sender) =>
-    RegExp(r'^([A-Za-z0-9 ]{1,11}|\+?[0-9]{3,15})$').hasMatch(sender);
+    RegExp(r'^((?=.*[A-Za-z])[A-Za-z0-9 ]{1,11}|\+?[0-9]{3,15})$')
+        .hasMatch(sender);
 
 /// Whether [id] is the id of an account at Twilio, and not of an API key.
 bool isTwilioAccount(String id) => RegExp(r'^AC[0-9a-fA-F]{32}$').hasMatch(id);

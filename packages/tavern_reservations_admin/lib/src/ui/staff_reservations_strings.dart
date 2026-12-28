@@ -29,7 +29,7 @@ enum StaffReservationsStrings {
     back: 'Back',
     declineTitle: 'Decline this reservation?',
     declineHint:
-        'The guest sees it at once. Call them if they need to know why.',
+        'The guest hears of it at once. Call them if they need to know why.',
     outdated: 'We cannot reach the server. This list may be out of date.',
     retry: 'Try again',
     changed: 'Something has changed meanwhile. Look again.',
@@ -59,7 +59,7 @@ enum StaffReservationsStrings {
     save: 'Shrani',
     back: 'Nazaj',
     declineTitle: 'Želite zavrniti rezervacijo?',
-    declineHint: 'Gost to takoj vidi. Pokličite ga, če mora vedeti, zakaj.',
+    declineHint: 'Gost to takoj izve. Pokličite ga, če mora vedeti, zakaj.',
     outdated: 'Strežnik ni dosegljiv. Ta seznam je morda zastarel.',
     retry: 'Poskusi znova',
     changed: 'Medtem se je nekaj spremenilo. Poglejte znova.',
@@ -204,6 +204,28 @@ enum StaffReservationsStrings {
     .declined => declined,
     .cancelled => cancelled,
     .arrived => arrived,
+  };
+
+  /// What became of the [message] about the answer.
+  String told(ReservationMessageDto message) => switch (this) {
+    en => switch ((message.channel, message.state)) {
+      (.email, .waiting) => 'The email to the guest is on its way',
+      (.email, .sent) => 'Email sent to the guest',
+      (.email, .failed) =>
+        'The email to the guest may not have arrived. Please call them.',
+      (.sms, .waiting) => 'The text message to the guest is on its way',
+      (.sms, .sent) => 'Text message sent to the guest',
+      (.sms, .failed) =>
+        'The text message to the guest may not have arrived. Please call them.',
+    },
+    sl => switch ((message.channel, message.state)) {
+      (.email, .waiting) => 'E-pošta gostu je na poti',
+      (.email, .sent) => 'E-pošta gostu je poslana',
+      (.email, .failed) => 'E-pošta gosta morda ni dosegla. Pokličite ga.',
+      (.sms, .waiting) => 'Sporočilo SMS gostu je na poti',
+      (.sms, .sent) => 'Sporočilo SMS gostu je poslano',
+      (.sms, .failed) => 'Sporočilo SMS gosta morda ni doseglo. Pokličite ga.',
+    },
   };
 
   /// What to tell people about [error].

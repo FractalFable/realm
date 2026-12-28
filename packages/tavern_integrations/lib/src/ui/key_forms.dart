@@ -1,4 +1,5 @@
 import 'package:realm_core/realm_core.dart';
+import 'package:tavern_core/tavern_core.dart';
 
 import 'integrations_strings.dart';
 
@@ -16,7 +17,8 @@ class KeyField {
   /// Whether to hide what is typed.
   final bool isSecret;
 
-  /// Says what is wrong with a text, or returns `null`.
+  /// Says what is wrong with a text, or returns `null`. Without it, the text
+  /// must have no spaces or special characters.
   final String? Function(IntegrationsStrings strings, String text)? check;
 }
 
@@ -48,13 +50,13 @@ class KeyForm {
   /// What else to know.
   final String Function(IntegrationsStrings strings)? note;
 
-  /// The forms for [provider], one for each service that it can be. Empty if it
-  /// has a single key.
+  /// The forms for [provider], one for each service that it can be.
   static List<KeyForm> of(IntegrationProvider provider) => switch (provider) {
     .aiLlm => [_anthropic, _openai],
     .payments => [_besteron],
     .posFiscal => [_eblagajna],
-    _ => const [],
+    .email => [_resend, _brevoEmail],
+    .sms => [_twilio, _brevoSms],
   };
 }
 
@@ -114,5 +116,83 @@ final _eblagajna = KeyForm(
     KeyField('business_id', (strings) => strings.businessId, isSecret: false),
     KeyField('client_id', (strings) => strings.appClientId, isSecret: false),
     KeyField('client_secret', (strings) => strings.clientSecret),
+  ],
+);
+
+final _senderAddress = KeyField(
+  'sender',
+  (strings) => strings.senderAddress,
+  isSecret: false,
+  check: (strings, text) =>
+      normalizeGuestEmail(text) == null ? strings.invalidEmail : null,
+);
+
+final _resend = KeyForm(
+  service: 'Resend',
+  name: 'resend',
+  note: (strings) => strings.knownSender,
+  fields: [_senderAddress, KeyField('api_key', (strings) => strings.key)],
+);
+
+final _brevoEmail = KeyForm(
+  service: 'Brevo',
+  name: 'brevo',
+  note: (strings) => strings.knownSender,
+  fields: [_senderAddress, KeyField('api_key', (strings) => strings.key)],
+);
+
+final _smsSender = KeyField(
+  'sender',
+  (strings) => strings.smsSender,
+  isSecret: false,
+  check: (strings, text) =>
+      isSmsSender(text.trim()) ? null : strings.invalidSmsSender,
+);
+
+/// Also one of Twilio's messaging services, for venues that have one.
+final _twilioSender = KeyField(
+  'sender',
+  (strings) => strings.smsSender,
+  isSecret: false,
+  check: (strings, text) =>
+      isSmsSender(text.trim()) || isTwilioService(text.trim())
+      ? null
+      : strings.invalidSmsSender,
+);
+
+final _countryCode = KeyField(
+  'country_code',
+  (strings) => strings.countryCode,
+  isSecret: false,
+  check: (strings, text) =>
+      normalizeCountryCode(text) == null ? strings.invalidCountryCode : null,
+);
+
+final _twilio = KeyForm(
+  service: 'Twilio',
+  name: 'twilio',
+  note: (strings) => strings.smsCost,
+  fields: [
+    _twilioSender,
+    _countryCode,
+    KeyField(
+      'account_sid',
+      (strings) => 'Account SID',
+      isSecret: false,
+      check: (strings, text) =>
+          isTwilioAccount(text.trim()) ? null : strings.invalidAccount,
+    ),
+    KeyField('auth_token', (strings) => 'Auth token'),
+  ],
+);
+
+final _brevoSms = KeyForm(
+  service: 'Brevo',
+  name: 'brevo',
+  note: (strings) => strings.smsCost,
+  fields: [
+    _smsSender,
+    _countryCode,
+    KeyField('api_key', (strings) => strings.key),
   ],
 );

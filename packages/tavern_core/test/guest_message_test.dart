@@ -42,10 +42,17 @@ void main() {
   });
 
   test('knows who can send text messages', () {
-    for (final fine in ['Example 1', '+15550100123', '15550']) {
+    for (final fine in ['Example 1', '1A', '+15550100123', '15550']) {
       expect(isSmsSender(fine), isTrue, reason: fine);
     }
-    for (final bad in ['', 'Twelve chars', 'Café', '+1', 'MG${'a' * 32}']) {
+    for (final bad in [
+      '',
+      'Twelve chars',
+      'Café',
+      '+1',
+      '040 123 456',
+      'MG${'a' * 32}',
+    ]) {
       expect(isSmsSender(bad), isFalse, reason: bad);
     }
     expect(isTwilioService('MG${'a' * 32}'), isTrue);
