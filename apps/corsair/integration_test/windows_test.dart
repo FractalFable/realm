@@ -54,11 +54,11 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       if (type != null) {
         // The field for the name.
-        final field = ['ComboBoxEx32', 'ComboBox', 'Edit'].fold(
-          window,
-          (parent, name) => _findWindow(parent, 0, _text(name), nullptr),
-        );
-        expect(field, isNot(0));
+        var field = window;
+        for (final name in ['ComboBoxEx32', 'ComboBox', 'Edit']) {
+          field = _findWindow(field, 0, _text(name), nullptr);
+          expect(field, isNot(0), reason: 'The window has no $name.');
+        }
         _sendMessage(field, _wmSetText, 0, _text(type).address);
       }
       _postMessage(window, _wmCommand, type == null ? _idCancel : _idOk, 0);

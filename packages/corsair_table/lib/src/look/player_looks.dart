@@ -116,8 +116,9 @@ class PlayerLooks extends ChangeNotifier {
       _pictures.where((picture) => picture.id == id).firstOrNull?.crop ??
       const PictureCrop();
 
-  /// Shows the part [crop] of the picture [id], wherever it is.
-  void crop(String id, PictureCrop crop) {
+  /// Shows the part [crop] of the picture [id], wherever it is. Returns `false`
+  /// if the device has no room to keep that. Then it is only for now.
+  bool crop(String id, PictureCrop crop) {
     _pictures = [
       for (final picture in _readIndex())
         if (picture.id == id)
@@ -125,8 +126,9 @@ class PlayerLooks extends ChangeNotifier {
         else
           picture,
     ];
-    _writeIndex(_pictures);
+    final isKept = _writeIndex(_pictures);
     notifyListeners();
+    return isKept;
   }
 
   /// Keeps the picture in [bytes] for [kind]. One from a backup has its [id]

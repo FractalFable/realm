@@ -167,6 +167,16 @@ void main() {
     expect(PictureCrop.fromJson(7), const PictureCrop());
   });
 
+  test('says when there is no room for a crop', () async {
+    final storage = _FullStorage();
+    final looks = open(storage);
+    await looks.add(file, .mat, id: 'a');
+    expect(looks.crop('a', const PictureCrop(zoom: 2)), isTrue);
+    storage.full = 'look.pictures';
+    expect(looks.crop('a', const PictureCrop(zoom: 3)), isFalse);
+    expect(open(storage).cropOf('a').zoom, 2);
+  });
+
   test('a picture always fills its place', () {
     const picture = Size(400, 200);
     for (final room in const [Size(100, 100), Size(900, 100), Size(10, 90)]) {

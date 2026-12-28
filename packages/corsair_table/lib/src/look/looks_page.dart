@@ -83,8 +83,21 @@ class _LooksPageState extends State<_LooksPage> {
     if (added != null && mounted) await _crop(added, kind);
   }
 
-  Future<void> _crop(String id, LookKind kind) =>
-      showCropDialog(context, _looks, id: id, kind: kind);
+  Future<void> _crop(String id, LookKind kind) async {
+    final isKept = await showCropDialog(context, _looks, id: id, kind: kind);
+    if (mounted) {
+      setState(
+        () => _problem = isKept ?? true
+            ? null
+            : (
+                kind: kind,
+                text:
+                    'This device has no room to remember how you cropped it. '
+                    'Delete another picture first.',
+              ),
+      );
+    }
+  }
 
   static String _tooMany(LookKind kind) =>
       'You can keep ${kind.maxPictures} pictures here. Choose one of them and '

@@ -12,12 +12,13 @@ import 'player_look.dart';
 import 'player_looks.dart';
 
 /// Lets the player choose which part of their picture [id] shows as a [kind].
-Future<void> showCropDialog(
+/// Gives `false` if the device has no room to keep that.
+Future<bool?> showCropDialog(
   BuildContext context,
   PlayerLooks looks, {
   required String id,
   required LookKind kind,
-}) => showRealmDialog(
+}) => showRealmDialog<bool>(
   context: context,
   canDismiss: false, // A drag can end beside it.
   builder: (_) => _CropDialog(looks: looks, id: id, kind: kind),
@@ -68,8 +69,8 @@ class _CropDialogState extends State<_CropDialog> {
               ),
             ),
       actions: [
-        for (final (name, label, build, onPressed) in [
-          ('cancel', 'Cancel', RealmButton.quiet, () {}),
+        for (final (name, label, build, close) in [
+          ('cancel', 'Cancel', RealmButton.quiet, () => null),
           (
             'done',
             'Done',
@@ -81,10 +82,7 @@ class _CropDialogState extends State<_CropDialog> {
             identifier: 'corsair_crop_$name',
             child: build(
               key: ValueKey('corsair_crop_$name'),
-              onPressed: () {
-                onPressed();
-                Navigator.pop(context);
-              },
+              onPressed: () => Navigator.pop(context, close()),
               child: Text(label),
             ),
           ),
