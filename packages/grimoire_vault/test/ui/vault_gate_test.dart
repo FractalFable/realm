@@ -40,7 +40,7 @@ void main() {
           ),
           brightness: brightness,
           home: VaultGate(
-            builder: (context, store) => RealmPage(
+            builder: (context, store, _) => RealmPage(
               child: Column(
                 children: [
                   const Text('My notes'),

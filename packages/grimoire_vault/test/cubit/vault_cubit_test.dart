@@ -69,6 +69,30 @@ void main() {
     expect(notes.single.title, 'Plan');
   });
 
+  test('nobody reads a setting of this device once the vault is locked, also '
+      'while a note is still being saved', () async {
+    final (cubit, _) = await setUpVault();
+    final VaultOpen(:store, :settings) = cubit.state as VaultOpen;
+    await settings.write('ai', 'sk-secret');
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final saving = store.saveNote(note);
+    final locking = cubit.lock();
+    await pumpEventQueue();
+    expect(cubit.state, isA<VaultLocked>());
+    expect(await settings.read('ai'), isNull);
+    expect(await settings.write('ai', 'other'), isFalse);
+    gate.complete();
+    server.delay = null;
+    await (saving, locking).wait;
+
+    await cubit.unlock(_first);
+    final again = (cubit.state as VaultOpen).settings;
+    expect(await again.read('ai'), 'sk-secret');
+    await cubit.close();
+    expect(await again.read('ai'), isNull);
+  });
+
   test('refuses a weak passphrase before it asks the server', () async {
     final cubit = await open();
     for (final (text, reason) in [

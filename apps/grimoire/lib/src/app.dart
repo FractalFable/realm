@@ -139,7 +139,7 @@ class _GrimoireAppState extends State<GrimoireApp> {
       },
       child: VaultGate(
         footer: const SignOutButton(),
-        builder: (context, store) {
+        builder: (context, store, _) {
           final vault = context.read<VaultCubit>();
           return Workspace(
             store: store,

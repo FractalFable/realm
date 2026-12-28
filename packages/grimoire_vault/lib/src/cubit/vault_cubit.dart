@@ -11,6 +11,7 @@ import '../crypto/vault_crypto.dart';
 import '../repositories/encrypted_vault_store.dart';
 import '../repositories/offline_copy.dart';
 import '../repositories/outbox.dart';
+import '../repositories/sealed_settings.dart';
 import '../repositories/vault_repository.dart';
 
 /// Why a form of the vault was refused.
@@ -108,10 +109,13 @@ final class VaultRecoveryKeyShown extends VaultState {
 /// The notes can be read.
 final class VaultOpen extends VaultState {
   /// Creates an open state.
-  const VaultOpen(this.store);
+  const VaultOpen(this.store, this.settings);
 
   /// The notes.
   final LocalVaultStore store;
+
+  /// What only this device knows.
+  final PrivateSettings settings;
 }
 
 /// Sets up, opens, and locks the vault of whoever is signed in.
@@ -136,6 +140,7 @@ class VaultCubit(
   /// Whether [_keys] come from the copy, because the server did not answer.
   bool _isOffline = false;
   EncryptedVaultStore? _store;
+  SealedSettings? _settings;
 
   /// A vault that was sent, but got no answer. The server may have it, or get it
   /// late, and then only this one still knows its recovery key.
@@ -383,9 +388,10 @@ class VaultCubit(
       copy: _copy,
       opensOffline: _isOffline,
     );
+    _settings = SealedSettings(key, _storage);
     emit(
       recoveryKey == null
-          ? VaultOpen(_store!)
+          ? VaultOpen(_store!, _settings!)
           : VaultRecoveryKeyShown(recoveryKey),
     );
   }
@@ -393,7 +399,7 @@ class VaultCubit(
   /// Goes on to the notes, once the recovery key is written down.
   void confirmRecoveryKey() {
     if (state is VaultRecoveryKeyShown) {
-      emit(VaultOpen(_store!));
+      emit(VaultOpen(_store!, _settings!));
     }
   }
 
@@ -513,6 +519,8 @@ class VaultCubit(
       return;
     }
     if (_store case final store?) {
+      _settings?.close();
+      _settings = null;
       _store = null;
       _isOffline = store.isOffline;
       emit(_locked());
@@ -528,6 +536,8 @@ class VaultCubit(
 
   @override
   Future<void> close() async {
+    _settings?.close();
+    _settings = null;
     final store = _store;
     _store = null;
     if (state case VaultMissing(isBusy: false)) {
