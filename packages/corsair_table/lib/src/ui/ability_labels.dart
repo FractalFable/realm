@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
@@ -91,37 +93,178 @@ String togetherLabel(EffectStep effect) => switch (effect) {
   _ => '',
 };
 
-/// The title above the choice of targets for [effect].
-String targetTitle(EffectStep effect, {required GameWords words}) =>
-    switch (effect) {
-      PayOrMoreEffect(:final cost) => targetTitle(cost.step, words: words),
-      ReturnEnergyEffect(:final amount, detaches: true) =>
-        'Take back ${words.energy} ($amount to go)',
-      UseLifeTriggerEffect() => 'Use a [${words.trigger}]',
-      ReturnEnergyEffect(:final amount) =>
-        'Return ${words.energy} ($amount to go)',
-      AttachEnergyEffect(targetId: _?) => 'Take ${words.energy} from',
-      AttachEnergyEffect() => 'Attach ${words.energy}',
-      ActivateEventEffect() => 'Use a card',
-      RedirectAttackEffect() => 'Turn the attack',
-      PlayCardEffect(chosenId: _?) => 'Choose who makes room',
-      PlayCardEffect() => 'Play a card',
-      RevealFromHandEffect() => 'Show a card',
-      MoveCardsEffect(:final target, to: .trash)
-          when target.zone == .hand && target.owner == .self =>
-        'Hand to ${words.trash}',
-      KoTargetEffect() => words.knockedOut,
-      ModifyPowerEffect(:final delta) => '${_signed(delta)} power',
-      ModifyCostEffect(:final delta) => '${_signed(delta)} cost',
-      GrantKeywordEffect(:final keyword) => words.keyword(keyword),
-      RestTargetEffect() => 'Rest a card',
-      SetActiveEffect() => 'Make a card ready',
-      BounceToHandEffect() || MoveCardsEffect(to: .hand) => 'Back to the hand',
-      BottomDeckEffect() ||
-      MoveCardsEffect(to: .deckBottom) => 'To the bottom of the deck',
-      AttachRestedEnergyEffect() => 'Attach ${words.energy}',
-      _ => 'Choose a card',
-    };
+/// How many cards the player can choose at most, of those that there are.
+int mostTargets(SelectTargetsPrompt prompt) =>
+    min(prompt.maxTargets, prompt.candidateInstanceIds.length);
+
+/// The title above the choice that [prompt] asks for: how many cards, and what
+/// happens to them.
+String targetTitle(SelectTargetsPrompt prompt, {required GameWords words}) {
+  final effect = switch (prompt.pendingEffect) {
+    PayOrMoreEffect(:final cost) => cost.step,
+    final effect => effect,
+  };
+  switch (effect) {
+    // These ask for one after the other, and not only for cards.
+    case ReturnEnergyEffect(:final amount, detaches: true):
+      return 'Take back ${words.energy} ($amount to go)';
+    case ReturnEnergyEffect(:final amount):
+      return 'Return ${words.energy} ($amount to go)';
+    case PlayCardEffect(chosenId: _?):
+      return 'Choose who makes room';
+    case _:
+      final what = _chosenLabel(
+        _typeOf(effect),
+        least: prompt.minTargets,
+        most: mostTargets(prompt),
+        words: words,
+      );
+      final use = _useOf(effect, words);
+      return use == null ? 'Choose $what' : 'Choose $what to $use';
+  }
+}
+
+/// How many cards of [type] to choose, such as "up to 2 cards".
+String _chosenLabel(
+  CardType? type, {
+  required int least,
+  required int most,
+  required GameWords words,
+}) {
+  if (most <= 1) {
+    final word = type == null ? 'card' : words.cardType(type);
+    return '${RegExp('^[aeiou]', caseSensitive: false).hasMatch(word) ? 'an' : 'a'} $word';
+  }
+  final cards = type == null ? '$most cards' : words.countOf(most, type);
+  return switch (least) {
+    0 => 'up to $cards',
+    _ when least < most => '$least to $cards',
+    _ => cards,
+  };
+}
+
+/// The type that all cards have that [effect] can take, if it is only one.
+CardType? _typeOf(EffectStep effect) {
+  final target = switch (effect) {
+    KoTargetEffect() || BounceToHandEffect() || BottomDeckEffect() => null,
+    // Energy counts as a card for them.
+    RestTargetEffect(orEnergy: true) ||
+    GrantKeywordEffect(orEnergy: true) => null,
+    // The first card gives, whatever the other one is.
+    AttachEnergyEffect(targetId: _?) => null,
+    TargetedEffect(:final target) ||
+    AttachEnergyEffect(:final target) ||
+    AttachRestedEnergyEffect(:final target) => target,
+    _ => null,
+  };
+  return switch (effect) {
+    KoTargetEffect() ||
+    BounceToHandEffect() ||
+    BottomDeckEffect() => .character,
+    ActivateEventEffect() => .event,
+    _ when target == null => null,
+    _ when target.cardTypes.length == 1 => target.cardTypes.single,
+    _ when target.orZone != null => null,
+    _ => switch (target.zone) {
+      .leader => .leader,
+      .character => .character,
+      _ => null,
+    },
+  };
+}
+
+/// What [effect] does with the cards that are chosen, as in "a card to ...", or
+/// `null` if there are no words for it.
+String? _useOf(EffectStep effect, GameWords words) => switch (effect) {
+  TargetedEffect() => _useOfTargeted(effect, words),
+  DrawThenTrashEffect() => _toTrash(words),
+  AttachEnergyEffect(targetId: _?) => 'take ${words.energy} from',
+  AttachEnergyEffect(:final count, :final upTo) ||
+  AttachRestedEnergyEffect(
+    :final count,
+    :final upTo,
+  ) => 'get ${upTo && count > 1 ? 'up to ' : ''}$count ${words.energy}',
+  _ => null,
+};
+
+String _toTrash(GameWords words) => words.trash.toLowerCase() == 'trash'
+    ? 'trash'
+    : 'put into the ${words.trash}';
+
+/// Without a default, so that a new effect cannot be left out.
+String? _useOfTargeted(TargetedEffect effect, GameWords words) {
+  return switch (effect) {
+    MoveCardsEffect(to: .trash) => _toTrash(words),
+    BounceToHandEffect() ||
+    ReturnFromTrashEffect() ||
+    MoveCardsEffect(to: .hand) => 'return to the hand',
+    BottomDeckEffect() ||
+    MoveCardsEffect(to: .deckBottom) => 'put under the deck',
+    MoveCardsEffect(:final to) => switch (to) {
+      .deckTop => 'put on top of the deck',
+      .deckShuffled => 'shuffle into the deck',
+      .lifeTop => 'put on top of the ${words.life}',
+      .lifeBottom => 'put under the ${words.life}',
+      .lifeTopOrBottom => 'add to the ${words.life}',
+      _ => 'put into the deck',
+    },
+    // Only a short form, such as "K.O.", is also what one does.
+    KoTargetEffect() =>
+      words.knockedOut == words.knockedOut.toUpperCase()
+          ? words.knockedOut
+          : 'get ${words.knockedOut}',
+    RestTargetEffect() => 'rest',
+    SetActiveEffect() => 'make active',
+    PlayCardEffect() => 'play',
+    ActivateEventEffect() => 'use',
+    RevealFromHandEffect() => 'show',
+    UseLifeTriggerEffect() => 'use its [${words.trigger}]',
+    RedirectAttackEffect() => 'be attacked instead',
+    ModifyPowerEffect(:final value?) => 'set to $value power',
+    ModifyPowerEffect(:final delta, isPerTarget: true) =>
+      'get ${_signed(delta)} power per ${words.energy}',
+    ModifyPowerEffect(:final delta) => 'get ${_signed(delta)} power',
+    ModifyCostEffect(:final value?) => 'set to cost $value',
+    ModifyCostEffect(:final delta) => 'get ${_signed(delta)} cost',
+    SetBasePowerEffect(sameAs: _?) => 'get another base power',
+    SetBasePowerEffect(:final power) => 'get $power base power',
+    SwapBasePowerEffect(firstId: null) => 'swap its base power',
+    SwapBasePowerEffect() => 'swap base power with',
+    GrantKeywordEffect(:final keyword) => _useOfKeyword(keyword, words),
+    PayOrMoreEffect(:final cost) => _useOfTargeted(cost.step, words),
+    WithTargetEffect(:final effects) => _useOfAll(effects, words),
+  };
+}
+
+/// What those of [effects] do that are about the cards chosen for all of them.
+String? _useOfAll(List<EffectStep> effects, GameWords words) {
+  final uses = {
+    for (final effect in effects)
+      ?switch (effect) {
+        SetBasePowerEffect(sameAs: TargetFilter(chosen: true)) =>
+          'copy the power of',
+        TargetedEffect(:final target) ||
+        AttachEnergyEffect(:final target) ||
+        AttachRestedEnergyEffect(
+          :final target,
+        ) when target.chosen => _useOf(effect, words),
+        _ => null,
+      },
+  };
+  return uses.isEmpty ? null : uses.join(' and ');
+}
+
+String _useOfKeyword(CardKeyword keyword, GameWords words) => switch (keyword) {
+  // A pack that has a name for it means that name.
+  _ when words.keywordNames.containsKey(keyword) =>
+    'gain [${words.keyword(keyword)}]',
+  .cannotAttack => 'stop from attacking',
+  .cannotBlock => 'stop from blocking',
+  .cannotBeRested => 'stop from being rested',
+  .staysRested => 'keep rested',
+  .silenced => 'silence',
+  _ => 'gain [${words.keyword(keyword)}]',
+};
 
 /// A few words for [condition].
 String conditionLabel(
