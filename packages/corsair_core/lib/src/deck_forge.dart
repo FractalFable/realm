@@ -177,6 +177,133 @@ class DeckForge {
     );
   }
 
+  /// Different ways to complete [start], among which matches can choose, with
+  /// that of [complete] first.
+  ///
+  /// The others build on [models], decks that people play: one takes the cards
+  /// that most of them have, and up to [most] take what they can from a single
+  /// one. A deck for a Leader that nobody plays wins more often that way, because
+  /// what is printed on a card says little about how good it is.
+  List<DeckList> drafts(
+    DeckList start, {
+    required Iterable<DeckList> models,
+    int most = 8,
+    GameFormat? format,
+    Set<String> avoid = const {},
+  }) {
+    final drafts = [complete(start, format: format, avoid: avoid)];
+    final size = catalog.rules.minDeckSize;
+    if (start.mainDeckCount >= size) {
+      return drafts;
+    }
+    final leader = catalog.require(start.leaderId);
+    final fit = CardFit([
+      leader,
+      for (final entry in start.mainDeck) catalog.require(entry.cardId),
+    ]);
+    final cards = {
+      for (final card in cardsFor(leader))
+        if (!avoid.contains(card.baseCardId)) card.baseCardId: card,
+    };
+    // Copies of each card, by its base ID, that a deck for the Leader may take.
+    Map<String, int> usable(DeckList model) {
+      final copies = <String, int>{};
+      for (final DeckEntry(:cardId, :count) in model.mainDeck) {
+        final base = normalizeBaseCardId(cardId);
+        if (cards.containsKey(base)) {
+          copies.update(base, (n) => n + count, ifAbsent: () => count);
+        }
+      }
+      return copies;
+    }
+
+    final popular = <String, int>{};
+    final useful = <(int, Map<String, int>)>[];
+    for (final model in models) {
+      final copies = usable(model);
+      for (final MapEntry(:key, :value) in copies.entries) {
+        popular.update(key, (n) => n + value, ifAbsent: () => value);
+      }
+      final count = copies.values.fold(0, (sum, n) => sum + n);
+      if (count >= size * 0.4) {
+        useful.add((count + (model.leaderId == leader.id ? size : 0), copies));
+      }
+    }
+    final byUse = useful.indexed.toList()
+      ..sort((a, b) {
+        final difference = b.$2.$1.compareTo(a.$2.$1);
+        return difference != 0 ? difference : a.$1.compareTo(b.$1);
+      });
+
+    // [start] with up to [size] cards of [copies], those that [rank] puts first.
+    DeckList extended(
+      Map<String, int> copies,
+      int size,
+      double Function(String base) rank,
+    ) {
+      final counts = <String, int>{};
+      for (final DeckEntry(:cardId, :count) in start.mainDeck) {
+        counts.update(
+          normalizeBaseCardId(cardId),
+          (n) => n + count,
+          ifAbsent: () => count,
+        );
+      }
+      final ranks = {for (final base in copies.keys) base: rank(base)};
+      final order = copies.keys.toList()
+        ..sort((a, b) {
+          final difference = ranks[b]!.compareTo(ranks[a]!);
+          return difference != 0 ? difference : a.compareTo(b);
+        });
+      final rows = {
+        for (final entry in start.mainDeck) entry.cardId: entry.count,
+      };
+      var left = size - start.mainDeckCount;
+      for (final base in order) {
+        final card = _printingFor(cards[base]!, format);
+        final count = [
+          left,
+          copies[base]!,
+          catalog.maxCopiesFor(base, format: format) - (counts[base] ?? 0),
+        ].reduce(min);
+        if (card != null && count > 0) {
+          rows.update(card.id, (n) => n + count, ifAbsent: () => count);
+          left -= count;
+        }
+      }
+      return complete(
+        DeckList(
+          name: start.name,
+          leaderId: start.leaderId,
+          mainDeck: [
+            for (final MapEntry(:key, :value) in rows.entries)
+              DeckEntry(cardId: key, count: value),
+          ],
+        ),
+        format: format,
+        avoid: avoid,
+      );
+    }
+
+    double fitOf(String base) => fit.of(cards[base]!);
+    final copies = catalog.rules.copies;
+    drafts.addAll([
+      if (popular.isNotEmpty)
+        extended(
+          popular.map((base, _) => MapEntry(base, copies)),
+          (size * 0.7).round(),
+          (base) => popular[base]! / copies + fitOf(base),
+        ),
+      for (final (_, (_, usable)) in byUse.take(most))
+        extended(usable, size, fitOf),
+    ]);
+    final seen = <String>{};
+    return [
+      for (final draft in drafts)
+        if (seen.add((draft.expandMainDeck()..sort()).join(' '))) draft,
+    ];
+  }
+
   /// The first printing of [card] that [format] allows.
   CardDefinition? _printingFor(CardDefinition card, GameFormat? format) {
     bool isAllowed(CardDefinition printing) =>

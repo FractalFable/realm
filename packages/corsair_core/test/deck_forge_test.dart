@@ -111,6 +111,69 @@ void main() {
     );
   });
 
+  test('drafts take cards from decks that people play', () {
+    final models = [for (final starter in catalog.starterDecks) starter.deck];
+    for (final leader in leaders) {
+      final kept = forge.cardsFor(leader).first.id;
+      final start = DeckList(
+        name: 'Idea',
+        leaderId: leader.id,
+        mainDeck: [DeckEntry(cardId: kept, count: 2)],
+      );
+      final unwanted = forge.cardsFor(leader)[1].id;
+      final drafts = forge.drafts(start, models: models, avoid: {unwanted});
+      final lists = {
+        for (final draft in drafts) (draft.expandMainDeck()..sort()).join(' '),
+      };
+      expect(lists.length, drafts.length, reason: 'No draft comes twice.');
+      expect(
+        drafts.first.toJson(),
+        forge.complete(start, avoid: {unwanted}).toJson(),
+      );
+      for (final draft in drafts) {
+        expect(validateDeck(draft, catalog), isEmpty, reason: leader.id);
+        final counts = {for (final e in draft.mainDeck) e.cardId: e.count};
+        expect(counts.length, draft.mainDeck.length);
+        expect(counts[kept], greaterThanOrEqualTo(2));
+        expect(counts[unwanted], isNull);
+      }
+    }
+
+    // One for the same Leader comes in whole.
+    final own = models.first;
+    final empty = DeckList(
+      name: 'Idea',
+      leaderId: own.leaderId,
+      mainDeck: const [],
+    );
+    final drafts = forge.drafts(empty, models: models, most: 1);
+    expect(drafts.length, lessThanOrEqualTo(3));
+    expect(deckDifference(drafts.last, own), isEmpty);
+    expect(forge.drafts(own, models: models), [same(own)]);
+  });
+
+  test('drafts keep to the lists of a format', () {
+    final model = catalog.starterDecks.first.deck;
+    final [banned, limited, ...] = [
+      for (final entry in model.mainDeck) entry.cardId,
+    ];
+    final format = GameFormat(
+      id: 'test',
+      name: 'Test',
+      bannedBaseIds: {banned},
+      restrictedBaseIds: {limited: 1},
+    );
+    final drafts = forge.drafts(
+      DeckList(name: 'Idea', leaderId: model.leaderId, mainDeck: const []),
+      models: [model],
+      format: format,
+    );
+    expect(drafts.length, greaterThan(1));
+    for (final draft in drafts) {
+      expect(validateDeck(draft, catalog, format: format), isEmpty);
+    }
+  });
+
   test('completes a deck with reprints if a format has only those', () {
     final manifest = buildStarterCatalog().manifest;
     final reprints = CardCatalog.merge([

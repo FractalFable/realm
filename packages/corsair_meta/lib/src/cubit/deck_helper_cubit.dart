@@ -212,12 +212,21 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
         hasFailed: false,
       ),
     );
-    late DeckList start;
+    var most = effort.maxGames;
     try {
       final hasEnded = await _run.follow(
         (player) {
-          start = DeckForge(catalog)
-              .complete(deck, format: format, avoid: state.avoid);
+          final drafts = DeckForge(catalog).drafts(
+            deck,
+            models: [
+              for (final starter in catalog.starterDecks)
+                if (validateDeck(starter.deck, catalog, format: format).isEmpty)
+                  starter.deck,
+            ],
+            format: format,
+            avoid: state.avoid,
+          );
+          most = effort.maxGamesWith(drafts.length);
           return DeckImprover(
             catalog: catalog,
             meta: opponents,
@@ -228,13 +237,13 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
             thinking: const PlanningEffort(guesses: 1),
             wishes: wishes,
             seed: _newSeed(),
-          ).run(start, player: player);
+          ).run(drafts.first, others: drafts.sublist(1), player: player);
         },
         (step, timeLeft) => emit(
           step is ImproverDone
               ? state.copyWith(
                   advice: () => HelperAdvice(
-                    start: start,
+                    start: step.first,
                     deck: step.deck,
                     wasFilledUp: wasFilledUp,
                     result: step,
@@ -244,8 +253,8 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
                 )
               : state.copyWith(
                   run: () => HelperRun(
-                    progress: step.gamesPlayed / effort.maxGames,
-                    timeLeft: timeLeft(step.gamesPlayed, effort.maxGames),
+                    progress: step.gamesPlayed / most,
+                    timeLeft: timeLeft(step.gamesPlayed, most),
                     swaps: step.swaps,
                     isChecking: step is ImproverChecking,
                   ),
