@@ -567,6 +567,39 @@ void main() {
       expect(row(2), isNot(row(1)));
       expect(row(2).any((e) => e != 0), isTrue);
     });
+
+    test('that nobody sees except in a search', () {
+      final network = BotNetwork.untrained([
+        for (final fact in commonFactsOf(catalog, cards: 1))
+          BotNetwork.nameOfFact(fact),
+      ], seed: 2);
+      final layout = network.layout;
+      for (var i = layout.valueAt; i < layout.length; i++) {
+        network.values[i] = i % 7 / 7 - .4;
+      }
+      PlanningBot bot() => PlanningBot(
+        catalog,
+        effort: const PlanningEffort(guesses: 1, moves: 9),
+        weights: PlanningWeights(network: network, isFree: true),
+      );
+      final found = [
+        CardInstance(instanceId: 'f1', cardId: 'ONE'),
+        CardInstance(instanceId: 'f2', cardId: 'OTHER'),
+      ];
+      final state = match.state().copyWith(
+        pendingPrompt: SelectFromRevealedPrompt(
+          player: .p1,
+          sourceInstanceId: 'p1_leader',
+          revealedCards: found,
+          eligibleInstanceIds: [for (final card in found) card.instanceId],
+        ),
+      );
+      // One of them has seen these cards before.
+      final warm = bot()..decide(match.state(hand: ['ONE', 'OTHER']), .p1);
+      final PlannedMove(:scores) = warm.decide(state, .p1);
+      expect(scores.toSet().length, greaterThan(2));
+      expect(bot().decide(state, .p1).scores, scores);
+    });
   });
 
   group('a free bot', () {

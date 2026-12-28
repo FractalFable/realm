@@ -35,7 +35,6 @@ export 'src/simulation/deck_improver.dart';
 export 'src/simulation/match_simulation.dart';
 export 'src/simulation/meta_evolution.dart';
 export 'src/simulation/meta_simulator.dart' hide checkMetaDecks;
-export 'src/simulation/network_trainer.dart';
 export 'src/simulation/pair_player.dart';
 export 'src/simulation/real_results.dart';
 export 'src/solo_bot.dart';

@@ -447,6 +447,16 @@ class PlanningBot {
         ])
           card.cardId,
       ],
+      ...switch (state.pendingPrompt) {
+        SelectFromRevealedPrompt(:final revealedCards) => [
+          for (final card in revealedCards) card.cardId,
+        ],
+        ArrangeCardsPrompt(:final cards) => [
+          for (final card in cards) card.cardId,
+        ],
+        LifeTriggerPrompt(:final lifeCard) => [lifeCard.cardId],
+        _ => const <String>[],
+      },
     };
     if (_cards.containsAll(cards)) {
       return;

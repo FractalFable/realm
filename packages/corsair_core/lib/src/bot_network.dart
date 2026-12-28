@@ -13,7 +13,7 @@ import 'planning_bot.dart';
 import 'rng.dart';
 
 /// A small neural network that knows single cards. It tells how likely a player
-/// wins, and which moves look good. `NetworkTrainer` teaches it.
+/// wins, and which moves look good. It learns outside of this package.
 ///
 /// It adds up one row of numbers for each card that lies somewhere, and mixes
 /// the sums in two layers. A move gets a score from the rows of what it is
@@ -291,9 +291,8 @@ class BotNetwork {
   /// Where [cardId] and its facts are in [cards].
   List<int> placesOf(CardCatalog catalog, String cardId) => [
     ?_placeOf[cardId],
-    if (knowsFacts)
-      for (final fact in factsOf(catalog.require(cardId)))
-        ?_placeOf[nameOfFact(fact)],
+    if (catalog[cardId] case final card? when knowsFacts)
+      for (final fact in factsOf(card)) ?_placeOf[nameOfFact(fact)],
   ];
 
   /// Whether it knows facts, and so has to be used through [forCards].
