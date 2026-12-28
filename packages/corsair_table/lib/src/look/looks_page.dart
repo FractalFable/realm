@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/card_tile.dart';
+import 'crop_dialog.dart';
 import 'design_paint.dart';
-import 'picture_files.dart';
 import 'player_look.dart';
 import 'player_looks.dart';
 
@@ -52,23 +51,19 @@ class _LooksPageState extends State<_LooksPage> {
     }
     final isMine = _isMine;
     setState(() => _problem = null);
-    final files = _looks.files;
-    final file = files.canPick
-        ? await files.pick()
-        : await showRealmDialog<PictureFile>(
-            context: context,
-            builder: (_) => _FoundPictures(files: files),
-          );
+    final file = await _looks.files.pick();
     // Only one at a time. This asks after the choice, because an old browser
     // does not tell that none was chosen, and the player can then ask again.
     if (file == null || !mounted || _adding != null) return;
     setState(() => _adding = kind);
+    String? added;
     try {
       final (:result, :id) = switch (file.bytes) {
         final bytes? => await _looks.add(bytes, kind),
         null => (result: AddedPicture.unreadable, id: ''),
       };
       if (result == .added) {
+        added = id;
         _looks.look = _look.withSide(
           _look.side(isMine: isMine).change(kind, OwnPicture(id)),
           isMine: isMine,
@@ -84,6 +79,23 @@ class _LooksPageState extends State<_LooksPage> {
       }
     } finally {
       if (mounted) setState(() => _adding = null);
+    }
+    if (added != null && mounted) await _crop(added, kind);
+  }
+
+  Future<void> _crop(String id, LookKind kind) async {
+    final isKept = await showCropDialog(context, _looks, id: id, kind: kind);
+    if (mounted) {
+      setState(
+        () => _problem = isKept ?? true
+            ? null
+            : (
+                kind: kind,
+                text:
+                    'This device has no room to remember how you cropped it. '
+                    'Delete another picture first.',
+              ),
+      );
     }
   }
 
@@ -387,12 +399,7 @@ class _LooksPageState extends State<_LooksPage> {
               'picture_$index',
               'Picture ${index + 1}',
               isChosen: design is OwnPicture && design.id == picture.id,
-              onPressed: () => _choose(
-                kind,
-                design is OwnPicture && design.id == picture.id
-                    ? design
-                    : OwnPicture(picture.id),
-              ),
+              onPressed: () => _choose(kind, OwnPicture(picture.id)),
               child: DesignPaint(
                 design: OwnPicture(picture.id),
                 kind: kind,
@@ -425,28 +432,31 @@ class _LooksPageState extends State<_LooksPage> {
           chosen: color,
           onChosen: (color) => _choose(kind, DrawnDesign(pattern, color!)),
         ),
-      if (design case OwnPicture(:final id, :final part)) ...[
-        const Text('Which part of the picture shows'),
-        _slider(
-          'corsair_look_${kind.name}_part',
-          'Which part of the picture shows',
-          value: part,
-          max: OwnPicture.maxPart,
-          onChanged: (part) => _choose(kind, OwnPicture(id, part: part)),
-        ),
-        Align(
-          alignment: .centerLeft,
-          child: _marked(
-            'corsair_look_${kind.name}_delete',
-            (key) => RealmButton.outline(
-              key: key,
-              onPressed: () => unawaited(_delete(id)),
-              icon: const Icon(RealmIcons.delete),
-              child: const Text('Delete this picture'),
+      if (design case OwnPicture(:final id))
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _marked(
+              'corsair_look_${kind.name}_crop',
+              (key) => RealmButton.outline(
+                key: key,
+                onPressed: () => unawaited(_crop(id, kind)),
+                icon: const Icon(RealmIcons.sliders),
+                child: const Text('Crop'),
+              ),
             ),
-          ),
+            _marked(
+              'corsair_look_${kind.name}_delete',
+              (key) => RealmButton.outline(
+                key: key,
+                onPressed: () => unawaited(_delete(id)),
+                icon: const Icon(RealmIcons.delete),
+                child: const Text('Delete this picture'),
+              ),
+            ),
+          ],
         ),
-      ],
     ];
   }
 
@@ -698,80 +708,4 @@ class const _Preview({required final PlayerLook look}) extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The newest pictures in the downloads, where the app cannot open a window for
-/// files.
-class const _FoundPictures({required final PictureFiles files})
-    extends StatefulWidget {
-  @override
-  State<_FoundPictures> createState() => _FoundPicturesState();
-}
-
-class _FoundPicturesState extends State<_FoundPictures> {
-  late final Future<List<PictureFile>> _found = widget.files.find();
-
-  @override
-  Widget build(BuildContext context) => RealmDialog(
-    key: const ValueKey('corsair_look_found'),
-    fillsWidth: true,
-    title: const Text('Choose a picture'),
-    content: FutureBuilder(
-      future: _found,
-      builder: (context, found) => switch (found.hasError
-          ? const <PictureFile>[]
-          : found.data) {
-        null => const Center(
-          child: RealmSpinner(semanticsLabel: 'Looking for pictures'),
-        ),
-        final files => Column(
-          crossAxisAlignment: .stretch,
-          spacing: 16,
-          children: [
-            Text(
-              files.isEmpty
-                  ? 'There is no picture in your Downloads folder. Put one '
-                        'there, and open this again.'
-                  : 'These are the newest pictures in your Downloads folder.',
-            ),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final (index, file) in files.indexed)
-                  _Tile(
-                    id: 'corsair_look_found_$index',
-                    label: file.name,
-                    text: file.name,
-                    size: const Size(116, 78),
-                    isChosen: null,
-                    onPressed: () => Navigator.pop(context, file),
-                    child: _picture(file.bytes),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      },
-    ),
-    actions: [
-      _marked(
-        'corsair_look_found_close',
-        (key) => RealmButton.quiet(
-          key: key,
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-      ),
-    ],
-  );
-
-  static Widget _picture(Uint8List? bytes) => bytes == null
-      ? const Icon(RealmIcons.imageBroken)
-      : Image.memory(
-          bytes,
-          fit: .cover,
-          cacheWidth: 240,
-          errorBuilder: (_, _, _) => const Icon(RealmIcons.imageBroken),
-        );
 }

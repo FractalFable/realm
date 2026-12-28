@@ -141,7 +141,12 @@ class _Device {
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
     ]);
-    await looks.add(utf8.encode('a sea'), .mat, id: 'sea');
+    await looks.add(
+      utf8.encode('a sea'),
+      .mat,
+      id: 'sea',
+      crop: const PictureCrop(x: 0.25, zoom: 2),
+    );
     looks.look = const PlayerLook(
       mine: SideLook(mat: OwnPicture('sea'), sleeve: DrawnDesign(.rays, .rose)),
     );
@@ -183,6 +188,7 @@ void main() {
     final again = await fresh.backUp();
     Object without(Map<String, Object> json) => {...json}..remove('decks');
     expect(jsonEncode(without(again)), jsonEncode(without(json)));
+    expect(fresh.looks.cropOf('sea'), const PictureCrop(x: 0.25, zoom: 2));
     expect(fresh.decks.ownDecks.single.name, 'Mine');
     expect(
       fresh.storage.texts.keys.toSet(),
@@ -543,6 +549,22 @@ void main() {
       '1 own picture left out, because you have as many as fit.',
     ]);
     expect(full.looks.look.mine.mat, isNull);
+  });
+
+  test('a picture with a damaged crop comes back whole', () async {
+    final device = _Device();
+    await device.parts.last.restore({
+      'pictures': [
+        {
+          'id': 'sea',
+          'kind': 'mat',
+          'crop': {'x': 'left', 'zoom': -4},
+          'file': base64Encode([1]),
+        },
+      ],
+    });
+    expect(device.looks.pictures, hasLength(1));
+    expect(device.looks.cropOf('sea'), const PictureCrop());
   });
 
   test('looks that are damaged, missing, or too much are told', () async {

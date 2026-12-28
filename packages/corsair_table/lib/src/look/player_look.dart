@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// What a design is for.
@@ -72,13 +74,7 @@ typedef _Json = Map<String, Object?>;
 @immutable
 sealed class const LookDesign() {
   static LookDesign? _read(Object? json) => switch (json) {
-    {'picture': final String id} => OwnPicture(
-      id,
-      part: switch (json['part']) {
-        final int part => part.clamp(0, OwnPicture.maxPart),
-        _ => OwnPicture.middle,
-      },
-    ),
+    {'picture': final String id} => OwnPicture(id),
     {'pattern': final String pattern, 'color': final String color} => switch ((
       LookPattern.values.asNameMap()[pattern],
       LookColor.values.asNameMap()[color],
@@ -107,25 +103,97 @@ final class const DrawnDesign(final LookPattern pattern, final LookColor color)
 }
 
 /// A picture of the player.
-final class const OwnPicture(
-  final String id, {
-
-  /// Which part can be seen where the picture is too high or too wide, from its
-  /// start at 0 to its end at [maxPart].
-  final int part = middle,
-}) extends LookDesign {
-  static const int maxPart = 10;
-  static const int middle = 5;
+final class const OwnPicture(final String id) extends LookDesign {
+  @override
+  _Json _toJson() => {'picture': id};
 
   @override
-  _Json _toJson() => {'picture': id, if (part != middle) 'part': part};
+  bool operator ==(Object other) => other is OwnPicture && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// Which part of an own picture shows. The picture always fills its place,
+/// whose shape is another one on each screen, so this says only what is in the
+/// middle and how close it is.
+@immutable
+class const PictureCrop({
+  /// The middle of the part, from the left at 0 to the right at 1.
+  final double x = 0.5,
+
+  /// The middle of the part, from the top at 0 to the bottom at 1.
+  final double y = 0.5,
+
+  /// How much larger the picture is than it has to be, up to [maxZoom].
+  final double zoom = 1,
+}) {
+  /// Reads what [toJson] wrote. What is damaged is left as it comes.
+  factory fromJson(Object? json) {
+    double read(String name, double min, double max, double other) =>
+        switch (json) {
+          final _Json json => switch (json[name]) {
+            final num value when value.isFinite => value.toDouble().clamp(
+              min,
+              max,
+            ),
+            _ => other,
+          },
+          _ => other,
+        };
+    return PictureCrop(
+      x: read('x', 0, 1, 0.5),
+      y: read('y', 0, 1, 0.5),
+      zoom: read('zoom', 1, maxZoom, 1),
+    );
+  }
+
+  /// Closer than this, it is only a blur.
+  static const double maxZoom = 4;
+
+  Map<String, Object?> toJson() => {'x': x, 'y': y, 'zoom': zoom};
+
+  /// The part of a picture of the size [picture] that fills [room].
+  Rect partOf(Size picture, Size room) {
+    final scale =
+        math.max(room.width / picture.width, room.height / picture.height) *
+        zoom;
+    final seen = room / scale;
+    // It ends where the picture ends.
+    double start(double middle, double whole, double part) =>
+        (middle * whole - part / 2).clamp(0, math.max(0, whole - part));
+    return Offset(
+          start(x, picture.width, seen.width),
+          start(y, picture.height, seen.height),
+        ) &
+        seen;
+  }
+
+  /// The same part, but with a middle that [room] can really have. From there,
+  /// each step to the side shows.
+  PictureCrop within(Size picture, Size room) {
+    final middle = partOf(picture, room).center;
+    return copyWith(
+      x: middle.dx / picture.width,
+      y: middle.dy / picture.height,
+    );
+  }
+
+  PictureCrop copyWith({double? x, double? y, double? zoom}) => PictureCrop(
+    x: x ?? this.x,
+    y: y ?? this.y,
+    zoom: (zoom ?? this.zoom).clamp(1, maxZoom),
+  );
 
   @override
   bool operator ==(Object other) =>
-      other is OwnPicture && other.id == id && other.part == part;
+      other is PictureCrop &&
+      other.x == x &&
+      other.y == y &&
+      other.zoom == zoom;
 
   @override
-  int get hashCode => Object.hash(id, part);
+  int get hashCode => Object.hash(x, y, zoom);
 }
 
 /// The designs of one side of the table.

@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   sound_player_ = std::make_unique<SoundPlayer>(
       flutter_controller_->engine()->messenger());
+  picture_picker_ = std::make_unique<PicturePicker>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -42,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  picture_picker_ = nullptr;
   sound_player_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

@@ -29,11 +29,9 @@ void main() {
     double textScale = 1,
     Brightness brightness = .light,
     int color = 0xFF1565C0,
-    bool canPick = true,
   }) async {
-    files = FakePictureFiles(canPick: canPick)
-      ..picked = PictureFile(name: 'sea.png', bytes: _png)
-      ..found = [PictureFile(name: 'found.png', bytes: _png)];
+    files = FakePictureFiles()
+      ..picked = PictureFile(name: 'sea.png', bytes: _png);
     looks = PlayerLooks(MemoryAppStorage(), files: files);
     addTearDown(looks.dispose);
     await tester.binding.setSurfaceSize(size);
@@ -67,6 +65,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key(name));
     await tester.pumpAndSettle();
+    // An own picture is cropped at once.
+    final done = find.byKey(const ValueKey('corsair_crop_done'));
+    if (name.endsWith('_add') && done.evaluate().isNotEmpty) {
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+    }
   }
 
   testWidgets('each side gets its own playmat and sleeves', (tester) async {
@@ -97,18 +101,15 @@ void main() {
     expect(looks.look.mine, const SideLook());
   });
 
-  testWidgets('an own picture is added, moved, and deleted', (tester) async {
+  testWidgets('an own picture is added and deleted', (tester) async {
     await open(tester);
     await tap(tester, 'mat_add');
     final id = looks.picturesFor(.mat).single.id;
     expect(looks.look.mine.mat, OwnPicture(id));
-    await tester.ensureVisible(_key('mat_part'));
-    await tester.tapAt(
-      tester.getTopRight(_key('mat_part')) + const Offset(-4, 24),
-    );
+    await tap(tester, 'mat_crop');
+    expect(find.byKey(const ValueKey('corsair_crop')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('corsair_crop_cancel')));
     await tester.pumpAndSettle();
-    expect(looks.look.mine.mat, OwnPicture(id, part: OwnPicture.maxPart));
-
     await tap(tester, 'mat_delete');
     await tap(tester, 'keep_picture');
     expect(looks.pictures, hasLength(1));
@@ -139,21 +140,6 @@ void main() {
     await tap(tester, 'sleeve_add');
     expect(find.textContaining('You can keep 6 pictures'), findsOneWidget);
     expect(looks.pictures, hasLength(6));
-  });
-
-  testWidgets('offers the downloads where no window for files opens', (
-    tester,
-  ) async {
-    await open(tester, canPick: false);
-    await tap(tester, 'mat_add');
-    await tap(tester, 'found_close');
-    expect(looks.pictures, isEmpty);
-    await tap(tester, 'mat_add');
-    await tap(tester, 'found_0');
-    expect(looks.look.mine.mat, isA<OwnPicture>());
-    files.found = const [];
-    await tap(tester, 'mat_add');
-    expect(find.textContaining('no picture in your Downloads'), findsOneWidget);
   });
 
   testWidgets('every design can be drawn at any size', (tester) async {
