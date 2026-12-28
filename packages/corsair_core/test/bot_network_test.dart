@@ -179,7 +179,7 @@ void main() {
       'what a move does with a card',
     );
     final more = NetworkLayout.dense - inputs;
-    for (final feature in [MoveFeature.returnActive, .returnRested]) {
+    for (final feature in <MoveFeature>[.returnActive, .returnRested]) {
       same(
         layout.moveRow(feature.index),
         moveAt + MoveFeature.chooseTheirs.index * (second + 1),

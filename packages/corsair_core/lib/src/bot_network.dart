@@ -207,7 +207,7 @@ class BotNetwork {
     if (had.moves <= MoveFeature.returnActive.index) {
       // Before, it was like any other choice that is not an own card.
       final like = to.moveRow(MoveFeature.chooseTheirs.index);
-      for (final feature in [MoveFeature.returnActive, .returnRested]) {
+      for (final feature in <MoveFeature>[.returnActive, .returnRested]) {
         final row = to.moveRow(feature.index);
         result.setRange(row, row + second + 1, result, like);
       }
