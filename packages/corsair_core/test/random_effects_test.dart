@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 ///
 /// Effects that work alone can break a match together, and nobody writes a test
 /// for each pair. After every action the match has to add up, and both players
-/// have to see it. When you give an effect or a cost a new option, add it here.
+/// have to see it. An ability that a player starts must not cost more Energy,
+/// Life, or cards in hand than there are. When you give an effect or a cost a new option, add it here.
 ///
 /// `EFFECT_ROUNDS=2000 dart test test/random_effects_test.dart` looks further
 /// than CI does. `EFFECT_SEED=123` plays that round again, or with
@@ -38,7 +39,11 @@ void main() {
     );
     if (start == null) {
       // Otherwise this test could get weaker and nobody would know.
-      expect(_everyKind.difference(used), isEmpty, reason: 'never happened');
+      expect(
+        _everyKind.difference(used),
+        isEmpty,
+        reason: 'never in an ability that happened',
+      );
     }
   });
 }
@@ -195,23 +200,29 @@ String? _cannotAfford(
       : null;
 }
 
-void _kindsIn(Object? json, Set<String> kinds) {
+/// Adds the kinds of costs and effects in [json], also those in branches that
+/// were not taken.
+void _kindsIn(Object? json, Set<String> kinds, {bool isCost = false}) {
   switch (json) {
     case Map():
       if (json['kind'] case final String kind) {
-        kinds.add(kind);
+        kinds.add(isCost ? 'cost $kind' : kind);
       }
-      for (final value in json.values) {
-        _kindsIn(value, kinds);
+      for (final MapEntry(:key, :value) in json.entries) {
+        _kindsIn(value, kinds, isCost: isCost || key == 'costs');
       }
     case List():
       for (final value in json) {
-        _kindsIn(value, kinds);
+        _kindsIn(value, kinds, isCost: isCost);
       }
   }
 }
 
-final _everyKind = {..._costKinds, ..._stepKinds, ..._nestedKinds};
+final _everyKind = {
+  for (final kind in _costKinds) 'cost $kind',
+  ..._stepKinds,
+  ..._nestedKinds,
+};
 const _costKinds = {
   'restEnergy', 'restSelf', 'trashFromHand', 'returnEnergy', 'moveCards', //
   'restCards', 'koCards', 'revealFromHand', 'modifyPower', 'trashSelf',

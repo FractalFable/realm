@@ -636,23 +636,26 @@ void main() {
     for (var i = 0; next.pendingPrompt != null && i < 3; i++) {
       next = _choose(next, ['h_phoenix']);
     }
+    expect(next.log.map((entry) => entry.type), contains('abilitiesStopped'));
     expect(next.pendingTriggers, isEmpty);
     expect(_engine.legalActions(next, .p1), isNotEmpty);
   });
 
   test('no card gives Energy to a Stage', () {
-    for (final target in [_at('field'), _at('trash')]) {
-      expect(
-        () => CardDefinition.fromJson(
+    CardDefinition giver(Map<String, Object?> target) =>
+        CardDefinition.fromJson(
           _card(
             'GIVER',
             effects: [
               {'kind': 'attachRestedEnergy', 'target': target, 'count': 1},
             ],
           ),
-        ),
-        throwsArgumentError,
-      );
-    }
+        );
+    expect(() => giver(_at('field')), throwsArgumentError);
+    expect(() => giver(_at('trash')), throwsArgumentError);
+    final characters = _at('field', 'self', {
+      'cardTypes': ['character'],
+    });
+    expect(giver(characters).abilities, hasLength(1));
   });
 }

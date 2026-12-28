@@ -992,7 +992,10 @@ class CardDefinition {
       )
           when count < 1 ||
               maxTargets < 1 ||
-              !only(target, const {.leader, .character, .leaderOrCharacter}) ||
+              !const {
+                TargetZone.leader,
+                TargetZone.character,
+              }.containsAll(_placesOf(target)) ||
               (maxTargets > 1 || allTargets || upTo) && target.owner != .self =>
         "gives Energy to its player's own cards, one or more to each Leader or "
             'Character.',
