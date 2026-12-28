@@ -996,6 +996,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     .concede => 'Conceded',
     .disconnectForfeit => 'Disconnect Forfeit',
     .effect => 'Won by a card',
+    .timeLimit => 'Out of Time',
     null => 'Ended early',
   };
 }

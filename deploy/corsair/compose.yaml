@@ -44,6 +44,7 @@ services:
       CORSAIR_NAME: ${CORSAIR_NAME:-}
       CORSAIR_COLOR: ${CORSAIR_COLOR:-}
       CORSAIR_REGISTRATION_MODE: ${CORSAIR_REGISTRATION_MODE:-open}
+      CORSAIR_TURN_MINUTES: ${CORSAIR_TURN_MINUTES:-}
       CORSAIR_CARD_PACK_URL: ${CORSAIR_CARD_PACK_URL:-}
       # For a card pack at https://<DOMAIN>/branding/.
       BRANDING_DIR: /srv/branding

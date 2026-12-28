@@ -11,6 +11,10 @@ class const CorsairServerConfig({
   final String resourceLabel = 'Energy',
   final String name = 'Corsair',
   final int primaryColorArgb = 0xFF1D4ED8,
+
+  /// How long each player may think in a turn of an online match. Without it, as
+  /// long as they want.
+  final Duration? turnLimit = const Duration(minutes: 4),
   final String? databaseUrl,
   final Uri? publicUrl,
   final bool trustProxy = false,
@@ -39,6 +43,7 @@ class const CorsairServerConfig({
         _setting(environment, 'CORSAIR_RESOURCE_LABEL') ?? 'Energy';
     final name = _readName(environment);
     final primaryColorArgb = _readColor(environment);
+    final turnLimit = _readTurnLimit(environment);
     final databaseUrl = readSecret(environment, 'DATABASE_URL');
     final publicUrl = _readPublicUrl(environment);
     final trustProxy = _readSwitch(environment, 'TRUST_PROXY', ifUnset: false);
@@ -51,6 +56,7 @@ class const CorsairServerConfig({
       resourceLabel: resourceLabel,
       name: name,
       primaryColorArgb: primaryColorArgb,
+      turnLimit: turnLimit,
       databaseUrl: databaseUrl,
       publicUrl: publicUrl,
       trustProxy: trustProxy,
@@ -93,6 +99,18 @@ int _readColor(Map<String, String> environment) {
     );
   }
   return 0xFF000000 | int.parse(match[1]!, radix: 16);
+}
+
+Duration? _readTurnLimit(Map<String, String> environment) {
+  final text = _setting(environment, 'CORSAIR_TURN_MINUTES') ?? '4';
+  final minutes = int.tryParse(text);
+  if (minutes == null || minutes < 0 || minutes > 60) {
+    throw StateError(
+      'CORSAIR_TURN_MINUTES must be a number from 1 to 60, or 0 for no limit, '
+      'not "$text".',
+    );
+  }
+  return minutes == 0 ? null : Duration(minutes: minutes);
 }
 
 bool _readSwitch(

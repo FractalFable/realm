@@ -427,6 +427,7 @@ _Status _gameOverStatus(
     .concede => 'Conceded',
     .disconnectForfeit => 'Disconnect Forfeit',
     .effect => 'Won by a card',
+    .timeLimit => 'Out of Time',
     null => 'Match Ended',
   };
   final cubit = context.read<TableCubit>();
@@ -863,11 +864,15 @@ Widget? _offlineChip(
   if (active.mode != .online || active.opponentConnected) return null;
   final colors = context.colors;
   return switch (active.opponentReconnectDeadlineMs) {
-    final deadline? => _OpponentOfflineChip(
+    final deadline? => _Countdown(
       deadlineMs: deadline,
       nowMs: nowMs,
-      background: colors.dangerSoft,
-      foreground: colors.onDangerSoft,
+      builder: (_, seconds) => _HeaderBadge(
+        key: const ValueKey('corsair_opponent_offline_chip'),
+        label: 'Opponent offline · ${seconds}s',
+        background: colors.dangerSoft,
+        foreground: colors.onDangerSoft,
+      ),
     ),
     null => _HeaderBadge(
       label: 'Opponent Offline',
@@ -876,6 +881,71 @@ Widget? _offlineChip(
     ),
   };
 }
+
+/// How long the player whose move it is may still take, in [style] until it gets
+/// close. `null` without a limit.
+Widget? _turnClock(
+  TableActive active,
+  int Function()? nowMs, {
+  required TextStyle style,
+
+  /// Whether it is below the name of the opponent, so that the time of the other
+  /// player needs a name.
+  bool isBelowOpponent = false,
+}) {
+  final deadline = active.turnDeadline;
+  if (deadline == null || active.projectedState.isGameOver) return null;
+  final isOwn = deadline.seat == active.projectedState.viewer.seat;
+  final who = isOwn ? 'you' : active.handleOf(deadline.seat);
+  return _Countdown(
+    deadlineMs: deadline.deadlineMs,
+    nowMs: nowMs,
+    builder: (context, seconds) {
+      final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
+      final text = isBelowOpponent && deadline.seat == active.bottomSeat
+          ? '${isOwn ? 'You' : active.bottomHandle}: $time'
+          : time;
+      if (seconds > _lowSeconds) {
+        return Semantics(
+          container: true,
+          label: 'Time left for $who: $time',
+          excludeSemantics: true,
+          child: Row(
+            key: const ValueKey('corsair_turn_clock'),
+            mainAxisSize: .min,
+            spacing: 3,
+            children: [
+              Icon(RealmIcons.clock, size: style.fontSize, color: style.color),
+              Text(
+                text,
+                // No wider or narrower each second.
+                style: style.copyWith(fontFeatures: const [.tabularFigures()]),
+              ),
+            ],
+          ),
+        );
+      }
+      return Semantics(
+        container: true,
+        // Read once, and not again each second.
+        liveRegion: isOwn,
+        label: isOwn
+            ? 'Less than a minute left, or you lose'
+            : 'Less than a minute left for $who',
+        excludeSemantics: true,
+        child: _HeaderBadge(
+          key: const ValueKey('corsair_turn_clock'),
+          label: isOwn ? '$time or you lose' : text,
+          background: context.colors.danger,
+          foreground: context.colors.onDanger,
+        ),
+      );
+    },
+  );
+}
+
+/// From when on the time that is left stands out.
+const _lowSeconds = 60;
 
 /// The name of a player, their hand if it is hidden, and their Energy. What
 /// they say appears here, so that it covers no card.
@@ -1048,36 +1118,49 @@ class const _TopBar({
   static const height = 48.0;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          ?_backButton(onBack),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: .center,
-              children: [
-                Flexible(
-                  child: _PlayerStrip(
-                    active: active,
-                    board: active.topBoard,
-                    handle: active.topHandle,
-                    catalog: catalog,
-                    inLine: true,
+  Widget build(BuildContext context) {
+    final offline = _offlineChip(context, active, nowMs);
+    final clock = _turnClock(
+      active,
+      nowMs,
+      style: context.texts.small.copyWith(color: context.colors.ink),
+      isBelowOpponent: true,
+    );
+    return SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            ?_backButton(onBack),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: .center,
+                children: [
+                  Flexible(
+                    child: _PlayerStrip(
+                      active: active,
+                      board: active.topBoard,
+                      handle: active.topHandle,
+                      catalog: catalog,
+                      inLine: true,
+                    ),
                   ),
-                ),
-                if (_offlineChip(context, active, nowMs) case final chip?)
-                  Flexible(child: FittedBox(child: chip)),
-              ],
+                  if (clock != null || offline != null)
+                    Flexible(
+                      child: FittedBox(
+                        child: Row(spacing: 6, children: [?clock, ?offline]),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          ...icons.build(context),
-        ],
+            ...icons.build(context),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The one bar at the bottom of a phone: what goes on, the player's Energy,
@@ -1449,6 +1532,7 @@ class const _SideRail({
                           onPlay: onPlay,
                           isRoomy: isRoomy,
                           isTall: isTall,
+                          nowMs: nowMs,
                         ),
                       ),
                     ),
@@ -1482,6 +1566,7 @@ class const _RailActions({
   required final ValueChanged<String> onPlay,
   required final bool isRoomy,
   required final bool isTall,
+  final int Function()? nowMs,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1512,6 +1597,15 @@ class const _RailActions({
               if (status.turn case final turn?
                   when isRoomy || status.powers == null)
                 Text(turn, textAlign: .center, style: small),
+              if (_turnClock(
+                    active,
+                    nowMs,
+                    style: texts.name.copyWith(color: foreground),
+                  )
+                  case final clock?)
+                Center(
+                  child: FittedBox(fit: .scaleDown, child: clock),
+                ),
               if (status.powers case (final attacker, final defender))
                 _Powers(
                   attacker: attacker,

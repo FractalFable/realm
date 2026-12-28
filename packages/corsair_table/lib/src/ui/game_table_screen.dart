@@ -1091,24 +1091,23 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   }
 }
 
-class _OpponentOfflineChip extends StatefulWidget {
-  const _OpponentOfflineChip({
+/// Counts down to [deadlineMs], and builds itself again each second.
+class _Countdown extends StatefulWidget {
+  const _Countdown({
     required this.deadlineMs,
-    required this.background,
-    required this.foreground,
+    required this.builder,
     this.nowMs,
   });
 
   final int deadlineMs;
   final int Function()? nowMs;
-  final Color background;
-  final Color foreground;
+  final Widget Function(BuildContext context, int seconds) builder;
 
   @override
-  State<_OpponentOfflineChip> createState() => _OpponentOfflineChipState();
+  State<_Countdown> createState() => _CountdownState();
 }
 
-class _OpponentOfflineChipState extends State<_OpponentOfflineChip> {
+class _CountdownState extends State<_Countdown> {
   Timer? _timer;
   late int _remaining;
 
@@ -1119,7 +1118,7 @@ class _OpponentOfflineChipState extends State<_OpponentOfflineChip> {
   }
 
   @override
-  void didUpdateWidget(covariant _OpponentOfflineChip oldWidget) {
+  void didUpdateWidget(covariant _Countdown oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.deadlineMs != widget.deadlineMs ||
         oldWidget.nowMs != widget.nowMs) {
@@ -1154,12 +1153,7 @@ class _OpponentOfflineChipState extends State<_OpponentOfflineChip> {
   }
 
   @override
-  Widget build(BuildContext context) => _HeaderBadge(
-    key: const ValueKey('corsair_opponent_offline_chip'),
-    label: 'Opponent offline · ${_remaining}s',
-    background: widget.background,
-    foreground: widget.foreground,
-  );
+  Widget build(BuildContext context) => widget.builder(context, _remaining);
 }
 
 class _HeaderBadge extends StatelessWidget {

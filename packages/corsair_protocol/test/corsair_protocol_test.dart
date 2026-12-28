@@ -62,6 +62,18 @@ void main() {
     expect(decoded.p1Handle, equals('Alice'));
     expect(decoded.state.matchId, equals('m-1'));
     expect(decoded.state.viewer, equals(ViewerRole.p1));
+    expect(decoded.turnClock, isNull);
+
+    final timed = MatchServerMessage.fromJson(
+      MatchSnapshotMessage(
+        state: projected,
+        p1Handle: 'Alice',
+        p2Handle: 'Bob',
+        turnClock: const TurnClockDto(seat: .p2, remainingMs: 1500),
+      ).toJson(),
+    ) as MatchSnapshotMessage;
+    expect(timed.turnClock?.seat, PlayerSeat.p2);
+    expect(timed.turnClock?.remainingMs, 1500);
 
     const clientMsg = SubmitMatchActionMessage(
       expectedSequence: 0,

@@ -108,6 +108,7 @@ Future<RunningCorsairServer> openCorsairServer(
   String name = 'Corsair',
   int primaryColorArgb = 0xFF1D4ED8,
   Duration disconnectGrace = const Duration(seconds: 90),
+  Duration? turnLimit = const Duration(minutes: 4),
   Duration emoteCooldown = MatchEmote.cooldown,
   int maxInboundBytes = 16 * 1024,
   int maxMessagesPerWindow = 60,
@@ -124,6 +125,7 @@ Future<RunningCorsairServer> openCorsairServer(
     resourceLabel: resourceLabel,
     name: name,
     primaryColorArgb: primaryColorArgb,
+    turnLimit: turnLimit,
     databaseUrl: databaseUrl,
   );
   final database = (await CorsairDatabase.open(

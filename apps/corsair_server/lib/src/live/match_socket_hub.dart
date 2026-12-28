@@ -13,12 +13,20 @@ import 'package:web_socket/web_socket.dart'
     show BinaryDataReceived, TextDataReceived, WebSocketEvent;
 
 import '../matches/match_service.dart';
+import '../matches/turn_clock.dart';
 
 /// Manages authenticated per-match WebSocket connections, seat-projected
-/// snapshots, action dispatch, presence updates, and disconnect grace timers.
+/// snapshots, action dispatch, presence updates, disconnect grace timers, and
+/// the time that players have for their moves.
 class MatchSocketHub(
   final MatchService _matches, {
   final Duration disconnectGrace = const Duration(seconds: 90),
+
+  /// How long each player may think in a turn. Without it, as long as they want.
+  final Duration? turnLimit = const Duration(minutes: 4),
+
+  /// How long to wait after a failure before ending a match again.
+  final Duration retryDelay = const Duration(seconds: 5),
   final Duration emoteCooldown = MatchEmote.cooldown,
   final int maxInboundBytes = 16 * 1024,
   final int maxMessagesPerWindow = 60,
@@ -90,7 +98,7 @@ class MatchSocketHub(
     required RelicWebSocket socket,
   }) {
     socket.pingInterval = LiveEvent.heartbeatInterval;
-    final room = _rooms.putIfAbsent(match.meta.id, _MatchRoom.new);
+    final room = _rooms.putIfAbsent(match.meta.id, () => _MatchRoom(turnLimit));
     final peer = _ConnectedPeer(
       accountId: accountId,
       viewer: viewer,
@@ -100,6 +108,16 @@ class MatchSocketHub(
 
     if (viewer.seat case final seat?) {
       room.cancelGraceTimer(seat);
+      // It goes on while a player is away, or they could stall by leaving.
+      if (room.clock?.seat == null) {
+        _runClock(match, room);
+        // Those who only watch were here before it started.
+        for (final other in room.peers) {
+          if (other != peer) {
+            _send(other, _snapshotFor(match, room, other.viewer));
+          }
+        }
+      }
       _broadcast(
         room,
         MatchPresenceMessage(seat: seat, connected: true),
@@ -240,7 +258,9 @@ class MatchSocketHub(
             _send(peer, message);
           case MatchActionAccepted(match: final updated):
             if (updated.state.isGameOver) {
-              room.cancelAllGraceTimers();
+              room.cancelAllTimers();
+            } else {
+              _runClock(updated, room);
             }
             _broadcastSnapshots(updated, room);
         }
@@ -272,9 +292,68 @@ class MatchSocketHub(
       }
     }
 
+    _dropIfEmpty(match.meta.id, room);
+  }
+
+  void _dropIfEmpty(String matchId, _MatchRoom room) {
     if (room.isEmpty) {
-      _rooms.remove(match.meta.id);
+      room.cancelAllTimers();
+      // A new one may have taken its place.
+      if (identical(_rooms[matchId], room)) {
+        _rooms.remove(matchId);
+      }
     }
+  }
+
+  /// Lets the time run of the player whose move it now is.
+  void _runClock(ActiveMatch match, _MatchRoom room) {
+    final clock = room.clock;
+    if (clock == null) {
+      return;
+    }
+    final now = this.clock().toUtc();
+    clock.follow(match.state, now);
+    if (clock.seat case final seat?) {
+      final sequence = match.state.sequence;
+      room.startClockTimer(
+        clock.leftAt(now),
+        () => unawaited(_onTimeUp(match, room, seat, sequence)),
+      );
+    }
+  }
+
+  Future<void> _onTimeUp(
+    ActiveMatch match,
+    _MatchRoom room,
+    PlayerSeat seat,
+    int sequence,
+  ) async {
+    final matchId = match.meta.id;
+    try {
+      final updated = await _matches.forfeitOutOfTime(
+        matchId,
+        seat,
+        sequence: sequence,
+      );
+      // A move that came just in time starts the clock again by itself.
+      if (updated == null) {
+        return;
+      }
+    } on Object catch (e) {
+      stderr.writeln('match_ws_clock($matchId): ${e.runtimeType}');
+      if (!match.state.isGameOver) {
+        if (_rooms[matchId] == room) {
+          room.startClockTimer(
+            retryDelay,
+            () => unawaited(_onTimeUp(match, room, seat, sequence)),
+          );
+        }
+        return;
+      }
+    }
+    room.cancelAllTimers();
+    _broadcastSnapshots(match, room);
+    _dropIfEmpty(matchId, room);
   }
 
   Future<void> _onGraceExpired(String matchId, PlayerSeat seat) async {
@@ -286,14 +365,14 @@ class MatchSocketHub(
     try {
       final updated = await _matches.forfeitDisconnected(matchId, seat);
       if (updated != null && room != null) {
-        room.cancelAllGraceTimers();
+        room.cancelAllTimers();
         _broadcastSnapshots(updated, room);
       }
     } on Object catch (e) {
       stderr.writeln('match_ws_grace($matchId): ${e.runtimeType}');
     } finally {
-      if (room != null && room.isEmpty) {
-        _rooms.remove(matchId);
+      if (room != null) {
+        _dropIfEmpty(matchId, room);
       }
     }
   }
@@ -308,6 +387,14 @@ class MatchSocketHub(
     p2Handle: match.p2Handle,
     p1Connected: room.isSeatConnected(.p1),
     p2Connected: room.isSeatConnected(.p2),
+    turnClock: switch (room.clock) {
+      TurnClock(:final seat?, :final leftAt) when !match.state.isGameOver =>
+        TurnClockDto(
+          seat: seat,
+          remainingMs: leftAt(clock().toUtc()).inMilliseconds,
+        ),
+      _ => null,
+    },
   );
 
   void _broadcastSnapshots(ActiveMatch match, _MatchRoom room) {
@@ -341,12 +428,12 @@ class MatchSocketHub(
     }
   }
 
-  /// Cancels all disconnect grace timers and closes every active match socket.
+  /// Cancels all timers and closes every active match socket.
   Future<void> close() async {
     final rooms = _rooms.values.toList();
     _rooms.clear();
     for (final room in rooms) {
-      room.cancelAllGraceTimers();
+      room.cancelAllTimers();
       for (final peer in room.peers.toList()) {
         await peer.socket.tryClose(1001, 'Server shutting down.');
       }
@@ -388,6 +475,14 @@ final class _ConnectedPeer {
 }
 
 final class _MatchRoom {
+  _MatchRoom(Duration? turnLimit)
+    : clock = turnLimit == null ? null : TurnClock(turnLimit);
+
+  /// Starts when the first player connects, so a match that nobody could reach
+  /// is not lost.
+  final TurnClock? clock;
+  Timer? _clockTimer;
+
   final Set<_ConnectedPeer> peers = {};
   final Map<PlayerSeat, Timer> _graceTimers = {};
   final Map<PlayerSeat, DateTime> _lastEmoteBySeat = {};
@@ -421,7 +516,13 @@ final class _MatchRoom {
     _graceTimers.remove(seat)?.cancel();
   }
 
-  void cancelAllGraceTimers() {
+  void startClockTimer(Duration delay, void Function() onExpired) {
+    _clockTimer?.cancel();
+    _clockTimer = Timer(delay, onExpired);
+  }
+
+  void cancelAllTimers() {
+    _clockTimer?.cancel();
     for (final timer in _graceTimers.values) {
       timer.cancel();
     }

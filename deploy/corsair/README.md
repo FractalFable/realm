@@ -30,6 +30,7 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 
 - **`CORSAIR_NAME`** and **`CORSAIR_COLOR`**: what players see as the name of the game, also on a phone's home screen, and its main color, such as `1D4ED8`.
 - **`CORSAIR_REGISTRATION_MODE`**: `open` (default) lets anyone create an account; with `inviteOnly`, each new player needs an invite link. Players who have an account do not notice the difference.
+- **`CORSAIR_TURN_MINUTES`**: how many minutes each player has to think in a turn of an online match, from 1 to 60 (default 4). Who takes longer loses, so nobody can keep an opponent waiting. With `0`, there is no limit.
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
   - `invite list`, in place of `invite`, shows the links that nobody has used yet: the ID that was printed in front of the link, when it was made, and until when it works. The links themselves are not kept, so they cannot be shown again.
   - `invite cancel <ID>` stops a link from working. The whole link does in place of the ID, and `invite cancel all` stops every one. Accounts that were made with a link stay.

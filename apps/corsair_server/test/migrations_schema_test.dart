@@ -39,50 +39,54 @@ void main() {
     );
   });
 
-  test('matches from before stay, and new ones can end by an effect', () async {
-    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
-    addTearDown(() => before.deleteSync(recursive: true));
-    for (final file in _migrations.listSync().whereType<File>()) {
-      final name = file.uri.pathSegments.last;
-      if (name.compareTo('0008') < 0) {
-        file.copySync('${before.path}/$name');
+  test(
+    'matches from before stay, and new ones can end by the time limit',
+    () async {
+      final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+      addTearDown(() => before.deleteSync(recursive: true));
+      for (final file in _migrations.listSync().whereType<File>()) {
+        final name = file.uri.pathSegments.last;
+        if (name.compareTo('0009') < 0) {
+          file.copySync('${before.path}/$name');
+        }
       }
-    }
-    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
-    addTearDown(pool.close);
-    Future<void> migrateTo(Directory directory) => migrate(pool, [
-      authMigrations(_authMigrations),
-      MigrationSource.fromDirectory('corsair', directory),
-    ]);
-    Future<void> insert(String reason) => pool.execute('''
+      final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+      addTearDown(pool.close);
+      Future<void> migrateTo(Directory directory) => migrate(pool, [
+        authMigrations(_authMigrations),
+        MigrationSource.fromDirectory('corsair', directory),
+      ]);
+      Future<void> insert(String reason) => pool.execute('''
 INSERT INTO matches (mode, p1_account_id, p2_account_id, seed, pack_version,
   p1_deck_jsonb, p2_deck_jsonb, status, winner_seat, end_reason)
 SELECT 'casual', a.id, a.id, 1, '1', '{}', '{}', 'finished', 'p1', '$reason'
 FROM accounts a''');
 
-    await migrateTo(before);
-    await pool.execute(
-      "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
-    );
-    await insert('deckOut');
-    await expectLater(insert('effect'), throwsA(isA<ServerException>()));
+      await migrateTo(before);
+      await pool.execute(
+        "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+      );
+      await insert('deckOut');
+      await expectLater(insert('timeLimit'), throwsA(isA<ServerException>()));
 
-    await migrateTo(_migrations);
-    for (final reason in EndReason.values) {
-      await insert(reason.name);
-    }
-    await expectLater(insert('luck'), throwsA(isA<ServerException>()));
-    final rows = await pool.execute(
-      "SELECT count(*) FROM matches WHERE end_reason = 'deckOut'",
-    );
-    expect(rows.single.single, 2);
-  });
+      await migrateTo(_migrations);
+      for (final reason in EndReason.values) {
+        await insert(reason.name);
+      }
+      await expectLater(insert('luck'), throwsA(isA<ServerException>()));
+      final rows = await pool.execute(
+        "SELECT count(*) FROM matches WHERE end_reason = 'deckOut'",
+      );
+      expect(rows.single.single, 2);
+    },
+  );
 
   test('CorsairServerConfig parses defaults and validates values', () {
     final defaults = CorsairServerConfig.fromEnvironment(const {});
     expect(defaults.registrationMode, RegistrationMode.open);
     expect(defaults.resourceLabel, 'Energy');
     expect(defaults.cardPackUrl, isNull);
+    expect(defaults.turnLimit, const Duration(minutes: 4));
     expect(defaults.trustProxy, isFalse);
     expect(defaults.port, 8080);
     expect(defaults.host, '127.0.0.1');
@@ -92,6 +96,7 @@ FROM accounts a''');
       'CORSAIR_RESOURCE_LABEL': 'Power',
       'CORSAIR_CARD_PACK_URL': 'https://example.com/pack.json',
       'PUBLIC_URL': 'https://example.com',
+      'CORSAIR_TURN_MINUTES': '10',
       'TRUST_PROXY': 'true',
       'PORT': '9090',
       'HOST': '0.0.0.0',
@@ -100,6 +105,7 @@ FROM accounts a''');
     expect(custom.resourceLabel, 'Power');
     expect(custom.cardPackUrl, 'https://example.com/pack.json');
     expect(custom.publicUrl, Uri.parse('https://example.com'));
+    expect(custom.turnLimit, const Duration(minutes: 10));
     expect(custom.trustProxy, isTrue);
     expect(custom.port, 9090);
     expect(custom.host, '0.0.0.0');
@@ -110,6 +116,19 @@ FROM accounts a''');
       }),
       throwsStateError,
     );
+    expect(
+      CorsairServerConfig.fromEnvironment(const {'CORSAIR_TURN_MINUTES': '0'})
+          .turnLimit,
+      isNull,
+    );
+    for (final minutes in ['-1', '61', '2.5', 'long']) {
+      expect(
+        () => CorsairServerConfig.fromEnvironment({
+          'CORSAIR_TURN_MINUTES': minutes,
+        }),
+        throwsStateError,
+      );
+    }
     expect(
       () => CorsairServerConfig.fromEnvironment(const {'PORT': '99999'}),
       throwsStateError,
