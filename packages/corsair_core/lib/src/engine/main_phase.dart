@@ -172,6 +172,7 @@ extension _MainPhase on GameEngine {
         card.copyWith(
           turnPlayed: state.turnNumber,
           rested: state.leaderHas(actor, .playsRested, catalog),
+          usedOncePerTurnAbilityIds: const {},
         ),
       );
       updatedBoard = updatedBoard.copyWith(
@@ -185,7 +186,11 @@ extension _MainPhase on GameEngine {
         trash.add(updatedBoard.stage!.copyWith(rested: false));
       }
       updatedBoard = updatedBoard.copyWith(
-        stage: card.copyWith(turnPlayed: state.turnNumber, rested: false),
+        stage: card.copyWith(
+          turnPlayed: state.turnNumber,
+          rested: false,
+          usedOncePerTurnAbilityIds: const {},
+        ),
         trash: trash,
       );
     } else if (def.type == .event) {
