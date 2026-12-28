@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/hand_row.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -28,6 +29,8 @@ ProjectedGameState midGame(
   String matchId, {
   ActiveBattle? battle,
   List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
+  VisiblePrompt? prompt,
+  int inHand = 4,
 }) {
   final start = projectGameState(
     GameEngine(catalog)
@@ -85,6 +88,7 @@ ProjectedGameState midGame(
     activePlayer: battle?.attackerSeat ?? .p1,
     battle: battle,
     phase: .main,
+    pendingPrompt: prompt,
     viewer: start.viewer,
     sequence: start.sequence + 1,
     p1: board(
@@ -96,7 +100,10 @@ ProjectedGameState midGame(
         card('a4', 11, rested: true),
         card('a5', 14),
       ],
-      [card('h1', 4), card('h2', 9), card('h3', 11), card('h4', 14)],
+      [
+        for (var i = 0; i < inHand; i++)
+          card('h${i + 1}', const [4, 9, 11, 14][i % 4]),
+      ],
     ),
     p2: board(start.p2, [
       card('b1', 30),
@@ -130,6 +137,8 @@ void main() {
     CardArtBuilder? cardArtBuilder,
     String matchId = 'layout',
     List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
+    int inHand = 4,
+    VisiblePrompt? prompt,
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
@@ -138,7 +147,13 @@ void main() {
     await cubit.joinOnlineMatch(matchId: matchId);
     repo.emit(
       MatchSnapshotMessage(
-        state: midGame(catalog, matchId, life: life),
+        state: midGame(
+          catalog,
+          matchId,
+          life: life,
+          inHand: inHand,
+          prompt: prompt,
+        ),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
         turnClock: const TurnClockDto(seat: .p1, remainingMs: 50000),
@@ -424,6 +439,193 @@ void main() {
       );
     });
   }
+
+  for (final (size, count) in const [
+    (Size(1920, 1080), 5),
+    (Size(1920, 1080), 12),
+    (Size(1920, 1080), 20),
+    (Size(1366, 650), 20),
+    (Size(844, 390), 12),
+    (Size(390, 844), 12),
+    (Size(320, 568), 20),
+    (Size(280, 653), 30),
+  ]) {
+    testWidgets('all $count cards of the hand are in sight at $size', (
+      tester,
+    ) async {
+      await pump(tester, size, inHand: count);
+      final screen = Offset.zero & size;
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      Rect card(int i) => rectOf(tester, 'corsair_hand_h$i');
+      for (var i = 1; i <= count; i++) {
+        await mouse.moveTo(Offset.zero);
+        await tester.pumpAndSettle();
+        expect(screen.expandToInclude(card(i)), screen);
+        // What is in sight of it opens it, so that nothing covers it.
+        await mouse.moveTo(card(i).centerLeft + const Offset(3, 0));
+        await tester.pumpAndSettle();
+        expect(screen.expandToInclude(card(i)), screen);
+        for (final x in const [-0.95, 0.0, 0.95]) {
+          expect(
+            _key('corsair_hand_h$i').hitTestable(at: Alignment(x, 0)),
+            findsOneWidget,
+          );
+        }
+        // Its lower edge rises, but does not leave the pointer.
+        await mouse.moveTo(card(i).bottomLeft + const Offset(3, 5));
+        await tester.pumpAndSettle();
+        expect(card(i).top, lessThan(rectOf(tester, 'corsair_hand_sheet').top));
+      }
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      final step = card(2).left - card(1).left;
+      expect(card(count).left - card(count - 1).left, closeTo(step, 0.01));
+    });
+  }
+
+  for (final (still, target) in const [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('a finger slides along the hand, still: $still, '
+        'targets: $target', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: still);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      const size = Size(390, 844);
+      await pump(
+        tester,
+        size,
+        inHand: 12,
+        prompt: target
+            ? VisiblePrompt(
+                SelectTargetsPrompt(
+                  player: .p1,
+                  sourceInstanceId: 'a1',
+                  abilityId: 'example',
+                  candidateInstanceIds: const ['h3', 'h7'],
+                  minTargets: 1,
+                  maxTargets: 1,
+                  pendingEffect: const DrawCardsEffect(1),
+                ),
+              )
+            : null,
+      );
+      TableActive now() =>
+          tester.element(_key('corsair_hand_sheet')).read<TableCubit>().state
+              as TableActive;
+      Rect card(int i) => rectOf(tester, 'corsair_hand_h$i');
+      bool isOpen(int i) => card(i + 1).left >= card(i).right - 0.01;
+      final places = [for (var i = 1; i <= 12; i++) card(i).left + 8];
+      final y = card(1).center.dy;
+
+      final finger = await tester.startGesture(Offset(places[0], y));
+      // One jump, there and back, and beyond the edge.
+      for (final i in [7, 3, 11]) {
+        await finger.moveTo(Offset(places[i - 1], y));
+        await tester.pumpAndSettle();
+        expect(isOpen(i), isTrue, reason: 'card $i');
+        expect(card(i).left, lessThanOrEqualTo(places[i - 1]));
+        expect(card(i).right, greaterThanOrEqualTo(places[i - 1]));
+        expect(now().selectedHandInstanceId, target ? isNull : 'h$i');
+      }
+      await finger.moveTo(Offset(-20, y));
+      await tester.pumpAndSettle();
+      expect(isOpen(1), isTrue);
+      await finger.moveTo(Offset(places[6], y));
+      await finger.up();
+      await tester.pumpAndSettle();
+      // It stays open, to be used.
+      expect(isOpen(7), isTrue);
+      expect(now().selectedHandInstanceId, target ? isNull : 'h7');
+      if (!target) {
+        await tester.tapAt(card(2).centerLeft + const Offset(4, 0));
+        await tester.pumpAndSettle();
+        expect(isOpen(2), isTrue);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test('the card that a finger opens lies below it', () {
+    for (final room in [272.0, 382.0, 844.0, 1613.0]) {
+      for (final width in [60.0, 115.0, 240.0]) {
+        for (final count in [1, 2, 3, 5, 12, 20, 30]) {
+          HandLayout layout(int? open) => HandLayout(
+            room: room,
+            cardWidth: width,
+            count: count,
+            open: open,
+          );
+          final resting = layout(null);
+          if (!resting.isSqueezed || room < 2 * width) continue;
+          for (var x = 0.0; x <= room; x += 2) {
+            final open = resting.cardAt(x);
+            final left = layout(open).lefts[open];
+            final why = '$count of $width in $room at $x';
+            expect(x, greaterThanOrEqualTo(left - 0.01), reason: why);
+            expect(x, lessThanOrEqualTo(left + width + 5), reason: why);
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('a large card stays beside one that opens in a full hand', (
+    tester,
+  ) async {
+    await pump(tester, const Size(1920, 1080), inHand: 12);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    Rect card(int i) => rectOf(tester, 'corsair_hand_h$i');
+    await mouse.moveTo(card(10).centerLeft + const Offset(3, 0));
+    await tester.pump(CardPreviewHost.delay);
+    await tester.pumpAndSettle();
+    // The next one gets large while it is still on its way.
+    for (final i in [11, 10, 9, 3]) {
+      await mouse.moveTo(card(i).centerLeft + const Offset(3, 0));
+      await tester.pump(CardPreviewHost.nextDelay);
+      await tester.pump(CardPreviewHost.nextDelay);
+      expect(_key('corsair_card_preview'), findsOneWidget);
+      await tester.pumpAndSettle();
+      final large = rectOf(tester, 'corsair_card_preview');
+      expect(large.overlaps(card(i)), isFalse, reason: 'card $i');
+    }
+  });
+
+  testWidgets('a card of a full hand that is asked about is seen whole', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const Size(1920, 1080),
+      inHand: 20,
+      prompt: const VisiblePrompt(
+        ChooseOptionPrompt(
+          player: .p1,
+          sourceInstanceId: 'a1',
+          abilityId: 'example',
+          controller: .p1,
+          labels: ['Top', 'Bottom'],
+          options: [
+            [DrawCardsEffect(1)],
+            [DrawCardsEffect(2)],
+          ],
+          targetId: 'h8',
+        ),
+      ),
+    );
+    Rect card(int i) => rectOf(tester, 'corsair_hand_h$i');
+    expect(card(9).left, greaterThanOrEqualTo(card(8).right));
+    expect(card(8).top, lessThan(card(9).top));
+    expect(card(20).right, lessThanOrEqualTo(1920));
+  });
 
   testWidgets('cards are large on a monitor', (tester) async {
     await pump(tester, const Size(1920, 1080));

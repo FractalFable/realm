@@ -242,15 +242,31 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
       isNext ? CardPreviewHost.nextDelay : CardPreviewHost.delay,
       () {
         if (!mounted || !from.mounted) return;
-        final box = from.context.findRenderObject()! as RenderBox;
-        final place = MatrixUtils.transformRect(
-          box.getTransformTo(context.findRenderObject()),
-          Offset.zero & box.size,
-        );
-        _shown.value = (card: from.widget.card, place: place);
+        _shown.value = (card: from.widget.card, place: _placeOf(from));
+        _follow(from);
       },
     );
   }
+
+  Rect _placeOf(_PreviewOnHoverState from) {
+    final box = from.context.findRenderObject()! as RenderBox;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(context.findRenderObject()),
+      Offset.zero & box.size,
+    );
+  }
+
+  /// Stays beside a card that still moves, such as one that opens in the hand.
+  void _follow(_PreviewOnHoverState from) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final shown = _shown.value;
+        if (!mounted || !from.mounted || _from != from || shown == null) return;
+        final place = _placeOf(from);
+        if (place != shown.place) {
+          _shown.value = (card: shown.card, place: place);
+        }
+        _follow(from);
+      });
 
   /// Another card has come to where the pointer is, such as on top of a trash.
   void _change(_PreviewOnHoverState from) {
