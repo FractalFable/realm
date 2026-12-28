@@ -463,7 +463,9 @@ class PlanningBot {
         _ => const <String>[],
       },
     };
-    if (_cards.containsAll(cards)) {
+    // Not for a part of them either: a bot that is kept between matches has to
+    // play like a new one.
+    if (_cards.length == cards.length && _cards.containsAll(cards)) {
       return;
     }
     _cards = cards;
@@ -526,7 +528,7 @@ class PlanningBot {
     var left = [for (var i = 0; i < moves.length; i++) i];
     // How good a move is after its tries. A hunch settles what they leave open.
     double worth(int i) =>
-        sums[i] / tries[i] * _trust * effort.guesses +
+        sums[i] / tries[i] * _trust * math.min(effort.guesses, _mostGuesses) +
         (hunches == null ? 0 : hunches[i]);
     int byWorth(int a, int b) {
       final order = worth(b).compareTo(worth(a));
@@ -562,6 +564,13 @@ class PlanningBot {
     double known(int i) =>
         sums[i] / tries[i] * _oldTrust + (hunches == null ? 0 : hunches[i]);
     double liking(int i) => math.min(known(i), known(left.first));
+    // A quieter move must not cost a chance to win that the old scale hides
+    // behind a hunch.
+    double quiet(int i) =>
+        sums[i] / tries[i] <
+            sums[left.first] / tries[left.first] - _doubt / _oldTrust
+        ? double.negativeInfinity
+        : liking(i);
     // A free network may see a reason to waste a card or an attack, but a style
     // has none.
     final sensible = !_isFree || style == .balanced
@@ -586,7 +595,7 @@ class PlanningBot {
         ? favorite
         : _isFree
         ? null
-        : _quieter(state, seat, moves, left, liking);
+        : _quieter(state, seat, moves, left, quiet);
     if (instead != null) {
       left
         ..remove(instead)
@@ -716,6 +725,9 @@ class PlanningBot {
   /// and 250 in all won 55.9% and 54.8% against 25. With 1 guess, 75 was even
   /// with 25, and 250 lost.
   static const _trust = 50.0;
+
+  /// The most guesses that [_trust] counts, because nobody measured more.
+  static const _mostGuesses = 6;
 
   /// What [_trust] was for any number of guesses when the styles and
   /// [_quieter] found out how much worse a move may be.
@@ -1020,8 +1032,10 @@ class const PlannedMove(
   /// The moves that it compared, the best first.
   final List<GameAction> moves,
 
-  /// How good each of [moves] is. A move that is 1 ahead of another is about
-  /// three times as likely to be the best.
+  /// How good each of [moves] is: what the network thinks of it, where a move
+  /// that is 1 ahead of another is about three times as likely to be the best,
+  /// and its chance to win, which counts more with every guess of the hidden
+  /// cards.
   final List<double> scores, {
 
   /// How likely each of [moves] wins, from 0 to 1, as far as the bot tried them.

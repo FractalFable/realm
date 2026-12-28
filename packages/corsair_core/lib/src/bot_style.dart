@@ -102,8 +102,10 @@ enum BotStyle {
     return best;
   }
 
-  /// How much worse than the best a move may be, on the scale of
-  /// [PlannedMove.scores], and what it is worth to a style that it likes a move.
+  /// How much worse than the best a move may be, and what it is worth to a
+  /// style that it likes a move. Both are on the scale that
+  /// [PlannedMove.scores] had when a chance to win counted 25 in them, which
+  /// is what [choose] gets.
   ///
   /// Both come from matches against the same bot without a style. With 10 and 8,
   /// a style lost clearly more often, and with 3 and 3, it was hard to tell from

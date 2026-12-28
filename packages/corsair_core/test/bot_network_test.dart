@@ -756,11 +756,41 @@ void main() {
         ),
       );
       final kept = solo();
+      // Other decks, so that it has to get ready for other cards.
+      final others = <(GameState, PlayerSeat, List<GameAction>)>[];
+      var state = engine
+          .createMatch(
+            matchId: 'o',
+            p1Deck: buildEx02StarterDeck(),
+            p2Deck: decks[0],
+            seed: 4,
+          )
+          .valueOrNull!;
+      final simple = SoloBot(catalog);
+      while (!state.isGameOver && others.length < 60) {
+        final seat =
+            state.pendingPrompt?.player ??
+            state.battle?.defenderSeat ??
+            state.activePlayer;
+        final legal = engine.legalActions(state, seat);
+        if (legal.length > 1) {
+          others.add((state, seat, legal));
+        }
+        state = engine
+            .applyAction(state, seat, simple.chooseFrom(legal, state, seat))
+            .valueOrNull!;
+      }
+      expect(
+        others.where((other) => other.$1.pendingPrompt != null),
+        isNotEmpty,
+      );
       // From the end of one match to the start of another, and back.
       final mixed = [
         for (var i = 0; i < 12; i++) ...[
           choices[choices.length - 1 - i * 5],
+          others[others.length - 1 - i * 5],
           choices[i * 5],
+          others[i * 5],
         ],
       ];
       for (final (state, seat, _) in mixed) {
