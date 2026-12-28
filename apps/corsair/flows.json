@@ -262,6 +262,8 @@
         "corsair_look_mat_planks",
         "--tap",
         "corsair_look_arrow_fire",
+        "--tap",
+        "corsair_look_arrow_color_blue",
         "--expect",
         "Look of the table",
         "--expect",

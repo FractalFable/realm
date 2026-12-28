@@ -52,8 +52,8 @@ class const AttackArrow({
   /// Tells when one of the ends has moved.
   required final Listenable moves,
 
-  /// Whether it points at a card that can be attacked. It is golden until then,
-  /// like the signs on the cards that can be chosen.
+  /// Whether it points at a card that can be attacked. Until then, it has
+  /// another color.
   final bool isSure = true,
 
   /// Another style than the chosen one, to show what it looks like. That one
@@ -67,6 +67,7 @@ class const AttackArrow({
         sample != null ||
         MediaQuery.disableAnimationsOf(context) ||
         !TickerMode.valuesOf(context).enabled;
+    final look = LookScope.of(context);
     // Nothing else is painted again while it moves.
     return RepaintBoundary(
       child: CustomPaint(
@@ -77,7 +78,8 @@ class const AttackArrow({
           moves: moves,
           clock: isStill ? null : customFrameClock,
           isSure: isSure,
-          style: sample ?? LookScope.of(context).arrow,
+          style: sample ?? look.arrow,
+          color: isSure ? look.arrowColor : look.aimColor,
         ),
       ),
     );
@@ -96,6 +98,7 @@ class AttackArrowPainter({
   required final ValueListenable<double>? clock,
   required final bool isSure,
   required final ArrowStyle style,
+  required final ArrowColor color,
 }) extends CustomPainter {
   this : super(repaint: Listenable.merge([progress, moves, clock]));
 
@@ -116,6 +119,7 @@ class AttackArrowPainter({
       thick: width * 1.25,
       time: clock?.value,
       isSure: isSure,
+      color: color,
     ).draw(style);
   }
 

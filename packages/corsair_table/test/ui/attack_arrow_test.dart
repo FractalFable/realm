@@ -140,6 +140,36 @@ void main() {
     expect(await pixels(tester), isNot(map));
   });
 
+  for (final style in ArrowStyle.values) {
+    testWidgets('has the chosen colors: ${style.name}', (tester) async {
+      final to = _targets['up to the right']!;
+      final looks = PlayerLooks(MemoryAppStorage());
+      addTearDown(looks.dispose);
+      final seen = <String>{};
+      for (final color in ArrowColor.values) {
+        looks.look = PlayerLook(
+          arrow: style,
+          arrowColor: color,
+          aimColor: .green,
+        );
+        await show(tester, to: to, looks: looks);
+        final onTarget = await pixels(tester);
+        expect(seen.add('$onTarget'), isTrue, reason: color.name);
+
+        looks.look = PlayerLook(arrow: style, aimColor: color);
+        await show(tester, to: to, looks: looks, isSure: false);
+        final aimed = await pixels(tester);
+        if (style == .map) {
+          // It has a tip in place of the cross.
+          expect(aimed, isNot(onTarget));
+          expect(seen.add('$aimed'), isTrue, reason: color.name);
+        } else {
+          expect(aimed, onTarget, reason: color.name);
+        }
+      }
+    });
+  }
+
   testWidgets('a battle has the chosen arrow', (tester) async {
     final catalog = buildStarterCatalog();
     final start = GameEngine(catalog)

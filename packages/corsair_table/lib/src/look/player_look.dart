@@ -81,6 +81,30 @@ enum ArrowStyle {
   final String label;
 }
 
+/// The colors for [ArrowStyle]. They are brighter than [LookColor], because an
+/// arrow lies on top of pictures.
+enum ArrowColor {
+  red('Red', Color(0xFFFF2A2A), Color(0xFFFFC27A)),
+  orange('Orange', Color(0xFFFF8A1F), Color(0xFFFFE0A6)),
+  gold('Gold', Color(0xFFFFB938), Color(0xFFFFF0B8)),
+  green('Green', Color(0xFF2FD36B), Color(0xFFC9FFB8)),
+  turquoise('Turquoise', Color(0xFF1FD6D0), Color(0xFFC4FFF6)),
+  blue('Blue', Color(0xFF3B8CFF), Color(0xFFBCE3FF)),
+  violet('Violet', Color(0xFFA45CFF), Color(0xFFE6CCFF)),
+  pink('Pink', Color(0xFFFF5CB8), Color(0xFFFFD3EC)),
+  white('White', Color(0xFFF4F7FA), Color(0xFFFFFFFF));
+
+  new(this.label, this.body, this.light);
+
+  final String label;
+
+  /// Most of the arrow.
+  final Color body;
+
+  /// What shines in it.
+  final Color light;
+}
+
 typedef _Json = Map<String, Object?>;
 
 /// How a playmat or a sleeve looks. Where there is none, it looks as the app
@@ -263,6 +287,12 @@ class const PlayerLook({
   /// The arrow of every attack, of both players.
   final ArrowStyle arrow = .map,
 
+  /// The color of an arrow that is on its target.
+  final ArrowColor arrowColor = .red,
+
+  /// The color of an arrow while the player looks for a target.
+  final ArrowColor aimColor = .gold,
+
   /// The color of buttons and links, or `null` for that of the operator.
   final LookColor? appColor,
 
@@ -280,6 +310,8 @@ class const PlayerLook({
     },
     showsPlaces: json['places'] != false,
     arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
+    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
+    aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     appColor: LookColor.values.asNameMap()[json['appColor']],
     brightness: Brightness.values.asNameMap()[json['brightness']],
   );
@@ -293,6 +325,8 @@ class const PlayerLook({
     'matStrength': matStrength,
     'places': showsPlaces,
     'arrow': arrow.name,
+    'arrowColor': arrowColor.name,
+    'aimColor': aimColor.name,
     'appColor': ?appColor?.name,
     'brightness': ?brightness?.name,
   };
@@ -324,6 +358,8 @@ class const PlayerLook({
     int? matStrength,
     bool? showsPlaces,
     ArrowStyle? arrow,
+    ArrowColor? arrowColor,
+    ArrowColor? aimColor,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
   }) => PlayerLook(
@@ -333,6 +369,8 @@ class const PlayerLook({
     matStrength: matStrength ?? this.matStrength,
     showsPlaces: showsPlaces ?? this.showsPlaces,
     arrow: arrow ?? this.arrow,
+    arrowColor: arrowColor ?? this.arrowColor,
+    aimColor: aimColor ?? this.aimColor,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
   );
@@ -346,6 +384,8 @@ class const PlayerLook({
       other.matStrength == matStrength &&
       other.showsPlaces == showsPlaces &&
       other.arrow == arrow &&
+      other.arrowColor == arrowColor &&
+      other.aimColor == aimColor &&
       other.appColor == appColor &&
       other.brightness == brightness;
 
@@ -357,6 +397,8 @@ class const PlayerLook({
     matStrength,
     showsPlaces,
     arrow,
+    arrowColor,
+    aimColor,
     appColor,
     brightness,
   );

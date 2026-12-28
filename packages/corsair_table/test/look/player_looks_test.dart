@@ -63,6 +63,8 @@ void main() {
       matStrength: 3,
       showsPlaces: false,
       arrow: .fire,
+      arrowColor: .blue,
+      aimColor: .white,
       appColor: .rose,
       brightness: .dark,
     );
@@ -82,6 +84,8 @@ void main() {
       'theirs': 7,
       'matStrength': 99,
       'arrow': 'laser',
+      'arrowColor': 'ultraviolet',
+      'aimColor': 5,
       'appColor': 'infrared',
       'brightness': 3,
     });
