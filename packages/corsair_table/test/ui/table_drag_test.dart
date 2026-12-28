@@ -87,9 +87,10 @@ void main() {
       final inHand = _key('corsair_hand_${card.instanceId}');
       await tester.ensureVisible(inHand);
       await tester.pumpAndSettle();
-      final home = tester.getRect(inHand);
+      // The next card may cover all of it but its left edge.
+      final grip = tester.getRect(inHand).centerLeft + const Offset(10, 0);
 
-      final drag = await tester.startGesture(home.center, kind: kind);
+      final drag = await tester.startGesture(grip, kind: kind);
       await drag.moveBy(const Offset(0, -30));
       await tester.pumpAndSettle();
       // The real picture, and where it would go.
@@ -113,7 +114,7 @@ void main() {
       expect(isInHand(cubit, card), isTrue);
 
       // Anywhere on the table is good enough.
-      final again = await tester.startGesture(home.center, kind: kind);
+      final again = await tester.startGesture(grip, kind: kind);
       await again.moveBy(const Offset(0, -30));
       await again.moveTo(
         tester.getRect(_key('corsair_drop_zone')).topCenter +

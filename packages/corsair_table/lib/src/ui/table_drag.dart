@@ -176,7 +176,7 @@ class TableDrag extends ChangeNotifier {
 }
 
 /// Lets the player drag [child]. A mouse drags in all directions. A finger
-/// that goes along the hand scrolls it, so there it has to go up or down.
+/// that goes along the hand opens its cards, so there it has to go up or down.
 class const DragSource({
   required final TableDrag drag,
 

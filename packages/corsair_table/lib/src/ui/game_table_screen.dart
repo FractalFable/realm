@@ -26,6 +26,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'hand_row.dart';
 import 'life_area.dart';
 import 'match_end_dialog.dart';
 import 'reactions.dart';
@@ -2300,8 +2301,7 @@ CardInstance? _cardIn(ProjectedGameState state, String instanceId) =>
       ],
     ].where((c) => c.instanceId == instanceId).firstOrNull;
 
-/// The cards of the hand: side by side while there is room, and then on top of
-/// each other, but never so much that one cannot be told or tapped.
+/// The cards of the hand, all of them in sight.
 class const _HandCards({
   required final TableActive active,
 
@@ -2343,7 +2343,6 @@ class const _HandCards({
       counterOf: (card) => projected.counterOf(card, catalog),
     );
     final about = _aboutOf(active);
-    final width = metrics.handCardWidth;
     if (hand.isEmpty) {
       return SizedBox(
         key: const ValueKey('corsair_hand_sheet'),
@@ -2351,46 +2350,29 @@ class const _HandCards({
         child: Center(child: Text('Hand is empty', style: context.texts.small)),
       );
     }
+    final cards = {for (final card in hand) card.instanceId: card};
+    // While cards are there to be tapped, a finger only looks for one.
+    final isPicking = active.isInteractive && _tapped(active) != null;
     return SizedBox(
       key: const ValueKey('corsair_hand_sheet'),
       height: metrics.handCardHeight + 8,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final step = hand.length < 2
-              ? width
-              : ((box.maxWidth - 8 - width) / (hand.length - 1)).clamp(
-                  math.max(width * 0.6, 48.0),
-                  width + 8,
-                );
-          return Center(
-            child: SingleChildScrollView(
-              scrollDirection: .horizontal,
-              child: SizedBox(
-                width: step * (hand.length - 1) + width + 8,
-                child: Stack(
-                  children: [
-                    // Nothing covers the card that a question is about.
-                    for (final (i, card) in [
-                      ...hand.indexed.where((c) => c.$2.instanceId != about),
-                      ...hand.indexed.where((c) => c.$2.instanceId == about),
-                    ])
-                      AnimatedPositioned(
-                        key: ValueKey('hand_place_${card.instanceId}'),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        left: i * step + 4,
-                        // The chosen card is lifted out of the hand.
-                        top: _isUp(card) ? 0 : 6,
-                        child: _handCard(context, card),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: HandRow(
+          ids: [...cards.keys],
+          cardWidth: metrics.handCardWidth,
+          open: about ?? active.selectedHandInstanceId ?? waiting,
+          isUp: (id) => _isUp(cards[id]!),
+          // Nothing covers the card that a question is about.
+          front: about,
+          isCarrying: drag.play != null,
+          staysOpen: isPicking,
+          onSlide: (id) {
+            if (isPicking || active.selectedHandInstanceId == id) return;
+            context.read<TableCubit>().selectHandCard(id);
+          },
+          cardBuilder: (id) => _handCard(context, cards[id]!),
+        ),
       ),
     );
   }
