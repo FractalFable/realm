@@ -82,6 +82,7 @@ class MatchService(
   final String packVersion = starterPackVersion,
   final DateTime Function() clock = DateTime.now,
   final Future<void> Function(String matchId)? onMatchFinished,
+  final void Function()? onRematchStarted,
 }) {
   final GameEngine _engine = GameEngine(_catalog);
   final Map<String, ActiveMatch> _matches = {};
@@ -179,8 +180,63 @@ class MatchService(
       startedAt: clock().toUtc(),
     );
     final loaded = await _buildActiveMatch(row, const []);
-    _matches[row.id] = loaded;
-    return Ok(loaded);
+    // A player can have come to it meanwhile. Both have to see the same one.
+    return Ok(_matches[row.id] ??= loaded);
+  }
+
+  /// Starts another match between the players of [last], which is over, with the
+  /// same decks and seats, or returns the one that they already have.
+  ///
+  /// It never changes ratings, whatever [last] was: two players who go on
+  /// against each other could otherwise move them as they like.
+  Future<ApiResult<String>> startRematch(ActiveMatch last) async {
+    if (!last.state.isGameOver) {
+      return Err(
+        ApiError(code: .conflict, message: 'The match is still going on.'),
+      );
+    }
+    final MatchRow(:p1AccountId, :p2AccountId) = last.meta;
+    if (await findRematch(last) case final started?) {
+      return Ok(started);
+    }
+    for (final accountId in [p1AccountId, p2AccountId]) {
+      if (await findActiveMatchForAccount(accountId) != null) {
+        return Err(
+          ApiError(
+            code: .conflict,
+            message: 'One of you is in another match already.',
+          ),
+        );
+      }
+    }
+    final created = await createMatch(
+      mode: 'room',
+      p1AccountId: p1AccountId,
+      p2AccountId: p2AccountId,
+      p1Deck: last.meta.p1Deck,
+      p2Deck: last.meta.p2Deck,
+      allowSpectators: last.meta.allowSpectators,
+    );
+    switch (created) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        onRematchStarted?.call();
+        return Ok(value.meta.id);
+    }
+  }
+
+  /// The match that the players of [last] are playing against each other now, or
+  /// `null`.
+  Future<String?> findRematch(ActiveMatch last) async {
+    final MatchRow(:id, :p1AccountId, :p2AccountId) = last.meta;
+    final active = await findActiveMatchForAccount(p1AccountId);
+    if (active == null || active.matchId == id) {
+      return null;
+    }
+    final row = await _repository.findById(active.matchId);
+    final players = {row?.p1AccountId, row?.p2AccountId};
+    return players.containsAll([p1AccountId, p2AccountId]) ? row?.id : null;
   }
 
   /// Loads an active or finished match from cache or reconstructs it from

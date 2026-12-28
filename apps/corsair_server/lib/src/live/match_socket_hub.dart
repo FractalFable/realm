@@ -108,6 +108,9 @@ class MatchSocketHub(
     }
 
     _send(peer, _snapshotFor(match, room, viewer));
+    if (viewer.seat != null && match.state.isGameOver) {
+      unawaited(_onReturnAfterEnd(match, room));
+    }
     unawaited(_readLoop(match, room, peer));
   }
 
@@ -204,6 +207,9 @@ class MatchSocketHub(
       case RequestResyncMessage():
         final latest = await _matches.loadMatch(match.meta.id) ?? match;
         _send(peer, _snapshotFor(latest, room, peer.viewer));
+        if (latest.state.isGameOver) {
+          _announceRematch(latest, room);
+        }
       case SendEmoteMessage(:final emote):
         final seat = peer.viewer.seat;
         if (seat == null || !room.allowEmote(seat, now, emoteCooldown)) {
@@ -217,6 +223,8 @@ class MatchSocketHub(
             sentAtMs: now.millisecondsSinceEpoch,
           ),
         );
+      case AskForRematchMessage():
+        await _onRematchAsked(match, room, peer);
       case SubmitMatchActionMessage(:final expectedSequence, :final action):
         if (peer.viewer == .spectator) {
           _send(
@@ -243,7 +251,82 @@ class MatchSocketHub(
               room.cancelAllGraceTimers();
             }
             _broadcastSnapshots(updated, room);
+            if (updated.state.isGameOver) {
+              _announceRematch(updated, room);
+            }
         }
+    }
+  }
+
+  /// Somebody came to a match that is over. The connection can have been lost
+  /// just as the next one started, and then they still find it.
+  Future<void> _onReturnAfterEnd(ActiveMatch match, _MatchRoom room) async {
+    try {
+      final found = await _matches.findRematch(match);
+      // One can have started meanwhile.
+      room.nextMatchId ??= found;
+    } on Object catch (e) {
+      stderr.writeln('match_ws_rematch(${match.meta.id}): ${e.runtimeType}');
+    }
+    _announceRematch(match, room);
+  }
+
+  Future<void> _onRematchAsked(
+    ActiveMatch match,
+    _MatchRoom room,
+    _ConnectedPeer peer,
+  ) async {
+    final seat = peer.viewer.seat;
+    // One that has left meanwhile does not wait for an answer.
+    if (seat == null || !match.state.isGameOver || !room.peers.contains(peer)) {
+      return;
+    }
+    if (!room.startsRematch && room.nextMatchId == null) {
+      room
+        ..rematchProblem = null
+        ..rematchAskedBy.add(seat);
+    }
+    if (room.startsRematch ||
+        room.nextMatchId != null ||
+        room.rematchAskedBy.length < PlayerSeat.values.length) {
+      _announceRematch(match, room);
+      return;
+    }
+    room.startsRematch = true;
+    try {
+      switch (await _matches.startRematch(match)) {
+        case Ok(:final value):
+          room.nextMatchId = value;
+        case Err(:final error):
+          room.rematchProblem = error.message;
+      }
+    } on Object catch (e) {
+      stderr.writeln('match_ws_rematch(${match.meta.id}): ${e.runtimeType}');
+      room.rematchProblem = 'The rematch did not start. Try again.';
+    } finally {
+      room
+        ..startsRematch = false
+        ..rematchAskedBy.clear();
+    }
+    _announceRematch(match, room);
+  }
+
+  /// Tells both players whether there will be another match.
+  void _announceRematch(ActiveMatch match, _MatchRoom room) {
+    for (final peer in room.peers.toList()) {
+      if (peer.viewer.seat case final seat?) {
+        _send(
+          peer,
+          MatchRematchMessage(
+            asked: room.rematchAskedBy.contains(seat),
+            opponentAsked: room.rematchAskedBy.contains(seat.opponent),
+            opponentHere: room.isSeatConnected(seat.opponent),
+            wasRated: match.meta.mode != 'room',
+            nextMatchId: room.nextMatchId,
+            problem: room.rematchProblem,
+          ),
+        );
+      }
     }
   }
 
@@ -254,7 +337,11 @@ class MatchSocketHub(
 
     final current = _matches.cachedMatch(match.meta.id) ?? match;
     if (peer.viewer.seat case final seat?) {
-      if (!room.isSeatConnected(seat) && !current.state.isGameOver) {
+      if (!room.isSeatConnected(seat) && current.state.isGameOver) {
+        // Nobody is taken into a match that they no longer wait for.
+        room.rematchAskedBy.remove(seat);
+        _announceRematch(current, room);
+      } else if (!room.isSeatConnected(seat)) {
         final deadline = clock().toUtc().add(disconnectGrace);
         _broadcast(
           room,
@@ -288,6 +375,7 @@ class MatchSocketHub(
       if (updated != null && room != null) {
         room.cancelAllGraceTimers();
         _broadcastSnapshots(updated, room);
+        _announceRematch(updated, room);
       }
     } on Object catch (e) {
       stderr.writeln('match_ws_grace($matchId): ${e.runtimeType}');
@@ -391,6 +479,12 @@ final class _MatchRoom {
   final Set<_ConnectedPeer> peers = {};
   final Map<PlayerSeat, Timer> _graceTimers = {};
   final Map<PlayerSeat, DateTime> _lastEmoteBySeat = {};
+
+  /// Who wants to play again, now that the match is over.
+  final Set<PlayerSeat> rematchAskedBy = {};
+  bool startsRematch = false;
+  String? nextMatchId;
+  String? rematchProblem;
 
   bool isSeatConnected(PlayerSeat seat) =>
       peers.any((peer) => peer.viewer.seat == seat);

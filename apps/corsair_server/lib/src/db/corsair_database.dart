@@ -179,6 +179,7 @@ final class CorsairDatabase._(
       await _roomRepository.markMatchFinished(matchId);
       live.publish(CorsairLiveEvents.roomsChanged);
     },
+    onRematchStarted: () => live.publish(CorsairLiveEvents.roomsChanged),
   );
 
   /// Public and private game rooms.

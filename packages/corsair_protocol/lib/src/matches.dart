@@ -181,6 +181,7 @@ sealed class MatchClientMessage {
         'emote' => SendEmoteMessage(
           emote: MatchEmote.fromName(json['emote']! as String),
         ),
+        'rematch' => const AskForRematchMessage(),
         final other => throw ArgumentError.value(
           other,
           'type',
@@ -228,6 +229,14 @@ final class const SendEmoteMessage({required final MatchEmote emote})
   Map<String, Object?> toJson() => {'type': 'emote', 'emote': emote.name};
 }
 
+/// Asks the opponent of a match that is over for another one. It starts once
+/// both have asked.
+@immutable
+final class const AskForRematchMessage() extends MatchClientMessage {
+  @override
+  Map<String, Object?> toJson() => {'type': 'rematch'};
+}
+
 /// Server-to-client WebSocket message on `/api/v1/matches/<matchId>/ws`.
 @immutable
 sealed class MatchServerMessage {
@@ -261,6 +270,14 @@ sealed class MatchServerMessage {
           sentAtMs: json['sentAtMs']! as int,
         ),
         'pong' => const MatchPongMessage(),
+        'rematch' => MatchRematchMessage(
+          asked: json['asked']! as bool,
+          opponentAsked: json['opponentAsked']! as bool,
+          opponentHere: json['opponentHere']! as bool,
+          wasRated: json['wasRated']! as bool,
+          nextMatchId: json['nextMatchId'] as String?,
+          problem: json['problem'] as String?,
+        ),
         final other => throw ArgumentError.value(
           other,
           'type',
@@ -338,6 +355,59 @@ final class const MatchEmoteMessage({
     'emote': emote.name,
     'sentAtMs': sentAtMs,
   };
+}
+
+/// Whether there will be another match between the same players. Each of them
+/// gets their own once the match is over, and again whenever it changes.
+@immutable
+final class const MatchRematchMessage({
+  /// Whether the receiver has asked for it.
+  required final bool asked,
+  required final bool opponentAsked,
+
+  /// Whether the opponent is still at the table.
+  required final bool opponentHere,
+
+  /// Whether the match that is over changed ratings. A rematch never does.
+  required final bool wasRated,
+
+  /// The next match, once it has started.
+  final String? nextMatchId,
+
+  /// Why it did not start although both had asked.
+  final String? problem,
+}) extends MatchServerMessage {
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'rematch',
+    'asked': asked,
+    'opponentAsked': opponentAsked,
+    'opponentHere': opponentHere,
+    'wasRated': wasRated,
+    'nextMatchId': ?nextMatchId,
+    'problem': ?problem,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MatchRematchMessage &&
+          other.asked == asked &&
+          other.opponentAsked == opponentAsked &&
+          other.opponentHere == opponentHere &&
+          other.wasRated == wasRated &&
+          other.nextMatchId == nextMatchId &&
+          other.problem == problem);
+
+  @override
+  int get hashCode => Object.hash(
+    asked,
+    opponentAsked,
+    opponentHere,
+    wasRated,
+    nextMatchId,
+    problem,
+  );
 }
 
 /// Keepalive reply from the server.

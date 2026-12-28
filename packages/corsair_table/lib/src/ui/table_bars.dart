@@ -472,8 +472,24 @@ _Status _gameOverStatus(
   return _Status(
     key: const ValueKey('corsair_game_over_banner'),
     title: active.isTry ? 'Try over. $winner ($reason)' : '$winner ($reason)',
+    note: _rematchNote(active),
     tone: .over,
     buttons: [
+      if (active.rematch case final rematch?
+          when !rematch.asked &&
+              rematch.opponentHere &&
+              rematch.nextMatchId == null)
+        Semantics(
+          identifier: 'corsair_rematch',
+          child: RealmButton(
+            key: const ValueKey('corsair_rematch'),
+            onPressed: active.reconnecting
+                ? null
+                : () => unawaited(cubit.askForRematch()),
+            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            child: Text(rematch.opponentAsked ? 'Accept Rematch' : 'Rematch'),
+          ),
+        ),
       if (active.isTry) ...[
         if (!hasCheckpoint)
           button(
@@ -520,6 +536,22 @@ _Status _gameOverStatus(
 void _reviewMatch(BuildContext context, TableCubit cubit) {
   RealmToasts.of(context).clear();
   unawaited(cubit.openLocalReplay());
+}
+
+/// What there is to know about another match with the same opponent.
+String? _rematchNote(TableActive active) {
+  final opponent = active.topHandle;
+  return switch (active.rematch) {
+    MatchRematchMessage(nextMatchId: _?) => 'The rematch begins.',
+    MatchRematchMessage(opponentHere: false) => '$opponent has left.',
+    MatchRematchMessage(:final problem?) => problem,
+    MatchRematchMessage(asked: true) => 'Waiting for $opponent to accept.',
+    MatchRematchMessage(opponentAsked: true, wasRated: true) =>
+      '$opponent wants a rematch, without ratings.',
+    MatchRematchMessage(opponentAsked: true) => '$opponent wants a rematch.',
+    MatchRematchMessage(wasRated: true) => 'A rematch does not change ratings.',
+    _ => null,
+  };
 }
 
 /// Whether [active] is a match on this device that is over.
@@ -1341,7 +1373,7 @@ class const _BottomBar({
                                   ),
                                 ),
                               ),
-                              energy,
+                              if (!isOver) energy,
                             ],
                           ),
                         )

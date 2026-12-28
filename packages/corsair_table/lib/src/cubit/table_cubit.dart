@@ -609,10 +609,10 @@ class TableCubit extends Cubit<TableState> {
     }
     _stopSessionTimers();
     final generation = _reconnectGeneration;
+    _activeMatchId = matchId;
     await _disconnectOnline();
     if (isClosed || generation != _reconnectGeneration) return;
     _clearLocalMatch();
-    _activeMatchId = matchId;
     _p1Connected = _p2Connected = true;
     _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
     _emotesMuted = false;
@@ -1171,6 +1171,30 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Asks the opponent of an online match that is over for another one. The
+  /// answer of the server is in [TableActive.rematch].
+  Future<void> askForRematch() async {
+    final current = state;
+    final repository = _onlineRepository;
+    if (current is! TableActive ||
+        current.rematch == null ||
+        current.reconnecting ||
+        repository == null) {
+      return;
+    }
+    final generation = _reconnectGeneration;
+    try {
+      await repository.send(const AskForRematchMessage());
+      // Repository implementations may throw platform-specific transport errors.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      if (isClosed || generation != _reconnectGeneration) return;
+      if (state case final TableActive table) {
+        emit(table.copyWith(errorBanner: 'You did not ask: $error'));
+      }
+    }
+  }
+
   static MatchEmote? _botAnswerTo(MatchEmote emote) => switch (emote) {
     .hello || .goodLuck || .gg => emote,
     .nicePlay || .wellPlayed => .thanks,
@@ -1237,10 +1261,20 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Leaves the online match [matchId], unless the table has another one by now.
+  Future<void> leaveOnlineMatch(String matchId) async {
+    if (_activeMatchId == matchId) {
+      await reset();
+    }
+  }
+
   /// Disconnects any active session and returns to [TableIdle].
   Future<void> reset() async {
     _stopSessionTimers();
+    final generation = _reconnectGeneration;
     await _disconnectOnline();
+    // Another match can have begun while the connection closed.
+    if (generation != _reconnectGeneration) return;
     _clearLocalMatch();
     if (!isClosed) {
       emit(const TableIdle());
@@ -1634,6 +1668,7 @@ class TableCubit extends Cubit<TableState> {
             emotes: before?.emotes ?? const {},
             emotesMuted: _emotesMuted,
             emoteCoolingDown: before?.emoteCoolingDown ?? false,
+            rematch: before?.rematch,
             legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
           ),
         );
@@ -1678,6 +1713,10 @@ class TableCubit extends Cubit<TableState> {
         }
       case MatchPongMessage():
         break;
+      case MatchRematchMessage():
+        if (state case final TableActive table when table.mode == .online) {
+          emit(table.copyWith(rematch: message));
+        }
       case MatchEmoteMessage(:final seat, :final emote, :final sentAtMs):
         final current = state;
         if (current is! TableActive) break;
@@ -1735,7 +1774,11 @@ class TableCubit extends Cubit<TableState> {
     final latest = state;
     emit(
       latest is TableActive
-          ? latest.copyWith(reconnecting: false, errorBanner: message)
+          ? latest.copyWith(
+              reconnecting: false,
+              errorBanner: message,
+              clearRematch: true,
+            )
           : TableError(message),
     );
   }
