@@ -34,6 +34,10 @@ void main() {
       ..picked = PictureFile(name: 'sea.png', bytes: _png);
     looks = PlayerLooks(MemoryAppStorage(), files: files);
     addTearDown(looks.dispose);
+    // The arrow of the preview never stops moving.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -99,6 +103,23 @@ void main() {
     await tap(tester, 'mat_default');
     await tap(tester, 'sleeve_default');
     expect(looks.look.mine, const SideLook());
+  });
+
+  testWidgets('the arrow is chosen for both sides', (tester) async {
+    await open(tester);
+    expect(looks.look.arrow, ArrowStyle.map);
+    for (final style in [...ArrowStyle.values.skip(1), ArrowStyle.map]) {
+      await tap(tester, 'arrow_${style.name}');
+      expect(looks.look, PlayerLook(arrow: style));
+      final chosen = tester
+          .widgetList<RealmPressable>(find.byType(RealmPressable))
+          .where(
+            (tile) =>
+                (tile.selected ?? false) &&
+                '${tile.key}'.contains('corsair_look_arrow_'),
+          );
+      expect(chosen.single.key, ValueKey('corsair_look_arrow_${style.name}'));
+    }
   });
 
   testWidgets('an own picture is added and deleted', (tester) async {

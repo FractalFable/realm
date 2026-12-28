@@ -67,6 +67,20 @@ enum LookPattern {
   final String label;
 }
 
+/// How the arrow from an attacker to its target looks. The first one is how the
+/// app comes.
+enum ArrowStyle {
+  map('Treasure map'),
+  ray('Bright ray'),
+  fire('Fire'),
+  chevrons('Chevrons'),
+  brush('Brush');
+
+  new(this.label);
+
+  final String label;
+}
+
 typedef _Json = Map<String, Object?>;
 
 /// How a playmat or a sleeve looks. Where there is none, it looks as the app
@@ -246,6 +260,9 @@ class const PlayerLook({
   /// Whether places without a card can be seen.
   final bool showsPlaces = true,
 
+  /// The arrow of every attack, of both players.
+  final ArrowStyle arrow = .map,
+
   /// The color of buttons and links, or `null` for that of the operator.
   final LookColor? appColor,
 
@@ -262,6 +279,7 @@ class const PlayerLook({
       _ => 7,
     },
     showsPlaces: json['places'] != false,
+    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
     appColor: LookColor.values.asNameMap()[json['appColor']],
     brightness: Brightness.values.asNameMap()[json['brightness']],
   );
@@ -274,6 +292,7 @@ class const PlayerLook({
     'oneMat': isOneMat,
     'matStrength': matStrength,
     'places': showsPlaces,
+    'arrow': arrow.name,
     'appColor': ?appColor?.name,
     'brightness': ?brightness?.name,
   };
@@ -304,6 +323,7 @@ class const PlayerLook({
     bool? isOneMat,
     int? matStrength,
     bool? showsPlaces,
+    ArrowStyle? arrow,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
   }) => PlayerLook(
@@ -312,6 +332,7 @@ class const PlayerLook({
     isOneMat: isOneMat ?? this.isOneMat,
     matStrength: matStrength ?? this.matStrength,
     showsPlaces: showsPlaces ?? this.showsPlaces,
+    arrow: arrow ?? this.arrow,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
   );
@@ -324,6 +345,7 @@ class const PlayerLook({
       other.isOneMat == isOneMat &&
       other.matStrength == matStrength &&
       other.showsPlaces == showsPlaces &&
+      other.arrow == arrow &&
       other.appColor == appColor &&
       other.brightness == brightness;
 
@@ -334,6 +356,7 @@ class const PlayerLook({
     isOneMat,
     matStrength,
     showsPlaces,
+    arrow,
     appColor,
     brightness,
   );
