@@ -1413,6 +1413,26 @@ class _BoardZoneSection extends StatelessWidget {
       ),
     );
     final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
+    final topOfTrash = catalog[board.trash.lastOrNull?.cardId ?? ''];
+    final trash = CardPile(
+      key: ValueKey('corsair_trash_${board.seat.name}'),
+      label: words.trash,
+      count: board.trash.length,
+      width: sideWidth,
+      height: pileHeight,
+      top: topOfTrash,
+      onPressed: () => unawaited(
+        showTrashViewerDialog(
+          context,
+          title: '$handle ${words.trash}',
+          cards: board.trash,
+          catalog: catalog,
+          artBuilder: CardArtScope.maybeOf(context),
+          sort: trashSort,
+          onSort: onSortTrash,
+        ),
+      ),
+    );
     final piles = [
       EffectAnchor(
         place: .deck(seat),
@@ -1426,25 +1446,12 @@ class _BoardZoneSection extends StatelessWidget {
       ),
       EffectAnchor(
         place: .trash(seat),
-        child: CardPile(
-          key: ValueKey('corsair_trash_${board.seat.name}'),
-          label: words.trash,
-          count: board.trash.length,
-          width: sideWidth,
-          height: pileHeight,
-          top: catalog[board.trash.lastOrNull?.cardId ?? ''],
-          onPressed: () => unawaited(
-            showTrashViewerDialog(
-              context,
-              title: '$handle ${words.trash}',
-              cards: board.trash,
-              catalog: catalog,
-              artBuilder: CardArtScope.maybeOf(context),
-              sort: trashSort,
-              onSort: onSortTrash,
-            ),
-          ),
-        ),
+        child: topOfTrash == null
+            ? trash
+            : PreviewOnHover(
+                card: PreviewedCard(definition: topOfTrash, words: words),
+                child: trash,
+              ),
       ),
     ];
     // Where the card of the hand that is dragged comes to lie.

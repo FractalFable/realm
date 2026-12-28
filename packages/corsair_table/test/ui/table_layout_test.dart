@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -413,6 +414,177 @@ void main() {
       expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
     });
   }
+
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 844),
+    Size(844, 390),
+    Size(1366, 650),
+    Size(1920, 1080),
+    Size(2560, 1440),
+  ]) {
+    testWidgets('the deck and the trash show a whole card at $size', (
+      tester,
+    ) async {
+      await pump(tester, size);
+      final piles = find.byType(CardPile);
+      expect(piles, findsNWidgets(4));
+      for (final pile in piles.evaluate()) {
+        final box = tester.getSize(find.byWidget(pile.widget));
+        // The cards below the top one stick out by 4.
+        expect(
+          (box.height - 4) / (box.width - 4),
+          closeTo(BoardCardTile.ratio, 0.001),
+        );
+      }
+      // On top of each other, they are as high as a card in play.
+      if (size.width >= 1920) {
+        expect(
+          rectOf(tester, 'corsair_trash_p1').bottom -
+              tester.getRect(piles.at(2)).top,
+          closeTo(rectOf(tester, 'corsair_card_a1').height, 6),
+        );
+      }
+    });
+  }
+
+  String shownName(WidgetTester tester) => tester
+      .widget<CardPreview>(_key('corsair_card_preview'))
+      .card
+      .definition
+      .id;
+
+  for (final brightness in Brightness.values) {
+    testWidgets('the top of a trash gets large, and so do the cards in it, in '
+        '${brightness.name}', (tester) async {
+      final repo = await pump(
+        tester,
+        const Size(1920, 1080),
+        brightness: brightness,
+        cardArtBuilder: (_, card, _) =>
+            SizedBox.expand(key: ValueKey('art_${card.id}')),
+      );
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      for (final seat in ['p2', 'p1']) {
+        await mouse.moveTo(rectOf(tester, 'corsair_trash_$seat').center);
+        await tester.pump(CardPreviewHost.delay);
+        await tester.pump();
+        expect(shownName(tester), 'EX01-004');
+        // A click opens it, as always.
+        final at = rectOf(tester, 'corsair_trash_$seat').center;
+        await mouse.down(at);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(_key('corsair_trash_dialog'), findsOneWidget);
+        expect(_key('corsair_trash_card_${seat}_trash'), findsOneWidget);
+        await tester.tap(_key('corsair_trash_close'));
+        await tester.pumpAndSettle();
+        await mouse.moveTo(Offset.zero);
+        await tester.pump(const Duration(seconds: 1));
+        expect(_key('corsair_card_preview'), findsNothing);
+      }
+
+      // Another card gets on top while the pointer rests there.
+      final at = rectOf(tester, 'corsair_trash_p1').center;
+      await mouse.moveTo(at);
+      await tester.pump(CardPreviewHost.delay);
+      final state = midGame(catalog, 'layout');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState.fromJson({
+            ...state.toJson(),
+            'sequence': state.sequence + 1,
+            'p1': {
+              ...state.p1.toJson(),
+              'trash': [
+                for (final card in [
+                  ...state.p1.trash,
+                  CardInstance(instanceId: 'newer', cardId: 'EX01-009'),
+                ])
+                  card.toJson(),
+              ],
+            },
+          }),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(shownName(tester), 'EX01-009');
+
+      // The cards in it get large, too.
+      await mouse.down(at);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(_key('corsair_trash_dialog'), findsOneWidget);
+      expect(_key('corsair_card_preview'), findsNothing);
+      for (final (id, card) in [
+        ('p1_trash', 'EX01-004'),
+        ('newer', 'EX01-009'),
+      ]) {
+        await mouse.moveTo(rectOf(tester, 'corsair_trash_card_$id').center);
+        await tester.pump(CardPreviewHost.delay);
+        await tester.pump();
+        expect(shownName(tester), card);
+        expect(
+          find.descendant(
+            of: _key('corsair_card_preview'),
+            matching: _key('art_$card'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      // It is in nobody's way: a click beside the trash still closes it.
+      await mouse.moveTo(const Offset(5, 5));
+      await mouse.down(const Offset(5, 5));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(_key('corsair_trash_dialog'), findsNothing);
+      expect(_key('corsair_card_preview'), findsNothing);
+    });
+  }
+
+  testWidgets('the first card in a trash gets large below the pointer, and is '
+      'gone with it', (tester) async {
+    final repo = await pump(tester, const Size(1280, 800));
+    var sequence = midGame(catalog, 'layout').sequence;
+    Future<void> trash(List<CardInstance> cards) async {
+      final state = midGame(catalog, 'layout');
+      repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState.fromJson({
+            ...state.toJson(),
+            'sequence': ++sequence,
+            'p1': {
+              ...state.p1.toJson(),
+              'trash': [for (final card in cards) card.toJson()],
+            },
+          }),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(CardPreviewHost.delay);
+      await tester.pump();
+    }
+
+    await trash(const []);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(rectOf(tester, 'corsair_trash_p1').center);
+    await tester.pump(CardPreviewHost.delay * 2);
+    expect(_key('corsair_card_preview'), findsNothing);
+    await trash([CardInstance(instanceId: 'first', cardId: 'EX01-009')]);
+    expect(shownName(tester), 'EX01-009');
+    await trash(const []);
+    expect(_key('corsair_card_preview'), findsNothing);
+  });
 
   testWidgets('a card that is gone is no longer shown', (tester) async {
     final repo = await pump(tester, const Size(1280, 800));

@@ -252,6 +252,13 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
     );
   }
 
+  /// Another card has come to where the pointer is, such as on top of a trash.
+  void _change(_PreviewOnHoverState from) {
+    final shown = _shown.value;
+    if (_from != from || shown == null) return;
+    _shown.value = (card: from.widget.card, place: shown.place);
+  }
+
   void _leave() {
     _timer?.cancel();
     _from = null;
@@ -445,6 +452,16 @@ class const PreviewOnHover({
 class _PreviewOnHoverState extends State<PreviewOnHover> {
   /// The host that shows this card, while the pointer is on it.
   _CardPreviewHostState? _shownBy;
+
+  @override
+  void didUpdateWidget(PreviewOnHover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_shownBy case final host?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && host.mounted) host._change(this);
+      });
+    }
+  }
 
   @override
   void dispose() {
