@@ -27,7 +27,7 @@ class _Device {
     storage: storage,
     accountId: () => null,
   );
-  late final looks = PlayerLooks(storage);
+  late final looks = PlayerLooks(storage, files: FakePictureFiles());
   late final parts = corsairBackupParts(
     storage: storage,
     catalog: catalog,
@@ -141,11 +141,9 @@ class _Device {
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
     ]);
+    await looks.add(utf8.encode('a sea'), .mat, id: 'sea');
     looks.look = const PlayerLook(
-      mine: SideLook(
-        mat: DrawnDesign(.waves, .teal),
-        sleeve: DrawnDesign(.rays, .rose),
-      ),
+      mine: SideLook(mat: OwnPicture('sea'), sleeve: DrawnDesign(.rays, .rose)),
     );
   }
 }
@@ -163,7 +161,7 @@ void main() {
       '1 unfinished match',
       '1 deck',
       '2 cards on your lists',
-      'Playmats and sleeves',
+      'Playmats and sleeves, with 1 own picture',
     ]);
 
     final fresh = _Device();
@@ -178,7 +176,8 @@ void main() {
       '1 unfinished match is back.',
       '1 deck is back.',
       '2 cards are back on your lists.',
-      'Your playmats and sleeves are back.',
+      'Your playmats, sleeves, and colors are back.',
+      '1 own picture is back.',
     ]);
     // The deck has another ID, and the time at which it came back.
     final again = await fresh.backUp();
@@ -221,7 +220,7 @@ void main() {
     // The same deck, changed in another way.
     await now.saveDeck('Mine', less: 2);
     await now.lists.change(const [CardStep('EX01-003', owned: 1)]);
-    now.looks.look = const PlayerLook(isOneMat: true);
+    now.looks.look = const PlayerLook(appColor: .teal);
 
     expect(await now.restore(json), [
       'What you reached on your voyages is back.',
@@ -234,8 +233,9 @@ void main() {
       '1 deck is back.',
       '1 card is back on your lists.',
       'Playmats and sleeves: what you have chosen here stays.',
+      '1 own picture is back.',
     ]);
-    expect(now.looks.look, const PlayerLook(isOneMat: true));
+    expect(now.looks.look, const PlayerLook(appColor: .teal));
     expect(jsonEncode(now.voyages.load()), jsonEncode(run));
     expect(now.voyages.loadProgress().won, 2);
     expect(now.voyages.loadProgress().leaders, {'OTHER', 'CUSTOM'});
@@ -510,11 +510,47 @@ void main() {
     expect(empty, findsNothing);
   });
 
+  test('looks come back without the pictures that cannot', () async {
+    final old = _Device();
+    await old.fill();
+    final kept = (await old.backUp())['looks']! as Map<String, Object?>;
+    final fresh = _Device();
+    final [picture] = kept['pictures']! as List<Object?>;
+    final part = fresh.parts.last;
+    final news = await part.restore({
+      'look': kept['look'],
+      'pictures': [
+        {...picture! as Map<String, Object?>, 'file': '?'},
+        {'id': 'hat', 'kind': 'hat', 'file': ''},
+        {...picture as Map<String, Object?>, 'id': 'a/../b'},
+      ],
+    });
+    expect(news, [
+      'Your playmats, sleeves, and colors are back.',
+      '3 own pictures are damaged.',
+    ]);
+    expect(
+      fresh.looks.look,
+      const PlayerLook(mine: SideLook(sleeve: DrawnDesign(.rays, .rose))),
+    );
+
+    final full = _Device();
+    for (var i = 0; i < LookKind.mat.maxPictures; i++) {
+      await full.looks.add(utf8.encode('$i'), .mat);
+    }
+    expect(await full.parts.last.restore(kept), [
+      'Your playmats, sleeves, and colors are back.',
+      '1 own picture left out, because you have as many as fit.',
+    ]);
+    expect(full.looks.look.mine.mat, isNull);
+  });
+
   test('looks that are damaged, missing, or too much are told', () async {
     final device = _Device();
     final part = device.parts.last;
-    expect(await part.restore({'look': 3}), [
-      'Playmats and sleeves: this part is damaged in the backup.',
+    expect(await part.restore({'look': 3, 'pictures': 'none'}), [
+      'Playmats and sleeves: a part of it is damaged in the backup.',
+      '1 own picture is damaged.',
     ]);
     expect(await part.restore(const <String, Object?>{}), [
       'Playmats and sleeves: all of it was here.',
@@ -527,7 +563,7 @@ void main() {
     device.storage.isFull = true;
     expect(
       await part.restore({'look': const PlayerLook(isOneMat: true).toJson()}),
-      ['This device has no room for your playmats and sleeves.'],
+      ['This device has no room for your playmats, sleeves, and colors.'],
     );
     expect(device.looks.look, const PlayerLook());
   });

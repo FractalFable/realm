@@ -78,8 +78,6 @@ class CorsairApp extends StatefulWidget {
 }
 
 class _CorsairAppState extends State<CorsairApp> {
-  late Brightness? _brightness = widget.brightness;
-
   /// The last one that turned out to be no different from [_activeCatalog].
   CardCatalog? _sameCatalog;
   late CardCatalog _activeCatalog =
@@ -671,14 +669,6 @@ class _CorsairAppState extends State<CorsairApp> {
   }
 
   @override
-  void didUpdateWidget(covariant CorsairApp oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.brightness != widget.brightness) {
-      _brightness = widget.brightness;
-    }
-  }
-
-  @override
   void dispose() {
     unawaited(_catalogSubscription?.cancel());
     unawaited(_authSubscription?.cancel());
@@ -814,9 +804,9 @@ class _CorsairAppState extends State<CorsairApp> {
   }
 
   void _toggleTheme(Brightness currentBrightness) {
-    setState(() {
-      _brightness = currentBrightness == .dark ? .light : .dark;
-    });
+    _looks.look = _looks.look.copyWith(
+      brightness: () => currentBrightness == .dark ? .light : .dark,
+    );
   }
 
   void _openBackup(BuildContext context) {
@@ -947,11 +937,16 @@ class _CorsairAppState extends State<CorsairApp> {
           sounds: _sounds,
           child: LookScope(
             looks: _looks,
-            child: RealmApp.router(
-              title: branding.name,
-              branding: branding,
-              brightness: _brightness,
-              routerConfig: _router,
+            child: Builder(
+              builder: (context) {
+                final look = LookScope.of(context);
+                return RealmApp.router(
+                  title: branding.name,
+                  branding: _colored(branding, look.appColor),
+                  brightness: look.brightness ?? widget.brightness,
+                  routerConfig: _router,
+                );
+              },
             ),
           ),
         ),
@@ -959,6 +954,16 @@ class _CorsairAppState extends State<CorsairApp> {
     );
   }
 }
+
+/// [branding] in the [color] that the player likes, if there is one.
+AppBranding _colored(AppBranding branding, LookColor? color) => color == null
+    ? branding
+    : AppBranding(
+        name: branding.name,
+        primaryColorArgb: color.base.toARGB32(),
+        tagline: branding.tagline,
+        logoUrl: branding.logoUrl,
+      );
 
 /// What people play who have no deck of their own. A pack that somebody opened
 /// alone may have none for them, and then the table says so.
@@ -1055,7 +1060,7 @@ class _CorsairShell extends StatelessWidget {
                   identifier: 'corsair_look_button',
                   child: RealmIconButton(
                     key: const ValueKey('corsair_look_button'),
-                    tooltip: 'Playmats and sleeves',
+                    tooltip: 'Playmats, sleeves, and colors',
                     onPressed: () => unawaited(showLooksPage(context, looks)),
                     icon: const Icon(RealmIcons.palette),
                   ),

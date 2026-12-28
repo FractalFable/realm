@@ -72,7 +72,8 @@ void main() {
     );
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    looks = PlayerLooks(MemoryAppStorage())..look = _look;
+    looks = PlayerLooks(MemoryAppStorage(), files: FakePictureFiles())
+      ..look = _look;
     addTearDown(looks.dispose);
     await tester.pumpWidget(
       LookScope(
@@ -149,6 +150,16 @@ void main() {
     );
     // Screen readers still know them.
     expect(find.bySemanticsLabel(RegExp('^Empty .* slot')), findsWidgets);
+  });
+
+  testWidgets('a picture that is gone leaves a plain table', (tester) async {
+    await pump(tester);
+    looks.look = const PlayerLook(
+      mine: SideLook(mat: OwnPicture('gone'), sleeve: OwnPicture('gone')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(RealmIcons.sailboat), findsNWidgets(2));
   });
 
   for (final seat in PlayerSeat.values) {

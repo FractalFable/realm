@@ -3,10 +3,27 @@ import 'package:flutter/widgets.dart';
 /// What a design is for.
 enum LookKind {
   /// What the cards lie on.
-  mat,
+  mat(maxSide: 1920, maxBytes: 300 * 1024, maxPictures: 3),
 
   /// The back of the cards.
-  sleeve,
+  sleeve(maxSide: 640, maxBytes: 60 * 1024, maxPictures: 6);
+
+  /// Browsers give an app about 5 million letters. All own pictures together
+  /// take a third of that, and the past matches at most 2 million.
+  new({
+    required this.maxSide,
+    required this.maxBytes,
+    required this.maxPictures,
+  });
+
+  /// How many pixels the longer side of an own picture has at most.
+  final int maxSide;
+
+  /// How large the file of an own picture is at most in a browser.
+  final int maxBytes;
+
+  /// How many own pictures the player can keep.
+  final int maxPictures;
 }
 
 /// The colors to choose from.
@@ -55,6 +72,13 @@ typedef _Json = Map<String, Object?>;
 @immutable
 sealed class const LookDesign() {
   static LookDesign? _read(Object? json) => switch (json) {
+    {'picture': final String id} => OwnPicture(
+      id,
+      part: switch (json['part']) {
+        final int part => part.clamp(0, OwnPicture.maxPart),
+        _ => OwnPicture.middle,
+      },
+    ),
     {'pattern': final String pattern, 'color': final String color} => switch ((
       LookPattern.values.asNameMap()[pattern],
       LookColor.values.asNameMap()[color],
@@ -80,6 +104,28 @@ final class const DrawnDesign(final LookPattern pattern, final LookColor color)
 
   @override
   int get hashCode => Object.hash(pattern, color);
+}
+
+/// A picture of the player.
+final class const OwnPicture(
+  final String id, {
+
+  /// Which part can be seen where the picture is too high or too wide, from its
+  /// start at 0 to its end at [maxPart].
+  final int part = middle,
+}) extends LookDesign {
+  static const int maxPart = 10;
+  static const int middle = 5;
+
+  @override
+  _Json _toJson() => {'picture': id, if (part != middle) 'part': part};
+
+  @override
+  bool operator ==(Object other) =>
+      other is OwnPicture && other.id == id && other.part == part;
+
+  @override
+  int get hashCode => Object.hash(id, part);
 }
 
 /// The designs of one side of the table.
@@ -131,6 +177,12 @@ class const PlayerLook({
 
   /// Whether places without a card can be seen.
   final bool showsPlaces = true,
+
+  /// The color of buttons and links, or `null` for that of the operator.
+  final LookColor? appColor,
+
+  /// Light or dark, or `null` to follow the device.
+  final Brightness? brightness,
 }) {
   /// Reads what [toJson] wrote. What it does not know is left as it comes.
   factory fromJson(Map<String, Object?> json) => PlayerLook(
@@ -142,6 +194,8 @@ class const PlayerLook({
       _ => 7,
     },
     showsPlaces: json['places'] != false,
+    appColor: LookColor.values.asNameMap()[json['appColor']],
+    brightness: Brightness.values.asNameMap()[json['brightness']],
   );
 
   static const int maxStrength = 10;
@@ -152,6 +206,8 @@ class const PlayerLook({
     'oneMat': isOneMat,
     'matStrength': matStrength,
     'places': showsPlaces,
+    'appColor': ?appColor?.name,
+    'brightness': ?brightness?.name,
   };
 
   /// How much of the color of the table lies over a mat, from 0 to 1.
@@ -163,18 +219,33 @@ class const PlayerLook({
   PlayerLook withSide(SideLook look, {required bool isMine}) =>
       isMine ? copyWith(mine: look) : copyWith(theirs: look);
 
+  /// The same without the picture [id].
+  PlayerLook without(String id) {
+    SideLook clean(SideLook side) {
+      LookDesign? keep(LookDesign? design) =>
+          design is OwnPicture && design.id == id ? null : design;
+      return SideLook(mat: keep(side.mat), sleeve: keep(side.sleeve));
+    }
+
+    return copyWith(mine: clean(mine), theirs: clean(theirs));
+  }
+
   PlayerLook copyWith({
     SideLook? mine,
     SideLook? theirs,
     bool? isOneMat,
     int? matStrength,
     bool? showsPlaces,
+    LookColor? Function()? appColor,
+    Brightness? Function()? brightness,
   }) => PlayerLook(
     mine: mine ?? this.mine,
     theirs: theirs ?? this.theirs,
     isOneMat: isOneMat ?? this.isOneMat,
     matStrength: matStrength ?? this.matStrength,
     showsPlaces: showsPlaces ?? this.showsPlaces,
+    appColor: appColor == null ? this.appColor : appColor(),
+    brightness: brightness == null ? this.brightness : brightness(),
   );
 
   @override
@@ -184,9 +255,18 @@ class const PlayerLook({
       other.theirs == theirs &&
       other.isOneMat == isOneMat &&
       other.matStrength == matStrength &&
-      other.showsPlaces == showsPlaces;
+      other.showsPlaces == showsPlaces &&
+      other.appColor == appColor &&
+      other.brightness == brightness;
 
   @override
-  int get hashCode =>
-      Object.hash(mine, theirs, isOneMat, matStrength, showsPlaces);
+  int get hashCode => Object.hash(
+    mine,
+    theirs,
+    isOneMat,
+    matStrength,
+    showsPlaces,
+    appColor,
+    brightness,
+  );
 }

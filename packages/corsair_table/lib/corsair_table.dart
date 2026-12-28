@@ -5,6 +5,7 @@ export 'src/cubit/checkpoint.dart';
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
 export 'src/look/looks_page.dart' show showLooksPage;
+export 'src/look/picture_files.dart';
 export 'src/look/player_look.dart';
 export 'src/look/player_looks.dart';
 export 'src/repositories/local_match_store.dart';

@@ -576,7 +576,8 @@ final class CardListsBackup(final CardListRepository _lists)
   }
 }
 
-/// The playmats and sleeves that the player has chosen.
+/// The playmats, sleeves, and colors that the player has chosen, and their own
+/// pictures.
 final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
   @override
   String get name => 'looks';
@@ -584,29 +585,93 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
   @override
   String get label => 'Playmats and sleeves';
 
-  @override
-  Future<Result<Object?, String>> backUp() async => Ok(
-    _looks.look == const PlayerLook() ? null : {'look': _looks.look.toJson()},
-  );
+  static String _pictures(int count) => _count(count, 'own picture');
+
+  /// The pictures in [json]. What is no list counts as a damaged one.
+  static List<Object?> _read(Object json) =>
+      switch ((json as _Json)['pictures']) {
+        null => const [],
+        final List<Object?> list => list,
+        _ => const [<String, Object?>{}],
+      };
+
+  static final _id = RegExp(r'^[a-z0-9]{1,20}$');
+
+  /// The ID [id], which becomes a part of a name in the storage.
+  static String _checked(String id) =>
+      _id.hasMatch(id) ? id : throw FormatException('No ID of a picture', id);
 
   @override
-  String? describe(Object json) => label;
+  Future<Result<Object?, String>> backUp() async {
+    final pictures = [
+      for (final (:id, :kind) in _looks.pictures)
+        if (_looks.bytesOf(id) case final bytes?)
+          {'id': id, 'kind': kind.name, 'file': base64Encode(bytes)},
+    ];
+    return Ok(
+      pictures.isEmpty && _looks.look == const PlayerLook()
+          ? null
+          : {'look': _looks.look.toJson(), 'pictures': pictures},
+    );
+  }
+
+  @override
+  String? describe(Object json) => switch (_read(json).length) {
+    0 => label,
+    final count => '$label, with ${_pictures(count)}',
+  };
 
   @override
   Future<List<String>> restore(Object json) async {
-    final (value: look, :isDamaged) = _tryRead(
-      (json as _Json)['look'],
-      PlayerLook.fromJson,
-    );
-    if (isDamaged) return ['$label: this part is damaged in the backup.'];
-    // What the player has chosen here since stays.
-    if (look == null || _looks.look != const PlayerLook()) {
-      return (look ?? const PlayerLook()) == _looks.look
-          ? ['$label: all of it was here.']
-          : ['$label: what you have chosen here stays.'];
+    final pictures = _read(json);
+    final look = _tryRead((json as _Json)['look'], PlayerLook.fromJson);
+    final counts = <AddedPicture, int>{};
+    for (final picture in pictures) {
+      final read = _tryRead(
+        picture,
+        (json) => (
+          id: _checked(json['id']! as String),
+          kind: LookKind.values.byName(json['kind']! as String),
+          bytes: base64Decode(json['file']! as String),
+        ),
+      ).value;
+      final result = read == null
+          ? AddedPicture.unreadable
+          : (await _looks.add(read.bytes, read.kind, id: read.id)).result;
+      counts.update(result, (count) => count + 1, ifAbsent: () => 1);
     }
-    if (_looks.choose(look)) return ['Your playmats and sleeves are back.'];
-    _looks.look = const PlayerLook();
-    return ['This device has no room for your playmats and sleeves.'];
+    // What the player has chosen here since stays.
+    final stays =
+        _looks.look != const PlayerLook() &&
+        (look.value ?? const PlayerLook()) != _looks.look;
+    var isBack = false;
+    var hasRoom = true;
+    if (look.value case final look? when _looks.look == const PlayerLook()) {
+      final here = {for (final picture in _looks.pictures) picture.id};
+      final next = [look.mine, look.theirs]
+          .expand((side) => [side.mat, side.sleeve])
+          .whereType<OwnPicture>()
+          .where((picture) => !here.contains(picture.id))
+          .fold(look, (look, picture) => look.without(picture.id));
+      hasRoom = _looks.choose(next);
+      isBack = hasRoom && next != const PlayerLook();
+      if (!hasRoom) _looks.look = const PlayerLook();
+    }
+    final news = [
+      if (isBack) 'Your playmats, sleeves, and colors are back.',
+      if (stays) '$label: what you have chosen here stays.',
+      if (!hasRoom)
+        'This device has no room for your playmats, sleeves, and colors.',
+      if (look.isDamaged) '$label: a part of it is damaged in the backup.',
+      if (counts[AddedPicture.added] case final count?)
+        '${_pictures(count)} ${_are(count)} back.',
+      if (counts[AddedPicture.tooMany] case final count?)
+        '${_pictures(count)} left out, because you have as many as fit.',
+      if (counts[AddedPicture.noRoom] case final count?)
+        '${_pictures(count)} found no room on this device.',
+      if (counts[AddedPicture.unreadable] case final count?)
+        '${_pictures(count)} ${_are(count)} damaged.',
+    ];
+    return news.isEmpty ? ['$label: all of it was here.'] : news;
   }
 }

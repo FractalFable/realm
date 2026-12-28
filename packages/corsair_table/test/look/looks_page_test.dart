@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:flutter/widgets.dart';
@@ -7,11 +9,18 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
 
+/// One pixel.
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9'
+  'awAAAABJRU5ErkJggg==',
+);
+
 Finder _key(String name) => find.byKey(ValueKey('corsair_look_$name'));
 
 void main() {
   setUpAll(loadRealmFonts);
 
+  late FakePictureFiles files;
   late PlayerLooks looks;
 
   Future<void> open(
@@ -20,8 +29,12 @@ void main() {
     double textScale = 1,
     Brightness brightness = .light,
     int color = 0xFF1565C0,
+    bool canPick = true,
   }) async {
-    looks = PlayerLooks(MemoryAppStorage());
+    files = FakePictureFiles(canPick: canPick)
+      ..picked = PictureFile(name: 'sea.png', bytes: _png)
+      ..found = [PictureFile(name: 'found.png', bytes: _png)];
+    looks = PlayerLooks(MemoryAppStorage(), files: files);
     addTearDown(looks.dispose);
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -84,6 +97,65 @@ void main() {
     expect(looks.look.mine, const SideLook());
   });
 
+  testWidgets('an own picture is added, moved, and deleted', (tester) async {
+    await open(tester);
+    await tap(tester, 'mat_add');
+    final id = looks.picturesFor(.mat).single.id;
+    expect(looks.look.mine.mat, OwnPicture(id));
+    await tester.ensureVisible(_key('mat_part'));
+    await tester.tapAt(
+      tester.getTopRight(_key('mat_part')) + const Offset(-4, 24),
+    );
+    await tester.pumpAndSettle();
+    expect(looks.look.mine.mat, OwnPicture(id, part: OwnPicture.maxPart));
+
+    await tap(tester, 'mat_delete');
+    await tap(tester, 'keep_picture');
+    expect(looks.pictures, hasLength(1));
+    await tap(tester, 'mat_delete');
+    await tap(tester, 'delete_picture_yes');
+    expect(looks.pictures, isEmpty);
+    expect(looks.look, const PlayerLook());
+    expect(_key('mat_picture_0'), findsNothing);
+  });
+
+  testWidgets('says what is wrong with a picture', (tester) async {
+    await open(tester);
+    files.isReadable = false;
+    await tap(tester, 'sleeve_add');
+    expect(find.textContaining('"sea.png" is not a picture'), findsOneWidget);
+    expect(_key('mat_problem'), findsNothing);
+    files
+      ..isReadable = true
+      ..picked = null;
+    // Nothing chosen is no mistake.
+    await tap(tester, 'sleeve_add');
+    expect(_key('sleeve_problem'), findsNothing);
+    files.picked = PictureFile(name: 'sea.png', bytes: _png);
+    for (var i = 0; i < LookKind.sleeve.maxPictures; i++) {
+      await tap(tester, 'sleeve_add');
+    }
+    expect(_key('sleeve_problem'), findsNothing);
+    await tap(tester, 'sleeve_add');
+    expect(find.textContaining('You can keep 6 pictures'), findsOneWidget);
+    expect(looks.pictures, hasLength(6));
+  });
+
+  testWidgets('offers the downloads where no window for files opens', (
+    tester,
+  ) async {
+    await open(tester, canPick: false);
+    await tap(tester, 'mat_add');
+    await tap(tester, 'found_close');
+    expect(looks.pictures, isEmpty);
+    await tap(tester, 'mat_add');
+    await tap(tester, 'found_0');
+    expect(looks.look.mine.mat, isA<OwnPicture>());
+    files.found = const [];
+    await tap(tester, 'mat_add');
+    expect(find.textContaining('no picture in your Downloads'), findsOneWidget);
+  });
+
   testWidgets('every design can be drawn at any size', (tester) async {
     for (final size in const [Size(7, 10), Size(1600, 360), Size(390, 280)]) {
       for (final pattern in LookPattern.values) {
@@ -120,7 +192,7 @@ void main() {
         brightness: brightness,
         color: color,
       );
-      await tap(tester, 'mat_scales');
+      await tap(tester, 'mat_add');
       await tap(tester, 'sleeve_waves');
       // From the top, because the guidelines count what is scrolled away by half.
       Scrollable.of(tester.element(_key('mine'))).position.jumpTo(0);

@@ -250,6 +250,7 @@ class const CardPile({
     final colors = context.colors;
     final corners = BorderRadius.circular(8);
     final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
+    final plainBack = Icon(RealmIcons.sailboat, size: 20, color: colors.leaf);
     final face = Container(
       clipBehavior: .antiAlias,
       foregroundDecoration: BoxDecoration(
@@ -263,8 +264,12 @@ class const CardPile({
       child: switch (top) {
         _ when count == 0 => null,
         final card? => CardArt(card: card),
-        null when sleeve != null => DesignPaint(design: sleeve, kind: .sleeve),
-        null => Icon(RealmIcons.sailboat, size: 20, color: colors.leaf),
+        null when sleeve != null => DesignPaint(
+          design: sleeve,
+          kind: .sleeve,
+          fallback: Center(child: plainBack),
+        ),
+        null => plainBack,
       },
     );
     final pile = SizedBox(

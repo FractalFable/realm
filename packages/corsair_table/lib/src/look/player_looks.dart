@@ -1,24 +1,42 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
+import 'picture_files.dart';
 import 'player_look.dart';
+
+/// A picture of the player, for the playmat or the sleeves.
+typedef LookPicture = ({String id, LookKind kind});
+
+/// How it went with a picture that was to be added.
+enum AddedPicture { added, known, tooMany, unreadable, noRoom }
 
 /// How the app looks for this player. It stays on the device, also when they
 /// sign out, and nobody else gets to see it.
 class PlayerLooks extends ChangeNotifier {
   /// Reads from [_storage] what the player chose.
-  PlayerLooks(this._storage)
-    : _look = switch (_read(_storage)) {
-        final Map<String, Object?> json => .fromJson(json),
-        _ => const PlayerLook(),
-      };
+  PlayerLooks(this._storage, {this.files = const DevicePictureFiles()}) {
+    _look = switch (_read(_name)) {
+      final Map<String, Object?> json => .fromJson(json),
+      _ => const PlayerLook(),
+    };
+    _pictures = _readIndex();
+  }
 
   static const _name = 'look';
+  static const _indexName = 'look.pictures';
+  static String _pictureName(String id) => 'look.picture.$id';
+
   final AppStorage _storage;
 
-  PlayerLook _look;
+  /// Where new pictures come from.
+  final PictureFiles files;
+
+  PlayerLook _look = const PlayerLook();
+  List<LookPicture> _pictures = const [];
+  final Map<String, ImageProvider?> _images = {};
 
   /// What the player has chosen.
   PlayerLook get look => _look;
@@ -34,11 +52,109 @@ class PlayerLooks extends ChangeNotifier {
     return isKept;
   }
 
-  static Object? _read(AppStorage storage) {
+  /// The player's own pictures for [kind], the oldest first.
+  List<LookPicture> picturesFor(LookKind kind) => [
+    for (final picture in _pictures)
+      if (picture.kind == kind) picture,
+  ];
+
+  /// Every own picture.
+  List<LookPicture> get pictures => _pictures;
+
+  Object? _read(String name) {
     try {
-      return jsonDecode(storage.read(_name) ?? 'null');
+      return jsonDecode(_storage.read(name) ?? 'null');
     } on FormatException {
       return null;
+    }
+  }
+
+  List<LookPicture> _readIndex() => [
+    if (_read(_indexName) case final List<Object?> list)
+      for (final entry in list)
+        if (entry case {'id': final String id, 'kind': final String kind})
+          if (LookKind.values.asNameMap()[kind] case final kind?)
+            (id: id, kind: kind),
+  ];
+
+  bool _writeIndex(List<LookPicture> pictures) => _storage.write(
+    _indexName,
+    jsonEncode([
+      for (final (:id, :kind) in pictures) {'id': id, 'kind': kind.name},
+    ]),
+  );
+
+  /// The file of the picture [id], or `null` if it is gone or damaged.
+  Uint8List? bytesOf(String id) {
+    try {
+      return switch (_storage.read(_pictureName(id))) {
+        final text? => base64Decode(text),
+        null => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The picture [id] to draw.
+  ImageProvider? imageOf(String id) => _images.putIfAbsent(
+    id,
+    () => switch (bytesOf(id)) {
+      final bytes? => MemoryImage(bytes),
+      null => null,
+    },
+  );
+
+  /// Keeps the picture in [bytes] for [kind]. One from a backup has its [id]
+  /// already.
+  Future<({AddedPicture result, String id})> add(
+    Uint8List bytes,
+    LookKind kind, {
+    String? id,
+  }) async {
+    final name = id ?? DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    AddedPicture? refusal() {
+      // Another tab can have changed them.
+      final now = _readIndex();
+      return now.any((picture) => picture.id == name)
+          ? .known
+          : now.where((picture) => picture.kind == kind).length >=
+                kind.maxPictures
+          ? .tooMany
+          : null;
+    }
+
+    if (refusal() case final result?) return (result: result, id: name);
+    final small = await files.prepare(bytes, kind);
+    if (small == null) return (result: AddedPicture.unreadable, id: name);
+    if (refusal() case final result?) return (result: result, id: name);
+    final next = [..._readIndex(), (id: name, kind: kind)];
+    if (!_storage.write(_pictureName(name), base64Encode(small)) ||
+        !_writeIndex(next)) {
+      _storage.remove(_pictureName(name));
+      return (result: AddedPicture.noRoom, id: name);
+    }
+    _pictures = next;
+    _images.remove(name);
+    notifyListeners();
+    return (result: AddedPicture.added, id: name);
+  }
+
+  /// Deletes the picture [id]. What had it looks as the app comes again.
+  void remove(String id) {
+    final next = [
+      for (final picture in _readIndex())
+        if (picture.id != id) picture,
+    ];
+    _writeIndex(next);
+    _storage.remove(_pictureName(id));
+    _pictures = next;
+    _images.remove(id);
+    final cleaned = _look.without(id);
+    if (cleaned == _look) {
+      notifyListeners();
+    } else {
+      look = cleaned;
     }
   }
 }
