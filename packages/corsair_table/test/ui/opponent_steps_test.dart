@@ -80,8 +80,14 @@ void main() {
     expect(tableOf(cubit).opponentActing, isTrue);
     expect(tableOf(cubit).isInteractive, isFalse);
     await tester.pump(const Duration(milliseconds: 200));
-    // At the top, and for a moment in the middle.
-    expect(find.text("Solo Bot's turn"), findsNWidgets(2));
+    // At the top, and for a moment in the middle: the letters, and below them
+    // their outline, which keeps them readable on any picture.
+    final turn = find.text("Solo Bot's turn");
+    expect(turn, findsNWidgets(3));
+    final outlines = tester
+        .widgetList<Text>(turn)
+        .where((text) => text.style?.foreground?.style == .stroke);
+    expect(outlines, hasLength(1));
     // What is kept is already the outcome.
     expect(cubit.localReplayRecord!.actions.last.seq, outcome.sequence);
 
@@ -205,6 +211,113 @@ void main() {
     expect(opacity(), 0);
     await tester.pumpAndSettle();
     expect(opacity(), 1);
+  });
+
+  testWidgets('only the last turn is announced, on a phone too', (
+    tester,
+  ) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    await tester.pumpAndSettle();
+    Iterable<Text> outlined() => tester
+        .widgetList<Text>(find.byType(Text))
+        .where((text) => text.style?.foreground?.style == .stroke);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(outlined().single.data, "Solo Bot's turn");
+    cubit.skipOpponentSteps();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(outlined().single.data, 'Your turn');
+    void isInTheMiddle() {
+      final letters = tester.getCenter(find.byWidget(outlined().single));
+      final boards = tester.getCenter(_key('corsair_drop_zone'));
+      expect(letters, offsetMoreOrLessEquals(boards, epsilon: 1));
+    }
+
+    isInTheMiddle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(outlined(), isEmpty);
+
+    // On a wide page, the column beside the boards does not count.
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getCenter(_key('corsair_drop_zone')).dx, lessThan(900));
+    isInTheMiddle();
+    cubit.skipOpponentSteps();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a card that is used up is shown in the middle of the boards', (
+    tester,
+  ) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    final before = tableOf(cubit);
+    final seat = before.bottomSeat;
+    final json = before.projectedState.toJson();
+    final board = json[seat.name]! as Map<String, Object?>;
+    final hand = [...board['visibleHand']! as List<Object?>];
+    final trash = [...board['trash']! as List<Object?>, hand.removeAt(0)];
+    final after = before.copyWith(
+      projectedState: ProjectedGameState.fromJson({
+        ...json,
+        'sequence': before.projectedState.sequence + 1,
+        seat.name: {
+          ...board,
+          'visibleHand': hand,
+          'handCount': hand.length,
+          'trash': trash,
+        },
+      }),
+    );
+    final used = before.bottomBoard.visibleHand!.first;
+    Widget anchor(TablePlace place, Rect rect) => Positioned.fromRect(
+      rect: rect,
+      child: EffectAnchor(place: place, child: const SizedBox.expand()),
+    );
+    Future<void> show(TableActive active) => tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF6B2D5C,
+        ),
+        home: TableEffects(
+          active: active,
+          catalog: catalog,
+          child: Stack(
+            children: [
+              anchor(const .boards(), const Rect.fromLTWH(0, 0, 500, 300)),
+              anchor(
+                .card(used.instanceId),
+                const Rect.fromLTWH(0, 400, 60, 84),
+              ),
+              anchor(.trash(seat), const Rect.fromLTWH(400, 400, 60, 84)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await show(before);
+    await tester.pumpAndSettle();
+    await show(after);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      tester.getCenter(find.byType(BoardCardTile)) -
+          tester.getTopLeft(find.byType(TableEffects)),
+      offsetMoreOrLessEquals(const Offset(250, 150), epsilon: 1),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BoardCardTile), findsNothing);
   });
 
   testWidgets('nothing moves for people who do not want it', (tester) async {

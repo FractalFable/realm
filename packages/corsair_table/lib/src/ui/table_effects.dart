@@ -622,6 +622,10 @@ class _TableEffectsState extends State<TableEffects> {
           widget.move.to.isCard &&
           !_anchors.containsKey(widget.move.to),
     );
+    // Not the middle of the page: the column beside the table is no part of it.
+    final boards =
+        _rectOf(const .boards()) ??
+        Offset.zero & (context.findRenderObject()! as RenderBox).size;
     // The blow comes first, and then what follows from it.
     var delay = effects.any((effect) => effect is AttackEnded)
         ? const Duration(milliseconds: 180)
@@ -662,6 +666,7 @@ class _TableEffectsState extends State<TableEffects> {
             isMine: seat == widget.active.bottomSeat,
             from: start,
             to: end,
+            boards: boards,
             delay: leaves,
             onStart: effect.isDrawn && heard.add(leaves) ? onDraw : null,
             definition: widget.catalog[effect.card?.cardId ?? ''],
@@ -701,6 +706,8 @@ class _TableEffectsState extends State<TableEffects> {
           final own =
               widget.active.mode != .replay &&
               seat == widget.active.projectedState.viewer.seat;
+          // A short turn can end before its words are gone.
+          _running.removeWhere((widget) => widget is _TurnBanner);
           _running.add(
             _TurnBanner(
               key: UniqueKey(),
@@ -708,6 +715,7 @@ class _TableEffectsState extends State<TableEffects> {
                   '${own ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
                   '${another ? 'extra ' : ''}turn',
               own: own,
+              boards: boards,
               onDone: _onDone,
             ),
           );
@@ -947,6 +955,9 @@ class const _Flight({
   required final bool isMine,
   required final Rect from,
   required final Rect to,
+
+  /// Where both boards are: a card that is shown stops in their middle.
+  required final Rect boards,
   required final Duration delay,
   required final CardDefinition? definition,
   required final GameWords words,
@@ -961,7 +972,6 @@ class const _Flight({
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final middle = screen.center(Offset.zero);
     final large = math.min(
       220,
       math.min(screen.width * 0.42, screen.height * 0.5 / BoardCardTile.ratio),
@@ -1016,7 +1026,7 @@ class const _Flight({
             final off = _part(t, 0.78, 1, Curves.easeInCubic);
             width = start + (large - start) * up - (large - end) * off;
             center = Offset.lerp(
-              Offset.lerp(from.center, middle, up),
+              Offset.lerp(from.center, boards.center, up),
               to.center,
               off,
             )!;
@@ -1148,41 +1158,75 @@ class const _Blow({
   }
 }
 
+/// Whose turn starts, in large letters across both boards. They land from close
+/// up, stay for a moment, and fade away towards the player.
 class const _TurnBanner({
   required final String text,
   required final bool own,
+
+  /// Where both boards are.
+  required final Rect boards,
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends StatelessWidget {
+  // The same in every theme: it is seen on top of pictures.
+  static const _own = Color(0xFFFFD43B);
+  static const _other = Color(0xFFFFFFFF);
+  static const _dark = Color(0xFF101010);
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return _Once(
-      duration: const Duration(milliseconds: 1000),
-      onDone: () => onDone(this),
-      builder: (context, t) => Opacity(
-        opacity: _part(t, 0, 0.15) - _part(t, 0.75, 1),
-        child: Center(
-          child: Transform.scale(
-            scale: 0.8 + 0.2 * _part(t, 0, 0.25, Curves.easeOutBack),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: own ? colors.brand : colors.raised,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: own ? colors.brand : colors.lineStrong,
-                ),
+    final size = math
+        .min(boards.width * 0.17, boards.height * 0.3)
+        .clamp(44, 150)
+        .toDouble();
+    final style = context.texts.display.copyWith(fontSize: size);
+    final letters = Stack(
+      children: [
+        Text(
+          text,
+          maxLines: 1,
+          style: style.copyWith(
+            foreground: Paint()
+              ..color = _dark
+              ..style = .stroke
+              ..strokeJoin = .round
+              ..strokeWidth = size * 0.16,
+            shadows: [
+              Shadow(
+                color: _dark.withValues(alpha: 0.6),
+                blurRadius: size * 0.2,
+                offset: Offset(0, size * 0.05),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 14,
-                ),
-                child: Text(
-                  text,
-                  style: context.texts.heading.copyWith(
-                    color: own ? colors.onBrand : colors.ink,
-                  ),
+            ],
+          ),
+        ),
+        Text(
+          text,
+          maxLines: 1,
+          style: style.copyWith(color: own ? _own : _other),
+        ),
+      ],
+    );
+    return _Once(
+      duration: const Duration(milliseconds: 1600),
+      onDone: () => onDone(this),
+      builder: (context, t) => Positioned.fromRect(
+        rect: boards,
+        child: Opacity(
+          opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
+          child: Transform.scale(
+            scale:
+                1.7 -
+                0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
+                0.15 * _part(t, 0.72, 1, Curves.easeIn),
+            child: Center(
+              child: FittedBox(
+                fit: .scaleDown,
+                child: Padding(
+                  // Room for the outline, also of a long name.
+                  padding: EdgeInsets.symmetric(horizontal: size * 0.35),
+                  child: letters,
                 ),
               ),
             ),
