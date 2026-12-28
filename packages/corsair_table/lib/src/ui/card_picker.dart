@@ -160,6 +160,9 @@ class const CardPicker({
   required final int max,
   required final ValueChanged<List<String>> onConfirm,
 
+  /// Whether a card belongs to the side at the bottom of the table, by ID.
+  final bool Function(String id)? isMine,
+
   /// Whether the cards can be chosen together.
   final bool Function(List<String> chosen)? fits,
 
@@ -202,6 +205,7 @@ class _CardPickerState extends State<CardPicker> {
         child: Semantics(
           label: 'Hidden card',
           child: CardBackTile(
+            isMine: widget.isMine?.call(id) ?? true,
             width: width,
             height: BoardCardTile.heightFor(width),
             label: isChosen ? '✓' : null,

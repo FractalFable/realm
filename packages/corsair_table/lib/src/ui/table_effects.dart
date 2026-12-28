@@ -612,6 +612,7 @@ class _TableEffectsState extends State<TableEffects> {
           final flight = _Flight(
             key: UniqueKey(),
             move: effect,
+            isMine: seat == widget.active.bottomSeat,
             from: start,
             to: end,
             delay: leaves,
@@ -893,6 +894,9 @@ double _part(
 
 class const _Flight({
   required final CardMoved move,
+
+  /// Whether the card belongs to the side at the bottom of the table.
+  required final bool isMine,
   required final Rect from,
   required final Rect to,
   required final Duration delay,
@@ -930,6 +934,7 @@ class const _Flight({
             width: tileWidth,
           );
     final back = CardBackTile(
+      isMine: isMine,
       width: tileWidth,
       height: BoardCardTile.heightFor(tileWidth),
     );

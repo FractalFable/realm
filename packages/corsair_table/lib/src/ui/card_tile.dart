@@ -4,6 +4,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/design_paint.dart';
+import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 
@@ -1017,8 +1019,13 @@ class CardBackTile extends StatelessWidget {
     this.width = 24,
     this.height = 34,
     this.label,
+    this.isMine = true,
     super.key,
   });
+
+  /// Whether the card belongs to the side at the bottom of the table. Each side
+  /// has its own sleeves.
+  final bool isMine;
 
   /// Tile width.
   final double width;
@@ -1032,27 +1039,47 @@ class CardBackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return ExcludeSemantics(
-      child: DecoratedBox(
+    final design = LookScope.of(context).side(isMine: isMine).sleeve;
+    final corners = BorderRadius.circular(5);
+    Widget sign(String text, {bool isOnDesign = false}) => Center(
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: isOnDesign ? 2 : 0),
         decoration: BoxDecoration(
           color: colors.leafSoft,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: colors.lineStrong),
+          borderRadius: BorderRadius.circular(3),
         ),
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: Center(
-            child: Text(
-              label ?? '◆',
-              style: context.texts.tiny.copyWith(
-                color: colors.onLeafSoft,
-                fontWeight: .w700,
-                fontSize: 10,
-              ),
-            ),
+        child: Text(
+          text,
+          style: context.texts.tiny.copyWith(
+            color: colors.onLeafSoft,
+            fontWeight: .w700,
+            fontSize: 10,
           ),
         ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: Container(
+        width: width,
+        height: height,
+        clipBehavior: design == null ? .none : .antiAlias,
+        decoration: BoxDecoration(
+          color: colors.leafSoft,
+          borderRadius: corners,
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: corners,
+          border: Border.all(color: colors.lineStrong),
+        ),
+        child: design == null
+            ? sign(label ?? '◆')
+            : Stack(
+                fit: .expand,
+                children: [
+                  DesignPaint(design: design, kind: .sleeve),
+                  if (label case final label?) sign(label, isOnDesign: true),
+                ],
+              ),
       ),
     );
   }

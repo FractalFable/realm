@@ -4,6 +4,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/design_paint.dart';
+import '../look/player_looks.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
 
@@ -116,27 +118,35 @@ class const EmptySlot({
   required final String label,
   required final IconData icon,
   required final TableMetrics metrics,
+
+  /// Whether it is on a playmat with a design, and not on a plain one.
+  final bool isOnDesign = false,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final isShown = LookScope.of(context).showsPlaces;
     return Semantics(
       label: 'Empty $label slot',
       child: SizedBox(
         width: metrics.cardWidth,
         height: metrics.cardHeight,
-        child: Center(
-          child: Container(
-            width: metrics.cardWidth,
-            height: metrics.cardHeight,
-            decoration: BoxDecoration(
-              color: colors.line.withValues(alpha: 0.28),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 20, color: colors.line),
-          ),
-        ),
+        child: isShown
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isOnDesign
+                      ? colors.ground.withValues(alpha: 0.4)
+                      : colors.line.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: isOnDesign ? colors.inkSoft : colors.line,
+                ),
+              )
+            : null,
       ),
     );
   }
@@ -228,6 +238,9 @@ class const CardPile({
   /// The card that lies open on top. A card back if null.
   final CardDefinition? top,
 
+  /// Whether it belongs to the side at the bottom of the table.
+  final bool isMine = true,
+
   /// Opens the pile, where that is allowed.
   final VoidCallback? onPressed,
   super.key,
@@ -236,6 +249,7 @@ class const CardPile({
   Widget build(BuildContext context) {
     final colors = context.colors;
     final corners = BorderRadius.circular(8);
+    final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
     final face = Container(
       clipBehavior: .antiAlias,
       foregroundDecoration: BoxDecoration(
@@ -249,6 +263,7 @@ class const CardPile({
       child: switch (top) {
         _ when count == 0 => null,
         final card? => CardArt(card: card),
+        null when sleeve != null => DesignPaint(design: sleeve, kind: .sleeve),
         null => Icon(RealmIcons.sailboat, size: 20, color: colors.leaf),
       },
     );

@@ -12,6 +12,9 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import '../look/design_paint.dart';
+import '../look/looks_page.dart';
+import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
@@ -747,16 +750,20 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           child: LayoutBuilder(
             builder: (context, box) {
               final height = math.max(box.maxHeight / 2, metrics.boardHeight);
+              final look = LookScope.of(context);
               return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    for (final isBottom in const [false, true])
-                      SizedBox(
-                        height: height,
-                        child: board(isBottom: isBottom),
-                      ),
-                  ],
+                child: OnMat(
+                  design: look.isOneMat ? look.mine.mat : null,
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      for (final isBottom in const [false, true])
+                        SizedBox(
+                          height: height,
+                          child: board(isBottom: isBottom),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -903,6 +910,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             for (final id in candidateInstanceIds)
               id: _cardIn(active.projectedState, id),
           },
+          isMine: (id) =>
+              active.bottomBoard.life.any((l) => l.instanceId == id),
           eligible: candidateInstanceIds.toSet(),
           min: minTargets,
           max: maxTargets,
@@ -1328,6 +1337,10 @@ class _BoardZoneSection extends StatelessWidget {
     final words = catalog.words;
     final isActiveSeat = projected.activePlayer == board.seat;
 
+    final look = LookScope.of(context);
+    // What the cards of this side lie on.
+    final mat = look.isOneMat ? look.mine.mat : look.side(isMine: isBottom).mat;
+
     final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight) = metrics;
     final seat = board.seat;
     final life = EffectAnchor(
@@ -1335,6 +1348,7 @@ class _BoardZoneSection extends StatelessWidget {
       child: _LifeColumn(
         life: board.life,
         catalog: catalog,
+        isMine: isBottom,
         width: sideWidth,
         height: cardHeight,
         onInspectFaceUp: (def) => unawaited(
@@ -1348,6 +1362,7 @@ class _BoardZoneSection extends StatelessWidget {
         place: .deck(seat),
         child: CardPile(
           label: 'Deck',
+          isMine: isBottom,
           count: board.deckCount,
           width: sideWidth,
           height: pileHeight,
@@ -1388,6 +1403,7 @@ class _BoardZoneSection extends StatelessWidget {
               label: label,
               icon: icon,
               metrics: metrics,
+              isOnDesign: mat != null,
             )
           : KeyedSubtree(
               key: ValueKey('zone_${name.split('_').first}_${card.instanceId}'),
@@ -1450,8 +1466,13 @@ class _BoardZoneSection extends StatelessWidget {
       ),
     );
 
-    // The half of whoever has the turn is lit up.
-    final zoneBox = AnimatedContainer(
+    // The half of whoever has the turn is lit up. Over a design, it is a veil:
+    // thinner there, and thicker the less the player wants to see of the mat.
+    final ground = isActiveSeat
+        ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!
+        : colors.sunken;
+    final veil = look.veil + (isActiveSeat ? 0 : 0.16);
+    final zone = AnimatedContainer(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 250),
@@ -1460,17 +1481,27 @@ class _BoardZoneSection extends StatelessWidget {
         vertical: gap,
       ),
       decoration: BoxDecoration(
-        color: isActiveSeat
-            ? Color.lerp(colors.ground, colors.brandSoft, 0.5)
-            : colors.sunken,
+        color: mat == null ? ground : ground.withValues(alpha: veil),
         border: Border.symmetric(
           horizontal: BorderSide(
             color: isActiveSeat ? colors.brand : colors.line,
           ),
         ),
       ),
+      // A thin line is lost on a design. This one takes no room.
+      foregroundDecoration: BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(
+            color: colors.brand.withValues(
+              alpha: mat != null && isActiveSeat ? 1 : 0,
+            ),
+            width: 4,
+          ),
+        ),
+      ),
       child: boardRows,
     );
+    final zoneBox = OnMat(design: look.isOneMat ? null : mat, child: zone);
     if (!isBottom || !active.allows(.play, catalog)) {
       return zoneBox;
     }
@@ -1693,6 +1724,7 @@ class _ZoneSlotSwitcher extends StatelessWidget {
 
 class _LifeColumn extends StatefulWidget {
   const _LifeColumn({
+    required this.isMine,
     required this.life,
     required this.catalog,
     required this.width,
@@ -1700,6 +1732,8 @@ class _LifeColumn extends StatefulWidget {
     required this.onInspectFaceUp,
   });
 
+  /// Whether it belongs to the side at the bottom of the table.
+  final bool isMine;
   final List<ProjectedLifeSlot> life;
   final CardCatalog catalog;
   final double width;
@@ -1804,13 +1838,18 @@ class _LifeColumnState extends State<_LifeColumn> {
                           widget.catalog[slot.cardId!]!,
                         ),
                         child: CardBackTile(
+                          isMine: widget.isMine,
                           width: mini,
                           height: mini * 1.45,
                           label: '▲',
                         ),
                       )
                     else
-                      CardBackTile(width: mini, height: mini * 1.45),
+                      CardBackTile(
+                        isMine: widget.isMine,
+                        width: mini,
+                        height: mini * 1.45,
+                      ),
                 ],
               ),
             ],

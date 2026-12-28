@@ -24,6 +24,7 @@ List<BackupPart> corsairBackupParts({
   required CardCatalog catalog,
   required DeckRepository decks,
   required CardListRepository cardLists,
+  required PlayerLooks looks,
 }) => [
   VoyageBackup(storage),
   LearningBackup(storage, packId: learningPackOf(catalog)),
@@ -31,6 +32,7 @@ List<BackupPart> corsairBackupParts({
   UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
   DecksBackup(decks, catalog),
   CardListsBackup(cardLists),
+  LooksBackup(looks),
 ];
 
 typedef _Json = Map<String, Object?>;
@@ -571,5 +573,40 @@ final class CardListsBackup(final CardListRepository _lists)
       ],
       Err(:final error) => ['Your card lists are not back. ${error.message}'],
     };
+  }
+}
+
+/// The playmats and sleeves that the player has chosen.
+final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
+  @override
+  String get name => 'looks';
+
+  @override
+  String get label => 'Playmats and sleeves';
+
+  @override
+  Future<Result<Object?, String>> backUp() async => Ok(
+    _looks.look == const PlayerLook() ? null : {'look': _looks.look.toJson()},
+  );
+
+  @override
+  String? describe(Object json) => label;
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final (value: look, :isDamaged) = _tryRead(
+      (json as _Json)['look'],
+      PlayerLook.fromJson,
+    );
+    if (isDamaged) return ['$label: this part is damaged in the backup.'];
+    // What the player has chosen here since stays.
+    if (look == null || _looks.look != const PlayerLook()) {
+      return look == _looks.look
+          ? ['$label: all of it was here.']
+          : ['$label: what you have chosen here stays.'];
+    }
+    if (_looks.choose(look)) return ['Your playmats and sleeves are back.'];
+    _looks.look = const PlayerLook();
+    return ['This device has no room for your playmats and sleeves.'];
   }
 }

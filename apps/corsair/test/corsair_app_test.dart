@@ -94,6 +94,19 @@ void main() {
     },
   );
 
+  testWidgets('the bar opens the playmats, also on the smallest phone', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('corsair_look_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('corsair_looks_page')), findsOneWidget);
+  });
+
   testWidgets(
     'switches between compact NavigationBar and expanded NavigationRail and '
     'meets accessibility guidelines across Lobby, Decks, Catalog, and Solo',
