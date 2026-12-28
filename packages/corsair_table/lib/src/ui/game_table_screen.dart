@@ -3028,58 +3028,82 @@ Future<void> _copyReplayRecordJson(
   RealmToasts.of(context).show('Replay JSON copied');
 }
 
-({ReplayRecord? record, String? error}) _parseAndValidateReplayJson(
-  String raw,
-  CardCatalog catalog,
-) {
+({ReplayRecord? record, MatchRecord? log, String? error})
+_parseAndValidateReplayJson(String raw, CardCatalog catalog) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) {
-    return (record: null, error: 'Paste a Replay JSON payload first.');
+    return (
+      record: null,
+      log: null,
+      error: 'Paste a Replay JSON payload first.',
+    );
   }
   final Object? decoded;
   try {
     decoded = jsonDecode(trimmed);
   } on FormatException catch (error) {
-    return (record: null, error: 'Invalid JSON syntax: ${error.message}');
+    return (
+      record: null,
+      log: null,
+      error: 'Invalid JSON syntax: ${error.message}',
+    );
   }
   if (decoded is! Map) {
-    return (record: null, error: 'Replay JSON root must be a JSON object.');
+    return (
+      record: null,
+      log: null,
+      error: 'Replay JSON root must be a JSON object.',
+    );
   }
   final jsonMap = <String, Object?>{
     for (final entry in decoded.entries) entry.key.toString(): entry.value,
   };
   final ReplayRecord record;
+  MatchRecord? log;
   try {
     // A match log has the replay inside. Of several, this takes the newest.
-    record = jsonMap['format'] is String
-        ? matchLogsFromJson(jsonMap).last.replay
-        : ReplayRecord.fromJson(jsonMap);
+    log = jsonMap['format'] is String ? matchLogsFromJson(jsonMap).last : null;
+    record = log?.replay ?? ReplayRecord.fromJson(jsonMap);
   } on FormatException catch (error) {
-    return (record: null, error: 'Invalid replay payload: ${error.message}');
+    return (
+      record: null,
+      log: null,
+      error: 'Invalid replay payload: ${error.message}',
+    );
     // ReplayRecord.fromJson may throw ArgumentError on invalid values.
     // ignore: avoid_catching_errors
   } on ArgumentError catch (error) {
     return (
       record: null,
+      log: null,
       error: 'Invalid replay payload: ${error.message ?? error}',
     );
     // ReplayRecord.fromJson may throw StateError on missing required state.
     // ignore: avoid_catching_errors
   } on StateError catch (error) {
-    return (record: null, error: 'Invalid replay payload: ${error.message}');
+    return (
+      record: null,
+      log: null,
+      error: 'Invalid replay payload: ${error.message}',
+    );
     // Malformed nested fields may throw TypeError during map decoding.
     // ignore: avoid_catching_errors
   } on TypeError catch (error) {
-    return (record: null, error: 'Invalid replay field type: $error');
+    return (
+      record: null,
+      log: null,
+      error: 'Invalid replay field type: $error',
+    );
   }
   return switch (replayToStep(catalog, record, record.actions.length)) {
     EngineErr(:final error) => (
       record: null,
+      log: null,
       error:
           'Replay is incompatible with the active card catalog: '
           '${error.message}',
     ),
-    EngineOk() => (record: record, error: null),
+    EngineOk() => (record: record, log: log, error: null),
   };
 }
 
@@ -3087,16 +3111,19 @@ Future<void> _openImportReplayDialog(
   BuildContext context,
   TableCubit cubit,
 ) async {
-  final record = await showRealmDialog<ReplayRecord>(
+  final chosen = await showRealmDialog<(ReplayRecord, MatchRecord?)>(
     context: context,
     builder: (_) => _ImportReplayDialog(catalog: cubit.catalog),
   );
-  if (record == null || !context.mounted) {
+  if (chosen == null || !context.mounted) {
     return;
   }
   RealmToasts.of(context).clear();
   // A match that was copied on a device is one of its player, who is the first.
-  await cubit.loadReplay(record: record, viewer: .p1);
+  final (record, log) = chosen;
+  await (log == null
+      ? cubit.loadReplay(record: record, viewer: .p1)
+      : cubit.loadPlayedMatch(log));
 }
 
 class _ImportReplayDialog extends StatefulWidget {
@@ -3123,11 +3150,11 @@ class _ImportReplayDialogState extends State<_ImportReplayDialog> {
       _controller.text,
       widget.catalog,
     );
-    if (result.error != null) {
+    if (result.record case final record?) {
+      Navigator.of(context).pop((record, result.log));
+    } else {
       setState(() => _error = result.error);
-      return;
     }
-    Navigator.of(context).pop(result.record);
   }
 
   @override

@@ -174,16 +174,6 @@ String soloDeckLabel(DeckList deck, List<DeckList> ownDecks) => [
   if (ownDecks.contains(deck)) 'Your deck',
 ].join(' • ');
 
-/// What the two sides of a match are called at the table: by their decks, with a
-/// number where those look the same.
-(String, String) soloSideNames(DeckList first, DeckList second) {
-  final (a, b) = (
-    soloDeckLabel(first, const []),
-    soloDeckLabel(second, const []),
-  );
-  return a == b ? ('$a #1', '$b #2') : (a, b);
-}
-
 /// Two of [decks] to begin with: [preferred] if it is one of them, and one that
 /// fits against it. `null` if there is none.
 (DeckList, DeckList)? soloDeckPair(

@@ -1782,25 +1782,9 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
             ),
           );
         } else if (played != null) {
-          unawaited(
-            table.loadReplay(
-              record: played.replay,
-              p1Handle: played.p1Handle,
-              p2Handle: played.p2Handle,
-              viewer: .p1,
-              hadBothSides: played.mode == TableMode.bothSides.name,
-              difficulty: BotDifficulty.values
-                  .where((level) => level.name == played.difficulty)
-                  .firstOrNull,
-              style:
-                  BotStyle.values
-                      .where((style) => style.name == played.style)
-                      .firstOrNull ??
-                  .balanced,
-            ),
-          );
-        } else if (table.buildLocalReplay() case final local?) {
-          unawaited(table.loadReplay(record: local));
+          unawaited(table.loadPlayedMatch(played));
+        } else if (table.localReplayRecord != null) {
+          unawaited(table.openLocalReplay());
         }
     }
   }

@@ -23,6 +23,8 @@ class MatchReviewPanel extends StatefulWidget {
     required this.onSeek,
     super.key,
     this.onPlayFromHere,
+    this.onPlayBothSides,
+    this.isGoldfish = false,
     this.isCompact = false,
   });
 
@@ -39,9 +41,15 @@ class MatchReviewPanel extends StatefulWidget {
   /// Goes to another [step].
   final ValueChanged<int> onSeek;
 
-  /// Lets the player try something else from [step] on, or `null` if the match
-  /// is over there.
+  /// Lets the player try something else from [step] on against the bot, or
+  /// `null` if the match is over there.
   final VoidCallback? onPlayFromHere;
+
+  /// The same, but the player has both sides.
+  final VoidCallback? onPlayBothSides;
+
+  /// Whether the opponent only passes after [onPlayFromHere].
+  final bool isGoldfish;
 
   /// Whether there is only room for a few lines.
   final bool isCompact;
@@ -122,7 +130,9 @@ class const _WideReview({
           const SizedBox(height: 12),
           _Verdict(review: review, step: panel.step),
           const SizedBox(height: 8),
-          _PlayFromHere(onPressed: panel.onPlayFromHere),
+          Text('Play from here:', style: texts.label),
+          const SizedBox(height: 4),
+          _PlayFromHere(panel: panel),
           const SizedBox(height: 16),
           if (moments.isNotEmpty) ...[
             Row(
@@ -205,7 +215,7 @@ class const _CompactReview({
               ],
             ),
           _Verdict(review: review, step: panel.step),
-          _PlayFromHere(onPressed: panel.onPlayFromHere),
+          _PlayFromHere(panel: panel),
         ],
       ),
     );
@@ -295,17 +305,45 @@ class const _Progress({
   }
 }
 
-class const _PlayFromHere({required final VoidCallback? onPressed})
+/// Goes on from the step that is shown, against whom the player likes.
+class const _PlayFromHere({required final MatchReviewPanel panel})
     extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'corsair_review_play_from_here',
-    child: RealmButton.soft(
-      key: const ValueKey('corsair_review_play_from_here'),
-      onPressed: onPressed,
-      icon: const Icon(RealmIcons.play),
-      child: const Text('Play from Here'),
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    crossAxisAlignment: .center,
+    children: [
+      if (panel.isCompact) Text('Play from here:', style: context.texts.label),
+      for (final (id, label, hint, icon, onPressed) in [
+        (
+          'corsair_review_play_from_here',
+          panel.isGoldfish ? 'Vs Goldfish' : 'Vs Bot',
+          panel.isGoldfish
+              ? 'Play from here, and the opponent only passes'
+              : 'Play from here against the bot',
+          RealmIcons.robot,
+          panel.onPlayFromHere,
+        ),
+        (
+          'corsair_review_play_both_sides',
+          'Both Sides',
+          'Play both sides from here',
+          RealmIcons.arrowsDownUp,
+          panel.onPlayBothSides,
+        ),
+      ])
+        Semantics(
+          identifier: id,
+          hint: hint,
+          child: RealmButton.soft(
+            key: ValueKey(id),
+            onPressed: onPressed,
+            icon: Icon(icon),
+            child: Text(label),
+          ),
+        ),
+    ],
   );
 }
 

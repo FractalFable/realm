@@ -426,3 +426,13 @@ List<DeckValidationIssue> validateDeck(
 
   return issues;
 }
+
+/// What the two sides of a match are called where nobody is "you": by their
+/// decks, with a number where those look the same.
+(String, String) soloSideNames(DeckList first, DeckList second) {
+  final (a, b) = (
+    '${first.name} (${first.leaderId})',
+    '${second.name} (${second.leaderId})',
+  );
+  return a == b ? ('$a #1', '$b #2') : (a, b);
+}

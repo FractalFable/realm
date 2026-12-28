@@ -20,6 +20,8 @@ void main() {
     bool isCompact = false,
     Error? error,
     VoidCallback? onPlayFromHere,
+    VoidCallback? onPlayBothSides,
+    bool isGoldfish = false,
     Brightness brightness = .light,
     int color = 0xFF6B2D5C,
   }) async {
@@ -52,6 +54,8 @@ void main() {
                 step: step,
                 onSeek: seeks.add,
                 onPlayFromHere: onPlayFromHere,
+                onPlayBothSides: onPlayBothSides,
+                isGoldfish: isGoldfish,
                 isCompact: isCompact,
               ),
             ),
@@ -113,23 +117,39 @@ void main() {
 
   for (final isCompact in const [false, true]) {
     testWidgets('lets the player go on from here ($isCompact)', (tester) async {
-      var taps = 0;
+      var (taps, both) = (0, 0);
       await pumpPanel(
         tester,
         moves: moves,
         step: 10,
         isCompact: isCompact,
         onPlayFromHere: () => taps++,
+        onPlayBothSides: () => both++,
       );
+      expect(find.text('Vs Bot'), findsOneWidget);
       await tester.tap(_key('corsair_review_play_from_here'));
-      expect(taps, 1);
+      expect((taps, both), (1, 0));
+      await tester.tap(_key('corsair_review_play_both_sides'));
+      expect((taps, both), (1, 1));
 
       await pumpPanel(tester, moves: moves, step: 30, isCompact: isCompact);
       await tester.tap(
         _key('corsair_review_play_from_here'),
         warnIfMissed: false,
       );
-      expect(taps, 1);
+      await tester.tap(
+        _key('corsair_review_play_both_sides'),
+        warnIfMissed: false,
+      );
+      expect((taps, both), (1, 1));
+
+      await pumpPanel(
+        tester,
+        moves: moves,
+        isCompact: isCompact,
+        isGoldfish: true,
+      );
+      expect(find.text('Vs Goldfish'), findsOneWidget);
     });
   }
 

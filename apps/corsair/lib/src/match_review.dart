@@ -24,6 +24,15 @@ Widget buildMatchReview(
   required bool isCompact,
 }) {
   final table = context.read<TableCubit>();
+  VoidCallback? playFromHere({required bool bothSides}) => table.canPlayFromHere
+      ? () {
+          RealmToasts.of(context).show(
+            'The decks are in the same order as in the match. This try does '
+            'not count.',
+          );
+          table.playFromHere(bothSides: bothSides);
+        }
+      : null;
   return MatchReviewPanel(
     catalog: table.catalog,
     record: replay.replayRecord!,
@@ -31,15 +40,9 @@ Widget buildMatchReview(
     name: replay.bottomHandle,
     step: replay.replayStep ?? 0,
     onSeek: table.seekReplay,
-    onPlayFromHere: table.canPlayFromHere
-        ? () {
-            RealmToasts.of(context).show(
-              'The decks are in the same order as in the match. This try does '
-              'not count.',
-            );
-            table.playFromHere();
-          }
-        : null,
+    onPlayFromHere: playFromHere(bothSides: false),
+    onPlayBothSides: playFromHere(bothSides: true),
+    isGoldfish: table.replayIsGoldfish,
     isCompact: isCompact,
   );
 }
