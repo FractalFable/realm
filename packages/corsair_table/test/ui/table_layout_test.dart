@@ -214,6 +214,37 @@ void main() {
     });
   }
 
+  for (final size in const [Size(1280, 800), Size(1920, 1080)]) {
+    testWidgets('a line parts the Stage from the Characters at $size', (
+      tester,
+    ) async {
+      await pump(tester, size);
+      for (final (seat, stage, character) in [
+        ('p1', 'corsair_card_stage', 'corsair_card_a1'),
+        ('p2', 'zone_empty_stage', 'corsair_card_b1'),
+      ]) {
+        final line = rectOf(tester, 'corsair_zone_divider_$seat');
+        final before = line.left - rectOf(tester, stage).right;
+        final after = rectOf(tester, character).left - line.right;
+        expect(before, greaterThanOrEqualTo(8));
+        expect(after, closeTo(before, 0.01));
+      }
+      // It takes no room that the board does not have.
+      final screen = Offset.zero & size;
+      for (final trash in ['corsair_trash_p1', 'corsair_trash_p2']) {
+        final place = rectOf(tester, trash);
+        expect(screen.expandToInclude(place), screen);
+      }
+    });
+  }
+
+  testWidgets('no line is needed where the Characters have their own row', (
+    tester,
+  ) async {
+    await pump(tester, const Size(390, 844));
+    expect(_key('corsair_zone_divider_p1'), findsNothing);
+  });
+
   for (final (size, textScale) in const [
     (Size(568, 320), 1.0),
     (Size(390, 844), 2.0),
