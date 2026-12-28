@@ -773,10 +773,7 @@ class TableCubit extends Cubit<TableState> {
       final found = current.projectedState.findInPlay(instanceId);
       if (found != null && found.$1 == viewerSeat) {
         final card = found.$2;
-        final def = _catalog.require(card.cardId);
-        if (def.type == .character &&
-            current.projectedState.canBlock(card, _catalog) &&
-            card.instanceId != battle.targetInstanceId) {
+        if (current.projectedState.isBlocker(card, _catalog)) {
           await submitAction(
             DeclareBlockerAction(blockerInstanceId: card.instanceId),
           );

@@ -297,6 +297,24 @@ extension MatchRules on MatchView {
         null => true,
       };
 
+  /// Whether the Character [card] can block for its player as things stand: an
+  /// attack that is under way, or else the next one. An attack on the card itself
+  /// it cannot, and some attackers nobody can.
+  bool isBlocker(CardInstance card, CardCatalog catalog) {
+    if (catalog.require(card.cardId).type != .character ||
+        !canBlock(card, catalog)) {
+      return false;
+    }
+    final battle = this.battle;
+    if (battle == null ||
+        findInPlay(card.instanceId)?.$1 != battle.defenderSeat) {
+      return true;
+    }
+    final attacker = findInPlay(battle.attackerInstanceId)?.$2;
+    return card.instanceId != battle.targetInstanceId &&
+        !(attacker != null && hasKeyword(attacker, .evasive, catalog));
+  }
+
   /// Whether a keyword keeps [card] of [owner] from what [effect] of
   /// [controller] would do to it. The effect is that of the card
   /// [sourceInstanceId].

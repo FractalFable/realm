@@ -1498,6 +1498,7 @@ class _BoardZoneSection extends StatelessWidget {
         highlighted: isHighlighted,
         faded: !isHighlighted && !isSelected && !inBattle && _isChoosing,
         inBattle: inBattle,
+        isBlocker: projected.isBlocker(card, catalog),
         onTap: active.isInteractive ? () => onBoardTap(card.instanceId) : null,
         onInspect: () => unawaited(
           showCardInspectorDialog(

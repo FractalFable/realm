@@ -69,6 +69,7 @@ class BoardCardTile extends StatelessWidget {
     this.highlighted = false,
     this.faded = false,
     this.inBattle = false,
+    this.isBlocker = false,
     this.onTap,
     this.onInspect,
     super.key,
@@ -139,6 +140,9 @@ class BoardCardTile extends StatelessWidget {
   /// Whether this card is currently participating in an active battle.
   final bool inBattle;
 
+  /// Whether it can block as things stand, which gets a shield.
+  final bool isBlocker;
+
   /// Invoked when the tile is tapped.
   final VoidCallback? onTap;
 
@@ -186,6 +190,9 @@ class BoardCardTile extends StatelessWidget {
         ? this.cue
         : null;
 
+    // Where a player is asked who blocks, the larger sign says it already.
+    final showsShield = isBlocker && cue != .block;
+
     final borderColor = selected
         ? colors.brand
         : inBattle
@@ -200,6 +207,7 @@ class BoardCardTile extends StatelessWidget {
     final semanticsParts = <String>[
       ...marks.semantics(words),
       if (rested) 'rested',
+      if (showsShield) 'can block',
       if (inBattle) 'in battle',
       if (place != null) 'chosen as number $place',
       ?cue?.semantics,
@@ -272,6 +280,7 @@ class BoardCardTile extends StatelessWidget {
                             words: words,
                             width: width,
                             scale: scale,
+                            showsShield: showsShield,
                           ),
                         ),
                         if (cue != null && cue.isAsked)
@@ -414,6 +423,7 @@ class CardMarks extends StatelessWidget {
     required this.words,
     required this.width,
     required this.scale,
+    this.showsShield = false,
   });
 
   final _Marks _marks;
@@ -426,6 +436,9 @@ class CardMarks extends StatelessWidget {
 
   /// How much larger its words are than usual.
   final double scale;
+
+  /// Whether there is a shield, because the card can block now.
+  final bool showsShield;
 
   /// From here on, there is room to read what the card does.
   static const _readableWidth = 150.0;
@@ -564,6 +577,14 @@ class CardMarks extends StatelessWidget {
             ],
           ),
         ),
+        // Below what has changed, and above where the text of a printed card
+        // begins.
+        if (showsShield)
+          Positioned(
+            left: DrawnCard.inset,
+            top: BoardCardTile.heightFor(width) * 0.4,
+            child: _Shield(size: math.max(18, width * 0.24)),
+          ),
         if (pictured != null)
           Align(
             alignment: .bottomCenter,
@@ -651,6 +672,25 @@ class const _Changes({
       ),
     ),
   );
+}
+
+/// On each Character that can block now.
+class const _Shield({required final double size}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      key: const ValueKey('corsair_tile_shield'),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: .circle,
+        color: colors.brand,
+        border: Border.all(color: colors.surface, width: 2),
+      ),
+      child: Icon(RealmIcons.shield, size: size * 0.62, color: colors.onBrand),
+    );
+  }
 }
 
 /// The round sign on a card that can be chosen, or that is chosen.
