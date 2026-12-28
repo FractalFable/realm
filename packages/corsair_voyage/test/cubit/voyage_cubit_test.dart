@@ -3,6 +3,8 @@ import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 
+import '../runs.dart';
+
 void main() {
   final engine = VoyageEngine(buildDefaultCorsairCatalog());
   late MemoryAppStorage storage;
@@ -40,6 +42,110 @@ void main() {
     cubit.start(choosing.leaders.last.id);
     expect(runOf(cubit).leaderId, choosing.leaders.last.id);
     expect(runOf(cubit).seed, 7);
+  });
+
+  group('what a player has reached', () {
+    VoyageChoosing choosing(VoyageCubit cubit) => cubit.state as VoyageChoosing;
+
+    test('is nothing at first', () {
+      final cubit = open();
+      final first = choosing(cubit);
+      expect((first.level, first.openLevel), (1, 1));
+      expect(first.beaten, isEmpty);
+      expect(first.others, isEmpty);
+      cubit
+        ..chooseLevel(2)
+        ..chooseLevel(0);
+      expect(cubit.state, same(first));
+    });
+
+    test('a boss that was beaten can set out, whatever comes later', () {
+      final cubit = sailing()
+        ..act((_) => beatenBoss(engine, sea: 1))
+        ..act(engine.leave)
+        ..act(engine.giveUp)
+        ..startAgain();
+      final [boss] = choosing(cubit).beaten;
+      expect(choosing(cubit).others, isEmpty);
+      expect(choosing(cubit).leaders, hasLength(3));
+      expect(choosing(open()).beaten, [boss]);
+      cubit.start(boss.id);
+      expect(runOf(cubit).leaderId, boss.id);
+      expect(runOf(open()).leaderId, boss.id);
+    });
+
+    test('a win opens the next level and every Leader', () {
+      final cubit = sailing()
+        ..act((_) => beatenBoss(engine))
+        ..startAgain();
+      expect((choosing(cubit).level, choosing(cubit).openLevel), (2, 2));
+      expect(choosing(cubit).others, engine.leaders);
+      cubit.chooseLevel(1);
+      expect(choosing(cubit).level, 1);
+      cubit
+        ..chooseLevel(3)
+        ..chooseLevel(2);
+      final leader = engine.leaders.firstWhere(
+        (leader) => !choosing(cubit).leaders.contains(leader),
+      );
+      cubit.start(leader.id);
+      expect((runOf(cubit).leaderId, runOf(cubit).level), (leader.id, 2));
+    });
+
+    test('counts for a voyage that was won before there were levels', () {
+      VoyageStore(storage).save(beatenBoss(engine));
+      final cubit = open()..startAgain();
+      expect(choosing(cubit).openLevel, 2);
+    });
+
+    test('grows with what another tab adds', () {
+      final cubit = sailing();
+      final other = VoyageProgress(won: 4, leaders: const {'VX01-L09'});
+      VoyageStore(storage).saveProgress(other);
+      cubit
+        ..act((_) => beatenBoss(engine))
+        ..startAgain();
+      expect(choosing(cubit).openLevel, 5);
+      expect(
+        VoyageStore(storage).loadProgress().leaders,
+        containsAll(['VX01-L09', choosing(cubit).beaten.last.id]),
+      );
+    });
+
+    test('is not lost at once on a device that is full', () {
+      final cubit = sailing();
+      storage.isFull = true;
+      cubit.act((_) => beatenBoss(engine));
+      expect((cubit.state as VoyageUnderway).isSaved, isFalse);
+      storage.isFull = false;
+      cubit.act((run) => run.copyWith(gold: 1));
+      expect((cubit.state as VoyageUnderway).isSaved, isTrue);
+      expect(VoyageStore(storage).loadProgress().won, 1);
+    });
+
+    test('is saved once the voyage is out of the way, or says so', () {
+      final won = beatenBoss(engine);
+      VoyageStore(storage).save(won);
+      storage.isFull = true;
+      final cubit = open();
+      expect((cubit.state as VoyageUnderway).isSaved, isFalse);
+      cubit.startAgain();
+      expect(choosing(cubit).isSaved, isFalse);
+      cubit.chooseLevel(1);
+      expect(choosing(cubit).isSaved, isFalse);
+      expect(choosing(cubit).openLevel, 2);
+      storage.isFull = false;
+      cubit.start(choosing(cubit).leaders.first.id);
+      expect(VoyageStore(storage).loadProgress().won, 1);
+    });
+
+    test('damaged, it starts again', () {
+      storage.write('voyage_progress', '{"won":"x"}');
+      expect(choosing(open()).openLevel, 1);
+      storage.write('voyage_progress', '{"won":99,"leaders":["GONE-1"]}');
+      expect(choosing(open()).openLevel, maxVoyageLevel);
+      expect(choosing(open()).beaten, isEmpty);
+    });
   });
 
   test('a voyage goes on after a restart', () {

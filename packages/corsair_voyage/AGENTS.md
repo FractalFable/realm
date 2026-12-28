@@ -7,6 +7,7 @@
 - **Invariants**:
   - The rules are in `corsair_core` (`VoyageEngine`). Screens only ask it what is possible and pass its steps to `VoyageCubit.act`.
   - If another tab has changed the kept voyage, a step only shows that. A fight counts once, and even after the player has left.
+  - What a player has reached (`VoyageProgress`) is joined with what the device has before each save, so that no tab takes anything away.
   - A kept voyage that needs other cards stays until the player starts a new one.
   - The app draws the cards (`cardBuilder`) and plays the fights (`onFight`).
   - `voyage_contrast_test.dart` must not load the real fonts; its comment says why.

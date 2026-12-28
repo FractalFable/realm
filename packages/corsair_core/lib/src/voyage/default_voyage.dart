@@ -7,7 +7,7 @@ import 'voyage_content.dart';
 
 /// What voyages bring if no pack says otherwise.
 final VoyageContent defaultVoyage = VoyageContent(
-  cards: _customCards,
+  cards: [..._customCards, ..._bossLeaders],
   treasures: defaultTreasures,
   encounters: defaultEncounters,
   opponents: [
@@ -63,7 +63,7 @@ final VoyageContent defaultVoyage = VoyageContent(
         'elite-broker',
         'The Broker',
         'Has already sold your ship.',
-        'quill',
+        'anchor',
       ),
     ])
       VoyageOpponent(
@@ -75,62 +75,123 @@ final VoyageContent defaultVoyage = VoyageContent(
         deck: buildStarterDeck(color).mainDeck,
         treasures: [treasure],
       ),
-    for (final (sea, color, id, name, text, treasures) in const [
+    for (final (sea, level, id, leader, text, color, treasures) in const [
       (
         1,
-        CardColor.green,
+        1,
         'boss-harbormaster',
-        'Old Harbormaster',
+        1,
         'Every ship pays the toll.',
+        CardColor.green,
         ['lantern'],
       ),
       (
         1,
-        CardColor.red,
+        1,
         'boss-gull',
-        'Captain Red Gull',
+        2,
         'The first name on every wanted poster.',
+        CardColor.red,
         ['whetstone'],
       ),
       (
+        1,
+        1,
+        'boss-lamplighter',
+        3,
+        'Sailors follow her light. That is the trick.',
+        CardColor.yellow,
+        <String>[],
+      ),
+      (
+        1,
+        3,
+        'boss-smuggler',
+        4,
+        'Blesses the ship, then empties it.',
+        CardColor.black,
+        ['battery'],
+      ),
+      (
         2,
-        CardColor.purple,
+        1,
         'boss-clockwork',
-        'Clockwork Admiral',
+        5,
         'Winds itself up a little more each turn.',
+        CardColor.purple,
         ['storm-engine'],
       ),
       (
         2,
-        CardColor.blue,
+        1,
         'boss-mirror',
-        'Lady of Mirrors',
+        6,
         'You never fight only one of her.',
+        CardColor.blue,
         ['twin-masts'],
       ),
       (
+        2,
+        1,
+        'boss-kelp',
+        7,
+        'Her forest grows around your anchor.',
+        CardColor.green,
+        ['figurehead'],
+      ),
+      (
+        2,
+        5,
+        'boss-maw',
+        8,
+        'Two crews tried to measure its teeth.',
+        CardColor.blue,
+        ['heart'],
+      ),
+      (
         3,
-        CardColor.black,
+        1,
         'boss-drowned',
-        'The Drowned King',
+        9,
         'His crew cannot die a second time.',
+        CardColor.black,
         ['figurehead', 'anchor'],
       ),
       (
         3,
-        CardColor.yellow,
+        1,
         'boss-dawn',
-        'Tyrant of Dawn',
+        10,
         'The sun rises when he allows it.',
-        ['crown', 'tide-clock'],
+        CardColor.yellow,
+        ['tide-clock'],
+      ),
+      (
+        3,
+        1,
+        'boss-tidebreaker',
+        11,
+        'Splits the wave, the ship, and the argument.',
+        CardColor.red,
+        ['crown', 'drum'],
+      ),
+      (
+        3,
+        7,
+        'boss-first-navigator',
+        12,
+        'Drew the edge of the world, then sailed past it.',
+        CardColor.purple,
+        ['twin-masts', 'storm-engine'],
       ),
     ])
       VoyageOpponent(
         id: id,
-        name: name,
-        leaderId: buildStarterDeck(color).leaderId,
+        name: _bossLeaders[leader - 1].name,
+        leaderId: _bossLeaders[leader - 1].id,
         kind: .boss,
         sea: sea,
+        level: level,
         text: text,
         deck: buildStarterDeck(color).mainDeck,
         treasures: treasures,
@@ -552,6 +613,103 @@ const List<VoyageEncounter> defaultEncounters = [
       EncounterChoice(label: 'Only watch', gold: 10),
     ],
   ),
+  VoyageEncounter(
+    id: 'dice',
+    title: 'Dice Below Deck',
+    text: 'Bone dice, a low lamp, and a man who smiles only when he loses.',
+    choices: [
+      EncounterChoice(
+        label: 'Play for high stakes',
+        gold: 80,
+        chance: 50,
+        otherwise: EncounterChoice(label: '', gold: -40),
+      ),
+      EncounterChoice(label: 'Hold the lamp', gold: 15),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'lighthouse',
+    title: 'The Keeper and the Key',
+    text:
+        'The lighthouse has been dark for years. The keeper offers you the '
+        'key to the cellar. "I never went down myself."',
+    choices: [
+      EncounterChoice(
+        label: 'Go down',
+        treasures: 1,
+        chance: 65,
+        otherwise: EncounterChoice(label: '', lives: -1),
+      ),
+      EncounterChoice(label: 'Light the lamp again', upgrades: 1),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'whirlpool',
+    title: 'Whirlpool',
+    text:
+        'It turns slowly, and things turn with it: masts, crates, a whole '
+        'chapel.',
+    choices: [
+      EncounterChoice(
+        label: 'Fish for the crates',
+        cards: 3,
+        chance: 60,
+        otherwise: EncounterChoice(label: '', lostCards: 1),
+      ),
+      EncounterChoice(label: 'Row away', gold: 10),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'hermit',
+    title: 'The Hermit of Sandbar Nine',
+    text:
+        'He was a great captain once. He would teach you, but only one of '
+        'your people has to stay and cook.',
+    choices: [
+      EncounterChoice(label: 'Leave a cook', lostCards: 1, upgrades: 3),
+      EncounterChoice(label: 'Cook for him once', upgrades: 1),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'storm',
+    title: 'A Wall of Rain',
+    text: 'Around it is a day. Through it is an hour, if the mast holds.',
+    choices: [
+      EncounterChoice(
+        label: 'Straight through',
+        customCards: 1,
+        chance: 70,
+        otherwise: EncounterChoice(label: '', lives: -1),
+      ),
+      EncounterChoice(label: 'Sail around'),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'debt',
+    title: 'An Old Debt',
+    text:
+        'She says that your ship belonged to her father. She also says that '
+        'she would take gold.',
+    choices: [
+      EncounterChoice(label: 'Pay, and hire her', gold: -40, customCards: 1),
+      EncounterChoice(label: 'Give her a place on board', cards: 1),
+    ],
+  ),
+  VoyageEncounter(
+    id: 'idol',
+    title: 'The Idol with Two Faces',
+    text: 'One face laughs. The other looks at your heart.',
+    choices: [
+      EncounterChoice(
+        label: 'Touch the laughing face',
+        gold: 120,
+        chance: 40,
+        otherwise: EncounterChoice(label: '', lostCards: 1),
+      ),
+      EncounterChoice(label: 'Give the other a coin', gold: -30, lives: 1),
+      EncounterChoice(label: 'Walk backwards to the ship'),
+    ],
+  ),
 ];
 
 CardDefinition _custom(
@@ -765,5 +923,188 @@ final List<CardDefinition> _customCards = [
         effects: [TrashTopLifeEffect(targetOwner: .opponent, count: 1)],
       ),
     ],
+  ),
+];
+
+const _smallEnemy = TargetFilter(
+  owner: .opponent,
+  zone: .character,
+  maxCost: 3,
+);
+
+CardDefinition _bossLeader(
+  int number,
+  String name,
+  Set<CardColor> colors, {
+  required int life,
+  required String text,
+  required List<EffectStep> effects,
+  int power = 5000,
+  int restedEnergy = 0,
+  AbilityTrigger trigger = .activateMain,
+}) => CardDefinition(
+  id: 'VX01-L${number.toString().padLeft(2, '0')}',
+  name: name,
+  type: .leader,
+  colors: colors,
+  life: life,
+  power: power,
+  traits: const ['Legend'],
+  effectText: text,
+  abilities: [
+    CardAbility(
+      id: 'vx01_l$number',
+      trigger: trigger,
+      oncePerTurn: trigger == .activateMain,
+      costs: [if (restedEnergy > 0) RestEnergyCost(restedEnergy)],
+      effects: effects,
+    ),
+  ],
+);
+
+const _main = '[Activate: Main] [Once Per Turn]';
+
+/// The bosses. A player who has beaten one can set out with it.
+final List<CardDefinition> _bossLeaders = [
+  _bossLeader(
+    1,
+    'Old Harbormaster',
+    const {.green, .blue},
+    life: 5,
+    text:
+        "$_main You may rest 1 Energy: Rest up to 1 of your opponent's "
+        'Characters with a cost of 3 or less.',
+    restedEnergy: 1,
+    effects: const [RestTargetEffect(target: _smallEnemy)],
+  ),
+  _bossLeader(
+    2,
+    'Captain Red Gull',
+    const {.red, .black},
+    life: 4,
+    text:
+        '[When Attacking] Give up to 1 of your Leader or Characters +1000 '
+        'power during this turn.',
+    trigger: .whenAttacking,
+    effects: const [
+      ModifyPowerEffect(target: _ownFighter, delta: 1000, duration: .thisTurn),
+    ],
+  ),
+  _bossLeader(
+    3,
+    'The Lamplighter',
+    const {.yellow, .blue},
+    life: 4,
+    text: '$_main You may rest 3 Energy: Draw 1 card.',
+    restedEnergy: 3,
+    effects: const [DrawCardsEffect(1)],
+  ),
+  _bossLeader(
+    4,
+    'The Smuggler Saint',
+    const {.black, .yellow},
+    life: 5,
+    text:
+        '$_main You may rest 2 Energy: Play a Character with a cost of 2 or '
+        'less from your trash.',
+    restedEnergy: 2,
+    effects: const [PlayFromTrashEffect(maxCost: 2)],
+  ),
+  _bossLeader(
+    5,
+    'Clockwork Admiral',
+    const {.purple, .green},
+    life: 4,
+    text: '$_main Add 1 active Energy.',
+    effects: const [AddEnergyEffect(count: 1, active: true)],
+  ),
+  _bossLeader(
+    6,
+    'Lady of Mirrors',
+    const {.blue, .purple},
+    life: 5,
+    text:
+        "$_main You may rest 2 Energy: Return up to 1 of your opponent's "
+        'Characters with a cost of 3 or less to their hand.',
+    restedEnergy: 2,
+    effects: const [BounceToHandEffect(target: _smallEnemy)],
+  ),
+  _bossLeader(
+    7,
+    'Queen of Kelp',
+    const {.green, .black},
+    life: 5,
+    text:
+        '$_main You may rest 2 Energy: Set up to 1 of your Characters as '
+        'active.',
+    restedEnergy: 2,
+    effects: const [
+      SetActiveEffect(
+        target: TargetFilter(
+          owner: .self,
+          zone: .character,
+          mustBeRested: true,
+        ),
+      ),
+    ],
+  ),
+  _bossLeader(
+    8,
+    'Maw of the Deep',
+    const {.blue, .black},
+    life: 4,
+    power: 6000,
+    text:
+        "[When Attacking] Give up to 1 of your opponent's Characters -2000 "
+        'power during this turn.',
+    trigger: .whenAttacking,
+    effects: const [
+      ModifyPowerEffect(target: _enemy, delta: -2000, duration: .thisTurn),
+    ],
+  ),
+  _bossLeader(
+    9,
+    'The Drowned King',
+    const {.black, .purple},
+    life: 4,
+    power: 6000,
+    text:
+        '$_main You may rest 3 Energy: Play a Character with a cost of 3 or '
+        'less from your trash.',
+    restedEnergy: 3,
+    effects: const [PlayFromTrashEffect(maxCost: 3)],
+  ),
+  _bossLeader(
+    10,
+    'Tyrant of Dawn',
+    const {.yellow, .red},
+    life: 4,
+    text:
+        '$_main You may rest 4 Energy: Add 1 card from the top of your deck '
+        'to your Life.',
+    restedEnergy: 4,
+    effects: const [RecoverLifeFromDeckEffect(1)],
+  ),
+  _bossLeader(
+    11,
+    'The Tidebreaker',
+    const {.red, .green},
+    life: 4,
+    power: 6000,
+    text:
+        "$_main You may rest 3 Energy: K.O. up to 1 of your opponent's "
+        'Characters with a cost of 3 or less.',
+    restedEnergy: 3,
+    effects: const [KoTargetEffect(target: _smallEnemy)],
+  ),
+  _bossLeader(
+    12,
+    'The First Navigator',
+    const {.purple, .yellow},
+    life: 5,
+    power: 6000,
+    text: '[End of Your Turn] Draw 1 card.',
+    trigger: .endOfTurn,
+    effects: const [DrawCardsEffect(1)],
   ),
 ];

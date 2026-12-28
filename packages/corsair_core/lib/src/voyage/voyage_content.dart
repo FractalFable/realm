@@ -5,6 +5,7 @@ import '../deck.dart';
 import 'card_upgrade.dart';
 import 'default_voyage.dart';
 import 'voyage_json.dart';
+import 'voyage_progress.dart';
 
 /// Which cards of a deck a [Treasure] improves.
 @immutable
@@ -232,6 +233,7 @@ class VoyageOpponent {
     required this.leaderId,
     this.kind = .fight,
     this.sea,
+    this.level = 1,
     this.text,
     this.island,
     this.deck,
@@ -242,7 +244,7 @@ class VoyageOpponent {
   factory VoyageOpponent.fromJson(Map<String, Object?> json, String where) {
     final read = VoyageReader(json, where, const {
       'id', 'name', 'leaderId', 'kind', 'sea', 'text', 'island', 'deck', //
-      'treasures',
+      'treasures', 'level',
     });
     final leaderId = read.text('leaderId').toUpperCase();
     return VoyageOpponent(
@@ -253,6 +255,7 @@ class VoyageOpponent {
       sea: json['sea'] == null
           ? null
           : read.number('sea', min: 1, max: voyageSeas),
+      level: read.number('level', fallback: 1, min: 1, max: maxVoyageLevel),
       text: read.optionalText('text'),
       island: read.optionalText('island'),
       deck: json['deck'] == null ? null : read.deck('deck'),
@@ -274,6 +277,9 @@ class VoyageOpponent {
 
   /// The only sea where they are, from 1, or `null` for all.
   final int? sea;
+
+  /// The first level of difficulty on which they turn up.
+  final int level;
 
   /// What they say, or are known for.
   final String? text;
@@ -301,16 +307,38 @@ class EncounterChoice {
     this.cards = 0,
     this.upgrades = 0,
     this.lostCards = 0,
-  });
+    this.chance = 100,
+    this.otherwise,
+  }) : assert(
+         (chance == 100) == (otherwise == null),
+         'Something else happens if and only if luck decides.',
+       );
 
   /// Reads a choice from a pack file.
   factory EncounterChoice.fromJson(Map<String, Object?> json, String where) {
     final read = VoyageReader(json, where, const {
       'label', 'gold', 'lives', 'treasures', 'customCards', 'cards', //
-      'upgrades', 'lostCards',
+      'upgrades', 'lostCards', 'chance', 'otherwise',
     });
+    final label = read.text('label');
+    final chance = read.number('chance', fallback: 100, min: 1, max: 100);
+    final otherwise = read.object('otherwise');
+    if ((chance == 100) != (otherwise == null)) {
+      throw FormatException(
+        '$where: "chance" under 100 and "otherwise" need each other',
+      );
+    }
+    for (final key in const ['label', 'chance', 'otherwise']) {
+      if (otherwise?.containsKey(key) ?? false) {
+        throw FormatException('$where.otherwise: unknown key "$key"');
+      }
+    }
     return EncounterChoice(
-      label: read.text('label'),
+      label: label,
+      chance: chance,
+      otherwise: otherwise == null
+          ? null
+          : .fromJson({...otherwise, 'label': label}, '$where.otherwise'),
       gold: read.number('gold'),
       lives: read.number('lives', min: -1, max: 3),
       treasures: read.number('treasures', min: 0, max: 2),
@@ -345,8 +373,15 @@ class EncounterChoice {
   /// Random cards that leave the deck, with all their copies.
   final int lostCards;
 
+  /// How likely this is, in percent. If it doesn't happen, [otherwise] does.
+  final int chance;
+
+  /// What happens without luck, or `null` if luck has no part in it.
+  final EncounterChoice? otherwise;
+
   /// Whether it costs nothing, so that everybody can choose it.
-  bool get isFree => gold >= 0 && lives >= 0 && lostCards == 0;
+  bool get isFree =>
+      gold >= 0 && lives >= 0 && lostCards == 0 && (otherwise?.isFree ?? true);
 
   /// Whether the player gets anything.
   bool get promises =>
@@ -488,7 +523,7 @@ class VoyageContent {
   final List<String> leaders;
 
   /// Cards that exist only in voyages, usually far too strong. A Leader among
-  /// them is for opponents only.
+  /// them is for opponents, until the player has beaten it.
   final List<CardDefinition> cards;
 
   /// Upgrades for single cards, by the ID of the card. They are always among
@@ -615,7 +650,7 @@ class VoyageContent {
       }
     }
     for (final MapEntry(key: id, value: deck) in starts.entries) {
-      if (!isLeader(id)) {
+      if (!isLeader(id) && custom[id]?.type != .leader) {
         return 'voyage.starts: there is no Leader $id';
       }
       if (_deckProblem(

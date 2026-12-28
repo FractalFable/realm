@@ -12,12 +12,18 @@ void main() {
           defaultVoyage.opponents.where(
             (opponent) =>
                 opponent.kind == kind &&
+                opponent.level == 1 &&
                 (opponent.sea == null || opponent.sea == sea),
           ),
           hasLength(greaterThanOrEqualTo(2)),
         );
       }
     }
+    // Enough for a sea without the same one twice.
+    expect(
+      defaultVoyage.encounters,
+      hasLength(greaterThanOrEqualTo(VoyageMap.length)),
+    );
     for (final card in defaultVoyage.cards) {
       expect(card.isUnscripted, isFalse, reason: card.id);
     }

@@ -173,6 +173,7 @@ class VoyageRun {
     required Map<String, int> deck,
     required this.lives,
     required this.gold,
+    this.level = 1,
     Map<String, List<String>> upgrades = const {},
     List<String> treasures = const [],
     this.sea = 1,
@@ -181,6 +182,7 @@ class VoyageRun {
     List<int> path = const [],
     this.stop = const OnMap(),
     this.wins = 0,
+    this.beaten,
   }) : deck = Map.unmodifiable(deck),
        upgrades = Map.unmodifiable({
          for (final MapEntry(:key, :value) in upgrades.entries)
@@ -196,6 +198,8 @@ class VoyageRun {
     deck: (json['deck']! as Map<String, Object?>).cast<String, int>(),
     lives: json['lives']! as int,
     gold: json['gold']! as int,
+    // Older runs do not have it.
+    level: json['level'] as int? ?? 1,
     upgrades: {
       for (final MapEntry(:key, :value)
           in (json['upgrades']! as Map<String, Object?>).entries)
@@ -209,6 +213,7 @@ class VoyageRun {
     path: (json['path'] as List<Object?>? ?? const []).cast<int>(),
     stop: VoyageStop.fromJson(json['stop']! as Map<String, Object?>),
     wins: json['wins']! as int,
+    beaten: json['beaten'] as String?,
   );
 
   /// Decides everything that is random, so opening the app again changes
@@ -233,6 +238,9 @@ class VoyageRun {
   /// Money for the market.
   final int gold;
 
+  /// How hard the voyage is, from 1 to `maxVoyageLevel`.
+  final int level;
+
   /// Number of the sea, from 1.
   final int sea;
 
@@ -252,6 +260,10 @@ class VoyageRun {
   /// Fights won.
   final int wins;
 
+  /// The Leader of the opponent who was beaten at this place, or `null` if none
+  /// was, or if the run is older than this.
+  final String? beaten;
+
   /// How many cards the deck has.
   int get deckSize => deck.values.fold(0, (sum, count) => sum + count);
 
@@ -264,6 +276,7 @@ class VoyageRun {
     int? gold,
     VoyageStop? stop,
     int? wins,
+    String? beaten,
   }) => VoyageRun(
     seed: seed,
     leaderId: leaderId,
@@ -272,12 +285,14 @@ class VoyageRun {
     treasures: treasures ?? this.treasures,
     lives: lives ?? this.lives,
     gold: gold ?? this.gold,
+    level: level,
     sea: sea,
     row: row,
     column: column,
     path: path,
     stop: stop ?? this.stop,
     wins: wins ?? this.wins,
+    beaten: beaten ?? this.beaten,
   );
 
   /// This run at another place, with [stop] to do there.
@@ -294,6 +309,7 @@ class VoyageRun {
     treasures: treasures,
     lives: lives,
     gold: gold,
+    level: level,
     sea: sea,
     row: row,
     column: column,
@@ -314,11 +330,13 @@ class VoyageRun {
     'treasures': treasures,
     'lives': lives,
     'gold': gold,
+    if (level > 1) 'level': level,
     'sea': sea,
     'row': row,
     'column': column,
     if (path.isNotEmpty) 'path': path,
     'stop': stop.toJson(),
     'wins': wins,
+    'beaten': ?beaten,
   };
 }

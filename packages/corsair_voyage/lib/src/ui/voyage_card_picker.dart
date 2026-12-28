@@ -233,6 +233,88 @@ class _RemovalPage extends StatelessWidget {
   }
 }
 
+/// Lets the player set out with any of [leaders].
+Future<void> chooseLeader(
+  BuildContext context,
+  VoyageCubit cubit,
+  List<CardDefinition> leaders,
+  VoyageCardBuilder cardBuilder,
+) => showRealmPage<void>(
+  context: context,
+  canDismiss: true,
+  builder: (_) =>
+      _LeaderPage(cubit: cubit, leaders: leaders, cardBuilder: cardBuilder),
+);
+
+class _LeaderPage extends StatefulWidget {
+  const _LeaderPage({
+    required this.cubit,
+    required this.leaders,
+    required this.cardBuilder,
+  });
+
+  final VoyageCubit cubit;
+  final List<CardDefinition> leaders;
+  final VoyageCardBuilder cardBuilder;
+
+  @override
+  State<_LeaderPage> createState() => _LeaderPageState();
+}
+
+class _LeaderPageState extends State<_LeaderPage> {
+  /// One color at a time, because there can be more than a hundred Leaders.
+  late CardColor _color = _colors.first;
+
+  late final List<CardColor> _colors = [
+    for (final color in CardColor.values)
+      if (widget.leaders.any((leader) => leader.colors.contains(color))) color,
+  ];
+
+  @override
+  Widget build(BuildContext context) => VoyagePage(
+    title: 'Who leads your crew?',
+    backName: 'corsair_voyage_picker_back',
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final color in _colors)
+            Semantics(
+              identifier: 'corsair_voyage_color_${color.name}',
+              child: RealmChip(
+                key: ValueKey('corsair_voyage_color_${color.name}'),
+                selected: color == _color,
+                onSelected: (_) => setState(() => _color = color),
+                child: Text(colorText(color)),
+              ),
+            ),
+        ],
+      ),
+      VoyageGrid(
+        children: [
+          for (final leader in widget.leaders)
+            if (leader.colors.contains(_color))
+              VoyageCard(
+                key: ValueKey(leader.id),
+                picture: widget.cardBuilder(leader),
+                captions: [colorsText(leader)],
+                button: VoyageButton(
+                  name: 'corsair_voyage_pick_${leader.id}',
+                  label: 'Set Sail',
+                  kind: RealmButton.new,
+                  onPressed: () {
+                    widget.cubit.start(leader.id);
+                    Navigator.pop(context);
+                  },
+                ),
+              ),
+        ],
+      ),
+    ],
+  );
+}
+
 /// Shows the whole deck and the treasures.
 Future<void> showVoyageDeck(
   BuildContext context, {

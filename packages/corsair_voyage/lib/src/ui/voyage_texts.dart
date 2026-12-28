@@ -9,9 +9,12 @@ String counted(int count, String one, [String? many]) =>
 /// The colors of [card], as in `Red / Blue`.
 String colorsText(CardDefinition card) => [
   for (final color in CardColor.values)
-    if (card.colors.contains(color))
-      '${color.name[0].toUpperCase()}${color.name.substring(1)}',
+    if (card.colors.contains(color)) colorText(color),
 ].join(' / ');
+
+/// The name of [color], as in `Red`.
+String colorText(CardColor color) =>
+    '${color.name[0].toUpperCase()}${color.name.substring(1)}';
 
 /// What a place on the map is called, with its icon.
 ({String label, IconData icon}) placeText(VoyagePlace place) => switch (place) {
@@ -24,8 +27,21 @@ String colorsText(CardDefinition card) => [
   .treasure => (label: 'Treasure', icon: RealmIcons.package),
 };
 
-/// What a [choice] costs and brings, as in `-50 gold, upgrades 2 cards`.
+/// What a [choice] costs and brings, as in `-50 gold, upgrades 2 cards`, or
+/// `60%: +50 gold. Otherwise: costs 1 life`.
 String choiceText(EncounterChoice choice) {
+  final text = _outcomeText(choice);
+  return switch (choice.otherwise) {
+    null => text,
+    final otherwise =>
+      '${choice.chance}% chance: ${_small(text)}. '
+          'Otherwise: ${_small(_outcomeText(otherwise))}',
+  };
+}
+
+String _small(String text) => '${text[0].toLowerCase()}${text.substring(1)}';
+
+String _outcomeText(EncounterChoice choice) {
   final parts = [
     if (choice.gold != 0) '${choice.gold > 0 ? '+' : ''}${choice.gold} gold',
     if (choice.lives < 0) 'costs ${counted(-choice.lives, 'life', 'lives')}',

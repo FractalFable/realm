@@ -37,6 +37,7 @@ void main() {
     double textScale = 1,
     String? unfinishedFight,
     bool isFull = false,
+    VoyageProgress? progress,
   }) async {
     await tester.runAsync(_loadFonts);
     tester.view.physicalSize = size;
@@ -48,6 +49,9 @@ void main() {
     final storage = MemoryAppStorage();
     if (run != null) {
       VoyageStore(storage).save(run);
+    }
+    if (progress != null) {
+      VoyageStore(storage).saveProgress(progress);
     }
     final cubit = VoyageCubit(
       engine: engine,
@@ -357,12 +361,76 @@ void main() {
     expect(cubit.state, isA<VoyageChoosing>());
   });
 
+  testWidgets('a level is chosen with what it means', (tester) async {
+    final cubit = await pump(tester);
+    expect(find.text('How hard is it? Level 1'), findsOneWidget);
+    expect(byName('corsair_voyage_level_1'), findsNothing);
+    expect(byName('corsair_voyage_any_leader'), findsNothing);
+    expect(byName('corsair_voyage_beaten'), findsNothing);
+    expect(cubit.state, isA<VoyageChoosing>());
+
+    final later = await pump(tester, progress: VoyageProgress(won: 3));
+    expect(find.text('How hard is it? Level 4'), findsOneWidget);
+    expect(find.text('• You set out without gold.'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_level_2');
+    expect(find.text('How hard is it? Level 2'), findsOneWidget);
+    expect(find.text('• You set out without gold.'), findsNothing);
+    expect(byName('corsair_voyage_level_5'), findsNothing);
+    await tap(tester, 'corsair_voyage_start_0');
+    expect(runOf(later).level, 2);
+    expect(find.text('Level 2'), findsOneWidget);
+  });
+
+  testWidgets('any Leader and beaten bosses can set out', (tester) async {
+    final cubit = await pump(tester, progress: muchProgress(engine));
+    await tap(tester, 'corsair_voyage_any_leader');
+    final leader = engine.leaders.firstWhere(
+      (leader) => leader.colors.contains(CardColor.black),
+    );
+    expect(byName('corsair_voyage_pick_${leader.id}'), findsNothing);
+    await tap(tester, 'corsair_voyage_color_black');
+    await tap(tester, 'corsair_voyage_pick_${leader.id}');
+    expect(runOf(cubit).leaderId, leader.id);
+    expect(byName('corsair_voyage_deck'), findsOneWidget);
+
+    final again = await pump(tester, progress: muchProgress(engine));
+    await tap(tester, 'corsair_voyage_start_VX01-L09');
+    expect(runOf(again).leaderId, 'VX01-L09');
+  });
+
+  testWidgets('a win says what it opens', (tester) async {
+    final first = beatenBoss(engine, sea: 1);
+    await pump(tester, run: first);
+    expect(
+      find.descendant(
+        of: byName('corsair_voyage_unlocked'),
+        matching: find.textContaining(engine.unlockedIn(first)!.nameWithId),
+      ),
+      findsOneWidget,
+    );
+
+    await pump(tester, run: beatenBoss(engine, level: 2));
+    expect(find.text('Level 3 is open'), findsOneWidget);
+    expect(find.text('You set out without gold.'), findsOneWidget);
+    expect(byName('corsair_voyage_unlocked'), findsOneWidget);
+
+    await pump(tester, run: beatenBoss(engine, level: maxVoyageLevel));
+    expect(find.text('You have won on the highest level'), findsOneWidget);
+  });
+
   testWidgets('a full device is no secret', (tester) async {
     final cubit = await pump(tester, run: runs[AtHarbor], isFull: true);
     expect(byName('corsair_voyage_not_saved'), findsNothing);
     cubit.act(engine.leave);
     await tester.pumpAndSettle();
     expect(byName('corsair_voyage_not_saved'), findsOneWidget);
+
+    final won = await pump(tester, run: runs[AtHarbor], isFull: true);
+    won
+      ..act((_) => beatenBoss(engine))
+      ..startAgain();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('your levels and Leaders'), findsOneWidget);
   });
 
   test('every choice says what it does', () {
@@ -372,6 +440,17 @@ void main() {
         const EncounterChoice(label: '', lives: -1, treasures: 1, cards: 2),
       ),
       'Costs 1 life, 1 treasure, 2 new cards',
+    );
+    expect(
+      choiceText(
+        const EncounterChoice(
+          label: '',
+          gold: 80,
+          chance: 60,
+          otherwise: EncounterChoice(label: '', lives: -1),
+        ),
+      ),
+      '60% chance: +80 gold. Otherwise: costs 1 life',
     );
   });
 
@@ -411,6 +490,33 @@ void main() {
       handle.dispose();
     });
   }
+
+  testWidgets('what a player has reached fits, too', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final (size, brightness, brand, scale) in looks) {
+      for (final (run, buttons) in [
+        (null, const ['corsair_voyage_any_leader']),
+        (beatenBoss(engine, sea: 1), const <String>[]),
+        (beatenBoss(engine), const <String>[]),
+      ]) {
+        await pump(
+          tester,
+          run: run,
+          progress: muchProgress(engine),
+          size: size,
+          brightness: brightness,
+          brand: brand,
+          textScale: scale,
+        );
+        await expectAccessible(tester);
+        for (final button in buttons) {
+          await tap(tester, button);
+          await expectAccessible(tester);
+        }
+      }
+    }
+    handle.dispose();
+  });
 
   testWidgets('the pages for the deck fit, too', (tester) async {
     final harbor = withRemovable(engine, richAt(AtHarbor));

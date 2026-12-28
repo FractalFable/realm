@@ -225,6 +225,7 @@ class _Status extends StatelessWidget {
                   ],
                 ),
               ),
+              Text('Level ${run.level}', style: context.texts.label),
               Semantics(
                 container: true,
                 label: '${run.gold} gold',

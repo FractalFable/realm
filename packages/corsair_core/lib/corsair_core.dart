@@ -41,4 +41,5 @@ export 'src/voyage/card_upgrade.dart';
 export 'src/voyage/voyage_content.dart';
 export 'src/voyage/voyage_engine.dart';
 export 'src/voyage/voyage_map.dart';
+export 'src/voyage/voyage_progress.dart';
 export 'src/voyage/voyage_run.dart';
