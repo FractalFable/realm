@@ -220,6 +220,31 @@ final _pack = CardPackManifest.parse(
         },
       ),
       _card(
+        'SPENDER',
+        effects: _draw,
+        ability: {
+          'costs': [
+            {'kind': 'returnEnergy', 'amount': 4},
+            {'kind': 'restEnergy', 'amount': 3},
+          ],
+        },
+      ),
+      _card(
+        'PHOENIX',
+        effects: [
+          {'kind': 'koAll', 'target': _at('character')},
+          {
+            'kind': 'revealTopDeck',
+            'filter': _at('deckTop'),
+            'effects': [
+              {'kind': 'playFromTrash', 'maxCost': 1},
+            ],
+          },
+        ],
+        ability: {'trigger': 'onPlay'},
+        more: {'cost': 0},
+      ),
+      _card(
         'SCHOLAR',
         effects: [
           {
@@ -593,5 +618,44 @@ void main() {
         'maxTargets': 2,
       },
     ]);
+  });
+
+  test('Energy that one cost rests can pay another that returns it', () {
+    final next = _use(_state(['SPENDER']), 'spender');
+    expect(
+      (next.p1.activeEnergy, next.p1.restedEnergy, next.p1.energyDeck),
+      (0, 1, 9),
+    );
+  });
+
+  test('a card that brings itself back forever stops at some point', () {
+    var next = _do(
+      _state([], hand: ['PHOENIX']),
+      const PlayCardAction(handInstanceId: 'h_phoenix'),
+    );
+    for (var i = 0; next.pendingPrompt != null && i < 3; i++) {
+      next = _choose(next, ['h_phoenix']);
+    }
+    expect(next.log.map((entry) => entry.type), contains('abilitiesStopped'));
+    expect(next.pendingTriggers, isEmpty);
+    expect(_engine.legalActions(next, .p1), isNotEmpty);
+  });
+
+  test('no card gives Energy to a Stage', () {
+    CardDefinition giver(Map<String, Object?> target) =>
+        CardDefinition.fromJson(
+          _card(
+            'GIVER',
+            effects: [
+              {'kind': 'attachRestedEnergy', 'target': target, 'count': 1},
+            ],
+          ),
+        );
+    expect(() => giver(_at('field')), throwsArgumentError);
+    expect(() => giver(_at('trash')), throwsArgumentError);
+    final characters = _at('field', 'self', {
+      'cardTypes': ['character'],
+    });
+    expect(giver(characters).abilities, hasLength(1));
   });
 }

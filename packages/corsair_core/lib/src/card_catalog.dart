@@ -992,9 +992,13 @@ class CardDefinition {
       )
           when count < 1 ||
               maxTargets < 1 ||
-              (maxTargets > 1 || allTargets || upTo) &&
-                  (target.owner != .self || !_isInPlay(target)) =>
-        "gives Energy to its player's own cards in play, one or more to each.",
+              !const {
+                TargetZone.leader,
+                TargetZone.character,
+              }.containsAll(_placesOf(target)) ||
+              (maxTargets > 1 || allTargets || upTo) && target.owner != .self =>
+        "gives Energy to its player's own cards, one or more to each Leader or "
+            'Character.',
       SearchTopDeckEffect(play: false, rested: true) =>
         'can only have "rested" for cards that come into play.',
       RevealTopDeckEffect(:final to?)
