@@ -5,13 +5,18 @@ import 'dart:io';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_server/corsair_server.dart';
 import 'package:postgres/postgres.dart' show PgException;
-import 'package:relic/relic.dart';
+import 'package:realm_auth/realm_auth.dart' show AccountService;
+import 'package:realm_protocol/realm_protocol.dart';
+import 'package:relic/relic.dart' hide Result;
 
 const _usage = '''
 Usage:
   corsair_server                Starts the Corsair backend server.
   corsair_server reset-admin    Signs every admin out and prints a new setup
                                 link.
+  corsair_server reset-password <email or player name>
+                                Signs a player out everywhere, and prints a
+                                link that lets them choose a new password.
   corsair_server invite [<n>]   Prints a link that lets one new player register,
                                 or n links.
   corsair_server invite list    Lists the links that can still be used.
@@ -34,6 +39,10 @@ Future<void> main(List<String> args) async {
     await switch (args) {
       [] => _serve(),
       ['reset-admin'] => _resetAdmin(),
+      ['reset-password', final first, ...final others] => _resetPassword(
+        // A player name can have spaces.
+        [first, ...others].join(' '),
+      ),
       ['invite'] => _invite('1'),
       ['invite', 'list'] => _listInvites(),
       ['invite', 'cancel', 'all'] => _cancelAllInvites(),
@@ -122,6 +131,28 @@ Future<void> _resetAdmin() => _withDatabase((config, database) async {
     'Every admin is signed out, and their passwords no longer work.\n'
     '${_setupHint(token, config.publicUrl)}',
   );
+});
+
+Future<void> _resetPassword(String emailOrHandle) => _withDatabase((
+  config,
+  database,
+) async {
+  switch (await database.passwordResets.create(emailOrHandle)) {
+    case Err(:final error):
+      _fail(error.message);
+    case Ok(value: final reset):
+      final path = '/#/reset/${reset.token}';
+      stdout.writeln(
+        '${reset.handle ?? 'The player'} (${reset.email}) is signed out, '
+        'and the old password no longer works.\n'
+        'This link lets them choose a new one, once, within '
+        '${AccountService.inviteLife.inHours} hours. Send it only to them:'
+        '\n${config.publicUrl?.resolve(path) ?? path}',
+      );
+      if (config.publicUrl == null) {
+        stdout.writeln('Put the address of this server in front of the link.');
+      }
+  }
 });
 
 Future<void> _invite(String countText) async {

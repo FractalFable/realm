@@ -349,4 +349,135 @@ void main() {
     expect(res.errorOrNull?.code, ApiErrorCode.forbidden);
     expect(res.errorOrNull?.fieldErrors['inviteCode'], 'required');
   });
+
+  group('passwords', () {
+    const newPassword = 'quiet-anchor-meadow-7';
+    Future<ApiErrorCode?> enter(
+      RunningCorsairServer server,
+      String password,
+    ) async => (await server.openBrowser().call(
+      signIn,
+      SignInRequest(email: 'mara@example.com', password: password),
+    )).errorOrNull?.code;
+
+    test('a player changes theirs, which ends their other sessions', () async {
+      final server = await openCorsairServer(postgres);
+      final (here, _) = await registerTestPlayer(
+        server,
+        email: 'mara@example.com',
+        handle: 'Mara',
+      );
+      final there = server.openBrowser();
+      await there.call(
+        signIn,
+        const SignInRequest(email: 'mara@example.com', password: testPassword),
+      );
+      final wrong = await here.call(
+        changePassword,
+        const ChangePasswordRequest(
+          currentPassword: 'not-the-password-9',
+          newPassword: newPassword,
+        ),
+      );
+      expect(wrong.errorOrNull?.fieldErrors, {'currentPassword': 'wrong'});
+      final changed = await here.call(
+        changePassword,
+        const ChangePasswordRequest(
+          currentPassword: testPassword,
+          newPassword: newPassword,
+        ),
+      );
+      expect(changed.isOk, isTrue);
+      expect(
+        (await here.call(getMyProfile, const EmptyPayload())).isOk,
+        isTrue,
+      );
+      final other = await there.call(getMyProfile, const EmptyPayload());
+      expect(other.errorOrNull?.code, ApiErrorCode.unauthorized);
+      expect(await enter(server, testPassword), ApiErrorCode.unauthorized);
+      expect(await enter(server, newPassword), isNull);
+    });
+
+    test('a link replaces a forgotten one, once, and in time', () async {
+      var now = DateTime.now();
+      final server = await openCorsairServer(postgres, clock: () => now);
+      final resets = server.database.passwordResets;
+      final (browser, account) = await registerTestPlayer(
+        server,
+        email: 'mara@example.com',
+        handle: 'Mara-1',
+      );
+      // Others are not affected, not even with a similar name.
+      final (neighbour, _) = await registerTestPlayer(
+        server,
+        email: 'mara-1@example.com',
+        handle: 'Mara_1',
+      );
+      final first = (await resets.create(' MARA@example.com ')).valueOrNull!;
+      expect(first.handle, 'Mara-1');
+      final before = await browser.call(getMyProfile, const EmptyPayload());
+      expect(before.errorOrNull?.code, ApiErrorCode.unauthorized);
+      expect(await enter(server, testPassword), ApiErrorCode.unauthorized);
+
+      final second = (await resets.create('mara-1')).valueOrNull!;
+      expect(second.email, 'mara@example.com');
+      final third = (await resets.create('MARA-1')).valueOrNull!;
+      Future<ApiResult<SessionDto>> use(String token, String password) =>
+          browser.call(
+            acceptInvite,
+            AcceptInviteRequest(token: token, password: password),
+          );
+      for (final old in [first, second]) {
+        final ended = await use(old.token, newPassword);
+        expect(ended.errorOrNull?.code, ApiErrorCode.notFound);
+      }
+      final common = await use(third.token, 'mara@example.com');
+      expect(common.errorOrNull?.fieldErrors, {'password': 'tooCommon'});
+      final session = (await use(third.token, newPassword)).valueOrNull!;
+      expect(session.accountId, account.accountId);
+      final profile = await browser.call(getMyProfile, const EmptyPayload());
+      expect(profile.valueOrNull?.handle, 'Mara-1');
+      expect(
+        (await use(third.token, newPassword)).errorOrNull?.code,
+        ApiErrorCode.notFound,
+      );
+
+      final other = await neighbour.call(getMyProfile, const EmptyPayload());
+      expect(other.valueOrNull?.handle, 'Mara_1');
+
+      final late = (await resets.create('Mara-1')).valueOrNull!;
+      now = late.expiresAt;
+      expect(
+        (await use(late.token, testPassword)).errorOrNull?.code,
+        ApiErrorCode.notFound,
+      );
+    });
+
+    test('there is no link for an unknown player or an admin', () async {
+      final server = await openCorsairServer(postgres);
+      final resets = server.database.passwordResets;
+      final setup = (await server.database.auth.newSetupToken())!;
+      await server.openBrowser().call(
+        completeSetup,
+        CompleteSetupRequest(
+          token: setup,
+          email: 'owner@example.com',
+          password: testPassword,
+        ),
+      );
+      for (final (who, code) in [
+        ('', ApiErrorCode.notFound),
+        ('%', ApiErrorCode.notFound),
+        ('nobody@example.com', ApiErrorCode.notFound),
+        ('owner@example.com', ApiErrorCode.conflict),
+      ]) {
+        expect((await resets.create(who)).errorOrNull?.code, code, reason: who);
+      }
+      final admin = await server.openBrowser().call(
+        signIn,
+        const SignInRequest(email: 'owner@example.com', password: testPassword),
+      );
+      expect(admin.isOk, isTrue);
+    });
+  });
 }

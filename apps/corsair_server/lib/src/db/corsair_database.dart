@@ -6,6 +6,7 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
+import '../auth/password_reset_service.dart';
 import '../auth/player_invite_repository.dart';
 import '../auth/player_registration_service.dart';
 import '../card_lists/card_list_repository.dart';
@@ -139,6 +140,12 @@ final class CorsairDatabase._(
     hasher: _hasher,
     hashes: _hashes,
     clock: _clock,
+  );
+
+  /// Links for players who forgot their password.
+  late final PasswordResetService passwordResets = PasswordResetService(
+    _pool,
+    AccountService(_pool, clock: _clock),
   );
 
   /// Player profiles and Elo ratings.
