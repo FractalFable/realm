@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show Offset, Rect, Size;
 import 'package:web/web.dart';
 
 import 'picture_files.dart';
@@ -49,7 +50,53 @@ Future<PictureFile> _read(File file) async {
 }
 
 /// [bytes] as a JPEG file that is as small as [kind] asks for.
-Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) async {
+Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) =>
+    _withPicture(bytes, (bitmap) async {
+      final whole = Size(bitmap.width.toDouble(), bitmap.height.toDouble());
+      // A picture with a lot in it gets smaller before it gets ugly.
+      for (final (part, quality) in const [
+        (1.0, 0.85),
+        (1.0, 0.7),
+        (0.75, 0.7),
+        (0.5, 0.65),
+        (0.35, 0.5),
+      ]) {
+        final scale = math.min(
+          1,
+          (kind.maxSide * part).round() / whole.longestSide,
+        );
+        final file = await _draw(
+          bitmap,
+          Offset.zero & whole,
+          whole * scale.toDouble(),
+          quality,
+        );
+        if (file == null) return null;
+        if (file.size <= kind.maxBytes) return file;
+      }
+      return null;
+    });
+
+/// The part [crop] of the picture in [bytes], in the shape of [most] and not
+/// larger.
+Future<Uint8List?> cutCardPicture(
+  Uint8List bytes,
+  PictureCrop crop,
+  Size most,
+) => _withPicture(bytes, (bitmap) {
+  final part = crop.partOf(
+    Size(bitmap.width.toDouble(), bitmap.height.toDouble()),
+    most,
+  );
+  return _draw(bitmap, part, most * math.min(1, part.width / most.width), 0.88);
+});
+
+/// The file that [draw] makes of the picture in [bytes], or `null` if that is
+/// none.
+Future<Uint8List?> _withPicture(
+  Uint8List bytes,
+  Future<Blob?> Function(ImageBitmap bitmap) draw,
+) async {
   ImageBitmap? bitmap;
   try {
     bitmap = await window
@@ -59,21 +106,8 @@ Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) async {
           ImageBitmapOptions(imageOrientation: 'from-image'),
         )
         .toDart;
-    // A picture with a lot in it gets smaller before it gets ugly.
-    for (final (part, quality) in const [
-      (1.0, 0.85),
-      (1.0, 0.7),
-      (0.75, 0.7),
-      (0.5, 0.65),
-      (0.35, 0.5),
-    ]) {
-      final file = await _draw(bitmap, (kind.maxSide * part).round(), quality);
-      if (file == null) return null;
-      if (file.size <= kind.maxBytes) {
-        return (await file.arrayBuffer().toDart).toDart.asUint8List();
-      }
-    }
-    return null;
+    final file = await draw(bitmap);
+    return (await file?.arrayBuffer().toDart)?.toDart.asUint8List();
     // The browser throws its own types, for what is not a picture and when it
     // runs out of memory.
     // ignore: avoid_catches_without_on_clauses
@@ -84,11 +118,10 @@ Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) async {
   }
 }
 
-/// A new drawing of [bitmap] has no place or date in it.
-Future<Blob?> _draw(ImageBitmap bitmap, int maxSide, double quality) {
-  final scale = math.min(1, maxSide / math.max(bitmap.width, bitmap.height));
-  final width = math.max(1, (bitmap.width * scale).round());
-  final height = math.max(1, (bitmap.height * scale).round());
+/// A new drawing of the [part] of [bitmap] has no place or date in it.
+Future<Blob?> _draw(ImageBitmap bitmap, Rect part, Size size, double quality) {
+  final width = math.max(1, size.width.round());
+  final height = math.max(1, size.height.round());
   final canvas = HTMLCanvasElement()
     ..width = width
     ..height = height;
@@ -99,7 +132,17 @@ Future<Blob?> _draw(ImageBitmap bitmap, int maxSide, double quality) {
     ..fillStyle = 'white'.toJS
     ..fillRect(0, 0, width, height)
     ..imageSmoothingQuality = 'high'
-    ..drawImage(bitmap, 0, 0, width, height);
+    ..drawImage(
+      bitmap,
+      part.left,
+      part.top,
+      part.width,
+      part.height,
+      0,
+      0,
+      width,
+      height,
+    );
   final blob = Completer<Blob?>();
   void keep(Blob? file) => blob.complete(file);
   canvas.toBlob(keep.toJS, 'image/jpeg', quality.toJS);

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/card_tile.dart';
+import 'card_picture_actions.dart';
 import 'crop_dialog.dart';
 import 'design_paint.dart';
 import 'player_look.dart';
@@ -84,10 +85,19 @@ class _LooksPageState extends State<_LooksPage> {
   }
 
   Future<void> _crop(String id, LookKind kind) async {
-    final isKept = await showCropDialog(context, _looks, id: id, kind: kind);
-    if (mounted) {
+    final crop = await showCropDialog(
+      context,
+      image: _looks.imageOf(id),
+      shape: _shapeOf(kind),
+      crop: _looks.cropOf(id),
+      note: kind == .mat
+          ? 'On another screen, a bit more or less of it can show.'
+          : null,
+    );
+    if (crop != null && mounted) {
+      final isKept = _looks.crop(id, crop);
       setState(
-        () => _problem = isKept ?? true
+        () => _problem = isKept
             ? null
             : (
                 kind: kind,
@@ -97,6 +107,15 @@ class _LooksPageState extends State<_LooksPage> {
               ),
       );
     }
+  }
+
+  /// How wide the place of a picture is for its height. That of a mat is about
+  /// the one of the table on this screen.
+  double _shapeOf(LookKind kind) {
+    if (kind == .sleeve) return 1 / BoardCardTile.ratio;
+    final screen = MediaQuery.sizeOf(context);
+    final half = screen.width > screen.height ? 4.48 : 1.4;
+    return _look.isOneMat ? half / 2 : half;
   }
 
   static String _tooMany(LookKind kind) =>
@@ -267,6 +286,7 @@ class _LooksPageState extends State<_LooksPage> {
         ),
         _heading(context, 'Sleeves'),
         ..._designs(context, .sleeve),
+        const OwnCardPicturesList(),
         _heading(context, 'Color of buttons and links'),
         _colors(
           'app',

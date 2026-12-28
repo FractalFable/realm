@@ -96,6 +96,10 @@ class _CorsairAppState extends State<CorsairApp> {
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
   late final PlayerLooks _looks = PlayerLooks(_modeStorage);
+  late final CardPictures _cardPictures = CardPictures(
+    widget.dependencies.cardPictures ?? MemoryCardPictureStore(),
+    nameOf: (number) => _activeCatalog[number]?.name,
+  );
   StreamSubscription<DeckBuilderState>? _decksSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
@@ -450,7 +454,11 @@ class _CorsairAppState extends State<CorsairApp> {
     _voyageCubit = _newVoyageCubit(_activeCatalog);
 
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(_cardListsCubit.refresh()),
+      onResume: () {
+        unawaited(_cardListsCubit.refresh());
+        // The player can have put files into the folder.
+        unawaited(_cardPictures.refresh());
+      },
       onExitRequested: _askBeforeExit,
     );
     _stopAskingBeforeExit = askBeforePageExit(
@@ -526,34 +534,38 @@ class _CorsairAppState extends State<CorsairApp> {
 
   /// The whole picture of [card], with what its upgrades change on top of it.
   Widget _voyageCard(CardDefinition card) {
-    // The drawn frame has all numbers and more text than a drawn picture.
-    if (_activeCatalog.imageUriFor(card) == null) {
-      return _modeCard(card, isLarge: true);
-    }
     final words = _activeCatalog.words;
     Widget art(BuildContext context, CardDefinition card, Widget fallback) =>
         CorsairCardArt(card: card, catalog: _activeCatalog, fallback: fallback);
     return Builder(
-      builder: (context) => MergeSemantics(
-        child: RealmPressable(
-          onPressed: () => unawaited(
-            showCardInspectorDialog(
-              context,
-              definition: card,
-              words: words,
-              artBuilder: art,
+      builder: (context) {
+        final own = CardPicturesScope.maybeOf(context);
+        // The drawn frame has all numbers and more text than a drawn picture.
+        if (_activeCatalog.imageUriFor(card) == null &&
+            own?.imageOf(CardPictures.numberOf(card)) == null) {
+          return _modeCard(card, isLarge: true);
+        }
+        return MergeSemantics(
+          child: RealmPressable(
+            onPressed: () => unawaited(
+              showCardInspectorDialog(
+                context,
+                definition: card,
+                words: words,
+                artBuilder: art,
+              ),
+            ),
+            child: LayoutBuilder(
+              builder: (_, box) => LargeCard(
+                definition: card,
+                words: words,
+                width: box.maxWidth,
+                artBuilder: art,
+              ),
             ),
           ),
-          child: LayoutBuilder(
-            builder: (_, box) => LargeCard(
-              definition: card,
-              words: words,
-              width: box.maxWidth,
-              artBuilder: art,
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -680,6 +692,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _router.dispose();
     _sounds.dispose();
     _looks.dispose();
+    _cardPictures.dispose();
     _restores.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
@@ -939,16 +952,25 @@ class _CorsairAppState extends State<CorsairApp> {
           sounds: _sounds,
           child: LookScope(
             looks: _looks,
-            child: Builder(
-              builder: (context) {
-                final look = LookScope.of(context);
-                return RealmApp.router(
-                  title: branding.name,
-                  branding: _colored(branding, look.appColor),
-                  brightness: look.brightness ?? widget.brightness,
-                  routerConfig: _router,
-                );
-              },
+            child: CardPicturesScope(
+              pictures: _cardPictures,
+              child: Builder(
+                builder: (context) {
+                  final look = LookScope.of(context);
+                  final own = CardPicturesScope.maybeOf(context);
+                  return OwnCardPictures(
+                    pictureOf: (card) =>
+                        own?.imageOf(CardPictures.numberOf(card)),
+                    actionsFor: (card) => CardPictureActions(card: card),
+                    child: RealmApp.router(
+                      title: branding.name,
+                      branding: _colored(branding, look.appColor),
+                      brightness: look.brightness ?? widget.brightness,
+                      routerConfig: _router,
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

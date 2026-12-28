@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/card_picture_actions.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 import 'card_sort.dart';
@@ -166,6 +167,10 @@ Future<void> showCardInspectorDialog(
                     ),
                   ),
                 ),
+              // Buttons, whose words nobody wants to copy.
+              SelectionContainer.disabled(
+                child: CardPictureActions(card: definition),
+              ),
               if (canActivateAbilities &&
                   onActivateAbility != null &&
                   activateMainAbilities.isNotEmpty) ...[
