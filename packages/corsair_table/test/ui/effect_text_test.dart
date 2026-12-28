@@ -7,16 +7,36 @@ void main() {
   const words = GameWords();
 
   test('knows the words in brackets from the names of cards', () {
+    for (final timing in [
+      'On Play',
+      'On KO',
+      'On K.O.',
+      'On Block',
+      "On Opponent's Attack",
+      "On Your Opponent's Attack",
+      'When Attacking',
+      'When Attacked',
+      'Activate: Main',
+      'Activate Main',
+      'Main',
+      'Your Turn',
+      "Opponent's Turn",
+      'Start of Game',
+      'Start of Turn',
+      'End of Turn',
+      'End of Your Turn',
+      "End of Opponent's Turn",
+    ]) {
+      expect(EffectSign.of(timing, words), EffectSign.timing, reason: timing);
+    }
     for (final (label, sign) in [
-      ('On Play', EffectSign.timing),
-      ('When Attacking', EffectSign.timing),
-      ('Activate: Main', EffectSign.timing),
-      ('Main', EffectSign.timing),
-      ("Opponent's Turn", EffectSign.timing),
-      ('End of Your Turn', EffectSign.timing),
       ('Once Per Turn', EffectSign.limit),
       ('Rush', EffectSign.keyword),
       ('Rush: Character', EffectSign.keyword),
+      ('Double Attack', EffectSign.keyword),
+      ('Evasive', EffectSign.keyword),
+      ('Steadfast', EffectSign.keyword),
+      ('Banish', EffectSign.keyword),
       ('Counter', EffectSign.counter),
       ('Trigger', EffectSign.trigger),
       ('Energy x2', EffectSign.energy),

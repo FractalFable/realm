@@ -99,9 +99,10 @@ enum EffectSign {
   final Color foreground;
 
   static final _timing = RegExp(
-    r"^(?:on (?:play|ko|k\.o\.|block|your opponent's attack)"
-    r'|when attacking|activate: main|main'
-    r"|(?:(?:start|end) of )?(?:your|(?:your )?opponent's) turn)$",
+    "^(?:on (?:play|ko|k[.]o[.]|block|(?:your )?opponent's attack)"
+    '|when attack(?:ing|ed)|activate:? main|main'
+    "|(?:start|end) of (?:game|(?:(?:your|(?:your )?opponent's) )?turn)"
+    "|(?:your|(?:your )?opponent's) turn)\$",
   );
 
   /// The kind of [label], or null if it is none of them.
