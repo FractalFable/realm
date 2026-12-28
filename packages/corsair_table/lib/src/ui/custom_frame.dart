@@ -70,7 +70,7 @@ class const CustomFrameBase({
         painter: _BasePainter(
           shape: shape,
           color: isDimmed
-              ? Color.lerp(color, const Color(0xFF303030), 0.65)!
+              ? Color.lerp(color, const Color(0xFF303030), 0.4)!
               : color,
         ),
       ),
