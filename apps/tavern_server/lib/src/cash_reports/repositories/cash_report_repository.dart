@@ -88,6 +88,24 @@ SELECT p.id, @report:int8 FROM $_openPayments
     );
   }
 
+  /// Every report that was handed in from [first] on and before [end], the
+  /// newest first.
+  Future<CashReportsDto> handedIn({
+    required DateTime first,
+    required DateTime end,
+  }) async => CashReportsDto(
+    reports: await _database.runTx(
+      settings: _oneMoment,
+      (tx) => _read(
+        tx,
+        'created_at >= @first:timestamptz AND created_at < @end:timestamptz',
+        {'first': first, 'end': end},
+        limit: null,
+      ),
+    ),
+    hasMore: false,
+  );
+
   static final _oneMoment = TransactionSettings(
     isolationLevel: .repeatableRead,
     accessMode: .readOnly,
@@ -135,15 +153,16 @@ $_byName'''),
   static Future<List<CashReportDto>> _read(
     TxSession tx,
     String condition,
-    Map<String, Object?> parameters,
-  ) async {
+    Map<String, Object?> parameters, {
+    int? limit = pageSize + 1,
+  }) async {
     final reports = await tx.execute(
       Sql.named('''
 SELECT r.id, created_at, scope, r.account_id::text, display_name::text,
   currency_code, opening_float_minor_units, counted_minor_units, note::text
 FROM cash_reports r LEFT JOIN staff_profiles s ON s.account_id = r.account_id
-WHERE $condition ORDER BY r.id DESC LIMIT ${pageSize + 1}'''),
-      parameters: parameters,
+WHERE $condition ORDER BY r.id DESC LIMIT @limit:int8'''),
+      parameters: {...parameters, 'limit': limit},
     );
     final people = <int, List<ResultRow>>{};
     for (final row in await tx.execute(

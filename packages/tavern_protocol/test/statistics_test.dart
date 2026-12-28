@@ -42,6 +42,39 @@ void main() {
     expect(fromOld, isNot(_sales));
   });
 
+  test('an export survives the trip, and says what is damaged', () {
+    final day = DaySalesDto(
+      sales: _sales.days.first,
+      payments: _sales.payments,
+      refunds: _sales.refunds,
+    );
+    final export = SalesExportDto([
+      CurrencySalesExportDto(
+        currencyCode: 'EUR',
+        days: [
+          day,
+          DaySalesDto(sales: .none, payments: const {}, refunds: const {}),
+        ],
+        items: _sales.items,
+      ),
+    ]);
+    final sent = SalesExportDto.fromJson(_wire(export.toJson()));
+    expect(sent, export);
+    expect(sent.hashCode, export.hashCode);
+    for (final (field, value) in [
+      ('sales', null),
+      ('payments', {'cash': '260'}),
+      ('refunds', null),
+    ]) {
+      expect(
+        () => DaySalesDto.fromJson({...day.toJson(), field: value}),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)),
+      );
+    }
+    expect(getSalesExport.requiresAuth, isTrue);
+    expect(getCashReportExport.requiresAuth, isTrue);
+  });
+
   test('a request sends its days in UTC', () {
     // The clocks go forward during the first day.
     final starts = [
