@@ -10,8 +10,8 @@ description: "Runs a Realm app or server for real, drives it, and takes screensh
 ```bash
 node scripts/preview_app.mjs <app> --list                       # build, screenshot, print identifiers
 node scripts/preview_app.mjs <app> --no-build --tap <id> --type <id>=<text> --expect '<text>'
-node scripts/preview_app.mjs <app> --no-build --all             # phone + desktop in light + dark, small and sideways phone, full HD
-node scripts/preview_app.mjs <app> --no-build --large           # only full HD, 1920x1080
+node scripts/preview_app.mjs <app> --no-build --all             # phone + desktop in light + dark, small and sideways phone, full HD in both
+node scripts/preview_app.mjs <app> --no-build --large           # only full HD, 1920x1080, light + dark
 ```
 
 - `<app>` is a folder in `apps/` with `web/index.html`. A build takes about 30 seconds. Drop `--no-build` after any Dart change, or you will test the old code.

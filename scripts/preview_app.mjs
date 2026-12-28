@@ -13,8 +13,8 @@
 //   --path <path>      Route to open (default /)
 //   --page <path>      Path of the page itself, before the #, as in a QR link (default /)
 //   --all              Shoot phone + desktop in light + dark, and a small and a sideways phone,
-//                      and a full HD screen (default: phone light)
-//   --large            Shoot only a full HD screen, 1920x1080
+//                      and a full HD screen in light + dark (default: phone light)
+//   --large            Shoot only a full HD screen, 1920x1080, in light + dark
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 //   --name <folder>    Save screenshots in build/preview/<app>/<folder>
@@ -141,12 +141,12 @@ const url = `http://localhost:${server.address().port}${opts.page}#${opts.path}`
 
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };
-const large = { name: 'large', width: 1920, height: 1080, scheme: 'light' };
-const shots = opts.large ? [large] : opts.all
+const large = ['light', 'dark'].map((scheme) => ({ name: 'large', width: 1920, height: 1080, scheme }));
+const shots = opts.large ? large : opts.all
   ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme }))).concat(
       { name: 'small', width: 320, height: 568, scheme: 'light' },
       { name: 'sideways', width: 667, height: 375, scheme: 'light' },
-      large,
+      ...large,
     )
   : [{ ...phone, scheme: 'light' }];
 const outDir = join(root, 'build/preview', app, opts.name);

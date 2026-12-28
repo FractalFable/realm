@@ -12,6 +12,7 @@ Tests and random matches find what breaks. They don't see a card that does the w
 Real cards are in a private repository, which is cloned beside this one if this session has it (`ls ../*/bin/playtest.dart`). Its README, "Playtest", has the options and how to try this folder's engine before it is merged.
 
 ```bash
+cd <that folder>
 dart run bin/playtest.dart --out build/before    # on the merged engine, before your change
 dart run bin/playtest.dart --out build/after     # the same matches with your change
 diff -r build/before build/after | grep -v '  ~ ' | head -50
