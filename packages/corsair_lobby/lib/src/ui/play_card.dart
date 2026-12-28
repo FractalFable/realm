@@ -48,7 +48,7 @@ class SoloPlayCard extends StatelessWidget {
   /// Goes on with the unfinished table without an opponent, if there is one.
   final VoidCallback? onContinueGoldfish;
 
-  /// Shows the matches that were played, if there are any.
+  /// Shows the matches that were played, if anything was.
   final VoidCallback? onReviewMatches;
 
   /// Starts a match against the bot at once.

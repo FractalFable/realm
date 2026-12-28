@@ -91,8 +91,8 @@ class CorsairLobbyScreen extends StatefulWidget {
   /// Goes on with the unfinished practice, or `null` if there is none.
   final VoidCallback? onContinueGoldfish;
 
-  /// Shows the matches against the bot that were played, or `null` if there are
-  /// none.
+  /// Shows the matches against the bot that were played, or `null` if nothing
+  /// was played yet.
   final VoidCallback? onReviewMatches;
 
   /// More to play alone, next to [onPlaySolo].

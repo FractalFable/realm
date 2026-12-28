@@ -358,7 +358,7 @@
         "--expect",
         "Lost with",
         "--absent",
-        "no match to review"
+        "no finished match"
       ]
     },
     {

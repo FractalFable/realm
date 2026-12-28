@@ -52,13 +52,25 @@ class _PlayedMatchesDialogState extends State<_PlayedMatchesDialog> {
       final match = widget.cubit.loadMatchLog(id);
       if (match == null ||
           match.result == null ||
-          match.mode != TableMode.soloBot.name) {
+          // Nobody else played in it. Every other mode is against the bot.
+          match.mode == TableMode.goldfish.name) {
         continue;
       }
-      final isSame = match.goesTheSameWith(catalog);
+      final isSame = _goesTheSame(match, catalog);
       setState(() => isSame ? _matches.add(match) : _changed++);
     }
     setState(() => _isLooking = false);
+  }
+
+  static bool _goesTheSame(MatchRecord match, CardCatalog catalog) {
+    try {
+      return match.goesTheSameWith(catalog);
+      // An old match may do what the rules of now never expect. The others are
+      // still there to choose.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -93,7 +105,7 @@ class _PlayedMatchesDialogState extends State<_PlayedMatchesDialog> {
               )
             else if (_matches.isEmpty)
               const Text(
-                'There is no match to review yet.',
+                'There is no finished match against the bot to review yet.',
                 key: ValueKey('corsair_played_matches_empty'),
               ),
             if (!_isLooking && _changed > 0)

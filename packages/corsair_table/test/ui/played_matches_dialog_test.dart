@@ -124,8 +124,75 @@ void main() {
     expect(chosen, [null]);
   });
 
+  testWidgets('has the matches of a mode with a slot of its own', (
+    tester,
+  ) async {
+    final storage = MemoryAppStorage();
+    final logs = MatchLogStore(storage);
+    final cubit = TableCubit(
+      catalog: catalog,
+      localMatches: LocalMatchStore(storage, slot: 'learning'),
+      matchLogs: logs,
+    );
+    await cubit.startSoloBot(
+      playerDeck: buildStarterDeck(.red),
+      matchId: 'lesson',
+    );
+    await cubit.concede();
+    await cubit.close();
+    expect(logs.load(logs.ids.single)!.mode, 'learning');
+    await open(tester, logs);
+    expect(find.textContaining('Lost with '), findsOneWidget);
+  });
+
+  testWidgets('a match that breaks the rules engine hides no other', (
+    tester,
+  ) async {
+    final logs = MatchLogStore(MemoryAppStorage());
+    await play(logs);
+    await play(logs, color: .blue);
+    await open(tester, _BrokenNewest(logs));
+    expect(find.textContaining('Lost with '), findsOneWidget);
+    expect(find.textContaining('1 other match is not here'), findsOneWidget);
+  });
+
   testWidgets('says so when nothing was played', (tester) async {
     await open(tester, MatchLogStore(MemoryAppStorage()));
     expect(_key('corsair_played_matches_empty'), findsOneWidget);
   });
+}
+
+/// Its newest match fails when it is played again.
+class _BrokenNewest implements MatchLogStore {
+  _BrokenNewest(this._logs);
+
+  final MatchLogStore _logs;
+
+  @override
+  List<String> get ids => _logs.ids;
+
+  @override
+  MatchRecord? load(String id) =>
+      id == ids.last ? _BrokenMatch(_logs.load(id)!) : _logs.load(id);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _BrokenMatch implements MatchRecord {
+  _BrokenMatch(this._match);
+
+  final MatchRecord _match;
+
+  @override
+  MatchResult? get result => _match.result;
+
+  @override
+  String get mode => _match.mode;
+
+  @override
+  bool goesTheSameWith(CardCatalog catalog) => throw StateError('broken');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
