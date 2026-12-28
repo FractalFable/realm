@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -741,6 +742,56 @@ void main() {
         tester.widget<RealmChip>(_key('corsair_trash_sort_type')).selected,
         isTrue,
       );
+    });
+  }
+
+  for (final size in const [
+    Size(1920, 1080),
+    Size(1280, 560),
+    Size(390, 844),
+    Size(844, 390),
+  ]) {
+    testWidgets('a chosen card can be let go without using it at $size', (
+      tester,
+    ) async {
+      final repo = await pump(tester, size);
+      bool isChosen(String key) =>
+          tester.widget<BoardCardTile>(_key(key)).selected;
+      final ground = rectOf(tester, 'corsair_table_ground');
+      final ways = <String, Future<void> Function(String card)>{
+        'beside the cards': (_) =>
+            tester.tapAt(ground.topLeft + const Offset(1, 1)),
+        'right-click beside the cards': (_) => tester.tapAt(
+          ground.topLeft + const Offset(1, 1),
+          buttons: kSecondaryButton,
+        ),
+        'right-click on it': (card) =>
+            tester.tap(_key(card), buttons: kSecondaryButton),
+        'button': (card) => tester.tap(
+          // On a small page, a card on the board has no such button.
+          _key('corsair_unselect').evaluate().isEmpty
+              ? _key(card)
+              : _key('corsair_unselect'),
+        ),
+        // The button is gone then, and the keys still have to work.
+        'Esc': (_) => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+      };
+      for (final card in ['corsair_hand_h2', 'corsair_card_a1']) {
+        for (final MapEntry(key: way, value: letGo) in ways.entries) {
+          await tester.tap(_key(card));
+          await tester.pumpAndSettle();
+          expect(isChosen(card), isTrue, reason: '$card, $way');
+          if (size.height >= 600 && size.width > size.height ||
+              card == 'corsair_hand_h2') {
+            expect(_key('corsair_unselect').hitTestable(), findsOneWidget);
+          }
+          await letGo(card);
+          await tester.pumpAndSettle();
+          expect(isChosen(card), isFalse, reason: '$card, $way');
+          expect(_key('corsair_unselect'), findsNothing);
+        }
+      }
+      expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
     });
   }
 
