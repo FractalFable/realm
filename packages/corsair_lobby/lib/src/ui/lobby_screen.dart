@@ -12,6 +12,7 @@ import '../cubit/lobby_state.dart';
 import 'create_room_dialog.dart';
 import 'deck_picker_dialog.dart';
 import 'lobby_live_sections.dart';
+import 'lobby_panel.dart';
 import 'lobby_scenes.dart';
 import 'play_card.dart';
 
@@ -695,7 +696,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         key: const ValueKey('corsair_lobby_error_banner'),
         decoration: BoxDecoration(
           color: colors.dangerSoft,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: Leaf.control,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -815,96 +816,74 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
   }) {
     final hostedRoomId = context.read<LobbyCubit>().hostedRoomId;
 
-    return RealmCard(
+    return LobbyPanel(
       key: const ValueKey('corsair_lobby_rooms_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: 16,
-          children: [
-            Wrap(
-              alignment: .spaceBetween,
-              crossAxisAlignment: .center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Text('Rooms', style: context.texts.name),
-                Semantics(
-                  label: 'Create room',
-                  child: RealmButton.outline(
-                    key: const ValueKey('corsair_lobby_create_room_button'),
-                    onPressed: state.busy || !hasValidDeck
-                        ? null
-                        : () => unawaited(_openCreateRoomDialog()),
-                    icon: const Icon(RealmIcons.add),
-                    child: const Text('Create Room'),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    label: '6-character room code',
-                    child: RealmTextField(
-                      key: const ValueKey('corsair_lobby_code_field'),
-                      controller: _codeController,
-                      label: 'Join by 6-char code',
-                      hint: 'HARBOR',
-                      textCapitalization: .characters,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(6),
-                        FilteringTextInputFormatter.allow(
-                          RegExp('[A-Za-z0-9]'),
-                        ),
-                      ],
-                      onSubmitted: (_) {
-                        if (!state.busy && hasValidDeck) {
-                          unawaited(_joinByCode());
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                Semantics(
-                  label: 'Join room by code',
-                  child: RealmButton.soft(
-                    key: const ValueKey('corsair_lobby_join_code_button'),
-                    onPressed: state.busy || !hasValidDeck
-                        ? null
-                        : () => unawaited(_joinByCode()),
-                    child: const Text('Join'),
-                  ),
-                ),
-              ],
-            ),
-            if (state.rooms.isEmpty)
-              Text(
-                'No open rooms right now.',
-                key: const ValueKey('corsair_lobby_rooms_empty'),
-                style: context.texts.small,
-              )
-            else
-              Column(
-                crossAxisAlignment: .stretch,
-                spacing: 8,
-                children: [
-                  for (final room in state.rooms)
-                    _buildRoomRow(
-                      context,
-                      room: room,
-                      busy: state.busy,
-                      hasValidDeck: hasValidDeck,
-                      isHosted: hostedRoomId == room.id,
-                    ),
-                ],
-              ),
-          ],
+      scene: .harbor,
+      title: 'Rooms',
+      trailing: Semantics(
+        label: 'Create room',
+        child: RealmButton.outline(
+          key: const ValueKey('corsair_lobby_create_room_button'),
+          onPressed: state.busy || !hasValidDeck
+              ? null
+              : () => unawaited(_openCreateRoomDialog()),
+          icon: const Icon(RealmIcons.add),
+          child: const Text('Create Room'),
         ),
       ),
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Semantics(
+                label: '6-character room code',
+                child: RealmTextField(
+                  key: const ValueKey('corsair_lobby_code_field'),
+                  controller: _codeController,
+                  label: 'Join by 6-char code',
+                  hint: 'HARBOR',
+                  textCapitalization: .characters,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(6),
+                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                  ],
+                  onSubmitted: (_) {
+                    if (!state.busy && hasValidDeck) {
+                      unawaited(_joinByCode());
+                    }
+                  },
+                ),
+              ),
+            ),
+            Semantics(
+              label: 'Join room by code',
+              child: RealmButton.soft(
+                key: const ValueKey('corsair_lobby_join_code_button'),
+                onPressed: state.busy || !hasValidDeck
+                    ? null
+                    : () => unawaited(_joinByCode()),
+                child: const Text('Join'),
+              ),
+            ),
+          ],
+        ),
+        if (state.rooms.isEmpty)
+          Text(
+            'No open rooms right now.',
+            key: const ValueKey('corsair_lobby_rooms_empty'),
+            style: context.texts.small,
+          )
+        else
+          for (final room in state.rooms)
+            _buildRoomRow(
+              context,
+              room: room,
+              busy: state.busy,
+              hasValidDeck: hasValidDeck,
+              isHosted: hostedRoomId == room.id,
+            ),
+      ],
     );
   }
 
@@ -920,147 +899,135 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         ? 'Host: ${room.hostHandle}'
         : '${room.hostHandle} vs ${room.guestHandle}';
 
-    return DecoratedBox(
+    return LobbyRow(
       key: ValueKey('corsair_lobby_room_${room.id}'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: 8,
-          children: [
-            Wrap(
-              alignment: .spaceBetween,
-              crossAxisAlignment: .center,
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                Text(
-                  room.title,
-                  style: context.texts.name,
-                  overflow: .ellipsis,
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    _StatusChip(label: room.code),
-                    _StatusChip(
-                      label: room.visibility == .publicRoom
-                          ? 'Public'
-                          : 'Private',
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [
+          Wrap(
+            alignment: .spaceBetween,
+            crossAxisAlignment: .center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text(room.title, style: context.texts.name, overflow: .ellipsis),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  _StatusChip(label: room.code),
+                  _StatusChip(
+                    label: room.visibility == .publicRoom
+                        ? 'Public'
+                        : 'Private',
+                  ),
+                  _StatusChip(label: _roomStatusLabel(room.status)),
+                ],
+              ),
+            ],
+          ),
+          Wrap(
+            alignment: .spaceBetween,
+            crossAxisAlignment: .center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: .min,
+                spacing: 8,
+                children: [
+                  PlayerBadge(handle: room.hostHandle),
+                  if (room.guestHandle case final guest?)
+                    PlayerBadge(handle: guest),
+                  Flexible(
+                    child: Text(playersText, style: context.texts.small),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (room.status == .waiting && isHosted)
+                    Semantics(
+                      label: 'Leave room ${room.title}',
+                      child: RealmButton.outline(
+                        key: ValueKey('corsair_lobby_leave_room_${room.id}'),
+                        onPressed: busy
+                            ? null
+                            : () => unawaited(
+                                context.read<LobbyCubit>().leaveRoom(room.id),
+                              ),
+                        child: const Text('Leave'),
+                      ),
                     ),
-                    _StatusChip(label: _roomStatusLabel(room.status)),
-                  ],
-                ),
-              ],
-            ),
-            Wrap(
-              alignment: .spaceBetween,
-              crossAxisAlignment: .center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Text(
-                  playersText,
-                  style: context.texts.small.copyWith(color: colors.inkSoft),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    if (room.status == .waiting && isHosted)
-                      Semantics(
-                        label: 'Leave room ${room.title}',
-                        child: RealmButton.outline(
-                          key: ValueKey('corsair_lobby_leave_room_${room.id}'),
-                          onPressed: busy
-                              ? null
-                              : () => unawaited(
-                                  context.read<LobbyCubit>().leaveRoom(room.id),
+                  if (room.status == .waiting && !isHosted)
+                    Semantics(
+                      label: 'Join room ${room.title}',
+                      child: RealmButton.soft(
+                        key: ValueKey('corsair_lobby_join_room_${room.id}'),
+                        onPressed: busy || !hasValidDeck
+                            ? null
+                            : () => unawaited(
+                                context.read<LobbyCubit>().joinByCode(
+                                  room.code,
                                 ),
-                          child: const Text('Leave'),
-                        ),
+                              ),
+                        child: const Text('Join'),
                       ),
-                    if (room.status == .waiting && !isHosted)
-                      Semantics(
-                        label: 'Join room ${room.title}',
-                        child: RealmButton.soft(
-                          key: ValueKey('corsair_lobby_join_room_${room.id}'),
-                          onPressed: busy || !hasValidDeck
-                              ? null
-                              : () => unawaited(
-                                  context.read<LobbyCubit>().joinByCode(
-                                    room.code,
-                                  ),
-                                ),
-                          child: const Text('Join'),
-                        ),
+                    ),
+                  if (room.status == .active &&
+                      room.allowSpectators &&
+                      room.matchId != null)
+                    Semantics(
+                      label: 'Spectate room ${room.title}',
+                      child: RealmButton.outline(
+                        key: ValueKey('corsair_lobby_spectate_room_${room.id}'),
+                        onPressed: () => widget.onOpenMatch(room.matchId!),
+                        icon: const Icon(RealmIcons.eye),
+                        child: const Text('Spectate'),
                       ),
-                    if (room.status == .active &&
-                        room.allowSpectators &&
-                        room.matchId != null)
-                      Semantics(
-                        label: 'Spectate room ${room.title}',
-                        child: RealmButton.outline(
-                          key: ValueKey(
-                            'corsair_lobby_spectate_room_${room.id}',
-                          ),
-                          onPressed: () => widget.onOpenMatch(room.matchId!),
-                          icon: const Icon(RealmIcons.eye),
-                          child: const Text('Spectate'),
-                        ),
+                    ),
+                  if (room.status == .active && !room.allowSpectators)
+                    Text(
+                      'Spectators Off',
+                      style: context.texts.small.copyWith(
+                        color: colors.inkSoft,
                       ),
-                    if (room.status == .active && !room.allowSpectators)
-                      Text(
-                        'Spectators Off',
-                        style: context.texts.small.copyWith(
-                          color: colors.inkSoft,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildReplaysSection(BuildContext context, LobbyReady state) {
-    return RealmCard(
-      key: const ValueKey('corsair_lobby_replays_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: 12,
-          children: [
-            Text('Recent Replays', style: context.texts.name),
-            if (state.replays.isEmpty)
-              Text(
-                'No completed matches yet.',
-                key: const ValueKey('corsair_lobby_replays_empty'),
-                style: context.texts.small,
-              )
-            else
-              Column(
-                crossAxisAlignment: .stretch,
-                spacing: 8,
-                children: [
-                  for (final replay in state.replays)
-                    _buildReplayRow(context, replay: replay, busy: state.busy),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
+    const key = ValueKey('corsair_lobby_replays_card');
+    const title = 'Recent Replays';
+    return state.replays.isEmpty
+        ? EmptyLobbyPanel(
+            key: key,
+            scene: .replay,
+            title: title,
+            text: Text(
+              'No completed matches yet.',
+              key: const ValueKey('corsair_lobby_replays_empty'),
+              style: context.texts.small,
+            ),
+          )
+        : LobbyPanel(
+            key: key,
+            scene: .replay,
+            title: title,
+            children: [
+              for (final replay in state.replays)
+                _buildReplayRow(context, replay: replay, busy: state.busy),
+            ],
+          );
   }
 
   Widget _buildReplayRow(
@@ -1068,7 +1035,6 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     required ReplaySummaryDto replay,
     required bool busy,
   }) {
-    final colors = context.colors;
     final winnerText = switch (replay.winnerSeat) {
       .p1 => 'Winner: ${replay.p1Handle}',
       .p2 => 'Winner: ${replay.p2Handle}',
@@ -1080,47 +1046,24 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     final detailText =
         '$winnerText · ${_endReasonLabel(replay.endReason)} · $actionText';
 
-    return DecoratedBox(
+    return LobbyRow(
       key: ValueKey('corsair_lobby_replay_${replay.matchId}'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Wrap(
-          alignment: .spaceBetween,
-          crossAxisAlignment: .center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Column(
-              crossAxisAlignment: .start,
-              spacing: 4,
-              children: [
-                Text(
-                  '${replay.p1Handle} vs ${replay.p2Handle}',
-                  style: context.texts.name,
-                ),
-                Text(
-                  detailText,
-                  style: context.texts.small.copyWith(color: colors.inkSoft),
-                ),
-              ],
-            ),
-            Semantics(
-              label: 'Watch replay ${replay.p1Handle} vs ${replay.p2Handle}',
-              child: RealmButton.outline(
-                key: ValueKey('corsair_lobby_watch_replay_${replay.matchId}'),
-                onPressed: busy
-                    ? null
-                    : () => unawaited(_watchReplay(replay.matchId)),
-                icon: const Icon(RealmIcons.arrowCounterClockwise),
-                child: const Text('Watch Replay'),
-              ),
-            ),
-          ],
+      child: InfoWithAction(
+        info: PlayersLine(
+          p1: replay.p1Handle,
+          p2: replay.p2Handle,
+          details: Text(detailText, style: context.texts.small),
+        ),
+        action: Semantics(
+          label: 'Watch replay ${replay.p1Handle} vs ${replay.p2Handle}',
+          child: RealmButton.outline(
+            key: ValueKey('corsair_lobby_watch_replay_${replay.matchId}'),
+            onPressed: busy
+                ? null
+                : () => unawaited(_watchReplay(replay.matchId)),
+            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            child: const Text('Watch Replay'),
+          ),
         ),
       ),
     );
@@ -1159,7 +1102,7 @@ class _StatusChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.leafSoft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: Leaf.small,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
