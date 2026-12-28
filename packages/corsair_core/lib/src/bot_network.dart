@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'ability.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
@@ -59,9 +60,11 @@ class BotNetwork {
   /// Reads what [toJson] wrote.
   factory BotNetwork.fromJson(Object? json) {
     final fields = JsonFields(json, 'the network of the bot');
-    if (fields.number('version') != _version) {
+    final version = fields.number('version');
+    if (version != _version && version != 1) {
       fields.refuse('version', 'is for another version of the app.');
     }
+    final had = version == 1 ? _firstShape : _shape;
     final cards = fields.texts('cards');
     if ({...cards}.length != cards.length) {
       fields.refuse('cards', 'has a card twice.');
@@ -75,25 +78,43 @@ class BotNetwork {
       fields.refuse('values', 'is damaged.');
     }
     fields.done();
-    final parts = layout.parts;
-    if (bytes.length != layout.length * 2 ||
+    final parts = layout.partsOf(had);
+    final length = parts.last.$2;
+    if (bytes.length != length * 2 ||
         sizes.length != parts.length ||
         sizes.any((size) => size is! num || !size.isFinite || size <= 0)) {
       fields.refuse('values', 'does not fit its cards.');
     }
     final data = ByteData.sublistView(bytes);
-    final values = Float32List(layout.length);
+    final values = Float32List(length);
     for (final (part, (from, to)) in parts.indexed) {
       final size = (sizes[part]! as num).toDouble();
       for (var i = from; i < to; i++) {
         values[i] = data.getInt16(i * 2, Endian.little) * size;
       }
     }
-    return BotNetwork._(cards, values);
+    return BotNetwork._(
+      cards,
+      version == 1 ? _grown(values, cards.length, had) : values,
+    );
   }
 
   /// Goes up when the numbers mean something else than before.
-  static const _version = 1;
+  static const _version = 2;
+
+  /// How many inputs of each kind there are, and how many version 1 had.
+  static final NetworkShape _shape = (
+    zones: CardZone.values.length,
+    situations: SituationFeature.values.length,
+    moves: MoveFeature.values.length,
+    roles: CardRole.values.length,
+  );
+  static const NetworkShape _firstShape = (
+    zones: 15,
+    situations: 18,
+    moves: 68,
+    roles: 15,
+  );
 
   /// The cards that it knows, by ID. Some may be missing in a card pack, which
   /// does no harm.
@@ -106,6 +127,43 @@ class BotNetwork {
 
   /// Where [cardId] is in [cards], or `null` if it does not know it.
   int? placeOf(String cardId) => _placeOf[cardId];
+
+  /// What an older bot has learned, for a network with more inputs. It plays as
+  /// before, because the new ones start with nothing.
+  static Float32List _grown(Float32List old, int cards, NetworkShape had) {
+    const first = NetworkLayout.first;
+    const second = NetworkLayout.second;
+    final to = NetworkLayout(cards);
+    final result = Float32List(to.length);
+    var from = 0;
+    void copy(int at, int count) {
+      result.setRange(at, at + count, old, from);
+      from += count;
+    }
+
+    copy(0, had.zones * cards * first);
+    if (had.zones <= CardZone.waiting.index) {
+      result.setRange(
+        to.cardRow(.waiting, 0),
+        to.cardRow(.waiting, 0) + cards * first,
+        old,
+        to.cardRow(.play, 0),
+      );
+    }
+    final dense =
+        NetworkLayout.dense - SituationFeature.values.length + had.situations;
+    copy(to.denseAt, dense * first);
+    copy(to.hiddenAt, first * second + second);
+    copy(to.valueAt, second + dense);
+    copy(to.moveAt, had.moves * (second + 1));
+    for (var card = 0; card < cards; card++) {
+      copy(
+        to.moveRow(NetworkLayout.moveCard(.play, card)),
+        had.roles * (second + 1),
+      );
+    }
+    return result;
+  }
 
   /// A copy that also knows [more] cards. They start with nothing.
   BotNetwork knowing(Iterable<String> more) {
@@ -172,6 +230,9 @@ class BotNetwork {
   }
 }
 
+/// How many inputs of each kind a [BotNetwork] has.
+typedef NetworkShape = ({int zones, int situations, int moves, int roles});
+
 /// Where the numbers of a [BotNetwork] with [cards] cards are.
 class const NetworkLayout(final int cards) {
   /// Sums in the first and in the second layer.
@@ -205,6 +266,22 @@ class const NetworkLayout(final int cards) {
     (moveAt, length),
   ];
 
+  /// [parts] of a network that had only as many inputs as [shape].
+  List<(int, int)> partsOf(NetworkShape shape) {
+    final inputs = dense - SituationFeature.values.length + shape.situations;
+    var at = 0;
+    return [
+      for (final count in [
+        shape.zones * cards * first,
+        inputs * first,
+        first * second + second,
+        second + inputs,
+        (shape.moves + shape.roles * cards) * (second + 1),
+      ])
+        (at, at += count),
+    ];
+  }
+
   int cardRow(CardZone zone, int card) => (zone.index * cards + card) * first;
   int moveRow(int feature) => moveAt + feature * (second + 1);
 
@@ -234,6 +311,9 @@ enum CardZone {
   asking,
   attacking,
   attacked,
+
+  /// An own Character that came into play this turn and cannot attack yet.
+  waiting,
 }
 
 /// What a move can do with a card.
@@ -281,6 +361,15 @@ enum SituationFeature {
   confirms,
   firstHand,
   lifeTrigger,
+
+  /// Energy that can pay for "return Energy", or come back.
+  restedEnergy,
+  energyDeck,
+  theirEnergyDeck,
+
+  /// Own abilities that can still be used this turn.
+  leaderAbility,
+  abilities,
 }
 
 /// What a move is, apart from its cards.
@@ -361,6 +450,24 @@ enum MoveFeature {
   defense3,
   defense4,
   defense5,
+
+  /// An own card that is chosen while it can still attack or fights right now,
+  /// or while it can do neither.
+  chosenFights,
+  chosenIdle,
+  chosenPower,
+
+  /// A card of the opponent that is chosen.
+  chosenRested,
+  chosenTheirPower,
+
+  /// What an Event adds as a Counter, and whether that stops the attack.
+  eventAmount,
+  eventStops,
+  activateLeader,
+
+  /// How much Energy an ability of the Leader could bring back.
+  activateWithEnergyDeck,
 }
 
 /// What a [BotNetwork] sees of one moment, in lists that are used again for the
@@ -418,7 +525,14 @@ class NetworkInput {
       _addCards(.theirHand, other.hand);
     }
     for (final card in own.characters) {
-      _addCard(card.rested ? .rested : .play, card.cardId);
+      _addCard(
+        card.rested
+            ? .rested
+            : state.activePlayer == seat && state.waitsToAttack(card, catalog)
+            ? .waiting
+            : .play,
+        card.cardId,
+      );
     }
     for (final card in other.characters) {
       _addCard(card.rested ? .theirRested : .theirPlay, card.cardId);
@@ -454,6 +568,16 @@ class NetworkInput {
     put(.activeEnergy, own.activeEnergy / 5);
     put(.theirActiveEnergy, other.activeEnergy / 5);
     put(.theirHand, other.hand.length / 5);
+    put(.restedEnergy, own.restedEnergy / 5);
+    put(.energyDeck, own.energyDeck / 5);
+    put(.theirEnergyDeck, other.energyDeck / 5);
+    if (state.activePlayer == seat) {
+      put(.leaderAbility, _canStillUse(own.leader) ? 1 : 0);
+      put(
+        .abilities,
+        [...own.characters, ?own.stage].where(_canStillUse).length / 3,
+      );
+    }
     var ready = 0;
     var attached = 0;
     final active = state.boardOf(state.activePlayer);
@@ -497,6 +621,12 @@ class NetworkInput {
       _addCard(.asking, id);
     }
   }
+
+  /// Whether [card] has an ability for its player's turn that is not used up.
+  bool _canStillUse(CardInstance card) => catalog
+      .require(card.cardId)
+      .abilitiesFor(.activateMain)
+      .any((ability) => !card.usedOncePerTurnAbilityIds.contains(ability.id));
 
   void _addCards(CardZone zone, List<CardInstance> cards) {
     for (final card in cards) {
@@ -563,6 +693,22 @@ class NetworkInput {
       })
         card.instanceId: card,
     };
+  }
+
+  /// The power that the Event [card] gives as a Counter.
+  int _eventPower(CardInstance card) {
+    var power = 0;
+    for (final ability
+        in catalog.require(card.cardId).abilitiesFor(.counter).take(1)) {
+      for (final step in ability.effects) {
+        if (step is ModifyPowerEffect &&
+            step.delta > 0 &&
+            step.target.owner != .opponent) {
+          power += step.delta;
+        }
+      }
+    }
+    return power;
   }
 
   static MoveFeature _step(MoveFeature behind, int lead) =>
@@ -655,6 +801,10 @@ class NetworkInput {
         case ActivateAbilityAction(:final sourceInstanceId):
           add(.activate);
           about(.activate, state.findInPlay(sourceInstanceId)?.$2.cardId);
+          if (sourceInstanceId == own.leader.instanceId) {
+            add(.activateLeader);
+            add(.activateWithEnergyDeck, own.energyDeck / 5);
+          }
         case DeclareAttackAction(
           :final attackerInstanceId,
           :final targetInstanceId,
@@ -699,6 +849,11 @@ class NetworkInput {
             add(_step(.defenseHolds, (lead ?? 0) - amount));
           } else {
             add(.counterEvent);
+            final power = _eventPower(card);
+            add(.eventAmount, power / 1000);
+            if ((lead ?? 0) - power < 0) {
+              add(.eventStops);
+            }
           }
         case PassCounterStepAction():
           add(.passCounter);
@@ -716,6 +871,23 @@ class NetworkInput {
             final isOwn = id.startsWith(seat.name);
             add(isOwn ? .chooseOwn : .chooseTheirs);
             about(isOwn ? .chooseOwn : .chooseTheirs, open[id]?.cardId);
+            if (state.findInPlay(id) case (final owner, final card)) {
+              final power = state.effectivePower(owner, card, catalog) / 5000;
+              if (owner == seat) {
+                final fights =
+                    id == state.battle?.attackerInstanceId ||
+                    id == state.battle?.targetInstanceId ||
+                    state.activePlayer == seat &&
+                        state.canAttack(card, catalog);
+                add(fights ? .chosenFights : .chosenIdle);
+                add(.chosenPower, power);
+              } else {
+                add(.chosenTheirPower, power);
+                if (card.rested) {
+                  add(.chosenRested);
+                }
+              }
+            }
           }
         case SelectRevealedCardAction(:final chosenInstanceId):
           add(chosenInstanceId == null ? .takeNothing : .take);

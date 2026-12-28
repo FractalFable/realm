@@ -210,7 +210,10 @@ extension _BotBattle on SoloBot {
       if (counter > 0) {
         charCounters.add((action, counter));
       } else if (def.type == .event) {
-        final bonus = _counterEventPowerBonus(def);
+        final bonus = _counterEventPowerBonus(
+          def,
+          battle: (state, battle, card.instanceId),
+        );
         if (bonus > 0) {
           eventCounters.add((
             action,
@@ -291,7 +294,14 @@ extension _BotBattle on SoloBot {
     return null;
   }
 
-  int _counterEventPowerBonus(CardDefinition def) {
+  /// The power that the Event [def] can give as a Counter.
+  ///
+  /// With [battle], only what its attacked card can get. Many Events help some
+  /// cards only, such as those with one name.
+  int _counterEventPowerBonus(
+    CardDefinition def, {
+    (GameState, ActiveBattle, String sourceInstanceId)? battle,
+  }) {
     final abilities = def.abilitiesFor(.counter);
     if (abilities.isEmpty) {
       return 0;
@@ -300,11 +310,38 @@ extension _BotBattle on SoloBot {
     for (final step in abilities.first.effects) {
       if (step is ModifyPowerEffect &&
           step.delta > 0 &&
-          step.target.owner != .opponent) {
+          step.target.owner != .opponent &&
+          (battle == null || _canHelpTarget(battle, step.target))) {
         bonus += step.delta;
       }
     }
     return bonus;
+  }
+
+  bool _canHelpTarget(
+    (GameState, ActiveBattle, String sourceInstanceId) battle,
+    TargetFilter filter,
+  ) {
+    final (state, ActiveBattle(:targetInstanceId), source) = battle;
+    final found = state.findInPlay(targetInstanceId);
+    if (found == null) {
+      return false;
+    }
+    final (owner, card) = found;
+    final isLeader = state.boardOf(owner).leader.instanceId == targetInstanceId;
+    return switch (filter.zone) {
+          .leader => isLeader,
+          .character => !isLeader,
+          .leaderOrCharacter || .field => true,
+          _ => false,
+        } &&
+        state.matchesFilter(
+          owner,
+          card,
+          filter,
+          catalog,
+          sourceInstanceId: source,
+        );
   }
 
   int _maxEventCounterWithinEnergy(
@@ -390,7 +427,10 @@ extension _BotBattle on SoloBot {
       } else {
         events.add((
           action,
-          _counterEventPowerBonus(def),
+          _counterEventPowerBonus(
+            def,
+            battle: (state, battle, card.instanceId),
+          ),
           state.effectiveCost(card, catalog),
         ));
         if (def
