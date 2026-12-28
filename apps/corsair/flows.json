@@ -629,7 +629,9 @@
         "--tap",
         "corsair_lists_tab_buy",
         "--expect",
-        "Buy (51)"
+        "Buy (51)",
+        "--expect",
+        "Copy for Cardmarket"
       ]
     },
     {

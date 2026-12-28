@@ -126,7 +126,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('copy_buy'));
     await tester.pumpAndSettle();
-    expect(copied, '2x EX01-002 ${catalog['EX01-002']!.name}\n1x GONE-9');
+    // The form that Cardmarket reads. A card without a name is still there.
+    expect(copied, '2 ${catalog['EX01-002']!.name} EX01-002\n1 GONE-9');
+    expect(find.textContaining('wants list on Cardmarket'), findsOneWidget);
 
     await tester.tap(_key('clear_buy'));
     await tester.pumpAndSettle();
@@ -261,6 +263,47 @@ void main() {
       child: CardCountsEditor(card: catalog['EX01-002']!),
     );
     expect(_key('card_price'), findsNothing);
+  });
+
+  testWidgets('missing cards can be copied', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    final deck = buildStarterDeck(.red);
+    final second = deck.mainDeck.first;
+    await pump(
+      tester,
+      FakeCardListRepository(
+        CardLists({
+          deck.leaderId: const CardCounts(owned: 1),
+          second.cardId: const CardCounts(owned: 1),
+        }),
+      ),
+      child: opener(deck),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('missing_copy'));
+    await tester.pumpAndSettle();
+    final lines = copied!.split('\n');
+    // Only what is missing, and the dialog stays for the next step.
+    expect(lines, hasLength(deck.mainDeck.length));
+    expect(
+      lines,
+      contains(
+        '${second.count - 1} ${catalog[second.cardId]!.name} ${second.cardId}',
+      ),
+    );
+    expect(_key('missing_buy'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('missing cards show what they cost', (tester) async {

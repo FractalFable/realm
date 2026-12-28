@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
+import 'copy_cards.dart';
 import 'price_texts.dart';
 
 /// Shows which cards of [deck] the player does not own, and puts them on the
@@ -128,6 +131,7 @@ class _MissingCardsDialog extends StatelessWidget {
       return Text('You own every card of "${deck.name}".');
     }
     final prices = catalog.manifest.prices;
+    final toBuy = {for (final card in missing) card.cardId: card.missing};
     final copies = missing.fold(0, (sum, card) => sum + card.missing);
     return Column(
       mainAxisSize: .min,
@@ -143,9 +147,7 @@ class _MissingCardsDialog extends StatelessWidget {
             key: const ValueKey('corsair_lists_missing_price'),
             crossAxisAlignment: .stretch,
             children: [
-              Text(
-                'To buy: ${priceTotalText(prices, {for (final card in missing) card.cardId: card.missing})}.',
-              ),
+              Text('To buy: ${priceTotalText(prices, toBuy)}.'),
               Text(prices.source, style: texts.small),
             ],
           ),
@@ -155,6 +157,20 @@ class _MissingCardsDialog extends StatelessWidget {
             'catalog to do that.',
             style: texts.small,
           ),
+        Align(
+          alignment: .centerLeft,
+          child: Semantics(
+            identifier: 'corsair_lists_missing_copy',
+            child: RealmButton.quiet(
+              key: const ValueKey('corsair_lists_missing_copy'),
+              onPressed: () => unawaited(
+                copyCards(context, catalog, toBuy, done: pasteIntoCardmarket),
+              ),
+              icon: const Icon(RealmIcons.copy),
+              child: const Text('Copy for Cardmarket'),
+            ),
+          ),
+        ),
         for (final card in missing)
           Row(
             key: ValueKey('corsair_lists_missing_card_${card.cardId}'),
