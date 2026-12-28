@@ -10,6 +10,12 @@ enum OutsideService {
   /// Runs the language model of the assistant.
   assistant,
 
+  /// Delivers emails to guests.
+  email,
+
+  /// Delivers text messages to guests.
+  sms,
+
   /// Carries notifications to the staff's phones.
   notifications,
 

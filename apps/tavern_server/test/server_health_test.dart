@@ -47,6 +47,16 @@ final class _FakeWeather implements WeatherProvider {
       throw const WeatherException('Down.');
 }
 
+final class _FakeSender implements MessageSender {
+  MessageException? problem;
+
+  @override
+  Future<void> send(OutgoingMessage message) async => switch (problem) {
+    null => null,
+    final problem => throw problem,
+  };
+}
+
 final class _FakeTill implements PosFiscalProvider {
   FiscalException? problem;
 
@@ -151,6 +161,29 @@ void main() {
       await late(() async {}, 'New.');
     });
 
+    test('remembers how messages went, but not about one guest', () async {
+      final sender = _FakeSender();
+      final watched = WatchedMessages(sender, watch);
+      const message = OutgoingMessage(
+        id: '1',
+        to: 'guest@example.com',
+        fromName: '',
+        subject: '',
+        text: '',
+      );
+      await watched.send(message);
+      expect(watch.workedAt, now);
+      sender.problem = const MessageException(null, 'No such number.');
+      await expectLater(watched.send(message), throwsA(sender.problem));
+      expect(watch.trouble, isNull);
+      sender.problem = const MessageException(.limit, 'No money left.');
+      await expectLater(watched.send(message), throwsA(sender.problem));
+      expect(watch.trouble, (
+        problem: ServiceProblem.limit,
+        detail: 'No money left.',
+      ));
+    });
+
     test('ignores a failure that is not about the service', () async {
       await expectLater(
         watch.follow<void, FiscalException>(
@@ -226,12 +259,16 @@ void main() {
 
       await save(.aiLlm, 'anthropic:example-model:a-key-for-the-test');
       await save(.payments, 'nobody-knows-this');
+      await save(.email, 'resend:venue%40example.com:a-key-for-the-test');
+      await save(.sms, 'brevo:venue%40example.com:a-key-for-emails');
       final health = await check(venue);
-      expect(
-        of(health, .assistant),
-        ServiceHealthDto(service: .assistant, isOn: true),
-      );
-      for (final service in <OutsideService>[.payments, .till]) {
+      for (final service in <OutsideService>[.assistant, .email]) {
+        expect(
+          of(health, service),
+          ServiceHealthDto(service: service, isOn: true),
+        );
+      }
+      for (final service in <OutsideService>[.payments, .till, .sms]) {
         expect(
           of(health, service),
           ServiceHealthDto(service: service, isOn: true, problem: .key),

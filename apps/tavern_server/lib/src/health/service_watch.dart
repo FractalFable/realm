@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 
 import '../fiscal/pos_fiscal_provider.dart';
 import '../fiscal/sales/till_reports.dart';
+import '../messages/message_sender.dart';
 import '../payments/payment_provider.dart';
 import '../weather/weather_provider.dart';
 
@@ -97,6 +98,19 @@ class WatchedPayments(
   @override
   Future<ProviderPayment> check(String transactionId) =>
       _watch.follow(() => _payments.check(transactionId), _explain);
+}
+
+/// A service that delivers messages, whose calls are followed.
+class WatchedMessages(final MessageSender _sender, final ServiceWatch _watch)
+    implements MessageSender {
+  static ServiceTrouble? _explain(MessageException e) => switch (e.problem) {
+    null => null,
+    final problem => (problem: problem, detail: e.reason),
+  };
+
+  @override
+  Future<void> send(OutgoingMessage message) =>
+      _watch.follow(() => _sender.send(message), _explain);
 }
 
 /// A till whose calls are followed.
