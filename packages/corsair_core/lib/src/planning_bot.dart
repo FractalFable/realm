@@ -44,6 +44,10 @@ class const PlanningWeights({
   /// What judges the table and suggests moves in place of the numbers above, if
   /// it is there.
   final BotNetwork? network,
+
+  /// What judges the table instead of [network], which then only suggests
+  /// moves. Each can learn its own job that way.
+  final BotNetwork? judge,
 }) {
   /// Reads what [toJson] wrote. A feature that is missing is worth nothing.
   factory PlanningWeights.fromJson(Map<String, Object?> json) {
@@ -66,6 +70,7 @@ class const PlanningWeights({
     final leaders = fields.object('leaders');
     final cards = fields.object('cards');
     final network = fields['network'];
+    final judge = fields['judge'];
     fields.done();
     return PlanningWeights(
       now: [for (final (now, _) in pairs) now],
@@ -82,6 +87,7 @@ class const PlanningWeights({
             id: (hand: hand, play: play),
       },
       network: network == null ? null : BotNetwork.fromJson(network),
+      judge: judge == null ? null : BotNetwork.fromJson(judge),
     );
   }
 
@@ -176,6 +182,7 @@ class const PlanningWeights({
             key: [round(value.hand), round(value.play)],
         },
       'network': ?network?.toJson(),
+      'judge': ?judge?.toJson(),
     };
   }
 
@@ -370,6 +377,9 @@ enum PositionFeature {
   ];
 }
 
+/// A network that is ready to look at a table.
+typedef _Sense = ({NetworkInput input, NetworkRun run});
+
 /// A bot that plays every move that it thinks about to the end of the turn,
 /// several times, and takes the one that ends best.
 ///
@@ -383,20 +393,21 @@ class PlanningBot {
     this.weights = const PlanningWeights(),
   }) : _engine = GameEngine(catalog, writesLog: false),
        _policy = SoloBot(catalog),
-       _sense = switch (weights.network) {
-         final network? => (
-           input: NetworkInput(network, catalog),
-           run: NetworkRun(network),
-         ),
-         null => null,
-       };
+       _sense = _senseOf(weights.network, catalog),
+       _judge = _senseOf(weights.judge, catalog);
+
+  static _Sense? _senseOf(BotNetwork? network, CardCatalog catalog) =>
+      network == null
+      ? null
+      : (input: NetworkInput(network, catalog), run: NetworkRun(network));
 
   final CardCatalog catalog;
   final PlanningEffort effort;
   final PlanningWeights weights;
   final GameEngine _engine;
   final SoloBot _policy;
-  final ({NetworkInput input, NetworkRun run})? _sense;
+  final _Sense? _sense;
+  final _Sense? _judge;
 
   /// Selects a legal action for [seat] in [state]. The same state always gives
   /// the same action.
@@ -852,7 +863,7 @@ class PlanningBot {
     if (state.isGameOver) {
       return state.winner == seat ? 1 : 0;
     }
-    if (_sense case (:final input, :final run)) {
+    if (_judge ?? _sense case (:final input, :final run)) {
       input.readState(state, state.activePlayer, seesAll: true);
       run.readState(input);
       final lead = run.leadOf(input);

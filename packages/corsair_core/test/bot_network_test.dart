@@ -212,7 +212,93 @@ void main() {
     }
   });
 
+  test('can leave judging the table to a second one', () {
+    PlanningBot botOf(PlanningWeights weights) => PlanningBot(
+      catalog,
+      effort: const PlanningEffort(guesses: 1, moves: 4),
+      weights: PlanningWeights.fromJson(
+        jsonDecode(jsonEncode(weights.toJson())) as Map<String, Object?>,
+      ),
+    );
+    final alone = botOf(PlanningWeights(network: random(3)));
+    final same = botOf(PlanningWeights(network: random(3), judge: random(3)));
+    final other = botOf(PlanningWeights(network: random(3), judge: random(4)));
+    var judged = 0;
+    for (final (state, seat, _) in choices.take(40)) {
+      final planned = alone.decide(state, seat);
+      final again = same.decide(state, seat);
+      expect(again.action.toJson(), planned.action.toJson());
+      expect(again.chances, planned.chances);
+
+      final others = other.decide(state, seat);
+      Set<String> namesOf(PlannedMove move) => {
+        for (final move in move.moves) jsonEncode(move.toJson()),
+      };
+      expect(namesOf(others), namesOf(planned));
+      if (others.chances.toString() != planned.chances.toString()) {
+        judged++;
+      }
+    }
+    expect(judged, greaterThan(20));
+  });
+
+  group('a second network that judges', () {
+    const effort = PlanningEffort(guesses: 1, moves: 4);
+
+    test('has no say in the moves of its look ahead', () {
+      final judge = random(4);
+      final twin = judge.copy();
+      final values = twin.values;
+      for (var i = twin.layout.moveAt; i < values.length; i++) {
+        values[i] = -3 * values[i];
+      }
+      final bots = [
+        for (final judge in [judge, twin])
+          PlanningBot(
+            catalog,
+            effort: effort,
+            weights: PlanningWeights(network: random(3), judge: judge),
+          ),
+      ];
+      for (final (state, seat, moves) in choices.take(40)) {
+        // They would like other moves, if anyone asked them.
+        expect(
+          scoresOf(judge, state, seat, moves),
+          isNot(scoresOf(twin, state, seat, moves)),
+        );
+        final [one, two] = [for (final bot in bots) bot.decide(state, seat)];
+        expect(two.action.toJson(), one.action.toJson());
+        expect(two.chances, one.chances);
+      }
+    });
+
+    test('works for a bot that finds its moves by rules', () {
+      final rules = PlanningBot(catalog, effort: effort);
+      final judged = PlanningBot(
+        catalog,
+        effort: effort,
+        weights: PlanningWeights(judge: random(4)),
+      );
+      var differs = 0;
+      for (final (state, seat, _) in choices.take(40)) {
+        final usual = rules.decide(state, seat);
+        final other = judged.decide(state, seat);
+        expect(
+          {for (final move in other.moves) jsonEncode(move.toJson())},
+          {for (final move in usual.moves) jsonEncode(move.toJson())},
+        );
+        if (other.chances.toString() != usual.chances.toString()) {
+          differs++;
+        }
+      }
+      expect(differs, greaterThan(20));
+    });
+  });
+
   test('changes nothing for a bot without one', () {
-    expect(const PlanningWeights().toJson(), isNot(contains('network')));
+    expect(
+      const PlanningWeights().toJson(),
+      isNot(anyOf(contains('network'), contains('judge'))),
+    );
   });
 }
