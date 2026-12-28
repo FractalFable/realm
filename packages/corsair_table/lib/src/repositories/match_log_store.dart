@@ -210,13 +210,24 @@ class const MatchLogStore(
     return (added: added.length, leftOut: missing.length - added.length);
   }
 
-  /// Whether the match was played to its end here, also if its log is gone.
-  bool hasEnded(String matchId) =>
-      loadAll().any(
-        (log) => log.record.matchId == matchId && log.result != null,
-      ) ||
-      // The logger makes the ID of these two.
-      results().any((result) => result.id == '${result.startedAt}-$matchId');
+  /// The log of the match that has come as far as [record], or `null` if there
+  /// is none. The same match can have been started more than once.
+  MatchRecord? logOf(ReplayRecord record) {
+    for (final id in ids.reversed) {
+      final log = id.endsWith('-${record.matchId}') ? load(id) : null;
+      if (log != null &&
+          log.record.seed == record.seed &&
+          log.record.actions.length == record.actions.length) {
+        return log;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the match with the log [id] was played to its end here. Of one
+  /// against the bot, this is known also when the log is gone.
+  bool hasEnded(String id) =>
+      load(id)?.result != null || results().any((result) => result.id == id);
 
   /// Forgets every log and result, as when the player signs out.
   void forgetAll() {

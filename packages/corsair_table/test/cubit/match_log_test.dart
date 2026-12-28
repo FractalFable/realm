@@ -651,15 +651,20 @@ void main() {
 
     test('still know that a match has ended when its log is gone', () async {
       final cubit = open();
-      await cubit.startSoloBot(playerDeck: red, seed: 7, matchId: 'mine');
-      await play(cubit, 1);
-      expect(logs().hasEnded('mine'), isFalse);
+      Future<String> begin() async {
+        await cubit.startSoloBot(playerDeck: red, seed: 7, matchId: 'mine');
+        await play(cubit, 1);
+        return logs().logOf(cubit.localReplayRecord!)!.id;
+      }
+
+      final first = await begin();
+      expect(logs().hasEnded(first), isFalse);
       await cubit.concede();
-      expect(logs().hasEnded('mine'), isTrue);
+      expect(logs().hasEnded(first), isTrue);
       storage.remove('match_logs');
-      expect(logs().loadAll(), isEmpty);
-      expect(logs().hasEnded('mine'), isTrue);
-      expect(logs().hasEnded('ine'), isFalse);
+      expect(logs().hasEnded(first), isTrue);
+      // The same match once more is another one.
+      expect(logs().hasEnded(await begin()), isFalse);
     });
   });
 }
