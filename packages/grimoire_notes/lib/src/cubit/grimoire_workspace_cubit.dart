@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
@@ -938,6 +939,21 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   /// Whether a note is being deleted for good, which cannot be stopped.
   bool isDeleting(String noteId) => _deleting.contains(noteId);
+
+  /// All notes that are not in the trash, as one ZIP file that is not encrypted.
+  /// It has what is on the screen, also if that is not saved yet.
+  ({String name, Uint8List bytes})? exportAll() {
+    final ready = state;
+    if (ready is! GrimoireWorkspaceReady || isClosed) {
+      return null;
+    }
+    final now = _now().toLocal();
+    final day = now.toIso8601String().split('T').first;
+    return (
+      name: 'grimoire-notes-$day.zip',
+      bytes: exportNotes(ready.notes, time: now),
+    );
+  }
 
   /// Takes a note out of the trash, and selects it. It stays there if it is
   /// being deleted for good already.

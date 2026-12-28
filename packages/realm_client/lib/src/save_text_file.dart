@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'save_in_folder.dart';
 
@@ -8,11 +10,18 @@ bool saveTextFile({
   required String name,
   required String text,
   String type = 'text/plain',
+}) => saveFile(name: name, bytes: utf8.encode(text), type: type);
+
+/// The same for a file that is no text.
+bool saveFile({
+  required String name,
+  required Uint8List bytes,
+  required String type,
 }) => switch (Platform.environment['USERPROFILE']) {
   final home? when Platform.isWindows => saveInFolder(
     Directory('$home/Downloads'),
     name: name,
-    text: text,
+    bytes: bytes,
   ),
   _ => false,
 };

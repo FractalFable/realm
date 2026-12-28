@@ -43,25 +43,48 @@ class ReservationDayDto({
 
 /// When guests can ask for a table.
 @immutable
-class ReservationTimesDto(List<ReservationDayDto> days) {
+class ReservationTimesDto(
+  List<ReservationDayDto> days, {
+
+  /// How the venue can send guests the answer, apart from showing it in the app.
+  Set<MessageChannel> channels = const {},
+}) {
   /// Decodes a [ReservationTimesDto] from JSON.
   factory ReservationTimesDto.fromJson(Map<String, Object?> json) =>
-      ReservationTimesDto(listField(json, 'days', ReservationDayDto.fromJson));
+      ReservationTimesDto(
+        listField(json, 'days', ReservationDayDto.fromJson),
+        channels: listFieldOrEmpty(
+          json,
+          'channels',
+          MessageChannel.fromName,
+        ).toSet(),
+      );
 
   /// In order. Those on which guests cannot come are missing.
   final List<ReservationDayDto> days = List.unmodifiable(days);
 
+  /// An email if the guest gives an address, and otherwise a text message.
+  final Set<MessageChannel> channels = Set.unmodifiable(channels);
+
   /// Serializes these days to JSON.
   Map<String, Object?> toJson() => {
     'days': [for (final day in days) day.toJson()],
+    'channels': [
+      for (final channel in MessageChannel.values)
+        if (channels.contains(channel)) channel.name,
+    ],
   };
 
   @override
   bool operator ==(Object other) =>
-      other is ReservationTimesDto && listEquals(other.days, days);
+      other is ReservationTimesDto &&
+      listEquals(other.days, days) &&
+      other.channels.length == channels.length &&
+      other.channels.containsAll(channels);
 
   @override
-  int get hashCode => Object.hashAll(days);
+  int get hashCode =>
+      Object.hash(Object.hashAll(days), Object.hashAllUnordered(channels));
 }
 
 /// Asks the staff to keep a table free.
@@ -78,6 +101,12 @@ class RequestReservationRequest({
 
   required final String phone,
   final String? note,
+
+  /// Where the answer goes, if the venue can send emails.
+  final String? email,
+
+  /// The language of the answer.
+  final GuestLanguage? language,
 }) {
   this {
     if (guests < 1 || guests > maxReservationGuests) {
@@ -97,6 +126,10 @@ class RequestReservationRequest({
         when normalizeOrderNote(text) != text || !isOrderNoteShort(text)) {
       throw ArgumentError.value('...', 'note', 'Expected one short line.');
     }
+    if (email case final address?
+        when normalizeGuestEmail(address) != address) {
+      throw ArgumentError.value('...', 'email', 'Expected an email address.');
+    }
   }
 
   /// Decodes a [RequestReservationRequest] from JSON.
@@ -108,6 +141,10 @@ class RequestReservationRequest({
         name: _personalField(json, 'name'),
         phone: _personalField(json, 'phone'),
         note: _personalField(json, 'note'),
+        email: _personalField(json, 'email'),
+        // An app that is newer than the server may know more languages.
+        language: GuestLanguage.values
+            .asNameMap()[field<String?>(json, 'language')],
       );
 
   /// Serializes this request to JSON.
@@ -118,6 +155,8 @@ class RequestReservationRequest({
     'name': name,
     'phone': phone,
     'note': ?note,
+    'email': ?email,
+    'language': ?language?.name,
   };
 }
 
@@ -224,6 +263,35 @@ class MyReservationsDto(List<MyReservationDto> reservations) {
   int get hashCode => Object.hashAll(reservations);
 }
 
+/// What the server sent a guest about the answer, or still has to send.
+@immutable
+class const ReservationMessageDto({
+  required final MessageChannel channel,
+  required final MessageState state,
+}) {
+  /// Decodes a [ReservationMessageDto] from JSON.
+  factory ReservationMessageDto.fromJson(Map<String, Object?> json) =>
+      ReservationMessageDto(
+        channel: MessageChannel.fromName(field(json, 'channel')),
+        state: MessageState.fromName(field(json, 'state')),
+      );
+
+  /// Serializes this to JSON.
+  Map<String, Object?> toJson() => {
+    'channel': channel.name,
+    'state': state.name,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReservationMessageDto &&
+      other.channel == channel &&
+      other.state == state;
+
+  @override
+  int get hashCode => Object.hash(channel, state);
+}
+
 /// A reservation as staff see it.
 @immutable
 class const ReservationDto({
@@ -239,6 +307,13 @@ class const ReservationDto({
 
   /// The table that staff keep free, or `null` if they have not chosen one.
   required final String? tableId,
+
+  /// Where the answer goes, if the guest wants an email.
+  final String? email,
+
+  /// The message about the current [status], or `null` if there is none. Then the
+  /// guest sees the answer only in the app.
+  final ReservationMessageDto? message,
 }) {
   /// Decodes a [ReservationDto] from JSON.
   factory ReservationDto.fromJson(Map<String, Object?> json) => ReservationDto(
@@ -250,6 +325,11 @@ class const ReservationDto({
     note: field(json, 'note'),
     status: ReservationStatus.fromName(field(json, 'status')),
     tableId: field(json, 'tableId'),
+    email: field(json, 'email'),
+    message: switch (field<Map<String, Object?>?>(json, 'message')) {
+      null => null,
+      final message => ReservationMessageDto.fromJson(message),
+    },
   );
 
   /// Serializes this reservation to JSON.
@@ -262,6 +342,8 @@ class const ReservationDto({
     'note': ?note,
     'status': status.name,
     'tableId': ?tableId,
+    'email': ?email,
+    'message': ?message?.toJson(),
   };
 
   @override
@@ -274,11 +356,23 @@ class const ReservationDto({
       other.phone == phone &&
       other.note == note &&
       other.status == status &&
-      other.tableId == tableId;
+      other.tableId == tableId &&
+      other.email == email &&
+      other.message == message;
 
   @override
-  int get hashCode =>
-      Object.hash(id, at, guests, name, phone, note, status, tableId);
+  int get hashCode => Object.hashAll([
+    id,
+    at,
+    guests,
+    name,
+    phone,
+    note,
+    status,
+    tableId,
+    email,
+    message,
+  ]);
 
   /// Without what is known about the guest, which must not end up in a log.
   @override

@@ -687,6 +687,23 @@
         "--expect",
         "Save and Sign In"
       ]
+    },
+    {
+      "name": "save_a_backup",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_back",
+        "--tap",
+        "corsair_backup_button",
+        "--expect",
+        "1 unfinished match",
+        "--tap",
+        "corsair_backup_save",
+        "--expect",
+        "is in your downloads"
+      ]
     }
   ]
 }

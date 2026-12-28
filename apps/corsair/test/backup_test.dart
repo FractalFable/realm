@@ -1,0 +1,498 @@
+import 'dart:convert';
+
+import 'package:corsair/src/backup_parts.dart';
+import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_backup/corsair_backup.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_learning/corsair_learning.dart';
+import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+/// Without an account or a server, as on the player's own computer.
+class _Device {
+  final storage = MemoryAppStorage();
+  final catalog = buildDefaultCorsairCatalog();
+
+  late final decks = LocalDeckRepository(catalog: catalog, storage: storage);
+  late final lists = SyncedCardListRepository(
+    remote: FakeCardLists(),
+    storage: storage,
+    accountId: () => null,
+  );
+  late final parts = corsairBackupParts(
+    storage: storage,
+    catalog: catalog,
+    decks: decks,
+    cardLists: lists,
+  );
+  late final voyages = VoyageStore(storage);
+  late final voyageFights = LocalMatchStore(storage, slot: 'voyage');
+  late final logs = MatchLogStore(storage);
+
+  /// What a file would have.
+  Future<Map<String, Object>> backUp() async {
+    final json = {
+      for (final part in parts) part.name: ?(await part.backUp()).valueOrNull,
+    };
+    return BackupFile.decode(
+      BackupFile(savedAt: DateTime(2026), parts: json).encode(),
+    ).valueOrNull!.parts;
+  }
+
+  Future<List<String>> restore(Map<String, Object> json) async => [
+    for (final part in parts)
+      if (json[part.name] case final json?) ...await part.restore(json),
+  ];
+
+  List<String?> describe(Map<String, Object> json) => [
+    for (final part in parts)
+      if (json[part.name] case final json?) part.describe(json),
+  ];
+
+  VoyageRun sail(int seed) {
+    final engine = VoyageEngine(catalog);
+    final leader = engine.startLeaders(seed).first;
+    final run = engine.sail(engine.start(seed: seed, leaderId: leader.id), 0);
+    voyages.save(run);
+    return run;
+  }
+
+  /// Leaves a match after an action, or gives it up.
+  Future<void> play(String id, {String? slot, bool givesUp = false}) async {
+    final table = TableCubit(
+      catalog: catalog,
+      localMatches: LocalMatchStore(storage, slot: slot),
+      matchLogs: logs,
+    );
+    await table.startSoloBot(
+      playerDeck: buildStarterDeck(.red),
+      botDeck: buildStarterDeck(.blue),
+      seed: 7,
+      matchId: id,
+    );
+    final state = replayToStep(
+      catalog,
+      table.localReplayRecord!,
+      table.localReplayRecord!.actions.length,
+    ).valueOrNull!;
+    await table.submitAction(SoloBot(catalog).chooseAction(state, .p1));
+    if (givesUp) {
+      await table.concede();
+    }
+    await table.close();
+  }
+
+  /// Goes on with the match that was left, and gives it up.
+  Future<void> giveUpKept() async {
+    final table = TableCubit(
+      catalog: catalog,
+      localMatches: LocalMatchStore(storage),
+      matchLogs: logs,
+    );
+    expect(await table.resumeLocalMatch(.soloBot), isTrue);
+    await table.concede();
+    await table.close();
+    expect(LocalMatchStore(storage).load(.soloBot), isNull);
+  }
+
+  Future<void> saveDeck(String name, {int less = 1, String? id}) async {
+    final deck = buildStarterDeck(.red);
+    final [first, ...rest] = deck.mainDeck;
+    final result = await decks.saveDeck(
+      SaveDeckRequest(
+        id: id,
+        name: name,
+        leaderId: deck.leaderId,
+        mainDeck: [
+          DeckEntry(cardId: first.cardId, count: first.count - less),
+          ...rest,
+        ],
+      ),
+    );
+    expect(result.isOk, isTrue);
+  }
+
+  /// Something of everything.
+  Future<void> fill() async {
+    sail(5);
+    voyages.saveProgress(VoyageProgress(won: 2, leaders: const {'CUSTOM'}));
+    await play('fight', slot: 'voyage');
+    await play('lesson', slot: 'learning');
+    LearningStore(storage).save(
+      LearningProgress(
+        pathId: 'red',
+        paths: {'red': PathProgress(stepsWon: 3, matches: 4)},
+      ),
+    );
+    await play('done', givesUp: true);
+    await play('open');
+    await saveDeck('Mine');
+    await lists.change(const [
+      CardStep('EX01-002', owned: 3),
+      CardStep('EX01-003', wanted: 1),
+    ]);
+  }
+}
+
+void main() {
+  test('a new device gets everything', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+    expect(json.keys, [for (final part in old.parts) part.name]);
+    expect(old.describe(json), [
+      startsWith('Voyage: won on level 2, 1 special Leader beaten, one under'),
+      'Learning Path: 3 steps done',
+      '4 past matches, 1 result for your win rates',
+      '1 unfinished match',
+      '1 deck',
+      '2 cards on your lists',
+    ]);
+
+    final fresh = _Device();
+    expect(await fresh.backUp(), isEmpty);
+    expect(await fresh.restore(json), [
+      'What you reached on your voyages is back.',
+      'The voyage that was under way is back.',
+      'Your progress on the Learning Path is back.',
+      'Your unfinished match there is back.',
+      '4 past matches are back.',
+      '1 result for your win rates is back.',
+      '1 unfinished match is back.',
+      '1 deck is back.',
+      '2 cards are back on your lists.',
+    ]);
+    // The deck has another ID, and the time at which it came back.
+    final again = await fresh.backUp();
+    Object without(Map<String, Object> json) => {...json}..remove('decks');
+    expect(jsonEncode(without(again)), jsonEncode(without(json)));
+    expect(fresh.decks.ownDecks.single.name, 'Mine');
+    expect(
+      fresh.storage.texts.keys.toSet(),
+      old.storage.texts.keys.toSet(),
+      reason: 'Something is kept that no part knows.',
+    );
+  });
+
+  test('restoring twice changes nothing', () async {
+    final device = _Device();
+    await device.fill();
+    final json = await device.backUp();
+    final before = {...device.storage.texts};
+    expect(await device.restore(json), [
+      'Voyage: all of it was here.',
+      'Learning Path: all of it was here.',
+      '4 past matches were still here.',
+      '1 deck was still here.',
+      'Card lists: all of it was here.',
+    ]);
+    expect(device.storage.texts, before);
+  });
+
+  test('what is newer here stays', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+
+    final now = _Device();
+    final run = now.sail(6);
+    now.voyages.saveProgress(VoyageProgress(won: 1, leaders: const {'OTHER'}));
+    await now.play('other fight', slot: 'voyage');
+    await now.play('other');
+    // The same deck, changed in another way.
+    await now.saveDeck('Mine', less: 2);
+    await now.lists.change(const [CardStep('EX01-003', owned: 1)]);
+
+    expect(await now.restore(json), [
+      'What you reached on your voyages is back.',
+      startsWith('The voyage in the backup was left out'),
+      'Your progress on the Learning Path is back.',
+      'Your unfinished match there is back.',
+      '4 past matches are back.',
+      '1 result for your win rates is back.',
+      '1 unfinished match left out, for another one here.',
+      '1 deck is back.',
+      '1 card is back on your lists.',
+    ]);
+    expect(jsonEncode(now.voyages.load()), jsonEncode(run));
+    expect(now.voyages.loadProgress().won, 2);
+    expect(now.voyages.loadProgress().leaders, {'OTHER', 'CUSTOM'});
+    String? open(String? slot) =>
+        LocalMatchStore(now.storage, slot: slot).load(.soloBot)?.record.matchId;
+    expect((open('voyage'), open(null)), ('other fight', 'other'));
+    expect(now.logs.ids, hasLength(6));
+    expect(now.decks.ownDecks, hasLength(2));
+    final lists = (await now.lists.load()).valueOrNull!.lists;
+    expect(lists['EX01-003'], const CardCounts(owned: 1));
+    expect(lists['EX01-002'], const CardCounts(owned: 3));
+  });
+
+  test('a voyage that has ended since stays over', () async {
+    final device = _Device();
+    final run = device.sail(5);
+    final json = await device.backUp();
+    device.voyages.save(run.copyWith(stop: const VoyageOver(hasWon: false)));
+    final before = {...device.storage.texts};
+    expect(await device.restore(json), ['Voyage: all of it was here.']);
+    expect(device.storage.texts, before);
+  });
+
+  test('a voyage that is over makes room, with its fight', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+    final now = _Device();
+    now.voyages.save(
+      now.sail(6).copyWith(stop: const VoyageOver(hasWon: true)),
+    );
+    await now.play('stale', slot: 'voyage');
+    expect(
+      await now.restore(json),
+      contains(startsWith('The voyage that was')),
+    );
+    expect(now.voyages.load()!.seed, 5);
+    expect(now.voyageFights.load(.soloBot)!.record.matchId, 'fight');
+  });
+
+  test('two decks with the same cards are two decks', () async {
+    final old = _Device();
+    await old.saveDeck('Mine');
+    await old.saveDeck('Copy of mine');
+    // Also one that is a starter deck with another name.
+    await old.saveDeck('My starter', less: 0);
+    final fresh = _Device();
+    expect(await fresh.restore(await old.backUp()), ['3 decks are back.']);
+    expect(
+      [for (final deck in fresh.decks.ownDecks) deck.name],
+      ['Mine', 'Copy of mine', 'My starter'],
+    );
+  });
+
+  test('a match that has ended since does not come back', () async {
+    final device = _Device();
+    await device.play('same');
+    final json = await device.backUp();
+    await device.giveUpKept();
+    final before = {...device.storage.texts};
+    expect(await device.restore(json), ['1 past match was still here.']);
+    expect(device.storage.texts, before);
+
+    // So many matches later that its log is gone.
+    device.storage.texts.removeWhere((name, _) => name.startsWith('match_log'));
+    expect(await device.restore(json), ['1 past match is back.']);
+    expect(LocalMatchStore(device.storage).load(.soloBot), isNull);
+  });
+
+  test('a match that was started once more comes back', () async {
+    final old = _Device();
+    for (final slot in [null, 'learning']) {
+      await old.play('same', slot: slot, givesUp: true);
+      await old.play('same', slot: slot);
+    }
+    LearningStore(old.storage).save(
+      LearningProgress(pathId: 'red', paths: {'red': PathProgress(matches: 1)}),
+    );
+    final fresh = _Device();
+    final news = await fresh.restore(await old.backUp());
+    expect(news, contains('1 unfinished match is back.'));
+    expect(news, contains('Your unfinished match there is back.'));
+  });
+
+  test('a fight and a lesson come back also if only they are gone', () async {
+    final device = _Device();
+    await device.fill();
+    final json = await device.backUp();
+    final before = {...device.storage.texts};
+    device.voyageFights.forgetAll();
+    LocalMatchStore(device.storage, slot: 'learning').forgetAll();
+    final news = await device.restore(json);
+    expect(news, contains('The unfinished fight of your voyage is back.'));
+    expect(news, contains('Your unfinished match there is back.'));
+    expect(device.storage.texts, before);
+  });
+
+  test('has the paths of the built-in cards and of others', () async {
+    final storage = MemoryAppStorage();
+    final progress = LearningProgress(
+      paths: {'red': PathProgress(stepsWon: 1, matches: 1)},
+    );
+    LearningStore(storage).save(progress);
+    LearningStore(storage, packId: 'own').save(progress);
+    final part = LearningBackup(storage, packId: 'own');
+    final json = (await part.backUp()).valueOrNull!;
+    expect(part.describe(json), 'Learning Path: 2 steps done');
+    final fresh = MemoryAppStorage();
+    await LearningBackup(fresh, packId: null).restore(json);
+    expect(fresh.texts, storage.texts);
+  });
+
+  test('what is damaged does not take along what is beside it', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+    (json['voyage']! as Map<String, Object?>)['run'] = 3;
+    (json['learning']! as Map<String, Object?>)['match'] = 'x';
+    final open = json['unfinished']! as Map<String, Object?>;
+    open['goldfish'] = {'mode': 'goldfish'};
+    final news = await _Device().restore(json);
+    expect(news.take(7), [
+      'What you reached on your voyages is back.',
+      'Voyage: a part of it is damaged in the backup.',
+      'Your progress on the Learning Path is back.',
+      'Learning Path: a part of it is damaged in the backup.',
+      '4 past matches are back.',
+      '1 result for your win rates is back.',
+      '1 unfinished match is back.',
+    ]);
+    expect(news, contains('1 unfinished match is damaged.'));
+  });
+
+  test('damaged matches and decks do not take the others along', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+    final matches = json['matches']! as Map<String, Object?>;
+    (matches['logs']! as List<Object?>)[0] = {'format': 'other'};
+    (matches['results']! as List<Object?>).add({'id': 3});
+    (json['decks']! as List<Object?>).add(3);
+    final news = await _Device().restore(json);
+    expect(news, contains('3 past matches are back.'));
+    expect(
+      news,
+      contains('1 past match cannot be read by this version of the app.'),
+    );
+    expect(news, contains('1 result for your win rates is back.'));
+    expect(
+      news,
+      contains(startsWith('1 result for your win rates cannot be read')),
+    );
+    expect(news, contains('1 deck is back.'));
+    expect(news, contains(startsWith('1 deck is not back.')));
+  });
+
+  test('a full device says so', () async {
+    final old = _Device();
+    await old.fill();
+    final json = await old.backUp();
+    final full = _Device()..storage.isFull = true;
+    final news = await full.restore(json);
+    expect(news.where((line) => line.contains('back')), [
+      startsWith('1 deck is not back.'),
+      startsWith('Your card lists are not back.'),
+    ]);
+    expect(full.storage.texts, isEmpty);
+  });
+
+  test('says when the decks cannot be read', () async {
+    final decks = FakeDeckRepository(
+      listError: ApiError(code: .internalError, message: 'No answer.'),
+    );
+    final part = DecksBackup(decks, buildDefaultCorsairCatalog());
+    expect((await part.backUp()).errorOrNull, contains('No answer.'));
+  });
+
+  test('win rates count matches whose log is gone', () async {
+    final old = _Device();
+    await old.play('done', givesUp: true);
+    old.storage.remove('match_logs');
+    final json = await old.backUp();
+    expect(old.describe(json), ['1 result for your win rates']);
+    final fresh = _Device();
+    expect(await fresh.restore(json), ['1 result for your win rates is back.']);
+    expect(fresh.logs.results().single.id, old.logs.results().single.id);
+    expect(await fresh.restore(json), isEmpty);
+  });
+
+  /// Opens the app at [location], and restores something of everything there.
+  Future<void> restoreAt(
+    WidgetTester tester,
+    String location, {
+    required Finder before,
+  }) async {
+    final old = _Device();
+    await tester.runAsync(old.fill);
+    final json = (await tester.runAsync(old.backUp))!;
+    final fresh = _Device();
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies.offline(
+          storage: fresh.storage,
+          deckRepository: fresh.decks,
+          cardListRepository: fresh.lists,
+          matchLogs: fresh.logs,
+          localMatches: LocalMatchStore(fresh.storage),
+        ),
+        initialLocation: location,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(before, findsOne);
+    await tester.tap(find.byKey(const ValueKey('corsair_backup_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('corsair_backup_empty')), findsOne);
+
+    // The tests cannot choose a file, so this hands it over.
+    final cubit = tester
+        .element(find.byKey(const ValueKey('corsair_backup_empty')))
+        .read<BackupCubit>();
+    await cubit.open(
+      TextFile(
+        name: 'x',
+        text: BackupFile(savedAt: DateTime(2026), parts: json).encode(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_backup_restore')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_backup_done')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the app shows what came back', (tester) async {
+    final start = find.byKey(const ValueKey('corsair_voyage_start_0'));
+    await restoreAt(tester, CorsairRoutes.voyage, before: start);
+    expect(start, findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('corsair_nav_lobby')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_continue_solo_button')),
+      findsOne,
+    );
+    final decks = tester
+        .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
+        .read<DeckBuilderCubit>();
+    expect(
+      (decks.state as DeckBuilderReady).decks.map((deck) => deck.name),
+      contains('Mine'),
+    );
+  });
+
+  testWidgets('also in the lobby, where the button is, too', (tester) async {
+    await restoreAt(
+      tester,
+      CorsairRoutes.lobby,
+      before: find.byKey(const ValueKey('corsair_quick_solo_button')),
+    );
+    expect(
+      find.byKey(const ValueKey('corsair_continue_solo_button')),
+      findsOne,
+    );
+  });
+
+  testWidgets('also in the win rates', (tester) async {
+    final empty = find.byKey(const ValueKey('corsair_results_empty'));
+    await restoreAt(tester, CorsairRoutes.results, before: empty);
+    expect(empty, findsNothing);
+  });
+}

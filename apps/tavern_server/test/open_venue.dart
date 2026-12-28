@@ -43,6 +43,7 @@ Future<OpenVenue> openVenue(
   Uri? publicUrl,
   HttpClient? http,
   Uri? besteron,
+  Uri? messages,
   WeatherService? weather,
   WeatherService? Function()? forecasting,
   VenueCapabilities Function()? capabilities,
@@ -58,6 +59,11 @@ Future<OpenVenue> openVenue(
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
   final onlinePayments = database.onlinePayments(besteronStandIn: besteron);
+  final reservationService = await database.reservations(
+    'Europe/London',
+    clock: clock,
+    messagesStandIn: messages,
+  );
   final app = createTavernServerApp(
     venue: database.venue,
     branding: database.branding,
@@ -96,7 +102,7 @@ Future<OpenVenue> openVenue(
     venueCode: database.venueCode,
     takeaway: await database.takeaway('Europe/London', clock: clock),
     songs: database.songs,
-    reservations: await database.reservations('Europe/London', clock: clock),
+    reservations: reservationService,
     health: database.health,
     features: await features?.call(database),
     capabilities:
@@ -118,6 +124,7 @@ Future<OpenVenue> openVenue(
   );
   addTearDown(() async {
     await app.close();
+    await reservationService.close();
     await database.close();
   });
   Browser open() {
