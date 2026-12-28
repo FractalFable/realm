@@ -110,6 +110,7 @@ class const GameWords({
         .cannotBeRested => 'Cannot Be Rested',
         .staysRested => 'Stays Rested',
         .silenced => 'Silenced',
+        .moreAttributes => 'Extra Attribute',
       };
 
   /// The word for a card of this [type].

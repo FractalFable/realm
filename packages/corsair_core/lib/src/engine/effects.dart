@@ -254,9 +254,7 @@ extension _Effects on GameEngine {
             sourceInstanceId: sourceInstanceId,
           )) {
             return resolve([
-              ...withChosen(effects, [
-                top.instanceId,
-              ], cost: next.effectiveCost(top, catalog)),
+              ..._withChosen(next, effects, [top.instanceId]),
               ...remaining,
             ]);
           }
@@ -290,9 +288,7 @@ extension _Effects on GameEngine {
             sourceInstanceId: sourceInstanceId,
           )) {
             return resolve([
-              ...withChosen(step.effects, [
-                top.instanceId,
-              ], cost: next.effectiveCost(top, catalog)),
+              ..._withChosen(next, step.effects, [top.instanceId]),
               RevealTopDeckEffect(
                 filter: filter,
                 to: to,
@@ -370,6 +366,7 @@ extension _Effects on GameEngine {
               life: life,
               cards: cards,
               toBottom: count != null && !step.staysOnTop,
+              firstToDeck: step.firstToDeck,
               remainingEffects: remaining,
             ),
           );
@@ -578,6 +575,40 @@ extension _Effects on GameEngine {
           return options.length == 1
               ? resolve([...options.values.single, ...remaining])
               : ask(options);
+        case ReturnEnergyEffect(:final owner, downToOpponent: true):
+          final seat = owner == .self ? controller : controller.opponent;
+          int there(PlayerSeat seat) =>
+              next.boardOf(seat).totalEnergy - next.boardOf(seat).energyDeck;
+          return resolve([
+            ReturnEnergyEffect(
+              max(0, there(seat) - there(seat.opponent)),
+              owner: owner,
+            ),
+            ...remaining,
+          ]);
+        case TrashFaceUpLifeEffect():
+          final board = next.boardOf(controller);
+          final trashed = [
+            for (final card in board.life)
+              if (card.faceUp) card,
+          ];
+          if (trashed.isEmpty) {
+            continue;
+          }
+          final before = next;
+          next = next
+              .withBoard(
+                controller,
+                board.copyWith(
+                  life: [
+                    for (final card in board.life)
+                      if (!card.faceUp) card,
+                  ],
+                  trash: [...board.trash, ..._faceDown(trashed)],
+                ),
+              )
+              .copyWith(moved: trashed.length);
+          next = _reactToLifeLost(before, next, trashed, effectOf: controller);
         case ReturnEnergyEffect(:final amount, :final owner, orMore: true):
           final seat = owner == .self ? controller : controller.opponent;
           final b = next.boardOf(seat);
@@ -770,7 +801,8 @@ extension _Effects on GameEngine {
             faceUp: faceUp,
             bottom: step.fromBottom,
           );
-        case ModifyPowerEffect(:final per?) || ModifyCostEffect(:final per?):
+        case ModifyPowerEffect(:final per?, isPerTarget: false) ||
+            ModifyCostEffect(:final per?):
           final times = _timesOf(next, controller, per, sourceInstanceId);
           if (times > 0) {
             return resolve([
@@ -1142,7 +1174,10 @@ extension _Effects on GameEngine {
               case final reached?) {
             if (step is PlayCardEffect) {
               return resolve([
-                ...step.eachOf(reached, costOf: (ids) => _costOf(next, ids)),
+                ...step.eachOf(
+                  reached,
+                  bind: (steps, ids) => _withChosen(next, steps, ids),
+                ),
                 ...remaining,
               ]);
             }
@@ -1157,18 +1192,14 @@ extension _Effects on GameEngine {
             }
             if (step is WithTargetEffect) {
               return resolve([
-                ...withChosen(
-                  step.effects,
-                  reached,
-                  cost: _costOf(next, reached),
-                ),
+                ..._withChosen(next, step.effects, reached),
                 ...remaining,
               ]);
             }
             if (step is PayOrMoreEffect) {
               return resolve([
                 step.cost.paidWith(reached),
-                ...withPaid(remaining, reached.length),
+                ..._withPaid(next, remaining, reached),
               ]);
             }
             final removal = _removal(
@@ -1448,8 +1479,11 @@ extension _Effects on GameEngine {
               ],
             );
           }
-        case ModifyPowerEffect(:final delta, :final value, :final duration):
+        case ModifyPowerEffect(:final value, :final duration):
           final power = next.effectivePower(owner, found.$2, catalog);
+          final delta = effect.isPerTarget
+              ? effect.delta * (found.$2.attachedEnergy ~/ effect.per!.every)
+              : effect.delta;
           next = next.copyWith(
             powerModifiers: [
               ...next.powerModifiers,
@@ -1491,6 +1525,7 @@ extension _Effects on GameEngine {
           :final keyword,
           :final duration,
           :final against,
+          :final attribute,
         ):
           next = next.copyWith(
             keywordModifiers: [
@@ -1501,6 +1536,7 @@ extension _Effects on GameEngine {
                 duration: duration,
                 sourceSeat: controller,
                 against: against,
+                attribute: attribute,
               ),
             ],
           );
@@ -1562,6 +1598,7 @@ extension _Effects on GameEngine {
         case SearchTopDeckEffect():
         case TrashTopLifeEffect():
         case TrashDownToEffect():
+        case TrashFaceUpLifeEffect():
         case RecoverLifeFromDeckEffect():
         case SetEnergyActiveEffect():
         case ReturnEnergyEffect():
@@ -1787,6 +1824,16 @@ extension _Effects on GameEngine {
                 : drawCount),
         trashCount,
       ),
+      TrashFaceUpLifeEffect() => own.lifeFaceUp.contains(true),
+      ReturnEnergyEffect(downToOpponent: true, :final owner) => switch ((
+        own.totalEnergy - own.energyDeck,
+        state.boardOf(controller.opponent),
+      )) {
+        (final mine, final other) =>
+          (mine - (other.totalEnergy - other.energyDeck)) *
+                  (owner == .self ? 1 : -1) >
+              0,
+      },
       ReturnEnergyEffect(:final amount, :final owner, :final activeOnly) =>
         enough(switch (state.boardOf(
           owner == .self ? controller : controller.opponent,

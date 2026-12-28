@@ -378,6 +378,7 @@ extension _BotPlays on SoloBot {
               case SetEnergyActiveEffect(:final count):
                 score += min(count, board.restedEnergy + cost) * 900;
               case ConditionalEffect() ||
+                  TrashFaceUpLifeEffect() ||
                   UseAbilityEffect() ||
                   TurnLifeEffect() ||
                   ChooseOneEffect() ||

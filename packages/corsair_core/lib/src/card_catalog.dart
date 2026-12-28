@@ -92,7 +92,10 @@ enum CardKeyword {
   staysRested,
 
   /// Has none of its printed keywords and abilities.
-  silenced;
+  silenced,
+
+  /// Has an attribute that is not printed on it. The effect says which one.
+  moreAttributes;
 
   /// Whether this keyword is bad for the card that has it.
   bool get hinders => switch (this) {
@@ -409,7 +412,12 @@ class CardDefinition {
 
   /// Whether what is printed here fits that part of [filter] that no effect
   /// can change.
-  bool fits(TargetFilter filter) {
+  bool fits(
+    TargetFilter filter, {
+    Set<CardAttribute> moreAttributes = const {},
+  }) {
+    bool has(CardAttribute? attribute) =>
+        attributes.contains(attribute) || moreAttributes.contains(attribute);
     if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(type) ||
         filter.requiredColor != null &&
             !colors.contains(filter.requiredColor) ||
@@ -419,16 +427,15 @@ class CardDefinition {
         filter.names.isNotEmpty && !names.any(filter.names.contains) ||
         filter.excludedNames.isNotEmpty &&
             names.any(filter.excludedNames.contains) ||
-        filter.requiredAttribute != null &&
-            !attributes.contains(filter.requiredAttribute) ||
+        filter.withoutColors.any(colors.contains) ||
+        filter.requiredAttribute != null && !has(filter.requiredAttribute) ||
         filter.hasLifeTrigger != null &&
             hasLifeTrigger != filter.hasLifeTrigger ||
         filter.withoutEffect && hasEffect ||
         filter.withoutCounter && counter > 0 ||
         filter.withoutTrigger != null &&
             abilitiesFor(filter.withoutTrigger!).isNotEmpty ||
-        filter.withoutAttribute != null &&
-            attributes.contains(filter.withoutAttribute) ||
+        filter.withoutAttribute != null && has(filter.withoutAttribute) ||
         filter.multicolored && colors.length < 2) {
       return false;
     }
@@ -542,6 +549,16 @@ class CardDefinition {
               CountCondition(min: null, max: null) ||
               CompareCountCondition(minDifference: null, maxDifference: null):
             refuse('has a condition without a limit.');
+          case HappenedThisTurnCondition(
+                what: .battledCharacter,
+                :final owner,
+                :final minBaseCost,
+              )
+              when type == .event ||
+                  type == .stage ||
+                  owner != .self ||
+                  minBaseCost != 0:
+            refuse('asks who the card itself has battled, and nothing else.');
           case AnyOfCondition(conditions: []):
             refuse('has a choice of conditions without any.');
           case PlayedThisTurnCondition()
@@ -847,6 +864,14 @@ class CardDefinition {
             (z) => z == .hand || z == .life || z == .deckTop,
           ) =>
         'counts cards that players cannot see.',
+      ModifyPowerEffect(isPerTarget: true, duration: .continuous) ||
+      ModifyCostEffect(per: Per(known: .attachedToTarget)) ||
+      DrawCardsEffect(per: Per(known: .attachedToTarget)) ||
+      DrawThenTrashEffect(
+        per: Per(known: .attachedToTarget),
+      ) => 'can only use "attachedToTarget" to change power for a while.',
+      ReturnEnergyEffect(downToOpponent: true, :final orMore) when orMore =>
+        'cannot have "orMore" together with "downTo".',
       AtEndOfTurnEffect(:final effects)
           when _allSteps(effects)
               .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
@@ -896,6 +921,11 @@ class CardDefinition {
         'needs one or more Energy cards.',
       DeckLimitEffect(:final filter) when !_isPrintedOnly(filter) =>
         'can only look at what is printed on the cards of a deck.',
+      GrantKeywordEffect(:final attribute, :final keyword, :final duration)
+          when (attribute != null) != (keyword == .moreAttributes) ||
+              attribute != null && duration == .continuous =>
+        'needs "attribute" for "moreAttributes", for a while, and for no other '
+            'keyword.',
       GrantKeywordEffect(against: _?, :final keyword)
           when !const {
             CardKeyword.battleProof,
@@ -1034,6 +1064,8 @@ class CardDefinition {
               !_isInPlay(first) ||
               !_isInPlay(second) =>
         'swaps the power of two cards in play, so it needs a duration.',
+      ArrangeCardsEffect(firstToDeck: true, :final owner) when owner != .self =>
+        "can only put one of its player's own Life cards on the deck.",
       ArrangeCardsEffect(:final count?) when count < 1 => 'arranges no cards.',
       AttachEnergyEffect(targetId: _?) ||
       AttachEnergyEffect(sourceId: _?) ||
@@ -1309,7 +1341,9 @@ class CardDefinition {
     if (ability.by.isNotEmpty && !trigger.canAskCause) {
       return 'cannot have "by" with that trigger.';
     }
-    if (ability.toHand && trigger != .onLifeLost) {
+    if (ability.toHand &&
+        trigger != .onLifeLost &&
+        trigger != .onCharacterLeft) {
       return 'cannot have "to" with that trigger.';
     }
     if (ability.from != null && trigger != .onCharacterPlayed) {
@@ -2023,6 +2057,21 @@ class CardCatalog {
             .contains('"handTrashedThisTurn"'),
   );
 
+  /// What cards here ask about the turn, so that a match remembers it.
+  Set<TurnEvent> get remembers => _remembers[this] ??= {
+    for (final card in byId.values)
+      for (final ability in card.abilities) ..._turnEventsIn(ability.toJson()),
+  };
+
+  static Iterable<TurnEvent> _turnEventsIn(Object? json) => switch (json) {
+    {'kind': 'happenedThisTurn', 'what': final String what} => [
+      TurnEvent.fromName(what),
+    ],
+    final Map<String, Object?> map => map.values.expand(_turnEventsIn),
+    final List<Object?> list => list.expand(_turnEventsIn),
+    _ => const [],
+  };
+
   /// Whether a deck with [leader] may hold [card], as far as colors go.
   bool allowsColors(CardDefinition card, CardDefinition leader) =>
       !rules.leaderColors || card.colors.every(leader.colors.contains);
@@ -2125,6 +2174,7 @@ class CardCatalog {
   static final _keywordsInUse = Expando<Set<CardKeyword>>();
   static final _triggersInUse = Expando<Set<AbilityTrigger>>();
   static final _trashedHands = Expando<bool>();
+  static final _remembers = Expando<Set<TurnEvent>>();
 
   /// Whether any card has a continuous ability. Matches without one skip the
   /// search for them.

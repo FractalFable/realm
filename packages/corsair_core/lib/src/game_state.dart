@@ -1,7 +1,8 @@
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
-import 'card_catalog.dart' show CardCatalog, CardKeyword, CardType;
+import 'card_catalog.dart'
+    show CardAttribute, CardCatalog, CardKeyword, CardType;
 
 /// A copy of [list] that nobody can change, or [known] if there is no [list].
 /// States share such lists, since most actions leave most of them as they are.
@@ -310,6 +311,9 @@ class const KeywordModifier({
 
   /// Against which cards it helps, if not against all.
   final TargetFilter? against,
+
+  /// The attribute that [CardKeyword.moreAttributes] adds.
+  final CardAttribute? attribute,
 }) {
   /// Decodes a [KeywordModifier] from JSON.
   factory KeywordModifier.fromJson(Map<String, Object?> json) =>
@@ -324,6 +328,10 @@ class const KeywordModifier({
           ),
           _ => null,
         },
+        attribute: switch (json['attribute']) {
+          final String attribute => CardAttribute.fromName(attribute),
+          _ => null,
+        },
       );
 
   /// This modifier with another [duration].
@@ -333,6 +341,7 @@ class const KeywordModifier({
     duration: duration,
     sourceSeat: sourceSeat,
     against: against,
+    attribute: attribute,
   );
 
   /// Encodes this modifier to JSON.
@@ -342,6 +351,7 @@ class const KeywordModifier({
     'duration': duration.name,
     'sourceSeat': sourceSeat.name,
     if (against != null) 'against': against!.toJson(),
+    'attribute': ?attribute?.name,
   };
 }
 
@@ -662,6 +672,10 @@ final class const ArrangeCardsPrompt({
   /// there, and not the first. Then [toBottom] is `false`.
   final bool atBottom = false,
 
+  /// Whether the first of the cards goes on top of the deck. The
+  /// others stay Life cards.
+  final bool firstToDeck = false,
+
   /// Whose ability it is, if not that of [player]. Clients do not get it.
   final PlayerSeat? controller,
   final List<EffectStep> remainingEffects = const [],
@@ -677,6 +691,7 @@ final class const ArrangeCardsPrompt({
     'cards': [for (final card in cards) card.toJson()],
     'toBottom': toBottom,
     if (atBottom) 'atBottom': true,
+    if (firstToDeck) 'firstToDeck': true,
   };
 }
 
@@ -719,6 +734,33 @@ abstract interface class BoardView {
   List<CardInstance> get knownHand;
 }
 
+/// Something of this turn that a card can ask for later. See [TurnEvent].
+typedef TurnMemory = ({
+  TurnEvent what,
+
+  /// Whose card it is about.
+  PlayerSeat seat,
+
+  /// That card, and the cost printed on it.
+  String cardId,
+  int cost,
+});
+
+/// [memory] as JSON. [turnMemoryFromJson] reads it.
+Map<String, Object?> turnMemoryToJson(TurnMemory memory) => {
+  'what': memory.what.name,
+  'seat': memory.seat.name,
+  'cardId': memory.cardId,
+  'cost': memory.cost,
+};
+
+TurnMemory turnMemoryFromJson(Map<String, Object?> json) => (
+  what: TurnEvent.fromName(json['what']! as String),
+  seat: PlayerSeat.fromName(json['seat']! as String),
+  cardId: json['cardId']! as String,
+  cost: json['cost']! as int,
+);
+
 /// What the rules in `match_rules.dart` need to know about a match. Both the
 /// whole state and what one player sees of it have this.
 abstract interface class MatchView {
@@ -733,6 +775,9 @@ abstract interface class MatchView {
   /// The players of whose hands an effect trashed cards in this turn. Only kept
   /// if a card asks for it.
   Set<PlayerSeat> get handsTrashed;
+
+  /// What has happened in this turn, of what a card asks for.
+  Set<TurnMemory> get remembered;
   BoardView boardOf(PlayerSeat seat);
 }
 
@@ -1234,6 +1279,7 @@ class GameState implements MatchView {
     this.turnEnding = false,
     this.nextTurnOf,
     this.handsTrashed = const {},
+    this.remembered = const {},
     this.moved = 0,
     this.winner,
     this.endReason,
@@ -1270,6 +1316,7 @@ class GameState implements MatchView {
     required this.turnEnding,
     required this.nextTurnOf,
     required this.handsTrashed,
+    required this.remembered,
     required this.moved,
     required this.rngState,
     required this.sequence,
@@ -1347,6 +1394,8 @@ class GameState implements MatchView {
 
   @override
   final Set<PlayerSeat> handsTrashed;
+  @override
+  final Set<TurnMemory> remembered;
 
   /// How many cards the last effect that does so has moved, K.O.'d, or drawn.
   /// See [Known.moved].
@@ -1407,6 +1456,7 @@ class GameState implements MatchView {
     PlayerSeat? nextTurnOf,
     bool clearNextTurnOf = false,
     Set<PlayerSeat>? handsTrashed,
+    Set<TurnMemory>? remembered,
     int? moved,
     int? rngState,
     int? sequence,
@@ -1436,6 +1486,7 @@ class GameState implements MatchView {
     turnEnding: turnEnding ?? this.turnEnding,
     nextTurnOf: clearNextTurnOf ? null : (nextTurnOf ?? this.nextTurnOf),
     handsTrashed: handsTrashed ?? this.handsTrashed,
+    remembered: remembered ?? this.remembered,
     moved: moved ?? this.moved,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,

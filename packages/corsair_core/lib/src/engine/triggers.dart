@@ -46,7 +46,9 @@ extension _Triggers on GameEngine {
   ) {
     if (event.whose != null && event.whose != controller ||
         event.count < ability.min ||
-        ability.toHand != (event.toHandOf != null) ||
+        (ability.trigger == .onCharacterLeft
+            ? ability.toHand && !event.isInHand
+            : ability.toHand != (event.toHandOf != null)) ||
         ability.from != null && ability.from != event.from) {
       return false;
     }
@@ -190,13 +192,37 @@ extension _Triggers on GameEngine {
         .onCharacterPlayed,
         _Happening(seen: next, cards: {card.instanceId}, from: from),
       ),
-      .event => _reactToEvent(next, card),
+      .event => _reactToEvent(next, controller, card),
       .stage || .leader => next,
     };
   }
 
-  GameState _reactToEvent(GameState state, CardInstance card) => _react(
-    state,
+  /// [state] in which a card can ask later if this happened to [card].
+  GameState _remember(
+    GameState state,
+    TurnEvent what,
+    PlayerSeat seat,
+    CardInstance card,
+  ) => !catalog.remembers.contains(what)
+      ? state
+      : state.copyWith(
+          remembered: {
+            ...state.remembered,
+            (
+              what: what,
+              seat: seat,
+              cardId: card.instanceId,
+              cost: catalog.require(card.cardId).cost ?? 0,
+            ),
+          },
+        );
+
+  GameState _reactToEvent(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance card,
+  ) => _react(
+    _remember(state, .eventPlayed, controller, card),
     .onEventPlayed,
     _Happening(seen: state, cards: {card.instanceId}),
   );
@@ -220,7 +246,17 @@ extension _Triggers on GameEngine {
           (next, id) => _react(
             next,
             .onCharacterLeft,
-            _Happening(seen: before, cards: {id}, effectOf: effectOf),
+            _Happening(
+              seen: before,
+              cards: {id},
+              effectOf: effectOf,
+              isInHand: PlayerSeat.values.any(
+                (seat) => after
+                    .boardOf(seat)
+                    .hand
+                    .any((card) => card.instanceId == id),
+              ),
+            ),
           ),
         );
 
@@ -508,6 +544,7 @@ extension _Triggers on GameEngine {
       trigger.controller,
       source,
       trigger.costs,
+      effects: trigger.effects,
       saves: trigger.saves,
     );
     next = _payCosts(next, trigger.controller, source, trigger.costs);
