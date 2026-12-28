@@ -161,7 +161,7 @@ class const MatchLogReview(final CardCatalog catalog) {
 
   /// Numbers about [logs] in lines: how matches end, and how often Leaders and
   /// cards win. Cards only count where the match still goes the same way. Counts
-  /// each match once, and none where the opponent only passed.
+  /// each match once, and none where the opponent only passed or that was a try.
   List<String> statistics(Iterable<MatchRecord> logs) {
     final ends = <String, int>{};
     final leaders = <String, _Tally>{};
@@ -171,7 +171,7 @@ class const MatchLogReview(final CardCatalog catalog) {
     var (turns, withTurns, unread) = (0, 0, 0);
     final counted = [
       for (final log in logs)
-        if (log.mode != _practice) log,
+        if (log.mode != _practice && log.mode != MatchRecord.tryMode) log,
     ];
     final all = {for (final log in counted) log.id}.length;
     // A match can be in several files, saved before and after its end.

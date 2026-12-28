@@ -1439,6 +1439,9 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               p1Handle: played.p1Handle,
               p2Handle: played.p2Handle,
               viewer: .p1,
+              difficulty: BotDifficulty.values
+                  .where((level) => level.name == played.difficulty)
+                  .firstOrNull,
             ),
           );
         } else if (table.localReplayRecord case final local?) {

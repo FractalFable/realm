@@ -226,6 +226,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Match review: '), findsOneWidget);
     expect(key('corsair_replay_bar'), findsOneWidget);
+
+    // Something else can be tried from there, which is no match to review.
+    await tester.tap(key('corsair_review_play_from_here'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('does not count'), findsOneWidget);
+    final tried = tester.element(find.byType(GameTableScreen));
+    await tried.read<TableCubit>().concede();
+    await tester.pump(const Duration(seconds: 1));
+    expect(logs.ids, hasLength(1));
+    await tester.tap(key('corsair_back_to_review'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Match review: '), findsOneWidget);
   });
 
   testWidgets('solo play uses the deck that the lobby shows', (tester) async {

@@ -341,6 +341,35 @@
       ]
     },
     {
+      "name": "play_from_replay",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_watch_local_replay",
+        "--tap",
+        "corsair_review_play_from_here",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--expect",
+        "Try over",
+        "--expect",
+        "Try Again",
+        "--absent",
+        "Copy Replay"
+      ]
+    },
+    {
       "name": "review_earlier_match",
       "args": [
         "--tap",

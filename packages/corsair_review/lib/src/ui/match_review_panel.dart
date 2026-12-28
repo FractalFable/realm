@@ -22,6 +22,7 @@ class MatchReviewPanel extends StatefulWidget {
     required this.step,
     required this.onSeek,
     super.key,
+    this.onPlayFromHere,
     this.isCompact = false,
   });
 
@@ -37,6 +38,10 @@ class MatchReviewPanel extends StatefulWidget {
 
   /// Goes to another [step].
   final ValueChanged<int> onSeek;
+
+  /// Lets the player try something else from [step] on, or `null` if the match
+  /// is over there.
+  final VoidCallback? onPlayFromHere;
 
   /// Whether there is only room for a few lines.
   final bool isCompact;
@@ -115,6 +120,8 @@ class const _WideReview({
             ),
           const SizedBox(height: 12),
           _Verdict(review: review, step: panel.step),
+          const SizedBox(height: 8),
+          _PlayFromHere(onPressed: panel.onPlayFromHere),
           const SizedBox(height: 16),
           if (moments.isNotEmpty) ...[
             Row(
@@ -197,6 +204,7 @@ class const _CompactReview({
               ],
             ),
           _Verdict(review: review, step: panel.step),
+          _PlayFromHere(onPressed: panel.onPlayFromHere),
         ],
       ),
     );
@@ -284,6 +292,20 @@ class const _Progress({
       ),
     };
   }
+}
+
+class const _PlayFromHere({required final VoidCallback? onPressed})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'corsair_review_play_from_here',
+    child: RealmButton.soft(
+      key: const ValueKey('corsair_review_play_from_here'),
+      onPressed: onPressed,
+      icon: const Icon(RealmIcons.play),
+      child: const Text('Play from Here'),
+    ),
+  );
 }
 
 /// What the bot thinks of the decision that the table shows.

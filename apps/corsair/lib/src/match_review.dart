@@ -2,6 +2,7 @@ import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Keeps the review of the match on the table below it.
 class MatchReviewScope extends StatelessWidget {
@@ -30,6 +31,15 @@ Widget buildMatchReview(
     name: replay.bottomHandle,
     step: replay.replayStep ?? 0,
     onSeek: table.seekReplay,
+    onPlayFromHere: table.canPlayFromHere
+        ? () {
+            RealmToasts.of(context).show(
+              'The decks are in the same order as in the match. This try does '
+              'not count.',
+            );
+            table.playFromHere();
+          }
+        : null,
     isCompact: isCompact,
   );
 }

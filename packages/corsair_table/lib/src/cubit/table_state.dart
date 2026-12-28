@@ -69,6 +69,10 @@ final class const TableActive({
   /// Whether the steps of the bot are being shown, one after another. The match
   /// itself is already past them.
   final bool opponentActing = false,
+
+  /// The step of the replay from which this match goes on, or `null` for a match
+  /// from its beginning.
+  final int? triedFrom,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -97,6 +101,10 @@ final class const TableActive({
       mode != .replay &&
       projectedState.viewer.seat != null &&
       !projectedState.isGameOver;
+
+  /// Whether the player tries something else from a moment of a replay. Such a
+  /// match counts nowhere.
+  bool get isTry => triedFrom != null;
 
   /// Whether there is somebody to whom the viewer can send reactions.
   bool get hasReactions =>
@@ -183,6 +191,7 @@ final class const TableActive({
     replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
+    triedFrom: triedFrom,
   );
 
   @override
@@ -209,7 +218,8 @@ final class const TableActive({
           other.replayPlaying == replayPlaying &&
           other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints &&
-          other.opponentActing == opponentActing);
+          other.opponentActing == opponentActing &&
+          other.triedFrom == triedFrom);
 
   @override
   int get hashCode => Object.hash(
@@ -236,7 +246,7 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
-    opponentActing,
+    Object.hash(opponentActing, triedFrom),
   );
 }
 
