@@ -128,17 +128,49 @@ void main() {
     await cubit.moveToTrash('b');
     final seen = ids(ready().trash).toList();
     await cubit.restoreNote('b');
-    store.known.clear();
     await cubit.deleteForGood(seen);
     expect(store.notes.keys, ['b']);
     expect(ready().trash, isEmpty);
     expect(ids(ready().notes), ['b']);
   });
 
+  test('a note that another device brought back is not deleted, also if the '
+      'screen does not show that yet', () async {
+    await cubit.moveToTrash('a');
+    final trashed = store.notes['a']!;
+    store.notes['a'] = trashed.restored().copyWith(
+      revision: trashed.revision + 1,
+    );
+    await cubit.deleteForGood(['a']);
+    expect(store.notes['a']!.isInTrash, isFalse);
+    expect(ids(ready().notes), contains('a'));
+    expect(ready().trash, isEmpty);
+    expect(ready().statusMessage, contains('Look at it again'));
+  });
+
+  test('nothing comes back while it is being deleted for good', () async {
+    await cubit.moveToTrash('a');
+    final gate = Completer<void>();
+    store.deleteGate = gate.future;
+    final deleting = cubit.deleteForGood(['a']);
+    await cubit.restoreNote('a');
+    expect(ids(ready().trash), ['a'], reason: 'it would only seem to be back');
+    gate.complete();
+    await deleting;
+    expect(ready().trash, isEmpty);
+    expect(ids(ready().notes), ['b']);
+
+    // If that fails, it can.
+    await cubit.moveToTrash('b');
+    store.deleteFailure = const VaultUnavailableException('No connection.');
+    await cubit.deleteForGood(['b']);
+    await cubit.restoreNote('b');
+    expect(ids(ready().notes), ['b']);
+  });
+
   test('stops at the first note that cannot be deleted for good', () async {
     await cubit.moveToTrash('a');
     await cubit.moveToTrash('b');
-    store.known.clear();
     store.deleteFailure = const VaultUnavailableException('No connection.');
     await cubit.deleteForGood(['a', 'b']);
     expect(ready().trash, hasLength(2));
@@ -223,7 +255,6 @@ void main() {
 
       await delete('a');
       await delete('b');
-      store.known.clear();
       await tap('grimoire_trash_button');
       await tap('grimoire_empty_trash');
       expect(find.text('Delete 2 notes for good?'), findsOneWidget);

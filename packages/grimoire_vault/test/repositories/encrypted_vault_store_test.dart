@@ -111,6 +111,23 @@ void main() {
     );
   });
 
+  test('a delete spares a newer version that nobody has seen', () async {
+    final here = await open();
+    final there = await open();
+    final note = await here.saveNote(draft('one'));
+    await there.listNotes();
+    await there.saveNote(edit(note, 'one, better'), expectedRevision: 0);
+    await here.refresh(); // Nobody has looked at the result.
+    await expectLater(
+      here.deleteNote(note.id, seen: note),
+      throwsA(isConflict),
+    );
+    expect(await kept(), ['one, better']);
+    final seen = await here.getNote(note.id);
+    expect(await here.deleteNote(note.id, seen: seen), isTrue);
+    expect(await kept(), isEmpty);
+  });
+
   test('a save whose answer got lost is not stored twice, and no '
       'conflict', () async {
     final store = await open(storage: disk);

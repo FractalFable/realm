@@ -134,24 +134,19 @@ final class TestStore implements LocalVaultStore {
   }
 
   @override
-  Future<bool> deleteNote(String noteId) async {
+  Future<bool> deleteNote(String noteId, {NoteDocument? seen}) async {
     await deleteGate;
     if (deleteFailure ?? failure case final failure?) {
       throw failure;
     }
-    if (known[noteId] case final seen? when seen != notes[noteId]?.revision) {
-      known.remove(noteId);
+    if (notes[noteId] case final stored?
+        when seen != null && seen.revision != stored.revision) {
       throw VaultRevisionConflictException(
         noteId: noteId,
-        expectedRevision: seen,
-        actualRevision: notes[noteId]?.revision ?? -1,
+        expectedRevision: seen.revision,
+        actualRevision: stored.revision,
       );
     }
     return notes.remove(noteId) != null;
   }
-
-  /// The revisions that this device knows.
-  late final Map<String, int> known = {
-    for (final note in notes.values) note.id: 0,
-  };
 }

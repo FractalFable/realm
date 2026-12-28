@@ -75,8 +75,14 @@ class _TrashViewState extends State<TrashView> {
   }
 
   void _restore(NoteDocument note) {
-    unawaited(context.read<GrimoireWorkspaceCubit>().restoreNote(note.id));
-    RealmToasts.of(context).show('"${note.title}" is back in your notes.');
+    final cubit = context.read<GrimoireWorkspaceCubit>();
+    final toasts = RealmToasts.of(context);
+    if (cubit.isDeleting(note.id)) {
+      toasts.show('This note is being deleted for good.');
+      return;
+    }
+    unawaited(cubit.restoreNote(note.id));
+    toasts.show('"${note.title}" is back in your notes.');
   }
 
   @override

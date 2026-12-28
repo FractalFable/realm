@@ -90,7 +90,10 @@ abstract interface class LocalVaultStore {
   Future<NoteDocument> saveNote(NoteDocument note, {int? expectedRevision});
 
   /// Deletes the note identified by [noteId] for good, returning `true` if removed.
-  Future<bool> deleteNote(String noteId);
+  ///
+  /// If the store knows another version than [seen], it deletes nothing and
+  /// throws a [VaultRevisionConflictException].
+  Future<bool> deleteNote(String noteId, {NoteDocument? seen});
 }
 
 /// Pure-Dart in-memory [LocalVaultStore] with optimistic revision checks and
@@ -189,5 +192,15 @@ final class InMemoryVaultStore implements LocalVaultStore {
   }
 
   @override
-  Future<bool> deleteNote(String noteId) async => _notes.remove(noteId) != null;
+  Future<bool> deleteNote(String noteId, {NoteDocument? seen}) async {
+    final stored = _notes[noteId];
+    if (stored != null && seen != null && stored.revision != seen.revision) {
+      throw VaultRevisionConflictException(
+        noteId: noteId,
+        expectedRevision: seen.revision,
+        actualRevision: stored.revision,
+      );
+    }
+    return _notes.remove(noteId) != null;
+  }
 }

@@ -376,56 +376,66 @@ class EncryptedVaultStore(
       });
 
   @override
-  Future<bool> deleteNote(String noteId) => _inTurn(() async {
-    if (!_refused.contains(noteId)) {
-      try {
-        // The server may have the change already, and then a new revision. A new
-        // note that is still on its way would arrive after it was deleted.
-        await _send(noteId);
-      } on VaultUnavailableException catch (e) {
-        if (e.canRetry) {
-          rethrow;
+  Future<bool> deleteNote(String noteId, {NoteDocument? seen}) =>
+      _inTurn(() async {
+        // This may have loaded a newer version that nobody has looked at yet.
+        if (_notes[noteId] case final stored?
+            when seen != null && _versionOf(stored) != _versionOf(seen)) {
+          throw VaultRevisionConflictException(
+            noteId: noteId,
+            expectedRevision: seen.revision,
+            actualRevision: stored.revision,
+          );
         }
-      }
-    }
-    final note = _notes[noteId];
-    if (note == null) {
-      return false;
-    }
-    void drop() {
-      _outbox.remove(noteId);
-      _refused.remove(noteId);
-      _notes.remove(noteId);
-    }
+        if (!_refused.contains(noteId)) {
+          try {
+            // The server may have the change already, and then a new revision. A new
+            // note that is still on its way would arrive after it was deleted.
+            await _send(noteId);
+          } on VaultUnavailableException catch (e) {
+            if (e.canRetry) {
+              rethrow;
+            }
+          }
+        }
+        final note = _notes[noteId];
+        if (note == null) {
+          return false;
+        }
+        void drop() {
+          _outbox.remove(noteId);
+          _refused.remove(noteId);
+          _notes.remove(noteId);
+        }
 
-    // The server has only the revision before one that it refused.
-    final revision = _refused.contains(noteId)
-        ? _outbox[noteId]!.sent.revision - 1
-        : note.revision;
-    if (revision < 0) {
-      drop();
-      return true;
-    }
-    switch (await _repository.deleteBlob(noteId, revision)) {
-      case Ok():
-        _confirmed++;
-        unawaited(_copy?.removeNote(_key.vaultId, noteId));
-        drop();
-        // There may be room now for what was refused.
-        _refused.clear();
-        return true;
-      case Err(:final error) when error.code == .conflict:
-        drop();
-        await _fetch();
-        throw VaultRevisionConflictException(
-          noteId: noteId,
-          expectedRevision: revision,
-          actualRevision: _notes[noteId]?.revision ?? -1,
-        );
-      case Err(:final error):
-        throw _explain(error);
-    }
-  });
+        // The server has only the revision before one that it refused.
+        final revision = _refused.contains(noteId)
+            ? _outbox[noteId]!.sent.revision - 1
+            : note.revision;
+        if (revision < 0) {
+          drop();
+          return true;
+        }
+        switch (await _repository.deleteBlob(noteId, revision)) {
+          case Ok():
+            _confirmed++;
+            unawaited(_copy?.removeNote(_key.vaultId, noteId));
+            drop();
+            // There may be room now for what was refused.
+            _refused.clear();
+            return true;
+          case Err(:final error) when error.code == .conflict:
+            drop();
+            await _fetch();
+            throw VaultRevisionConflictException(
+              noteId: noteId,
+              expectedRevision: revision,
+              actualRevision: _notes[noteId]?.revision ?? -1,
+            );
+          case Err(:final error):
+            throw _explain(error);
+        }
+      });
 
   /// Ends the use of the key, once the saves so far are done, and those that
   /// come right after one of them: text that was typed while it was on its way.

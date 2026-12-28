@@ -798,10 +798,14 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     }
   }
 
-  /// Takes a note out of the trash, and selects it.
+  /// Whether a note is being deleted for good, which cannot be stopped.
+  bool isDeleting(String noteId) => _deleting.contains(noteId);
+
+  /// Takes a note out of the trash, and selects it. It stays there if it is
+  /// being deleted for good already.
   Future<void> restoreNote(String noteId) async {
     final note = _note(noteId);
-    if (note != null && note.isInTrash) {
+    if (note != null && note.isInTrash && !isDeleting(noteId)) {
       await _replace(note.restored(), selects: true);
     }
   }
@@ -832,7 +836,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       if (_note(id)?.isInTrash ?? false) {
         await deleteNote(id);
         if (_note(id) != null) {
-          return; // The message says why. The others would fail as well.
+          return; // The message says why, and the next one would replace it.
         }
       }
     }
@@ -856,7 +860,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       if (_conflicts[noteId] != conflicts) {
         return; // It is not what the person saw. They have been told.
       }
-      await _vaultStore.deleteNote(noteId);
+      await _vaultStore.deleteNote(noteId, seen: _stored[noteId]);
       _changed.remove(noteId);
       _refused.remove(noteId);
       _stored.remove(noteId);
