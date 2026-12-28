@@ -378,10 +378,8 @@ void main() {
       stop: const AtEncounter('smith'),
     );
     final cubit = await pump(tester, run: run);
-    expect(
-      find.textContaining('-50 gold, upgrades 2 random cards'),
-      findsOneWidget,
-    );
+    expect(find.text('-50 gold'), findsOneWidget);
+    expect(find.text('Upgrades 2 random cards'), findsOneWidget);
     expect(find.textContaining('Not possible now'), findsOneWidget);
     await tap(tester, 'corsair_voyage_choice_0');
     expect(runOf(cubit).stop, isA<AtEncounter>());
@@ -494,33 +492,85 @@ void main() {
     expect(find.textContaining('your levels and Leaders'), findsOneWidget);
   });
 
-  test('every choice says what it does', () {
-    expect(choiceText(const EncounterChoice(label: '')), 'Nothing happens');
-    expect(
-      choiceText(
-        const EncounterChoice(label: '', lives: -1, treasures: 1, cards: 2),
-      ),
-      'Costs 1 life, 1 treasure, 2 new cards',
-    );
-    expect(
-      choiceText(
-        const EncounterChoice(
-          label: '',
-          gold: 80,
-          chance: 60,
-          otherwise: EncounterChoice(label: '', lives: -1),
-        ),
-      ),
-      '60% chance: +80 gold. Otherwise: costs 1 life',
-    );
-  });
-
   const looks = [
     (Size(390, 5000), Brightness.light, 0xFF1D4ED8, 1.0),
     (Size(320, 12000), Brightness.dark, 0xFFF59E0B, 2.0),
     (Size(740, 5000), Brightness.dark, 0xFF1D4ED8, 1.0),
     (Size(1280, 5000), Brightness.light, 0xFFF59E0B, 1.0),
   ];
+
+  test('every choice says what it does, and what of it is bad', () {
+    List<(String, OutcomeKind)> parts(EncounterChoice choice) => [
+      for (final part in outcomeParts(choice)) (part.text, part.kind),
+    ];
+    expect(parts(const EncounterChoice(label: '')), [
+      ('Nothing happens', OutcomeKind.nothing),
+    ]);
+    expect(
+      parts(
+        const EncounterChoice(
+          label: '',
+          gold: -5,
+          lives: -1,
+          lostCards: 2,
+          treasures: 1,
+          customCards: 1,
+          cards: 2,
+          upgrades: 3,
+        ),
+      ),
+      [
+        ('-5 gold', OutcomeKind.loss),
+        ('Costs 1 life', OutcomeKind.loss),
+        ('You lose 2 random cards with all copies', OutcomeKind.loss),
+        ('1 treasure', OutcomeKind.gain),
+        ('1 rare card', OutcomeKind.gain),
+        ('2 new cards', OutcomeKind.gain),
+        ('Upgrades 3 random cards', OutcomeKind.gain),
+      ],
+    );
+    expect(parts(const EncounterChoice(label: '', gold: 80, lives: 2)), [
+      ('+80 gold', OutcomeKind.gold),
+      ('+2 lives', OutcomeKind.gain),
+    ]);
+  });
+
+  testWidgets('a choice that needs luck shows both ways it can go', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      run: runs[OnMap]!.copyWith(stop: const AtEncounter('whirlpool')),
+    );
+    final choice = byName('corsair_voyage_choice_0');
+    for (final text in [
+      '60% chance',
+      '3 new cards',
+      'Otherwise',
+      'You lose 1 random card with all copies',
+    ]) {
+      expect(
+        find.descendant(of: choice, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('every encounter fits every size', (tester) async {
+    for (final (size, brightness, brand, scale) in looks) {
+      for (final encounter in engine.content.encounters) {
+        await pump(
+          tester,
+          run: runs[OnMap]!.copyWith(gold: 0, stop: AtEncounter(encounter.id)),
+          size: size,
+          brightness: brightness,
+          brand: brand,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull, reason: encounter.id);
+      }
+    }
+  });
 
   Future<void> expectAccessible(WidgetTester tester) async {
     expect(tester.takeException(), isNull);

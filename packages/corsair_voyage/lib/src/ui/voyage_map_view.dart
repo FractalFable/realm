@@ -252,7 +252,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
                     place: place,
                     size: chart.islandSize,
                     width: chart.slot(row, column).width,
-                    seed: run.seed + run.sea * 100 + row * 10 + column,
+                    seed: islandSeed(run, row, column),
                     colors: colors,
                     isHere: row == run.row && column == run.column,
                     isPast:
