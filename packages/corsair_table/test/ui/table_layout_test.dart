@@ -735,6 +735,12 @@ void main() {
           find.descendant(of: preview, matching: finder);
       expect(within(find.text('Cost 3 · Power 6000 · +Rush')), findsOneWidget);
       expect(within(find.text('+Rush')), findsOneWidget);
+      // The frame is around the picture, and covers nothing of it.
+      final frame = tester.getRect(within(_key('corsair_preview_frame')));
+      final picture = tester.getRect(within(find.byType(LargeCard)));
+      expect(frame.deflate(5), rectMoreOrLessEquals(picture));
+      expect((Offset.zero & size).contains(frame.topLeft), isTrue);
+      expect((Offset.zero & size).contains(frame.bottomRight), isTrue);
       final text = within(find.text(better.effectText));
       expect(tester.widget<Text>(text).maxLines, isNull);
       expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
