@@ -430,40 +430,46 @@ _Status _gameOverStatus(
     null => 'Match Ended',
   };
   final cubit = context.read<TableCubit>();
-  final hasLocalReplay =
-      (active.mode == .soloBot || active.mode == .goldfish) &&
-      cubit.buildLocalReplay() != null;
   return _Status(
     key: const ValueKey('corsair_game_over_banner'),
     title: '$winner ($reason)',
     tone: .over,
     buttons: [
-      if (hasLocalReplay) ...[
-        Semantics(
-          identifier: 'corsair_copy_local_replay',
-          child: RealmButton.outline(
-            key: const ValueKey('corsair_copy_local_replay'),
-            onPressed: () => unawaited(_copyLocalReplayJson(context, cubit)),
-            icon: const Icon(RealmIcons.copy),
-            child: const Text('Copy Replay'),
-          ),
-        ),
+      if (_hasLocalReplay(active, cubit))
         Semantics(
           identifier: 'corsair_watch_local_replay',
-          child: RealmButton(
+          child: RealmButton.outline(
             key: const ValueKey('corsair_watch_local_replay'),
             onPressed: () {
               RealmToasts.of(context).clear();
               unawaited(cubit.openLocalReplay());
             },
-            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            icon: const Icon(RealmIcons.eye),
             child: const Text('Review Match'),
           ),
         ),
-      ],
+      if (cubit.canPlayAgain)
+        Semantics(
+          identifier: 'corsair_play_again',
+          child: RealmButton(
+            key: const ValueKey('corsair_play_again'),
+            onPressed: () {
+              RealmToasts.of(context).clear();
+              unawaited(cubit.playAgain());
+            },
+            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            child: const Text('Play Again'),
+          ),
+        ),
     ],
   );
 }
+
+/// Whether [active] is a match on this device that is over.
+bool _hasLocalReplay(TableActive active, TableCubit cubit) =>
+    active.projectedState.isGameOver &&
+    (active.mode == .soloBot || active.mode == .goldfish) &&
+    cubit.buildLocalReplay() != null;
 
 _Status _battleStatus(
   BuildContext context,
@@ -814,6 +820,13 @@ class const _TableIcons({
           'Mark this moment',
           () => markMoment(context, cubit),
           icon: RealmIcons.flagPennant,
+        ),
+      if (_hasLocalReplay(active, cubit))
+        option(
+          'corsair_copy_local_replay',
+          'Copy replay',
+          () => unawaited(_copyLocalReplayJson(context, cubit)),
+          icon: RealmIcons.copy,
         ),
       if (active.mode != .replay)
         option(
