@@ -25,6 +25,27 @@
         "--expect", "For the weekend",
         "--expect", "Saved"
       ]
+    },
+    {
+      "name": "link_and_tag_note",
+      "args": [
+        "--tap", "grimoire_new_note_button",
+        "--type", "grimoire_new_note_title=Garden plan",
+        "--tap", "grimoire_new_note_submit",
+        "--tap", "grimoire_add_link_block",
+        "--type", "grimoire_link_search=sandboxed",
+        "--tap", "grimoire_link_to_script-playground",
+        "--tap", "grimoire_block_menu_link-2",
+        "--tap", "grimoire_block_up",
+        "--tap", "grimoire_add_tag",
+        "--type", "grimoire_tag_field=garden",
+        "--tap", "grimoire_tag_submit",
+        "--tap", "grimoire_tag_garden",
+        "--tap", "grimoire_tag_show",
+        "--expect", "1 note found",
+        "--expect", "Garden plan",
+        "--absent", "Vault Architecture"
+      ]
     }
   ]
 }

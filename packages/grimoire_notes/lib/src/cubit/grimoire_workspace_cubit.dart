@@ -54,6 +54,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     required List<NoteSearchHit> searchHits,
     required this.aiTrustTier,
     Map<String, ScriptExecutionResult> scriptResults = const {},
+    this.tagFilter = '',
     this.statusMessage,
     this.saving = .saved,
     this.unreadableCount = 0,
@@ -74,7 +75,10 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
   /// Current local search query string.
   final String searchQuery;
 
-  /// The notes that match [searchQuery], best first, or all without one.
+  /// The tag that a note needs to be in [searchHits], or empty for any.
+  final String tagFilter;
+
+  /// The notes that match [searchQuery] and [tagFilter], best first.
   final List<NoteSearchHit> searchHits;
 
   /// Active AI privacy tier controlling cloud-exclusion filtering.
@@ -108,6 +112,17 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     return notes.first;
   }
 
+  /// Every tag of the vault once, in the order of the alphabet.
+  List<String> get allTags {
+    final tags = <String, String>{};
+    for (final note in notes) {
+      for (final tag in note.tags) {
+        tags.putIfAbsent(tag.toLowerCase(), () => tag);
+      }
+    }
+    return [for (final key in tags.keys.toList()..sort()) tags[key]!];
+  }
+
   /// Note IDs containing a link to [activeNote].
   Set<String> get activeBacklinks {
     final current = activeNote;
@@ -126,6 +141,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     NoteGraph? graph,
     String? selectedNoteId,
     String? searchQuery,
+    String? tagFilter,
     List<NoteSearchHit>? searchHits,
     AiTrustTier? aiTrustTier,
     Map<String, ScriptExecutionResult>? scriptResults,
@@ -139,6 +155,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     graph: graph ?? this.graph,
     selectedNoteId: selectedNoteId ?? this.selectedNoteId,
     searchQuery: searchQuery ?? this.searchQuery,
+    tagFilter: tagFilter ?? this.tagFilter,
     searchHits: searchHits ?? this.searchHits,
     aiTrustTier: aiTrustTier ?? this.aiTrustTier,
     scriptResults: scriptResults ?? this.scriptResults,
@@ -158,6 +175,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     if (other is! GrimoireWorkspaceReady ||
         other.selectedNoteId != selectedNoteId ||
         other.searchQuery != searchQuery ||
+        other.tagFilter != tagFilter ||
         other.aiTrustTier != aiTrustTier ||
         other.statusMessage != statusMessage ||
         other.saving != saving ||
@@ -192,6 +210,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     Object.hashAll(notes),
     selectedNoteId,
     searchQuery,
+    tagFilter,
     Object.hashAll(searchHits),
     aiTrustTier,
     Object.hashAllUnordered([
@@ -313,10 +332,16 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     if (isClosed) {
       return;
     }
+    // The last note with the tag may have lost it, or be gone.
+    final tagFilter = state.allTags.firstWhere(
+      (tag) => _isSameTag(tag, state.tagFilter),
+      orElse: () => '',
+    );
+    final filtered = state.copyWith(tagFilter: tagFilter);
     emit(
-      state.copyWith(
+      filtered.copyWith(
         graph: NoteGraph(state.notes),
-        searchHits: _search(state),
+        searchHits: _search(filtered),
         saving: _savingNow,
         unreadableCount: _vaultStore.unreadableCount,
         isOffline: _isOffline,
@@ -330,6 +355,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         notes: state.notes,
         query: state.searchQuery,
         trustTier: state.aiTrustTier,
+        requiredTags: {if (state.tagFilter.isNotEmpty) state.tagFilter},
         graphDepth: 0,
         requireAllTerms: true,
       );
@@ -395,6 +421,8 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       current.copyWith(
         notes: [note, ...current.notes],
         selectedNoteId: note.id,
+        // Or the list would not have the new note.
+        tagFilter: '',
         clearStatusMessage: true,
       ),
     );
@@ -437,6 +465,114 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       ],
     ),
   );
+
+  /// Moves the block [blockId] of the active note one place up or down.
+  void moveBlock(String blockId, {required bool isUp}) => _edit((note) {
+    final from = note.blocks.indexWhere((block) => block.id == blockId);
+    final to = isUp ? from - 1 : from + 1;
+    if (from < 0 || to < 0 || to >= note.blocks.length) {
+      return note;
+    }
+    final blocks = [...note.blocks];
+    blocks.insert(to, blocks.removeAt(from));
+    return note.copyWith(blocks: blocks);
+  });
+
+  /// Appends a link to the note [targetId] to the note [noteId].
+  ///
+  /// This, [addTags], and [removeTag] change nothing and say so if [noteId] is
+  /// not the active note anymore, such as after a conflict while the person was
+  /// choosing.
+  void addLink(String noteId, {required String targetId}) {
+    if (_note(targetId) == null) {
+      _say('The link was not added, because its note is gone.');
+      return;
+    }
+    _editOpened(
+      noteId,
+      (note) => note.copyWith(
+        blocks: [
+          ...note.blocks,
+          NoteLinkBlock(id: nextBlockId(note, 'link'), targetNoteId: targetId),
+        ],
+      ),
+    );
+  }
+
+  void _editOpened(
+    String noteId,
+    NoteDocument Function(NoteDocument note) change,
+  ) {
+    if (state case GrimoireWorkspaceReady(:final activeNote)
+        when activeNote?.id == noteId) {
+      _edit(change);
+    } else {
+      _say('Your last choice was not saved, because another note opened.');
+    }
+  }
+
+  /// Shows [message] behind the one that is there, which may say why.
+  void _say(String message) {
+    if (state case final GrimoireWorkspaceReady ready when !isClosed) {
+      emit(
+        ready.copyWith(
+          statusMessage: [?ready.statusMessage, message].join(' '),
+        ),
+      );
+    }
+  }
+
+  /// Returns an id that no block of [note] has yet.
+  static String nextBlockId(NoteDocument note, String prefix) {
+    final existing = {for (final block in note.blocks) block.id};
+    var index = note.blocks.length + 1;
+    while (existing.contains('$prefix-$index')) {
+      index++;
+    }
+    return '$prefix-$index';
+  }
+
+  /// Adds the tags in [text], which has commas between them, to the note
+  /// [noteId]. A tag that the vault has already keeps its spelling.
+  void addTags(String noteId, String text) => _editOpened(noteId, (note) {
+    final known = switch (state) {
+      final GrimoireWorkspaceReady ready => ready.allTags,
+      _ => const <String>[],
+    };
+    final tags = {...note.tags};
+    for (final tag in parseTags(text)) {
+      if (!tags.any((other) => _isSameTag(other, tag))) {
+        tags.add(
+          known.firstWhere(
+            (other) => _isSameTag(other, tag),
+            orElse: () => tag,
+          ),
+        );
+      }
+    }
+    return note.copyWith(tags: tags);
+  });
+
+  /// Takes [tag] away from the note [noteId].
+  void removeTag(String noteId, String tag) => _editOpened(
+    noteId,
+    (note) => note.copyWith(tags: {...note.tags}..remove(tag)),
+  );
+
+  /// Returns the tags in [text], which has commas between them. People may
+  /// write a `#` in front, as they see it on the screen.
+  static List<String> parseTags(String text) => [
+    for (final part in text.split(','))
+      if (part
+              .trim()
+              .replaceFirst(RegExp(r'^#+\s*'), '')
+              .replaceAll(RegExp(r'\s+'), ' ')
+          case final tag when tag.isNotEmpty)
+        tag,
+  ];
+
+  static bool _isSameTag(String a, String b) =>
+      a.toLowerCase() == b.toLowerCase();
 
   void _edit(NoteDocument Function(NoteDocument note) change) {
     final current = state;
@@ -788,6 +924,17 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// what they find leaves the memory of this page.
   void updateSearchQuery(String query) =>
       _searchAgain((state) => state.copyWith(searchQuery: query));
+
+  /// Shows only the notes with [tag], or all if it is empty.
+  void filterByTag(String tag) => _searchAgain(
+    (state) => state.copyWith(
+      // Notes may have it with other capital letters.
+      tagFilter: state.allTags.firstWhere(
+        (other) => _isSameTag(other, tag),
+        orElse: () => '',
+      ),
+    ),
+  );
 
   /// Switches the AI trust tier and refreshes filtered search hits.
   void setAiTrustTier(AiTrustTier tier) =>
