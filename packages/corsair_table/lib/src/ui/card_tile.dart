@@ -8,6 +8,7 @@ import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
+import 'effect_text.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
 Color cardColorAccent(CardColor color, Brightness brightness) {
@@ -667,6 +668,7 @@ class CardMarks extends StatelessWidget {
             alignment: .bottomCenter,
             child: _TrueText(
               definition: definition,
+              words: words,
               isReadable: width >= _readableWidth,
               // Down from where the text of a printed card begins.
               height: BoardCardTile.heightFor(width) * 0.4,
@@ -681,6 +683,7 @@ class CardMarks extends StatelessWidget {
 /// those that are printed on the picture of another card.
 class const _TrueText({
   required final CardDefinition definition,
+  required final GameWords words,
   required final bool isReadable,
 
   /// How tall it is at least.
@@ -691,7 +694,8 @@ class const _TrueText({
     final colors = context.colors;
     final style = context.texts.tiny.copyWith(
       color: colors.ink,
-      fontSize: 10,
+      // Large, the words grow with the card.
+      fontSize: isReadable ? 8.5 : 10,
       height: 1.15,
     );
     return Container(
@@ -717,14 +721,21 @@ class const _TrueText({
                 key: const ValueKey('corsair_tile_traits'),
                 maxLines: 2,
                 overflow: .ellipsis,
-                style: style.copyWith(fontSize: 7.5, color: colors.inkSoft),
+                style: style.copyWith(
+                  fontSize: isReadable ? 6 : 7.5,
+                  color: colors.inkSoft,
+                ),
               ),
             if (isReadable && definition.effectText.isNotEmpty)
-              Text(
+              EffectText(
                 definition.effectText,
-                maxLines: 5,
-                overflow: .ellipsis,
-                style: style.copyWith(fontSize: 8.5),
+                words: words,
+                maxLines: 8,
+                style: style.copyWith(
+                  fontSize: 6,
+                  height: 1.25,
+                  fontWeight: .w400,
+                ),
               ),
           ],
         ),
