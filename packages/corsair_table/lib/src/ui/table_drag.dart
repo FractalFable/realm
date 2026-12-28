@@ -417,15 +417,13 @@ class _DragLayerState extends State<_DragLayer> with TickerProviderStateMixin {
     if (held == null) return const SizedBox.shrink();
     final drag = widget.drag;
     if (held.isAttack) {
-      return CustomPaint(
+      return AttackArrow(
         key: const ValueKey('corsair_attack_aim'),
-        painter: _AttackLinePainter(
-          from: () => drag._rectOf(held.id),
-          to: drag._goal,
-          progress: ReverseAnimation(_return),
-          moves: Listenable.merge([drag._pointer, drag._table?._scrolled]),
-          isSure: drag.aimedAt != null,
-        ),
+        from: () => drag._rectOf(held.id),
+        to: drag._goal,
+        progress: ReverseAnimation(_return),
+        moves: Listenable.merge([drag._pointer, drag._table?._scrolled]),
+        isSure: drag.aimedAt != null,
       );
     }
     return AnimatedBuilder(

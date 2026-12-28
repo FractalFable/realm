@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -196,6 +197,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(isInHand(cubit, card), isTrue);
   });
+
+  for (final isStill in [false, true]) {
+    testWidgets('the light of the arrow runs only while it is there, and '
+        'not for those who want less motion: $isStill', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: isStill);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final cubit = await pumpTurn3(tester);
+      final own = now(cubit).bottomBoard.leader.instanceId;
+      final drag = await tester.startGesture(
+        tester.getCenter(_key('corsair_card_$own')),
+        kind: .mouse,
+      );
+      expect(customFrameClock.isRunning, isFalse);
+      await drag.moveTo(tester.getCenter(_key('corsair_drop_zone')));
+      await tester.pump();
+      expect(_aim, findsOneWidget);
+      expect(customFrameClock.isRunning, !isStill);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(tester.takeException(), isNull);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(_aim, findsNothing);
+      expect(customFrameClock.isRunning, isFalse);
+    });
+  }
 
   testWidgets('a mouse that shakes a little still clicks', (tester) async {
     final cubit = await pumpTurn3(tester);
