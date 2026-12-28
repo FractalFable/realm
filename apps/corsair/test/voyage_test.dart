@@ -176,6 +176,39 @@ void main() {
     expect(byName('corsair_voyage_start_0'), findsOneWidget);
   });
 
+  testWidgets('the treasures of both sides are in sight during a fight', (
+    tester,
+  ) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    // In sea 2, each opponent has a treasure. One of the player's is only for
+    // the way.
+    final run = engine
+        .start(seed: 5, leaderId: leader.id)
+        .movedTo(sea: 2, row: 0, column: 0, stop: const BeforeFight())
+        .copyWith(
+          treasures: [
+            'compass',
+            engine.content.treasures
+                .firstWhere((treasure) => !treasure.helpsInFights)
+                .id,
+          ],
+        );
+    VoyageStore(storage).save(run);
+    final theirs = engine.fight(run)!.opponentTreasures;
+    expect(theirs, isNotEmpty);
+    await open(tester, at: CorsairRoutes.voyage);
+    await tap(tester, 'corsair_voyage_fight');
+    // Also after a reload.
+    for (var i = 0; i < 2; i++) {
+      for (final treasure in theirs) {
+        expect(find.textContaining(treasure.text), findsOneWidget);
+      }
+      expect(find.text('1 treasure'), findsOneWidget);
+      await open(tester, at: CorsairRoutes.voyageFight);
+    }
+  });
+
   testWidgets('an own picture for a card shows at once', (tester) async {
     final engine = VoyageEngine(buildDefaultCorsairCatalog());
     final leader = engine.startLeaders(5).first;

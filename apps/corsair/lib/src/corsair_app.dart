@@ -643,6 +643,8 @@ class _CorsairAppState extends State<CorsairApp> {
         opponentName: fight.opponent.name,
         difficulty: fight.difficulty,
         terms: fight.terms,
+        treasures: fight.playerTreasures,
+        opponentTreasures: fight.opponentTreasures,
         seed: fight.seed,
       ),
       onEnded: (end, {required won}) {

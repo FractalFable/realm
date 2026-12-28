@@ -31,6 +31,7 @@ import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
+import 'table_treasures.dart';
 import 'table_zones.dart';
 import 'waiting_ring.dart';
 
@@ -109,6 +110,7 @@ class GameTableScreen extends StatelessWidget {
     this.reviewBuilder,
     this.onOpenSettings,
     this.exitLabel = 'Return to Lobby',
+    this.treasures = const {},
     super.key,
   });
 
@@ -117,6 +119,9 @@ class GameTableScreen extends StatelessWidget {
 
   /// What the button that calls [onBack] says at the end of a match.
   final String exitLabel;
+
+  /// What each player has for the whole match, in a mode with treasures.
+  final Map<PlayerSeat, List<Treasure>> treasures;
 
   /// Shows what there is to learn from the match while its replay is open.
   final ReplayReviewBuilder? reviewBuilder;
@@ -175,6 +180,7 @@ class GameTableScreen extends StatelessWidget {
           catalog: context.read<TableCubit>().catalog,
           onBack: onBack,
           exitLabel: exitLabel,
+          treasures: treasures,
           nowMs: nowMs,
           storage: storage,
           reviewBuilder: reviewBuilder,
@@ -268,6 +274,7 @@ class _ActivePlaymat extends StatefulWidget {
     required this.active,
     required this.catalog,
     required this.exitLabel,
+    required this.treasures,
     this.onBack,
     this.nowMs,
     this.storage,
@@ -280,6 +287,7 @@ class _ActivePlaymat extends StatefulWidget {
   final ValueChanged<BuildContext>? onOpenSettings;
   final CardCatalog catalog;
   final String exitLabel;
+  final Map<PlayerSeat, List<Treasure>> treasures;
   final VoidCallback? onBack;
   final int Function()? nowMs;
   final AppStorage? storage;
@@ -528,6 +536,17 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     final review = canDock && !docksLog ? _review(isCompact: false) : null;
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final panel = _panel(isRoomy: isRoomy, isTall: page.height >= 760);
+    final onOpenTreasures = widget.treasures.values.every((own) => own.isEmpty)
+        ? null
+        : () => unawaited(
+            showTreasuresDialog(context, [
+              for (final seat in [active.topSeat, active.bottomSeat])
+                (
+                  handle: active.handleOf(seat),
+                  treasures: widget.treasures[seat] ?? const [],
+                ),
+            ]),
+          );
     final icons = _TableIcons(
       active: active,
       catalog: catalog,
@@ -535,6 +554,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
       onOpenSettings: widget.onOpenSettings,
+      // Where there is room beside the table, they are in sight.
+      onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,
       hasMarkButton: hasRail && _SideRail.hasRoomToMark(page.width),
     );
@@ -641,6 +662,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 isRoomy: isRoomy,
                 hasCardButtons: cardButtons != null,
                 isTall: page.height >= 760,
+                treasures: widget.treasures,
+                treasureRows: TreasureList.rowsFor(
+                  page.height,
+                  textScale: textScale,
+                ),
+                onOpenTreasures: isRoomy ? onOpenTreasures : null,
                 onBack: widget.onBack,
                 nowMs: widget.nowMs,
               ),
