@@ -90,6 +90,9 @@ extension _BotPrompts on SoloBot {
     PlayerSeat seat,
     PendingTrigger trigger,
   ) {
+    if (trigger.effects.any((step) => step is WinMatchEffect)) {
+      return const ConfirmAbilityAction(use: true);
+    }
     if (_givesExtraTurn(state, seat, trigger.effects)) {
       return ConfirmAbilityAction(
         use: _isTurnWorthIt(state, seat, trigger.sourceInstanceId),

@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_server/corsair_server.dart';
+import 'package:postgres/postgres.dart' hide Endpoint;
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
@@ -35,6 +37,45 @@ void main() {
       await postgres.dumpSchema(migrated),
       reason: 'Update schema.sql together with the migrations.',
     );
+  });
+
+  test('matches from before stay, and new ones can end by an effect', () async {
+    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+    addTearDown(() => before.deleteSync(recursive: true));
+    for (final file in _migrations.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0008') < 0) {
+        file.copySync('${before.path}/$name');
+      }
+    }
+    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+    addTearDown(pool.close);
+    Future<void> migrateTo(Directory directory) => migrate(pool, [
+      authMigrations(_authMigrations),
+      MigrationSource.fromDirectory('corsair', directory),
+    ]);
+    Future<void> insert(String reason) => pool.execute('''
+INSERT INTO matches (mode, p1_account_id, p2_account_id, seed, pack_version,
+  p1_deck_jsonb, p2_deck_jsonb, status, winner_seat, end_reason)
+SELECT 'casual', a.id, a.id, 1, '1', '{}', '{}', 'finished', 'p1', '$reason'
+FROM accounts a''');
+
+    await migrateTo(before);
+    await pool.execute(
+      "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+    );
+    await insert('deckOut');
+    await expectLater(insert('effect'), throwsA(isA<ServerException>()));
+
+    await migrateTo(_migrations);
+    for (final reason in EndReason.values) {
+      await insert(reason.name);
+    }
+    await expectLater(insert('luck'), throwsA(isA<ServerException>()));
+    final rows = await pool.execute(
+      "SELECT count(*) FROM matches WHERE end_reason = 'deckOut'",
+    );
+    expect(rows.single.single, 2);
   });
 
   test('CorsairServerConfig parses defaults and validates values', () {
