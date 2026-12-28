@@ -21,7 +21,10 @@ class const EnergyStep({
 
   /// Whether the card gets an ability with it that needs that much.
   final bool unlocks = false,
-});
+}) {
+  /// Whether this amount does more than one less, apart from the power.
+  bool get isBreakpoint => beats.isNotEmpty || unlocks;
+}
 
 /// Each amount of active Energy that [card] of [seat] can get, from 1 on.
 /// [targets] are the cards that it can attack.
@@ -74,9 +77,9 @@ List<EnergyStep> energySteps(
   ];
 }
 
-/// Over a card, as large as it: filled up to [amount], with the power it gets
-/// above it. The power is on top of the whole table, because a card at the edge
-/// of its board has no room for it there.
+/// Over a card, as large as it: filled up to [amount], with a line where each
+/// breakpoint starts. Beside it is what each amount gives. That is on top of the
+/// whole table, because a card at the edge of its board has no room for it there.
 class const EnergyFill({
   required final List<EnergyStep> steps,
   required final int amount,
@@ -93,58 +96,71 @@ class _EnergyFillState extends State<EnergyFill> {
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
     controller: _portal,
-    overlayChildBuilder: (context, place) => IgnorePointer(
-      child: CustomSingleChildLayout(
-        delegate: _AboveCard(
-          MatrixUtils.transformRect(
-            place.childPaintTransform,
-            Offset.zero & place.childSize,
-          ),
-        ),
-        child: DecoratedBox(
-          decoration: _panel(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: FittedBox(
-              fit: .scaleDown,
-              child: _Outcome(step: widget.steps[widget.amount - 1]),
+    overlayChildBuilder: (context, place) {
+      final card = MatrixUtils.transformRect(
+        place.childPaintTransform,
+        Offset.zero & place.childSize,
+      );
+      final most = widget.steps.length;
+      return IgnorePointer(
+        child: CustomSingleChildLayout(
+          // The levels are as high as those on the card, where they fit.
+          delegate: _BesideCard(card, below: _gaugePadding),
+          child: _GaugePanel(
+            step: widget.steps[widget.amount - 1],
+            levels: SizedBox(
+              height: math.max(card.height, most * _lowestWithText),
+              child: _Levels(steps: widget.steps, amount: widget.amount),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
     child: IgnorePointer(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
-        child: _Levels(
-          steps: widget.steps,
-          amount: widget.amount,
-          isOverCard: true,
-        ),
+        child: _CardLevels(steps: widget.steps, amount: widget.amount),
       ),
     ),
   );
 }
 
-/// Centered above [card], but never beyond the edges of the page.
-class const _AboveCard(final Rect card) extends SingleChildLayoutDelegate {
-  static const _gap = 4.0;
-
+/// The levels on the card itself, which can still be seen below them.
+class const _CardLevels({
+  required final List<EnergyStep> steps,
+  required final int amount,
+}) extends StatelessWidget {
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen().deflate(const EdgeInsets.all(_gap));
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) => Offset(
-    (card.center.dx - childSize.width / 2).clamp(
-      _gap,
-      math.max(_gap, size.width - childSize.width - _gap),
-    ),
-    math.max(_gap, card.top - childSize.height - _gap),
-  );
-
-  @override
-  bool shouldRelayout(_AboveCard oldDelegate) => card != oldDelegate.card;
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // The lighter green of the theme, because what is not reached is dark.
+    final start = RealmStyle.of(context).brightness == .dark
+        ? colors.leaf
+        : colors.leafSoft;
+    return Column(
+      children: [
+        for (final step in steps.reversed)
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: step.amount <= amount
+                    ? colors.brand.withValues(alpha: 0.55)
+                    : const Color(0x99000000),
+                // Below the first one is the edge of the card.
+                border: step.amount == 1
+                    ? null
+                    : Border(
+                        bottom: step.isBreakpoint
+                            ? BorderSide(color: start, width: 3)
+                            : const BorderSide(color: Color(0x80FFFFFF)),
+                      ),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 BoxDecoration _panel(BuildContext context) {
@@ -188,112 +204,203 @@ class const _Outcome({required final EnergyStep step}) extends StatelessWidget {
   }
 }
 
-/// One bar for each amount, the lowest one below, filled up to [amount]. Beside
-/// some of them is what they are just enough for.
+/// The lowest level that has room for its power and what it is enough for.
+const _lowestWithText = 24.0;
+
+const _gaugePadding = 8.0;
+
+/// The [levels] with what [step] gives above them, and a [button] below.
+class const _GaugePanel({
+  required final EnergyStep step,
+  required final Widget levels,
+  final Widget? button,
+  super.key,
+}) extends StatelessWidget {
+  static const _width = 148.0;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: _panel(context),
+    child: SizedBox(
+      width: _width,
+      child: Padding(
+        padding: const EdgeInsets.all(_gaugePadding),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: 6,
+          children: [
+            SizedBox(
+              height: 28,
+              child: FittedBox(
+                fit: .scaleDown,
+                child: _Outcome(step: step),
+              ),
+            ),
+            Flexible(child: levels),
+            ?button,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// One bar for each amount, the lowest one below, filled up to [amount]. The
+/// breakpoints stand out: they have a line around them, their power, and what
+/// they are just enough for.
 class const _Levels({
   required final List<EnergyStep> steps,
   required final int amount,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final height = box.maxHeight / steps.length;
+      final hasText = height >= _lowestWithText;
+      final gap = height < 12 ? 1.0 : 3.0;
+      final mark = hasText ? math.min<double>(height - gap - 4, 30) : 26.0;
+      // Marks that are too close to each other are side by side.
+      final marks = <Widget>[];
+      var row = 0;
+      var last = double.negativeInfinity;
+      for (final step in steps) {
+        if (!step.isBreakpoint) continue;
+        final middle = (step.amount - 0.5) * height - (hasText ? gap / 2 : 0);
+        row = !hasText && middle - last < mark && row < 2 ? row + 1 : 0;
+        last = middle;
+        marks.add(
+          Positioned(
+            right: 4 + row * (mark + 2),
+            bottom: (middle - mark / 2).clamp(
+              0,
+              math.max(0, box.maxHeight - mark),
+            ),
+            child: Row(
+              spacing: 2,
+              children: [
+                if (step.unlocks && hasText)
+                  Icon(
+                    RealmIcons.sparkle,
+                    size: math.min(mark, 22),
+                    color: step.amount <= amount
+                        ? context.colors.onBrand
+                        : context.colors.onLeafSoft,
+                  )
+                else if (step.unlocks && step.beats.isEmpty)
+                  _Mark(
+                    card: null,
+                    size: mark,
+                    isReached: step.amount <= amount,
+                  ),
+                if (step.beats.firstOrNull case final card?)
+                  _Mark(
+                    card: card,
+                    more: step.beats.length - 1,
+                    size: mark,
+                    isReached: step.amount <= amount,
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
+      return Stack(
+        children: [
+          Column(
+            children: [
+              for (final step in steps.reversed)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: gap),
+                    child: _Level(
+                      key: ValueKey('corsair_energy_level_${step.amount}'),
+                      step: step,
+                      height: height,
+                      isReached: step.amount <= amount,
+                      isChosen: step.amount == amount,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          ...marks,
+        ],
+      );
+    },
+  );
+}
 
-  /// So that the card can be seen below it.
-  final bool isOverCard = false,
+/// The bar of one amount.
+class const _Level({
+  required final EnergyStep step,
+  required final double height,
+  required final bool isReached,
+  required final bool isChosen,
+  super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final step = box.maxHeight / steps.length;
-        final gap = step < 12 || isOverCard ? 1.0 : 3.0;
-        final mark = math.min(
-          math.max(step - gap, 26).toDouble(),
-          math.min<double>(40, box.maxWidth * 0.45),
-        );
-        // Marks that are too close to each other are side by side.
-        final marks = <Widget>[];
-        var row = 0;
-        var last = double.negativeInfinity;
-        for (final EnergyStep(:amount, :beats, :unlocks) in steps) {
-          if (beats.isEmpty && !unlocks) continue;
-          final height = (amount - 0.5) * step;
-          row = height - last < mark && row < 2 ? row + 1 : 0;
-          last = height;
-          marks.add(
-            Positioned(
-              right: 4 + row * (mark + 2),
-              bottom: (height - mark / 2).clamp(
-                0,
-                math.max(0, box.maxHeight - mark),
-              ),
-              child: _Mark(
-                card: beats.firstOrNull,
-                more: beats.length - 1,
-                size: mark,
-                isReached: amount <= this.amount,
-              ),
-            ),
-          );
-        }
-        return Stack(
-          children: [
-            Column(
-              children: [
-                for (final EnergyStep(:amount) in steps.reversed)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: gap),
-                      child: AnimatedContainer(
-                        key: ValueKey('corsair_energy_level_$amount'),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 90),
-                        width: double.infinity,
-                        alignment: .centerLeft,
-                        padding: const EdgeInsets.only(left: 8),
-                        decoration: BoxDecoration(
-                          color: amount <= this.amount
-                              ? colors.brand.withValues(
-                                  alpha: isOverCard ? 0.6 : 1,
-                                )
-                              : isOverCard
-                              ? const Color(0x4D000000)
-                              : colors.sunken,
-                          borderRadius: BorderRadius.circular(
-                            math.min(6, step / 3),
-                          ),
-                        ),
-                        // Where the bars are narrow, only some have a number, and
-                        // the text of a card stays free of them.
-                        child:
-                            !isOverCard &&
-                                (step >= 17 ||
-                                    amount % 5 == 0 ||
-                                    amount == this.amount)
-                            ? OverflowBox(
-                                maxHeight: 24,
-                                alignment: .centerLeft,
-                                child: Text(
-                                  '$amount',
-                                  textScaler: .noScaling,
-                                  style: context.texts.tiny.copyWith(
-                                    fontSize: step >= 26 ? 15 : 12,
-                                    height: 1,
-                                    fontWeight: .w700,
-                                    color: amount <= this.amount
-                                        ? colors.onBrand
-                                        : colors.inkSoft,
-                                  ),
-                                ),
-                              )
-                            : null,
-                      ),
+    final EnergyStep(:amount, :power, :isBreakpoint) = step;
+    final hasText = height >= _lowestWithText;
+    final style = context.texts.tiny.copyWith(
+      fontSize: height >= _lowestWithText ? 15 : 12,
+      height: 1,
+      fontWeight: .w700,
+      color: isReached
+          ? colors.onBrand
+          : isBreakpoint
+          ? colors.onLeafSoft
+          : colors.inkSoft,
+    );
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 90),
+      width: double.infinity,
+      alignment: .centerLeft,
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        color: isReached
+            ? colors.brand
+            : isBreakpoint
+            ? colors.leafSoft
+            : colors.sunken,
+        borderRadius: BorderRadius.circular(math.min(6, height / 3)),
+      ),
+      foregroundDecoration: isBreakpoint && hasText
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(math.min(6, height / 3)),
+              border: Border.all(color: colors.leaf, width: 2),
+            )
+          : null,
+      // Where the bars are narrow, only some have a number.
+      child: height >= 17 || amount % 5 == 0 || isChosen
+          ? OverflowBox(
+              maxHeight: 24,
+              alignment: .centerLeft,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 20,
+                    child: Text(
+                      '$amount',
+                      textScaler: .noScaling,
+                      softWrap: false,
+                      style: style,
                     ),
                   ),
-              ],
-            ),
-            ...marks,
-          ],
-        );
-      },
+                  if (hasText && (isBreakpoint || isChosen))
+                    Text(
+                      '$power',
+                      textScaler: .noScaling,
+                      style: style.copyWith(fontWeight: .w800),
+                    ),
+                ],
+              ),
+            )
+          : null,
     );
   }
 }
@@ -301,9 +408,9 @@ class const _Levels({
 /// The face of a card that can be beaten, or a sign for an ability.
 class const _Mark({
   required final CardDefinition? card,
-  required final int more,
   required final double size,
   required final bool isReached,
+  final int more = 0,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -313,62 +420,59 @@ class const _Mark({
       size: size * 0.6,
       color: colors.ink,
     );
-    return Opacity(
-      opacity: isReached ? 1 : 0.75,
-      child: Stack(
-        clipBehavior: .none,
-        children: [
-          Container(
-            width: size,
-            height: size,
-            clipBehavior: .antiAlias,
-            foregroundDecoration: BoxDecoration(
-              shape: .circle,
-              border: Border.all(
-                color: isReached ? colors.leaf : colors.lineStrong,
-                width: 2.5,
+    return Stack(
+      clipBehavior: .none,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          clipBehavior: .antiAlias,
+          foregroundDecoration: BoxDecoration(
+            shape: .circle,
+            border: Border.all(
+              color: isReached ? colors.surface : colors.leaf,
+              width: 2.5,
+            ),
+          ),
+          decoration: BoxDecoration(shape: .circle, color: colors.surface),
+          child: switch (card) {
+            // The upper half of its picture, where a face mostly is.
+            final card? => OverflowBox(
+              alignment: const Alignment(0, -0.55),
+              maxWidth: size * 1.3,
+              maxHeight: size * 1.3 * BoardCardTile.ratio,
+              child: CardArt(
+                card: card,
+                fallback: Center(child: icon),
               ),
             ),
-            decoration: BoxDecoration(shape: .circle, color: colors.surface),
-            child: switch (card) {
-              // The upper half of its picture, where a face mostly is.
-              final card? => OverflowBox(
-                alignment: const Alignment(0, -0.55),
-                maxWidth: size * 1.3,
-                maxHeight: size * 1.3 * BoardCardTile.ratio,
-                child: CardArt(
-                  card: card,
-                  fallback: Center(child: icon),
-                ),
+            null => Center(child: icon),
+          },
+        ),
+        if (more > 0)
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(6),
               ),
-              null => Center(child: icon),
-            },
-          ),
-          if (more > 0)
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(
-                    '+$more',
-                    textScaler: .noScaling,
-                    style: context.texts.tiny.copyWith(
-                      fontSize: 10,
-                      height: 1.1,
-                      color: colors.ink,
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  '+$more',
+                  textScaler: .noScaling,
+                  style: context.texts.tiny.copyWith(
+                    fontSize: 10,
+                    height: 1.1,
+                    color: colors.ink,
                   ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -389,8 +493,6 @@ class const EnergyGauge({
 }
 
 class _EnergyGaugeState extends State<EnergyGauge> {
-  static const _width = 128.0;
-
   final _focus = FocusNode(debugLabel: 'EnergyGauge');
   final _levels = GlobalKey();
 
@@ -531,77 +633,51 @@ class _EnergyGaugeState extends State<EnergyGauge> {
           (_) => _set(_amount - event.scrollDelta.dy.sign.toInt()),
         );
       },
-      child: DecoratedBox(
+      child: _GaugePanel(
         key: const ValueKey('corsair_energy_gauge'),
-        decoration: _panel(context),
-        child: SizedBox(
-          width: _width,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              spacing: 6,
-              children: [
-                SizedBox(
-                  height: 28,
-                  child: FittedBox(
-                    fit: .scaleDown,
-                    child: _Outcome(step: step),
-                  ),
+        step: step,
+        levels: SizedBox(
+          height: height,
+          child: Semantics(
+            identifier: 'corsair_energy_slider',
+            label: '$energy for ${widget.card.nameWithId}',
+            slider: true,
+            value: '$_amount, ${step.power} power',
+            increasedValue: '${math.min(most, _amount + 1)}',
+            decreasedValue: '${math.max(1, _amount - 1)}',
+            onIncrease: () => _set(_amount + 1),
+            onDecrease: () => _set(_amount - 1),
+            excludeSemantics: true,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onHover: (event) {
+                final level = _levelAt(event.position);
+                if (level == _pointed) return;
+                setState(() => _pointed = level);
+              },
+              onExit: (_) => setState(() => _pointed = null),
+              child: GestureDetector(
+                behavior: .opaque,
+                onTapDown: (tap) => _set(_levelAt(tap.globalPosition)),
+                onTapUp: (tap) {
+                  if (tap.kind == .mouse) _give();
+                },
+                onVerticalDragUpdate: (drag) =>
+                    _set(_levelAt(drag.globalPosition)),
+                child: KeyedSubtree(
+                  key: _levels,
+                  child: _Levels(steps: widget.steps, amount: _amount),
                 ),
-                Flexible(
-                  child: SizedBox(
-                    height: height,
-                    child: Semantics(
-                      identifier: 'corsair_energy_slider',
-                      label: '$energy for ${widget.card.nameWithId}',
-                      slider: true,
-                      value: '$_amount, ${step.power} power',
-                      increasedValue: '${math.min(most, _amount + 1)}',
-                      decreasedValue: '${math.max(1, _amount - 1)}',
-                      onIncrease: () => _set(_amount + 1),
-                      onDecrease: () => _set(_amount - 1),
-                      excludeSemantics: true,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        onHover: (event) {
-                          final level = _levelAt(event.position);
-                          if (level == _pointed) return;
-                          setState(() => _pointed = level);
-                        },
-                        onExit: (_) => setState(() => _pointed = null),
-                        child: GestureDetector(
-                          behavior: .opaque,
-                          onTapDown: (tap) =>
-                              _set(_levelAt(tap.globalPosition)),
-                          onTapUp: (tap) {
-                            if (tap.kind == .mouse) _give();
-                          },
-                          onVerticalDragUpdate: (drag) =>
-                              _set(_levelAt(drag.globalPosition)),
-                          child: KeyedSubtree(
-                            key: _levels,
-                            child: _Levels(
-                              steps: widget.steps,
-                              amount: _amount,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Semantics(
-                  identifier: 'corsair_give_energy',
-                  child: RealmButton(
-                    key: const ValueKey('corsair_give_energy'),
-                    onPressed: _give,
-                    child: Text('Give $_amount'),
-                  ),
-                ),
-              ],
+              ),
             ),
+          ),
+        ),
+        button: Semantics(
+          identifier: 'corsair_give_energy',
+          child: RealmButton(
+            key: const ValueKey('corsair_give_energy'),
+            onPressed: _give,
+            child: Text('Give $_amount'),
           ),
         ),
       ),
@@ -610,8 +686,9 @@ class _EnergyGaugeState extends State<EnergyGauge> {
 }
 
 /// Right of the card, or left of it where there is no room, and upwards from its
-/// lower edge.
-class _BesideCard(final Rect card) extends SingleChildLayoutDelegate {
+/// lower edge, or from [below] that.
+class _BesideCard(final Rect card, {final double below = 0})
+    extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       constraints.loosen().deflate(const EdgeInsets.all(8));
@@ -624,7 +701,7 @@ class _BesideCard(final Rect card) extends SingleChildLayoutDelegate {
         : card.left - 6 - childSize.width;
     return Offset(
       left.clamp(8, math.max(8, size.width - childSize.width - 8)),
-      (card.bottom - childSize.height).clamp(
+      (card.bottom + below - childSize.height).clamp(
         8,
         math.max(8, size.height - childSize.height - 8),
       ),
@@ -632,5 +709,6 @@ class _BesideCard(final Rect card) extends SingleChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_BesideCard oldDelegate) => card != oldDelegate.card;
+  bool shouldRelayout(_BesideCard oldDelegate) =>
+      card != oldDelegate.card || below != oldDelegate.below;
 }
