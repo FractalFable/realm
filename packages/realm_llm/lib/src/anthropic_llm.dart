@@ -8,20 +8,48 @@ class AnthropicLlm(
   final http.Client _http, {
   required final String _model,
   required final String _key,
+
+  /// Whether this runs in a browser. The service then wants to hear that the
+  /// key belongs to the person who sits there.
+  final bool _isBrowser = false,
   final Duration _timeout = const Duration(seconds: 60),
 }) implements LlmProvider {
-  static final _url = Uri.https('api.anthropic.com', '/v1/messages');
+  static final _server = Uri.https('api.anthropic.com', '/v1/');
+
+  static Map<String, String> _headers(String key, {required bool isBrowser}) =>
+      {
+        'x-api-key': key,
+        'anthropic-version': '2026-10-21',
+        if (isBrowser) 'anthropic-dangerous-direct-browser-access': 'true',
+      };
+
+  /// The ids of the models that [key] can use, newest first. Throws only an
+  /// [LlmException].
+  static Future<List<String>> models(
+    http.Client client, {
+    required String key,
+    bool isBrowser = false,
+    Duration timeout = const Duration(seconds: 20),
+  }) async => readLlmModels(
+    await askLlm(
+      client,
+      _server.resolve('models').replace(queryParameters: {'limit': '1000'}),
+      headers: _headers(key, isBrowser: isBrowser),
+      timeout: timeout,
+    ),
+  );
 
   /// Room for thinking too, which comes before the answer.
   static const _maxTokens = 16000;
 
   @override
   Future<LlmTurn> next(LlmRequest request) async {
-    final json = await postToLlm(
+    final json = await askLlm(
       _http,
-      _url,
-      headers: {'x-api-key': _key, 'anthropic-version': '2026-10-21'},
+      _server.resolve('messages'),
+      headers: _headers(_key, isBrowser: _isBrowser),
       timeout: _timeout,
+      cancelled: request.cancelled,
       body: {
         'model': _model,
         'max_tokens': _maxTokens,

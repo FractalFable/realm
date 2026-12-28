@@ -1,9 +1,8 @@
 import 'dart:convert';
 
+import 'package:realm_llm/realm_llm.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
-
-import '../llm/llm_provider.dart';
 
 /// Says to a language model why there is no result, so that it can try again.
 class const AssistantLookupException(final String message)

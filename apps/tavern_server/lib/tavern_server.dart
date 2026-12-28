@@ -78,10 +78,6 @@ import 'src/weather/endpoints/weather_endpoints.dart';
 import 'src/weather/services/weather_service.dart';
 
 export 'src/activity/repositories/activity_repository.dart';
-export 'src/assistant/llm/anthropic_llm.dart';
-export 'src/assistant/llm/chat_completions_llm.dart';
-export 'src/assistant/llm/llm_key.dart';
-export 'src/assistant/llm/llm_provider.dart';
 export 'src/assistant/lookups/assistant_lookups.dart';
 export 'src/assistant/services/assistant_service.dart';
 export 'src/assistant/services/assistant_tools.dart';

@@ -1,8 +1,8 @@
+import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
-import '../llm/llm_provider.dart';
 import '../lookups/assistant_lookups.dart';
 import 'assistant_tools.dart';
 
