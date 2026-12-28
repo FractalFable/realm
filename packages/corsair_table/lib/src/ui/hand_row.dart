@@ -20,8 +20,9 @@ class const HandLayout({
   /// The room beside the open card, so that its glow is seen, too.
   static const _openGap = 4.0;
 
-  /// Closer than this, a card is only a line.
-  static const _least = 8.0;
+  /// How much of a card stays in sight for the pointer, also if the open one
+  /// then lies over the edge of the next.
+  static const _least = 4.0;
 
   /// Whether there is not enough room for the cards side by side.
   bool get isSqueezed => _step < cardWidth;
@@ -52,7 +53,8 @@ class const HandLayout({
   }
 
   /// The card for a finger at [x] that slides along the hand. Which one is open
-  /// does not count, so that each has a place of its own.
+  /// does not count, so that each has a place of its own. The card that opens
+  /// always lies below the finger.
   int cardAt(double x) {
     final step = _step;
     if (step <= 0) return 0;
@@ -205,7 +207,8 @@ class _HandRowState extends State<HandRow> {
           clipBehavior: .none,
           children: [
             for (var i = 0; i < ids.length; i++)
-              if (ids[i] != widget.front) place(i),
+              if (i != at && ids[i] != widget.front) place(i),
+            if (at >= 0 && open != widget.front) place(at),
             if (widget.front case final front? when ids.contains(front))
               place(ids.indexOf(front)),
           ],

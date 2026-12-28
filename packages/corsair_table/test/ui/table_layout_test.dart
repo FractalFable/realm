@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/hand_row.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -447,6 +448,7 @@ void main() {
     (Size(844, 390), 12),
     (Size(390, 844), 12),
     (Size(320, 568), 20),
+    (Size(280, 653), 30),
   ]) {
     testWidgets('all $count cards of the hand are in sight at $size', (
       tester,
@@ -465,8 +467,11 @@ void main() {
         await mouse.moveTo(card(i).centerLeft + const Offset(3, 0));
         await tester.pumpAndSettle();
         expect(screen.expandToInclude(card(i)), screen);
-        if (i < count) {
-          expect(card(i + 1).left, greaterThanOrEqualTo(card(i).right - 0.01));
+        for (final x in const [-0.95, 0.0, 0.95]) {
+          expect(
+            _key('corsair_hand_h$i').hitTestable(at: Alignment(x, 0)),
+            findsOneWidget,
+          );
         }
         // Its lower edge rises, but does not leave the pointer.
         await mouse.moveTo(card(i).bottomLeft + const Offset(3, 5));
@@ -525,6 +530,8 @@ void main() {
         await finger.moveTo(Offset(places[i - 1], y));
         await tester.pumpAndSettle();
         expect(isOpen(i), isTrue, reason: 'card $i');
+        expect(card(i).left, lessThanOrEqualTo(places[i - 1]));
+        expect(card(i).right, greaterThanOrEqualTo(places[i - 1]));
         expect(now().selectedHandInstanceId, target ? isNull : 'h$i');
       }
       await finger.moveTo(Offset(-20, y));
@@ -544,6 +551,30 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('the card that a finger opens lies below it', () {
+    for (final room in [272.0, 382.0, 844.0, 1613.0]) {
+      for (final width in [60.0, 115.0, 240.0]) {
+        for (final count in [1, 2, 3, 5, 12, 20, 30]) {
+          HandLayout layout(int? open) => HandLayout(
+            room: room,
+            cardWidth: width,
+            count: count,
+            open: open,
+          );
+          final resting = layout(null);
+          if (!resting.isSqueezed || room < 2 * width) continue;
+          for (var x = 0.0; x <= room; x += 2) {
+            final open = resting.cardAt(x);
+            final left = layout(open).lefts[open];
+            final why = '$count of $width in $room at $x';
+            expect(x, greaterThanOrEqualTo(left - 0.01), reason: why);
+            expect(x, lessThanOrEqualTo(left + width + 5), reason: why);
+          }
+        }
+      }
+    }
+  });
 
   testWidgets('a large card stays beside one that opens in a full hand', (
     tester,
