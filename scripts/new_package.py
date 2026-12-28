@@ -85,7 +85,7 @@ def main() -> int:
 
 - **Purpose**: {args.description}
 - **Allowed deps**: {', '.join(f'`{d}`' for d in deps)}{never}.
-- **Public API**: `lib/{args.name}.dart` (TODO: exported types).
+- **Public API**: `lib/{args.name}.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/{args.name}`.
 - **Invariants**: TODO: rules a change here must not break.
 - **Tier**: at least Tier {tier}; run `./scripts/changes.py`.

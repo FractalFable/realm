@@ -219,7 +219,7 @@ Fast and deterministic first. `./scripts/check.sh` runs every layer that is conf
 
 ## 11. Agent Conventions
 
-**Per-package `CLAUDE.md`** (contains `@AGENTS.md`) plus an `AGENTS.md` of at most about 25 lines with these headings: *Purpose* (one line), *Allowed deps*, *Public API* (exported file), *Commands* (test, gen), *Invariants*, *Tier*. [`packages/realm_ui/AGENTS.md`](../packages/realm_ui/AGENTS.md) is the model.
+**Per-package `CLAUDE.md`** (contains `@AGENTS.md`) plus an `AGENTS.md` of at most about 25 lines with these headings: *Purpose* (one line), *Allowed deps*, *Public API* (the exported file and what its exports don't say; no list of names, because it goes stale and clashes in every merge), *Commands* (test, gen), *Invariants*, *Tier*. [`packages/realm_ui/AGENTS.md`](../packages/realm_ui/AGENTS.md) is the model.
 
 **Golden paths** (the one way) are skills, so agents load the steps only when they need them: [`new-feature`](../.claude/skills/new-feature/SKILL.md), [`new-endpoint`](../.claude/skills/new-endpoint/SKILL.md), [`db-change`](../.claude/skills/db-change/SKILL.md), and [`preview`](../.claude/skills/preview/SKILL.md) to prove the result. `./scripts/new_package.py` creates the package files.
 
