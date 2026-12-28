@@ -316,6 +316,7 @@ class EncryptedVaultStore(
       excludeFromCloudAi: note.excludeFromCloudAi,
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
+      deletedAt: note.deletedAt,
     );
     _outbox[copy.id] = (
       sent: await _key.sealNote(copy, revision: 0),

@@ -53,17 +53,23 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     required this.searchQuery,
     required List<NoteSearchHit> searchHits,
     required this.aiTrustTier,
+    List<NoteDocument> trash = const [],
     Map<String, ScriptExecutionResult> scriptResults = const {},
     this.statusMessage,
     this.saving = .saved,
     this.unreadableCount = 0,
     this.isOffline = false,
   }) : notes = List.unmodifiable(notes),
+       trash = List.unmodifiable(trash),
        searchHits = List.unmodifiable(searchHits),
        scriptResults = Map.unmodifiable(scriptResults);
 
-  /// All notes currently loaded from the vault.
+  /// All notes that are not in the [trash].
   final List<NoteDocument> notes;
+
+  /// The notes that the person deleted, the last one first. They can come back.
+  /// Nothing else here knows them: neither the search nor the graph.
+  final List<NoteDocument> trash;
 
   /// Derived bi-directional note graph.
   final NoteGraph graph;
@@ -123,6 +129,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
   /// Returns a copy of this state with updated fields.
   GrimoireWorkspaceReady copyWith({
     List<NoteDocument>? notes,
+    List<NoteDocument>? trash,
     NoteGraph? graph,
     String? selectedNoteId,
     String? searchQuery,
@@ -136,6 +143,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     bool? isOffline,
   }) => GrimoireWorkspaceReady(
     notes: notes ?? this.notes,
+    trash: trash ?? this.trash,
     graph: graph ?? this.graph,
     selectedNoteId: selectedNoteId ?? this.selectedNoteId,
     searchQuery: searchQuery ?? this.searchQuery,
@@ -164,12 +172,18 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
         other.unreadableCount != unreadableCount ||
         other.isOffline != isOffline ||
         other.notes.length != notes.length ||
+        other.trash.length != trash.length ||
         other.searchHits.length != searchHits.length ||
         other.scriptResults.length != scriptResults.length) {
       return false;
     }
     for (var i = 0; i < notes.length; i++) {
       if (notes[i] != other.notes[i]) {
+        return false;
+      }
+    }
+    for (var i = 0; i < trash.length; i++) {
+      if (trash[i] != other.trash[i]) {
         return false;
       }
     }
@@ -190,6 +204,7 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
   int get hashCode => Object.hash(
     GrimoireWorkspaceReady,
     Object.hashAll(notes),
+    Object.hashAll(trash),
     selectedNoteId,
     searchQuery,
     Object.hashAll(searchHits),
@@ -292,13 +307,14 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         ..addAll({for (final note in notes) note.id: note});
       _show(
         GrimoireWorkspaceReady(
-          notes: notes,
-          graph: NoteGraph(notes),
-          selectedNoteId: _resolveSelectedId(notes, selectNoteId),
+          notes: const [],
+          graph: NoteGraph(const []),
+          selectedNoteId: selectNoteId ?? '',
           searchQuery: '',
           searchHits: const [],
           aiTrustTier: .strictLocal,
         ),
+        all: notes,
       );
       _retryLater();
     } on Exception catch (error) {
@@ -308,10 +324,26 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     }
   }
 
-  /// Emits [state] with everything that follows from its notes.
-  void _show(GrimoireWorkspaceReady state) {
+  /// Emits [state] with everything that follows from its notes. If they have
+  /// changed, [all] has those in the trash as well.
+  void _show(GrimoireWorkspaceReady ready, {List<NoteDocument>? all}) {
     if (isClosed) {
       return;
+    }
+    var state = ready;
+    if (all != null) {
+      final notes = [
+        for (final note in all)
+          if (!note.isInTrash) note,
+      ];
+      state = state.copyWith(
+        notes: notes,
+        trash: [
+          for (final note in all)
+            if (note.isInTrash) note,
+        ]..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!)),
+        selectedNoteId: _resolveSelectedId(notes, state.selectedNoteId),
+      );
     }
     emit(
       state.copyWith(
@@ -344,11 +376,18 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     _ => .saved,
   };
 
+  /// A note, also if it is in the trash.
   NoteDocument? _note(String id) => switch (state) {
-    GrimoireWorkspaceReady(:final notes) =>
-      notes.where((note) => note.id == id).firstOrNull,
+    final GrimoireWorkspaceReady ready => _allOf(
+      ready,
+    ).where((note) => note.id == id).firstOrNull,
     _ => null,
   };
+
+  static List<NoteDocument> _allOf(GrimoireWorkspaceReady state) => [
+    ...state.notes,
+    ...state.trash,
+  ];
 
   /// Selects the note identified by [noteId] when it exists in the vault.
   void selectNote(String noteId) {
@@ -356,9 +395,14 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     if (current is! GrimoireWorkspaceReady) {
       return;
     }
-    if (_note(noteId) == null) {
+    final note = _note(noteId);
+    if (note == null || note.isInTrash) {
       emit(
-        current.copyWith(statusMessage: 'This note does not exist anymore.'),
+        current.copyWith(
+          statusMessage: note == null
+              ? 'This note does not exist anymore.'
+              : '"${note.title}" is in the trash.',
+        ),
       );
       return;
     }
@@ -551,18 +595,17 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     _stored[saved.id] = saved;
     if (state case final GrimoireWorkspaceReady ready) {
       _show(
-        ready.copyWith(
-          notes: [
-            for (final note in ready.notes)
-              if (note.id == saved.id)
-                note.copyWith(
-                  revision: saved.revision,
-                  updatedAt: saved.updatedAt,
-                )
-              else
-                note,
-          ],
-        ),
+        ready,
+        all: [
+          for (final note in _allOf(ready))
+            if (note.id == saved.id)
+              note.copyWith(
+                revision: saved.revision,
+                updatedAt: saved.updatedAt,
+              )
+            else
+              note,
+        ],
       );
     }
   }
@@ -609,6 +652,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         createdAt: draft.createdAt,
         updatedAt: mine?.updatedAt ?? draft.updatedAt,
         revision: mine?.revision ?? 0,
+        deletedAt: draft.deletedAt,
       );
       _changed.add(mine.id);
       if (isClosed) {
@@ -618,19 +662,31 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     final title = theirs?.title ?? draft?.title ?? 'This note';
     _countConflict(id);
     _show(
+      all: [
+        ?mine,
+        for (final note in _allOf(ready))
+          if (note.id != id) note else ?theirs,
+      ],
       ready.copyWith(
-        notes: [
-          ?mine,
-          for (final note in ready.notes)
-            if (note.id != id) note else ?theirs,
-        ],
-        selectedNoteId: ready.selectedNoteId == id && mine != null
+        selectedNoteId:
+            ready.selectedNoteId == id && mine != null && !mine.isInTrash
             ? mine.id
             : ready.selectedNoteId,
         statusMessage: switch ((mine, theirs)) {
           (null, _) =>
             '"$title" was changed on another device. Look at it again before '
                 'you delete it.',
+          (
+            NoteDocument(isInTrash: true),
+            null || NoteDocument(isInTrash: true),
+          ) =>
+            '"$title" was deleted on another device too.',
+          (NoteDocument(isInTrash: true), _) =>
+            '"$title" was changed on another device, so it is still here. '
+                'The text that you deleted is in the trash.',
+          (final mine?, NoteDocument(isInTrash: true)) =>
+            '"$title" was put in the trash on another device. Your text is '
+                'kept in "${mine.title}".',
           (final mine?, null) =>
             '"$title" was deleted on another device. Your text is kept in '
                 '"${mine.title}".',
@@ -718,20 +774,67 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       }
       _isOffline = false;
       _show(
-        ready.copyWith(
-          notes: [
-            ...merged,
-            // Deleted elsewhere while the person types here. Saving it tells.
-            for (final note in ready.notes)
-              if (_changed.contains(note.id) &&
-                  !merged.any((other) => other.id == note.id))
-                note,
-          ],
-          selectedNoteId: _resolveSelectedId(notes, ready.selectedNoteId),
-        ),
+        ready,
+        all: [
+          ...merged,
+          // Deleted elsewhere while the person types here. Saving it tells.
+          for (final note in _allOf(ready))
+            if (_changed.contains(note.id) &&
+                !merged.any((other) => other.id == note.id))
+              note,
+        ],
       );
     } on Exception {
       // Offline for a moment. What is here can still be read.
+    }
+  }
+
+  /// Puts a note in the trash. That is a change like any other, so it also works
+  /// without a connection, and reaches the other devices.
+  Future<void> moveToTrash(String noteId) async {
+    final note = _note(noteId);
+    if (note != null && !note.isInTrash) {
+      await _replace(note.movedToTrash(_now()));
+    }
+  }
+
+  /// Takes a note out of the trash, and selects it.
+  Future<void> restoreNote(String noteId) async {
+    final note = _note(noteId);
+    if (note != null && note.isInTrash) {
+      await _replace(note.restored(), selects: true);
+    }
+  }
+
+  /// Shows [changed] on top of the list, and saves it at once.
+  Future<void> _replace(NoteDocument changed, {bool selects = false}) async {
+    if (state case final GrimoireWorkspaceReady ready) {
+      _changed.add(changed.id);
+      _show(
+        ready.copyWith(
+          selectedNoteId: selects ? changed.id : null,
+          clearStatusMessage: true,
+        ),
+        all: [
+          changed,
+          for (final note in _allOf(ready))
+            if (note.id != changed.id) note,
+        ],
+      );
+      await flush();
+    }
+  }
+
+  /// Deletes those of [noteIds] for good that are in the trash. One that came
+  /// back meanwhile, such as on another device, stays.
+  Future<void> deleteForGood(Iterable<String> noteIds) async {
+    for (final id in noteIds.toList()) {
+      if (_note(id)?.isInTrash ?? false) {
+        await deleteNote(id);
+        if (_note(id) != null) {
+          return; // The message says why. The others would fail as well.
+        }
+      }
     }
   }
 
@@ -758,16 +861,12 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       _refused.remove(noteId);
       _stored.remove(noteId);
       if (state case final GrimoireWorkspaceReady ready) {
-        final notes = [
-          for (final note in ready.notes)
-            if (note.id != noteId) note,
-        ];
         _show(
-          ready.copyWith(
-            notes: notes,
-            selectedNoteId: _resolveSelectedId(notes, ready.selectedNoteId),
-            clearStatusMessage: true,
-          ),
+          ready.copyWith(clearStatusMessage: true),
+          all: [
+            for (final note in _allOf(ready))
+              if (note.id != noteId) note,
+          ],
         );
       }
     } on VaultRevisionConflictException catch (conflict) {

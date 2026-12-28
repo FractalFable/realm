@@ -77,7 +77,8 @@ abstract interface class LocalVaultStore {
   /// Looks for what other devices have changed.
   Future<void> refresh();
 
-  /// Lists all notes in the vault ordered deterministically.
+  /// Lists all notes in the vault ordered deterministically, also those in the
+  /// trash.
   Future<List<NoteDocument>> listNotes();
 
   /// Loads a single note by [noteId], or `null` if absent.
@@ -88,7 +89,7 @@ abstract interface class LocalVaultStore {
   /// because two devices can both have made the same revision.
   Future<NoteDocument> saveNote(NoteDocument note, {int? expectedRevision});
 
-  /// Deletes the note identified by [noteId], returning `true` if removed.
+  /// Deletes the note identified by [noteId] for good, returning `true` if removed.
   Future<bool> deleteNote(String noteId);
 }
 
