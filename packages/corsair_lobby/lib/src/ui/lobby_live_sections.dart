@@ -2,6 +2,8 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'lobby_panel.dart';
+
 /// Formats a raw match [mode] identifier into a user-facing label.
 String formatMatchMode(String mode) {
   final trimmed = mode.trim();
@@ -78,7 +80,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.brand,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: Leaf.small,
             ),
             child: Padding(
               padding: const EdgeInsets.all(10),
@@ -108,7 +110,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                     key: const ValueKey('corsair_lobby_rejoin_status_tag'),
                     decoration: BoxDecoration(
                       color: colors.brand,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: Leaf.small,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -157,7 +159,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
         key: const ValueKey('corsair_lobby_rejoin_banner'),
         decoration: BoxDecoration(
           color: colors.brandSoft,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: Leaf.card,
           border: Border.all(color: colors.brand),
         ),
         child: Padding(
@@ -210,51 +212,35 @@ class LiveMatchesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-
-    return RealmCard(
-      key: const ValueKey('corsair_lobby_live_matches_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: 12,
-          children: [
-            Row(
-              spacing: 8,
-              children: [
-                ExcludeSemantics(
-                  child: Icon(RealmIcons.eye, size: 18, color: colors.brand),
-                ),
-                Expanded(child: Text('Live Matches', style: texts.name)),
-                if (matches.isNotEmpty)
-                  RealmTag(
-                    key: const ValueKey('corsair_lobby_live_matches_count'),
-                    tone: .good,
-                    child: Text('${matches.length} live'),
-                  ),
-              ],
-            ),
-            if (matches.isEmpty)
-              Text(
-                isSignedIn
-                    ? 'No live matches open for spectating right now.'
-                    : 'Sign in to watch the matches of others.',
-                key: const ValueKey('corsair_lobby_live_matches_empty'),
-                style: texts.small,
-              )
-            else
-              Column(
-                crossAxisAlignment: .stretch,
-                spacing: 8,
-                children: [
-                  for (final match in matches)
-                    _LiveMatchRow(match: match, onSpectate: onSpectate),
-                ],
-              ),
-          ],
+    const key = ValueKey('corsair_lobby_live_matches_card');
+    const title = 'Live Matches';
+    if (matches.isEmpty) {
+      return EmptyLobbyPanel(
+        key: key,
+        scene: .lighthouse,
+        title: title,
+        text: Text(
+          isSignedIn
+              ? 'No live matches open for spectating right now.'
+              : 'Sign in to watch the matches of others.',
+          key: const ValueKey('corsair_lobby_live_matches_empty'),
+          style: context.texts.small,
         ),
+      );
+    }
+    return LobbyPanel(
+      key: key,
+      scene: .lighthouse,
+      title: title,
+      trailing: RealmTag(
+        key: const ValueKey('corsair_lobby_live_matches_count'),
+        tone: .good,
+        child: Text('${matches.length} live'),
       ),
+      children: [
+        for (final match in matches)
+          _LiveMatchRow(match: match, onSpectate: onSpectate),
+      ],
     );
   }
 }
@@ -267,105 +253,43 @@ class _LiveMatchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final actionText = match.actionCount == 1
         ? '1 action'
         : '${match.actionCount} actions';
-    final accentColor = switch (match.mode.trim().toLowerCase()) {
-      'ranked' => colors.brand,
-      'casual' => colors.leaf,
-      'custom' || 'private' || 'room' => colors.ember,
-      _ => colors.lineStrong,
-    };
-
-    final infoRow = Row(
-      spacing: 10,
-      children: [
-        ExcludeSemantics(
-          child: Container(
-            width: 4,
-            height: 36,
-            decoration: BoxDecoration(
-              color: accentColor,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: .start,
-            spacing: 4,
+    return LobbyRow(
+      key: ValueKey('corsair_lobby_live_match_${match.matchId}'),
+      child: InfoWithAction(
+        info: PlayersLine(
+          p1: match.p1Handle,
+          p2: match.p2Handle,
+          details: Wrap(
+            crossAxisAlignment: .center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
-                '${match.p1Handle} vs ${match.p2Handle}',
-                style: texts.name,
-                maxLines: 1,
-                overflow: .ellipsis,
+                '${formatMatchMode(match.mode)} · $actionText',
+                style: context.texts.small,
               ),
-              Wrap(
-                crossAxisAlignment: .center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    '${formatMatchMode(match.mode)} · $actionText',
-                    style: texts.small.copyWith(color: colors.inkSoft),
-                  ),
-                  RealmTag(
-                    key: ValueKey(
-                      'corsair_lobby_live_match_stage_${match.matchId}',
-                    ),
-                    tone: liveMatchStageTone(match.actionCount),
-                    child: Text(liveMatchStageLabel(match.actionCount)),
-                  ),
-                ],
+              RealmTag(
+                key: ValueKey(
+                  'corsair_lobby_live_match_stage_${match.matchId}',
+                ),
+                tone: liveMatchStageTone(match.actionCount),
+                child: Text(liveMatchStageLabel(match.actionCount)),
               ),
             ],
           ),
         ),
-      ],
-    );
-
-    final spectateButton = Semantics(
-      identifier: 'corsair_lobby_spectate_live_${match.matchId}',
-      label: 'Spectate ${match.p1Handle} vs ${match.p2Handle}',
-      child: RealmButton.outline(
-        key: ValueKey('corsair_lobby_spectate_live_${match.matchId}'),
-        onPressed: () => onSpectate(match.matchId),
-        icon: const Icon(RealmIcons.eye),
-        child: const Text('Spectate'),
-      ),
-    );
-
-    return DecoratedBox(
-      key: ValueKey('corsair_lobby_live_match_${match.matchId}'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 420) {
-              return Column(
-                crossAxisAlignment: .stretch,
-                spacing: 10,
-                children: [
-                  infoRow,
-                  Align(alignment: .centerStart, child: spectateButton),
-                ],
-              );
-            }
-            return Row(
-              spacing: 12,
-              children: [
-                Expanded(child: infoRow),
-                spectateButton,
-              ],
-            );
-          },
+        action: Semantics(
+          identifier: 'corsair_lobby_spectate_live_${match.matchId}',
+          label: 'Spectate ${match.p1Handle} vs ${match.p2Handle}',
+          child: RealmButton.outline(
+            key: ValueKey('corsair_lobby_spectate_live_${match.matchId}'),
+            onPressed: () => onSpectate(match.matchId),
+            icon: const Icon(RealmIcons.eye),
+            child: const Text('Spectate'),
+          ),
         ),
       ),
     );
@@ -397,95 +321,73 @@ class LeaderboardSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-
-    return RealmCard(
+    final texts = context.texts;
+    return LobbyPanel(
       key: const ValueKey('corsair_lobby_leaderboard_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: 12,
+      scene: .summit,
+      title: 'Leaderboard',
+      trailing: entries.isEmpty
+          ? null
+          : loading
+          ? Semantics(
+              label: 'Loading leaderboard',
+              child: const SizedBox(
+                key: ValueKey('corsair_lobby_leaderboard_spinner'),
+                width: 16,
+                height: 16,
+                child: RealmSpinner(),
+              ),
+            )
+          : RealmTag(
+              key: const ValueKey('corsair_lobby_leaderboard_count'),
+              child: Text(
+                '${entries.length} '
+                '${entries.length == 1 ? 'player' : 'players'}',
+              ),
+            ),
+      children: [
+        Wrap(
+          key: const ValueKey('corsair_lobby_leaderboard_mode'),
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Row(
-              spacing: 8,
-              children: [
-                ExcludeSemantics(
-                  child: Icon(RealmIcons.trophy, size: 18, color: colors.brand),
+            for (final candidate in QueueMode.values)
+              Semantics(
+                identifier: 'corsair_lobby_leaderboard_${candidate.name}',
+                child: RealmChip(
+                  key: ValueKey('corsair_lobby_leaderboard_${candidate.name}'),
+                  selected: mode == candidate,
+                  onSelected: (_) {
+                    if (mode != candidate) {
+                      onSelectMode(candidate);
+                    }
+                  },
+                  child: Text(candidate == .casual ? 'Casual' : 'Ranked'),
                 ),
-                Expanded(child: Text('Leaderboard', style: texts.name)),
-                if (loading && entries.isNotEmpty)
-                  Semantics(
-                    label: 'Loading leaderboard',
-                    child: const SizedBox(
-                      key: ValueKey('corsair_lobby_leaderboard_spinner'),
-                      width: 16,
-                      height: 16,
-                      child: RealmSpinner(),
-                    ),
-                  )
-                else if (!loading && entries.isNotEmpty)
-                  RealmTag(
-                    key: const ValueKey('corsair_lobby_leaderboard_count'),
-                    child: Text(
-                      '${entries.length} '
-                      '${entries.length == 1 ? 'player' : 'players'}',
-                    ),
-                  ),
-              ],
-            ),
-            Wrap(
-              key: const ValueKey('corsair_lobby_leaderboard_mode'),
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final candidate in QueueMode.values)
-                  Semantics(
-                    identifier: 'corsair_lobby_leaderboard_${candidate.name}',
-                    child: RealmChip(
-                      key: ValueKey(
-                        'corsair_lobby_leaderboard_${candidate.name}',
-                      ),
-                      selected: mode == candidate,
-                      onSelected: (_) {
-                        if (mode != candidate) {
-                          onSelectMode(candidate);
-                        }
-                      },
-                      child: Text(candidate == .casual ? 'Casual' : 'Ranked'),
-                    ),
-                  ),
-              ],
-            ),
-            Text(
-              leaderboardModeDescription(mode),
-              key: const ValueKey('corsair_lobby_leaderboard_mode_hint'),
-              style: texts.small.copyWith(color: colors.inkSoft),
-            ),
-            if (loading && entries.isEmpty)
-              const Padding(
-                key: ValueKey('corsair_lobby_leaderboard_loading'),
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: RealmSpinner()),
-              )
-            else if (entries.isEmpty)
-              Text(
-                'Standings unavailable offline or no rated matches recorded '
-                'yet.',
-                key: const ValueKey('corsair_lobby_leaderboard_empty'),
-                style: texts.small,
-              )
-            else
-              Column(
-                crossAxisAlignment: .stretch,
-                spacing: 6,
-                children: [
-                  for (final entry in entries) _LeaderboardRow(entry: entry),
-                ],
               ),
           ],
         ),
-      ),
+        Text(
+          leaderboardModeDescription(mode),
+          key: const ValueKey('corsair_lobby_leaderboard_mode_hint'),
+          style: texts.small,
+        ),
+        if (loading && entries.isEmpty)
+          const Padding(
+            key: ValueKey('corsair_lobby_leaderboard_loading'),
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: RealmSpinner()),
+          )
+        else if (entries.isEmpty)
+          Text(
+            'Standings unavailable offline or no rated matches recorded '
+            'yet.',
+            key: const ValueKey('corsair_lobby_leaderboard_empty'),
+            style: texts.small,
+          )
+        else
+          for (final entry in entries) _LeaderboardRow(entry: entry),
+      ],
     );
   }
 }
@@ -499,104 +401,73 @@ class _LeaderboardRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final palette = switch (entry.rank) {
-      1 => (
-        bg: colors.brandSoft,
-        border: colors.brand,
-        fg: colors.onBrandSoft,
-        rowBorder: colors.brand,
-      ),
-      2 => (
-        bg: colors.leafSoft,
-        border: colors.leaf,
-        fg: colors.onLeafSoft,
-        rowBorder: colors.line,
-      ),
-      3 => (
-        bg: colors.emberSoft,
-        border: colors.ember,
-        fg: colors.onEmberSoft,
-        rowBorder: colors.line,
-      ),
-      _ => (
-        bg: colors.sunken,
-        border: colors.line,
-        fg: colors.ink,
-        rowBorder: colors.line,
-      ),
+      1 => (bg: colors.brandSoft, border: colors.brand, fg: colors.onBrandSoft),
+      2 => (bg: colors.leafSoft, border: colors.leaf, fg: colors.onLeafSoft),
+      3 => (bg: colors.emberSoft, border: colors.ember, fg: colors.onEmberSoft),
+      _ => (bg: colors.sunken, border: colors.line, fg: colors.ink),
     };
 
-    return DecoratedBox(
+    return LobbyRow(
       key: ValueKey('corsair_lobby_leaderboard_row_${entry.accountId}'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.rowBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          spacing: 10,
-          children: [
-            DecoratedBox(
-              key: ValueKey(
-                'corsair_lobby_leaderboard_rank_${entry.accountId}',
-              ),
-              decoration: BoxDecoration(
-                color: palette.bg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: palette.border),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 42),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    '#${entry.rank}',
-                    textAlign: .center,
-                    style: texts.label.copyWith(color: palette.fg),
-                  ),
+      isMarked: entry.rank == 1,
+      child: Row(
+        spacing: 10,
+        children: [
+          DecoratedBox(
+            key: ValueKey('corsair_lobby_leaderboard_rank_${entry.accountId}'),
+            decoration: BoxDecoration(
+              color: palette.bg,
+              borderRadius: Leaf.small,
+              border: Border.all(color: palette.border),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 42),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  '#${entry.rank}',
+                  textAlign: .center,
+                  style: texts.label.copyWith(color: palette.fg),
                 ),
               ),
             ),
-            Expanded(
-              child: Text(
-                entry.handle,
-                style: texts.name,
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
+          ),
+          PlayerBadge(handle: entry.handle),
+          Expanded(
+            child: Text(
+              entry.handle,
+              style: texts.name,
+              maxLines: 1,
+              overflow: .ellipsis,
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .end,
-                spacing: 2,
-                children: [
-                  Text('${entry.mmr} MMR', style: texts.label),
-                  Wrap(
-                    alignment: .end,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        '${entry.wins}W–${entry.losses}L',
-                        style: texts.small.copyWith(color: colors.inkSoft),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: .end,
+              spacing: 2,
+              children: [
+                Text('${entry.mmr} MMR', style: texts.label),
+                Wrap(
+                  alignment: .end,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      '${entry.wins}W–${entry.losses}L',
+                      style: texts.small.copyWith(color: colors.inkSoft),
+                    ),
+                    Text(
+                      formatWinRate(entry.wins, entry.losses),
+                      key: ValueKey(
+                        'corsair_lobby_leaderboard_winrate_${entry.accountId}',
                       ),
-                      Text(
-                        formatWinRate(entry.wins, entry.losses),
-                        key: ValueKey(
-                          'corsair_lobby_leaderboard_winrate_${entry.accountId}',
-                        ),
-                        style: texts.tiny.copyWith(color: colors.inkSoft),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                      style: texts.tiny.copyWith(color: colors.inkSoft),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

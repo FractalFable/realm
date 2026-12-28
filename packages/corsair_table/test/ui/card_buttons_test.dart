@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_buttons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -160,11 +161,11 @@ void main() {
         );
         expectOn(tester, 'a1', 'corsair_use_ability');
         expect(find.text('Activate'), findsOneWidget);
-        // The text of the card can still be read, and it glows.
+        // The picture stays free above it, and the card glows.
         final card = tester.getRect(_key('corsair_card_a1'));
         expect(
-          tester.getRect(_key('corsair_card_buttons')).bottom,
-          lessThan(card.top + card.height * 0.55),
+          tester.getRect(_key('corsair_use_ability')).top,
+          greaterThan(card.top + card.height * 0.7),
         );
         expect(
           tester.widget<BoardCardTile>(_key('corsair_card_a1')).isWaiting,
@@ -177,7 +178,7 @@ void main() {
           greaterThan(size.width * 0.8),
         );
         if (button == 'corsair_card_a1') {
-          await tester.tapAt(card.bottomCenter - const Offset(0, 20));
+          await tester.tapAt(card.topCenter + const Offset(0, 40));
         } else {
           await tester.tap(_key(button));
         }
@@ -374,8 +375,8 @@ void main() {
       isFalse,
     );
     await tester.tapAt(
-      tester.getRect(_key('corsair_card_$leader')).bottomCenter -
-          const Offset(0, 20),
+      tester.getRect(_key('corsair_card_$leader')).topCenter +
+          const Offset(0, 40),
     );
     await tester.pumpAndSettle();
     expect(_key(activate), findsNothing);
@@ -392,5 +393,61 @@ void main() {
         leader,
       ),
     );
+  });
+
+  testWidgets('sparks rise with each beat, unless people want less motion', (
+    tester,
+  ) async {
+    final sparks = _key('corsair_card_sparks');
+    await pump(tester);
+    expect(sparks, findsNothing);
+    await pump(tester, prompt: mayUse(character));
+    expect(sparks, findsOneWidget);
+    // They rest, and come again.
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    expect(sparks, findsNothing);
+    expect(_key('corsair_use_ability').hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  test('buttons have the colors of their card, and words that can be read', () {
+    double contrast(Color a, Color b) {
+      final (x, y) = (a.computeLuminance() + 0.05, b.computeLuminance() + 0.05);
+      return x > y ? x / y : y / x;
+    }
+
+    for (final one in CardColor.values) {
+      for (final other in CardColor.values) {
+        final look = CardButtonLook.of({one, other});
+        for (final fill in look.fills) {
+          expect(
+            contrast(fill, look.ink),
+            greaterThan(4.5),
+            reason: '$one $other',
+          );
+        }
+        for (final color in {one, other}) {
+          final shown = [...look.fills, look.edge];
+          final accents = [
+            cardColorAccent(color, .light),
+            cardColorAccent(color, .dark),
+          ];
+          expect(shown.any(accents.contains), isTrue, reason: '$one $other');
+          expect(look.glows, contains(accents.last));
+        }
+      }
+    }
+    // A card can have none.
+    final none = CardButtonLook.of(const {});
+    expect(none.fills, CardButtonLook.of(const {.black}).fills);
+    expect(none.glows, isNotEmpty);
   });
 }

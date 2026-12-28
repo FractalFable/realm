@@ -39,6 +39,9 @@ abstract final class CorsairRoutes {
   /// Single-player goldfish testing playmat.
   static const String playGoldfish = '/play/goldfish';
 
+  /// A match between two bots, to watch.
+  static const String playWatch = '/play/watch';
+
   /// Learning path for new players.
   static const String learn = '/learn';
 

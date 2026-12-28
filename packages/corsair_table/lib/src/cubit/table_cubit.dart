@@ -43,6 +43,9 @@ typedef _OpenReplay = ({
 
   /// What the bot likes.
   BotStyle style,
+
+  /// Who plays, if both are bots. Then there is no `difficulty`.
+  ({BotPlayer p1, BotPlayer p2})? bots,
 });
 
 /// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
@@ -127,6 +130,13 @@ class TableCubit extends Cubit<TableState> {
   /// The match up to where this one goes on, the step of [_replay] for that,
   /// and who looked at it then.
   ({ReplayRecord start, int step, ViewerRole viewer})? _tried;
+
+  /// The two bots whose match is shown, and how far they have played. Each move
+  /// is only made when somebody wants to see it.
+  ({SoloBot p1, SoloBot p2, GameState head})? _watched;
+
+  /// The turn at each step of the replay, once somebody goes from turn to turn.
+  List<int>? _replayTurns;
 
   /// See [checkpoints].
   List<Checkpoint> _checkpoints = const [];
@@ -316,6 +326,7 @@ class TableCubit extends Cubit<TableState> {
       _localReplay(record),
       viewer: viewer,
       initialStep: initialStep,
+      checkpoints: _checkpoints,
     );
   }
 
@@ -330,23 +341,7 @@ class TableCubit extends Cubit<TableState> {
     },
     difficulty: _bot.difficulty,
     style: _bot.style,
-  );
-
-  /// Shows [replay] and keeps the [checkpoints].
-  Future<void> _openReplay(
-    _OpenReplay replay, {
-    required ViewerRole viewer,
-    required int initialStep,
-  }) => loadReplay(
-    record: replay.record,
-    p1Handle: replay.p1Handle,
-    p2Handle: replay.p2Handle,
-    viewer: viewer,
-    initialStep: initialStep,
-    difficulty: replay.difficulty,
-    style: replay.style,
-    isGoldfish: replay.mode == .goldfish,
-    checkpoints: _checkpoints,
+    bots: null,
   );
 
   /// Whether [playFromHere] works at the step of the replay that is shown.
@@ -402,7 +397,12 @@ class TableCubit extends Cubit<TableState> {
   /// Goes back from a try to the step of the replay where it left the match.
   Future<void> backToReplay() async {
     if ((_replay, _tried) case (final replay?, final tried?)) {
-      await _openReplay(replay, viewer: tried.viewer, initialStep: tried.step);
+      await _openReplay(
+        replay,
+        viewer: tried.viewer,
+        initialStep: tried.step,
+        checkpoints: _checkpoints,
+      );
     }
   }
 
@@ -427,14 +427,15 @@ class TableCubit extends Cubit<TableState> {
     _tried = tried;
     _localSeat = tried.viewer.seat ?? .p1;
     _localActions.addAll(actions);
+    final bot = _localSeat == .p1 ? replay.bots?.p2 : replay.bots?.p1;
     _bot = SoloBot(
       _catalog,
-      difficulty: replay.difficulty ?? .planning,
-      style: replay.style,
+      difficulty: bot?.difficulty ?? replay.difficulty ?? .planning,
+      style: bot?.style ?? replay.style,
     );
     var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
     if (replay.difficulty == null) {
-      // The bot takes the place of a person.
+      // The bot takes the place of a person, or it is one of two.
       _localSeat == .p1 ? p2Handle += ' (Bot)' : p1Handle += ' (Bot)';
     } else if (_localSeat == .p2) {
       // The player and the bot change places.
@@ -681,32 +682,103 @@ class TableCubit extends Cubit<TableState> {
     BotStyle style = .balanced,
     bool isGoldfish = false,
     List<Checkpoint> checkpoints = const [],
+  }) => _openReplay(
+    (
+      record: record,
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
+      mode: isGoldfish ? .goldfish : .soloBot,
+      difficulty: difficulty,
+      style: style,
+      bots: null,
+    ),
+    viewer: viewer,
+    initialStep: initialStep,
+    checkpoints: checkpoints,
+  );
+
+  /// Lets two bots play each other, for somebody who only watches.
+  ///
+  /// This is a replay that grows: it begins to play at once, and each step after
+  /// the last one is the next move of a bot, until the match is over
+  /// ([TableActive.replayGoesOn]). Everything that works on a replay works here,
+  /// also going back. The same [seed] and bots give the same match. The device
+  /// keeps nothing of it.
+  Future<void> watchBots({
+    required BotPlayer p1,
+    required BotPlayer p2,
+    required String p1Handle,
+    required String p2Handle,
+    int seed = 42,
+  }) async {
+    final record = ReplayRecord(
+      matchId: 'watch_$seed',
+      packVersion: _catalog.manifest.version,
+      seed: seed,
+      p1Deck: p1.deck,
+      p2Deck: p2.deck,
+      actions: const [],
+    );
+    await _openReplay((
+      record: record,
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
+      mode: .soloBot,
+      difficulty: null,
+      style: .balanced,
+      bots: (p1: p1, p2: p2),
+    ), viewer: .spectator);
+    // Something else can have begun while a connection closed.
+    if (state case TableActive(:final replayRecord)
+        when identical(replayRecord, record)) {
+      toggleReplayAutoPlay();
+    }
+  }
+
+  Future<void> _openReplay(
+    _OpenReplay replay, {
+    required ViewerRole viewer,
+    int initialStep = 0,
+    List<Checkpoint> checkpoints = const [],
   }) async {
     _stopSessionTimers();
+    final generation = _reconnectGeneration;
     await _disconnectOnline();
+    // Another match can have begun while the connection closed.
+    if (generation != _reconnectGeneration || isClosed) return;
     _clearLocalMatch();
     _checkpoints = checkpoints;
-    final clamped = initialStep.clamp(0, record.actions.length);
+    final record = replay.record;
+    final total = record.actions.length;
+    final clamped = initialStep.clamp(0, total);
     switch (replayToStep(_catalog, record, clamped)) {
       case EngineOk(:final value):
         _replayGameState = value;
-        _replay = (
-          record: record,
-          p1Handle: p1Handle,
-          p2Handle: p2Handle,
-          mode: isGoldfish ? .goldfish : .soloBot,
-          difficulty: difficulty,
-          style: style,
-        );
+        _replay = replay;
+        if (replay.bots case (:final p1, :final p2)) {
+          SoloBot bot(BotPlayer player) => SoloBot(
+            _catalog,
+            difficulty: player.difficulty,
+            style: player.style,
+          );
+          _watched = (
+            p1: bot(p1),
+            p2: bot(p2),
+            head: clamped == total
+                ? value
+                : replayToStep(_catalog, record, total).valueOrNull ?? value,
+          );
+        }
         emit(
           TableActive(
             mode: .replay,
             projectedState: projectGameState(value, viewer),
-            p1Handle: p1Handle,
-            p2Handle: p2Handle,
+            p1Handle: replay.p1Handle,
+            p2Handle: replay.p2Handle,
             replayStep: clamped,
-            replayTotalSteps: record.actions.length,
+            replayTotalSteps: total,
             replayRecord: record,
+            replayGoesOn: !(_watched?.head.isGameOver ?? true),
           ),
         );
       case EngineErr(:final error):
@@ -714,29 +786,156 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Lets the bots go on in [table] until [isEnough] or the match is over.
+  /// Returns the table with the longer replay, still at the step it showed.
+  TableActive _playOn(
+    TableActive table,
+    bool Function(GameState head) isEnough,
+  ) {
+    var (:p1, :p2, :head) = _watched!;
+    final record = table.replayRecord!;
+    final actions = [...record.actions];
+    String? problem;
+    try {
+      do {
+        // As in a simulation, a match that never ends is stopped.
+        if (actions.length >= maxSimulatedActions) {
+          problem = 'The bots found no end, so the match stops here.';
+          break;
+        }
+        final seat =
+            head.pendingPrompt?.player ??
+            head.battle?.defenderSeat ??
+            head.activePlayer;
+        final action = (seat == .p1 ? p1 : p2).chooseAction(head, seat);
+        switch (_engine.applyAction(head, seat, action)) {
+          case EngineOk(:final value):
+            head = value;
+          case EngineErr(:final error):
+            throw StateError('Bot move refused: ${error.message}');
+        }
+        actions.add(
+          ReplayActionEntry(seq: head.sequence, actor: seat, action: action),
+        );
+        _replayTurns?.add(head.turnNumber);
+      } while (!head.isGameOver && !isEnough(head));
+      // A mistake in a card or in the bot is no reason to lose the match.
+    } on Object catch (error, trace) {
+      addError(error, trace);
+      problem = 'The match cannot go on because of a mistake in the app.';
+    }
+    final longer = ReplayRecord(
+      matchId: record.matchId,
+      packVersion: record.packVersion,
+      seed: record.seed,
+      p1Deck: record.p1Deck,
+      p2Deck: record.p2Deck,
+      actions: actions,
+      terms: record.terms,
+    );
+    _watched = (p1: p1, p2: p2, head: head);
+    if (_replay case final replay?) {
+      _replay = (
+        record: longer,
+        p1Handle: replay.p1Handle,
+        p2Handle: replay.p2Handle,
+        mode: replay.mode,
+        difficulty: replay.difficulty,
+        style: replay.style,
+        bots: replay.bots,
+      );
+    }
+    return table.copyWith(
+      replayRecord: longer,
+      replayTotalSteps: actions.length,
+      replayGoesOn: problem == null && !head.isGameOver,
+      errorBanner: problem,
+      clearErrorBanner: problem == null,
+    );
+  }
+
+  /// Goes to the beginning of the next turn, or with [isBack] to that of this
+  /// turn, and from there to the one before. Pauses auto-play. What comes before
+  /// the first turn counts as one.
+  void stepReplayTurn({bool isBack = false}) {
+    final current = state;
+    if (current is! TableActive ||
+        current.mode != .replay ||
+        current.replayRecord == null) {
+      return;
+    }
+    final step = current.replayStep ?? 0;
+    final turns = _replayTurns ??= _turnsOf(current.replayRecord!);
+    if (isBack) {
+      if (step > 0) seekReplay(turns.indexOf(turns[step - 1]));
+      return;
+    }
+    final turn = turns[step];
+    final next = turns.indexWhere((t) => t > turn, step);
+    if (next >= 0) {
+      seekReplay(next);
+    } else if (current.replayGoesOn) {
+      final longer = _playOn(current, (head) => head.turnNumber > turn);
+      _applyReplaySeek(
+        longer.replayTotalSteps!,
+        stopAutoPlay: true,
+        from: longer,
+      );
+    } else {
+      seekReplay(current.replayTotalSteps ?? 0);
+    }
+  }
+
+  /// The turn at each step of [record], from step 0 on.
+  List<int> _turnsOf(ReplayRecord record) {
+    final engine = GameEngine(_catalog, writesLog: false);
+    var state = engine
+        .createMatch(
+          matchId: record.matchId,
+          p1Deck: record.p1Deck,
+          p2Deck: record.p2Deck,
+          seed: record.seed,
+          terms: record.terms,
+        )
+        .valueOrNull;
+    final turns = [state?.turnNumber ?? 0];
+    for (final ReplayActionEntry(:actor, :action) in record.actions) {
+      if (state != null) {
+        state = engine.applyAction(state, actor, action).valueOrNull;
+      }
+      turns.add(state?.turnNumber ?? turns.last);
+    }
+    return turns;
+  }
+
   /// Advances or rewinds an active replay by [delta] steps, pausing auto-play.
+  /// While two bots still play, one step after the last is their next move.
   void stepReplay(int delta) {
     final current = state;
     if (current is! TableActive || current.mode != .replay) {
       return;
     }
     final step = current.replayStep ?? 0;
-    seekReplay(step + delta);
+    _applyReplaySeek(step + delta, stopAutoPlay: true);
   }
 
   /// Seeks an active replay to [step] (clamped to `0..replayTotalSteps`) and
   /// pauses auto-play.
-  void seekReplay(int step) => _applyReplaySeek(step, stopAutoPlay: true);
+  void seekReplay(int step) {
+    if (state case TableActive(:final replayTotalSteps?)) {
+      _applyReplaySeek(step.clamp(0, replayTotalSteps), stopAutoPlay: true);
+    }
+  }
 
   /// Toggles replay auto-play. Restarts from step `0` when invoked at the end
-  /// of a non-empty replay.
+  /// of a non-empty replay that is over.
   void toggleReplayAutoPlay() {
     final current = state;
     if (current is! TableActive || current.mode != .replay) {
       return;
     }
     final total = current.replayTotalSteps ?? 0;
-    if (total == 0) {
+    if (total == 0 && !current.replayGoesOn) {
       return;
     }
     if (current.replayPlaying) {
@@ -744,7 +943,9 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     final step = current.replayStep ?? 0;
-    if (step >= total && !_applyReplaySeek(0, stopAutoPlay: false)) {
+    if (step >= total &&
+        !current.replayGoesOn &&
+        !_applyReplaySeek(0, stopAutoPlay: false)) {
       return;
     }
     final latest = state;
@@ -758,6 +959,7 @@ class TableCubit extends Cubit<TableState> {
   /// Pauses replay auto-play and cancels any active playback timer.
   void pauseReplay() {
     _stopReplayTimer();
+    if (isClosed) return;
     final current = state;
     if (current is TableActive && current.replayPlaying) {
       emit(current.copyWith(replayPlaying: false));
@@ -777,19 +979,36 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  bool _applyReplaySeek(int step, {required bool stopAutoPlay}) {
+  /// Shows [step] of the replay on the table [from], or else on the one that is
+  /// there. If it comes after the last one, two bots that still play make their
+  /// next move.
+  bool _applyReplaySeek(
+    int step, {
+    required bool stopAutoPlay,
+    TableActive? from,
+  }) {
     if (stopAutoPlay) {
       _stopReplayTimer();
     }
-    final current = state;
+    var current = from ?? state;
     if (current is! TableActive ||
         current.mode != .replay ||
         current.replayRecord == null) {
       return false;
     }
+    if (current.replayGoesOn && step > current.replayRecord!.actions.length) {
+      current = _playOn(current, (_) => true);
+    }
     final record = current.replayRecord!;
-    final clamped = step.clamp(0, record.actions.length);
-    switch (replayToStep(_catalog, record, clamped)) {
+    final total = record.actions.length;
+    final clamped = step.clamp(0, total);
+    final shown = switch (_watched) {
+      (:final head, p1: _, p2: _) when clamped == total => EngineOk(head),
+      _ => replayToStep(_catalog, record, clamped),
+    };
+    // Why the bots stopped is still to be said.
+    final isNews = !identical(current, state);
+    switch (shown) {
       case EngineOk(:final value):
         _replayGameState = value;
         emit(
@@ -800,11 +1019,14 @@ class TableCubit extends Cubit<TableState> {
             ),
             replayStep: clamped,
             replayTotalSteps: record.actions.length,
-            replayPlaying: !stopAutoPlay && current.replayPlaying,
+            replayPlaying:
+                !stopAutoPlay &&
+                current.replayPlaying &&
+                (current.replayGoesOn || clamped < total),
             clearSelectedHand: true,
             clearSelectedAttacker: true,
             attachingEnergy: false,
-            clearErrorBanner: true,
+            clearErrorBanner: !isNews,
           ),
         );
         return true;
@@ -835,7 +1057,7 @@ class TableCubit extends Cubit<TableState> {
       }
       final nextStep = (current.replayStep ?? 0) + 1;
       final total = current.replayTotalSteps ?? 0;
-      if (nextStep >= total) {
+      if (nextStep >= total && !current.replayGoesOn) {
         _applyReplaySeek(total, stopAutoPlay: true);
         return;
       }
@@ -1836,6 +2058,8 @@ class TableCubit extends Cubit<TableState> {
     _logger = null;
     _replayGameState = null;
     _replay = null;
+    _watched = null;
+    _replayTurns = null;
     _tried = null;
     _checkpoints = const [];
     _localSeat = .p1;

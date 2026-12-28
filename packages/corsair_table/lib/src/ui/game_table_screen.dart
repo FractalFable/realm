@@ -26,6 +26,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'life_area.dart';
 import 'match_end_dialog.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
@@ -446,6 +447,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             _onReplayStepShortcut(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             _onReplayStepShortcut(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
+            _onReplayTurnShortcut(isBack: true),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
+            _onReplayTurnShortcut(isBack: false),
         const SingleActivator(LogicalKeyboardKey.keyP):
             _onReplayPlayPauseShortcut,
       },
@@ -483,8 +488,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   static const _dockedLogWidth = 320.0;
 
+  /// A match that two bots still play has nothing to review yet.
   Widget? _review({required bool isCompact}) =>
-      widget.active.mode == .replay && widget.active.replayRecord != null
+      widget.active.mode == .replay &&
+          widget.active.replayRecord != null &&
+          !widget.active.replayGoesOn
       ? widget.reviewBuilder?.call(context, widget.active, isCompact: isCompact)
       : null;
 
@@ -914,6 +922,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     context.read<TableCubit>().stepReplay(delta);
   }
 
+  void _onReplayTurnShortcut({required bool isBack}) {
+    if (_isTextInputFocused() || widget.active.mode != .replay) return;
+    context.read<TableCubit>().stepReplayTurn(isBack: isBack);
+  }
+
   void _onReplayPlayPauseShortcut() {
     if (_isTextInputFocused() || widget.active.mode != .replay) return;
     context.read<TableCubit>().toggleReplayAutoPlay();
@@ -973,7 +986,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           when !_areOnTable(active, candidateInstanceIds) =>
         CardPicker(
           key: key,
-          title: targetTitle(pendingEffect, words: words),
+          title: targetTitle(prompt, words: words),
           catalog: catalog,
           cards: {
             for (final id in candidateInstanceIds)
@@ -1428,13 +1441,13 @@ class _BoardZoneSection extends StatelessWidget {
     final seat = board.seat;
     final life = EffectAnchor(
       place: .life(seat),
-      child: _LifeColumn(
+      child: LifeArea(
         life: board.life,
         catalog: catalog,
         isMine: isBottom,
         width: sideWidth,
         height: cardHeight,
-        onInspectFaceUp: (def) => unawaited(
+        onInspect: (def) => unawaited(
           showCardInspectorDialog(context, definition: def, words: words),
         ),
       ),
@@ -1635,6 +1648,7 @@ class _BoardZoneSection extends StatelessWidget {
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) =>
       CardButtons(
         buttons: _buttonsOn(context, card),
+        colors: catalog.require(card.cardId).colors,
         rested: card.rested,
         child: _playCardTile(context, card),
       );
@@ -1742,6 +1756,7 @@ class _BoardZoneSection extends StatelessWidget {
             !inBattle &&
             !isAimed &&
             _isChoosing,
+        cannotAttack: _cannotAttack(card, def),
         inBattle: inBattle || isAimed,
         isWaiting: answersOn == card.instanceId,
         isAbout:
@@ -1815,6 +1830,20 @@ class _BoardZoneSection extends StatelessWidget {
       isOwn: isBottom,
       child: wrappedSource,
     );
+  }
+
+  /// Whether [card] is a Character that can attack nothing in the turn of its
+  /// player. In the other turn, it matters only who can block.
+  bool _cannotAttack(CardInstance card, CardDefinition def) {
+    final projected = active.projectedState;
+    if (def.type != .character || projected.activePlayer != board.seat) {
+      return false;
+    }
+    final foe = projected.boardOf(board.seat.opponent);
+    return !projected.canAttack(card, catalog) ||
+        ![foe.leader, ...foe.characters].any(
+          (target) => projected.canBeAttacked(target, catalog, attacker: card),
+        );
   }
 
   /// Why a card is highlighted, in the order of [_isCardHighlighted].
@@ -1934,144 +1963,6 @@ class _ZoneSlotSwitcher extends StatelessWidget {
         ),
       ),
       child: child,
-    );
-  }
-}
-
-class _LifeColumn extends StatefulWidget {
-  const _LifeColumn({
-    required this.isMine,
-    required this.life,
-    required this.catalog,
-    required this.width,
-    required this.height,
-    required this.onInspectFaceUp,
-  });
-
-  /// Whether it belongs to the side at the bottom of the table.
-  final bool isMine;
-  final List<ProjectedLifeSlot> life;
-  final CardCatalog catalog;
-  final double width;
-  final double height;
-  final ValueChanged<CardDefinition> onInspectFaceUp;
-
-  @override
-  State<_LifeColumn> createState() => _LifeColumnState();
-}
-
-class _LifeColumnState extends State<_LifeColumn> {
-  Timer? _flashTimer;
-  int _flashDelta = 0; // <0 damage, >0 gain, 0 idle.
-
-  @override
-  void didUpdateWidget(covariant _LifeColumn oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final delta = widget.life.length - oldWidget.life.length;
-    if (delta != 0 && !MediaQuery.disableAnimationsOf(context)) {
-      _flashTimer?.cancel();
-      setState(() => _flashDelta = delta);
-      _flashTimer = Timer(const Duration(milliseconds: 350), () {
-        if (mounted) setState(() => _flashDelta = 0);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _flashTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // The words grow with the box, as those on a card do.
-    final scale = (widget.width / 68).clamp(0.8, 2.2);
-    final mini = ((widget.width - 18) / 5).clamp(7.0, 12.0 * scale);
-    final bg = _flashDelta < 0
-        ? colors.dangerSoft
-        : _flashDelta > 0
-        ? colors.emberSoft
-        : colors.surface;
-    final borderColor = _flashDelta < 0
-        ? colors.danger
-        : _flashDelta > 0
-        ? colors.ember
-        : colors.line;
-    // The size changes at once, as that of the cards does.
-    return SizedBox(
-      width: widget.width,
-      height: widget.height,
-      child: AnimatedContainer(
-        key: const ValueKey('corsair_life_column'),
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: borderColor,
-            width: _flashDelta != 0 ? 2 : 1,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Column(
-            mainAxisAlignment: .spaceBetween,
-            children: [
-              Text(
-                widget.catalog.words.life,
-                textScaler: .linear(scale),
-                style: context.texts.tiny.copyWith(
-                  color: colors.inkSoft,
-                  height: 1.1,
-                ),
-              ),
-              Text(
-                '${widget.life.length}',
-                textScaler: .linear(scale),
-                style: context.texts.name.copyWith(
-                  fontSize: math.max(24, widget.width * 0.45 / scale),
-                  height: 1,
-                  color: colors.ink,
-                ),
-              ),
-              Wrap(
-                spacing: 2,
-                runSpacing: 2,
-                alignment: .center,
-                children: [
-                  for (final slot in widget.life.take(5))
-                    if (slot.faceUp &&
-                        slot.cardId != null &&
-                        widget.catalog[slot.cardId!] != null)
-                      GestureDetector(
-                        onTap: () => widget.onInspectFaceUp(
-                          widget.catalog[slot.cardId!]!,
-                        ),
-                        child: CardBackTile(
-                          isMine: widget.isMine,
-                          width: mini,
-                          height: mini * 1.45,
-                          label: '▲',
-                        ),
-                      )
-                    else
-                      CardBackTile(
-                        isMine: widget.isMine,
-                        width: mini,
-                        height: mini * 1.45,
-                      ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -2872,6 +2763,7 @@ class _ReplayDock extends StatelessWidget {
     final cubit = context.read<TableCubit>();
     final step = active.replayStep ?? 0;
     final total = active.replayTotalSteps ?? 0;
+    final goesOn = active.replayGoesOn;
     final viewer = active.projectedState.viewer;
     final visibleHand = active.bottomBoard.visibleHand;
     final isShort = review != null && MediaQuery.sizeOf(context).height < 500;
@@ -2948,6 +2840,19 @@ class _ReplayDock extends StatelessWidget {
                         icon: const Icon(RealmIcons.skipBack),
                         onPressed: step > 0 ? () => cubit.seekReplay(0) : null,
                       ),
+                      Semantics(
+                        identifier: 'corsair_replay_prev_turn',
+                        child: RealmButton.quiet(
+                          key: const ValueKey('corsair_replay_prev_turn'),
+                          onPressed: step > 0
+                              ? () => cubit.stepReplayTurn(isBack: true)
+                              : null,
+                          child: const Text(
+                            '« Turn',
+                            semanticsLabel: 'Previous Turn',
+                          ),
+                        ),
+                      ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_prev'),
                         tooltip: 'Previous Step',
@@ -2957,7 +2862,8 @@ class _ReplayDock extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
-                          'Step $step / $total',
+                          // Nobody knows yet how many there will be.
+                          goesOn ? 'Step $step' : 'Step $step / $total',
                           key: const ValueKey('corsair_replay_step_label'),
                           style: context.texts.label,
                         ),
@@ -2966,9 +2872,22 @@ class _ReplayDock extends StatelessWidget {
                         key: const ValueKey('corsair_replay_next'),
                         tooltip: 'Next Step',
                         icon: const Icon(RealmIcons.chevronRight),
-                        onPressed: step < total
+                        onPressed: step < total || goesOn
                             ? () => cubit.stepReplay(1)
                             : null,
+                      ),
+                      Semantics(
+                        identifier: 'corsair_replay_next_turn',
+                        child: RealmButton.quiet(
+                          key: const ValueKey('corsair_replay_next_turn'),
+                          onPressed: step < total || goesOn
+                              ? cubit.stepReplayTurn
+                              : null,
+                          child: const Text(
+                            'Turn »',
+                            semanticsLabel: 'Next Turn',
+                          ),
+                        ),
                       ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_end'),
@@ -2990,7 +2909,7 @@ class _ReplayDock extends StatelessWidget {
                                 ? RealmIcons.pause
                                 : RealmIcons.play,
                           ),
-                          onPressed: total > 0
+                          onPressed: total > 0 || goesOn
                               ? cubit.toggleReplayAutoPlay
                               : null,
                         ),

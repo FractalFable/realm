@@ -283,6 +283,48 @@ class const EnergyToken({
   }
 }
 
+/// One side of a small card: the picture of [card], or a card back.
+class const CardFace({
+  /// Whether it belongs to the side at the bottom of the table. Each side has
+  /// its own sleeves.
+  required final bool isMine,
+
+  /// The card that lies face up. A card back if null.
+  final CardDefinition? card,
+
+  /// Whether a bright edge tells it from the cards around it.
+  final bool isMarked = false,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final corners = BorderRadius.circular(8);
+    final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
+    final plainBack = Icon(RealmIcons.sailboat, size: 20, color: colors.leaf);
+    return Container(
+      clipBehavior: .antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: corners,
+        border: Border.all(
+          color: isMarked ? colors.brand : colors.lineStrong,
+          width: isMarked ? 2 : 1,
+        ),
+      ),
+      decoration: BoxDecoration(color: colors.leafSoft, borderRadius: corners),
+      child: switch (card) {
+        final card? => CardArt(card: card),
+        null when sleeve != null => DesignPaint(
+          design: sleeve,
+          kind: .sleeve,
+          fallback: Center(child: plainBack),
+        ),
+        null => plainBack,
+      },
+    );
+  }
+}
+
 /// A small pile of cards with its name and count, such as the deck.
 class const CardPile({
   required final String label,
@@ -309,29 +351,15 @@ class const CardPile({
   Widget build(BuildContext context) {
     final colors = context.colors;
     final corners = BorderRadius.circular(8);
-    final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
-    final plainBack = Icon(RealmIcons.sailboat, size: 20, color: colors.leaf);
-    final face = Container(
-      clipBehavior: .antiAlias,
-      foregroundDecoration: BoxDecoration(
-        borderRadius: corners,
-        border: Border.all(color: count == 0 ? colors.line : colors.lineStrong),
-      ),
-      decoration: BoxDecoration(
-        color: count == 0 ? colors.sunken : colors.leafSoft,
-        borderRadius: corners,
-      ),
-      child: switch (top) {
-        _ when count == 0 => null,
-        final card? => CardArt(card: card),
-        null when sleeve != null => DesignPaint(
-          design: sleeve,
-          kind: .sleeve,
-          fallback: Center(child: plainBack),
-        ),
-        null => plainBack,
-      },
-    );
+    final face = count == 0
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.sunken,
+              borderRadius: corners,
+              border: Border.all(color: colors.line),
+            ),
+          )
+        : CardFace(card: top, isMine: isMine);
     // The picture of a card is never cut off to fill the room.
     final faceWidth = math.min(
       width - _below,

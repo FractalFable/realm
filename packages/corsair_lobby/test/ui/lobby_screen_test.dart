@@ -56,6 +56,11 @@ void main() {
     void Function(SavedDeckDto? deck)? onPlayGoldfish,
     VoidCallback? onOpenSignIn,
     VoidCallback? onOpenResults,
+    VoidCallback? onContinueSolo,
+    VoidCallback? onContinueGoldfish,
+    VoidCallback? onReviewMatches,
+    List<SoloMode> soloModes = const [],
+    LobbyArtBuilder? art,
     LobbyAccess access = .signedIn,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,
@@ -86,6 +91,11 @@ void main() {
               onPlayGoldfish: onPlayGoldfish ?? onPlaySolo,
               onOpenSignIn: onOpenSignIn,
               onOpenResults: onOpenResults,
+              onContinueSolo: onContinueSolo,
+              onContinueGoldfish: onContinueGoldfish,
+              onReviewMatches: onReviewMatches,
+              soloModes: soloModes,
+              art: art,
               access: access,
               catalog: buildDefaultCorsairCatalog(),
             ),
@@ -394,15 +404,20 @@ void main() {
       );
 
       // Spectate active room from preview seed.
-      await tester.tap(
-        find.byKey(
-          const ValueKey('corsair_lobby_spectate_room_room-preview-2'),
-        ),
+      final spectate = find.byKey(
+        const ValueKey('corsair_lobby_spectate_room_room-preview-2'),
       );
+      await tester.ensureVisible(spectate);
+      await tester.pumpAndSettle();
+      await tester.tap(spectate);
       await tester.pumpAndSettle();
       expect(openedMatches, ['match-live-2']);
 
       // Join waiting room by 6-char code.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('corsair_lobby_code_field')),
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('corsair_lobby_code_field')),
         'harbor',
@@ -660,19 +675,29 @@ void main() {
         decks: sampleDecks(),
         onPlaySolo: (deck) => played.add(deck?.id),
       );
-      final select = find.byKey(const ValueKey('corsair_lobby_deck_dropdown'));
-      Finder inSelect(String text) =>
-          find.descendant(of: select, matching: find.textContaining(text));
+      final hero = find.byKey(const ValueKey('corsair_lobby_deck_card'));
+      Finder inHero(String text) =>
+          find.descendant(of: hero, matching: find.textContaining(text));
+      expect(inHero(buildStarterDeck(.red).name), findsOneWidget);
       expect(
-        inSelect('Captain Vael, Crimson Vanguard (EX01-001) • Red'),
+        inHero('Captain Vael, Crimson Vanguard (EX01-001) • Red'),
         findsOneWidget,
       );
 
-      await tester.tap(select);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_change_deck_button')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining(buildStarterDeck(.blue).name));
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_deck_deck-draft')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_deck_deck-blue')),
+      );
       await tester.pumpAndSettle();
-      expect(inSelect('• Blue'), findsOneWidget);
+      expect(inHero(buildStarterDeck(.blue).name), findsOneWidget);
+      expect(inHero('• Blue'), findsOneWidget);
       for (final button in ['quick_solo', 'solo_setup', 'quick_goldfish']) {
         await tester.tap(find.byKey(ValueKey('corsair_${button}_button')));
       }
@@ -761,8 +786,144 @@ void main() {
       expect(opened, 1);
     });
 
+    List<SoloMode> modes(void Function(String name) onOpen) => [
+      for (final (name, scene) in const [
+        ('voyage', LobbyScene.voyage),
+        ('learn', LobbyScene.route),
+      ])
+        SoloMode(
+          name: name,
+          scene: scene,
+          label: name,
+          hint: 'What $name is about, in one sentence.',
+          onOpen: () => onOpen(name),
+        ),
+    ];
+
+    for (final size in const [Size(1280, 900), Size(390, 844)]) {
+      testWidgets('every tile opens what it shows at $size', (tester) async {
+        await cubit.load();
+        final opened = <String>[];
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          onPlaySolo: (_) => opened.add('solo'),
+          onPlayGoldfish: (_) => opened.add('goldfish'),
+          onContinueSolo: () => opened.add('continue solo'),
+          onContinueGoldfish: () => opened.add('continue goldfish'),
+          onReviewMatches: () => opened.add('review'),
+          soloModes: modes(opened.add),
+          viewport: size,
+        );
+        for (final name in [
+          'continue_solo',
+          'quick_solo',
+          'mode_voyage',
+          'mode_learn',
+          'continue_goldfish',
+          'quick_goldfish',
+          'review_matches',
+        ]) {
+          final button = find.byKey(ValueKey('corsair_${name}_button'));
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+        }
+        expect(opened, [
+          'continue solo',
+          'solo',
+          'voyage',
+          'learn',
+          'continue goldfish',
+          'goldfish',
+          'review',
+        ]);
+      });
+    }
+
+    testWidgets('an empty lobby fits a small phone with large text', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealmFonts);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final empty = FakeLobbyRepository();
+      final emptyCubit = LobbyCubit(empty);
+      addTearDown(() async {
+        await emptyCubit.close();
+        await empty.dispose();
+      });
+      await emptyCubit.load();
+      await pumpLobby(
+        tester,
+        cubit: emptyCubit,
+        decks: sampleDecks(),
+        viewport: const Size(320, 568),
+      );
+      expect(find.text('No completed matches yet.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+    });
+
+    testWidgets('closing the choice of decks keeps the deck', (tester) async {
+      await cubit.load();
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+      final change = find.byKey(
+        const ValueKey('corsair_lobby_change_deck_button'),
+      );
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_deck_picker_close')),
+      );
+      await tester.pumpAndSettle();
+      expect((cubit.state as LobbyReady).selectedDeckId, 'deck-red');
+
+      await pumpLobby(tester, cubit: cubit, decks: [sampleDecks().first]);
+      expect(change, findsNothing);
+    });
+
+    testWidgets('shows the artwork of the Leader', (tester) async {
+      await cubit.load();
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        art: (_, card, _, _) => SizedBox.expand(key: ValueKey(card.id)),
+      );
+      final red = ValueKey(buildStarterDeck(.red).leaderId);
+      expect(find.byKey(red), findsOneWidget);
+    });
+
+    testWidgets('the choice of decks fits a small phone with large text', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealmFonts);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await cubit.load();
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        viewport: const Size(320, 568),
+      );
+      final change = find.byKey(
+        const ValueKey('corsair_lobby_change_deck_button'),
+      );
+      await tester.ensureVisible(change);
+      await tester.pumpAndSettle();
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+    });
+
     for (final access in LobbyAccess.values) {
       for (final (size, scale) in const [
+        (Size(320, 568), 1.0),
+        (Size(1920, 1080), 1.0),
         (Size(667, 375), 1.0),
         (Size(320, 568), 2.0),
         (Size(667, 375), 2.0),
@@ -782,6 +943,9 @@ void main() {
             onOpenDeckBuilder: () {},
             onOpenResults: () {},
             onPlaySolo: (_) {},
+            onContinueSolo: () {},
+            onReviewMatches: () {},
+            soloModes: modes((_) {}),
             access: access,
             viewport: size,
           );
@@ -791,33 +955,65 @@ void main() {
       }
     }
 
-    testWidgets('satisfies Flutter accessibility guidelines', (tester) async {
-      repo.activeMatch = ActiveMatchSummaryDto(
-        matchId: 'match-a11y-1',
-        seat: .p1,
-        mode: 'ranked',
-        opponentHandle: 'Helmsman',
-        startedAt: fixedNow.subtract(const Duration(minutes: 2)),
-      );
+    testWidgets('a search that starts meanwhile keeps its deck', (
+      tester,
+    ) async {
       await cubit.load();
-      final handle = tester.ensureSemantics();
-      try {
-        await pumpLobby(
-          tester,
-          cubit: cubit,
-          decks: sampleDecks(),
-          onOpenDeckBuilder: () {},
-          onPlaySolo: (_) {},
-        );
-
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      } finally {
-        handle.dispose();
-      }
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_change_deck_button')),
+      );
+      await tester.pumpAndSettle();
+      await cubit.enqueue(.casual);
+      expect((cubit.state as LobbyReady).queueStatus.inQueue, isTrue);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_lobby_deck_deck-blue')),
+      );
+      // The sign of the search never rests.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect((cubit.state as LobbyReady).selectedDeckId, 'deck-red');
     });
+
+    for (final (size, brightness) in const [
+      (Size(1280, 900), Brightness.light),
+      (Size(1920, 1080), Brightness.dark),
+      (Size(390, 844), Brightness.dark),
+      (Size(390, 844), Brightness.light),
+    ]) {
+      testWidgets('meets the accessibility guidelines, $brightness at $size', (
+        tester,
+      ) async {
+        repo.activeMatch = ActiveMatchSummaryDto(
+          matchId: 'match-a11y-1',
+          seat: .p1,
+          mode: 'ranked',
+          opponentHandle: 'Helmsman',
+          startedAt: fixedNow.subtract(const Duration(minutes: 2)),
+        );
+        await cubit.load();
+        final handle = tester.ensureSemantics();
+        try {
+          await pumpLobby(
+            tester,
+            cubit: cubit,
+            decks: sampleDecks(),
+            onOpenDeckBuilder: () {},
+            onPlaySolo: (_) {},
+            soloModes: modes((_) {}),
+            brightness: brightness,
+            viewport: size,
+          );
+
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        } finally {
+          handle.dispose();
+        }
+      });
+    }
   });
 }
 

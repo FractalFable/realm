@@ -188,7 +188,10 @@ void main() {
             ),
           ),
     );
-    expect(find.text('Back to the hand'), findsWidgets);
+    expect(
+      find.text('Choose up to 2 cards to return to the hand'),
+      findsWidgets,
+    );
     for (final card in trash) {
       await tap(tester, 'corsair_pick_${card.instanceId}');
     }

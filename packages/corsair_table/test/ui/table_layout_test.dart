@@ -27,6 +27,7 @@ ProjectedGameState midGame(
   CardCatalog catalog,
   String matchId, {
   ActiveBattle? battle,
+  List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
 }) {
   final start = projectGameState(
     GameEngine(catalog)
@@ -66,10 +67,15 @@ ProjectedGameState midGame(
     trash: [card('${base.seat.name}_trash', 4)],
     deckCount: 31,
     handCount: hand?.length ?? 4,
-    life: [
-      for (var i = 0; i < 4; i++)
-        ProjectedLifeSlot(instanceId: '${base.seat.name}_l$i', faceUp: false),
-    ],
+    life:
+        life?.call(base.seat) ??
+        [
+          for (var i = 0; i < 4; i++)
+            ProjectedLifeSlot(
+              instanceId: '${base.seat.name}_l$i',
+              faceUp: false,
+            ),
+        ],
     visibleHand: hand,
   );
   return ProjectedGameState(
@@ -123,6 +129,7 @@ void main() {
     double textScale = 1,
     CardArtBuilder? cardArtBuilder,
     String matchId = 'layout',
+    List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
@@ -131,7 +138,7 @@ void main() {
     await cubit.joinOnlineMatch(matchId: matchId);
     repo.emit(
       MatchSnapshotMessage(
-        state: midGame(catalog, matchId),
+        state: midGame(catalog, matchId, life: life),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
         turnClock: const TurnClockDto(seat: .p1, remainingMs: 50000),
@@ -198,6 +205,118 @@ void main() {
       }
     }
   });
+
+  /// The Life of [seat], from the top card to the bottom one.
+  List<Rect> lifeOf(WidgetTester tester, PlayerSeat seat) {
+    // The opponent is at the top of the table.
+    final area = _key('corsair_life_column').at(seat == .p1 ? 1 : 0);
+    final cards = find.descendant(of: area, matching: find.byType(CardFace));
+    return [
+      for (final card in cards.evaluate())
+        tester.getRect(find.byWidget(card.widget)),
+    ].reversed.toList(); // The top one is drawn last.
+  }
+
+  List<ProjectedLifeSlot> slots(int count, {Set<int> open = const {}}) => [
+    for (var i = 0; i < count; i++)
+      ProjectedLifeSlot(
+        instanceId: 'life_$i',
+        faceUp: open.contains(i),
+        cardId: open.contains(i) ? 'EX01-00${i + 2}' : null,
+      ),
+  ];
+
+  for (final size in const [
+    Size(280, 653),
+    Size(390, 844),
+    Size(667, 375),
+    Size(768, 1024),
+    Size(1280, 800),
+    Size(1920, 1080),
+  ]) {
+    for (final count in const [0, 1, 4, 5, 9]) {
+      testWidgets('$count Life are stacked towards the opponent at $size', (
+        tester,
+      ) async {
+        await pump(tester, size, life: (_) => slots(count));
+        for (final seat in PlayerSeat.values) {
+          final index = seat == .p1 ? 1 : 0;
+          final area = tester.getRect(_key('corsair_life_column').at(index));
+          final number = _key('corsair_life_count').at(index);
+          expect(tester.widget<Text>(number).data, '$count');
+          final cards = lifeOf(tester, seat);
+          expect(cards, hasLength(count));
+          for (final (i, card) in cards.indexed) {
+            expect(
+              area.inflate(0.01).expandToInclude(card).size,
+              area.inflate(0.01).size,
+            );
+            expect(card.overlaps(tester.getRect(number)), isFalse);
+            expect(card.width, greaterThan(area.width * 0.45));
+            if (i == 0) continue;
+            // Each lies closer to its owner than the one on top of it.
+            final step = (card.top - cards[i - 1].top) * (seat == .p1 ? 1 : -1);
+            expect(step, greaterThan(2));
+          }
+        }
+      });
+    }
+  }
+
+  testWidgets('the Life below stays where it is when the top one is taken', (
+    tester,
+  ) async {
+    const size = Size(1920, 1080);
+    await pump(tester, size, life: (_) => slots(5));
+    final before = {
+      for (final seat in PlayerSeat.values) seat: lifeOf(tester, seat),
+    };
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, size, life: (_) => slots(4));
+    for (final seat in PlayerSeat.values) {
+      expect(lifeOf(tester, seat), before[seat]!.sublist(1));
+    }
+  });
+
+  for (final size in const [Size(390, 844), Size(1920, 1080)]) {
+    testWidgets('Life that is face up can be told and opened at $size', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, size, life: (_) => slots(5, open: {1, 3}));
+      String nameOf(int i) => catalog.require('EX01-00${i + 2}').nameWithId;
+      expect(
+        find.bySemanticsLabel('Life: 5, face up: ${nameOf(1)}, ${nameOf(3)}'),
+        findsNWidgets(2),
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      for (final seat in PlayerSeat.values) {
+        final cards = lifeOf(tester, seat);
+        for (final i in [1, 3]) {
+          // The part of it that sticks out from below the one on top.
+          final edge = seat == .p1
+              ? cards[i].bottomCenter - const Offset(0, 2)
+              : cards[i].topCenter + const Offset(0, 2);
+          await tester.tapAt(edge);
+          await tester.pumpAndSettle();
+          expect(find.byType(RealmDialog), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(RealmDialog),
+              matching: find.textContaining(
+                catalog.require('EX01-00${i + 2}').printedId,
+              ),
+            ),
+            findsWidgets,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(find.byType(RealmDialog), findsNothing);
+        }
+      }
+      semantics.dispose();
+    });
+  }
 
   for (final size in const [
     Size(280, 653), // The outside of a phone that folds.
@@ -1252,6 +1371,116 @@ void main() {
         expect(handWhere((tile) => tile.dimmed), isEmpty, reason: '$step');
         expect(handWhere((tile) => tile.lacksEnergy), isEmpty, reason: '$step');
       }
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'Characters that cannot attack in their turn are as grey as rested ones',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = await pump(tester, const Size(1920, 1080));
+      final p2Leader = midGame(catalog, 'layout').p2.leader.instanceId;
+      Set<String> greyOnes() => {
+        for (final id in [
+          ..._p1Characters,
+          ..._p2Characters,
+          'stage',
+          p2Leader,
+        ])
+          if (find
+              .descendant(
+                of: _key('corsair_card_$id'),
+                matching: _key('corsair_tile_cannot_attack'),
+              )
+              .evaluate()
+              .isNotEmpty)
+            id,
+      };
+      Future<void> show(
+        PlayerSeat turnOf,
+        Set<String> justPlayed, {
+        String? keywordOn,
+        CardKeyword keyword = .rush,
+        bool areFoesUpright = false,
+      }) async {
+        final state = midGame(catalog, 'layout').toJson();
+        state['activePlayer'] = turnOf.name;
+        for (final seat in ['p1', 'p2']) {
+          final board = state[seat]! as Map<String, Object?>;
+          board['characters'] = [
+            for (final card in board['characters']! as List<Object?>)
+              {
+                ...card! as Map<String, Object?>,
+                if (justPlayed.contains((card as Map)['instanceId']))
+                  'turnPlayed': 7,
+                if (areFoesUpright && seat == 'p2') 'rested': false,
+              },
+          ];
+        }
+        if (keywordOn != null) {
+          state['keywordModifiers'] = [
+            KeywordModifier(
+              targetInstanceId: keywordOn,
+              keyword: keyword,
+              duration: .thisTurn,
+              sourceSeat: .p1,
+            ).toJson(),
+          ];
+        }
+        repo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState.fromJson(state),
+            p1Handle: 'Alpha',
+            p2Handle: 'Beta',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      expect(greyOnes(), isEmpty);
+
+      // a2 is rested, which says it already.
+      await show(.p1, {'a1', 'a2', 'a5'});
+      expect(greyOnes(), {'a1', 'a5'});
+      expect(
+        tester.getSemantics(_key('corsair_card_a1')).label,
+        contains('cannot attack now'),
+      );
+      // It stays upright.
+      expect(
+        faceOf(tester, 'a1').width,
+        moreOrLessEquals(faceOf(tester, 'a3').width),
+      );
+
+      await show(.p1, {'a1', 'a5'}, keywordOn: 'a1');
+      expect(greyOnes(), {'a5'});
+
+      // One that may only attack Characters needs a rested one.
+      await show(.p1, {'a1'}, keywordOn: 'a1', keyword: .rushCharacters);
+      expect(greyOnes(), isEmpty);
+      await show(
+        .p1,
+        {'a1'},
+        keywordOn: 'a1',
+        keyword: .rushCharacters,
+        areFoesUpright: true,
+      );
+      expect(greyOnes(), {'a1'});
+
+      // An effect can forbid it, too. A Leader looks as always even then.
+      await show(.p1, {}, keywordOn: 'a3', keyword: .cannotAttack);
+      expect(greyOnes(), {'a3'});
+      await show(.p2, {}, keywordOn: p2Leader, keyword: .cannotAttack);
+      expect(greyOnes(), isEmpty);
+
+      // The same in the turn of the opponent, where the own ones only block.
+      await show(.p2, {'b1', 'b4'});
+      expect(greyOnes(), {'b1', 'b4'});
+      await show(.p2, {});
+      expect(greyOnes(), isEmpty);
+      await show(.p2, {'a1'});
+      expect(greyOnes(), isEmpty);
       semantics.dispose();
     },
   );

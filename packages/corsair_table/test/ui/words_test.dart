@@ -100,4 +100,228 @@ void main() {
       'Wick <=2',
     );
   });
+
+  group('the title of a choice says what happens to the cards', () {
+    const inHand = TargetFilter(owner: .self, zone: .hand);
+    const theirs = TargetFilter(owner: .opponent, zone: .character);
+    const both = TargetFilter(owner: .any, zone: .leaderOrCharacter);
+    const chosen = TargetFilter(owner: .opponent, zone: .field, chosen: true);
+
+    String title(
+      EffectStep effect, {
+      int least = 1,
+      int most = 1,
+      int there = 5,
+      GameWords words = const GameWords(),
+    }) => targetTitle(
+      SelectTargetsPrompt(
+        player: .p1,
+        sourceInstanceId: 's',
+        abilityId: 'a',
+        candidateInstanceIds: [for (var i = 0; i < there; i++) '$i'],
+        minTargets: least,
+        maxTargets: most,
+        pendingEffect: effect,
+      ),
+      words: words,
+    );
+
+    test('with the number of cards', () {
+      const discard = DrawThenTrashEffect(drawCount: 2, trashCount: 2);
+      expect(title(discard, least: 2, most: 2), 'Choose 2 cards to trash');
+      expect(title(discard), 'Choose a card to trash');
+      const ko = KoTargetEffect(target: theirs);
+      expect(title(ko, least: 0), 'Choose a Character to KO');
+      expect(title(ko, least: 0, most: 2), 'Choose up to 2 Characters to KO');
+      // There are fewer than the effect could take.
+      expect(
+        title(ko, least: 0, most: 9, there: 3),
+        'Choose up to 3 Characters to KO',
+      );
+      expect(
+        title(ko, least: 0, most: 2, there: 1),
+        'Choose a Character to KO',
+      );
+      const pay = PayOrMoreEffect(
+        CardsCost(kind: .moveCards, target: inHand, count: 1, to: .trash),
+        maxTargets: 4,
+      );
+      expect(title(pay, most: 4), 'Choose 1 to 4 cards to trash');
+    });
+
+    test('for each kind of effect', () {
+      MoveCardsEffect move(CardDestination to) =>
+          MoveCardsEffect(target: inHand, to: to);
+      GrantKeywordEffect grant(CardKeyword keyword, [TargetFilter on = both]) =>
+          GrantKeywordEffect(target: on, keyword: keyword, duration: .thisTurn);
+      const gift = ModifyPowerEffect(
+        target: both,
+        delta: 1000,
+        duration: .thisTurn,
+      );
+      for (final (effect, text) in <(EffectStep, String)>[
+        (move(.trash), 'a card to trash'),
+        (move(.hand), 'a card to return to the hand'),
+        (move(.deckTop), 'a card to put on top of the deck'),
+        (move(.deckBottom), 'a card to put under the deck'),
+        (move(.deckTopOrBottom), 'a card to put into the deck'),
+        (move(.deckShuffled), 'a card to shuffle into the deck'),
+        (move(.lifeTop), 'a card to put on top of the Life'),
+        (move(.lifeBottom), 'a card to put under the Life'),
+        (move(.lifeTopOrBottom), 'a card to add to the Life'),
+        (
+          const BounceToHandEffect(target: theirs),
+          'a Character to return to the hand',
+        ),
+        (
+          const BottomDeckEffect(target: theirs),
+          'a Character to put under the deck',
+        ),
+        (const RestTargetEffect(target: theirs), 'a Character to rest'),
+        (
+          const RestTargetEffect(target: theirs, orEnergy: true),
+          'a card to rest',
+        ),
+        (const SetActiveEffect(target: both), 'a card to make active'),
+        (const PlayCardEffect(target: inHand), 'a card to play'),
+        (const ActivateEventEffect(target: inHand), 'an Event to use'),
+        (const RevealFromHandEffect(target: inHand), 'a card to show'),
+        (
+          const UseLifeTriggerEffect(target: inHand),
+          'a card to use its [Trigger]',
+        ),
+        (
+          const RedirectAttackEffect(target: both),
+          'a card to be attacked instead',
+        ),
+        (gift, 'a card to get +1000 power'),
+        (
+          const ModifyPowerEffect(
+            target: both,
+            delta: 0,
+            value: 0,
+            duration: .thisTurn,
+          ),
+          'a card to set to 0 power',
+        ),
+        (
+          const ModifyCostEffect(
+            target: theirs,
+            delta: -2,
+            duration: .thisTurn,
+          ),
+          'a Character to get −2 cost',
+        ),
+        (
+          const SetBasePowerEffect(
+            target: both,
+            power: 7000,
+            duration: .thisTurn,
+          ),
+          'a card to get 7000 base power',
+        ),
+        (
+          const SwapBasePowerEffect(
+            first: both,
+            second: both,
+            duration: .thisTurn,
+          ),
+          'a card to swap its base power',
+        ),
+        (
+          const SwapBasePowerEffect(
+            first: both,
+            second: both,
+            duration: .thisTurn,
+            firstId: '1',
+          ),
+          'a card to swap base power with',
+        ),
+        (grant(.blocker), 'a card to gain [Blocker]'),
+        (grant(.cannotAttack, theirs), 'a Character to stop from attacking'),
+        (grant(.staysRested, theirs), 'a Character to keep rested'),
+        (
+          const AttachRestedEnergyEffect(target: both, count: 1),
+          'a card to get 1 Energy',
+        ),
+        (
+          const AttachEnergyEffect(target: both, count: 2, upTo: true),
+          'a card to get up to 2 Energy',
+        ),
+        (
+          const AttachEnergyEffect(target: both, count: 2, targetId: '1'),
+          'a card to take Energy from',
+        ),
+        (
+          WithTargetEffect(
+            target: theirs,
+            effects: [
+              const RestTargetEffect(target: chosen),
+              grant(.staysRested, chosen),
+              // About other cards than the chosen one.
+              const KoTargetEffect(target: theirs),
+            ],
+          ),
+          'a Character to rest and keep rested',
+        ),
+        (
+          const WithTargetEffect(
+            target: theirs,
+            effects: [
+              SetBasePowerEffect(
+                target: TargetFilter(owner: .self, zone: .leader),
+                power: 0,
+                duration: .thisTurn,
+                sameAs: chosen,
+              ),
+            ],
+          ),
+          'a Character to copy the power of',
+        ),
+        // Nothing here says what happens to the card.
+        (
+          const WithTargetEffect(target: both, effects: [DrawCardsEffect(1)]),
+          'a card',
+        ),
+      ]) {
+        expect(title(effect), 'Choose $text');
+      }
+    });
+
+    test('in the words of the game', () {
+      expect(
+        title(const RestTargetEffect(target: theirs), words: words),
+        'Choose an Ally to rest',
+      );
+      expect(
+        title(
+          const DrawThenTrashEffect(drawCount: 1, trashCount: 2),
+          least: 2,
+          most: 2,
+          words: words,
+        ),
+        'Choose 2 cards to put into the Ashes',
+      );
+      expect(
+        title(
+          const GrantKeywordEffect(
+            target: both,
+            keyword: .rush,
+            duration: .thisTurn,
+          ),
+          words: words,
+        ),
+        'Choose a card to gain [Swift]',
+      );
+      const ko = KoTargetEffect(target: theirs);
+      expect(
+        title(ko, words: const GameWords(knockedOut: 'K.O.')),
+        'Choose a Character to K.O.',
+      );
+      expect(
+        title(ko, words: const GameWords(knockedOut: 'Defeated')),
+        'Choose a Character to get Defeated',
+      );
+    });
+  });
 }

@@ -1,9 +1,11 @@
 import 'package:corsair_lobby/src/ui/lobby_live_sections.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 void main() {
   final fixedNow = DateTime.utc(2026, 6, 1, 12);
@@ -215,6 +217,15 @@ void main() {
 
   group('LiveMatchesSection', () {
     testWidgets('renders empty state without count tag', (tester) async {
+      // The letters of tests are twice as wide, so they need more lines.
+      await tester.runAsync(() async {
+        await loadRealmFonts();
+        final hand = FontLoader(RealmTexts.hand)
+          ..addFont(
+            rootBundle.load('packages/realm_ui/fonts/RealmHand-Regular.ttf'),
+          );
+        await hand.load();
+      });
       await pumpSections(
         tester,
         child: LiveMatchesSection(matches: const [], onSpectate: (_) {}),

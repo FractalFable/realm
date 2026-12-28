@@ -272,6 +272,52 @@ void main() {
     });
   }
 
+  for (final (size, brightness, color) in const [
+    (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
+    (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(390, 844), Brightness.dark, 0xFF6B2D5C),
+    (Size(568, 320), Brightness.light, 0xFF0B6E4F),
+  ]) {
+    testWidgets('the powers of a battle are where the sides are at $size', (
+      tester,
+    ) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      final banner = find.byKey(const ValueKey('corsair_battle_banner'));
+      Offset at(Finder finder) =>
+          tester.getCenter(find.descendant(of: banner, matching: finder));
+
+      /// Whether [upper] is right above [lower], each beside its sign.
+      void expectOrder((String, IconData) upper, (String, IconData) lower) {
+        final top = at(find.text(upper.$1));
+        final bottom = at(find.text(lower.$1));
+        expect(top.dy, lessThan(bottom.dy));
+        expect(top.dx, moreOrLessEquals(bottom.dx, epsilon: 2));
+        expect(
+          at(find.byIcon(upper.$2)).dy,
+          moreOrLessEquals(top.dy, epsilon: 2),
+        );
+        expect(
+          at(find.byIcon(lower.$2)).dy,
+          moreOrLessEquals(bottom.dy, epsilon: 2),
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      // Player 2 attacks with 5000, and player 1 has 6000 with the counter.
+      const attacker = ('5000', RealmIcons.sword);
+      const defender = ('6000', RealmIcons.shield);
+      await show(attack(counter: 1000));
+      expectOrder(attacker, defender);
+      await show(attack(counter: 1000), viewer: .p2);
+      expectOrder(defender, attacker);
+    });
+  }
+
   testWidgets('the ring pulses, rests, and stands still on demand', (
     tester,
   ) async {
@@ -315,6 +361,53 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(moves(), isFalse);
     }
+  });
+
+  testWidgets('rings that start one after the other beat together', (
+    tester,
+  ) async {
+    Future<void> show({required bool both}) => tester.pumpWidget(
+      Column(
+        children: [
+          const WaitingRing(
+            color: Color(0xFF00FF00),
+            child: SizedBox.square(dimension: 50),
+          ),
+          WaitingRing(
+            isOn: both,
+            color: const Color(0xFF00FF00),
+            child: const SizedBox.square(dimension: 50),
+          ),
+        ],
+      ),
+    );
+    await show(both: false);
+    await tester.pump(const Duration(milliseconds: 800));
+    await show(both: true);
+    // The new one joins the beat, and does not start it again.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // One that comes during a rest waits for the next beat with it.
+    await show(both: false);
+    await tester.pumpAndSettle();
+    await show(both: true);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // With a time of its own, one would always move while the other rests.
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    // The other one goes on alone.
+    await show(both: false);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.binding.hasScheduledFrame, isTrue);
   });
 
   testWidgets('a ring that was never on goes away quietly', (tester) async {

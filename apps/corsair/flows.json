@@ -16,6 +16,19 @@
       ]
     },
     {
+      "name": "choose_deck_in_lobby",
+      "args": [
+        "--tap",
+        "corsair_lobby_change_deck_button",
+        "--tap",
+        "corsair_lobby_deck_starter-blue",
+        "--expect",
+        "• Blue",
+        "--absent",
+        "Choose your deck"
+      ]
+    },
+    {
       "name": "browse_decks",
       "args": [
         "--tap",
@@ -533,6 +546,31 @@
         "corsair_solo_setup_start_button",
         "--expect",
         "Solo Bot (Planning, Aggressive)"
+      ]
+    },
+    {
+      "name": "watch_two_bots",
+      "args": [
+        "--tap",
+        "corsair_mode_watch_button",
+        "--tap",
+        "corsair_watch_setup_start_button",
+        "--tap",
+        "corsair_replay_play_pause",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_prev_turn",
+        "--expect",
+        "Turn 2",
+        "--expect",
+        "Sapphire Guild Starter (EX01-029)",
+        "--absent",
+        "mistake in the app"
       ]
     },
     {

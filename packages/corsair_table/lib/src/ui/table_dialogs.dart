@@ -453,6 +453,7 @@ Future<void> showShortcutsHelpDialog(
       ('M', 'Set a checkpoint'),
       ('Esc', 'Unselect, like a right-click or a click beside the cards'),
       ('← / →', 'Step Replay backward / forward'),
+      ('Shift ← / →', 'Go to the turn before / after in a Replay'),
       ('P', 'Play / Pause Replay'),
       // The app has it, and so do browsers there.
       if (defaultTargetPlatform == .windows) ('F11', 'Fullscreen on or off'),
