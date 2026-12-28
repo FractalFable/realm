@@ -11,7 +11,7 @@ description: "Adds or changes an HTTP endpoint in a Realm server, with its share
    - `services/`: the logic, if there is any. Recompute prices, totals, and availability here, and never trust the client's
    - `repositories/`: an interface plus SQL with named parameters only
 
-   Copy the shape of `apps/tavern_server/lib/src/menu/`. Pass the repository into `create<App>ServerApp`, export new public types from the package's main library file, and add them to its `AGENTS.md`.
+   Copy the shape of `apps/tavern_server/lib/src/menu/`. Pass the repository into `create<App>ServerApp`, and export new public types from the package's main library file.
 3. **Errors**: expected failures become an `ApiError` with an `ApiErrorCode`. Never return exception text or stack traces.
 4. **Public routes** need a per-IP rate limit and a body size limit: `app.handle(endpoint, ..., limiter:, maxBodyBytes:)` has both. Allow about 600 requests a minute for reads, because guests on the venue's Wi-Fi share one address, and far fewer for writes. Give each module its own limiter, with `trustProxy` passed on as `lib/<app>_server.dart` does for the menu.
 5. **Routes that need sign-in** (`requiresAuth: true`) are registered with `app.handleAs(endpoint, who, ...)`, where `who` is a `SessionAuthenticator` from `realm_auth`: `anyone`, `admin`, or `confirmedAdmin` for whatever manages accounts. `app.handle` refuses them at startup. Copy how `packages/realm_auth/lib/src/http/auth_endpoints.dart` registers them.

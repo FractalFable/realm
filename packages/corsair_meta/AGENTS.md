@@ -2,7 +2,7 @@
 
 - **Purpose**: Meta simulator screen for Corsair: decks play each other for matchup statistics, and improve themselves for the meta.
 - **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`, `web`.
-- **Public API**: `lib/corsair_meta.dart` (`MetaScreen`, `MetaCubit`, `MetaState`, `MetaCandidate`, `MetaEffort`, `MetaPlayers`, `DeckImprovement`).
+- **Public API**: `lib/corsair_meta.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_meta`.
 - **Invariants**:
   - The simulation itself is in `corsair_core`; this package only chooses, paces, and shows it.
