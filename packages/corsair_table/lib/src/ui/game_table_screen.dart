@@ -1742,6 +1742,7 @@ class _BoardZoneSection extends StatelessWidget {
             !inBattle &&
             !isAimed &&
             _isChoosing,
+        cannotAttack: _cannotAttack(card, def),
         inBattle: inBattle || isAimed,
         isWaiting: answersOn == card.instanceId,
         isAbout:
@@ -1815,6 +1816,20 @@ class _BoardZoneSection extends StatelessWidget {
       isOwn: isBottom,
       child: wrappedSource,
     );
+  }
+
+  /// Whether [card] is a Character that can attack nothing in the turn of its
+  /// player. In the other turn, it matters only who can block.
+  bool _cannotAttack(CardInstance card, CardDefinition def) {
+    final projected = active.projectedState;
+    if (def.type != .character || projected.activePlayer != board.seat) {
+      return false;
+    }
+    final foe = projected.boardOf(board.seat.opponent);
+    return !projected.canAttack(card, catalog) ||
+        ![foe.leader, ...foe.characters].any(
+          (target) => projected.canBeAttacked(target, catalog, attacker: card),
+        );
   }
 
   /// Why a card is highlighted, in the order of [_isCardHighlighted].
