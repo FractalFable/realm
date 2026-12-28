@@ -371,51 +371,17 @@ enum ReservationStrings {
   static ReservationStrings fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
 
-  static const _days = {
-    en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-    sl: ['pon.', 'tor.', 'sre.', 'čet.', 'pet.', 'sob.', 'ned.'],
-    de: ['Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.', 'So.'],
-    it: ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'],
-    hr: ['pon.', 'uto.', 'sri.', 'čet.', 'pet.', 'sub.', 'ned.'],
-  };
-  static const _months = [
-    ...['January', 'February', 'March', 'April', 'May', 'June', 'July'],
-    ...['August', 'September', 'October', 'November', 'December'],
-  ];
+  // The field `name` hides the name of the value.
+  GuestLanguage get _language => .values.byName(EnumName(this).name);
 
   /// Such as `Fri 19 June`.
-  String date(DateTime date) {
-    final day = _days[this]![date.weekday - 1];
-    return switch (this) {
-      en => '$day ${date.day} ${_months[date.month - 1]}',
-      sl => '$day ${date.day}. ${date.month}.',
-      de => '$day, ${date.day}.${date.month}.',
-      it => '$day ${date.day}/${date.month}',
-      hr => '$day, ${date.day}. ${date.month}.',
-    };
-  }
+  String date(DateTime date) => _language.reservationDate(date);
 
   /// Such as `Fri 19 June, 19:30`.
-  String moment(DateTime at) =>
-      '${date(at)}, ${OpeningPeriod.formatTime(at.hour * 60 + at.minute)}';
+  String moment(DateTime at) => _language.reservationMoment(at);
 
   /// Such as `4 people`.
-  String people(int count) => switch (this) {
-    en => count == 1 ? '1 person' : '$count people',
-    sl => switch (count % 100) {
-      1 => '$count oseba',
-      2 => '$count osebi',
-      3 || 4 => '$count osebe',
-      _ => '$count oseb',
-    },
-    de => count == 1 ? '1 Person' : '$count Personen',
-    it => count == 1 ? '1 persona' : '$count persone',
-    hr => switch ((count % 10, count % 100)) {
-      (_, 12 || 13 || 14) => '$count osoba',
-      (2 || 3 || 4, _) => '$count osobe',
-      _ => '$count osoba',
-    },
-  };
+  String people(int count) => _language.reservationPeople(count);
 
   /// What became of a reservation.
   String status(ReservationStatus status) => switch (status) {

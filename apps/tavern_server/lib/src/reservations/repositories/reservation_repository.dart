@@ -15,11 +15,29 @@ typedef GuestReservation = ({
   ReservationStatus status,
 });
 
+/// A message about an answer that is due.
+typedef WaitingMessage = ({
+  String id,
+  MessageChannel channel,
+
+  /// The guest's email address or phone number.
+  String to,
+  GuestLanguage language,
+  GuestReservation reservation,
+
+  /// How often the server has tried, with this time.
+  int tries,
+});
+
 /// Stores in Postgres which tables guests want to come to.
 class ReservationRepository(final Pool<void> _database) {
   /// How many can wait for an answer. Anybody on the internet can send one, and
   /// staff would not find the real ones among more.
   static const maxWaiting = 50;
+
+  /// How long after a try the next one may begin. Longer than any of them takes,
+  /// so a message that is still being sent by then never will be.
+  static const messageRetryAfter = Duration(minutes: 2);
 
   /// Those that are not old enough to go away.
   static const _counts = '''
@@ -67,9 +85,10 @@ WHERE r.status = 'requested' AND $_counts'''),
     await tx.execute(
       Sql.named('''
 INSERT INTO reservations
-  (token_hash, starts_at, guests, name, phone, note, changed_at)
+  (token_hash, starts_at, guests, name, phone, note, email, language,
+    changed_at)
 VALUES (@hash:bytea, @at:timestamp, @guests:int4, @name:text, @phone:text,
-  @note:text, @moment:timestamptz)'''),
+  @note:text, @email:text, @language:text, @moment:timestamptz)'''),
       parameters: {
         'hash': tokenHash,
         'at': request.at,
@@ -77,6 +96,8 @@ VALUES (@hash:bytea, @at:timestamp, @guests:int4, @name:text, @phone:text,
         'name': request.name,
         'phone': request.phone,
         'note': request.note,
+        'email': request.email,
+        'language': request.language?.name,
         'moment': now.moment,
       },
     );
@@ -120,6 +141,12 @@ ORDER BY r.starts_at, r.id'''),
     };
   }
 
+  /// An earlier message says nothing about the new status. One that is on its way
+  /// goes out, but nobody waits for it.
+  static const _noMessage = '''
+message_id = NULL, message_channel = NULL, message_state = NULL,
+  message_due_at = NULL, message_tries = 0''';
+
   /// The guest does not come after all. Returns whether that is new.
   Future<ApiResult<({GuestReservation reservation, bool isNew})>> cancel(
     Uint8List tokenHash,
@@ -142,7 +169,7 @@ ORDER BY r.starts_at, r.id'''),
     await tx.execute(
       Sql.named('''
 UPDATE reservations SET status = 'cancelled', table_id = NULL,
-  changed_at = @moment:timestamptz
+  changed_at = @moment:timestamptz, $_noMessage
 WHERE token_hash = @hash:bytea'''),
       parameters: {'hash': tokenHash, 'moment': now.moment},
     );
@@ -161,7 +188,7 @@ WHERE token_hash = @hash:bytea'''),
     final rows = await _database.execute(
       Sql.named('''
 SELECT r.id::text, r.starts_at, r.guests, r.name::text, r.phone, r.note::text,
-  r.status, r.table_id::text
+  r.status, r.table_id::text, r.email, r.message_channel, r.message_state
 FROM reservations r WHERE $_counts
 ORDER BY r.starts_at, r.id'''),
       parameters: _at(now),
@@ -184,6 +211,15 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
             note: row[5] as String?,
             status: .fromName(row[6]! as String),
             tableId: row[7] as String?,
+            email: row[8] as String?,
+            message: switch ((row[9], row[10])) {
+              (final String channel, final String state) =>
+                ReservationMessageDto(
+                  channel: .fromName(channel),
+                  state: state == 'sending' ? .waiting : .fromName(state),
+                ),
+              _ => null,
+            },
           ),
       ],
       tables: [
@@ -200,10 +236,15 @@ ORDER BY zone COLLATE natural_order NULLS FIRST, name COLLATE natural_order, id'
   }
 
   /// Stores what staff say. Returns whether that is new.
+  ///
+  /// If it is a new answer to the guest, a message about it waits from now on,
+  /// through one of [channels]: an email if they have given an address, and
+  /// otherwise a text message.
   Future<ApiResult<bool>> answer(
     AnswerReservationRequest request,
-    VenueTime now,
-  ) => _database.runTx((tx) async {
+    VenueTime now, {
+    Set<MessageChannel> channels = const {},
+  }) => _database.runTx((tx) async {
     final AnswerReservationRequest(:id, :status) = request;
     final table = status == .declined ? null : request.tableId;
     if (!isUuid(id)) {
@@ -224,14 +265,20 @@ SELECT FROM venue_tables WHERE id = @id:uuid FOR KEY SHARE'''),
     }
     final rows = await tx.execute(
       Sql.named('''
-SELECT r.status, r.table_id::text FROM reservations r
+SELECT r.status, r.table_id::text, r.starts_at, r.email IS NOT NULL
+FROM reservations r
 WHERE r.id = @id:uuid AND $_counts FOR UPDATE'''),
       parameters: {'id': id, ..._at(now)},
     );
     if (rows.isEmpty) {
       return Err(_notFound);
     }
-    final [name as String, oldTable as String?] = rows.single;
+    final [
+      name as String,
+      oldTable as String?,
+      at as DateTime,
+      hasEmail as bool,
+    ] = rows.single;
     final old = ReservationStatus.fromName(name);
     if (!old.canBecome(status)) {
       return Err(_cannotChange);
@@ -239,10 +286,29 @@ WHERE r.id = @id:uuid AND $_counts FOR UPDATE'''),
     if (old == status && oldTable == table) {
       return const Ok(false);
     }
+    // Who is here, or should have been by now, needs no message.
+    final isNews =
+        status != .arrived && old != .arrived && at.isAfter(now.local);
+    final channel = switch (hasEmail) {
+      _ when !isNews => null,
+      true when channels.contains(MessageChannel.email) => MessageChannel.email,
+      _ when channels.contains(MessageChannel.sms) => MessageChannel.sms,
+      _ => null,
+    };
+    final message = switch (channel) {
+      // Only the table is another one, which the guest does not hear about.
+      _ when old == status => '',
+      null => ', $_noMessage',
+      _ =>
+        '''
+, message_id = gen_random_uuid(), message_channel = '${channel.name}',
+  message_state = 'waiting', message_due_at = @moment:timestamptz,
+  message_tries = 0''',
+    };
     await tx.execute(
       Sql.named('''
 UPDATE reservations SET status = @status:text, table_id = @table:uuid,
-  changed_at = @moment:timestamptz
+  changed_at = @moment:timestamptz$message
 WHERE id = @id:uuid'''),
       parameters: {
         'id': id,
@@ -253,6 +319,82 @@ WHERE id = @id:uuid'''),
     );
     return const Ok(true);
   });
+
+  /// Gives up every message that a server was sending when it stopped, and says
+  /// whether there was one. The guest may have got it, so it does not go out
+  /// again, and staff get to know.
+  Future<bool> stopLostMessages(VenueTime now) async {
+    final rows = await _database.execute(
+      Sql.named('''
+UPDATE reservations SET message_state = 'failed', message_due_at = NULL
+WHERE message_state = 'sending' AND message_due_at <= @moment:timestamptz'''),
+      parameters: {'moment': now.moment},
+    );
+    return rows.affectedRows > 0;
+  }
+
+  /// Takes the message that has waited longest, if one is due. No other server
+  /// gets it. Call [postponeMessage] or [finishMessage] after that.
+  Future<WaitingMessage?> claimMessage(VenueTime now) async {
+    final rows = await _database.execute(
+      Sql.named('''
+UPDATE reservations SET message_state = 'sending',
+  message_tries = message_tries + 1,
+  message_due_at = @moment:timestamptz + make_interval(secs => @pause:int4)
+WHERE id = (
+  SELECT id FROM reservations
+  WHERE message_state = 'waiting' AND message_due_at <= @moment:timestamptz
+  ORDER BY message_due_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING message_id::text, message_channel, email, phone, language, starts_at,
+  guests, status, message_tries'''),
+      parameters: {'moment': now.moment, 'pause': messageRetryAfter.inSeconds},
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final row = rows.single;
+    final channel = MessageChannel.fromName(row[1]! as String);
+    return (
+      id: row[0]! as String,
+      channel: channel,
+      to: switch (channel) {
+        .email => row[2]! as String,
+        .sms => row[3]! as String,
+      },
+      language: GuestLanguage.values.asNameMap()[row[4]] ?? .en,
+      reservation: (
+        at: row[5]! as DateTime,
+        guests: row[6]! as int,
+        status: ReservationStatus.fromName(row[7]! as String),
+      ),
+      tries: row[8]! as int,
+    );
+  }
+
+  /// Lets the message [id] wait for [messageRetryAfter], because no service has
+  /// taken it. Does nothing if there is a newer one, or none any more.
+  Future<void> postponeMessage(String id, VenueTime now) => _database.execute(
+    Sql.named('''
+UPDATE reservations SET message_state = 'waiting',
+  message_due_at = @moment:timestamptz + make_interval(secs => @pause:int4)
+WHERE message_id = @id:uuid'''),
+    parameters: {
+      'id': id,
+      'moment': now.moment,
+      'pause': messageRetryAfter.inSeconds,
+    },
+  );
+
+  /// Notes that the message [id] is [state] for good. Does nothing if there is a
+  /// newer one, or none any more.
+  Future<void> finishMessage(String id, MessageState state) =>
+      _database.execute(
+        Sql.named('''
+UPDATE reservations SET message_state = @state:text, message_due_at = NULL
+WHERE message_id = @id:uuid'''),
+        parameters: {'id': id, 'state': state.name},
+      );
 
   /// Deletes what nobody needs any more, with the names and phone numbers.
   Future<void> forgetOld(VenueTime now) => _forgetOld(_database, now);

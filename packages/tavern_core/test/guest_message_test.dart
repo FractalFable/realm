@@ -88,4 +88,34 @@ void main() {
       expect(internationalPhone(phone, countryCode: country), expected);
     }
   });
+
+  test('every language can write about a reservation', () {
+    final at = DateTime.utc(2026, 6, 19, 19, 30);
+    expect(
+      {
+        for (final one in GuestLanguage.values)
+          one.name: one.reservationMoment(at),
+      },
+      {
+        'en': 'Fri 19 June, 19:30',
+        'sl': 'pet. 19. 6., 19:30',
+        'de': 'Fr., 19.6., 19:30',
+        'it': 'ven 19/6, 19:30',
+        'hr': 'pet., 19. 6., 19:30',
+      },
+    );
+    expect(GuestLanguage.en.reservationPeople(1), '1 person');
+    expect(
+      [
+        for (final n in [1, 2, 3, 5, 12]) GuestLanguage.sl.reservationPeople(n),
+      ],
+      ['1 oseba', '2 osebi', '3 osebe', '5 oseb', '12 oseb'],
+    );
+    expect(
+      [
+        for (final n in [1, 2, 5, 12]) GuestLanguage.hr.reservationPeople(n),
+      ],
+      ['1 osoba', '2 osobe', '5 osoba', '12 osoba'],
+    );
+  });
 }

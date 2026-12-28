@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:realm_auth/realm_auth.dart' show hashSecretToken;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_core/tavern_core.dart';
@@ -7,12 +9,16 @@ import '../../db/venue_clock.dart';
 import '../../venue/repositories/venue_repository.dart';
 import '../repositories/reservation_repository.dart';
 import 'reservation_days.dart';
+import 'reservation_messenger.dart';
 
 /// Lets guests ask for a table, and staff answer.
 class ReservationService(
   final ReservationRepository _reservations,
   final VenueRepository _venue,
   final VenueClock _clock, {
+
+  /// Tells guests what staff have answered.
+  required final ReservationMessenger _messenger,
 
   /// Called after every change is stored, such as to tell the staff's screens.
   final void Function()? _onChanged,
@@ -26,6 +32,7 @@ class ReservationService(
       (await _venue.load()).openingHours,
       (await _clock.now()).local,
     ),
+    channels: await _messenger.channels(),
   );
 
   /// Asks for a table. Sending the same token again changes nothing. If the venue
@@ -86,12 +93,25 @@ class ReservationService(
 
   /// Stores what staff say.
   Future<ApiResult<void>> answer(AnswerReservationRequest request) async {
-    final result = await _reservations.answer(request, await _clock.now());
+    final result = await _reservations.answer(
+      request,
+      await _clock.now(),
+      channels: await _messenger.channels(),
+    );
     if (result.valueOrNull ?? false) {
       _onChanged?.call();
+      // Staff do not wait for it. They see later how it went.
+      unawaited(sendMessages());
     }
     return result;
   }
+
+  /// Sends the messages that are due. Call it now and then, for those that did
+  /// not go out at once. Never fails.
+  Future<void> sendMessages() => _messenger.sendDue();
+
+  /// Waits for the message that is just going out, and sends no more.
+  Future<void> close() => _messenger.close();
 
   /// Deletes what nobody needs any more. Call it now and then.
   Future<void> forgetOld() async =>
