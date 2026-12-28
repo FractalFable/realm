@@ -341,6 +341,25 @@
       ]
     },
     {
+      "name": "play_again",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_play_again",
+        "--expect",
+        "Solo Bot",
+        "--absent",
+        "Review Match"
+      ]
+    },
+    {
       "name": "review_earlier_match",
       "args": [
         "--tap",

@@ -230,4 +230,77 @@ void main() {
     await play(cubit, 3);
     expect(table(cubit).errorBanner, isNull);
   });
+
+  group('play again', () {
+    test('starts the same match with other cards', () async {
+      final cubit = open();
+      await cubit.startSoloBot(
+        playerDeck: red,
+        botDeck: buildStarterDeck(.green),
+        difficulty: .tactical,
+        seed: 5,
+        playerHandle: 'Captain',
+        botHandle: 'Solo Bot (Tactical)',
+      );
+      expect(cubit.canPlayAgain, isFalse);
+      await cubit.playAgain();
+      expect(cubit.localReplayRecord!.seed, 5);
+
+      await cubit.concede();
+      expect(cubit.canPlayAgain, isTrue);
+      // A second tap in the same moment does nothing.
+      await [cubit.playAgain(), cubit.playAgain()].wait;
+
+      final record = cubit.localReplayRecord!;
+      expect(record.seed, isNot(5));
+      expect(record.p1Deck.toJson(), red.toJson());
+      expect(record.p2Deck.toJson(), buildStarterDeck(.green).toJson());
+      expect(cubit.botDifficulty, BotDifficulty.tactical);
+      expect(table(cubit).p1Handle, 'Captain');
+      expect(table(cubit).p2Handle, 'Solo Bot (Tactical)');
+      expect(table(cubit).isPlaying, isTrue);
+      expect(cubit.canPlayAgain, isFalse);
+
+      // It can go on after a reload, also before the first action.
+      final reloaded = open();
+      expect(await reloaded.resumeLocalMatch(.soloBot), isTrue);
+      expect(reloaded.localReplayRecord!.seed, record.seed);
+    });
+
+    test('works for goldfish', () async {
+      final cubit = open();
+      await cubit.startGoldfish(playerDeck: red, seed: 5);
+      await cubit.concede();
+      await cubit.playAgain();
+      expect(table(cubit).mode, TableMode.goldfish);
+      expect(table(cubit).p2Handle, 'Goldfish');
+      expect(table(cubit).isPlaying, isTrue);
+      expect(cubit.localReplayRecord!.seed, isNot(5));
+    });
+
+    test('is not for the matches of another mode, or a replay', () async {
+      final run = TableCubit(
+        catalog: catalog,
+        localMatches: LocalMatchStore(storage, slot: 'run'),
+      );
+      addTearDown(run.close);
+      await run.startSoloBot(playerDeck: red, matchId: 'fight-3');
+      await run.concede();
+      expect(run.canPlayAgain, isFalse);
+
+      final cubit = open();
+      expect(cubit.canPlayAgain, isFalse);
+      await cubit.startSoloBot(
+        playerDeck: red,
+        terms: const MatchTerms(p1: SeatTerms(extraCards: 1)),
+      );
+      await cubit.concede();
+      expect(cubit.canPlayAgain, isFalse);
+
+      await cubit.startSoloBot(playerDeck: red);
+      await cubit.concede();
+      await cubit.openLocalReplay();
+      expect(cubit.canPlayAgain, isFalse);
+    });
+  });
 }
