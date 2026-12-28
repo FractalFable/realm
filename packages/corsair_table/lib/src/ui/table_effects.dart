@@ -622,6 +622,10 @@ class _TableEffectsState extends State<TableEffects> {
           widget.move.to.isCard &&
           !_anchors.containsKey(widget.move.to),
     );
+    // Not the middle of the page: the column beside the table is no part of it.
+    final boards =
+        _rectOf(const .boards()) ??
+        Offset.zero & (context.findRenderObject()! as RenderBox).size;
     // The blow comes first, and then what follows from it.
     var delay = effects.any((effect) => effect is AttackEnded)
         ? const Duration(milliseconds: 180)
@@ -662,6 +666,7 @@ class _TableEffectsState extends State<TableEffects> {
             isMine: seat == widget.active.bottomSeat,
             from: start,
             to: end,
+            boards: boards,
             delay: leaves,
             onStart: effect.isDrawn && heard.add(leaves) ? onDraw : null,
             definition: widget.catalog[effect.card?.cardId ?? ''],
@@ -710,6 +715,7 @@ class _TableEffectsState extends State<TableEffects> {
                   '${own ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
                   '${another ? 'extra ' : ''}turn',
               own: own,
+              boards: boards,
               onDone: _onDone,
             ),
           );
@@ -949,6 +955,9 @@ class const _Flight({
   required final bool isMine,
   required final Rect from,
   required final Rect to,
+
+  /// Where both boards are: a card that is shown stops in their middle.
+  required final Rect boards,
   required final Duration delay,
   required final CardDefinition? definition,
   required final GameWords words,
@@ -963,7 +972,6 @@ class const _Flight({
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final middle = screen.center(Offset.zero);
     final large = math.min(
       220,
       math.min(screen.width * 0.42, screen.height * 0.5 / BoardCardTile.ratio),
@@ -1018,7 +1026,7 @@ class const _Flight({
             final off = _part(t, 0.78, 1, Curves.easeInCubic);
             width = start + (large - start) * up - (large - end) * off;
             center = Offset.lerp(
-              Offset.lerp(from.center, middle, up),
+              Offset.lerp(from.center, boards.center, up),
               to.center,
               off,
             )!;
@@ -1150,11 +1158,14 @@ class const _Blow({
   }
 }
 
-/// Whose turn starts, in large letters across the table. They land from close
+/// Whose turn starts, in large letters across both boards. They land from close
 /// up, stay for a moment, and fade away towards the player.
 class const _TurnBanner({
   required final String text,
   required final bool own,
+
+  /// Where both boards are.
+  required final Rect boards,
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends StatelessWidget {
@@ -1165,9 +1176,8 @@ class const _TurnBanner({
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
     final size = math
-        .min(screen.width * 0.17, screen.height * 0.2)
+        .min(boards.width * 0.17, boards.height * 0.3)
         .clamp(44, 150)
         .toDouble();
     final style = context.texts.display.copyWith(fontSize: size);
@@ -1201,20 +1211,23 @@ class const _TurnBanner({
     return _Once(
       duration: const Duration(milliseconds: 1600),
       onDone: () => onDone(this),
-      builder: (context, t) => Opacity(
-        opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
-        child: Transform.scale(
-          scale:
-              1.7 -
-              0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
-              0.15 * _part(t, 0.72, 1, Curves.easeIn),
-          child: Center(
-            child: FittedBox(
-              fit: .scaleDown,
-              child: Padding(
-                // Room for the outline, also of a long name.
-                padding: EdgeInsets.symmetric(horizontal: size * 0.35),
-                child: letters,
+      builder: (context, t) => Positioned.fromRect(
+        rect: boards,
+        child: Opacity(
+          opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
+          child: Transform.scale(
+            scale:
+                1.7 -
+                0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
+                0.15 * _part(t, 0.72, 1, Curves.easeIn),
+            child: Center(
+              child: FittedBox(
+                fit: .scaleDown,
+                child: Padding(
+                  // Room for the outline, also of a long name.
+                  padding: EdgeInsets.symmetric(horizontal: size * 0.35),
+                  child: letters,
+                ),
               ),
             ),
           ),
