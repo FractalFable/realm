@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:tavern_core/tavern_core.dart';

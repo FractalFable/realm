@@ -436,7 +436,7 @@ Future<void> showShortcutsHelpDialog(
       ),
       if (rules.uses(.attach)) ('E', 'Give ${catalog.words.energy} to a card'),
       ('L', 'Toggle Action Log'),
-      ('M', 'Mark this moment for a report'),
+      ('M', 'Set a checkpoint'),
       ('Esc', 'Cancel selection or attach mode'),
       ('← / →', 'Step Replay backward / forward'),
       ('P', 'Play / Pause Replay'),

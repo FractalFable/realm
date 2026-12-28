@@ -75,12 +75,17 @@ _Status _statusOf(
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
   required bool onPanel,
+
+  /// Whether this goes into the bar of a phone, which has room for two buttons.
+  required bool isPhone,
 }) {
   final projected = active.projectedState;
   final words = catalog.words;
   final turn =
       'Turn ${projected.turnNumber} · ${_phaseLabel(projected, catalog)}';
-  if (projected.isGameOver) return _gameOverStatus(context, active, catalog);
+  if (projected.isGameOver) {
+    return _gameOverStatus(context, active, catalog, isPhone: isPhone);
+  }
 
   if (projected.pendingPrompt case final prompt?) {
     final asked = _askedOf(active);
@@ -414,8 +419,9 @@ String? _whyNot(
 _Status _gameOverStatus(
   BuildContext context,
   TableActive active,
-  CardCatalog catalog,
-) {
+  CardCatalog catalog, {
+  required bool isPhone,
+}) {
   final projected = active.projectedState;
   final winner = switch (projected.winner) {
     null => 'Draw',
@@ -430,59 +436,90 @@ _Status _gameOverStatus(
     null => 'Match Ended',
   };
   final cubit = context.read<TableCubit>();
+  final hasCheckpoint = cubit.canGoBackToCheckpoint;
+  final checkpoint = Semantics(
+    identifier: 'corsair_back_to_checkpoint',
+    child: RealmButton(
+      key: const ValueKey('corsair_back_to_checkpoint'),
+      onPressed: () => unawaited(goBackToCheckpoint(context, cubit)),
+      icon: const Icon(RealmIcons.flagPennant),
+      child: Text(isPhone ? 'Checkpoint' : 'Back to Checkpoint'),
+    ),
+  );
+  // Only one button is the main one.
+  Widget button({
+    required String id,
+    required String label,
+    required IconData icon,
+    required VoidCallback onPressed,
+    required bool isMain,
+  }) => Semantics(
+    identifier: id,
+    child: isMain
+        ? RealmButton(
+            key: ValueKey(id),
+            onPressed: onPressed,
+            icon: Icon(icon),
+            child: Text(label),
+          )
+        : RealmButton.outline(
+            key: ValueKey(id),
+            onPressed: onPressed,
+            icon: Icon(icon),
+            child: Text(label),
+          ),
+  );
   return _Status(
     key: const ValueKey('corsair_game_over_banner'),
     title: active.isTry ? 'Try over. $winner ($reason)' : '$winner ($reason)',
     tone: .over,
     buttons: [
       if (active.isTry) ...[
-        Semantics(
-          identifier: 'corsair_try_again',
-          child: RealmButton.outline(
-            key: const ValueKey('corsair_try_again'),
+        if (!hasCheckpoint)
+          button(
+            id: 'corsair_try_again',
+            label: 'Try Again',
+            icon: RealmIcons.arrowCounterClockwise,
             onPressed: cubit.tryAgain,
-            icon: const Icon(RealmIcons.arrowCounterClockwise),
-            child: const Text('Try Again'),
+            isMain: false,
           ),
-        ),
-        Semantics(
-          identifier: 'corsair_back_to_review',
-          child: RealmButton(
-            key: const ValueKey('corsair_back_to_review'),
-            onPressed: () => unawaited(cubit.backToReplay()),
-            child: const Text('Back to Review'),
-          ),
+        button(
+          id: 'corsair_back_to_review',
+          label: isPhone && hasCheckpoint ? 'Review' : 'Back to Review',
+          icon: RealmIcons.eye,
+          onPressed: () => unawaited(cubit.backToReplay()),
+          isMain: !hasCheckpoint,
         ),
       ] else ...[
-        if (_hasLocalReplay(active, cubit))
-          Semantics(
-            identifier: 'corsair_watch_local_replay',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_watch_local_replay'),
-              onPressed: () {
-                RealmToasts.of(context).clear();
-                unawaited(cubit.openLocalReplay());
-              },
-              icon: const Icon(RealmIcons.eye),
-              child: const Text('Review Match'),
-            ),
+        // Next to a checkpoint, it is in the menu of a phone.
+        if (_hasLocalReplay(active, cubit) && !(isPhone && hasCheckpoint))
+          button(
+            id: 'corsair_watch_local_replay',
+            label: 'Review Match',
+            icon: RealmIcons.eye,
+            onPressed: () => _reviewMatch(context, cubit),
+            isMain: false,
           ),
         if (cubit.canPlayAgain)
-          Semantics(
-            identifier: 'corsair_play_again',
-            child: RealmButton(
-              key: const ValueKey('corsair_play_again'),
-              onPressed: () {
-                RealmToasts.of(context).clear();
-                unawaited(cubit.playAgain());
-              },
-              icon: const Icon(RealmIcons.arrowCounterClockwise),
-              child: const Text('Play Again'),
-            ),
+          button(
+            id: 'corsair_play_again',
+            label: 'Play Again',
+            icon: RealmIcons.arrowCounterClockwise,
+            onPressed: () {
+              RealmToasts.of(context).clear();
+              unawaited(cubit.playAgain());
+            },
+            isMain: !hasCheckpoint,
           ),
       ],
+      if (hasCheckpoint) checkpoint,
     ],
   );
+}
+
+void _reviewMatch(BuildContext context, TableCubit cubit) {
+  RealmToasts.of(context).clear();
+  unawaited(cubit.openLocalReplay());
 }
 
 /// Whether [active] is a match on this device that is over.
@@ -772,7 +809,7 @@ class const _TableIcons({
           identifier: 'corsair_mark_moment',
           child: RealmIconButton(
             key: const ValueKey('corsair_mark_moment'),
-            tooltip: 'Mark this moment (M)',
+            tooltip: 'Set a checkpoint (M)',
             icon: const Icon(RealmIcons.flagPennant),
             onPressed: () => markMoment(context, cubit),
           ),
@@ -837,9 +874,34 @@ class const _TableIcons({
       if (!hasMarkButton && cubit.canMarkMoment)
         option(
           'corsair_mark_moment',
-          'Mark this moment',
+          'Set a checkpoint',
           () => markMoment(context, cubit),
           icon: RealmIcons.flagPennant,
+        ),
+      if (active.isTry && cubit.canGoBackToCheckpoint) ...[
+        // Without a checkpoint, it is a button at the end.
+        option(
+          'corsair_try_again',
+          'Start this try again',
+          cubit.tryAgain,
+          icon: RealmIcons.arrowCounterClockwise,
+        ),
+        option(
+          'corsair_menu_checkpoint',
+          'Back to checkpoint',
+          () => unawaited(goBackToCheckpoint(context, cubit)),
+          icon: RealmIcons.flagPennant,
+        ),
+      ],
+      if (!hasShortcuts &&
+          !active.isTry &&
+          _hasLocalReplay(active, cubit) &&
+          cubit.canGoBackToCheckpoint)
+        option(
+          'corsair_watch_local_replay',
+          'Review match',
+          () => _reviewMatch(context, cubit),
+          icon: RealmIcons.eye,
         ),
       if (_hasLocalReplay(active, cubit))
         option(

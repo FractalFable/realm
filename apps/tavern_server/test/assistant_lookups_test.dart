@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
+import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:tavern_core/tavern_core.dart';
