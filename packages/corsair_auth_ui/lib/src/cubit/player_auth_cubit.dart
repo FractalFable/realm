@@ -123,7 +123,7 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
   /// Registers a new player account and loads their initial profile.
   ///
   /// [inviteCode] is needed, and sent, only while [RegistrationMode.inviteOnly]
-  /// is active.
+  /// is active. The whole link does, too, because the Windows app cannot open it.
   Future<void> register({
     required String email,
     required String password,
@@ -134,7 +134,7 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
     final config = _currentConfig;
     final invite = switch (config.registrationMode) {
       .open => null,
-      .inviteOnly => inviteCode?.trim() ?? '',
+      .inviteOnly => inviteCode?.trim().split('/').last ?? '',
     };
     if (invite != null && invite.isEmpty) {
       emit(

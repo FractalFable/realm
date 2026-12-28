@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:realm_core/realm_core.dart';
 
 import 'app_storage.dart';
+import 'common_roots.dart';
 import 'device_session.dart';
 import 'sealed_app_storage.dart';
 import 'server_session.dart';
@@ -13,7 +14,12 @@ import 'server_session.dart';
 ServerSession openServerSession(
   ClientEndpointConfig config,
   AppStorage storage,
-) => DeviceSession(
-  config,
-  Platform.isWindows ? SealedAppStorage(storage) : MemoryAppStorage(),
-);
+) {
+  if (Platform.isWindows) {
+    trustCommonRoots();
+  }
+  return DeviceSession(
+    config,
+    Platform.isWindows ? SealedAppStorage(storage) : MemoryAppStorage(),
+  );
+}

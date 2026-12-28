@@ -519,9 +519,11 @@ void main() {
     });
 
     test('register sends the invite code only in inviteOnly mode', () async {
-      for (final (config, sent) in [
-        (_inviteOnlyConfig, 'code-1'),
-        (_openConfig, null),
+      const link = 'https://corsair.example.com/#/invite/code-1';
+      for (final (config, typed, sent) in [
+        (_inviteOnlyConfig, ' code-1 ', 'code-1'),
+        (_inviteOnlyConfig, ' $link ', 'code-1'),
+        (_openConfig, ' code-1 ', null),
       ]) {
         final repo = FakePlayerAuthRepository(config: config);
         final cubit = PlayerAuthCubit(repo);
@@ -532,7 +534,7 @@ void main() {
           email: 'rookie@example.com',
           password: _validPassword,
           handle: 'Lookout',
-          inviteCode: ' code-1 ',
+          inviteCode: typed,
         );
         expect(repo.calls.first.$2['inviteCode'], sent);
         expect(cubit.state, isA<PlayerAuthSignedIn>());
