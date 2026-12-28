@@ -261,6 +261,11 @@ extension _BotAttacks on SoloBot {
 
       final attackerDef = catalog.require(attacker.cardId);
       final targetIsLeader = target.instanceId == opp.leader.instanceId;
+      // Cards from the hand are worth more than most attacks.
+      if (state.attackPrice(attacker) > 0 &&
+          !(targetIsLeader && opp.life.length <= 1)) {
+        continue;
+      }
 
       int score;
       if (targetIsLeader) {

@@ -69,7 +69,8 @@ class SmallMatch {
 
   /// [mine] are in play for the first player, whose turn it is, and [theirs]
   /// for the other one. A card has its own name in small letters as ID, with
-  /// `h_`, `t_`, or `l_` before it in a hand, the trash, or Life.
+  /// `h_`, `t_`, or `l_` before it in a hand, the trash, or Life. The second one
+  /// of the same has a 2 at the end.
   ///
   /// Each player has 3 active and 2 rested Energy.
   GameState state({
@@ -83,11 +84,17 @@ class SmallMatch {
     String leader = 'LEAD',
     String theirLeader = 'LEAD',
   }) {
-    CardInstance at(String id, [String before = '']) => CardInstance(
-      instanceId: '$before${id.toLowerCase()}',
-      cardId: id,
-      turnPlayed: before.isEmpty ? 1 : 0,
-    );
+    final seen = <String, int>{};
+    CardInstance at(String id, [String before = '']) {
+      final name = '$before${id.toLowerCase()}';
+      final count = seen[name] = (seen[name] ?? 0) + 1;
+      return CardInstance(
+        instanceId: count == 1 ? name : '$name$count',
+        cardId: id,
+        turnPlayed: before.isEmpty ? 1 : 0,
+      );
+    }
+
     PlayerBoardState board(PlayerSeat seat) {
       final isFirst = seat == .p1;
       return PlayerBoardState(

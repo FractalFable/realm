@@ -87,8 +87,8 @@ extension _Turn on GameEngine {
     ],
     keywordModifiers: [
       for (final m in state.keywordModifiers)
-        // That one lasts until the refresh in which it counts.
-        if (m.keyword == .staysRested)
+        // Those last until the refresh in which they count.
+        if (m.keyword == .staysRested || m.keyword == .energyStaysRested)
           m
         else if (left(m.duration, m.sourceSeat) case final d?)
           m.lasting(d),
@@ -364,17 +364,44 @@ extension _Turn on GameEngine {
           board.leader,
           ...board.characters,
         ].fold(0, (sum, c) => sum + c.attachedEnergy);
-        return state.withBoard(
+        final kept = state.energyKeptRested(active);
+        final refreshed = state.withBoard(
           active,
           board.copyWith(
             leader: board.leader.copyWith(attachedEnergy: 0),
             characters: [
               for (final c in board.characters) c.copyWith(attachedEnergy: 0),
             ],
-            activeEnergy: board.activeEnergy + board.restedEnergy + attached,
-            restedEnergy: 0,
+            activeEnergy:
+                board.activeEnergy + board.restedEnergy - kept + attached,
+            restedEnergy: kept,
           ),
         );
+        if (kept == 0 &&
+            !state.keywordModifiers.any(
+              (m) => m.keyword == .energyStaysRested,
+            )) {
+          return refreshed;
+        }
+        final next = refreshed.copyWith(
+          keywordModifiers: [
+            for (final m in state.keywordModifiers)
+              if (m.keyword != .energyStaysRested ||
+                  m.targetInstanceId != board.leader.instanceId)
+                m,
+          ],
+        );
+        return kept == 0
+            ? next
+            : _appendLog(
+                next,
+                actor: active,
+                type: 'energyKeptRested',
+                kind: 'energy',
+                message:
+                    '$kept ${catalog.words.energy} of '
+                    '${active.name.toUpperCase()} stayed rested.',
+              );
       case .draw:
         return _drawCards(state, active, step.count);
       case .gainEnergy:
@@ -382,12 +409,19 @@ extension _Turn on GameEngine {
         if (added == 0) {
           return state;
         }
-        return _appendLog(
+        // Asked before there is more.
+        final toLeader = state.leaderHas(active, .takesNewEnergy, catalog)
+            ? 1
+            : 0;
+        final next = _appendLog(
           state.withBoard(
             active,
             board.copyWith(
-              activeEnergy: board.activeEnergy + added,
+              activeEnergy: board.activeEnergy + added - toLeader,
               energyDeck: board.energyDeck - added,
+              leader: board.leader.copyWith(
+                attachedEnergy: board.leader.attachedEnergy + toLeader,
+              ),
             ),
           ),
           actor: active,
@@ -395,9 +429,14 @@ extension _Turn on GameEngine {
           kind: 'energy',
           message:
               '${active.name.toUpperCase()} gained $added '
-              '${catalog.words.energy}.',
+              '${catalog.words.energy}'
+              '${toLeader == 0 ? '' : ', and $toLeader of it went to ${catalog.require(board.leader.cardId).nameWithId}'}'
+              '.',
           explainsEnergy: true,
         );
+        return toLeader == 0
+            ? next
+            : _reactToAttached(next, board.leader.instanceId);
       case .discardDownTo:
         return _executeEffectQueue(
           state,

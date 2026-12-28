@@ -82,7 +82,7 @@ extension _BotPlays on SoloBot {
     final costs = [
       for (final card in board.hand)
         if (waiting.contains(card.instanceId))
-          state.effectiveCost(card, catalog),
+          state.playCost(seat, card, catalog),
     ]..sort((a, b) => b - a);
     var energy = 0;
     for (final cost in costs) {
@@ -114,7 +114,7 @@ extension _BotPlays on SoloBot {
         continue;
       }
       final def = catalog.require(card.cardId);
-      final cost = state.effectiveCost(card, catalog);
+      final cost = state.playCost(seat, card, catalog);
 
       if (def.type == .stage) {
         if (board.stage != null) {
@@ -184,7 +184,7 @@ extension _BotPlays on SoloBot {
         }
 
         // Avoid decking out via mandatory draw/life-recover [On Play].
-        final onPlay = def.abilitiesFor(.onPlay);
+        final onPlay = _onPlayOf(state, seat, def);
         final onPlaySteps = _stepsNow(
           state,
           seat,

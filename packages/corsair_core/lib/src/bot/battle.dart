@@ -164,8 +164,12 @@ extension _BotBattle on SoloBot {
               ? 2000
               : 0);
 
+    // Saves the Character in another way, whatever it would take to win.
+    final saver = legal
+        .where((action) => _savesTarget(state, seat, battle, action))
+        .firstOrNull;
     if (needed > maxWillingSpend) {
-      return passAction ?? legal.last;
+      return saver ?? passAction ?? legal.last;
     }
 
     final handById = {for (final c in board.hand) c.instanceId: c};
@@ -203,7 +207,7 @@ extension _BotBattle on SoloBot {
     );
     // Do not spend any Counter card if we cannot survive the attack overall.
     if (totalCharCounter + maxEventCounter < needed) {
-      return passAction ?? legal.last;
+      return saver ?? passAction ?? legal.last;
     }
 
     // Prefer a single Counter card/event that meets `needed` with minimal waste.
@@ -301,6 +305,45 @@ extension _BotBattle on SoloBot {
     return dp[activeEnergy];
   }
 
+  /// Whether [action] is an Event that gives an ability with which the attacked
+  /// Character can stay, and that is worth both cards.
+  bool _savesTarget(
+    GameState state,
+    PlayerSeat seat,
+    ActiveBattle battle,
+    GameAction action,
+  ) {
+    final board = state.boardOf(seat);
+    final target = board.characters
+        .where((card) => card.instanceId == battle.targetInstanceId)
+        .firstOrNull;
+    final card = _countering(board, action);
+    if (target == null || card == null || !_givesAbility(card)) {
+      return false;
+    }
+    final def = catalog.require(target.cardId);
+    return board.hand.length >= 2 &&
+        !state.leaderHas(seat, .givenAbility, catalog) &&
+        state.effectivePower(seat, target, catalog) + (def.cost ?? 0) * 1200 >
+            5000 + state.effectiveCost(card, catalog) * 500;
+  }
+
+  CardInstance? _countering(PlayerBoardState board, GameAction action) =>
+      action is PlayCounterCardAction
+      ? board.hand
+            .where((card) => card.instanceId == action.handInstanceId)
+            .firstOrNull
+      : null;
+
+  bool _givesAbility(CardInstance card) => catalog
+      .require(card.cardId)
+      .abilitiesFor(.counter)
+      .any(
+        (ability) => ability.effects.any(
+          (step) => step is GrantKeywordEffect && step.ability != null,
+        ),
+      );
+
   List<GameAction> _usefulCounters(
     List<GameAction> legal,
     GameState state,
@@ -358,6 +401,10 @@ extension _BotBattle on SoloBot {
         if (switch (action) {
           PassCounterStepAction() =>
             needed <= 0 || !canStop || !_hasCountered(state, battle),
+          _
+              when _countering(state.boardOf(seat), action) != null &&
+                  _givesAbility(_countering(state.boardOf(seat), action)!) =>
+            needed > 0 && _savesTarget(state, seat, battle, action),
           _ => needed > 0 && canStop || !onlyPower.contains(action),
         })
           action,

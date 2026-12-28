@@ -95,7 +95,52 @@ enum CardKeyword {
   silenced,
 
   /// Has an attribute that is not printed on it. The effect says which one.
-  moreAttributes;
+  moreAttributes,
+
+  /// On a Leader: its player pays `count` less for the next card that fits
+  /// `against`, if they pay for it.
+  cheaperNextPlay,
+
+  /// On a Leader: the Characters of its player come into play rested.
+  playsRested,
+
+  /// On a Leader: the [AbilityTrigger.onPlay] abilities of its player's
+  /// Characters and Stages are off.
+  noOnPlay,
+
+  /// On a Leader: gets one of the Energy cards that its player gains in the
+  /// Energy phase.
+  takesNewEnergy,
+
+  /// On a card in hand: no effect can play it.
+  notPlayedByEffects,
+
+  /// Attacks only if its player trashes `count` cards from their hand.
+  paysToAttack,
+
+  /// On a Leader: `count` of its player's rested Energy stay so in the next
+  /// refresh. Used up by that, whatever its duration.
+  energyStaysRested,
+
+  /// On a Leader: its player has one more ability, which the effect names.
+  givenAbility;
+
+  /// Whether it is about the player of the Leader that has it.
+  bool get isOfLeader => switch (this) {
+    .cheaperNextPlay ||
+    .playsRested ||
+    .noOnPlay ||
+    .takesNewEnergy ||
+    .energyStaysRested ||
+    .givenAbility => true,
+    _ => false,
+  };
+
+  /// Whether an effect that gives it has to say how much.
+  bool get isCounted => switch (this) {
+    .cheaperNextPlay || .paysToAttack || .energyStaysRested => true,
+    _ => false,
+  };
 
   /// Whether this keyword is bad for the card that has it.
   bool get hinders => switch (this) {
@@ -103,6 +148,10 @@ enum CardKeyword {
     .cannotBlock ||
     .cannotBeRested ||
     .staysRested ||
+    .playsRested ||
+    .noOnPlay ||
+    .paysToAttack ||
+    .energyStaysRested ||
     .silenced => true,
     _ => false,
   };
@@ -216,6 +265,18 @@ class CardDefinition {
     }
     if (counter < 0) {
       throw ArgumentError.value(counter, 'counter', 'Counter must be >= 0.');
+    }
+    for (final keyword in keywords) {
+      if (keyword.isCounted ||
+          keyword == .givenAbility ||
+          keyword == .moreAttributes ||
+          keyword.isOfLeader && type != .leader) {
+        throw ArgumentError.value(
+          keyword.name,
+          'keywords',
+          'Cannot be printed on this card, because it would do nothing.',
+        );
+      }
     }
     _checkAbilities(cleanId, type, abilities);
     return CardDefinition._(
@@ -740,6 +801,10 @@ class CardDefinition {
         if (_effectProblem(abilities, ability, effect) case final problem?) {
           refuse(problem);
         }
+        if (effect case GrantKeywordEffect(ability: final given?)) {
+          // It works as if it was printed on the Leader.
+          _checkAbilities(cardId, .leader, [given]);
+        }
       }
       if (ability.trigger == .continuous) {
         if (_continuousProblem(type, ability) case final problem?) {
@@ -926,6 +991,41 @@ class CardDefinition {
               attribute != null && duration == .continuous =>
         'needs "attribute" for "moreAttributes", for a while, and for no other '
             'keyword.',
+      GrantKeywordEffect(:final keyword, :final target)
+          when keyword.isOfLeader && !only(target, const {.leader}) =>
+        'gives a keyword that only a Leader can have.',
+      GrantKeywordEffect(:final keyword, :final target)
+          when keyword == .notPlayedByEffects &&
+              !(only(target, const {.hand}) && target.onlySelf) =>
+        'can only keep itself from being played by effects, in hand.',
+      GrantKeywordEffect(:final keyword, :final count, :final duration)
+          when keyword.isCounted != (count != null) ||
+              count != null && (count < 1 || duration == .continuous) =>
+        'needs a "count" for this keyword, for a while, or cannot have one.',
+      GrantKeywordEffect(:final keyword, :final ability, :final duration)
+          when (keyword == .givenAbility) != (ability != null) ||
+              ability != null &&
+                  (duration == .continuous ||
+                      ability.trigger != .insteadOfKo) =>
+        'needs an "ability" for "givenAbility", for a while. It can only be '
+            'about what happens instead of a K.O.',
+      GrantKeywordEffect(orEnergy: true, :final keyword, :final target)
+          when keyword != .staysRested ||
+              target.owner == .any ||
+              effect.allTargets ||
+              effect.duration == .continuous =>
+        'can only have "orEnergy" with "staysRested", for one owner, and '
+            'without "allTargets".',
+      GrantKeywordEffect(keyword: .cheaperNextPlay, :final against)
+          when effect.target.owner != .self ||
+              against == null ||
+              against.cardTypes.contains(CardType.event) ||
+              !only(against, const {.hand}) ||
+              against.owner != .self ||
+              against.onlySelf =>
+        'needs its own Leader, and to say "against" which cards in hand are '
+            'cheaper. Events are not played in this way.',
+      GrantKeywordEffect(keyword: .cheaperNextPlay) => null,
       GrantKeywordEffect(against: _?, :final keyword)
           when !const {
             CardKeyword.battleProof,
@@ -1387,7 +1487,12 @@ class CardDefinition {
         return 'cannot mean itself among the cards of the opponent.';
       }
       if (target.zone == .hand) {
-        if (effect is! ModifyCostEffect && effect is! ModifyCounterEffect ||
+        final isKept =
+            effect is GrantKeywordEffect &&
+            effect.keyword == .notPlayedByEffects;
+        if (effect is! ModifyCostEffect &&
+                effect is! ModifyCounterEffect &&
+                !isKept ||
             target.orZone != null) {
           return 'can change nothing in hand but the cost and the Counter.';
         }
@@ -2202,6 +2307,9 @@ class CardCatalog {
       for (final ability in card.abilities) ...[
         ability.trigger,
         ?ability.orTrigger,
+        for (final step in CardDefinition._allSteps(ability.effects))
+          if (step case GrantKeywordEffect(ability: final given?))
+            given.trigger,
       ],
   };
 

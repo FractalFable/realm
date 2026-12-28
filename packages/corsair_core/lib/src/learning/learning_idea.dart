@@ -122,7 +122,15 @@ LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .cannotBeRested ||
   .staysRested ||
   .silenced ||
-  .moreAttributes => null,
+  .moreAttributes ||
+  .cheaperNextPlay ||
+  .playsRested ||
+  .noOnPlay ||
+  .takesNewEnergy ||
+  .notPlayedByEffects ||
+  .paysToAttack ||
+  .energyStaysRested ||
+  .givenAbility => null,
 };
 
 /// The ideas of [effect] and of what it can lead to.

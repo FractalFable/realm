@@ -314,6 +314,13 @@ class const KeywordModifier({
 
   /// The attribute that [CardKeyword.moreAttributes] adds.
   final CardAttribute? attribute,
+
+  /// How much, for a keyword that is [CardKeyword.isCounted].
+  final int? count,
+
+  /// What [CardKeyword.givenAbility] gives, and the ID of the card that did.
+  final CardAbility? ability,
+  final String? abilityCardId,
 }) {
   /// Decodes a [KeywordModifier] from JSON.
   factory KeywordModifier.fromJson(Map<String, Object?> json) =>
@@ -332,6 +339,14 @@ class const KeywordModifier({
           final String attribute => CardAttribute.fromName(attribute),
           _ => null,
         },
+        count: json['count'] as int?,
+        ability: switch (json['ability']) {
+          final Map<Object?, Object?> ability => CardAbility.fromJson(
+            ability.cast<String, Object?>(),
+          ),
+          _ => null,
+        },
+        abilityCardId: json['abilityCardId'] as String?,
       );
 
   /// This modifier with another [duration].
@@ -342,6 +357,9 @@ class const KeywordModifier({
     sourceSeat: sourceSeat,
     against: against,
     attribute: attribute,
+    count: count,
+    ability: ability,
+    abilityCardId: abilityCardId,
   );
 
   /// Encodes this modifier to JSON.
@@ -352,6 +370,9 @@ class const KeywordModifier({
     'sourceSeat': sourceSeat.name,
     if (against != null) 'against': against!.toJson(),
     'attribute': ?attribute?.name,
+    'count': ?count,
+    'ability': ?ability?.toJson(),
+    'abilityCardId': ?abilityCardId,
   };
 }
 

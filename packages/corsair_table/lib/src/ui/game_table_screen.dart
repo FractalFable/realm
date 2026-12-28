@@ -2088,7 +2088,7 @@ class const _HandCards({
       catalog,
       costOf: (card) => catalog.require(card.cardId).cost == null
           ? null
-          : projected.effectiveCost(card, catalog),
+          : projected.playCost(active.bottomSeat, card, catalog),
       counterOf: (card) => projected.counterOf(card, catalog),
     );
     final width = metrics.handCardWidth;
@@ -2144,7 +2144,7 @@ class const _HandCards({
     final projected = active.projectedState;
     final words = catalog.words;
     final def = catalog.require(card.cardId);
-    final cost = projected.effectiveCost(card, catalog);
+    final cost = projected.playCost(active.bottomSeat, card, catalog);
     final hints = _resolveHints(active, catalog);
     final canPlay =
         active.allows(.play, catalog) &&
@@ -2238,7 +2238,11 @@ class const _SelectionTray({
         card: PreviewedCard(
           definition: catalog.require(inHand.cardId),
           words: catalog.words,
-          cost: active.projectedState.effectiveCost(inHand, catalog),
+          cost: active.projectedState.playCost(
+            active.bottomSeat,
+            inHand,
+            catalog,
+          ),
         ),
         artWidth: 112,
         wide: true,
@@ -2325,7 +2329,7 @@ class const _SelectionActions({
                 key: const ValueKey('corsair_play_card'),
                 onPressed: () => onPlay(selectedHandCard.instanceId),
                 child: Text(
-                  'Play (${projected.effectiveCost(selectedHandCard, catalog)})',
+                  'Play (${projected.playCost(active.bottomSeat, selectedHandCard, catalog)})',
                 ),
               ),
             ),
@@ -2338,7 +2342,8 @@ class const _SelectionActions({
                 definition: selectedHandDef,
                 words: words,
                 instance: selectedHandCard,
-                effectiveCost: projected.effectiveCost(
+                effectiveCost: projected.playCost(
+                  active.bottomSeat,
                   selectedHandCard,
                   catalog,
                 ),

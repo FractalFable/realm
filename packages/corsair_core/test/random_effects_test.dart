@@ -364,6 +364,23 @@ class _Maker {
       'keyword': keyword.name,
       if (keyword == .moreAttributes)
         'attribute': _one(CardAttribute.values).name,
+      if (keyword.isCounted) 'count': _from(1, 2),
+      if (keyword == .cheaperNextPlay) 'against': _filter('hand', 'self'),
+      if (keyword == .givenAbility)
+        'ability': {
+          'id': 'given',
+          'trigger': 'insteadOfKo',
+          'watch': _filter('character'),
+          if (_maybe()) 'by': 'battle',
+          if (_maybe()) 'optional': true,
+          'costs': _costs(),
+          'effects': <Object?>[],
+        },
+      // Only a Leader can have most of them, and only a card in hand one.
+      if (keyword.isOfLeader && _maybe(.8))
+        'target': _filter('leader', _side())
+      else if (keyword == .notPlayedByEffects)
+        'target': {'owner': 'self', 'zone': 'hand', 'onlySelf': true},
     };
   }
 
@@ -737,6 +754,7 @@ class _Maker {
           ..._keyword(),
           'duration': _until(),
           ..._many(),
+          if (_maybe(.05)) ...{'keyword': 'staysRested', 'orEnergy': true},
         },
         'returnFromTrash' => {'target': _filter('trash', 'self')},
         'playFromTrash' => {'maxCost': _from(1, 5)},

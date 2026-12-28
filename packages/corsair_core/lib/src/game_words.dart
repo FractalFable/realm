@@ -111,6 +111,14 @@ class const GameWords({
         .staysRested => 'Stays Rested',
         .silenced => 'Silenced',
         .moreAttributes => 'Extra Attribute',
+        .cheaperNextPlay => 'Cheaper Next Play',
+        .playsRested => '$characters Arrive Rested',
+        .noOnPlay => 'On Play Is Off',
+        .takesNewEnergy => 'Takes New $energy',
+        .notPlayedByEffects => 'Not Played by Effects',
+        .paysToAttack => 'Trashes Cards to Attack',
+        .energyStaysRested => '$energy Stays Rested',
+        .givenAbility => 'Extra Ability',
       };
 
   /// The word for a card of this [type].

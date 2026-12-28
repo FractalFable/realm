@@ -115,7 +115,27 @@ extension _Battle on GameEngine {
       explained: {attacker.instanceId},
     );
 
-    return EngineOk(_enterPhase(next, _rules.attack.start));
+    next = _enterPhase(next, _rules.attack.start);
+    final price = state.attackPrice(attacker);
+    return EngineOk(
+      price == 0
+          ? next
+          // Before anything reacts to the attack.
+          : _executeEffectQueue(
+              next,
+              controller: actor,
+              sourceInstanceId: attacker.instanceId,
+              abilityId: _byTheRules,
+              effects: [
+                MoveCardsEffect(
+                  target: const TargetFilter(owner: .self, zone: .hand),
+                  to: .trash,
+                  minTargets: price,
+                  maxTargets: price,
+                ),
+              ],
+            ),
+    );
   }
 
   List<CardInstance> _eligibleBlockers(

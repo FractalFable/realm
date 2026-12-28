@@ -95,13 +95,32 @@ extension _Triggers on GameEngine {
   ]) {
     final def = catalog.require(source.cardId);
     final out = <PendingTrigger>[];
+    final given = [
+      for (final m in state.keywordModifiers)
+        if (m.ability case final ability?
+            when ability.trigger == timing &&
+                m.targetInstanceId == source.instanceId)
+          (ability, m.abilityCardId ?? source.cardId),
+    ];
     // Most cards have none, and to ask who is silenced takes long.
-    if (!def.hasAbilityFor(timing) ||
-        state.hasKeyword(source, .silenced, catalog)) {
+    final hasOwn =
+        def.hasAbilityFor(timing) &&
+        !state.hasKeyword(source, .silenced, catalog);
+    if (!hasOwn && given.isEmpty) {
       return out;
     }
+    final isOff =
+        timing == .onPlay && state.losesOnPlay(controller, def, catalog);
     final saves = timing.replaces ? event?.cards.single : null;
-    for (final printed in def.abilitiesFor(timing)) {
+    for (final (printed, cardId) in [
+      if (hasOwn)
+        for (final ability in def.abilitiesFor(timing)) (ability, def.id),
+      ...given,
+    ]) {
+      if (isOff) {
+        _note(state, cardId, printed.id, 'an effect keeps it from happening');
+        continue;
+      }
       final ability = event == null ? printed : printed.about(event.cards);
       if (event == null
           ? ability.by.isEmpty
@@ -114,14 +133,14 @@ extension _Triggers on GameEngine {
           saves: saves,
         );
         if (why != null) {
-          _note(state, source.cardId, ability.id, why);
+          _note(state, cardId, ability.id, why);
           continue;
         }
         out.add(
           PendingTrigger(
             controller: controller,
             sourceInstanceId: source.instanceId,
-            sourceCardId: source.cardId,
+            sourceCardId: cardId,
             abilityId: ability.id,
             trigger: ability.trigger,
             effects: [
@@ -489,6 +508,8 @@ extension _Triggers on GameEngine {
     }
     if (inPlay != null &&
         !trigger.delayed &&
+        // Another card gave it.
+        trigger.sourceCardId == source.cardId &&
         next.hasKeyword(source, .silenced, catalog)) {
       return skipped('it is silenced');
     }
@@ -559,7 +580,7 @@ extension _Triggers on GameEngine {
       kind: 'ability',
       sourceInstanceId: isPublic ? source.instanceId : null,
       message: isPublic
-          ? '${_abilityNameOf(trigger.trigger)} of ${catalog.require(source.cardId).nameWithId} happened.'
+          ? '${_abilityNameOf(trigger.trigger)} of ${catalog.require(trigger.sourceCardId).nameWithId} happened.'
           : '${trigger.controller.name.toUpperCase()} used an ability.',
       hidden: isPublic
           ? null

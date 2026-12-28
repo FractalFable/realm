@@ -575,6 +575,50 @@ extension _Effects on GameEngine {
           return options.length == 1
               ? resolve([...options.values.single, ...remaining])
               : ask(options);
+        case GrantKeywordEffect(
+          :final target,
+          :final minTargets,
+          :final maxTargets,
+          :final duration,
+          orEnergy: true,
+        ):
+          final cards = _candidates(
+            next,
+            controller,
+            step,
+            sourceInstanceId,
+          ).length;
+          final energy = next.energyToKeep(
+            target.owner == .self ? controller : controller.opponent,
+          );
+          final options = {
+            for (
+              var n = max(0, min(minTargets - cards, energy));
+              n <= min(maxTargets, energy);
+              n++
+            )
+              '${n == 0 ? 'No' : n} ${catalog.words.energy}': [
+                if (n > 0)
+                  GrantKeywordEffect(
+                    target: TargetFilter(owner: target.owner, zone: .leader),
+                    keyword: .energyStaysRested,
+                    duration: duration,
+                    minTargets: 1,
+                    count: n,
+                  ),
+                if (n < maxTargets)
+                  GrantKeywordEffect(
+                    target: target,
+                    keyword: .staysRested,
+                    duration: duration,
+                    minTargets: max(0, minTargets - n),
+                    maxTargets: maxTargets - n,
+                  ),
+              ],
+          };
+          return options.length == 1
+              ? resolve([...options.values.single, ...remaining])
+              : ask(options);
         case ReturnEnergyEffect(:final owner, downToOpponent: true):
           final seat = owner == .self ? controller : controller.opponent;
           int there(PlayerSeat seat) =>
@@ -1526,7 +1570,18 @@ extension _Effects on GameEngine {
           :final duration,
           :final against,
           :final attribute,
+          :final ability,
         ):
+          // Only what is rested now can stay so.
+          final count = keyword == .energyStaysRested
+              ? min(effect.count ?? 0, next.energyToKeep(owner))
+              : effect.count;
+          if (count == 0) {
+            continue;
+          }
+          final from = ability == null
+              ? null
+              : _findCard(next, sourceInstanceId)?.$2.cardId;
           next = next.copyWith(
             keywordModifiers: [
               ...next.keywordModifiers,
@@ -1537,6 +1592,9 @@ extension _Effects on GameEngine {
                 sourceSeat: controller,
                 against: against,
                 attribute: attribute,
+                count: count,
+                ability: from == null ? ability : ability?.givenBy(from),
+                abilityCardId: from,
               ),
             ],
           );
@@ -1795,6 +1853,11 @@ extension _Effects on GameEngine {
           sourceInstanceId,
           null,
         ).length,
+        final ids when step is GrantKeywordEffect && step.orEnergy =>
+          ids.length +
+              state.energyToKeep(
+                step.target.owner == .self ? controller : controller.opponent,
+              ),
         final ids when step is RestTargetEffect && step.orEnergy =>
           ids.length +
               state

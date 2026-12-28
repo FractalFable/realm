@@ -113,7 +113,7 @@ extension _MainPhase on GameEngine {
         ),
       );
     }
-    final cost = state.effectiveCost(card, catalog);
+    final cost = state.playCost(actor, card, catalog);
     if (board.activeEnergy < cost) {
       return EngineErr(
         RuleError(
@@ -168,7 +168,12 @@ extension _MainPhase on GameEngine {
         );
       }
 
-      chars.add(card.copyWith(turnPlayed: state.turnNumber, rested: false));
+      chars.add(
+        card.copyWith(
+          turnPlayed: state.turnNumber,
+          rested: state.leaderHas(actor, .playsRested, catalog),
+        ),
+      );
       updatedBoard = updatedBoard.copyWith(
         characters: chars,
         trash: trash,
@@ -220,6 +225,16 @@ extension _MainPhase on GameEngine {
       explained: {card.instanceId},
       explainsEnergy: true,
     );
+
+    if (state.discountsOf(actor, card, catalog) case final used
+        when used.isNotEmpty) {
+      next = next.copyWith(
+        keywordModifiers: [
+          for (final m in next.keywordModifiers)
+            if (!used.contains(m)) m,
+        ],
+      );
+    }
 
     // Resolve [On Play] / [Main] abilities on the played card via the trigger queue.
     next = _asNewCard(next, card);
