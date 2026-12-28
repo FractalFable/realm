@@ -19,6 +19,9 @@ import 'play_card.dart';
 /// Material 3 expanded-window breakpoint for two-column lobby layout.
 const double _expandedBreakpoint = 840;
 
+/// A shorter change of the button would only look like a flicker.
+const _shortestTry = Duration(milliseconds: 600);
+
 extension on CardCatalog {
   bool allows(SavedDeckDto deck) => validateDeck(
     DeckList(name: deck.name, leaderId: deck.leaderId, mainDeck: deck.mainDeck),
@@ -106,8 +109,9 @@ class CorsairLobbyScreen extends StatefulWidget {
   /// More to play alone, next to [onPlaySolo].
   final List<SoloMode> soloModes;
 
-  /// Looks for the server again, for [LobbyAccess.offline].
-  final VoidCallback? onReconnect;
+  /// Looks for the server again, for [LobbyAccess.offline]. Ends when it is
+  /// known if the server answers.
+  final Future<void> Function()? onReconnect;
 
   /// Opens the page to sign in, for [LobbyAccess.signedOut].
   final VoidCallback? onOpenSignIn;
@@ -129,6 +133,14 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
   final _codeController = TextEditingController();
   QueueMode _selectedMode = .casual;
   String? _lastOpenedMatchId;
+  bool _isReconnecting = false;
+  Timer? _reconnectTimer;
+  Completer<void>? _reconnectShown;
+
+  /// What the player can do online. The page stays as it is while it looks for
+  /// the server again, or else all of it would move twice.
+  LobbyAccess get _access =>
+      _isReconnecting && widget.access == .checking ? .offline : widget.access;
 
   List<SavedDeckDto> get _validDecks => [
     for (final deck in widget.availableDecks)
@@ -159,6 +171,11 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   @override
   void dispose() {
+    if (_reconnectTimer case Timer(isActive: true) && final timer) {
+      timer.cancel();
+      // An error of the last try must still come out.
+      _reconnectShown?.complete();
+    }
     _codeController.dispose();
     super.dispose();
   }
@@ -193,6 +210,20 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     _lastOpenedMatchId = matchId;
     context.read<LobbyCubit>().clearActiveMatch();
     widget.onOpenMatch(matchId);
+  }
+
+  /// Shows for a moment that it tries, also when the answer is there at once.
+  Future<void> _reconnect(Future<void> Function() onReconnect) async {
+    if (_isReconnecting) return;
+    final shown = _reconnectShown = Completer<void>();
+    _reconnectTimer = Timer(_shortestTry, shown.complete);
+    setState(() => _isReconnecting = true);
+    try {
+      await onReconnect();
+    } finally {
+      await shown.future;
+      if (mounted) setState(() => _isReconnecting = false);
+    }
   }
 
   Future<void> _openCreateRoomDialog() async {
@@ -284,7 +315,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
         final textScale = MediaQuery.textScalerOf(context).scale(1);
         final isWide = maxWidth >= _expandedBreakpoint * textScale;
         // Fills the window if this is all, or else shows that more follows.
-        final isAll = widget.access == .offline;
+        final isAll = _access == .offline;
         final heroHeight = (maxHeight * (isAll ? 0.52 : 0.44)).clamp(
           300.0,
           620.0,
@@ -345,7 +376,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 ?onlinePanel,
               ],
               if (tiles.isNotEmpty) ModeTiles(columns: columns, tiles: tiles),
-              if (widget.access != .offline) ...[
+              if (_access != .offline) ...[
                 _buildHeader(context, ready),
                 online,
               ],
@@ -564,7 +595,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     required LobbyReady? state,
     required bool hasValidDeck,
     required bool hasPicture,
-  }) => switch (widget.access) {
+  }) => switch (_access) {
     .checking => null,
     .signedOut => OnlinePanel(
       hasPicture: hasPicture,
@@ -594,9 +625,16 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           identifier: 'corsair_lobby_reconnect_button',
           child: RealmButton.soft(
             key: const ValueKey('corsair_lobby_reconnect_button'),
-            onPressed: widget.onReconnect,
-            icon: const Icon(RealmIcons.refresh),
-            child: const Text('Try again'),
+            onPressed: switch (widget.onReconnect) {
+              final onReconnect? when !_isReconnecting => () => unawaited(
+                _reconnect(onReconnect),
+              ),
+              _ => null,
+            },
+            icon: _isReconnecting
+                ? const RealmSpinner(size: 20)
+                : const Icon(RealmIcons.refresh),
+            child: Text(_isReconnecting ? 'Trying…' : 'Try again'),
           ),
         ),
       ],
@@ -612,7 +650,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
 
   /// Without an account, the sections that would only fail are not there.
   Widget _buildReady(BuildContext context, LobbyReady state) {
-    final isSignedIn = widget.access == .signedIn;
+    final isSignedIn = _access == .signedIn;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -675,7 +713,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           child: Text('Multiplayer Lobby', style: context.texts.heading),
         ),
       ),
-      if (widget.access == .signedIn)
+      if (_access == .signedIn)
         RealmIconButton(
           key: const ValueKey('corsair_lobby_refresh_button'),
           tooltip: 'Refresh lobby',

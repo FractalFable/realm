@@ -55,6 +55,7 @@ void main() {
     void Function(SavedDeckDto? deck)? onPlaySolo,
     void Function(SavedDeckDto? deck)? onPlayGoldfish,
     VoidCallback? onOpenSignIn,
+    Future<void> Function()? onReconnect,
     VoidCallback? onOpenResults,
     VoidCallback? onContinueSolo,
     VoidCallback? onContinueGoldfish,
@@ -90,6 +91,7 @@ void main() {
               onSoloSetup: onPlaySolo,
               onPlayGoldfish: onPlayGoldfish ?? onPlaySolo,
               onOpenSignIn: onOpenSignIn,
+              onReconnect: onReconnect,
               onOpenResults: onOpenResults,
               onContinueSolo: onContinueSolo,
               onContinueGoldfish: onContinueGoldfish,
@@ -172,6 +174,62 @@ void main() {
   });
 
   group('CorsairLobbyScreen interactions', () {
+    testWidgets('a try to reconnect shows, even if it fails at once', (
+      tester,
+    ) async {
+      final cubit = LobbyCubit(FakeLobbyRepository());
+      addTearDown(cubit.close);
+      await cubit.load();
+      var tries = 0;
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        access: .offline,
+        onReconnect: () async {
+          tries++;
+          if (tries > 1) throw StateError('no answer');
+        },
+      );
+      final button = find.byKey(
+        const ValueKey('corsair_lobby_reconnect_button'),
+      );
+      final place = tester.getRect(button);
+
+      await tester.tap(button);
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Trying…'), findsOneWidget);
+      expect(tester.getRect(button), place);
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text('Try again'), findsOneWidget);
+      expect(tries, 1);
+
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        await tester.tap(button);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Trying…'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump();
+      }, (error, _) => errors.add(error));
+      expect(errors, [isStateError]);
+      expect(find.text('Try again'), findsOneWidget);
+
+      // Another page may open meanwhile.
+      errors.clear();
+      await runZonedGuarded(() async {
+        await tester.tap(button);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      }, (error, _) => errors.add(error));
+      expect(errors, [isStateError]);
+      expect(tries, 3);
+    });
+
     late FakeLobbyRepository repo;
     late LobbyCubit cubit;
 

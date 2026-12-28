@@ -596,9 +596,34 @@ void main() {
     final again = find.byKey(const ValueKey('corsair_lobby_reconnect_button'));
     final signIn = find.byKey(const ValueKey('corsair_lobby_sign_in_button'));
     expect(signIn, findsNothing);
+
+    // While it looks, nothing moves and only the button changes.
+    Map<String, Rect> places() => {
+      for (final name in const [
+        'corsair_quick_solo_button',
+        'corsair_mode_voyage_button',
+        'corsair_lobby_reconnect_button',
+      ])
+        name: tester.getRect(find.byKey(ValueKey(name))),
+    };
+    final before = places();
+    final answer = Completer<void>();
+    server.delay = answer.future;
     await tester.tap(again);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(places(), before);
+    expect(find.text('Multiplayer Lobby'), findsNothing);
+    expect(find.text('Trying…'), findsOneWidget);
+    final asked = server.calls.length;
+    await tester.tap(again);
+    await tester.pump();
+    expect(server.calls, hasLength(asked), reason: 'one try at a time');
+    answer.complete();
     await tester.pumpAndSettle();
     expect(again, findsOneWidget, reason: 'still gone');
+    expect(find.text('Try again'), findsOneWidget);
+    expect(places(), before);
     await tester.tap(again);
     await tester.pumpAndSettle();
     expect(again, findsNothing);
