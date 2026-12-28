@@ -185,13 +185,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> concede() async {
+        await cubit.concede();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        await tap('corsair_match_end_close');
+      }
+
       await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
       await tester.pumpAndSettle();
       expect(find.textContaining('when the match is over'), findsOneWidget);
       expect(_key('corsair_back_to_checkpoint'), findsNothing);
       await finishSetupToMain(cubit);
-      await cubit.concede();
-      await tester.pumpAndSettle();
+      await concede();
       expect(_key('corsair_play_again'), findsOneWidget);
       // On a phone, it is in the menu.
       expect(
@@ -218,14 +225,12 @@ void main() {
       await tap('corsair_checkpoint_0');
       expect(table().isViewerMainPhase, isTrue);
 
-      await cubit.concede();
-      await tester.pumpAndSettle();
+      await concede();
       expect(_key('corsair_try_again'), findsNothing);
       await tap('corsair_table_menu');
       await tap('corsair_try_again');
       expect(table().isViewerMainPhase, isTrue);
-      await cubit.concede();
-      await tester.pumpAndSettle();
+      await concede();
       await tap('corsair_back_to_checkpoint');
       await tap('corsair_checkpoint_cancel');
       expect(table().projectedState.isGameOver, isTrue);

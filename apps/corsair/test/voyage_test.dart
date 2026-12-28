@@ -109,7 +109,14 @@ void main() {
     expect(after.wins, 1);
     expect(after.gold, before.gold + 20 + 3 * end.bottomBoard.lifeCount);
 
-    await tap(tester, 'corsair_back');
+    // The last steps of the bot are shown one by one.
+    for (var i = 0; i < 20 && !tester.any(find.text('You won!')); i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('You won!'), findsOneWidget);
+    expect(find.text('Return to Voyage'), findsOneWidget);
+    await tap(tester, 'corsair_match_end_exit');
     expect(find.text('You have won!'), findsOneWidget);
     final card = (after.stop as AtReward).cards.first;
     await tap(tester, 'corsair_voyage_take_$card');

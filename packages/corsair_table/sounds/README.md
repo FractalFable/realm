@@ -23,5 +23,5 @@ To change a sound, replace its file (a short mono MP3, no silence at the start) 
 | `yourTurn.mp3` | music-jingles | `jingles_PIZZI16` |
 | `reaction.mp3` | interface-sounds | `pluck_001` |
 | `refused.mp3` | interface-sounds | `error_005` |
-| `win.mp3` | music-jingles | `jingles_PIZZI02` |
-| `lose.mp3` | music-jingles | `jingles_PIZZI01` |
+| `win.mp3` | music-jingles | `jingles_STEEL02` |
+| `lose.mp3` | music-jingles | `jingles_STEEL01` |
