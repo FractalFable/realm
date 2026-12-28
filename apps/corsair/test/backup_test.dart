@@ -509,4 +509,21 @@ void main() {
     await restoreAt(tester, CorsairRoutes.results, before: empty);
     expect(empty, findsNothing);
   });
+
+  test('looks that are damaged, missing, or too much are told', () async {
+    final device = _Device();
+    final part = device.parts.last;
+    expect(await part.restore({'look': 3}), [
+      'Playmats and sleeves: this part is damaged in the backup.',
+    ]);
+    expect(await part.restore(const <String, Object?>{}), [
+      'Playmats and sleeves: all of it was here.',
+    ]);
+    device.storage.isFull = true;
+    expect(
+      await part.restore({'look': const PlayerLook(isOneMat: true).toJson()}),
+      ['This device has no room for your playmats and sleeves.'],
+    );
+    expect(device.looks.look, const PlayerLook());
+  });
 }

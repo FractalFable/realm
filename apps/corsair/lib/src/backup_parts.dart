@@ -601,7 +601,7 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
     if (isDamaged) return ['$label: this part is damaged in the backup.'];
     // What the player has chosen here since stays.
     if (look == null || _looks.look != const PlayerLook()) {
-      return look == _looks.look
+      return look == null || look == _looks.look
           ? ['$label: all of it was here.']
           : ['$label: what you have chosen here stays.'];
     }

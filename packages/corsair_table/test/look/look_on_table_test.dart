@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
+import 'package:corsair_table/src/ui/card_picker.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -148,6 +149,41 @@ void main() {
     );
     // Screen readers still know them.
     expect(find.bySemanticsLabel(RegExp('^Empty .* slot')), findsWidgets);
+  });
+
+  testWidgets('hidden cards to choose from have the sleeves of their side', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.pumpWidget(
+      LookScope(
+        looks: looks,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example', primaryColorArgb: 0xFF6B2D5C),
+          home: CardPicker(
+            title: 'Take a card',
+            catalog: catalog,
+            cards: const {'mine': null, 'theirs': null},
+            isMine: (id) => id == 'mine',
+            eligible: const {'mine', 'theirs'},
+            min: 1,
+            max: 1,
+            onConfirm: (_) {},
+          ),
+        ),
+      ),
+    );
+    Finder card(String id) => _key('corsair_pick_$id');
+    expect(_paint(_mySleeve, inside: card('mine')), findsOneWidget);
+    expect(_paint(_theirSleeve, inside: card('theirs')), findsOneWidget);
+    await tester.tap(card('mine'));
+    await tester.pumpAndSettle();
+    // The mark of a chosen one can be read on any sleeve.
+    expect(
+      find.descendant(of: card('mine'), matching: find.text('✓')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the menu of the table opens the page', (tester) async {

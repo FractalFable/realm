@@ -910,6 +910,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             for (final id in candidateInstanceIds)
               id: _cardIn(active.projectedState, id),
           },
+          // Of the player's own cards, only Life can be hidden from them. Any
+          // other back is a card in the hand or Life of the opponent.
           isMine: (id) =>
               active.bottomBoard.life.any((l) => l.instanceId == id),
           eligible: candidateInstanceIds.toSet(),
