@@ -615,7 +615,9 @@ final class const ChooseOptionPrompt({
   /// last. See [CountedEffect.upTo].
   final bool howMany = false,
 
-  /// The card in play that gets that many, if the player chose one.
+  /// The card that the answer is about, if the player chose one before: it gets
+  /// that many, or goes there. [labels] do not name it, so clients have to show
+  /// which one it is.
   final String? targetId,
 }) extends PendingPrompt {
   @override

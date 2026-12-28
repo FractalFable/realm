@@ -320,7 +320,11 @@ _Status _statusOf(
       :final targetId,
     ):
       final question = howMany ? 'How Many?' : 'Choose One';
-      final card = _cardIn(active.projectedState, targetId ?? sourceInstanceId);
+      final view = active.projectedState;
+      // Always by name too: a mark on it is of no use where a panel covers it.
+      final card =
+          (targetId == null ? null : _cardIn(view, targetId)) ??
+          _cardIn(view, sourceInstanceId);
       return (
         card == null
             ? question

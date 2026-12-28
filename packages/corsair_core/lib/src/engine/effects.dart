@@ -1168,15 +1168,14 @@ extension _Effects on GameEngine {
               return resolve([step.placedAt(top), ...remaining]);
             }
             final name = to.isLife ? life : 'the Deck';
-            final moved = chosenId == null ? null : _findCard(next, chosenId);
-            final card = switch (moved) {
-              (_, final card) => '${catalog.require(card.cardId).nameWithId}: ',
-              null => '',
-            };
-            return ask({
-              '${card}Top of $name': [step.placedAt(top)],
-              '${card}Bottom of $name': [step.placedAt(bottom)],
-            }, player: step.byOpponent ? controller.opponent : controller);
+            return ask(
+              {
+                'Top of $name': [step.placedAt(top)],
+                'Bottom of $name': [step.placedAt(bottom)],
+              },
+              player: step.byOpponent ? controller.opponent : controller,
+              targetId: chosenId,
+            );
           }
           if (chosenId == null) {
             next = _movePile(next, controller, owner, step);

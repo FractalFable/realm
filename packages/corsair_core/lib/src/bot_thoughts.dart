@@ -202,8 +202,10 @@ String moveInWords(
     ConfirmAbilityAction(:final use) =>
       use ? 'use the ability' : 'do not use the ability',
     ChooseOptionAction(:final index) => switch (state.pendingPrompt) {
-      ChooseOptionPrompt(:final labels) when index < labels.length =>
-        'choose "${labels[index]}"',
+      ChooseOptionPrompt(:final labels, :final targetId)
+          when index < labels.length =>
+        'choose "${labels[index]}"'
+            '${targetId == null ? '' : ' for ${cards([targetId])}'}',
       _ => 'choose option ${index + 1}',
     },
     ArrangeCardsAction(:final top, :final bottom) =>

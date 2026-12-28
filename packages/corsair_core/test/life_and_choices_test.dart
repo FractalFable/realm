@@ -448,7 +448,7 @@ void main() {
   group('moves', () {
     test('a Character goes to the Life of its owner, on either end', () {
       final asked = _choose(_use(_state('JAILER')), ['rival']);
-      final done = _pick(asked, 'PLAIN (PLAIN): Bottom of Life');
+      final done = _pick(asked, 'Bottom of Life');
       expect(_ids(done.p2.life).last, 'rival');
       expect(done.p2.lifeFaceUp, [false, false, false, false, true]);
       expect(done.p2.characters, isEmpty);
@@ -468,13 +468,31 @@ void main() {
     test('each of several cards can go to either end', () {
       final state = _state('SORTER', hand: ['LOOT', 'PLAIN', 'TAKER']);
       var next = _choose(_use(state), ['loot', 'taker']);
-      next = _pick(next, 'LOOT (LOOT): Top of the Deck');
+      // The answers do not name the card, but the question and the log do.
+      expect(_choice(next).labels, ['Top of the Deck', 'Bottom of the Deck']);
+      final sent = ProjectedGameState.fromJson(
+        projectGameState(next, .p1).toJson(),
+      ).pendingPrompt;
+      expect(
+        ((sent! as VisiblePrompt).prompt as ChooseOptionPrompt).targetId,
+        'loot',
+      );
+      next = _pick(next, 'Top of the Deck');
       // The opponent does not learn what goes there.
       expect(
         projectGameState(next, .p2).pendingPrompt,
         isA<WaitingOnOpponentPrompt>(),
       );
-      next = _pick(next, 'TAKER (TAKER): Bottom of the Deck');
+      expect(_choice(next).targetId, 'taker');
+      expect(
+        jsonEncode(projectGameState(next, .p1).toJson()),
+        contains(r'chose \"Top of the Deck\" for LOOT (LOOT).'),
+      );
+      expect(
+        jsonEncode(projectGameState(next, .p2).toJson()).toLowerCase(),
+        isNot(contains('loot')),
+      );
+      next = _pick(next, 'Bottom of the Deck');
       expect(next.p1.deck.first.instanceId, 'loot');
       expect(next.p1.deck.last.instanceId, 'taker');
       expect(_ids(next.p1.hand), ['plain']);
@@ -519,7 +537,7 @@ void main() {
     test('a card that left to save another one is not moved again', () {
       final state = _state('WARDEN', theirs: ['CLINGER']);
       var next = _choose(_use(state), ['clinger', 'rival']);
-      next = _pick(next, 'CLINGER (CLINGER): Top of Life');
+      next = _pick(next, 'Top of Life');
       next = _do(next, const ConfirmAbilityAction(use: true));
       expect(next.pendingPrompt, isNull);
       expect(_ids(next.p2.characters), ['clinger']);
@@ -537,7 +555,7 @@ void main() {
         (placed.player, placed.controller),
         (PlayerSeat.p2, PlayerSeat.p1),
       );
-      final done = _pick(asked, 'LOOT (LOOT): Top of the Deck');
+      final done = _pick(asked, 'Top of the Deck');
       expect(done.p2.deck.first.instanceId, 'loot');
     });
 

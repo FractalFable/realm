@@ -1709,6 +1709,8 @@ class _BoardZoneSection extends StatelessWidget {
             _isChoosing,
         inBattle: inBattle || isAimed,
         isWaiting: answersOn == card.instanceId,
+        isAbout:
+            answersOn != card.instanceId && _aboutOf(active) == card.instanceId,
         isBlocker: projected.isBlocker(card, catalog),
         onTap: !active.isInteractive
             ? null
@@ -2324,6 +2326,14 @@ Widget _activateButton(
   );
 }
 
+/// The card that a question is about, if it is not simply the one that asks:
+/// what an effect moves, gives something to, or saves.
+String? _aboutOf(TableActive active) => switch (_askedOf(active)) {
+  ChooseOptionPrompt(:final targetId) => targetId,
+  ConfirmAbilityPrompt(:final trigger) => trigger.saves,
+  _ => null,
+};
+
 /// The card in play that a question is about, if its answers fit on it.
 String? _answersOn(TableActive active, CardButtonsRoom room) {
   final (id, labels) = switch (_askedOf(active)) {
@@ -2391,6 +2401,7 @@ class const _HandCards({
 }) extends StatelessWidget {
   bool _isUp(CardInstance card) =>
       active.selectedHandInstanceId == card.instanceId ||
+      _aboutOf(active) == card.instanceId ||
       waiting == card.instanceId ||
       chosen.contains(card.instanceId);
 
@@ -2405,6 +2416,7 @@ class const _HandCards({
           : projected.playCost(active.bottomSeat, card, catalog),
       counterOf: (card) => projected.counterOf(card, catalog),
     );
+    final about = _aboutOf(active);
     final width = metrics.handCardWidth;
     if (hand.isEmpty) {
       return SizedBox(
@@ -2431,7 +2443,11 @@ class const _HandCards({
                 width: step * (hand.length - 1) + width + 8,
                 child: Stack(
                   children: [
-                    for (final (i, card) in hand.indexed)
+                    // Nothing covers the card that a question is about.
+                    for (final (i, card) in [
+                      ...hand.indexed.where((c) => c.$2.instanceId != about),
+                      ...hand.indexed.where((c) => c.$2.instanceId == about),
+                    ])
                       AnimatedPositioned(
                         key: ValueKey('hand_place_${card.instanceId}'),
                         duration: MediaQuery.disableAnimationsOf(context)
@@ -2493,6 +2509,7 @@ class const _HandCards({
               ? .counter
               : .play,
           selected: _isUp(card),
+          isAbout: _aboutOf(active) == card.instanceId,
           place: placeAmong(chosen, card.instanceId),
           highlighted: isAsked || canCounter || canPlay,
           faded: !isAsked && !canCounter && isChoosing,
