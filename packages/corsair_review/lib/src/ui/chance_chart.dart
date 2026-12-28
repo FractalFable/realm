@@ -16,6 +16,7 @@ class ChanceChart extends StatefulWidget {
     required this.step,
     required this.steps,
     required this.onSeek,
+    this.checkpoints = const [],
     super.key,
   });
 
@@ -25,6 +26,9 @@ class ChanceChart extends StatefulWidget {
   /// What the table shows now, and how many steps the match has.
   final int step;
   final int steps;
+
+  /// The steps that the player marked, each with a small flag at the top.
+  final List<int> checkpoints;
   final ValueChanged<int> onSeek;
 
   @override
@@ -99,6 +103,7 @@ class _ChanceChartState extends State<ChanceChart> {
                         moments: widget.moments,
                         step: widget.step,
                         steps: widget.steps,
+                        checkpoints: widget.checkpoints,
                         hovered: shown,
                         colors: context.colors,
                         label: texts.tiny,
@@ -120,6 +125,7 @@ class const _ChancePainter({
   required final List<ReviewedMove> moments,
   required final int step,
   required final int steps,
+  required final List<int> checkpoints,
   required final ReviewedMove? hovered,
   required final RealmColors colors,
   required final TextStyle label,
@@ -151,6 +157,23 @@ class const _ChancePainter({
       Offset(x(step), bottom),
       line..color = colors.ink,
     );
+    for (final checkpoint in checkpoints) {
+      final pole = x(checkpoint);
+      canvas
+        ..drawLine(
+          Offset(pole, 0),
+          Offset(pole, bottom),
+          line..color = colors.brand.withValues(alpha: 0.4),
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(pole, 0)
+            ..lineTo(pole + 8, 4)
+            ..lineTo(pole, 8)
+            ..close(),
+          Paint()..color = colors.brand,
+        );
+    }
     if (moves.isEmpty) {
       return;
     }
@@ -189,6 +212,7 @@ class const _ChancePainter({
       old.moves != moves ||
       old.step != step ||
       old.steps != steps ||
+      old.checkpoints != checkpoints ||
       old.hovered != hovered ||
       old.colors != colors ||
       old.label != label;

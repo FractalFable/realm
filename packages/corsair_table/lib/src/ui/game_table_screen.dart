@@ -2923,6 +2923,18 @@ class _ReplayDock extends StatelessWidget {
                           child: Text('${active.replaySpeed}x'),
                         ),
                       ),
+                      if (active.replayRecord?.checkpoints.isNotEmpty ?? false)
+                        Semantics(
+                          identifier: 'corsair_replay_checkpoints',
+                          child: RealmIconButton(
+                            key: const ValueKey('corsair_replay_checkpoints'),
+                            tooltip: 'Go to a checkpoint',
+                            icon: const Icon(RealmIcons.flagPennant),
+                            onPressed: () => unawaited(
+                              showReplayCheckpoints(context, cubit),
+                            ),
+                          ),
+                        ),
                       if (active.replayRecord case final record?)
                         Semantics(
                           identifier: 'corsair_replay_copy_json',
@@ -3021,7 +3033,7 @@ Future<void> _copyReplayRecordJson(
   try {
     // A match log has the replay inside. Of several, this takes the newest.
     record = jsonMap['format'] is String
-        ? matchLogsFromJson(jsonMap).last.record
+        ? matchLogsFromJson(jsonMap).last.replay
         : ReplayRecord.fromJson(jsonMap);
   } on FormatException catch (error) {
     return (record: null, error: 'Invalid replay payload: ${error.message}');

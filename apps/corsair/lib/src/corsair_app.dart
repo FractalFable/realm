@@ -463,6 +463,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _tableCubit = TableCubit(
       catalog: _activeCatalog,
       onlineRepository: deps.matchRepository,
+      matchReplays: deps.matchReplays,
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
@@ -792,6 +793,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final nextTable = TableCubit(
       catalog: nextCatalog,
       onlineRepository: deps.matchRepository,
+      matchReplays: deps.matchReplays,
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
@@ -1658,7 +1660,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         } else if (played != null) {
           unawaited(
             table.loadReplay(
-              record: played.record,
+              record: played.replay,
               p1Handle: played.p1Handle,
               p2Handle: played.p2Handle,
               viewer: .p1,
@@ -1672,7 +1674,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
                   .balanced,
             ),
           );
-        } else if (table.localReplayRecord case final local?) {
+        } else if (table.buildLocalReplay() case final local?) {
           unawaited(table.loadReplay(record: local));
         }
     }

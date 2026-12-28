@@ -4,9 +4,11 @@ import 'dart:math';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_protocol/realm_protocol.dart' show Err, Ok;
 
 import '../repositories/local_match_store.dart';
 import '../repositories/match_log_store.dart';
+import '../repositories/match_replay_repository.dart';
 import '../repositories/match_repository.dart';
 import 'checkpoint.dart';
 import 'match_logger.dart';
@@ -57,11 +59,14 @@ class TableCubit extends Cubit<TableState> {
   /// With a local match store, a solo or goldfish match that is still going on
   /// can be continued with [resumeLocalMatch] after the page has closed. The
   /// match log store keeps what [matchLog] gives, also of matches that are over.
+  /// The match replay repository has the checkpoints and replays of online
+  /// matches; without it, there are none.
   /// `appVersion` is the build of the app, for those logs. Tests can give
   /// another [engine].
   TableCubit({
     required CardCatalog catalog,
     this._onlineRepository,
+    this._matchReplays,
     this._localMatches,
     this._matchLogs,
     this._appVersion,
@@ -83,6 +88,7 @@ class TableCubit extends Cubit<TableState> {
   final GameEngine _engine;
   SoloBot _bot;
   final MatchSessionRepository? _onlineRepository;
+  final MatchReplayRepository? _matchReplays;
   final LocalMatchStore? _localMatches;
   final MatchLogStore? _matchLogs;
   final String? _appVersion;
@@ -202,9 +208,68 @@ class TableCubit extends Cubit<TableState> {
     return logger.logOf(record);
   }
 
-  /// Whether [markMoment] works at this table. The private log of an online match
-  /// is on the server, and there it would be unfair to go back.
-  bool get canMarkMoment => _logger != null;
+  /// Whether [markMoment], or [markOnlineMoment] in an online match, works at
+  /// this table.
+  bool get canMarkMoment => _logger != null || _canMarkOnline;
+
+  bool get _canMarkOnline => switch (state) {
+    TableActive(mode: .online, :final projectedState) =>
+      _matchReplays != null &&
+          projectedState.viewer.seat != null &&
+          !projectedState.isGameOver,
+    _ => false,
+  };
+
+  /// Marks what the player sees now in an online match, for its replay. The
+  /// opponent does not get to know, and going back works only from the replay,
+  /// once the match is over. Returns why it failed, or `null`.
+  Future<String?> markOnlineMoment() async {
+    final table = state;
+    final replays = _matchReplays;
+    if (!_canMarkOnline || table is! TableActive || replays == null) {
+      return 'This match cannot have checkpoints.';
+    }
+    final ProjectedGameState(:matchId, :sequence) = table.projectedState;
+    return (await replays.setCheckpoint(
+      matchId,
+      sequence,
+    )).errorOrNull?.message;
+  }
+
+  /// Whether [openOnlineReplay] works: an online match is over.
+  bool get canOpenOnlineReplay => switch (state) {
+    TableActive(mode: .online, :final projectedState) =>
+      _matchReplays != null && projectedState.isGameOver,
+    _ => false,
+  };
+
+  /// Leaves the online match that is over, and opens its replay instead.
+  /// Returns why it failed, or `null`.
+  Future<String?> openOnlineReplay() async {
+    final table = state;
+    final replays = _matchReplays;
+    if (!canOpenOnlineReplay || table is! TableActive || replays == null) {
+      return null;
+    }
+    final generation = _reconnectGeneration;
+    final answer = await replays.getReplay(table.projectedState.matchId);
+    // The player has left meanwhile, or the rematch has begun.
+    if (isClosed || generation != _reconnectGeneration) {
+      return null;
+    }
+    switch (answer) {
+      case Err(:final error):
+        return error.message;
+      case Ok(:final value):
+        await loadReplay(
+          record: value.record,
+          p1Handle: table.p1Handle,
+          p2Handle: table.p2Handle,
+          viewer: table.projectedState.viewer,
+        );
+        return null;
+    }
+  }
 
   /// The moments that the player marked in this match.
   List<MatchMark> get marks => _logger?.marks ?? const [];
@@ -310,8 +375,36 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// Builds a deterministic [ReplayRecord] for the current local solo or
-  /// goldfish match, or returns `null` when no local match is loaded.
-  ReplayRecord? buildLocalReplay() => localReplayRecord;
+  /// goldfish match with its checkpoints, or returns `null` when no local match
+  /// is loaded.
+  ReplayRecord? buildLocalReplay() => switch ((localReplayRecord, _logger)) {
+    (final record?, final logger?) => logger.logOf(record).replay,
+    (final record, _) => record,
+  };
+
+  /// The checkpoints of the replay that is open, in order.
+  List<Checkpoint> replayCheckpoints() {
+    final table = state;
+    if (table is! TableActive ||
+        table.mode != .replay ||
+        table.replayRecord == null) {
+      return const [];
+    }
+    final record = table.replayRecord!;
+    final seat = table.bottomSeat;
+    return [
+      for (final step in record.checkpoints)
+        if (replayToStep(_catalog, record, step).valueOrNull case final at?)
+          Checkpoint(
+            start: _upTo(record, step),
+            replayStep: step,
+            turn: at.turnNumber,
+            viewer: table.projectedState.viewer,
+            ownLife: at.boardOf(seat).life.length,
+            opponentLife: at.boardOf(seat.opponent).life.length,
+          ),
+    ];
+  }
 
   /// Opens the current local match's deterministic replay in replay mode.
   Future<void> openLocalReplay({

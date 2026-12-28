@@ -562,6 +562,14 @@ _Status _gameOverStatus(
           ),
       ],
       if (hasCheckpoint) checkpoint,
+      if (cubit.canOpenOnlineReplay)
+        button(
+          id: 'corsair_watch_online_replay',
+          label: 'Review Match',
+          icon: RealmIcons.eye,
+          onPressed: () => unawaited(_reviewOnlineMatch(context, cubit)),
+          isMain: false,
+        ),
     ],
   );
 }
@@ -569,6 +577,13 @@ _Status _gameOverStatus(
 void _reviewMatch(BuildContext context, TableCubit cubit) {
   RealmToasts.of(context).clear();
   unawaited(cubit.openLocalReplay());
+}
+
+Future<void> _reviewOnlineMatch(BuildContext context, TableCubit cubit) async {
+  final toasts = RealmToasts.of(context)..clear();
+  if (await cubit.openOnlineReplay() case final problem?) {
+    toasts.show('The replay did not open. $problem');
+  }
 }
 
 /// Whether [active] is a match on this device that is over.
