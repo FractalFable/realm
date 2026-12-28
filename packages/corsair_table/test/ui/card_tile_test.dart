@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/color_wheel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -939,6 +940,10 @@ void main() {
       expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
       expect(find.textContaining('Example Giant ('), findsOneWidget);
       expect(find.text('Giant / Example Crew'), findsOneWidget);
+      expect(
+        tester.widget<ColorWheel>(_key('corsair_tile_colors')).colors,
+        own.colors,
+      );
       expect(find.bySemanticsLabel(RegExp('without Blocker')), findsOneWidget);
 
       // Its border says that there is something to read, whatever else does.
