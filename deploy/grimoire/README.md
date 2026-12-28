@@ -38,6 +38,16 @@ Everybody has their own notes, which no other account can see. There is no page 
 | They forgot the **passphrase** | **I forgot my passphrase** in the app, with the recovery key. |
 | They lost the passphrase **and** the recovery key | `delete-vault ana@example.com` deletes all their notes for good, so that they can start again. |
 
+## Questions to an AI
+
+People can ask questions about their own notes. Each person chooses who answers, and gives their own key: Anthropic, OpenAI, another service with the same API, or a model on their own device. **Their browser asks that service itself.** This server sees no question, no note, and no key, and it pays for nothing. A note goes to a service in the cloud only after its owner has allowed that for the note.
+
+`AI_ORIGINS` in `.env` lists the addresses that the pages may reach, with spaces between them. After a change, run `docker compose up --detach --wait`.
+
+- **To turn it off**, set `AI_ORIGINS=` with nothing behind it.
+- **To allow another service**, write the whole list with its address: `AI_ORIGINS=https://api.anthropic.com https://api.openai.com http://localhost:* http://127.0.0.1:* https://ai.example.com`. The service also has to allow requests from pages of your domain (CORS). Never add `*` alone or `https://*`: injected code could then send notes anywhere.
+- **A model on somebody's own device** has to allow the page. For [Ollama](https://ollama.com), set `OLLAMA_ORIGINS=https://<your domain>` there and start it again. The browser may ask whether the page may reach the device. Safari may refuse such an address on a page with HTTPS ([bug 171934](https://bugs.webkit.org/show_bug.cgi?id=171934)); use Chrome, Edge, or Firefox then.
+
 ## Update
 
 Run the commands of step 1 under [Install](#install) again. The script finds the installation, makes a backup, replaces the files that come with a release, and restarts. Passwords, settings, data and backups stay. It changes nothing if the backup fails, if you changed one of those files, or if what runs is newer.

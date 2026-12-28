@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/testing.dart';
 import 'package:tavern_bills/src/ui/bills_strings.dart';
 import 'package:tavern_bills/tavern_bills.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
@@ -200,4 +201,34 @@ void main() {
       '102 naročili',
     ]);
   });
+
+  // The last ones, because the real letters stay, and are too thin for the
+  // contrast check.
+  for (final (size, scale) in phones) {
+    testWidgets('leaves every control in reach at $size with text x$scale', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealmFonts);
+      final bill = repository.bills.last;
+      await pumpBills(tester, repository, size: size, textScale: scale);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      await losePayment(tester);
+      repository
+        ..bills = [paidOnline(bill)]
+        ..moneyBack = [sampleMoneyBack('m1')]
+        ..sayChanged();
+      await tester.pumpAndSettle();
+      expect(key('lost'), findsOneWidget);
+      expect(key('given_back_button'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+
+      await tap(tester, 'dismiss_button');
+      await tap(tester, 'open_2');
+      expect(key('paying_online'), findsOneWidget);
+      expect(key('cash_button'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+    });
+  }
 }

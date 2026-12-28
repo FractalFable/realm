@@ -1,12 +1,26 @@
 /// Checks for the widget tests of every package that shows something.
 library;
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'src/theme/realm_texts.dart';
 import 'src/widgets/pressable.dart';
 import 'src/widgets/slider.dart';
 import 'src/widgets/text_field.dart';
+
+/// Loads the letters of the apps, for `setUpAll`. Those of tests are about twice
+/// as wide, so they cannot say what fits.
+Future<void> loadRealmFonts() async {
+  final loader = FontLoader(RealmTexts.sans);
+  for (final weight in ['Regular', 'Medium', 'Bold']) {
+    loader.addFont(
+      rootBundle.load('packages/realm_ui/fonts/RealmSans-$weight.ttf'),
+    );
+  }
+  await loader.load();
+}
 
 /// Names each control on the page or dialog on top that people cannot fully
 /// touch, even after scrolling to it: it is cut off, or something covers it.
@@ -53,7 +67,7 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
     }
     await pump();
     // Scrolling can remove a row, and a dialog blocks the page below it.
-    if (!control.mounted || !(ModalRoute.isCurrentOf(control) ?? true)) {
+    if (!control.mounted || !_isOnTop(control)) {
       continue;
     }
     var missing = _spots.toSet().difference(_spotsInReach(control));
@@ -62,8 +76,7 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
       if (missing.isEmpty || !control.mounted) {
         break;
       }
-      await _scrollTo(control, alignment);
-      await pump();
+      await _scrollTo(control, alignment, pump);
       if (control.mounted) {
         missing = missing.difference(_spotsInReach(control));
       }
@@ -73,6 +86,20 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
     }
   }
   return missed;
+}
+
+/// Whether no page or dialog is above [control], also none that covers a whole
+/// navigator with it.
+bool _isOnTop(Element control) {
+  BuildContext? context = control;
+  while (context != null) {
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    context = route?.navigator?.context;
+  }
+  return true;
 }
 
 Element _inputOf(Element field) {
@@ -90,7 +117,11 @@ Element _inputOf(Element field) {
 }
 
 /// Like [Scrollable.ensureVisible], but only where a finger can scroll, too.
-Future<void> _scrollTo(Element control, double alignment) async {
+Future<void> _scrollTo(
+  Element control,
+  double alignment,
+  Future<void> Function() pump,
+) async {
   final target = control.renderObject!;
   // Each scroll view moves what is right in it, such as a list with the control.
   final moves = <(ScrollPosition, RenderObject)>[];
@@ -103,11 +134,23 @@ Future<void> _scrollTo(Element control, double alignment) async {
   }
   for (final (position, inside) in moves) {
     if (position.physics.shouldAcceptUserOffset(position)) {
-      await position.ensureVisible(
-        inside,
-        alignment: alignment,
-        targetRenderObject: target,
+      // Not `ensureVisible`, which misses the end of a control that is larger
+      // than the list around it.
+      final part = MatrixUtils.transformRect(
+        target.getTransformTo(inside),
+        target.paintBounds,
+      ).intersect(inside.paintBounds);
+      position.jumpTo(
+        RenderAbstractViewport.of(inside)
+            .getOffsetToReveal(inside, alignment, rect: part)
+            .offset
+            .clamp(position.minScrollExtent, position.maxScrollExtent),
       );
+      // What is around it needs to know where the control is now.
+      await pump();
+      if (!control.mounted) {
+        return;
+      }
     }
   }
 }

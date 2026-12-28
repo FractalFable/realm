@@ -9,6 +9,10 @@ class GrimoireServerConfig({
   final String? databaseUrl,
   final Uri? publicUrl,
   final bool trustProxy = false,
+
+  /// Whether the pages may ask a language model. They do that without this
+  /// server, which could read the notes otherwise.
+  final bool allowsAi = false,
   final String host = '127.0.0.1',
   final int port = 8081,
 }) {
@@ -29,6 +33,7 @@ class GrimoireServerConfig({
         'TRUST_PROXY must be true or false, not "$other".',
       ),
     },
+    allowsAi: _allowsAi(environment),
     host: _setting(environment, 'HOST') ?? '127.0.0.1',
     port: _port(environment),
   );
@@ -37,6 +42,26 @@ class GrimoireServerConfig({
 String? _setting(Map<String, String> environment, String name) {
   final value = environment[name]?.trim() ?? '';
   return value.isEmpty ? null : value;
+}
+
+/// The proxy in front lets pages reach these addresses, so a wrong one there
+/// would break its rules for all pages. This server only has to know if there
+/// are any.
+bool _allowsAi(Map<String, String> environment) {
+  final text = _setting(environment, 'AI_ORIGINS');
+  if (text == null) {
+    return false;
+  }
+  for (final origin in text.split(RegExp(r'\s+'))) {
+    if (!RegExp(r'^https?://(?!\*(:|$))[\w.*\-]+(:(\d+|\*))?$')
+        .hasMatch(origin)) {
+      throw StateError(
+        'AI_ORIGINS must list addresses that start with https, with spaces '
+        'between them and without a path, not "$origin".',
+      );
+    }
+  }
+  return true;
 }
 
 int _color(Map<String, String> environment) {

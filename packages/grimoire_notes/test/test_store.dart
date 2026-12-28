@@ -12,6 +12,9 @@ final class TestStore implements LocalVaultStore {
   final Map<String, NoteDocument> unsent = {};
   final List<NoteDocument> saves = [];
 
+  /// Those of [unsent] whose text is from another device: they only close it.
+  final Set<String> onlyCloses = {};
+
   /// Why the next saves do not arrive.
   VaultUnavailableException? failure;
   bool hasNoRoom = false;
@@ -125,7 +128,18 @@ final class TestStore implements LocalVaultStore {
       unsent.remove(note.id);
       if (notes[note.id] case final theirs?
           when theirs.revision >= note.revision) {
-        conflicts.add(_keepCopy(note));
+        if (onlyCloses.remove(note.id)) {
+          notes[note.id] = theirs.copyWith(excludeFromCloudAi: true);
+          conflicts.add(
+            VaultRevisionConflictException(
+              noteId: note.id,
+              expectedRevision: note.revision,
+              actualRevision: theirs.revision,
+            ),
+          );
+        } else {
+          conflicts.add(_keepCopy(note));
+        }
       } else {
         notes[note.id] = note;
       }

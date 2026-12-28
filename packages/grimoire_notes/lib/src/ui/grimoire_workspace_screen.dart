@@ -28,6 +28,7 @@ class GrimoireWorkspaceScreen extends StatefulWidget {
     required this.bootstrap,
     super.key,
     this.onLock,
+    this.onAsk,
     this.actions = const [],
     this.banner,
     this.saveFile,
@@ -38,6 +39,10 @@ class GrimoireWorkspaceScreen extends StatefulWidget {
 
   /// Closes the vault. Without it, there is no such button.
   final VoidCallback? onLock;
+
+  /// Lets the person ask something about their notes. It gets what shows one of
+  /// them. Without it, there is no such button.
+  final void Function(ValueChanged<String> showNote)? onAsk;
 
   /// More buttons for the top bar.
   final List<Widget> actions;
@@ -90,10 +95,6 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
     final cubit = context.read<GrimoireWorkspaceCubit>();
     return BlocBuilder<GrimoireWorkspaceCubit, GrimoireWorkspaceState>(
       builder: (context, state) {
-        final trustTier = state is GrimoireWorkspaceReady
-            ? state.aiTrustTier
-            : AiTrustTier.strictLocal;
-
         return RealmPage(
           key: const ValueKey('grimoire_scaffold'),
           topBar: RealmTopBar(
@@ -102,25 +103,15 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               key: const ValueKey('grimoire_title'),
             ),
             actions: [
-              if (state is GrimoireWorkspaceReady && _hasAi)
+              if (widget.onAsk case final onAsk?
+                  when state is GrimoireWorkspaceReady && _hasAi)
                 Semantics(
-                  identifier: 'grimoire_trust_tier_toggle',
+                  identifier: 'grimoire_ask_button',
                   child: RealmIconButton(
-                    key: const ValueKey('grimoire_trust_tier_toggle'),
-                    tooltip: trustTier == AiTrustTier.strictLocal
-                        ? 'AI Tier: Strict Local (tap to switch)'
-                        : 'AI Tier: BYOK Cloud Opt-In (tap to switch)',
-                    icon: Icon(
-                      trustTier == AiTrustTier.strictLocal
-                          ? RealmIcons.shield
-                          : RealmIcons.cloud,
-                    ),
-                    onPressed: () {
-                      final next = trustTier == AiTrustTier.strictLocal
-                          ? AiTrustTier.optInByokCloud
-                          : AiTrustTier.strictLocal;
-                      cubit.setAiTrustTier(next);
-                    },
+                    key: const ValueKey('grimoire_ask_button'),
+                    tooltip: 'Ask your notes',
+                    icon: const Icon(RealmIcons.sparkle),
+                    onPressed: () => onAsk(_showNote),
                   ),
                 ),
               ...widget.actions,
@@ -179,13 +170,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               banner: widget.banner,
               searchController: _searchController,
               onSearchChanged: cubit.updateSearchQuery,
-              onSelectNote: (id) {
-                cubit.selectNote(id);
-                setState(() {
-                  _isReading = true;
-                  _pane = .note;
-                });
-              },
+              onSelectNote: _showNote,
               onFilterByTag: cubit.filterByTag,
               onShowTag: (tag) {
                 cubit
@@ -207,6 +192,14 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
         );
       },
     );
+  }
+
+  void _showNote(String id) {
+    context.read<GrimoireWorkspaceCubit>().selectNote(id);
+    setState(() {
+      _isReading = true;
+      _pane = .note;
+    });
   }
 
   /// Asks nothing, because the note can come back.
@@ -285,12 +278,18 @@ class _CreateNoteDialogState extends State<_CreateNoteDialog> {
         ),
         if (widget.asksAboutAi) ...[
           const SizedBox(height: 12),
-          RealmSwitchTile(
-            key: const ValueKey('grimoire_new_note_exclude_cloud'),
-            title: const Text('Local-only AI lock'),
-            subtitle: const Text('Exclude note from BYOK cloud RAG context'),
-            value: _excludeFromCloudAi,
-            onChanged: (value) => setState(() => _excludeFromCloudAi = value),
+          Semantics(
+            identifier: 'grimoire_new_note_cloud_ai',
+            child: RealmSwitchTile(
+              key: const ValueKey('grimoire_new_note_cloud_ai'),
+              title: const Text('Cloud AI may read this'),
+              subtitle: const Text(
+                'Parts of it are sent when you ask something that it fits.',
+              ),
+              value: !_excludeFromCloudAi,
+              onChanged: (isAllowed) =>
+                  setState(() => _excludeFromCloudAi = !isAllowed),
+            ),
           ),
         ],
       ],
@@ -596,15 +595,15 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
           children: [
             SavingStatus(state.saving),
             if (widget.aiEnabled)
-              RealmChip(
-                key: const ValueKey('grimoire_cloud_ai_chip'),
-                selected: note.excludeFromCloudAi,
-                child: Text(
-                  note.excludeFromCloudAi
-                      ? 'Local-only AI lock'
-                      : 'Standard E2EE note',
+              Semantics(
+                identifier: 'grimoire_cloud_ai_chip',
+                child: RealmChip(
+                  key: const ValueKey('grimoire_cloud_ai_chip'),
+                  selected: !note.excludeFromCloudAi,
+                  child: const Text('Cloud AI may read this'),
+                  onSelected: (isAllowed) =>
+                      cubit.setCloudAi({note.id}, isAllowed: isAllowed),
                 ),
-                onSelected: (_) => cubit.toggleExcludeFromCloudAi(),
               ),
             if (backlinks.isNotEmpty)
               RealmTag(

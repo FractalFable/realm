@@ -32,74 +32,79 @@ class BillsScreen extends StatelessWidget {
     final strings = BillsStrings.of(context);
     return BlocBuilder<BillsCubit, BillsState>(
       builder: (context, state) => LayoutBuilder(
-        builder: (context, screen) => Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(strings.title, style: context.texts.heading),
+        builder: (context, screen) => RealmBarsAndBody(
+          header: Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(strings.title, style: context.texts.heading),
+                    ),
+                  ),
+                  control(
+                    'paid_button',
+                    (key) => RealmButton.quiet(
+                      key: key,
+                      onPressed: () => unawaited(showPaidBills(context)),
+                      icon: const Icon(RealmIcons.hourglass),
+                      child: Text(strings.paidBills),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (state.open != null && (state.error != null || !state.isLive))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: LiveText(
+                    state.error == null ? strings.offline : strings.outdated,
+                    id: 'connection',
                   ),
                 ),
-                control(
-                  'paid_button',
-                  (key) => RealmButton.quiet(
-                    key: key,
-                    onPressed: () => unawaited(showPaidBills(context)),
-                    icon: const Icon(RealmIcons.hourglass),
-                    child: Text(strings.paidBills),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (state.open != null && (state.error != null || !state.isLive))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: LiveText(
-                  state.error == null ? strings.offline : strings.outdated,
-                  id: 'connection',
-                ),
-              ),
-            for (final payment in state.lost)
-              Padding(
-                key: ValueKey(payment.request.key),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(
-                      child: LiveText(strings.notRecorded(payment), id: 'lost'),
-                    ),
-                    control(
-                      'dismiss_button',
-                      (key) => RealmButton.quiet(
-                        key: key,
-                        onPressed: () =>
-                            context.read<BillsCubit>().dismiss(payment),
-                        child: Text(strings.understood),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (state.open?.moneyBack case final list? when list.isNotEmpty)
-              ConstrainedBox(
-                // However many there are, the bills stay in sight.
-                constraints: BoxConstraints(maxHeight: screen.maxHeight / 3),
-                child: SingleChildScrollView(
-                  child: Column(
+              for (final payment in state.lost)
+                Padding(
+                  key: ValueKey(payment.request.key),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    spacing: 8,
                     children: [
-                      for (final money in list)
-                        _moneyBack(context, state, money, strings),
+                      Expanded(
+                        child: LiveText(
+                          strings.notRecorded(payment),
+                          id: 'lost',
+                        ),
+                      ),
+                      control(
+                        'dismiss_button',
+                        (key) => RealmButton.quiet(
+                          key: key,
+                          onPressed: () =>
+                              context.read<BillsCubit>().dismiss(payment),
+                          child: Text(strings.understood),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            Expanded(child: _body(context, state, strings)),
-          ],
+              if (state.open?.moneyBack case final list? when list.isNotEmpty)
+                ConstrainedBox(
+                  // However many there are, the bills stay in sight.
+                  constraints: BoxConstraints(maxHeight: screen.maxHeight / 3),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final money in list)
+                          _moneyBack(context, state, money, strings),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          body: _body(context, state, strings),
         ),
       ),
     );

@@ -12,6 +12,7 @@ export 'src/theme/realm_colors.dart';
 export 'src/theme/realm_texts.dart';
 export 'src/theme/realm_theme.dart';
 export 'src/widgets/app.dart' show RealmApp, RealmPageRoute;
+export 'src/widgets/bars_and_body.dart' show RealmBarsAndBody;
 export 'src/widgets/button.dart' show RealmButton, RealmIconButton;
 export 'src/widgets/calendar.dart' show showRealmDatePicker;
 export 'src/widgets/card.dart' show RealmCard, RealmDivider;

@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/src/ui/order_strings.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
@@ -611,4 +612,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     semantics.dispose();
   });
+
+  // The last ones, because the real letters stay, and are too thin for the
+  // contrast check.
+  for (final (size, scale) in const [
+    (Size(390, 844), 1.0),
+    (Size(667, 375), 1.0),
+    (Size(667, 375), 2.0),
+    (Size(320, 568), 2.0),
+  ]) {
+    testWidgets('can always be sent at $size with text x$scale', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealmFonts);
+      await pump(tester, language: 'de', needsVenueCode: true);
+      await tap(tester, 'add_Lager');
+      await tap(tester, 'cart_button');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      await tap(tester, 'place_button');
+      expect(key('message'), findsOneWidget); // The code is missing.
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      await tester.enterText(key('code_field'), '7KQ4');
+      repository
+        ..losesAnswer = true
+        ..errors.add(offline);
+      await tap(tester, 'place_button');
+      expect(key('retry_button'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+    });
+  }
 }

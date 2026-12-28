@@ -1441,23 +1441,35 @@ class const _BottomBar({
                       ),
                       if (status.note case final note?)
                         Flexible(
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  note,
-                                  key: const ValueKey('corsair_status_note'),
-                                  maxLines: 2,
-                                  overflow: .ellipsis,
-                                  style: texts.tiny.copyWith(
-                                    color: foreground,
-                                    height: 1.1,
+                          child: LayoutBuilder(
+                            builder: (context, line) => Row(
+                              spacing: 8,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    note,
+                                    key: const ValueKey('corsair_status_note'),
+                                    maxLines: 2,
+                                    overflow: .ellipsis,
+                                    style: texts.tiny.copyWith(
+                                      color: foreground,
+                                      height: 1.1,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (!isOver) energy,
-                            ],
+                                // Large text gets smaller where it does not fit.
+                                if (!isOver)
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: math.max(0, line.maxWidth - 8),
+                                    ),
+                                    child: FittedBox(
+                                      fit: .scaleDown,
+                                      child: energy,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         )
                       else if (below.isNotEmpty)
@@ -1598,84 +1610,97 @@ class const _SideRail({
         padding: isRoomy
             ? const EdgeInsets.fromLTRB(8, 4, 8, 8)
             : const EdgeInsets.all(4),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: isRoomy ? 8 : 4,
-          children: [
-            Row(
-              children: [
-                ?_backButton(context, active, onBack),
-                const Spacer(),
-                ...icons.build(context),
-              ],
-            ),
-            _PlayerStrip(
-              active: active,
-              board: active.topBoard,
-              handle: active.topHandle,
-              catalog: catalog,
-              inLine: false,
-              isLarge: isRoomy,
-            ),
-            if (_offlineChip(context, active, nowMs) case final chip?)
-              Align(
-                alignment: .centerLeft,
-                child: FittedBox(child: chip),
+        child: RealmBarsAndBody(
+          minBodyHeight: 56,
+          header: Column(
+            crossAxisAlignment: .stretch,
+            spacing: isRoomy ? 8 : 4,
+            children: [
+              Row(
+                children: [
+                  ?_backButton(context, active, onBack),
+                  const Spacer(),
+                  ...icons.build(context),
+                ],
               ),
-            if (active.reconnecting) const _ReconnectingBanner(),
-            if (active.errorBanner case final message?)
-              _ErrorBanner(
-                message: message,
-                maxLines: isRoomy ? 4 : 2,
-                onDismiss: context.read<TableCubit>().clearErrorBanner,
+              _PlayerStrip(
+                active: active,
+                board: active.topBoard,
+                handle: active.topHandle,
+                catalog: catalog,
+                inLine: false,
+                isLarge: isRoomy,
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) => Column(
-                  crossAxisAlignment: .stretch,
-                  mainAxisAlignment: .end,
-                  spacing: 8,
-                  children: [
-                    if (isRoomy)
-                      Expanded(
-                        child: switch (_card()) {
-                          final card? => DockedCardPreview(card: card),
-                          null => const SizedBox.shrink(),
-                        },
-                      ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: math.max(0, box.maxHeight - 8),
-                      ),
-                      child: SingleChildScrollView(
-                        reverse: true,
-                        child: _RailActions(
-                          active: active,
-                          catalog: catalog,
-                          status: status,
-                          onPlay: onPlay,
-                          isRoomy: isRoomy,
-                          isTall: isTall,
-                          nowMs: nowMs,
-                        ),
+              if (_offlineChip(context, active, nowMs) case final chip?)
+                Align(
+                  alignment: .centerLeft,
+                  child: FittedBox(child: chip),
+                ),
+              if (active.reconnecting) const _ReconnectingBanner(),
+              if (active.errorBanner case final message?)
+                _ErrorBanner(
+                  message: message,
+                  // Large text needs more lines to say the same.
+                  maxLines: MediaQuery.textScalerOf(context)
+                      .scale(isRoomy ? 4 : 2)
+                      .round(),
+                  onDismiss: context.read<TableCubit>().clearErrorBanner,
+                ),
+            ],
+          ),
+          body: Padding(
+            padding: .symmetric(vertical: isRoomy ? 8 : 4),
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                crossAxisAlignment: .stretch,
+                mainAxisAlignment: .end,
+                spacing: 8,
+                children: [
+                  if (isRoomy)
+                    Expanded(
+                      child: switch (_card()) {
+                        final card? => DockedCardPreview(card: card),
+                        null => const SizedBox.shrink(),
+                      },
+                    ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: math.max(0, box.maxHeight - 8),
+                    ),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: _RailActions(
+                        active: active,
+                        catalog: catalog,
+                        status: status,
+                        onPlay: onPlay,
+                        isRoomy: isRoomy,
+                        isTall: isTall,
+                        nowMs: nowMs,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            _PlayerStrip(
-              active: active,
-              board: active.bottomBoard,
-              handle: active.bottomHandle,
-              catalog: catalog,
-              inLine: false,
-              isLarge: isRoomy,
-              trailing: seated ? sort : null,
-            ),
-            if (seated && !active.projectedState.isGameOver)
-              _TurnButtons(active: active, catalog: catalog, stacked: isTall),
-          ],
+          ),
+          footer: Column(
+            crossAxisAlignment: .stretch,
+            spacing: isRoomy ? 8 : 4,
+            children: [
+              _PlayerStrip(
+                active: active,
+                board: active.bottomBoard,
+                handle: active.bottomHandle,
+                catalog: catalog,
+                inLine: false,
+                isLarge: isRoomy,
+                trailing: seated ? sort : null,
+              ),
+              if (seated && !active.projectedState.isGameOver)
+                _TurnButtons(active: active, catalog: catalog, stacked: isTall),
+            ],
+          ),
         ),
       ),
     );

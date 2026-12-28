@@ -12,6 +12,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
@@ -519,6 +520,56 @@ void main() {
     expect(_key('corsair_error_banner').hitTestable(), findsOneWidget);
     expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
     expect(_key('corsair_end_turn').hitTestable(), findsOneWidget);
+  });
+
+  for (final (size, scale) in const [
+    (Size(667, 375), 2.0),
+    (Size(844, 390), 2.0),
+    (Size(320, 568), 2.0),
+    (Size(1280, 800), 2.0),
+  ]) {
+    testWidgets('an error cuts off no button at $size with text x$scale', (
+      tester,
+    ) async {
+      final repo = await pump(tester, size, textScale: scale);
+      repo
+        ..emit(const MatchPresenceMessage(seat: .p2, connected: false))
+        ..emit(
+          MatchActionRejectedMessage(
+            code: .notYourTurn,
+            message: 'This could not be sent, for a long reason. ' * 6,
+            currentSequence: midGame(catalog, 'layout').sequence,
+          ),
+        );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final missed = await controlsOutOfReach(tester.pumpAndSettle);
+      // The cards of a hand overlap on purpose, and have other names.
+      for (final name in const [
+        'corsair_dismiss_error',
+        'corsair_attach_energy',
+        'corsair_end_turn',
+        'corsair_table_menu',
+      ]) {
+        expect(_key(name), findsOneWidget);
+        expect(missed, isNot(contains(name)));
+      }
+    });
+  }
+
+  testWidgets('a small phone with large text keeps the Energy in its bar', (
+    tester,
+  ) async {
+    await pump(tester, const Size(320, 568), textScale: 2);
+    // It was played this turn, so there is a note on why it can do nothing.
+    await tester.tap(_key('corsair_card_a2'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_key('corsair_status_note'), findsOneWidget);
+    expect(
+      rectOf(tester, 'corsair_energy_p1').right,
+      lessThan(rectOf(tester, 'corsair_attach_energy').left),
+    );
   });
 
   testWidgets('a phone tells what waits, and keeps the Energy in sight', (
