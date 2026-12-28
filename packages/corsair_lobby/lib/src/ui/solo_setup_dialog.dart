@@ -160,14 +160,22 @@ List<DeckList> soloOpponentDecks({
   ];
   return [
     for (final deck in [
-      ...ownDecks.where((own) => !starters.any((d) => _isSameDeck(own, d))),
+      ...ownDecks.where((own) => !starters.any((d) => isSameDeck(own, d))),
       ...starters,
     ])
       if (catalog == null || validateDeck(deck, catalog).isEmpty) deck,
   ];
 }
 
-bool _isSameDeck(DeckList a, DeckList b) =>
+/// What [deck] is called in a list. Those of [ownDecks] are marked, because a
+/// changed starter deck can keep its name.
+String soloDeckLabel(DeckList deck, List<DeckList> ownDecks) => [
+  '${deck.name} (${deck.leaderId})',
+  if (ownDecks.contains(deck)) 'Your deck',
+].join(' • ');
+
+/// Whether [a] and [b] have the same name, Leader, and cards.
+bool isSameDeck(DeckList a, DeckList b) =>
     a.name == b.name &&
     a.leaderId == b.leaderId &&
     mapEquals(_copiesIn(a), _copiesIn(b));
@@ -231,7 +239,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
   DeckList? _initialDeck() {
     final initial = widget.initialOpponentDeck;
     return _opponentDecks
-            .where((deck) => initial != null && _isSameDeck(deck, initial))
+            .where((deck) => initial != null && isSameDeck(deck, initial))
             .firstOrNull ??
         _opponentDecks
             .where((deck) => deck.leaderId == initial?.leaderId)
@@ -239,12 +247,6 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
         _previewCatalog.opponentDeck() ??
         _opponentDecks.firstOrNull;
   }
-
-  /// Own decks are marked, because a changed starter deck can keep its name.
-  String _labelOf(DeckList deck) => [
-    '${deck.name} (${deck.leaderId})',
-    if (widget.ownDecks.contains(deck)) 'Your deck',
-  ].join(' • ');
 
   void _submit() {
     final selected = _selectedDeck;
@@ -355,7 +357,10 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
                 value: selectedDeck,
                 options: [
                   for (final deck in _opponentDecks)
-                    RealmOption(value: deck, child: Text(_labelOf(deck))),
+                    RealmOption(
+                      value: deck,
+                      child: Text(soloDeckLabel(deck, widget.ownDecks)),
+                    ),
                 ],
                 onChanged: (value) => setState(() => _selectedDeck = value),
               ),
