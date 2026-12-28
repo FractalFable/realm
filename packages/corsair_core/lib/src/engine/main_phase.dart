@@ -288,7 +288,8 @@ extension _MainPhase on GameEngine {
     }
 
     var next = _bumpSeq(state);
-    if (ability.oncePerTurn) {
+    // Bots use a free ability only once, so that they come to an end.
+    if (ability.oncePerTurn || ability.costs.isEmpty) {
       next = _updateInPlayCard(
         next,
         actor,

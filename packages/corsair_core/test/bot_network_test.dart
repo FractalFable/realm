@@ -803,8 +803,10 @@ void main() {
 
     test('may do all that the game allows, but does not concede', () {
       for (final (state, seat, _) in choices.take(60)) {
-        final legal = SoloBot(catalog)
-            .freeMoves(engine.legalActions(state, seat), state, seat);
+        final legal = PlanningBot.freeMoves(
+          engine.legalActions(state, seat),
+          state,
+        );
         final distinct = PlanningBot.distinctMoves(
           state,
           seat,

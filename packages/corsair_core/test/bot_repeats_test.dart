@@ -91,10 +91,10 @@ void main() {
           .any((action) => action is ActivateAbilityAction);
 
   /// Whether a bot without rules of thumb may use the ability now.
-  bool triesFreely(GameState state) =>
-      SoloBot(match.catalog)
-          .freeMoves(match.engine.legalActions(state, .p1), state, .p1)
-          .any((action) => action is ActivateAbilityAction);
+  bool triesFreely(GameState state) => PlanningBot.freeMoves(
+    match.engine.legalActions(state, .p1),
+    state,
+  ).any((action) => action is ActivateAbilityAction);
 
   test('no bot uses a free ability when it does nothing more', () {
     final ready = match.state(mine: ['ONCE']);
@@ -111,6 +111,52 @@ void main() {
     final done = match.use(tidy, 'tidy');
     expect(done.p1.restedEnergy, 0);
     expect(tries(done), isFalse);
+  });
+
+  test('a bot without rules of thumb uses each free ability once', () {
+    // Each option of PICK, and each number of cards, counts as a use.
+    for (final id in ['ONCE', 'TIDY', 'PICK']) {
+      var state = match.state(mine: [id]);
+      expect(triesFreely(state), isTrue, reason: id);
+      state = match.use(state, id.toLowerCase());
+      expect(match.canUse(state, id.toLowerCase()), id != 'PICK');
+      if (state.pendingPrompt != null) {
+        state = match.engine
+            .applyAction(
+              state,
+              .p1,
+              match.engine.legalActions(state, .p1).first,
+            )
+            .valueOrNull!;
+      }
+      expect(match.canUse(state, id.toLowerCase()), isTrue, reason: id);
+      expect(triesFreely(state), isFalse, reason: id);
+    }
+  });
+
+  test('a bot that likes a free ability best ends its turn', () {
+    final network = BotNetwork.untrained({'ONCE'}, first: 8, second: 4);
+    final layout = network.layout;
+    network.values[layout.moveRow(MoveFeature.activate.index) + layout.second] =
+        50;
+    final bot = PlanningBot(
+      match.catalog,
+      effort: const PlanningEffort(guesses: 1, moves: 4),
+      weights: PlanningWeights(network: network, isFree: true),
+    );
+    var state = match.state(mine: ['ONCE', 'PICK']);
+    final turn = state.turnNumber;
+    var steps = 0;
+    while (state.turnNumber == turn && !state.isGameOver) {
+      expect(steps++, lessThan(60));
+      final seat =
+          state.pendingPrompt?.player ??
+          state.battle?.defenderSeat ??
+          state.activePlayer;
+      state = match.engine
+          .applyAction(state, seat, bot.chooseAction(state, seat))
+          .valueOrNull!;
+    }
   });
 
   test('an ability is still used for its second option', () {

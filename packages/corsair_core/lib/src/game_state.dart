@@ -150,7 +150,8 @@ class CardInstance {
   /// Whether a Life card is currently face-up.
   final bool faceUp;
 
-  /// Ability IDs marked `[Once Per Turn]` already used this turn.
+  /// Ability IDs already used this turn: those marked `[Once Per Turn]`, and
+  /// those of `[Activate: Main]` that cost nothing.
   final Set<String> usedOncePerTurnAbilityIds;
 
   /// Returns an updated copy of this instance.
