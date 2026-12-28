@@ -17,7 +17,7 @@ import 'rng.dart';
 ///
 /// It adds up one row of numbers for each card that lies somewhere, and mixes
 /// the sums in two layers. A move gets a score from the rows of what it is
-/// about. Cards that it has never seen count only through what
+/// about, and from how these work together. Cards that it has never seen count only through what
 /// [PositionFeature] says about them.
 class BotNetwork {
   BotNetwork._(this.cards, this.values, this.layout)
@@ -53,18 +53,19 @@ class BotNetwork {
   }) {
     final ids = {...cards}.toList()..sort();
     final network = BotNetwork._empty(ids, first, second);
-    final NetworkLayout(:hiddenAt, :valueAt, :length) = network.layout;
+    final NetworkLayout(:hiddenAt, :valueAt, :mixAt, :topAt) = network.layout;
     var rng = SeededRng(seed);
-    for (var i = 0; i < length; i++) {
-      final (random, next) = rng.nextUint32();
-      rng = next;
-      final size = i < hiddenAt
-          ? .1
-          : i < valueAt
-          ? .2
-          : 0.0;
-      network.values[i] = (random / 0x80000000 - 1) * size;
+    void fill(int from, int to, double size) {
+      for (var i = from; i < to; i++) {
+        final (random, next) = rng.nextUint32();
+        rng = next;
+        network.values[i] = (random / 0x80000000 - 1) * size;
+      }
     }
+
+    fill(0, hiddenAt, .1);
+    fill(hiddenAt, valueAt, .2);
+    fill(mixAt, topAt, .1);
     network.values[network.layout.moveRow(MoveFeature.usual.index) + second] =
         1;
     return network;
@@ -74,10 +75,12 @@ class BotNetwork {
   factory BotNetwork.fromJson(Object? json) {
     final fields = JsonFields(json, 'the network of the bot');
     final version = fields.number('version');
-    if (version != _version && version != 1) {
-      fields.refuse('version', 'is for another version of the app.');
-    }
-    final had = version == 1 ? _firstShape : _shape;
+    final had = switch (version) {
+      1 => _firstShape,
+      2 => _secondShape,
+      _version => _shape,
+      _ => fields.refuse('version', 'is for another version of the app.'),
+    };
     final cards = fields.texts('cards');
     if ({...cards}.length != cards.length) {
       fields.refuse('cards', 'has a card twice.');
@@ -115,26 +118,35 @@ class BotNetwork {
     }
     return BotNetwork._(
       cards,
-      version == 1 ? _grown(values, layout, had) : values,
+      version == _version ? values : _grown(values, cards, layout, had),
       layout,
     );
   }
 
   /// Goes up when the numbers mean something else than before.
-  static const _version = 2;
+  static const _version = 3;
 
-  /// How many inputs of each kind there are, and how many version 1 had.
+  /// How many inputs of each kind there are, and how many older versions had.
   static final NetworkShape _shape = (
     zones: CardZone.values.length,
     situations: SituationFeature.values.length,
     moves: MoveFeature.values.length,
     roles: CardRole.values.length,
+    mixes: true,
   );
   static const NetworkShape _firstShape = (
     zones: 15,
     situations: 18,
     moves: 68,
     roles: 15,
+    mixes: false,
+  );
+  static const NetworkShape _secondShape = (
+    zones: 16,
+    situations: 23,
+    moves: 77,
+    roles: 15,
+    mixes: false,
   );
 
   /// The cards that it knows, by ID, and facts by [nameOfFact]. Some may be
@@ -157,11 +169,20 @@ class BotNetwork {
   /// before, because the new ones start with nothing.
   static Float32List _grown(
     Float32List old,
+    List<String> ids,
     NetworkLayout to,
     NetworkShape had,
   ) {
     final NetworkLayout(:cards, :first, :second) = to;
-    final result = Float32List(to.length);
+    // What mixes the parts of a move has no say yet, but has to start with
+    // random numbers to learn.
+    final result = Float32List(to.length)
+      ..setRange(
+        to.mixAt,
+        to.topAt,
+        BotNetwork.untrained(ids, first: first, second: second).values,
+        to.mixAt,
+      );
     var from = 0;
     void copy(int at, int count) {
       result.setRange(at, at + count, old, from);
@@ -183,6 +204,14 @@ class BotNetwork {
     copy(to.hiddenAt, first * second + second);
     copy(to.valueAt, second + dense);
     copy(to.moveAt, had.moves * (second + 1));
+    if (had.moves <= MoveFeature.returnActive.index) {
+      // Before, it was like any other choice that is not an own card.
+      final like = to.moveRow(MoveFeature.chooseTheirs.index);
+      for (final feature in <MoveFeature>[.returnActive, .returnRested]) {
+        final row = to.moveRow(feature.index);
+        result.setRange(row, row + second + 1, result, like);
+      }
+    }
     for (var card = 0; card < cards; card++) {
       copy(
         to.moveRow(NetworkLayout.moveCard(.play, card)),
@@ -211,10 +240,17 @@ class BotNetwork {
           to.moveRow(NetworkLayout.moveCard(role, j)),
           second + 1,
         );
+        copy(
+          layout.mixRow(NetworkLayout.moveCard(role, i)),
+          to.mixRow(NetworkLayout.moveCard(role, j)),
+          second,
+        );
       }
     }
     copy(layout.denseAt, to.denseAt, layout.moveAt - layout.denseAt);
     copy(layout.moveAt, to.moveAt, MoveFeature.values.length * (second + 1));
+    copy(layout.mixAt, to.mixAt, MoveFeature.values.length * second);
+    copy(layout.topAt, to.topAt, second);
     return result;
   }
 
@@ -227,7 +263,7 @@ class BotNetwork {
     // What the new sums collect is random, and what they say is nothing yet.
     final result = BotNetwork.untrained(cards, first: first, second: second);
     final to = result.layout;
-    final numbers = result.values..fillRange(to.valueAt, to.length, 0);
+    final numbers = result.values..fillRange(to.valueAt, to.mixAt, 0);
     void copy(int from, int at, int count) =>
         numbers.setRange(at, at + count, values, from);
     for (var row = 0; row < layout.hiddenAt ~/ oldFirst; row++) {
@@ -248,12 +284,12 @@ class BotNetwork {
     );
     copy(layout.valueAt, to.valueAt, oldSecond);
     copy(layout.valueAt + oldSecond, to.valueAt + second, NetworkLayout.dense);
-    final moves =
-        MoveFeature.values.length + CardRole.values.length * cards.length;
-    for (var move = 0; move < moves; move++) {
+    for (var move = 0; move < to.moves; move++) {
       copy(layout.moveRow(move), to.moveRow(move), oldSecond);
       copy(layout.moveRow(move) + oldSecond, to.moveRow(move) + second, 1);
+      copy(layout.mixRow(move), to.mixRow(move), oldSecond);
     }
+    copy(layout.topAt, to.topAt, oldSecond);
     return result;
   }
 
@@ -281,8 +317,15 @@ class BotNetwork {
           to.moveRow(NetworkLayout.moveCard(.play, j)),
           CardRole.values.length * (second + 1),
         );
+        add(
+          layout.mixRow(NetworkLayout.moveCard(.play, i)),
+          to.mixRow(NetworkLayout.moveCard(.play, j)),
+          CardRole.values.length * second,
+        );
       }
     }
+    add(layout.mixAt, to.mixAt, MoveFeature.values.length * second);
+    add(layout.topAt, to.topAt, second);
     add(layout.denseAt, to.denseAt, layout.moveAt - layout.denseAt);
     add(layout.moveAt, to.moveAt, MoveFeature.values.length * (second + 1));
     return result;
@@ -335,7 +378,15 @@ class BotNetwork {
 }
 
 /// How many inputs of each kind a [BotNetwork] has.
-typedef NetworkShape = ({int zones, int situations, int moves, int roles});
+typedef NetworkShape = ({
+  int zones,
+  int situations,
+  int moves,
+  int roles,
+
+  /// Whether it looks at how the parts of a move work together.
+  bool mixes,
+});
 
 /// Where the numbers of a [BotNetwork] with [cards] cards are.
 class const NetworkLayout(
@@ -358,10 +409,19 @@ class const NetworkLayout(
 
   /// After the value of each second sum and of each dense number.
   int get moveAt => valueAt + second + dense;
-  int get length =>
-      moveAt +
-      (MoveFeature.values.length + CardRole.values.length * cards) *
-          (second + 1);
+
+  /// What a move can be about.
+  int get moves => MoveFeature.values.length + CardRole.values.length * cards;
+
+  /// After the score of each second sum for each of [moves], and what it is
+  /// worth by itself.
+  int get mixAt => moveAt + moves * (second + 1);
+
+  /// After what each of [moves] adds to each second sum, for this move only.
+  int get topAt => mixAt + moves * second;
+
+  /// After what each of these sums is worth.
+  int get length => topAt + second;
 
   /// Ranges of numbers that are about the same size.
   List<(int, int)> get parts => [
@@ -369,7 +429,9 @@ class const NetworkLayout(
     (denseAt, hiddenAt),
     (hiddenAt, valueAt),
     (valueAt, moveAt),
-    (moveAt, length),
+    (moveAt, mixAt),
+    (mixAt, topAt),
+    (topAt, length),
   ];
 
   /// [parts] of a network that had only as many inputs as [shape].
@@ -383,6 +445,10 @@ class const NetworkLayout(
         first * second + second,
         second + inputs,
         (shape.moves + shape.roles * cards) * (second + 1),
+        if (shape.mixes) ...[
+          (shape.moves + shape.roles * cards) * second,
+          second,
+        ],
       ])
         (at, at += count),
     ];
@@ -390,6 +456,7 @@ class const NetworkLayout(
 
   int cardRow(CardZone zone, int card) => (zone.index * cards + card) * first;
   int moveRow(int feature) => moveAt + feature * (second + 1);
+  int mixRow(int feature) => mixAt + feature * second;
 
   /// Which row a move has because it is about the card at [card].
   static int moveCard(CardRole role, int card) =>
@@ -441,6 +508,14 @@ enum CardRole {
   refuse,
   top,
   bottom,
+
+  /// The card whose second, third, or later option it is.
+  option2,
+  option3,
+  option4,
+
+  /// The one that gets some of what an ability gives, when it asks how many.
+  gets,
 }
 
 /// What is going on besides what [PositionFeature] says.
@@ -574,6 +649,14 @@ enum MoveFeature {
 
   /// How much Energy an ability of the Leader could bring back.
   activateWithEnergyDeck,
+
+  /// Which Energy goes back to the Energy deck.
+  returnActive,
+  returnRested,
+  option5,
+
+  /// How many of something it takes, when an ability lets it choose that.
+  howMany,
 }
 
 /// What a [BotNetwork] sees of one moment, in lists that are used again for the
@@ -845,11 +928,11 @@ class NetworkInput {
       moveAmounts.add(amount);
     }
 
-    void about(CardRole role, String? cardId) {
+    void about(CardRole role, String? cardId, [double amount = 1]) {
       final place = cardId == null ? null : network.placeOf(cardId);
       if (place != null) {
         moveFeatures.add(NetworkLayout.moveCard(role, place));
-        moveAmounts.add(1);
+        moveAmounts.add(amount);
       }
     }
 
@@ -981,6 +1064,13 @@ class NetworkInput {
             about(.refuse, asking);
           }
           for (final id in targetInstanceIds) {
+            if (id == ReturnEnergyEffect.active ||
+                id == ReturnEnergyEffect.rested) {
+              add(
+                id == ReturnEnergyEffect.active ? .returnActive : .returnRested,
+              );
+              continue;
+            }
             // Instances start with the seat that owned them from the start.
             final isOwn = id.startsWith(seat.name);
             add(isOwn ? .chooseOwn : .chooseTheirs);
@@ -1014,8 +1104,31 @@ class NetworkInput {
             MoveFeature.values[MoveFeature.option1.index + math.min(3, index)],
           );
           about(index == 0 ? .use : .refuse, asking);
+          if (index > 0) {
+            about(
+              CardRole.values[CardRole.option2.index + math.min(2, index - 1)],
+              asking,
+            );
+          }
+          if (index > 3) {
+            add(.option5, (index - 3).toDouble());
+          }
+          if (state.pendingPrompt case ChooseOptionPrompt(
+            howMany: true,
+            :final labels,
+            :final targetId,
+          )) {
+            final amount = labels.length - 1 - index;
+            add(.howMany, amount / 3);
+            if (targetId != null && amount > 0) {
+              about(.gets, state.findInPlay(targetId)?.$2.cardId);
+            }
+          }
         case ArrangeCardsAction(:final top, :final bottom):
-          about(.top, open[top.firstOrNull]?.cardId);
+          // What comes sooner counts more.
+          for (final (i, id) in top.indexed) {
+            about(.top, open[id]?.cardId, 1 / (1 + i));
+          }
           for (final id in bottom) {
             about(.bottom, open[id]?.cardId);
           }
@@ -1105,18 +1218,29 @@ class NetworkRun {
   /// How good each move in [input] looks. A move that is 1 ahead of another is
   /// about three times as likely to be the best.
   Float64List scoresOf(NetworkInput input) {
-    final second = network.layout.second;
+    final layout = network.layout;
+    final second = layout.second;
     final values = network.values;
     final result = Float64List(input.moveCount);
+    final mixed = Float64List(second);
     for (var m = 0; m < result.length; m++) {
       var sum = 0.0;
+      mixed.setAll(0, secondSums);
       for (var f = input.moveStarts[m]; f < input.moveStarts[m + 1]; f++) {
-        final row = network.layout.moveRow(input.moveFeatures[f]);
+        final amount = input.moveAmounts[f];
+        final row = layout.moveRow(input.moveFeatures[f]);
+        final mixRow = layout.mixRow(input.moveFeatures[f]);
         var part = values[row + second];
         for (var j = 0; j < second; j++) {
           part += secondSums[j] * values[row + j];
+          mixed[j] += amount * values[mixRow + j];
         }
-        sum += part * input.moveAmounts[f];
+        sum += part * amount;
+      }
+      for (var j = 0; j < second; j++) {
+        if (mixed[j] > 0) {
+          sum += mixed[j] * values[layout.topAt + j];
+        }
       }
       result[m] = sum;
     }
