@@ -210,6 +210,28 @@ void main() {
     expect(now(cubit).selectedAttackerInstanceId, own);
   });
 
+  testWidgets('a chosen card with its buttons can still be dragged', (
+    tester,
+  ) async {
+    final cubit = await pumpTurn3(tester);
+    final own = now(cubit).bottomBoard.leader.instanceId;
+    final other = now(cubit).topBoard.leader.instanceId;
+    await tester.tap(_key('corsair_card_$own'));
+    await tester.pumpAndSettle();
+    expect(now(cubit).selectedAttackerInstanceId, own);
+    final drag = await tester.startGesture(
+      tester.getRect(_key('corsair_card_$own')).topCenter + const Offset(0, 40),
+      kind: .mouse,
+    );
+    await drag.moveBy(const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(_aim, findsOneWidget);
+    await drag.moveTo(tester.getCenter(_key('corsair_card_$other')));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(now(cubit).bottomBoard.leader.rested, isTrue);
+  });
+
   testWidgets('a card goes back if the turn ends while it is held', (
     tester,
   ) async {

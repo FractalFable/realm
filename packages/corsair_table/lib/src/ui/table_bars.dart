@@ -62,8 +62,8 @@ Widget _actionButton(
   );
 }
 
-/// What [active] is about right now. With [onPanel], the panel over the table
-/// has the question of a card and its buttons.
+/// What [active] is about right now. With [isAskedElsewhere], a panel over the
+/// table or the card itself has the buttons that answer.
 _Status _statusOf(
   BuildContext context, {
   required TableActive active,
@@ -74,7 +74,7 @@ _Status _statusOf(
 
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
-  required bool onPanel,
+  required bool isAskedElsewhere,
 
   /// Whether this goes into the bar of a phone, which has room for two buttons.
   required bool isPhone,
@@ -98,7 +98,7 @@ _Status _statusOf(
     }
     final (title, buttons) = _questionOf(context, active, catalog, asked);
     const key = ValueKey('corsair_prompt_banner');
-    if (onPanel) return _Status(key: key, title: title, tone: .asked);
+    if (isAskedElsewhere) return _Status(key: key, title: title, tone: .asked);
     if (asked case SelectTargetsPrompt(
       :final minTargets,
       :final maxTargets,
@@ -473,13 +473,10 @@ _Status _gameOverStatus(
   return _Status(
     key: const ValueKey('corsair_game_over_banner'),
     title: active.isTry ? 'Try over. $winner ($reason)' : '$winner ($reason)',
-    note: _rematchNote(active),
+    note: rematchNote(active),
     tone: .over,
     buttons: [
-      if (active.rematch case final rematch?
-          when !rematch.asked &&
-              rematch.opponentHere &&
-              rematch.nextMatchId == null)
+      if (openRematch(active) case final rematch?)
         Semantics(
           identifier: 'corsair_rematch',
           child: RealmButton(
@@ -488,7 +485,7 @@ _Status _gameOverStatus(
                 ? null
                 : () => unawaited(cubit.askForRematch()),
             icon: const Icon(RealmIcons.arrowCounterClockwise),
-            child: Text(rematch.opponentAsked ? 'Accept Rematch' : 'Rematch'),
+            child: Text(rematchLabel(rematch)),
           ),
         ),
       if (active.isTry) ...[
@@ -537,22 +534,6 @@ _Status _gameOverStatus(
 void _reviewMatch(BuildContext context, TableCubit cubit) {
   RealmToasts.of(context).clear();
   unawaited(cubit.openLocalReplay());
-}
-
-/// What there is to know about another match with the same opponent.
-String? _rematchNote(TableActive active) {
-  final opponent = active.topHandle;
-  return switch (active.rematch) {
-    MatchRematchMessage(nextMatchId: _?) => 'The rematch begins.',
-    MatchRematchMessage(opponentHere: false) => '$opponent has left.',
-    MatchRematchMessage(:final problem?) => problem,
-    MatchRematchMessage(asked: true) => 'Waiting for $opponent to accept.',
-    MatchRematchMessage(opponentAsked: true, wasRated: true) =>
-      '$opponent wants a rematch, without ratings.',
-    MatchRematchMessage(opponentAsked: true) => '$opponent wants a rematch.',
-    MatchRematchMessage(wasRated: true) => 'A rematch does not change ratings.',
-    _ => null,
-  };
 }
 
 /// Whether [active] is a match on this device that is over.
@@ -1527,6 +1508,9 @@ class const _SideRail({
   /// Whether it is high enough to show a card.
   required final bool isRoomy,
 
+  /// Whether the abilities of a card in play are on the card itself.
+  required final bool hasCardButtons,
+
   /// Whether it is so high that each button gets a line.
   required final bool isTall,
 
@@ -1690,6 +1674,7 @@ class const _SideRail({
                         status: status,
                         onPlay: onPlay,
                         isRoomy: isRoomy,
+                        hasCardButtons: hasCardButtons,
                         isTall: isTall,
                         nowMs: nowMs,
                       ),
@@ -1729,6 +1714,7 @@ class const _RailActions({
   required final _Status status,
   required final ValueChanged<String> onPlay,
   required final bool isRoomy,
+  required final bool hasCardButtons,
   required final bool isTall,
   final int Function()? nowMs,
 }) extends StatelessWidget {
@@ -1827,7 +1813,12 @@ class const _RailActions({
           ),
         ),
         if (isRoomy)
-          _SelectionActions(active: active, catalog: catalog, onPlay: onPlay),
+          _SelectionActions(
+            active: active,
+            catalog: catalog,
+            onPlay: onPlay,
+            hasCardButtons: hasCardButtons,
+          ),
       ],
     );
   }

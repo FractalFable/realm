@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -20,12 +19,14 @@ import 'ability_labels.dart';
 import 'action_log_sheet.dart';
 import 'arrange_cards.dart';
 import 'card_art.dart';
+import 'card_buttons.dart';
 import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'match_end_dialog.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
@@ -105,8 +106,12 @@ class GameTableScreen extends StatelessWidget {
     this.cardArtBuilder,
     this.storage,
     this.reviewBuilder,
+    this.exitLabel = 'Return to Lobby',
     super.key,
   });
+
+  /// What the button that calls [onBack] says at the end of a match.
+  final String exitLabel;
 
   /// Shows what there is to learn from the match while its replay is open.
   final ReplayReviewBuilder? reviewBuilder;
@@ -164,6 +169,7 @@ class GameTableScreen extends StatelessWidget {
           active: active,
           catalog: context.read<TableCubit>().catalog,
           onBack: onBack,
+          exitLabel: exitLabel,
           nowMs: nowMs,
           storage: storage,
           reviewBuilder: reviewBuilder,
@@ -255,6 +261,7 @@ class _ActivePlaymat extends StatefulWidget {
   const _ActivePlaymat({
     required this.active,
     required this.catalog,
+    required this.exitLabel,
     this.onBack,
     this.nowMs,
     this.storage,
@@ -264,6 +271,7 @@ class _ActivePlaymat extends StatefulWidget {
   final TableActive active;
   final ReplayReviewBuilder? reviewBuilder;
   final CardCatalog catalog;
+  final String exitLabel;
   final VoidCallback? onBack;
   final int Function()? nowMs;
   final AppStorage? storage;
@@ -434,7 +442,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             catalog: widget.catalog,
             drag: _drag,
             onDraw: () => SoundScope.play(context, .draw),
-            child: _buildScaffold(context),
+            child: MatchEndNotice(
+              active: widget.active,
+              exitLabel: widget.exitLabel,
+              onExit: widget.onBack,
+              child: _buildScaffold(context),
+            ),
           ),
         ),
       ),
@@ -516,19 +529,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       hasShortcuts: hasRail,
       hasMarkButton: hasRail && _SideRail.hasRoomToMark(page.width),
     );
-    final status = _statusOf(
-      context,
-      active: active,
-      catalog: catalog,
-      chosen: _pendingMultiTargets,
-      onConfirm: _confirmMultiTargets,
-      onCancelRoom: _roomFor == null
-          ? null
-          : () => setState(() => _roomFor = null),
-      isGiving: _givingTo != null,
-      onPanel: panel != null,
-      isPhone: !hasRail,
-    );
     // The bars are always as high, so the cards stay as large.
     final room = hasRail
         ? Size(
@@ -547,8 +547,31 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       isPhone: !hasRail,
       places: TableMetrics.placesFor(allowed: catalog.rules.maxCharacters),
     );
+    // Small cards have no room for buttons, and without the column beside the
+    // table, nothing would say what the card does.
+    final cardButtons = isRoomy
+        ? CardButtonsRoom.on(metrics.cardWidth, textScale: textScale)
+        : null;
+    final answersOn = cardButtons == null
+        ? null
+        : _answersOn(active, cardButtons);
+    final status = _statusOf(
+      context,
+      active: active,
+      catalog: catalog,
+      chosen: _pendingMultiTargets,
+      onConfirm: _confirmMultiTargets,
+      onCancelRoom: _roomFor == null
+          ? null
+          : () => setState(() => _roomFor = null),
+      isGiving: _givingTo != null,
+      isAskedElsewhere: panel != null || answersOn != null,
+      isPhone: !hasRail,
+    );
     final table = _buildTable(
       metrics: metrics,
+      hasCardButtons: cardButtons != null,
+      answersOn: answersOn,
       isCompact: !hasRail,
       hasTray: !isRoomy,
       review: canDock ? null : _review(isCompact: true),
@@ -606,6 +629,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 onSortHand: _sortHand,
                 onPlay: _play,
                 isRoomy: isRoomy,
+                hasCardButtons: cardButtons != null,
                 isTall: page.height >= 760,
                 onBack: widget.onBack,
                 nowMs: widget.nowMs,
@@ -666,6 +690,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   /// Both boards and the hand, and nothing else.
   Widget _buildTable({
     required TableMetrics metrics,
+    required bool hasCardButtons,
+    required String? answersOn,
     required bool isCompact,
     required bool hasTray,
     required Widget? review,
@@ -679,6 +705,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       catalog: catalog,
       compact: isCompact,
       metrics: metrics,
+      hasCardButtons: hasCardButtons,
+      answersOn: answersOn,
       isBottom: isBottom,
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
@@ -1300,6 +1328,8 @@ class _BoardZoneSection extends StatelessWidget {
     required this.catalog,
     required this.compact,
     required this.metrics,
+    required this.hasCardButtons,
+    required this.answersOn,
     required this.isBottom,
     required this.pendingMultiTargets,
     required this.isMakingRoom,
@@ -1318,6 +1348,13 @@ class _BoardZoneSection extends StatelessWidget {
   final CardCatalog catalog;
   final bool compact;
   final TableMetrics metrics;
+
+  /// Whether what a card can do is on the card itself.
+  final bool hasCardButtons;
+
+  /// The card with the buttons that answer the question of the match. It can be
+  /// one of the opponent.
+  final String? answersOn;
   final bool isBottom;
   final List<String> pendingMultiTargets;
 
@@ -1545,7 +1582,31 @@ class _BoardZoneSection extends StatelessWidget {
         .firstOrNull;
   }
 
-  Widget _buildPlayCardTile(BuildContext context, CardInstance card) {
+  Widget _buildPlayCardTile(BuildContext context, CardInstance card) =>
+      CardButtons(
+        buttons: _buttonsOn(context, card),
+        child: _playCardTile(context, card),
+      );
+
+  /// What can be done with [card] or has to be answered about it.
+  List<Widget> _buttonsOn(BuildContext context, CardInstance card) {
+    if (answersOn == card.instanceId) {
+      return switch (_askedOf(active)) {
+        final prompt? => _questionOf(context, active, catalog, prompt).$2,
+        null => const [],
+      };
+    }
+    return hasCardButtons &&
+            isBottom &&
+            active.selectedAttackerInstanceId == card.instanceId
+        ? [
+            for (final ability in _usableAbilities(active, catalog, card))
+              _activateButton(context, active, catalog, card, ability),
+          ]
+        : const [];
+  }
+
+  Widget _playCardTile(BuildContext context, CardInstance card) {
     final projected = active.projectedState;
     final def = catalog.require(card.cardId);
     final power = projected.effectivePower(board.seat, card, catalog);
@@ -1570,15 +1631,7 @@ class _BoardZoneSection extends StatelessWidget {
         (aimedAt == card.instanceId || drag.attack?.id == card.instanceId);
     final isHighlighted = !isAimed && _isCardHighlighted(card, hints);
     final canActivate =
-        isBottom &&
-        active.allows(.activate, catalog) &&
-        def
-            .abilitiesFor(.activateMain)
-            .any(
-              (ability) =>
-                  GameEngine(catalog)
-                      .canActivate(projected, board.seat, card, ability),
-            );
+        isBottom && _usableAbilities(active, catalog, card).isNotEmpty;
     final tile = EffectAnchor(
       place: .card(card.instanceId),
       child: BoardCardTile(
@@ -2162,6 +2215,77 @@ class const _SkipTargetsButton() extends StatelessWidget {
   );
 }
 
+/// The abilities of [card], one of the viewer's in play, that can be used now.
+List<CardAbility> _usableAbilities(
+  TableActive active,
+  CardCatalog catalog,
+  CardInstance card,
+) => [
+  if (active.allows(.activate, catalog))
+    for (final ability
+        in catalog.require(card.cardId).abilitiesFor(.activateMain))
+      if (GameEngine(catalog)
+          .canActivate(active.projectedState, active.bottomSeat, card, ability))
+        ability,
+];
+
+/// A button that uses [ability] of [card], which says why if that is over.
+Widget _activateButton(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog,
+  CardInstance card,
+  CardAbility ability,
+) {
+  final id = 'corsair_board_activate_${ability.id}';
+  final canUse = _usableAbilities(active, catalog, card).contains(ability);
+  return Semantics(
+    identifier: id,
+    child: RealmButton.soft(
+      key: ValueKey(id),
+      onPressed: canUse
+          ? () => unawaited(
+              context.read<TableCubit>().activateAbility(
+                card.instanceId,
+                ability.id,
+              ),
+            )
+          : null,
+      child: Text(
+        activateMainLabel(
+          ability,
+          words: catalog.words,
+          alreadyUsed:
+              ability.oncePerTurn &&
+              card.usedOncePerTurnAbilityIds.contains(ability.id),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The card in play that a question is about, if its answers fit on it.
+String? _answersOn(TableActive active, CardButtonsRoom room) {
+  final (id, labels) = switch (_askedOf(active)) {
+    ConfirmAbilityPrompt(:final trigger) => (
+      trigger.sourceInstanceId,
+      const ['Skip', 'Use It'],
+    ),
+    ChooseOptionPrompt(
+      :final sourceInstanceId,
+      :final targetId,
+      :final labels,
+    ) =>
+      (targetId ?? sourceInstanceId, labels),
+    _ => (null, const <String>[]),
+  };
+  return id != null &&
+          active.projectedState.findInPlay(id) != null &&
+          room.fits(labels)
+      ? id
+      : null;
+}
+
 /// Whether the card [instanceId] is one of the deck of [seat]. The engine names
 /// cards after their seat, so this works for a card that nobody can see too.
 bool _isOf(PlayerSeat seat, String instanceId) =>
@@ -2420,6 +2544,11 @@ class const _SelectionActions({
 
   /// Whether there is only room for the buttons that nothing else replaces.
   final bool isTight = false,
+
+  /// Whether the abilities that can be used now are on the card itself. The
+  /// others stay here, turned off, so that they do not cover the card for
+  /// nothing.
+  final bool hasCardButtons = false,
 }) extends StatelessWidget {
   CardInstance? get handCard =>
       _findSelectedHand(active.bottomBoard.visibleHand);
@@ -2447,6 +2576,9 @@ class const _SelectionActions({
     final selectedBoardAbilities = selectedBoardDef == null
         ? const <CardAbility>[]
         : selectedBoardDef.abilitiesFor(.activateMain);
+    final usable = selectedBoardCard == null
+        ? const <CardAbility>[]
+        : _usableAbilities(active, catalog, selectedBoardCard);
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -2498,13 +2630,14 @@ class const _SelectionActions({
         if (selectedBoardCard != null && selectedBoardDef != null) ...[
           if (active.allows(.activate, catalog))
             for (final ability in selectedBoardAbilities)
-              _buildBoardActivateButton(
-                cubit: cubit,
-                projected: projected,
-                card: selectedBoardCard,
-                ability: ability,
-                words: words,
-              ),
+              if (!hasCardButtons || !usable.contains(ability))
+                _activateButton(
+                  context,
+                  active,
+                  catalog,
+                  selectedBoardCard,
+                  ability,
+                ),
           Semantics(
             identifier: 'corsair_inspect_board_card',
             child: RealmButton.outline(
@@ -2522,16 +2655,7 @@ class const _SelectionActions({
                   selectedBoardCard,
                   catalog,
                 );
-                final canActivate =
-                    active.allows(.activate, catalog) &&
-                    selectedBoardAbilities.any(
-                      (ability) => GameEngine(catalog).canActivate(
-                        projected,
-                        active.bottomSeat,
-                        selectedBoardCard,
-                        ability,
-                      ),
-                    );
+                final canActivate = usable.isNotEmpty;
                 unawaited(
                   showCardInspectorDialog(
                     context,
@@ -2568,33 +2692,6 @@ class const _SelectionActions({
             ),
           ),
       ],
-    );
-  }
-
-  Widget _buildBoardActivateButton({
-    required TableCubit cubit,
-    required ProjectedGameState projected,
-    required CardInstance card,
-    required CardAbility ability,
-    required GameWords words,
-  }) {
-    final alreadyUsed =
-        ability.oncePerTurn &&
-        card.usedOncePerTurnAbilityIds.contains(ability.id);
-    final canUse = GameEngine(catalog)
-        .canActivate(projected, active.bottomSeat, card, ability);
-    return Semantics(
-      identifier: 'corsair_board_activate_${ability.id}',
-      child: RealmButton.soft(
-        key: ValueKey('corsair_board_activate_${ability.id}'),
-        onPressed: canUse
-            ? () =>
-                  unawaited(cubit.activateAbility(card.instanceId, ability.id))
-            : null,
-        child: Text(
-          activateMainLabel(ability, words: words, alreadyUsed: alreadyUsed),
-        ),
-      ),
     );
   }
 
