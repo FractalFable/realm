@@ -7,6 +7,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/card_picture_actions.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
@@ -38,6 +39,41 @@ void main() {
     expect(store.pictures, isEmpty);
     store.isFull = true;
     expect(await pictures.add(number, file), AddedPicture.noRoom);
+  });
+
+  test('keeps which pictures get the name and numbers', () async {
+    final store = MemoryCardPictureStore();
+    final storage = MemoryAppStorage();
+    CardPictures open() {
+      final pictures = CardPictures(
+        store,
+        files: FakePictureFiles(),
+        storage: storage,
+      );
+      addTearDown(pictures.dispose);
+      return pictures;
+    }
+
+    final pictures = open()..mark(number, isMarked: true);
+    expect(pictures.isMarked(number), isFalse, reason: 'It has no picture.');
+    await pictures.add(number, file);
+    expect(pictures.isMarked(number), isTrue);
+    storage.isFull = true;
+    expect(pictures.mark(number, isMarked: false), isFalse);
+    storage.isFull = false;
+    expect(pictures.mark(number, isMarked: true), isTrue);
+    final again = open();
+    await again.refresh();
+    expect(again.isMarked(number), isTrue);
+    await again.remove(number);
+    await again.add(number, file);
+    expect(again.isMarked(number), isFalse, reason: 'It is another picture.');
+    for (final damaged in ['{', '3', '[3]']) {
+      storage.write('cardPictures.marked', damaged);
+      final next = open();
+      await next.refresh();
+      expect(next.isMarked(number), isFalse);
+    }
   });
 
   group('the folder', () {
@@ -186,6 +222,9 @@ void main() {
       await tap(tester, 'crop_done');
       expect(store.pictures.keys, [number]);
       expect(find.text('Change my picture'), findsOneWidget);
+      expect(pictures.isMarked(number), isFalse);
+      await tap(tester, 'card_picture_marked');
+      expect(pictures.isMarked(number), isTrue);
 
       files.picked = PictureFile(
         name: 'cat.png',

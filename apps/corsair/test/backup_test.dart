@@ -28,13 +28,17 @@ class _Device {
     accountId: () => null,
   );
   late final looks = PlayerLooks(storage, files: FakePictureFiles());
+  final cardFiles = MemoryCardPictureStore();
+  late final cardPictures = CardPictures(cardFiles, files: FakePictureFiles());
   late final parts = corsairBackupParts(
     storage: storage,
     catalog: catalog,
     decks: decks,
     cardLists: lists,
     looks: looks,
+    cardPictures: cardPictures,
   );
+  late final looksPart = parts.whereType<LooksBackup>().single;
   late final voyages = VoyageStore(storage);
   late final voyageFights = LocalMatchStore(storage, slot: 'voyage');
   late final logs = MatchLogStore(storage);
@@ -141,6 +145,7 @@ class _Device {
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
     ]);
+    await cardPictures.add('EX01-001', utf8.encode('a dog'));
     await looks.add(
       utf8.encode('a sea'),
       .mat,
@@ -167,6 +172,7 @@ void main() {
       '1 deck',
       '2 cards on your lists',
       'Playmats and sleeves, with 1 own picture',
+      '1 picture of cards',
     ]);
 
     final fresh = _Device();
@@ -183,6 +189,7 @@ void main() {
       '2 cards are back on your lists.',
       'Your playmats, sleeves, and colors are back.',
       '1 own picture is back.',
+      '1 picture of cards is back.',
     ]);
     // The deck has another ID, and the time at which it came back.
     final again = await fresh.backUp();
@@ -209,6 +216,7 @@ void main() {
       '1 deck was still here.',
       'Card lists: all of it was here.',
       'Playmats and sleeves: all of it was here.',
+      'Pictures of cards: what is here stays.',
     ]);
     expect(device.storage.texts, before);
   });
@@ -240,6 +248,7 @@ void main() {
       '1 card is back on your lists.',
       'Playmats and sleeves: what you have chosen here stays.',
       '1 own picture is back.',
+      '1 picture of cards is back.',
     ]);
     expect(now.looks.look, const PlayerLook(appColor: .teal));
     expect(jsonEncode(now.voyages.load()), jsonEncode(run));
@@ -402,8 +411,11 @@ void main() {
     final old = _Device();
     await old.fill();
     final json = await old.backUp();
-    final full = _Device()..storage.isFull = true;
+    final full = _Device()
+      ..storage.isFull = true
+      ..cardFiles.isFull = true;
     final news = await full.restore(json);
+    expect(news.last, '1 picture of cards found no room on this device.');
     expect(news.where((line) => line.contains('back')), [
       startsWith('1 deck is not back.'),
       startsWith('Your card lists are not back.'),
@@ -522,7 +534,7 @@ void main() {
     final kept = (await old.backUp())['looks']! as Map<String, Object?>;
     final fresh = _Device();
     final [picture] = kept['pictures']! as List<Object?>;
-    final part = fresh.parts.last;
+    final part = fresh.looksPart;
     final news = await part.restore({
       'look': kept['look'],
       'pictures': [
@@ -544,7 +556,7 @@ void main() {
     for (var i = 0; i < LookKind.mat.maxPictures; i++) {
       await full.looks.add(utf8.encode('$i'), .mat);
     }
-    expect(await full.parts.last.restore(kept), [
+    expect(await full.looksPart.restore(kept), [
       'Your playmats, sleeves, and colors are back.',
       '1 own picture left out, because you have as many as fit.',
     ]);
@@ -553,7 +565,7 @@ void main() {
 
   test('a picture with a damaged crop comes back whole', () async {
     final device = _Device();
-    await device.parts.last.restore({
+    await device.looksPart.restore({
       'pictures': [
         {
           'id': 'sea',
@@ -569,7 +581,7 @@ void main() {
 
   test('looks that are damaged, missing, or too much are told', () async {
     final device = _Device();
-    final part = device.parts.last;
+    final part = device.looksPart;
     expect(await part.restore({'look': 3, 'pictures': 'none'}), [
       'Playmats and sleeves: a part of it is damaged in the backup.',
       '1 own picture is damaged.',
@@ -588,5 +600,57 @@ void main() {
       ['This device has no room for your playmats, sleeves, and colors.'],
     );
     expect(device.looks.look, const PlayerLook());
+  });
+
+  test('own pictures of cards come back, and never replace one', () async {
+    final old = _Device();
+    await old.cardPictures.refresh();
+    expect((await old.backUp())['cardPictures'], isNull);
+    await old.cardPictures.add('EX01-001', utf8.encode('one'));
+    old.cardPictures.mark('EX01-001', isMarked: true);
+    await old.cardPictures.add('EX01-002', utf8.encode('two'));
+    final json = (await old.backUp())['cardPictures']! as Map<String, Object?>;
+
+    final now = _Device();
+    await now.cardPictures.add('EX01-002', utf8.encode('mine'));
+    final part = now.parts.whereType<CardPicturesBackup>().single;
+    expect(part.describe(json), '2 pictures of cards');
+    expect(await part.restore(json), [
+      '1 picture of cards is back.',
+      'Pictures of cards: what is here stays.',
+    ]);
+    expect(utf8.decode(now.cardFiles.pictures['EX01-001']!), 'one');
+    expect(now.cardPictures.isMarked('EX01-001'), isTrue);
+    expect(now.cardPictures.isMarked('EX01-002'), isFalse);
+    expect(utf8.decode(now.cardFiles.pictures['EX01-002']!), 'mine');
+
+    now.cardFiles.isFull = true;
+    expect(
+      await part.restore({
+        'pictures': [
+          {
+            'card': 'EX01-003',
+            'file': base64Encode([1]),
+          },
+          {
+            'card': '../../EX01-004',
+            'file': base64Encode([1]),
+          },
+          {'card': 'EX01-005', 'file': '?'},
+          7,
+        ],
+      }),
+      [
+        '1 picture of cards found no room on this device.',
+        '3 pictures of cards are damaged.',
+      ],
+    );
+    expect(part.describe({...json, 'left': 4}), contains('without 4 more'));
+    for (final left in [1, 4]) {
+      expect(
+        part.describe({'pictures': <Object?>[], 'left': left}),
+        'No pictures of cards: $left did not fit',
+      );
+    }
   });
 }
