@@ -11,6 +11,7 @@ import 'ability_labels.dart';
 import 'card_art.dart';
 import 'custom_frame.dart';
 import 'effect_text.dart';
+import 'waiting_ring.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
 Color cardColorAccent(CardColor color, Brightness brightness) {
@@ -248,101 +249,107 @@ class BoardCardTile extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: height,
-          child: CustomFrameLight(
-            shape: faded ? null : frame,
-            seed: definition.id.hashCode,
-            isFrameFree: !isPointedAt,
-            glows: borderWidth == 1 && !isPointedAt,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.raised,
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: borderColor,
-                    blurRadius: borderWidth > 1 ? 10 : 2,
-                    spreadRadius: borderWidth > 1 ? 1 : 0,
-                  ),
-                  if (isPointedAt)
-                    BoxShadow(
-                      color: colors.ink,
-                      blurRadius: 16,
-                      spreadRadius: 3,
-                    ),
-                ],
-              ),
+          child: WaitingRing(
+            // The attack waits for these, and they are all over the table.
+            isOn: cue == .block,
+            reach: width * 0.16,
+            corners: .circular(10),
+            child: CustomFrameLight(
+              shape: faded ? null : frame,
+              seed: definition.id.hashCode,
+              isFrameFree: !isPointedAt,
+              glows: borderWidth == 1 && !isPointedAt,
               child: DecoratedBox(
-                position: .foreground,
                 decoration: BoxDecoration(
+                  color: colors.raised,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: borderColor, width: borderWidth),
+                  boxShadow: [
+                    BoxShadow(
+                      color: borderColor,
+                      blurRadius: borderWidth > 1 ? 10 : 2,
+                      spreadRadius: borderWidth > 1 ? 1 : 0,
+                    ),
+                    if (isPointedAt)
+                      BoxShadow(
+                        color: colors.ink,
+                        blurRadius: 16,
+                        spreadRadius: 3,
+                      ),
+                  ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: _pressable(
-                    MediaQuery(
-                      data: MediaQuery.of(context)
-                          .copyWith(textScaler: .linear(scale)),
-                      child: Stack(
-                        fit: .expand,
-                        children: [
-                          Padding(
-                            padding: framePadding,
-                            child: CardArt(
-                              card: definition,
-                              builder: artBuilder,
-                              fallback: DrawnCard(
-                                definition: definition,
+                child: DecoratedBox(
+                  position: .foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: borderColor, width: borderWidth),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _pressable(
+                      MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(textScaler: .linear(scale)),
+                        child: Stack(
+                          fit: .expand,
+                          children: [
+                            Padding(
+                              padding: framePadding,
+                              child: CardArt(
+                                card: definition,
+                                builder: artBuilder,
+                                fallback: DrawnCard(
+                                  definition: definition,
+                                  words: words,
+                                  counter: inPlay || marks.showsCounter
+                                      ? 0
+                                      : counter,
+                                  hasTrigger: !inPlay && hasTrigger,
+                                  showsCost: !marks.showsCost,
+                                  showsPower: !marks.showsPower,
+                                  showsLife: !marks.showsLife,
+                                ),
+                              ),
+                            ),
+                            if (faded || rested)
+                              ColoredBox(
+                                key: ValueKey(
+                                  'corsair_tile_${faded ? 'faded' : 'rested'}',
+                                ),
+                                color: colors.ground.withValues(
+                                  alpha: faded ? 0.5 : 0.25,
+                                ),
+                              ),
+                            // Below the numbers, which stay whole.
+                            if (frame == null) ?pointerRing,
+                            Padding(
+                              padding: framePadding,
+                              child: CardMarks._(
+                                marks,
                                 words: words,
-                                counter: inPlay || marks.showsCounter
-                                    ? 0
-                                    : counter,
-                                hasTrigger: !inPlay && hasTrigger,
-                                showsCost: !marks.showsCost,
-                                showsPower: !marks.showsPower,
-                                showsLife: !marks.showsLife,
+                                width: innerWidth,
+                                scale: scale,
+                                isReadable: CardMarks._isReadable(width),
+                                showsShield: showsShield,
                               ),
                             ),
-                          ),
-                          if (faded || rested)
-                            ColoredBox(
-                              key: ValueKey(
-                                'corsair_tile_${faded ? 'faded' : 'rested'}',
+                            if (frame != null) ...[
+                              CustomFrameBase(
+                                key: const ValueKey('corsair_custom_border'),
+                                shape: frame,
                               ),
-                              color: colors.ground.withValues(
-                                alpha: faded ? 0.5 : 0.25,
+                              ?pointerRing,
+                            ],
+                            if (cue != null && cue.isAsked)
+                              Align(
+                                alignment: const Alignment(0, 0.1),
+                                child: _CueSign(
+                                  cue: cue,
+                                  size: width * 0.34,
+                                  place: place,
+                                ),
                               ),
-                            ),
-                          // Below the numbers, which stay whole.
-                          if (frame == null) ?pointerRing,
-                          Padding(
-                            padding: framePadding,
-                            child: CardMarks._(
-                              marks,
-                              words: words,
-                              width: innerWidth,
-                              scale: scale,
-                              isReadable: CardMarks._isReadable(width),
-                              showsShield: showsShield,
-                            ),
-                          ),
-                          if (frame != null) ...[
-                            CustomFrameBase(
-                              key: const ValueKey('corsair_custom_border'),
-                              shape: frame,
-                            ),
-                            ?pointerRing,
                           ],
-                          if (cue != null && cue.isAsked)
-                            Align(
-                              alignment: const Alignment(0, 0.1),
-                              child: _CueSign(
-                                cue: cue,
-                                size: width * 0.34,
-                                place: place,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
