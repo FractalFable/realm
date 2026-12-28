@@ -270,8 +270,7 @@ class _CorsairAppState extends State<CorsairApp> {
               key: ValueKey(state.uri.path),
               token: state.pathParameters['token']!,
               confirmSignOut: () => confirmLeavingDeck(context),
-              // Which is also for signing in.
-              onDone: () => _router.go(CorsairRoutes.profile),
+              onDone: _leaveReset,
             ),
           ),
           GoRoute(
@@ -730,6 +729,16 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.load(keepsChanges: !hadAccount));
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  /// Opens the profile, which is also for signing in, unless the player went
+  /// to another page before the server answered.
+  void _leaveReset() {
+    if (mounted &&
+        _router.routerDelegate.currentConfiguration.fullPath ==
+            CorsairRoutes.resetPattern) {
+      _router.go(CorsairRoutes.profile);
+    }
   }
 
   void _onSelectTab(CorsairTab tab) {

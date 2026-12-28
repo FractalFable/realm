@@ -478,6 +478,30 @@ void main() {
       );
     });
 
+    test('coming back to the app does not lose a reset', () async {
+      final repo = FakePlayerAuthRepository(profile: _sampleProfile);
+      final cubit = PlayerAuthCubit(repo);
+      addTearDown(cubit.close);
+      await cubit.bootstrap();
+      final answer = Completer<void>();
+      repo.delay = answer.future;
+      final resetting = cubit.resetPassword(
+        token: 'token-1',
+        newPassword: _validPassword,
+      );
+      repo.delay = null;
+      await cubit.resume();
+      answer.complete();
+      await resetting;
+      expect(cubit.state, isA<PlayerAuthSignedIn>());
+
+      // And a later one works again.
+      await cubit.signOut();
+      repo.session = _sampleSession;
+      await cubit.resume();
+      expect(cubit.state, isA<PlayerAuthSignedIn>());
+    });
+
     test('register without an invite code never calls repository', () async {
       final repo = FakePlayerAuthRepository(config: _inviteOnlyConfig);
       final cubit = PlayerAuthCubit(repo);

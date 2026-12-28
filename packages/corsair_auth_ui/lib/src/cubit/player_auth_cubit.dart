@@ -20,6 +20,9 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
   /// Monotonic counter so stale async replies are ignored after newer actions.
   int _turn = 0;
 
+  /// Whether a new password is on its way, which ends in a session.
+  bool _isResetting = false;
+
   CorsairConfigDto get _currentConfig => switch (state) {
     PlayerAuthSignedOut(:final config) => config,
     PlayerAuthSignedIn(:final config) => config,
@@ -73,7 +76,7 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
   /// the app started without a connection. Otherwise nothing changes.
   Future<void> resume() async {
     final signedOut = state;
-    if (signedOut is! PlayerAuthSignedOut || signedOut.busy) {
+    if (signedOut is! PlayerAuthSignedOut || signedOut.busy || _isResetting) {
       return;
     }
     final turn = ++_turn;
@@ -253,13 +256,18 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
   }) async {
     final turn = ++_turn;
     final config = _currentConfig;
-    final result = await _repository.resetPassword(
-      .new(token: token, password: newPassword),
-    );
-    if (result case Ok(value: final session) when !_isStale(turn)) {
-      await _completeSignIn(config: config, session: session, turn: turn);
+    _isResetting = true;
+    try {
+      final result = await _repository.resetPassword(
+        .new(token: token, password: newPassword),
+      );
+      if (result case Ok(value: final session) when !_isStale(turn)) {
+        await _completeSignIn(config: config, session: session, turn: turn);
+      }
+      return result;
+    } finally {
+      _isResetting = false;
     }
-    return result;
   }
 
   /// Signs out on the server and returns to [PlayerAuthSignedOut] once

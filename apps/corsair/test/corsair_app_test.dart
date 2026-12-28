@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
@@ -579,6 +580,41 @@ void main() {
     await context.read<PlayerAuthCubit>().signOut();
     await tester.pumpAndSettle();
     expect(find.byType(CorsairSignInScreen), findsOneWidget);
+  });
+
+  testWidgets('a late answer to a new password leaves other pages open', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final auth = FakePlayerAuthRepository();
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(authRepository: auth),
+        initialLocation: '/reset/token-1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(CorsairResetPasswordScreen));
+    final cubit = context.read<PlayerAuthCubit>();
+    final answer = Completer<void>();
+    auth.delay = answer.future;
+    await tester.enterText(
+      find.byKey(const ValueKey('corsair_password_new_field')),
+      'harbor-lantern-compass',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_password_submit_button')),
+    );
+    await tester.pump();
+    context.goCorsairCatalog();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(cubit.state, isA<PlayerAuthSignedIn>());
+    expect(find.byType(CorsairProfileScreen), findsNothing);
+    expect(find.byType(CatalogScreen), findsOneWidget);
   });
 
   testWidgets('without an answer, starts with the built-in cards', (
