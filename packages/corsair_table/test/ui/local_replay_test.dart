@@ -214,13 +214,18 @@ void main() {
       // A try can be left before it is over. The newest is the first.
       await tap('corsair_table_menu');
       await tap('corsair_menu_checkpoint');
-      expect(find.text('Before the first turn'), findsOneWidget);
+      expect(find.text('Checkpoint 1 · before the first turn'), findsOneWidget);
       await tap('corsair_checkpoint_0');
       expect(table().isViewerMainPhase, isTrue);
 
       await cubit.concede();
       await tester.pumpAndSettle();
       expect(_key('corsair_try_again'), findsNothing);
+      await tap('corsair_table_menu');
+      await tap('corsair_try_again');
+      expect(table().isViewerMainPhase, isTrue);
+      await cubit.concede();
+      await tester.pumpAndSettle();
       await tap('corsair_back_to_checkpoint');
       await tap('corsair_checkpoint_cancel');
       expect(table().projectedState.isGameOver, isTrue);

@@ -269,6 +269,26 @@ void main() {
     },
   );
 
+  test('a checkpoint is for the side on which it was set', () async {
+    final cubit = open();
+    await cubit.startSoloBot(playerDeck: red, seed: 5, playerHandle: 'Ana');
+    await play(cubit, 12);
+    cubit.markMoment();
+    await play(cubit, 5);
+    await cubit.concede();
+    await cubit.openLocalReplay(viewer: .p2, initialStep: 9);
+    cubit.playFromHere();
+    expect(table(cubit).bottomSeat, PlayerSeat.p2);
+    cubit.markMoment();
+
+    cubit.backToCheckpoint(cubit.checkpoints.first);
+    expect(table(cubit).bottomSeat, PlayerSeat.p1);
+    expect(table(cubit).bottomHandle, 'Ana');
+    cubit.backToCheckpoint(cubit.checkpoints.last);
+    expect(table(cubit).bottomSeat, PlayerSeat.p2);
+    expect(table(cubit).bottomHandle, 'Ana');
+  });
+
   test('checkpoints are still there after a reload', () async {
     final before = open();
     await before.startSoloBot(playerDeck: red, seed: 5);

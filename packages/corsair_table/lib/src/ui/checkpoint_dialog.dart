@@ -74,9 +74,8 @@ class const _CheckpointDialog({
                 padding: const .symmetric(horizontal: 8),
                 leading: const Icon(RealmIcons.flagPennant),
                 title: Text(
-                  checkpoint.turn == 0
-                      ? 'Before the first turn'
-                      : 'Turn ${checkpoint.turn}',
+                  'Checkpoint ${checkpoints.length - i} · '
+                  '${checkpoint.turn == 0 ? 'before the first turn' : 'turn ${checkpoint.turn}'}',
                 ),
                 subtitle: Text(
                   '${words.life}: you ${checkpoint.ownLife}, opponent '

@@ -13,6 +13,9 @@ class const Checkpoint({
   required final int replayStep,
   required final int turn,
 
+  /// Whose side the player was on. Another try can be from the other side.
+  required final ViewerRole viewer,
+
   /// How much Life the player and the opponent had.
   required final int ownLife,
   required final int opponentLife,
@@ -20,7 +23,8 @@ class const Checkpoint({
   /// Whether [other] is the same moment, and not only as far into the match.
   bool isSameAs(Checkpoint other) {
     final (mine, theirs) = (start.actions, other.start.actions);
-    return mine.length == theirs.length &&
+    return viewer.seat == other.viewer.seat &&
+        mine.length == theirs.length &&
         [for (final (i, entry) in mine.indexed) identical(entry, theirs[i])]
             .every((isSame) => isSame);
   }

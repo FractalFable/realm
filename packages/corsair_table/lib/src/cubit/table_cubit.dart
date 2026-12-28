@@ -237,6 +237,7 @@ class TableCubit extends Cubit<TableState> {
       start: _upTo(record, step),
       replayStep: _tried?.step ?? step,
       turn: shown.turnNumber,
+      viewer: _tried?.viewer ?? .p1,
       ownLife: shown.boardOf(_localSeat).life.length,
       opponentLife: shown.boardOf(_localSeat.opponent).life.length,
     );
@@ -375,7 +376,7 @@ class TableCubit extends Cubit<TableState> {
     _try(_replay ?? _localReplay(record), (
       start: checkpoint.start,
       step: checkpoint.replayStep,
-      viewer: _tried?.viewer ?? .p1,
+      viewer: checkpoint.viewer,
     ));
   }
 

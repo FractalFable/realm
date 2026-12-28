@@ -878,13 +878,21 @@ class const _TableIcons({
           () => markMoment(context, cubit),
           icon: RealmIcons.flagPennant,
         ),
-      if (active.isTry && cubit.canGoBackToCheckpoint)
+      if (active.isTry && cubit.canGoBackToCheckpoint) ...[
+        // Without a checkpoint, it is a button at the end.
+        option(
+          'corsair_try_again',
+          'Start this try again',
+          cubit.tryAgain,
+          icon: RealmIcons.arrowCounterClockwise,
+        ),
         option(
           'corsair_menu_checkpoint',
           'Back to checkpoint',
           () => unawaited(goBackToCheckpoint(context, cubit)),
-          icon: RealmIcons.arrowCounterClockwise,
+          icon: RealmIcons.flagPennant,
         ),
+      ],
       if (!hasShortcuts &&
           !active.isTry &&
           _hasLocalReplay(active, cubit) &&
