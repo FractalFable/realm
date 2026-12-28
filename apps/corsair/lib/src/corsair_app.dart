@@ -11,6 +11,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
@@ -147,10 +148,37 @@ class _CorsairAppState extends State<CorsairApp> {
                   _router.go(CorsairRoutes.replay, extra: replay),
               onReviewMatch: (match) =>
                   _router.go(CorsairRoutes.replay, extra: match),
+              onOpenResults: () => _router.go(CorsairRoutes.results),
               onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
               onOpenSignIn: () => _router.go(CorsairRoutes.auth),
               soloModes: _soloModes,
             ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.results,
+            builder: (_, _) =>
+                BlocSelector<PlayerAuthCubit, PlayerAuthState, String?>(
+                  selector: _accountIdOf,
+                  // The results of one account are nobody else's business.
+                  builder: (_, accountId) => BlocProvider(
+                    key: ValueKey(accountId),
+                    create: (_) {
+                      final deps = widget.dependencies;
+                      final cubit = ResultsCubit(
+                        deps.resultRepository ??
+                            FakeResultRepository(
+                              onDevice: deps.matchLogs?.results,
+                            ),
+                      );
+                      unawaited(cubit.load());
+                      return cubit;
+                    },
+                    child: ResultsScreen(
+                      catalog: _activeCatalog,
+                      onBack: () => _router.go(CorsairRoutes.lobby),
+                    ),
+                  ),
+                ),
           ),
           GoRoute(
             path: CorsairRoutes.learn,
@@ -703,11 +731,13 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(nextDecks.load());
   }
 
+  static String? _accountIdOf(PlayerAuthState state) => switch (state) {
+    PlayerAuthSignedIn(:final session) => session.accountId,
+    PlayerAuthSignedOut() || PlayerAuthLoading() => null,
+  };
+
   void _onAuthStateChanged(PlayerAuthState state) {
-    final nextAccountId = switch (state) {
-      PlayerAuthSignedIn(:final session) => session.accountId,
-      PlayerAuthSignedOut() || PlayerAuthLoading() => null,
-    };
+    final nextAccountId = _accountIdOf(state);
     final isSignedIn = nextAccountId != null;
     final hadAccount = _lastSignedInAccountId != null;
     widget.dependencies.sessionStatus?.accountId = nextAccountId;
@@ -995,6 +1025,7 @@ class _LobbyTabView extends StatefulWidget {
     required this.onOpenMatch,
     required this.onOpenReplay,
     required this.onReviewMatch,
+    required this.onOpenResults,
     required this.onOpenDeckBuilder,
     required this.onOpenSignIn,
     required this.soloModes,
@@ -1016,6 +1047,7 @@ class _LobbyTabView extends StatefulWidget {
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final void Function(MatchRecord match) onReviewMatch;
+  final VoidCallback onOpenResults;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
 
@@ -1110,6 +1142,9 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
       onContinueSolo: _hasSolo ? widget.onContinueSolo : null,
       onContinueGoldfish: _hasGoldfish ? widget.onContinueGoldfish : null,
       onReviewMatches: _hasPlayed ? () => unawaited(_reviewMatches()) : null,
+      onOpenResults: _hasPlayed || authState is PlayerAuthSignedIn
+          ? widget.onOpenResults
+          : null,
       soloModes: widget.soloModes,
     );
   }

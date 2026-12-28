@@ -19,6 +19,7 @@ dependencies:
   corsair_lobby: ^0.1.0
   corsair_meta: ^0.1.0
   corsair_protocol: ^0.1.0
+  corsair_results: ^0.1.0
   corsair_review: ^0.1.0
   corsair_table: ^0.1.0
   corsair_voyage: ^0.1.0

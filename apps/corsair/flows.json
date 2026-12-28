@@ -536,6 +536,29 @@
       ]
     },
     {
+      "name": "own_win_rates",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_back",
+        "--tap",
+        "corsair_lobby_results_button",
+        "--expect",
+        "0 of 1 won",
+        "--expect",
+        "Against each",
+        "--absent",
+        "no finished match"
+      ]
+    },
+    {
       "name": "card_statistics",
       "args": [
         "--tap",

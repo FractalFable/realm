@@ -68,6 +68,7 @@ void main() {
     void Function(SavedDeckDto? deck)? onPlaySolo,
     void Function(SavedDeckDto? deck)? onPlayGoldfish,
     VoidCallback? onOpenSignIn,
+    VoidCallback? onOpenResults,
     LobbyAccess access = .signedIn,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,
@@ -97,6 +98,7 @@ void main() {
               onSoloSetup: onPlaySolo,
               onPlayGoldfish: onPlayGoldfish ?? onPlaySolo,
               onOpenSignIn: onOpenSignIn,
+              onOpenResults: onOpenResults,
               access: access,
               catalog: buildDefaultCorsairCatalog(),
             ),
@@ -756,6 +758,22 @@ void main() {
       expect(played, isTrue);
     });
 
+    testWidgets('leads to the win rates once there are some', (tester) async {
+      await cubit.load();
+      const button = ValueKey('corsair_lobby_results_button');
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+      expect(find.byKey(button), findsNothing);
+      var opened = 0;
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        onOpenResults: () => opened++,
+      );
+      await tester.tap(find.byKey(button));
+      expect(opened, 1);
+    });
+
     for (final access in LobbyAccess.values) {
       for (final (size, scale) in const [
         (Size(667, 375), 1.0),
@@ -775,6 +793,7 @@ void main() {
             cubit: cubit,
             decks: sampleDecks(),
             onOpenDeckBuilder: () {},
+            onOpenResults: () {},
             onPlaySolo: (_) {},
             access: access,
             viewport: size,

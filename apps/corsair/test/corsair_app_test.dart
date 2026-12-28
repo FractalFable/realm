@@ -12,6 +12,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -700,6 +701,53 @@ void main() {
     expect(table.catalog['OWN-001']?.name, 'Example Card');
     await tester.pumpAndSettle();
     expect(table.isClosed, isFalse);
+  });
+
+  testWidgets('shows the online results once the player is signed in', (
+    tester,
+  ) async {
+    final signingIn = Completer<void>();
+    final auth = FakePlayerAuthRepository(
+      session: const SessionDto(
+        accountId: 'acc-1',
+        email: 'captain@example.com',
+        role: .member,
+        idleMinutes: 60,
+      ),
+    )..delay = signingIn.future;
+    final results = FakeResultRepository();
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies.offline(
+          authRepository: auth,
+          resultRepository: results,
+        ),
+        initialLocation: CorsairRoutes.results,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('corsair_results_empty')), findsOneWidget);
+    results.onlineResults = [
+      const PlayedResult(
+        id: 'm',
+        mode: 'ranked',
+        startedAt: 1,
+        deckName: 'Example Deck',
+        leaderId: 'EX01-001',
+        opponentLeaderId: 'EX01-001',
+        wentFirst: true,
+        won: true,
+      ),
+    ];
+    signingIn.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Example Deck'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('corsair_results_back')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_lobby_results_button')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('plays the game of the server, and no deck of another one', (
