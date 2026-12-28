@@ -28,6 +28,7 @@ export 'src/match_review.dart';
 export 'src/match_rules.dart';
 export 'src/match_terms.dart';
 export 'src/planning_bot.dart';
+export 'src/played_result.dart';
 export 'src/projector.dart';
 export 'src/rng.dart';
 export 'src/simulation/bot_trainer.dart';

@@ -414,6 +414,62 @@ LIMIT @limit'''),
     ];
   }
 
+  /// How the matches of [accountId] that somebody won ended for them, the newest
+  /// first. Of the opponent's deck, only the Leader is told, which they saw.
+  Future<List<PlayedResult>> listResultsForPlayer(
+    String accountId, {
+    int limit = PlayedResult.maxCount,
+  }) async {
+    if (!isUuid(accountId)) {
+      return const [];
+    }
+    // Who goes first is always the first choice of a match.
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT m.id::text,
+  m.mode,
+  m.started_at,
+  CASE WHEN m.p1_account_id = @accountId:uuid THEN 'p1' ELSE 'p2' END,
+  m.winner_seat,
+  m.p1_deck_jsonb->>'leaderId',
+  m.p2_deck_jsonb->>'leaderId',
+  CASE WHEN m.p1_account_id = @accountId:uuid
+    THEN m.p1_deck_jsonb->>'name' ELSE m.p2_deck_jsonb->>'name' END,
+  a.actor_seat,
+  CASE WHEN a.action_jsonb->>'kind' = 'chooseTurnOrder'
+    THEN (a.action_jsonb->>'goFirst')::boolean END
+FROM matches m
+LEFT JOIN LATERAL (
+  SELECT actor_seat, action_jsonb FROM match_actions
+  WHERE match_id = m.id ORDER BY seq LIMIT 1
+) a ON true
+WHERE m.status = 'finished'
+  AND m.winner_seat IS NOT NULL
+  AND (m.p1_account_id = @accountId:uuid OR m.p2_account_id = @accountId:uuid)
+ORDER BY m.started_at DESC, m.id
+LIMIT @limit'''),
+      parameters: {'accountId': accountId, 'limit': limit},
+    );
+    return [
+      for (final row in rows)
+        PlayedResult(
+          id: row[0]! as String,
+          mode: row[1]! as String,
+          startedAt: (row[2]! as DateTime).millisecondsSinceEpoch,
+          deckName: row[7] as String? ?? 'Deck',
+          leaderId: (row[3] == 'p1' ? row[5] : row[6])! as String,
+          opponentLeaderId: (row[3] == 'p1' ? row[6] : row[5])! as String,
+          wentFirst: switch (row[9]) {
+            // Whoever chose to go first did, and so did the opponent of
+            // whoever chose not to.
+            final bool goFirst => (row[8] == row[3]) == goFirst,
+            _ => null,
+          },
+          won: row[4] == row[3],
+        ),
+    ];
+  }
+
   /// Lists active matches that allow spectators, newest first.
   ///
   /// [limit] is clamped to `1..100`.

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +31,22 @@ class _TightStorage(final AppStorage _inner, {required int listsRefused})
   @override
   bool write(String name, String text) =>
       (name != 'match_logs' || _left-- <= 0) && _inner.write(name, text);
+
+  @override
+  void remove(String name) => _inner.remove(name);
+}
+
+/// Has no room for the results the first few times.
+class _FullStorage(final AppStorage _inner, {required int refused})
+    implements AppStorage {
+  int _left = refused;
+
+  @override
+  String? read(String name) => _inner.read(name);
+
+  @override
+  bool write(String name, String text) =>
+      (name != 'match_results' || _left-- <= 0) && _inner.write(name, text);
 
   @override
   void remove(String name) => _inner.remove(name);
@@ -410,6 +428,110 @@ void main() {
       expect(store.ids, isEmpty);
       store.save(called('d'));
       expect(store.ids, ['d']);
+    });
+  });
+
+  group('the results of matches against the bot', () {
+    MatchRecord finished(String id, {String mode = 'soloBot'}) => MatchRecord(
+      id: id,
+      mode: mode,
+      p1Handle: 'Ann',
+      p2Handle: 'Bot',
+      startedAt: 1,
+      cards: '',
+      record: ReplayRecord(
+        matchId: id,
+        packVersion: '1',
+        seed: 1,
+        p1Deck: red,
+        p2Deck: red,
+        actions: const [],
+      ),
+      steps: const [],
+      result: const MatchResult(winner: .p1, reason: null, turns: 1),
+    );
+    List<String> kept(MatchLogStore store) => [
+      for (final result in store.results()) result.id,
+    ];
+
+    test('come from a match that was played to its end, once', () async {
+      final cubit = open();
+      await cubit.startSoloBot(playerDeck: red, seed: 7);
+      await play(cubit, 6);
+      expect(logs().results(), isEmpty);
+      await play(cubit, 400);
+      final result = logs().results().single;
+      final log = logs().loadAll().single;
+      expect(result.id, log.id);
+      expect(result.won, log.result!.winner == PlayerSeat.p1);
+      expect(result.deckName, red.name);
+      expect(result.wentFirst, isNotNull);
+      // A note saves the log once more.
+      cubit.matchLog(note: 'Odd.');
+      expect(logs().results(), hasLength(1));
+    });
+
+    test('do not come from practice', () async {
+      final cubit = open();
+      await cubit.startGoldfish(playerDeck: red, seed: 7);
+      await cubit.submitAction(const ConcedeAction());
+      expect(logs().loadAll().single.result, isNotNull);
+      expect(logs().results(), isEmpty);
+    });
+
+    test('stay when the log is gone, and go when the player signs out', () {
+      final store = MatchLogStore(storage, maxLogs: 2);
+      for (final id in ['a', 'b', 'c', 'd']) {
+        store.save(finished(id));
+      }
+      expect(store.ids, ['c', 'd']);
+      expect(kept(store), ['a', 'b', 'c', 'd']);
+      store.forgetAll();
+      expect(store.results(), isEmpty);
+      expect(storage.texts, isEmpty);
+    });
+
+    test('begin with those of the logs from before', () {
+      final store = MatchLogStore(storage, maxLogs: 2);
+      ['a', 'b'].map(finished).forEach(store.save);
+      storage.remove('match_results');
+      expect(kept(store), ['a', 'b']);
+      // Another mode, but the log of a goes for it.
+      store.save(finished('v', mode: 'voyage'));
+      expect(store.ids, ['b', 'v']);
+      expect(kept(store), ['a', 'b']);
+    });
+
+    test('survive damage as far as the logs know them', () {
+      final store = MatchLogStore(storage);
+      ['a', 'b'].map(finished).forEach(store.save);
+      storage.write('match_results', '[{"id": 3}]');
+      expect(kept(store), ['a', 'b']);
+      store.save(finished('c'));
+      expect(kept(store), ['a', 'b', 'c']);
+    });
+
+    test('are limited in number', () {
+      final store = MatchLogStore(storage, maxLogs: 1)..save(finished('0'));
+      final one = store.results().single.toJson();
+      storage.write(
+        'match_results',
+        jsonEncode([
+          for (var i = 0; i < PlayedResult.maxCount; i++) {...one, 'id': '$i'},
+        ]),
+      );
+      store.save(finished('new'));
+      final all = kept(store);
+      expect(all, hasLength(PlayedResult.maxCount));
+      expect((all.first, all.last), ('1', 'new'));
+    });
+
+    test('take the room of old logs if the device is full', () {
+      final store = MatchLogStore(storage);
+      ['a', 'b'].map(finished).forEach(store.save);
+      MatchLogStore(_FullStorage(storage, refused: 1)).save(finished('c'));
+      expect(kept(store), ['a', 'b', 'c']);
+      expect(store.ids, ['b', 'c']);
     });
   });
 }

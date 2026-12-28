@@ -852,6 +852,17 @@ class ReplayRecord {
   /// Ordered actions applied during the match.
   final List<ReplayActionEntry> actions;
 
+  /// Who had the first turn, or `null` if nobody chose. Then the seed decided,
+  /// or the match ended before.
+  PlayerSeat? get firstPlayer => switch (actions.firstOrNull) {
+    ReplayActionEntry(
+      :final actor,
+      action: ChooseTurnOrderAction(:final goFirst),
+    ) =>
+      goFirst ? actor : actor.opponent,
+    _ => null,
+  };
+
   /// Encodes this replay record to JSON.
   Map<String, Object?> toJson() => {
     'matchId': matchId,
