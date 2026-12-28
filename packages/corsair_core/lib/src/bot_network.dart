@@ -695,15 +695,23 @@ class NetworkInput {
     };
   }
 
-  /// The power that the Event [card] gives as a Counter.
-  int _eventPower(CardInstance card) {
+  /// The power that the Event [card] can give to the attacked card.
+  int _eventPower(GameState state, CardInstance card) {
+    final attacked = state.battle?.targetInstanceId;
     var power = 0;
     for (final ability
         in catalog.require(card.cardId).abilitiesFor(.counter).take(1)) {
       for (final step in ability.effects) {
         if (step is ModifyPowerEffect &&
             step.delta > 0 &&
-            step.target.owner != .opponent) {
+            step.target.owner != .opponent &&
+            attacked != null &&
+            state.isChoosable(
+              attacked,
+              step.target,
+              catalog,
+              sourceInstanceId: card.instanceId,
+            )) {
           power += step.delta;
         }
       }
@@ -849,7 +857,7 @@ class NetworkInput {
             add(_step(.defenseHolds, (lead ?? 0) - amount));
           } else {
             add(.counterEvent);
-            final power = _eventPower(card);
+            final power = _eventPower(state, card);
             add(.eventAmount, power / 1000);
             if ((lead ?? 0) - power < 0) {
               add(.eventStops);

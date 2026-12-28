@@ -209,6 +209,21 @@ void main() {
         more: {'type': 'event', 'cost': 0, 'power': null},
       ),
       card(
+        'CREST',
+        ability: {'trigger': 'counter'},
+        effects: [
+          {
+            'kind': 'modifyPower',
+            'target': at('leaderOrCharacter', 'self', {
+              'names': ['PLAIN'],
+            }),
+            'delta': 2000,
+            'duration': 'thisBattle',
+          },
+        ],
+        more: {'type': 'event', 'cost': 0, 'power': null},
+      ),
+      card(
         'GIVER',
         effects: [
           {'kind': 'attachRestedEnergy', 'target': at('character'), 'count': 1},
@@ -291,6 +306,13 @@ void main() {
       final weak = move(attacked(state), shield, .p2);
       expect(weak[MoveFeature.eventAmount], 2);
       expect(weak, contains(MoveFeature.eventStops));
+      final other = move(
+        attacked(match.state(theirHand: ['CREST'])),
+        const PlayCounterCardAction(handInstanceId: 'h_crest'),
+        .p2,
+      );
+      expect(other[MoveFeature.eventAmount], 0);
+      expect(other, isNot(contains(MoveFeature.eventStops)));
       final strong = match.changed(
         state,
         'p1_leader',

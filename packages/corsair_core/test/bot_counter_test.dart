@@ -29,6 +29,24 @@ void main() {
     counter('GUARD', at('character')),
     card('HELP', more: {'counter': 1000}),
     card('TWIN', more: {'name': 'LEAD'}),
+    card(
+      'WALL',
+      more: {
+        'keywords': ['blocker'],
+      },
+    ),
+    card(
+      'ALARM',
+      ability: {'trigger': 'onOpponentAttack'},
+      effects: [
+        {
+          'kind': 'modifyPower',
+          'target': at('leaderOrCharacter'),
+          'delta': 1000,
+          'duration': 'thisBattle',
+        },
+      ],
+    ),
     card('BIG', more: {'power': 7000}),
   ]);
   final bot = SoloBot(match.catalog, difficulty: .planning);
@@ -65,6 +83,13 @@ void main() {
     expect(counters(attacked('plain', ['CROWN', 'HELP'])), isEmpty);
     expect(counters(attacked('p2_leader', ['GUARD', 'HELP'])), isEmpty);
 
+    // Others can stop it, which is no reason to add this one.
+    expect(counters(attacked('plain', ['SPARK', 'HELP', 'HELP', 'HELP'])), {
+      'h_help',
+      'h_help2',
+      'h_help3',
+    });
+
     for (final level in BotDifficulty.values) {
       expect(
         SoloBot(
@@ -97,5 +122,19 @@ void main() {
           .expand((action) => action.targetInstanceIds),
       ['p2_leader'],
     );
+  });
+
+  test('a bot may give power for a battle to a card that can still block', () {
+    final state = match.attack(
+      match.state(mine: ['BIG'], theirs: ['ALARM', 'WALL', 'PLAIN']),
+      'big',
+      'p2_leader',
+    );
+    expect(match.choices(state), containsAll(['wall', 'plain']));
+    final kept = useful(state)
+        .whereType<SelectTargetsAction>()
+        .expand((action) => action.targetInstanceIds);
+    expect(kept, containsAll(['p2_leader', 'wall']));
+    expect(kept, isNot(contains('plain')));
   });
 }

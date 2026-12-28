@@ -641,6 +641,35 @@ extension MatchRules on MatchView {
         .deckTop => board is PlayerBoardState ? board.deck : const [],
       };
 
+  /// Whether an effect with [filter] could choose the Leader or Character
+  /// [instanceId]. Whose card it is has to fit already.
+  bool isChoosable(
+    String instanceId,
+    TargetFilter filter,
+    CardCatalog catalog, {
+    required String sourceInstanceId,
+  }) {
+    final found = findInPlay(instanceId);
+    if (found == null) {
+      return false;
+    }
+    final (owner, card) = found;
+    final isLeader = boardOf(owner).leader.instanceId == instanceId;
+    return switch (filter.zone) {
+          .leader => isLeader,
+          .character => !isLeader,
+          .leaderOrCharacter || .field => true,
+          _ => false,
+        } &&
+        matchesFilter(
+          owner,
+          card,
+          filter,
+          catalog,
+          sourceInstanceId: sourceInstanceId,
+        );
+  }
+
   /// Whether [card] of [owner] matches [filter], apart from where it is.
   bool matchesFilter(
     PlayerSeat owner,
