@@ -48,7 +48,7 @@ Future<void> askToExport(BuildContext context, SaveExport saveFile) async {
           if (state.isOffline)
             const Text(
               'There is no connection, so newer changes from other devices '
-              'will be missing.',
+              'may be missing.',
             ),
         ],
       ),

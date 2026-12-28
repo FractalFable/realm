@@ -35,7 +35,8 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final store = TestStore([note('a', 'apples'), note('b', 'secret')])
-        ..unreadableCount = 2;
+        ..unreadableCount = 2
+        ..isOffline = true;
       final cubit = GrimoireWorkspaceCubit(
         vaultStore: store,
         scriptRuntime: const SandboxedScriptRuntime(a2uiCatalogId: 'x'),
@@ -86,6 +87,7 @@ void main() {
         find.textContaining('2 notes cannot be read here, and will'),
         findsOneWidget,
       );
+      expect(find.textContaining('from other devices may be'), findsOneWidget);
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
       for (final guideline in [
         textContrastGuideline,
@@ -117,4 +119,53 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('saves nothing after the vault is locked', (tester) async {
+    final cubit = GrimoireWorkspaceCubit(
+      vaultStore: TestStore([note('a', 'apples')]),
+      scriptRuntime: const SandboxedScriptRuntime(a2uiCatalogId: 'x'),
+      now: () => time,
+    );
+    addTearDown(cubit.close);
+    await cubit.load();
+    final isLocked = ValueNotifier(false);
+    addTearDown(isLocked.dispose);
+    var saves = 0;
+    final branding = AppBranding(
+      name: 'Example Grimoire',
+      primaryColorArgb: 0xFF283593,
+    );
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: branding,
+        home: ValueListenableBuilder(
+          valueListenable: isLocked,
+          builder: (context, value, _) => value
+              ? const Text('Locked')
+              : BlocProvider.value(
+                  value: cubit,
+                  child: GrimoireWorkspaceScreen(
+                    bootstrap: AppBootstrap(branding: branding),
+                    saveFile: ({required name, required bytes, required type}) {
+                      saves++;
+                      return true;
+                    },
+                  ),
+                ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final export = find.byKey(const ValueKey('grimoire_export_button'));
+    await tester.ensureVisible(export);
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+    isLocked.value = true;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('grimoire_export_confirm')));
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+    expect(tester.takeException(), isNull);
+  });
 }

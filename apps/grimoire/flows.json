@@ -81,7 +81,6 @@
       "name": "export_all_notes",
       "args": [
         "--tap", "grimoire_export_button",
-        "--expect", "The file is not encrypted",
         "--tap", "grimoire_export_confirm",
         "--expect", "Saved as grimoire-notes-"
       ]

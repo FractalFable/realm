@@ -103,11 +103,27 @@ Draw
     );
   });
 
+  test('text hides nothing that comes after it', () {
+    String lines(RichTextStyle style, String text) => noteToMarkdown(
+      note('a', 'T', [RichTextBlock(id: '1', text: text, style: style)]),
+      const {},
+      const {},
+    ).split('# T\n\n').last;
+    expect(
+      lines(.paragraph, 'List<String> <!-- 1 < 2\n```dart\n  ~~~\n*x* `a`'),
+      '${r'List\<String> \<!-- 1 < 2'}\n${r'\```dart'}\n${r'  \~~~'}\n*x* `a`\n',
+    );
+    expect(lines(.quote, '```\n<b>'), '${r'> \```'}\n${r'> \<b>'}\n');
+    expect(lines(.checklist, 'a\n```'), '- [ ] a\n${r'  \```'}\n');
+    expect(lines(.heading1, '<b>'), '${r'## \<b>'}\n');
+    expect(lines(.code, 'a<b>'), '```\na<b>\n```\n');
+  });
+
   test('gives each note a file name that works everywhere', () {
     final titles = [
       ...['Plan', 'plan', 'Plan 2', r'a/b\c:d', '...', '../up', 'CON'],
       ...['nul.txt', 'Ends with. ', 'x' * 300, '🍅' * 100, 'Čebulice 日本'],
-      'grimoire-notes.json',
+      ...['grimoire-notes.json', 'Caf\u00e9', 'cafe\u0301'],
     ];
     final names = exportNames([
       for (final (index, title) in titles.indexed) note('$index', title),
@@ -116,7 +132,7 @@ Draw
       ...['Plan.md', 'plan 2.md', 'Plan 2 2.md', 'a b c d.md', 'Untitled.md'],
       ...['up.md', '_CON.md', '_nul.txt.md', 'Ends with.md'],
       ...['${'x' * 60}.md', '${'🍅' * 60}.md', 'Čebulice 日本.md'],
-      'grimoire-notes.json.md',
+      ...['grimoire-notes.json.md', 'Caf\u00e9.md', 'cafe\u0301 2.md'],
     ]);
     expect(
       names.values.map((name) => utf8.encode(name).length),

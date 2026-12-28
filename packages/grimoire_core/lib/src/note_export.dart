@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'note_block.dart';
 import 'note_document.dart';
+import 'search_text.dart';
 import 'zip.dart';
 
 /// The file in an export that has everything, also what Markdown cannot say.
@@ -50,8 +51,9 @@ Map<String, String> exportNames(List<NoteDocument> notes) {
         ? '_$short'
         : short;
     var name = '$base.md';
-    // Windows and macOS see no difference between a and A.
-    for (var n = 2; !taken.add(name.toLowerCase()); n++) {
+    // Windows and macOS see no difference between a and A, and macOS none
+    // between the two ways to write é.
+    for (var n = 2; !taken.add(foldForSearch(name)); n++) {
       name = '$base $n.md';
     }
     names[note.id] = name;
@@ -78,7 +80,7 @@ String noteToMarkdown(
   out
     ..writeln('---')
     ..writeln()
-    ..writeln('# ${_oneLine(note.title)}');
+    ..writeln('# ${_text(_oneLine(note.title))}');
   var wasTask = false;
   for (final block in note.blocks) {
     final text = _block(block, names, titles);
@@ -103,14 +105,16 @@ String _block(
   RichTextBlock(:final text) when text.trim().isEmpty => '',
   RichTextBlock(:final text, :final style, :final checked) => switch (style) {
     // The title is the only one of the first level.
-    .heading1 => '## ${_oneLine(text)}',
-    .heading2 => '### ${_oneLine(text)}',
-    .heading3 => '#### ${_oneLine(text)}',
-    .quote => [for (final line in text.split('\n')) '> $line'].join('\n'),
+    .heading1 => '## ${_text(_oneLine(text))}',
+    .heading2 => '### ${_text(_oneLine(text))}',
+    .heading3 => '#### ${_text(_oneLine(text))}',
+    .quote => [
+      for (final line in _text(text).split('\n')) '> $line',
+    ].join('\n'),
     .code => _fence(text),
     .checklist =>
-      '- [${checked ?? false ? 'x' : ' '}] ${text.replaceAll('\n', '\n  ')}',
-    .paragraph => text,
+      '- [${checked ?? false ? 'x' : ' '}] ${_text(text).replaceAll('\n', '\n  ')}',
+    .paragraph => _text(text),
   },
   NoteLinkBlock(:final targetNoteId, :final alias) =>
     switch (names[targetNoteId]) {
@@ -118,15 +122,16 @@ String _block(
         alias ?? titles[targetNoteId] ?? name,
         _encodePath(name),
       ),
-      null => alias ?? '(a link to a note that is not here)',
+      null when alias != null => _text(alias),
+      null => '(a link to a note that is not here)',
     },
   WebEmbedBlock(:final url, :final title) => _link(title ?? '$url', '$url'),
   ScriptBlock(:final title, :final source) => [
-    ?title,
+    if (title != null) _text(title),
     _fence(source, 'js'),
   ].join('\n\n'),
   A2uiBlock(:final prompt, :final cachedSurfaceJson) => [
-    ?prompt,
+    if (prompt != null) _text(prompt),
     if (cachedSurfaceJson != null)
       _fence(
         const JsonEncoder.withIndent('  ').convert(cachedSurfaceJson),
@@ -134,6 +139,18 @@ String _block(
       ),
   ].join('\n\n'),
 };
+
+/// [text] as it was typed, but so that it cannot hide what comes after it: a
+/// `<` that starts HTML, or a line that opens a block of code. The other signs
+/// of Markdown stay, because many people type them on purpose.
+String _text(String text) => text.replaceAllMapped(
+  RegExp(
+    r'<(?=[a-z/!?])|(?<=^[ \t]*)(?=```|~~~)',
+    multiLine: true,
+    caseSensitive: false,
+  ),
+  (match) => '\\${match[0]}',
+);
 
 String _oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -143,7 +160,7 @@ String _encodePath(String name) =>
 
 String _link(String label, String address) {
   final text = _oneLine(label)
-      .replaceAllMapped(RegExp(r'[\[\]\\]'), (match) => '\\${match[0]}');
+      .replaceAllMapped(RegExp(r'[\[\]\\<]'), (match) => '\\${match[0]}');
   return '[$text](${address.replaceAll('(', '%28').replaceAll(')', '%29')})';
 }
 
