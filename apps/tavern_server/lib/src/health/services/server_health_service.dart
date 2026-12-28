@@ -80,7 +80,7 @@ class ServerHealthService(
       (isOn) => isOn ? _seen(service) : _off(service),
     ),
     .weather => Future.value(hasWeather ? _seen(service) : _off(service)),
-    .payments || .till || .assistant => _withKey(
+    .payments || .till || .assistant || .email || .sms => _withKey(
       service,
       _keyed[service]!,
       keys[_keyed[service]!.provider]!,

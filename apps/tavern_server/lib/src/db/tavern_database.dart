@@ -7,7 +7,7 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:tavern_core/tavern_core.dart'
-    show TavernFeature, WeatherPlace, WeatherSource;
+    show MessageChannel, TavernFeature, WeatherPlace, WeatherSource;
 import 'package:tavern_protocol/tavern_protocol.dart'
     show
         FeaturesDto,
@@ -62,6 +62,8 @@ import '../integrations/services/integration_service.dart';
 import '../menu/repositories/menu_edit_repository.dart';
 import '../menu/repositories/postgres_menu_repository.dart';
 import '../menu/services/menu_edit_service.dart';
+import '../messages/message_key.dart';
+import '../messages/message_service.dart';
 import '../orders/repositories/order_removal_repository.dart';
 import '../orders/repositories/order_repository.dart';
 import '../orders/services/order_service.dart';
@@ -313,6 +315,30 @@ final class TavernDatabase._(
     onRequested: () => unawaited(push.notify(.reservation)),
   );
 
+  /// Writes to guests by email and text message. Tests can set a [standIn] for
+  /// the services that deliver them.
+  MessageService messages({Uri? standIn}) => MessageService(
+    loadKey: (channel) => integrations.keyFor(switch (channel) {
+      .email => .email,
+      .sms => .sms,
+    }),
+    open: (channel, key) => switch (openMessageSender(
+      channel,
+      key,
+      client: _client,
+      standIn: standIn,
+    )) {
+      null => null,
+      final sender => WatchedMessages(
+        sender,
+        health.watch(switch (channel) {
+          .email => .email,
+          .sms => .sms,
+        }, key: key),
+      ),
+    },
+  );
+
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(
     TicketRepository(_pool),
@@ -431,9 +457,14 @@ final class TavernDatabase._(
         provider: .aiLlm,
         isKey: (key) => openLlm(key, client: _client) != null,
       ),
+      .email: (provider: .email, isKey: (key) => _isMessageKey(.email, key)),
+      .sms: (provider: .sms, isKey: (key) => _isMessageKey(.sms, key)),
     },
     canNotify: () async => (await push.key()).publicKey != null,
   );
+
+  bool _isMessageKey(MessageChannel channel, String key) =>
+      openMessageSender(channel, key, client: _client) != null;
 
   late final EblagajnaTill _till = EblagajnaTill(
     () => integrations.keyFor(.posFiscal),
