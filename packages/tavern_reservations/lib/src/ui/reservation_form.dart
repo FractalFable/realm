@@ -38,6 +38,7 @@ class _ReservationFormState extends State<ReservationForm>
     with AutomaticKeepAliveClientMixin {
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _email = TextEditingController();
   final _note = TextEditingController();
   DateTime? _date;
   int? _time;
@@ -52,6 +53,7 @@ class _ReservationFormState extends State<ReservationForm>
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _email.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -70,7 +72,9 @@ class _ReservationFormState extends State<ReservationForm>
       guests: _guests,
       name: _name.text,
       phone: _phone.text,
+      email: _email.text,
       note: _note.text,
+      language: widget.strings.language,
     );
     if (isSent) {
       if (mounted) {
@@ -135,6 +139,8 @@ class _ReservationFormState extends State<ReservationForm>
         ? null
         : day.date.add(Duration(minutes: time));
     final note = normalizeOrderNote(_note.text);
+    final hasEmail = ready.channels.contains(MessageChannel.email);
+    final hasSms = ready.channels.contains(MessageChannel.sms);
     String? ifTried(String error, {required bool isBad}) =>
         _hasTried && isBad ? error : null;
     return Column(
@@ -189,6 +195,7 @@ class _ReservationFormState extends State<ReservationForm>
           'phone_field',
           _phone,
           label: strings.phone,
+          help: hasSms && !hasEmail ? strings.phoneHelp : null,
           isEnabled: canType,
           keyboard: .phone,
           autofill: AutofillHints.telephoneNumber,
@@ -197,6 +204,22 @@ class _ReservationFormState extends State<ReservationForm>
             isBad: normalizePhone(_phone.text) == null,
           ),
         ),
+        if (hasEmail)
+          _text(
+            'email_field',
+            _email,
+            label: strings.email,
+            help: hasSms ? strings.emailOrTextHelp : strings.emailHelp,
+            isEnabled: canType,
+            keyboard: .emailAddress,
+            autofill: AutofillHints.email,
+            error: ifTried(
+              strings.badEmail,
+              isBad:
+                  _email.text.trim().isNotEmpty &&
+                  normalizeGuestEmail(_email.text) == null,
+            ),
+          ),
         _text(
           'note_field',
           _note,
@@ -208,7 +231,7 @@ class _ReservationFormState extends State<ReservationForm>
               ? null
               : strings.badNote,
         ),
-        Text(strings.privacy),
+        Text(ready.channels.isEmpty ? strings.privacy : strings.privacySent),
         const SizedBox(height: 16),
         if (ready.refusal case final error?)
           Padding(

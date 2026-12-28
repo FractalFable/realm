@@ -34,14 +34,28 @@ enum ReservationStrings {
     more: 'More than $maxReservationGuests? Please call us.',
     name: 'Your name',
     phone: 'Phone number',
+    phoneHelp: 'You get our answer here and as a text message.',
+    email: 'Email address',
+    emailHelp: 'We send our answer there too. You can leave it empty.',
+    emailOrTextHelp:
+        'We send our answer there too. If you leave it empty, you get a '
+        'text message.',
     note: 'Anything we should know?',
     noteHelp: 'Such as a high chair. You can leave it empty.',
     privacy:
         'Only our staff see your name and phone number. We delete them soon '
         'after your visit.',
+    privacySent:
+        'Only our staff see what you enter here. The service that delivers '
+        'our answer gets your email address or phone number, the date, the '
+        'time and the number of people, but not your name. We delete '
+        'everything soon after your visit.',
     choose: 'Please choose.',
     badName: 'Please enter a short name.',
     badPhone: 'Please enter a phone number, such as +1 555 010 0123.',
+    badEmail:
+        'Please enter an address such as name@example.com, or leave it '
+        'empty.',
     badNote: 'Please write up to $maxOrderNoteLength characters.',
     send: 'Ask for a table',
     sending: 'Sending',
@@ -86,14 +100,25 @@ enum ReservationStrings {
     more: 'Vas je več kot $maxReservationGuests? Pokličite nas.',
     name: 'Vaše ime',
     phone: 'Telefonska številka',
+    phoneHelp: 'Odgovor dobite tukaj in s sporočilom SMS.',
+    email: 'E-poštni naslov',
+    emailHelp: 'Tja vam pošljemo tudi odgovor. Lahko pustite prazno.',
+    emailOrTextHelp:
+        'Tja vam pošljemo tudi odgovor. Če pustite prazno, dobite '
+        'sporočilo SMS.',
     note: 'Naj še kaj vemo?',
     noteHelp: 'Na primer otroški stolček. Lahko pustite prazno.',
     privacy:
         'Vaše ime in telefonsko številko vidi samo naše osebje. Kmalu po '
         'obisku ju izbrišemo.',
+    privacySent:
+        'Kar vnesete tukaj, vidi samo naše osebje. Storitev, ki dostavi naš '
+        'odgovor, dobi vaš e-poštni naslov ali telefonsko številko, datum, '
+        'uro in število oseb, imena pa ne. Vse izbrišemo kmalu po obisku.',
     choose: 'Izberite.',
     badName: 'Vnesite kratko ime.',
     badPhone: 'Vnesite telefonsko številko, na primer +1 555 010 0123.',
+    badEmail: 'Vnesite naslov, na primer name@example.com, ali pustite prazno.',
     badNote: 'Napišite največ $maxOrderNoteLength znakov.',
     send: 'Pošlji rezervacijo',
     sending: 'Pošiljanje',
@@ -140,16 +165,32 @@ enum ReservationStrings {
     more: 'Mehr als $maxReservationGuests? Bitte rufen Sie uns an.',
     name: 'Ihr Name',
     phone: 'Telefonnummer',
+    phoneHelp: 'Sie bekommen unsere Antwort hier und als SMS.',
+    email: 'E-Mail-Adresse',
+    emailHelp:
+        'Wir senden unsere Antwort auch dorthin. Sie können das Feld leer '
+        'lassen.',
+    emailOrTextHelp:
+        'Wir senden unsere Antwort auch dorthin. Wenn Sie das Feld leer '
+        'lassen, bekommen Sie eine SMS.',
     note: 'Sollten wir noch etwas wissen?',
     noteHelp: 'Zum Beispiel ein Hochstuhl. Sie können das Feld leer lassen.',
     privacy:
         'Nur unser Personal sieht Ihren Namen und Ihre Telefonnummer. Wir '
         'löschen beides bald nach Ihrem Besuch.',
+    privacySent:
+        'Nur unser Personal sieht, was Sie hier eingeben. Der Dienst, der '
+        'unsere Antwort zustellt, bekommt Ihre E-Mail-Adresse oder '
+        'Telefonnummer, Tag, Uhrzeit und Anzahl der Personen, aber nicht '
+        'Ihren Namen. Wir löschen alles bald nach Ihrem Besuch.',
     choose: 'Bitte auswählen.',
     badName: 'Bitte geben Sie einen kurzen Namen ein.',
     badPhone:
         'Bitte geben Sie eine Telefonnummer ein, zum Beispiel '
         '+1 555 010 0123.',
+    badEmail:
+        'Bitte geben Sie eine Adresse wie name@example.com ein, oder '
+        'lassen Sie das Feld leer.',
     badNote: 'Bitte schreiben Sie höchstens $maxOrderNoteLength Zeichen.',
     send: 'Reservierung senden',
     sending: 'Wird gesendet',
@@ -201,14 +242,25 @@ enum ReservationStrings {
     more: 'Più di $maxReservationGuests persone? Chiamaci.',
     name: 'Il tuo nome',
     phone: 'Numero di telefono',
+    phoneHelp: 'Ricevi la nostra risposta qui e con un SMS.',
+    email: 'Indirizzo email',
+    emailHelp: 'Inviamo la risposta anche lì. Puoi lasciarlo vuoto.',
+    emailOrTextHelp:
+        'Inviamo la risposta anche lì. Se lo lasci vuoto, ricevi un SMS.',
     note: 'C’è altro che dobbiamo sapere?',
     noteHelp: 'Per esempio un seggiolone. Puoi lasciarlo vuoto.',
     privacy:
         'Solo il nostro personale vede il tuo nome e il tuo numero di '
         'telefono. Li cancelliamo poco dopo la tua visita.',
+    privacySent:
+        'Solo il nostro personale vede ciò che inserisci qui. Il servizio '
+        'che consegna la nostra risposta riceve il tuo indirizzo email o '
+        'numero di telefono, la data, l’ora e il numero di persone, ma non '
+        'il tuo nome. Cancelliamo tutto poco dopo la tua visita.',
     choose: 'Scegli un’opzione.',
     badName: 'Inserisci un nome breve.',
     badPhone: 'Inserisci un numero di telefono, per esempio +1 555 010 0123.',
+    badEmail: 'Inserisci un indirizzo come name@example.com, o lascialo vuoto.',
     badNote: 'Scrivi al massimo $maxOrderNoteLength caratteri.',
     send: 'Invia la prenotazione',
     sending: 'Invio in corso',
@@ -254,14 +306,26 @@ enum ReservationStrings {
     more: 'Ima vas više od $maxReservationGuests? Nazovite nas.',
     name: 'Vaše ime',
     phone: 'Telefonski broj',
+    phoneHelp: 'Naš odgovor dobit ćete ovdje i SMS porukom.',
+    email: 'Adresa e-pošte',
+    emailHelp: 'Odgovor šaljemo i tamo. Možete ostaviti prazno.',
+    emailOrTextHelp:
+        'Odgovor šaljemo i tamo. Ako ostavite prazno, dobit ćete SMS '
+        'poruku.',
     note: 'Trebamo li znati još nešto?',
     noteHelp: 'Na primjer dječja stolica. Možete ostaviti prazno.',
     privacy:
         'Vaše ime i telefonski broj vidi samo naše osoblje. Brišemo ih ubrzo '
         'nakon vašeg posjeta.',
+    privacySent:
+        'Ono što ovdje unesete vidi samo naše osoblje. Usluga koja dostavlja '
+        'naš odgovor dobiva vašu adresu e-pošte ili telefonski broj, datum, '
+        'vrijeme i broj osoba, ali ne i vaše ime. Sve brišemo ubrzo nakon '
+        'vašeg posjeta.',
     choose: 'Odaberite.',
     badName: 'Unesite kratko ime.',
     badPhone: 'Unesite telefonski broj, na primjer +1 555 010 0123.',
+    badEmail: 'Unesite adresu kao što je name@example.com ili ostavite prazno.',
     badNote: 'Najveći broj znakova je $maxOrderNoteLength.',
     send: 'Pošalji rezervaciju',
     sending: 'Slanje',
@@ -304,12 +368,18 @@ enum ReservationStrings {
     required this.more,
     required this.name,
     required this.phone,
+    required this.phoneHelp,
+    required this.email,
+    required this.emailHelp,
+    required this.emailOrTextHelp,
     required this.note,
     required this.noteHelp,
     required this.privacy,
+    required this.privacySent,
     required this.choose,
     required this.badName,
     required this.badPhone,
+    required this.badEmail,
     required this.badNote,
     required this.send,
     required this.sending,
@@ -349,12 +419,18 @@ enum ReservationStrings {
   final String more;
   final String name;
   final String phone;
+  final String phoneHelp;
+  final String email;
+  final String emailHelp;
+  final String emailOrTextHelp;
   final String note;
   final String noteHelp;
   final String privacy;
+  final String privacySent;
   final String choose;
   final String badName;
   final String badPhone;
+  final String badEmail;
   final String badNote;
   final String send;
   final String sending;
@@ -371,17 +447,18 @@ enum ReservationStrings {
   static ReservationStrings fromCode(String languageCode) =>
       values.asNameMap()[languageCode] ?? en;
 
+  /// The language of these texts.
   // The field `name` hides the name of the value.
-  GuestLanguage get _language => .values.byName(EnumName(this).name);
+  GuestLanguage get language => .values.byName(EnumName(this).name);
 
   /// Such as `Fri 19 June`.
-  String date(DateTime date) => _language.reservationDate(date);
+  String date(DateTime date) => language.reservationDate(date);
 
   /// Such as `Fri 19 June, 19:30`.
-  String moment(DateTime at) => _language.reservationMoment(at);
+  String moment(DateTime at) => language.reservationMoment(at);
 
   /// Such as `4 people`.
-  String people(int count) => _language.reservationPeople(count);
+  String people(int count) => language.reservationPeople(count);
 
   /// What became of a reservation.
   String status(ReservationStatus status) => switch (status) {

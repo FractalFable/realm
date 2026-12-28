@@ -13,11 +13,11 @@
 // orders to take away, and the admin imports the menu from a spreadsheet and
 // looks at how the server is doing, and gives the venue another name, color and
 // logo, which the next guest sees, and turns events off and on again,
-// and lets a guest reserve a table. In between, a guest asks for a song, and a
+// and lets a guest reserve a table, who gets the answer by email. In between, a guest asks for a song, and a
 // waiter takes an order for a table, removes one item from it, and takes one by
 // name for somebody without a table. The admin then finds all of that in the
 // activity log. Real apps, real server, an empty Postgres that is gone afterwards, and something that plays
-// Besteron and the language model.
+// Besteron, the language model and the service that delivers emails.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
 //        node scripts/run_order_e2e.mjs --deployed <address> <setup token>
@@ -76,7 +76,7 @@ async function startPostgres() {
 }
 
 /** Starts Tavern's server and returns its port and the admin's setup token. */
-async function startTavern(databaseUrl, besteron) {
+async function startTavern(databaseUrl, besteron, messages) {
   mkdirSync(join(root, 'build'), { recursive: true });
   const exe = join(root, 'build/tavern_server_e2e');
   execFileSync('dart', ['compile', 'exe', 'bin/tavern_server.dart', '-o', exe], { cwd: serverDir, stdio: 'ignore' });
@@ -91,6 +91,7 @@ async function startTavern(databaseUrl, besteron) {
     REALM_MASTER_KEY: randomBytes(32).toString('base64'),
     PUBLIC_URL: publicUrl,
     BESTERON_STAND_IN: besteron,
+    MESSAGES_STAND_IN: messages,
     TAKEAWAY: 'true',
     TIME_ZONE: 'Europe/London',
     VENUE_CODE: 'true',
@@ -163,6 +164,20 @@ async function startBesteron(guestUrl) {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   return `http://127.0.0.1:${server.address().port}`;
+}
+
+/** Plays the service that delivers emails. */
+async function startMessages() {
+  const emails = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const isRight = req.url === '/api.resend.com/emails' && req.headers.authorization === 'Bearer example-key-5656787890';
+    if (isRight) emails.push(JSON.parse(body));
+    res.writeHead(isRight ? 200 : 401, { 'content-type': 'application/json' }).end('{"id":"1"}');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { address: `http://127.0.0.1:${server.address().port}`, emails };
 }
 
 /** Pretends to be eBlagajna. It refuses the first sale. */
@@ -952,7 +967,7 @@ async function switchFeatures(browser, guestUrl, staff) {
  * An admin lets guests reserve, and a guest does. Then the admin turns it off:
  * nobody else can reserve, but that guest still sees the answer, and cancels.
  */
-async function reserveTable(browser, guestUrl, staff) {
+async function reserveTable(browser, guestUrl, staff, emails) {
   const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `reservation_${name}.png`) });
   const turn = async () => {
     await staff.tap('tavern_staff_nav_settings');
@@ -981,6 +996,8 @@ async function reserveTable(browser, guestUrl, staff) {
   }
   await guest.type('tavern_reservations_name_field', 'Ana Example');
   await guest.type('tavern_reservations_phone_field', '+1 555 010 0123');
+  // A deployed server has no key for emails.
+  if (!deployed) await guest.type('tavern_reservations_email_field', 'guest@example.com');
   await shoot(guest, 'form');
   await guest.tap('tavern_reservations_send_button');
   await guest.sees('Waiting for our staff');
@@ -989,6 +1006,13 @@ async function reserveTable(browser, guestUrl, staff) {
   await shoot(staff, 'tables');
   await staff.tap('tavern_reservations_admin_save_button');
   await staff.sees('Confirmed');
+  if (!deployed) {
+    await staff.sees('Email sent to the guest');
+    const [email, ...more] = emails;
+    if (more.length || email.to[0] !== 'guest@example.com' || !email.subject.includes('your table is reserved')) {
+      throw new Error(`guest: wrong emails ${JSON.stringify(emails)}`);
+    }
+  }
   await shoot(staff, 'staff');
 
   await turn();
@@ -1232,8 +1256,9 @@ let pages = {};
 try {
   let [, , , guestUrl, token] = process.argv;
   let staffUrl = `${guestUrl}/staff`;
+  const messages = await startMessages();
   if (!deployed) {
-    const tavern = await startTavern(await startPostgres(), await startBesteron(() => guestUrl));
+    const tavern = await startTavern(await startPostgres(), await startBesteron(() => guestUrl), messages.address);
     token = tavern.token;
     guestUrl = await serveApp('tavern_guest', tavern.port);
     staffUrl = await serveApp('tavern_staff', tavern.port);
@@ -1527,6 +1552,15 @@ try {
   await staff.page.screenshot({ path: join(outDir, 'ai_key.png') });
   await staff.tap('tavern_integrations_confirm_button');
   await staff.sees('Ends in 4321');
+  if (!deployed) {
+    await staff.tap('tavern_integrations_edit_email');
+    await staff.tap('tavern_integrations_service_resend');
+    await staff.type('tavern_integrations_sender_field', 'tables@example.com');
+    await staff.type('tavern_integrations_api_key_field', 'example-key-5656787890');
+    await staff.page.screenshot({ path: join(outDir, 'email_key.png') });
+    await staff.tap('tavern_integrations_confirm_button');
+    await staff.sees('Ends in 7890');
+  }
   await staff.page.screenshot({ path: join(outDir, 'api_keys.png') });
   await staff.tap('tavern_staff_settings_back');
 
@@ -1716,7 +1750,7 @@ try {
   await changeBranding(browser, guestUrl, staff);
   await changeHours(browser, guestUrl, staff);
   await switchFeatures(browser, guestUrl, staff);
-  await reserveTable(browser, guestUrl, staff);
+  await reserveTable(browser, guestUrl, staff, messages.emails);
   await haveHappyHour(browser, guestUrl, staff);
   await lookAtMenuChanges(staff);
   await lookAtOtherChanges(staff);
