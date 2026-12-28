@@ -126,6 +126,7 @@ void main() {
         state: midGame(catalog, matchId),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
+        turnClock: const TurnClockDto(seat: .p1, remainingMs: 50000),
       ),
     );
     await tester.binding.setSurfaceSize(size);

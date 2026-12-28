@@ -221,6 +221,7 @@ final class CorsairDatabase._(
   late final MatchSocketHub matchSockets = MatchSocketHub(
     matches,
     disconnectGrace: _disconnectGrace,
+    turnLimit: _config.turnLimit,
     emoteCooldown: _emoteCooldown,
     maxInboundBytes: _maxInboundBytes,
     maxMessagesPerWindow: _maxMessagesPerWindow,

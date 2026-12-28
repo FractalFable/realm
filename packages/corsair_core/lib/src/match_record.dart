@@ -228,7 +228,7 @@ class const MatchResult({
   /// Whether a match can have ended so if it is at [end] after its last action.
   bool fits(GameState end) => end.isGameOver
       ? end.winner == winner
-      : winner == null || reason == .disconnectForfeit;
+      : winner == null || reason == .disconnectForfeit || reason == .timeLimit;
 
   /// Encodes this result to JSON.
   Map<String, Object?> toJson() => {

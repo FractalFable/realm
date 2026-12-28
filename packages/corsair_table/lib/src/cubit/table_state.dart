@@ -8,6 +8,10 @@ enum TableMode { soloBot, goldfish, online, replay }
 /// A reaction that a player has just sent.
 typedef ActiveEmote = ({MatchEmote emote, int sentAtMs});
 
+/// Until when the player whose move it is has to make it, on the clock of this
+/// device.
+typedef TurnDeadline = ({PlayerSeat seat, int deadlineMs});
+
 /// UI state emitted by `TableCubit`.
 @immutable
 sealed class TableState {
@@ -46,6 +50,9 @@ final class const TableActive({
   final bool opponentConnected = true,
   final bool reconnecting = false,
   final int? opponentReconnectDeadlineMs,
+
+  /// `null` where players can take as long as they want.
+  final TurnDeadline? turnDeadline,
 
   /// The reactions being shown, by who sent them.
   final Map<PlayerSeat, ActiveEmote> emotes = const {},
@@ -179,6 +186,7 @@ final class const TableActive({
     opponentReconnectDeadlineMs: clearOpponentReconnectDeadline
         ? null
         : (opponentReconnectDeadlineMs ?? this.opponentReconnectDeadlineMs),
+    turnDeadline: turnDeadline,
     emotes: emotes ?? this.emotes,
     emotesMuted: emotesMuted ?? this.emotesMuted,
     emoteCoolingDown: emoteCoolingDown ?? this.emoteCoolingDown,
@@ -212,6 +220,7 @@ final class const TableActive({
           other.opponentConnected == opponentConnected &&
           other.reconnecting == reconnecting &&
           other.opponentReconnectDeadlineMs == opponentReconnectDeadlineMs &&
+          other.turnDeadline == turnDeadline &&
           mapEquals(other.emotes, emotes) &&
           other.emotesMuted == emotesMuted &&
           other.emoteCoolingDown == emoteCoolingDown &&
@@ -238,6 +247,7 @@ final class const TableActive({
     opponentConnected,
     reconnecting,
     opponentReconnectDeadlineMs,
+    turnDeadline,
     Object.hash(
       emotes[PlayerSeat.p1],
       emotes[PlayerSeat.p2],

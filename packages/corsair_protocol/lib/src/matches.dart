@@ -253,6 +253,12 @@ sealed class MatchServerMessage {
           p2Handle: json['p2Handle']! as String,
           p1Connected: (json['p1Connected'] as bool?) ?? true,
           p2Connected: (json['p2Connected'] as bool?) ?? true,
+          turnClock: switch (json['turnClock']) {
+            final Map<Object?, Object?> clock => TurnClockDto.fromJson(
+              Map<String, Object?>.from(clock),
+            ),
+            _ => null,
+          },
         ),
         'rejected' => MatchActionRejectedMessage(
           code: _ruleErrorCode(json['code']! as String),
@@ -297,6 +303,9 @@ final class const MatchSnapshotMessage({
   required final String p2Handle,
   final bool p1Connected = true,
   final bool p2Connected = true,
+
+  /// Without it, players can take as long as they want.
+  final TurnClockDto? turnClock,
 }) extends MatchServerMessage {
   @override
   Map<String, Object?> toJson() => {
@@ -306,6 +315,29 @@ final class const MatchSnapshotMessage({
     'p2Handle': p2Handle,
     'p1Connected': p1Connected,
     'p2Connected': p2Connected,
+    'turnClock': ?turnClock?.toJson(),
+  };
+}
+
+/// How long the player whose move it is may still take before they lose.
+@immutable
+class const TurnClockDto({
+  required final PlayerSeat seat,
+
+  /// From when the message was sent. Not a point in time, because the clocks of
+  /// devices differ.
+  required final int remainingMs,
+}) {
+  /// Decodes a [TurnClockDto] from JSON.
+  factory TurnClockDto.fromJson(Map<String, Object?> json) => TurnClockDto(
+    seat: PlayerSeat.fromName(json['seat']! as String),
+    remainingMs: json['remainingMs']! as int,
+  );
+
+  /// Encodes this clock to JSON.
+  Map<String, Object?> toJson() => {
+    'seat': seat.name,
+    'remainingMs': remainingMs,
   };
 }
 

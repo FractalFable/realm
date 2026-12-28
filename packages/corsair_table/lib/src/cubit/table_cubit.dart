@@ -69,6 +69,7 @@ class TableCubit extends Cubit<TableState> {
     this.emoteCooldown = MatchEmote.cooldown,
     this.opponentStepInterval = Duration.zero,
     Future<void> Function(Duration delay)? reconnectDelay,
+    this._nowMs = _systemNowMs,
   }) : _catalog = catalog,
        _engine = engine ?? GameEngine(catalog),
        _bot = SoloBot(catalog),
@@ -84,6 +85,9 @@ class TableCubit extends Cubit<TableState> {
   final String? _appVersion;
   MatchLogger? _logger;
   final Future<void> Function(Duration delay) _reconnectDelay;
+  final int Function() _nowMs;
+
+  static int _systemNowMs() => DateTime.now().millisecondsSinceEpoch;
 
   /// Difficulty tier of the active [SoloBot] instance.
   BotDifficulty get botDifficulty => _bot.difficulty;
@@ -1655,6 +1659,7 @@ class TableCubit extends Cubit<TableState> {
         :final p2Handle,
         :final p1Connected,
         :final p2Connected,
+        :final turnClock,
       ):
         if (_hasUnknownCard(projected.toJson())) {
           _cancelReconnect();
@@ -1686,6 +1691,12 @@ class TableCubit extends Cubit<TableState> {
             opponentReconnectDeadlineMs: _opponentReconnectDeadlineFor(
               projected.viewer,
             ),
+            turnDeadline: turnClock == null
+                ? null
+                : (
+                    seat: turnClock.seat,
+                    deadlineMs: _nowMs() + turnClock.remainingMs,
+                  ),
             emotes: before?.emotes ?? const {},
             emotesMuted: _emotesMuted,
             emoteCoolingDown: before?.emoteCoolingDown ?? false,

@@ -385,32 +385,48 @@ class MatchService(
     });
   }
 
-  /// Forfeits an active match when [disconnectedSeat]'s reconnect grace timer
-  /// expires.
-  Future<ActiveMatch?> forfeitDisconnected(
+  /// Ends an active match because [seat] did not come back in time. Returns
+  /// `null` if it was already over.
+  Future<ActiveMatch?> forfeitDisconnected(String matchId, PlayerSeat seat) =>
+      _forfeit(matchId, seat, .disconnectForfeit);
+
+  /// Ends an active match because [seat] took too long for the move after
+  /// [sequence]. Returns `null` if it was already over, or if a move came after
+  /// all.
+  Future<ActiveMatch?> forfeitOutOfTime(
     String matchId,
-    PlayerSeat disconnectedSeat,
-  ) async {
+    PlayerSeat seat, {
+    required int sequence,
+  }) => _forfeit(matchId, seat, .timeLimit, onlyAt: sequence);
+
+  Future<ActiveMatch?> _forfeit(
+    String matchId,
+    PlayerSeat loser,
+    EndReason reason, {
+    int? onlyAt,
+  }) async {
     final match = await loadMatch(matchId);
     if (match == null) {
       return null;
     }
     return await match.runSerialized(() async {
-      if (match.state.isGameOver) {
+      final before = match.state;
+      if (before.isGameOver || (onlyAt != null && before.sequence != onlyAt)) {
         return null;
       }
-      final winner = disconnectedSeat.opponent;
-      final nextSeq = match.state.sequence + 1;
-      match.state = _applyDisconnectForfeit(
-        match.state,
-        disconnectedSeat: disconnectedSeat,
-        sequence: nextSeq,
-      );
-      await _finalizeMatch(
-        match,
-        winnerSeat: winner,
-        endReason: .disconnectForfeit,
-      );
+      final lost = _applyForfeit(before, loser: loser, reason: reason);
+      try {
+        await _finalizeMatch(
+          match,
+          winnerSeat: loser.opponent,
+          endReason: reason,
+        );
+      } finally {
+        // It goes on if the database does not know that it is over.
+        if (match.meta.isFinished) {
+          match.state = lost;
+        }
+      }
       return match;
     });
   }
@@ -518,10 +534,10 @@ class MatchService(
       ),
     };
     if (row.isFinished && !state.isGameOver && row.winnerSeat != null) {
-      state = _applyDisconnectForfeit(
+      state = _applyForfeit(
         state,
-        disconnectedSeat: row.winnerSeat!.opponent,
-        sequence: state.sequence + 1,
+        loser: row.winnerSeat!.opponent,
+        reason: row.endReason ?? .disconnectForfeit,
       );
     }
     final handles = await _profiles.findHandles([
@@ -572,26 +588,32 @@ class MatchService(
   }
 }
 
-GameState _applyDisconnectForfeit(
+/// Ends a match without a move, so replays end one step before.
+GameState _applyForfeit(
   GameState state, {
-  required PlayerSeat disconnectedSeat,
-  required int sequence,
-}) => state.copyWith(
-  phase: .gameOver,
-  clearBattle: true,
-  clearPrompt: true,
-  sequence: sequence,
-  winner: disconnectedSeat.opponent,
-  endReason: .disconnectForfeit,
-  log: [
-    ...state.log,
-    GameLogEntry(
-      sequence: sequence,
-      turnNumber: state.turnNumber,
-      actor: disconnectedSeat,
-      type: 'disconnectForfeit',
-      message:
-          '${disconnectedSeat.name.toUpperCase()} forfeited by disconnect.',
-    ),
-  ],
-);
+  required PlayerSeat loser,
+  required EndReason reason,
+}) {
+  final sequence = state.sequence + 1;
+  final name = loser.name.toUpperCase();
+  return state.copyWith(
+    phase: .gameOver,
+    clearBattle: true,
+    clearPrompt: true,
+    sequence: sequence,
+    winner: loser.opponent,
+    endReason: reason,
+    log: [
+      ...state.log,
+      GameLogEntry(
+        sequence: sequence,
+        turnNumber: state.turnNumber,
+        actor: loser,
+        type: reason.name,
+        message: reason == .timeLimit
+            ? '$name ran out of time.'
+            : '$name forfeited by disconnect.',
+      ),
+    ],
+  );
+}

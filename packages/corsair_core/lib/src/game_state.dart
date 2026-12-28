@@ -76,7 +76,10 @@ enum EndReason {
   disconnectForfeit,
 
   /// A card says that its player wins.
-  effect;
+  effect,
+
+  /// The loser took too long in an online match.
+  timeLimit;
 
   /// Parses an [EndReason] from its wire [name].
   static EndReason fromName(String name) {
@@ -1500,6 +1503,11 @@ class GameState implements MatchView {
 
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
+
+  /// The player whose move the match waits for, or `null` once it is over.
+  PlayerSeat? get waitsFor => isGameOver
+      ? null
+      : pendingPrompt?.player ?? battle?.defenderSeat ?? activePlayer;
 
   /// Returns the board owned by [seat].
   @override
