@@ -140,17 +140,19 @@ String _block(
   ].join('\n\n'),
 };
 
-/// [text] as it was typed, but so that it cannot hide what comes after it: a
-/// `<` that starts HTML, or a line that opens a block of code. The other signs
-/// of Markdown stay, because many people type them on purpose.
-String _text(String text) => text.replaceAllMapped(
-  RegExp(
-    r'<(?=[a-z/!?])|(?<=^[ \t]*)(?=```|~~~)',
-    multiLine: true,
-    caseSensitive: false,
-  ),
-  (match) => '\\${match[0]}',
+/// Code within a line, a sign that is already escaped, a `<` that starts HTML,
+/// or the start of a line that opens a block of code.
+final _special = RegExp(
+  r'((?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)|\\[^\n])'
+  r'|<(?=[a-z/!?])|(?<=^[ \t]*)(?=```|~~~)',
+  multiLine: true,
+  caseSensitive: false,
 );
+
+/// [text] as it was typed, but so that it cannot hide what comes after it. The
+/// other signs of Markdown stay, because many people type them on purpose.
+String _text(String text) =>
+    text.replaceAllMapped(_special, (match) => match[1] ?? '\\${match[0]}');
 
 String _oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
