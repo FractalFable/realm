@@ -1,23 +1,80 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/look/device_pictures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 
+/// Takes as long as the test wants.
+final class _SlowFiles implements PictureFiles {
+  final ready = Completer<void>();
+
+  @override
+  bool get canPick => true;
+
+  @override
+  Future<PictureFile?> pick() async => null;
+
+  @override
+  Future<List<PictureFile>> find() async => const [];
+
+  @override
+  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async {
+    await ready.future;
+    return bytes;
+  }
+}
+
+/// Has no room for anything called [full].
+final class _FullStorage implements AppStorage {
+  final _kept = MemoryAppStorage();
+  String full = 'nothing';
+
+  Map<String, String> get texts => _kept.texts;
+
+  @override
+  String? read(String name) => _kept.read(name);
+
+  @override
+  void remove(String name) => _kept.remove(name);
+
+  @override
+  bool write(String name, String text) =>
+      !name.contains(full) && _kept.write(name, text);
+}
+
 void main() {
+  final file = Uint8List.fromList([1, 2, 3]);
+
+  PlayerLooks open(AppStorage storage, [PictureFiles? files]) =>
+      PlayerLooks(storage, files: files ?? FakePictureFiles());
+
   test('everything that was chosen is still there the next time', () {
     final storage = MemoryAppStorage();
     const look = PlayerLook(
-      mine: SideLook(sleeve: DrawnDesign(.stars, .night)),
-      theirs: SideLook(mat: DrawnDesign(.planks, .amber)),
+      mine: SideLook(
+        mat: OwnPicture('a', part: 9),
+        sleeve: DrawnDesign(.stars, .night),
+      ),
+      theirs: SideLook(
+        mat: DrawnDesign(.planks, .amber),
+        sleeve: OwnPicture('b'),
+      ),
       isOneMat: true,
       matStrength: 3,
       showsPlaces: false,
+      appColor: .rose,
+      brightness: .dark,
     );
-    PlayerLooks(storage).look = look;
-    expect(PlayerLooks(storage).look, look);
-    PlayerLooks(storage).look = const PlayerLook();
-    expect(PlayerLooks(storage).look, const PlayerLook());
+    open(storage).look = look;
+    expect(open(storage).look, look);
+    open(storage).look = const PlayerLook();
+    expect(open(storage).look, const PlayerLook());
   });
 
   test('what this version does not know looks as the app comes', () {
@@ -29,24 +86,159 @@ void main() {
       },
       'theirs': 7,
       'matStrength': 99,
+      'appColor': 'infrared',
+      'brightness': 3,
     });
     expect(
-      PlayerLooks(storage).look,
+      open(storage).look,
       const PlayerLook(
         mine: SideLook(sleeve: DrawnDesign(.waves, .teal)),
         matStrength: 10,
       ),
     );
     storage.texts['look'] = '{"mine":';
-    expect(PlayerLooks(storage).look, const PlayerLook());
+    storage.texts['look.pictures'] = '[{"id":1},{"id":"x","kind":"hat"},2]';
+    expect(open(storage).look, const PlayerLook());
+    expect(open(storage).pictures, isEmpty);
   });
 
-  test('says when the device has no room to keep it', () {
-    final storage = MemoryAppStorage()..isFull = true;
-    final looks = PlayerLooks(storage);
-    const look = PlayerLook(isOneMat: true);
-    expect(looks.choose(look), isFalse);
-    expect(looks.look, look);
-    expect(PlayerLooks(storage).look, const PlayerLook());
+  test('keeps own pictures, and forgets a deleted one everywhere', () async {
+    final storage = MemoryAppStorage();
+    final looks = open(storage);
+    final (:result, :id) = await looks.add(file, .mat);
+    expect(result, AddedPicture.added);
+    await looks.add(file, .sleeve, id: 'other');
+    looks.look = PlayerLook(
+      mine: SideLook(mat: OwnPicture(id), sleeve: const OwnPicture('other')),
+      theirs: SideLook(mat: OwnPicture(id)),
+    );
+    final again = open(storage);
+    expect(again.picturesFor(.mat).single.id, id);
+    expect(again.bytesOf(id), file);
+    expect(again.imageOf(id), isNotNull);
+
+    again.remove(id);
+    expect(
+      again.look,
+      const PlayerLook(mine: SideLook(sleeve: OwnPicture('other'))),
+    );
+    expect(again.imageOf(id), isNull);
+    expect(open(storage).pictures.single.id, 'other');
+    expect(storage.texts.keys.where((name) => name.contains(id)), isEmpty);
+  });
+
+  test('says why a picture was not kept', () async {
+    final storage = _FullStorage();
+    final files = FakePictureFiles();
+    final looks = open(storage, files);
+    Future<AddedPicture> add([String? id]) async =>
+        (await looks.add(file, .mat, id: id)).result;
+
+    files.isReadable = false;
+    expect(await add(), AddedPicture.unreadable);
+    files.isReadable = true;
+    // For the picture itself, and for the list of them.
+    for (final name in ['look.picture.', 'look.pictures']) {
+      storage.full = name;
+      expect(await add(), AddedPicture.noRoom);
+      expect(storage.texts, isEmpty);
+    }
+    storage.full = 'nothing';
+    for (var i = 0; i < LookKind.mat.maxPictures; i++) {
+      expect(await add('$i'), AddedPicture.added);
+    }
+    expect(await add('0'), AddedPicture.known);
+    expect(await add('more'), AddedPicture.tooMany);
+    expect(looks.pictures, hasLength(LookKind.mat.maxPictures));
+    // The sleeves have room of their own.
+    expect((await looks.add(file, .sleeve)).result, AddedPicture.added);
+  });
+
+  test('another tab does not lose its pictures', () async {
+    final storage = MemoryAppStorage();
+    final slow = _SlowFiles();
+    final one = open(storage, slow);
+    final two = open(storage);
+    final adding = one.add(file, .mat, id: 'one');
+    await two.add(file, .mat, id: 'two');
+    slow.ready.complete();
+    expect((await adding).result, AddedPicture.added);
+    expect(open(storage).pictures.map((p) => p.id), ['two', 'one']);
+    // It has not heard of the other one.
+    two.look = const PlayerLook(mine: SideLook(mat: OwnPicture('two')));
+    expect(open(storage).pictures, hasLength(2));
+    two.remove('two');
+    expect(open(storage).pictures.single.id, 'one');
+  });
+
+  group('the files of a computer', () {
+    Future<Uint8List> png(int width, int height) async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const ui.Color(0xFF336699), .src);
+      final image = await recorder.endRecording().toImage(width, height);
+      return Uint8List.sublistView((await image.toByteData(format: .png))!);
+    }
+
+    test('are made small enough, and nothing else is a picture', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      Future<(int, int)> sizeOf(Uint8List bytes) async {
+        final image = (await (await ui.instantiateImageCodec(
+          bytes,
+        )).getNextFrame()).image;
+        return (image.width, image.height);
+      }
+
+      final large = await preparePicture(await png(3000, 1500), .mat);
+      expect(await sizeOf(large!), (1920, 960));
+      final high = await preparePicture(await png(700, 1280), .sleeve);
+      expect(await sizeOf(high!), (350, 640));
+      final small = await preparePicture(await png(40, 20), .mat);
+      expect(await sizeOf(small!), (40, 20));
+      expect(await preparePicture(file, .mat), isNull);
+
+      // Noise is what a PNG file cannot make smaller.
+      final random = Random(1);
+      final noise = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        Uint8List.fromList([
+          for (var i = 0; i < 640 * 640; i++) ...[
+            for (var c = 0; c < 3; c++) random.nextInt(256),
+            255,
+          ],
+        ]),
+        640,
+        640,
+        .rgba8888,
+        noise.complete,
+      );
+      final full = await (await noise.future).toByteData(format: .png);
+      final less = await preparePicture(Uint8List.sublistView(full!), .sleeve);
+      expect(less!.length, lessThanOrEqualTo(LookKind.sleeve.maxBytes * 10));
+      expect((await sizeOf(less)).$1, lessThan(640));
+    });
+
+    test('are found, the newest first', () async {
+      final folder = Directory.systemTemp.createTempSync('pictures');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      for (final (days, name) in [
+        (3, 'old.png'),
+        (1, 'new.JPG'),
+        (2, 'middle.webp'),
+        (0, 'letter.pdf'),
+      ]) {
+        File('${folder.path}/$name')
+          ..writeAsBytesSync(file)
+          ..setLastModifiedSync(DateTime(2026, 5, 10 - days));
+      }
+      Directory('${folder.path}/folder.png').createSync();
+      final found = await findPicturesIn(folder, max: 2);
+      expect(found.map((f) => f.name), ['new.JPG', 'middle.webp']);
+      expect(found.first.bytes, file);
+      expect(await findPicturesIn(folder, maxTotal: 7), hasLength(2));
+      expect(
+        await findPicturesIn(Directory('${folder.path}/missing')),
+        isEmpty,
+      );
+    });
   });
 }

@@ -228,8 +228,10 @@
         "corsair_look_theirs",
         "--tap",
         "corsair_look_mat_planks",
+        "--tap",
+        "corsair_look_app_color_teal",
         "--expect",
-        "Playmats and sleeves",
+        "Playmats, sleeves, and colors",
         "--expect",
         "Opponent's side"
       ]

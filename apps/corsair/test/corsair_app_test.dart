@@ -94,17 +94,53 @@ void main() {
     },
   );
 
-  testWidgets('the bar opens the playmats, also on the smallest phone', (
-    tester,
-  ) async {
+  testWidgets('keeps the colors that the player likes', (tester) async {
+    final deps = CorsairDependencies.offline(
+      catalogRepository: const FakeCatalogRepository(),
+      storage: MemoryAppStorage(),
+    );
+    RealmStyle style() => RealmStyle.of(
+      tester.element(find.byKey(const ValueKey('corsair_shell_scaffold'))),
+    );
+    Future<void> open() async {
+      await tester.pumpWidget(
+        CorsairApp(key: UniqueKey(), dependencies: deps, brightness: .light),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(String name) async {
+      final control = find.byKey(ValueKey('corsair_$name'));
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    // The bar with all its buttons fits on the smallest phone.
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
-    await tester.pumpAndSettle();
+    await open();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('corsair_look_button')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('corsair_looks_page')), findsOneWidget);
+    final standard = style().colors.brand;
+    await tap('look_button');
+    await tap('look_app_color_crimson');
+    await tap('look_dark');
+    await tap('looks_back');
+    final chosen = style();
+    expect(chosen.brightness, Brightness.dark);
+
+    await open();
+    expect(style().brightness, Brightness.dark);
+    expect(style().colors.brand, chosen.colors.brand);
+    await tap('theme_toggle_button');
+    await open();
+    expect(style().brightness, Brightness.light);
+    expect(style().colors.brand, isNot(standard));
+    await tap('look_button');
+    await tap('look_app_color_default');
+    await tap('looks_back');
+    expect(style().colors.brand, standard);
   });
 
   testWidgets(

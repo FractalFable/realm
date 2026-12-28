@@ -1076,7 +1076,11 @@ class CardBackTile extends StatelessWidget {
             : Stack(
                 fit: .expand,
                 children: [
-                  DesignPaint(design: design, kind: .sleeve),
+                  DesignPaint(
+                    design: design,
+                    kind: .sleeve,
+                    fallback: sign('◆'),
+                  ),
                   if (label case final label?) sign(label, isOnDesign: true),
                 ],
               ),

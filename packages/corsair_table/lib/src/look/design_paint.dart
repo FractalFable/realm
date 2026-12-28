@@ -3,20 +3,40 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'player_look.dart';
+import 'player_looks.dart';
 
 /// Fills its room with [design], as a [kind].
 class const DesignPaint({
   required final LookDesign design,
   required final LookKind kind,
 
+  /// Instead of an own picture that is damaged.
+  final Widget fallback = const SizedBox.shrink(),
   super.key,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => switch (design) {
-    DrawnDesign(:final pattern, :final color) => RepaintBoundary(
-      child: CustomPaint(painter: _DesignPainter(pattern, color, kind)),
-    ),
-  };
+  Widget build(BuildContext context) {
+    switch (design) {
+      case DrawnDesign(:final pattern, :final color):
+        return RepaintBoundary(
+          child: CustomPaint(painter: _DesignPainter(pattern, color, kind)),
+        );
+      case OwnPicture(:final id, :final part):
+        final image = LookScope.maybeOf(context)?.imageOf(id);
+        if (image == null) return fallback;
+        final place = part / OwnPicture.maxPart * 2 - 1;
+        return Image(
+          image: image,
+          fit: .cover,
+          width: .infinity,
+          height: .infinity,
+          alignment: Alignment(place, place),
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => fallback,
+        );
+    }
+  }
 }
 
 class const _DesignPainter(
