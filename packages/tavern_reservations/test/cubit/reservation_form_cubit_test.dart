@@ -40,13 +40,17 @@ void main() {
     ReservationFormCubit cubit, {
     String name = 'Ana Example',
     String phone = '+1 555 010 0123',
+    String email = '',
     String note = '',
+    GuestLanguage language = .en,
   }) => cubit.send(
     at: DateTime.utc(2026, 6, 19, 19),
     guests: 4,
     name: name,
     phone: phone,
+    email: email,
     note: note,
+    language: language,
   );
 
   test('sends a wish as it is stored', () async {
@@ -61,6 +65,48 @@ void main() {
     expect(tokens.load(), [sent.token]);
     expect(stored.single.token, sent.token);
     expect(cubit.state, ReservationFormReady([_day]));
+  });
+
+  test('sends an address only to a venue that sends emails', () async {
+    repository.channels = {.sms};
+    expect(await send(await open(), email: 'not an address'), isTrue);
+    expect(repository.sent.last.email, isNull);
+
+    repository.channels = {.email, .sms};
+    final cubit = await open();
+    expect(
+      cubit.state,
+      ReservationFormReady([_day], channels: const {.email, .sms}),
+    );
+    expect(await send(cubit, email: 'a,b@example.com'), isFalse);
+    expect(repository.sent, hasLength(1));
+    expect(await send(cubit, email: ' '), isTrue);
+    expect(repository.sent.last.email, isNull);
+    expect(
+      await send(cubit, email: ' Ana@Example.com ', language: .sl),
+      isTrue,
+    );
+    final sent = repository.sent.last;
+    expect((sent.email, sent.language), ('ana@example.com', GuestLanguage.sl));
+    expect(
+      cubit.state,
+      ReservationFormReady([_day], channels: const {.email, .sms}),
+    );
+  });
+
+  test('another language does not make it another wish', () async {
+    repository.channels = {.email};
+    final cubit = await open();
+    repository.errors.addAll([_offline, _offline]);
+    expect(await send(cubit, email: 'ana@example.com'), isFalse);
+    expect(await send(cubit, email: 'ana@example.com', language: .de), isFalse);
+    expect({for (final sent in repository.sent) sent.token}, hasLength(1));
+    // If the first one never arrived, the answer comes in the language that the
+    // guest reads now.
+    expect(repository.sent.last.language, GuestLanguage.de);
+    // Another address is another wish.
+    expect(await send(cubit, email: 'eva@example.com'), isTrue);
+    expect({for (final sent in repository.sent) sent.token}, hasLength(2));
   });
 
   test('sends nothing that is not right yet, and one at a time', () async {

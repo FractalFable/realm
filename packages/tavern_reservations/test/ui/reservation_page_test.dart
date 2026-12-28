@@ -73,6 +73,8 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
     }
+    // Typing scrolls to the field.
+    await tester.pumpAndSettle();
     await tester.ensureVisible(finder);
     await tester.pumpAndSettle();
     await tester.tap(finder);
@@ -127,6 +129,55 @@ void main() {
     expect(key('name_field'), findsOneWidget);
     await leave(tester);
   });
+
+  testWidgets('a guest can leave an email address', (tester) async {
+    repository.channels = {.email, .sms};
+    await pump(tester, language: 'sl');
+    await tap(tester, key('button'));
+    await choose(tester, 'day', 'pet. 19. 6.');
+    await choose(tester, 'time', '19:30');
+    await tester.enterText(key('name_field'), 'Ana Example');
+    await tester.enterText(key('phone_field'), '+1 555 010 0123');
+    await tester.enterText(key('email_field'), 'ana@example');
+    await tap(tester, key('send_button'));
+    expect(find.textContaining('name@example.com'), findsOneWidget);
+    expect(repository.sent, isEmpty);
+    await tester.enterText(key('email_field'), 'ana@example.com');
+    await tap(tester, key('send_button'));
+    final sent = repository.sent.single;
+    expect((sent.email, sent.language), ('ana@example.com', GuestLanguage.sl));
+    await leave(tester);
+  });
+
+  for (final (channels, help, others) in const [
+    (<MessageChannel>{}, null, 'Only our staff see your name'),
+    ({MessageChannel.sms}, 'here and as a text message', 'The service that'),
+    (
+      {MessageChannel.email},
+      'there too. You can leave it empty',
+      'The service that',
+    ),
+    (MessageChannel.values, 'you get a text message', 'The service that'),
+  ]) {
+    testWidgets('says how the answer comes: $channels', (tester) async {
+      repository.channels = channels.toSet();
+      await pump(tester);
+      await tap(tester, key('button'));
+      final hasEmail = channels.contains(MessageChannel.email);
+      expect(key('email_field'), hasEmail ? findsOneWidget : findsNothing);
+      for (final text in const [
+        'here and as a text message',
+        'our answer there too. You can leave it empty',
+        'you get a text message',
+      ]) {
+        expect(
+          find.textContaining(text),
+          help != null && text.endsWith(help) ? findsOneWidget : findsNothing,
+        );
+      }
+      expect(find.textContaining(others), findsOneWidget);
+    });
+  }
 
   testWidgets('another day can have other times', (tester) async {
     await pump(tester);
@@ -321,6 +372,7 @@ void main() {
     (GuestLanguage.hr, 'pet., 19. 6.', '2 osobe'),
   ]) {
     testWidgets('speaks $language on a small phone', (tester) async {
+      repository.channels = {.email, .sms};
       await pump(tester, language: language, size: const Size(320, 568));
       await tap(tester, key('button'));
       await tap(tester, key('send_button'));
@@ -368,6 +420,7 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       }
 
+      repository.channels = {.email, .sms};
       final token = OrderToken.random();
       tokens.add(token);
       repository.reservations[token] = MyReservationDto(

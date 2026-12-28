@@ -65,6 +65,9 @@ class FakeReservationRepository implements ReservationRepository {
   /// When guests can come.
   List<ReservationDayDto> days;
 
+  /// How the venue can send guests the answer.
+  Set<MessageChannel> channels = const {};
+
   /// The reservations now, by their tokens.
   final Map<OrderToken, MyReservationDto> reservations = {};
 
@@ -102,7 +105,7 @@ class FakeReservationRepository implements ReservationRepository {
 
   @override
   Future<ApiResult<ReservationTimesDto>> times() =>
-      _answer(() => ReservationTimesDto(days));
+      _answer(() => ReservationTimesDto(days, channels: channels));
 
   @override
   Future<ApiResult<MyReservationDto>> request(

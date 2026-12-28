@@ -40,13 +40,18 @@ final class ReservationFormReady extends ReservationFormState {
   /// Creates a ready state.
   ReservationFormReady(
     List<ReservationDayDto> days, {
+    Set<MessageChannel> channels = const {},
     this.isSending = false,
     this.refusal,
     this.isUnsure = false,
-  }) : days = List.unmodifiable(days);
+  }) : days = List.unmodifiable(days),
+       channels = Set.unmodifiable(channels);
 
   /// When guests can come. Empty if the venue takes nobody.
   final List<ReservationDayDto> days;
+
+  /// How the venue can send guests the answer, apart from showing it here.
+  final Set<MessageChannel> channels;
 
   /// Whether a wish is on its way to the staff.
   final bool isSending;
@@ -61,13 +66,19 @@ final class ReservationFormReady extends ReservationFormState {
   bool operator ==(Object other) =>
       other is ReservationFormReady &&
       listEquals(other.days, days) &&
+      setEquals(other.channels, channels) &&
       other.isSending == isSending &&
       other.refusal == refusal &&
       other.isUnsure == isUnsure;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(days), isSending, refusal, isUnsure);
+  int get hashCode => Object.hash(
+    Object.hashAll(days),
+    Object.hashAllUnordered(channels),
+    isSending,
+    refusal,
+    isUnsure,
+  );
 }
 
 /// Asks for a table.
@@ -98,9 +109,12 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
   /// something else has found it. The guest can ask for another one then.
   bool noticeArrival() {
     if ((state, _lost)
-        case (ReservationFormReady(:final days, isUnsure: true), final lost?)
+        case (
+          ReservationFormReady(:final days, :final channels, isUnsure: true),
+          final lost?,
+        )
         when _tokens.hasArrived(lost)) {
-      emit(ReservationFormReady(days));
+      emit(ReservationFormReady(days, channels: channels));
       return true;
     }
     return false;
@@ -112,7 +126,10 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
     final result = await _repository.times();
     if (!isClosed) {
       emit(switch (result) {
-        Ok(:final value) => ReservationFormReady(value.days),
+        Ok(:final value) => ReservationFormReady(
+          value.days,
+          channels: value.channels,
+        ),
         Err(:final error) => ReservationFormFailure(error),
       });
     }
@@ -120,19 +137,29 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
 
   /// Asks for a table. Returns whether the staff have the wish. Does nothing if
   /// a text cannot be sent like that, or while another wish is on its way.
+  /// The answer goes to [email] in this [language], if there is one and the
+  /// venue sends emails.
   Future<bool> send({
     required DateTime at,
     required int guests,
     required String name,
     required String phone,
+    required String email,
     required String note,
+    required GuestLanguage language,
   }) async {
     final goodName = normalizeReservationName(name);
     final goodPhone = normalizePhone(phone);
     final goodNote = normalizeOrderNote(note);
     final ready = state;
-    if (ready is! ReservationFormReady ||
-        ready.isSending ||
+    if (ready is! ReservationFormReady || ready.isSending) {
+      return false;
+    }
+    final hasEmail =
+        ready.channels.contains(MessageChannel.email) &&
+        email.trim().isNotEmpty;
+    final goodEmail = hasEmail ? normalizeGuestEmail(email) : null;
+    if (hasEmail && goodEmail == null ||
         goodName == null ||
         goodPhone == null ||
         goodNote != null && !isOrderNoteShort(goodNote)) {
@@ -146,12 +173,23 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
           name: goodName,
           phone: goodPhone,
           note: goodNote,
+          email: goodEmail,
+          language: language,
         );
+    // It is the same wish, also if the guest reads in another language now.
+    Map<String, Object?> content(RequestReservationRequest wish) =>
+        wish.toJson()..remove('language');
     final unsure = _tokens.unsure.values
-        .where((old) => mapEquals(wish(old.token).toJson(), old.toJson()))
+        .where((old) => mapEquals(content(wish(old.token)), content(old)))
         .firstOrNull;
-    final request = unsure ?? wish(.random());
-    emit(ReservationFormReady(ready.days, isSending: true));
+    final request = wish(unsure?.token ?? .random());
+    emit(
+      ReservationFormReady(
+        ready.days,
+        channels: ready.channels,
+        isSending: true,
+      ),
+    );
     // Before it goes out, or the guest never hears of it if the page closes.
     _tokens
       ..add(request.token)
@@ -187,9 +225,10 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
     _lost = isUnsure ? request.token : null;
     emit(
       isStored
-          ? ReservationFormReady(ready.days)
+          ? ReservationFormReady(ready.days, channels: ready.channels)
           : ReservationFormReady(
               ready.days,
+              channels: ready.channels,
               refusal: result.errorOrNull,
               isUnsure: isUnsure,
             ),
@@ -215,6 +254,7 @@ class ReservationFormCubit extends Cubit<ReservationFormState> {
         emit(
           ReservationFormReady(
             times.days,
+            channels: times.channels,
             isSending: isSending,
             refusal: refusal,
             isUnsure: isUnsure,
