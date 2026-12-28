@@ -360,7 +360,10 @@ void main() {
     // Watching it again reaches the end, too.
     final record = cubit.localReplayRecord!;
     await cubit.loadReplay(record: record, initialStep: record.actions.length);
-    await tester.pumpAndSettle();
+    // Its review runs in isolates, which a test with a fake clock never hears of.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('corsair_review_panel')), findsOneWidget);
     expect((cubit.state as TableActive).mode, TableMode.replay);
     expect((cubit.state as TableActive).projectedState.isGameOver, isTrue);
     expect(results, [false]);

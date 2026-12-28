@@ -346,7 +346,10 @@ void main() {
     await tester.ensureVisible(watchReplay);
     await tester.pumpAndSettle();
     await tester.tap(watchReplay);
-    await tester.pumpAndSettle();
+    // Its review runs in isolates, which a test with a fake clock never hears of.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Match review: '), findsOneWidget);
     expect(find.text('Captain'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('corsair_back')));

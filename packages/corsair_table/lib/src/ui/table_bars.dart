@@ -448,7 +448,7 @@ _Status _gameOverStatus(
               unawaited(cubit.openLocalReplay());
             },
             icon: const Icon(RealmIcons.arrowCounterClockwise),
-            child: const Text('Watch Replay'),
+            child: const Text('Review Match'),
           ),
         ),
       ],
