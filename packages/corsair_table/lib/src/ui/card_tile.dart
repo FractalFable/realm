@@ -677,8 +677,8 @@ class CardMarks extends StatelessWidget {
   }
 }
 
-/// The name of a card, and what it does if [isReadable], above those that are
-/// printed on the picture of another card.
+/// The name and the traits of a card, and what it does if [isReadable], above
+/// those that are printed on the picture of another card.
 class const _TrueText({
   required final CardDefinition definition,
   required final bool isReadable,
@@ -711,6 +711,14 @@ class const _TrueText({
               overflow: .ellipsis,
               style: style.copyWith(fontWeight: .w700),
             ),
+            if (definition.traits.isNotEmpty)
+              Text(
+                definition.traits.join(' / '),
+                key: const ValueKey('corsair_tile_traits'),
+                maxLines: 2,
+                overflow: .ellipsis,
+                style: style.copyWith(fontSize: 7.5, color: colors.inkSoft),
+              ),
             if (isReadable && definition.effectText.isNotEmpty)
               Text(
                 definition.effectText,
