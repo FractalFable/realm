@@ -39,7 +39,9 @@ import 'src/orders/endpoints/order_endpoints.dart';
 import 'src/orders/services/order_service.dart';
 import 'src/payments/endpoints/online_payment_endpoints.dart';
 import 'src/payments/services/online_payment_service.dart';
+import 'src/push/endpoints/order_notice_endpoints.dart';
 import 'src/push/endpoints/push_endpoints.dart';
+import 'src/push/services/order_notice_service.dart';
 import 'src/push/services/push_service.dart';
 import 'src/recipes/endpoints/recipe_endpoints.dart';
 import 'src/recipes/services/recipe_service.dart';
@@ -76,10 +78,6 @@ import 'src/weather/endpoints/weather_endpoints.dart';
 import 'src/weather/services/weather_service.dart';
 
 export 'src/activity/repositories/activity_repository.dart';
-export 'src/assistant/llm/anthropic_llm.dart';
-export 'src/assistant/llm/chat_completions_llm.dart';
-export 'src/assistant/llm/llm_key.dart';
-export 'src/assistant/llm/llm_provider.dart';
 export 'src/assistant/lookups/assistant_lookups.dart';
 export 'src/assistant/services/assistant_service.dart';
 export 'src/assistant/services/assistant_tools.dart';
@@ -131,7 +129,9 @@ export 'src/payments/besteron.dart';
 export 'src/payments/payment_provider.dart';
 export 'src/payments/repositories/online_payment_repository.dart';
 export 'src/payments/services/online_payment_service.dart';
+export 'src/push/repositories/order_notice_repository.dart';
 export 'src/push/repositories/push_repository.dart';
+export 'src/push/services/order_notice_service.dart';
 export 'src/push/services/push_service.dart';
 export 'src/recipes/repositories/recipe_repository.dart';
 export 'src/recipes/services/recipe_service.dart';
@@ -189,7 +189,8 @@ export 'src/weather/weather_provider.dart';
 /// [fiscal].
 /// The bar and the kitchen see their part of the orders in [tickets].
 /// Their screens hear about changes through [live], and their phones about new
-/// orders and calls through [push].
+/// orders and calls through [push]. Guests hear through [orderNotices] that a
+/// takeaway order is ready.
 /// Admins publish [events] and photos, if [capabilities] has them turned on.
 /// Tables play against each other in the quiz of [trivia], if that is on too.
 /// Admins see in [activity] who gave discounts, removed something, gave money
@@ -238,6 +239,7 @@ RelicApp createTavernServerApp({
   WeatherService? Function()? weather,
   LiveHub? live,
   PushService? push,
+  OrderNoticeService? orderNotices,
   VenueCodeService? venueCode,
   TakeawayService? takeaway,
   SongService? songs,
@@ -468,6 +470,14 @@ RelicApp createTavernServerApp({
         }
         if (push != null) {
           registerPushEndpoints(app, push, staff.auth);
+        }
+        if (orderNotices != null) {
+          registerOrderNoticeEndpoints(
+            app,
+            orderNotices,
+            reads: reads(),
+            trustProxy: trustProxy,
+          );
         }
         if (bills != null) {
           registerBillEndpoints(app, bills, staff.auth);

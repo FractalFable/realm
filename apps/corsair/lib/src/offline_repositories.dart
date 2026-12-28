@@ -8,6 +8,7 @@ import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
@@ -64,6 +65,7 @@ final class CorsairDependencies {
     this.matchRepository,
     this.localMatches,
     this.matchLogs,
+    this.resultRepository,
     this.storage,
     this.branding,
     this.sessionStatus,
@@ -79,6 +81,7 @@ final class CorsairDependencies {
     PlayerAuthRepository? authRepository,
     LobbyRepository? lobbyRepository,
     CardListRepository? cardListRepository,
+    ResultRepository? resultRepository,
     MatchSessionRepository? matchRepository,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
@@ -102,6 +105,7 @@ final class CorsairDependencies {
       authRepository: authRepository ?? FakePlayerAuthRepository(),
       lobbyRepository: fakeLobby,
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
+      resultRepository: resultRepository,
       matchRepository: fakeMatch,
       localMatches: localMatches,
       matchLogs: matchLogs,
@@ -153,6 +157,7 @@ final class CorsairDependencies {
       storage: storage,
       accountId: () => sessionStatus.accountId,
     );
+    final matchLogs = MatchLogStore(storage);
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
@@ -181,9 +186,15 @@ final class CorsairDependencies {
       ),
       lobbyRepository: lobbyRepository,
       cardListRepository: cardLists,
+      resultRepository: ApiResultRepository(
+        api,
+        onDevice: matchLogs.results,
+        isSignedIn: () => sessionStatus.isSignedIn,
+        isServerGone: () => sessionStatus.isServerGone,
+      ),
       matchRepository: matchRepository,
       localMatches: LocalMatchStore(storage),
-      matchLogs: MatchLogStore(storage),
+      matchLogs: matchLogs,
       storage: storage,
       branding: branding,
       sessionStatus: sessionStatus,
@@ -213,6 +224,10 @@ final class CorsairDependencies {
 
   /// The cards that the player owns, wants, and plans to buy.
   final CardListRepository cardListRepository;
+
+  /// How the matches of the player ended, or `null` for only those that
+  /// [matchLogs] knows.
+  final ResultRepository? resultRepository;
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;

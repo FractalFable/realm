@@ -33,6 +33,9 @@ class PlayerRegistrationService(
   final AuthRepository _authRepository,
   final PlayerInviteRepository _invites, {
   required final RegistrationMode registrationMode,
+
+  /// How long the session lasts that starts here.
+  required final Duration _sessionLength,
   final PasswordHasher hasher = const PasswordHasher(),
   HashQueue? hashes,
   final DateTime Function() clock = DateTime.now,
@@ -180,7 +183,7 @@ RETURNING account_id'''),
       idHash: idHash,
       deviceHash: hashSecretToken(device),
       now: now,
-      expiresAt: now.add(AuthService.sessionLength),
+      expiresAt: now.add(_sessionLength),
       deviceExpiresAt: now.add(AuthService.deviceMemory),
     );
     final session = started

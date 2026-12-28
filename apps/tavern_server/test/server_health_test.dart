@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:realm_core/realm_core.dart' show IntegrationProvider;
+import 'package:realm_llm/realm_llm.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
@@ -79,12 +80,14 @@ void main() {
     test('remembers what the language model said', () async {
       final llm = _FakeLlm();
       final watched = WatchedLlm(llm, watch);
-      const request = LlmRequest(instructions: '', messages: [], tools: []);
+      const request = LlmRequest(instructions: '', messages: []);
       for (final (problem, expected) in <(LlmProblem, ServiceProblem)>[
         (.key, .key),
+        (.cancelled, .key), // Says nothing about the service.
         (.request, .failed),
         (.limit, .limit),
         (.unavailable, .unavailable),
+        (.unreachable, .unavailable),
         (.declined, .unavailable), // Says nothing, so the last one stays.
       ]) {
         llm.problem = problem;

@@ -116,7 +116,7 @@ void main() {
       }
       await tester.tap(_key('corsair_mark_moment'));
       await tester.pumpAndSettle();
-      expect(find.text('Marked for your report.'), findsOneWidget);
+      expect(find.textContaining('Checkpoint set.'), findsOneWidget);
       expect(cubit.marks, hasLength(1));
 
       await cubit.submitAction(const MulliganAction(keepHand: true));

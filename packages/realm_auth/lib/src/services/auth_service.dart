@@ -34,10 +34,10 @@ class AuthService(
   final PasswordHasher _hasher = const PasswordHasher(),
   HashQueue? hashes,
   final DateTime Function() _clock = DateTime.now,
-}) {
-  /// How long a session lasts, however much it is used.
-  static const sessionLength = Duration(hours: 12);
 
+  /// How long a session lasts, however much it is used.
+  final Duration sessionLength = const Duration(hours: 12),
+}) {
   /// How long a browser is remembered after its last sign-in.
   static const deviceMemory = Duration(days: 180);
 

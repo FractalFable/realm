@@ -389,6 +389,31 @@
       ]
     },
     {
+      "name": "back_to_checkpoint",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_mark_moment",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_back_to_checkpoint",
+        "--expect",
+        "keeps its result",
+        "--expect",
+        "Go First"
+      ]
+    },
+    {
       "name": "review_earlier_match",
       "args": [
         "--tap",
@@ -533,6 +558,29 @@
         "Buy (1)",
         "--expect",
         "Owned (1)"
+      ]
+    },
+    {
+      "name": "own_win_rates",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_back",
+        "--tap",
+        "corsair_lobby_results_button",
+        "--expect",
+        "0 of 1 won",
+        "--expect",
+        "Against each",
+        "--absent",
+        "no finished match"
       ]
     },
     {

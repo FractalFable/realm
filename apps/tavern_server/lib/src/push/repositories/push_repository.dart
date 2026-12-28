@@ -47,6 +47,7 @@ WHERE wrapped_key = @old:bytea'''),
     );
     if (isOther && result.affectedRows > 0) {
       await tx.execute('DELETE FROM push_subscriptions');
+      await tx.execute('DELETE FROM order_notices');
     }
   });
 

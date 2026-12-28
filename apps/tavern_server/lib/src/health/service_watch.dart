@@ -1,6 +1,6 @@
+import 'package:realm_llm/realm_llm.dart';
 import 'package:tavern_core/tavern_core.dart';
 
-import '../assistant/llm/llm_provider.dart';
 import '../fiscal/pos_fiscal_provider.dart';
 import '../fiscal/sales/till_reports.dart';
 import '../payments/payment_provider.dart';
@@ -67,10 +67,10 @@ class ServiceWatch({final DateTime Function() _clock = DateTime.now}) {
 class WatchedLlm(final LlmProvider _llm, final ServiceWatch _watch)
     implements LlmProvider {
   static ServiceTrouble? _explain(LlmException e) => switch (e.problem) {
-    .declined => null,
+    .declined || .cancelled => null,
     .key => (problem: .key, detail: e.reason),
     .limit => (problem: .limit, detail: e.reason),
-    .unavailable => (problem: .unavailable, detail: e.reason),
+    .unreachable || .unavailable => (problem: .unavailable, detail: e.reason),
     .request => (problem: .failed, detail: e.reason),
   };
 

@@ -141,7 +141,7 @@ Future<ApiResult<Reply<SessionDto>>> _enter(
     (started) => Reply(
       started.session,
       headers: _setCookies([
-        _setCookie(_sessionCookie, started.token, AuthService.sessionLength),
+        _setCookie(_sessionCookie, started.token, auth.sessionLength),
         _setCookie(
           _deviceCookie,
           started.deviceToken,

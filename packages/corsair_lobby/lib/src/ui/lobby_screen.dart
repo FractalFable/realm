@@ -55,6 +55,7 @@ class CorsairLobbyScreen extends StatefulWidget {
     this.onContinueSolo,
     this.onContinueGoldfish,
     this.onReviewMatches,
+    this.onOpenResults,
     this.soloModes = const [],
     this.onOpenSignIn,
     this.onReconnect,
@@ -94,6 +95,9 @@ class CorsairLobbyScreen extends StatefulWidget {
   /// Shows the matches against the bot that were played, or `null` if nothing
   /// was played yet.
   final VoidCallback? onReviewMatches;
+
+  /// Shows how often the player won, or `null` if there is nothing to show yet.
+  final VoidCallback? onOpenResults;
 
   /// More to play alone, next to [onPlaySolo].
   final List<SoloMode> soloModes;
@@ -507,16 +511,32 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   header: true,
                   child: Text('Play', style: context.texts.title),
                 ),
-                if (widget.onOpenDeckBuilder != null)
-                  Semantics(
-                    identifier: 'corsair_lobby_deck_builder_button',
-                    child: RealmButton.quiet(
-                      key: const ValueKey('corsair_lobby_deck_builder_button'),
-                      onPressed: widget.onOpenDeckBuilder,
-                      icon: const Icon(RealmIcons.cards),
-                      child: const Text('Deck Builder'),
-                    ),
-                  ),
+                Wrap(
+                  children: [
+                    if (widget.onOpenResults != null)
+                      Semantics(
+                        identifier: 'corsair_lobby_results_button',
+                        child: RealmButton.quiet(
+                          key: const ValueKey('corsair_lobby_results_button'),
+                          onPressed: widget.onOpenResults,
+                          icon: const Icon(RealmIcons.chartBar),
+                          child: const Text('Win Rates'),
+                        ),
+                      ),
+                    if (widget.onOpenDeckBuilder != null)
+                      Semantics(
+                        identifier: 'corsair_lobby_deck_builder_button',
+                        child: RealmButton.quiet(
+                          key: const ValueKey(
+                            'corsair_lobby_deck_builder_button',
+                          ),
+                          onPressed: widget.onOpenDeckBuilder,
+                          icon: const Icon(RealmIcons.cards),
+                          child: const Text('Deck Builder'),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
             if (validDecks.isEmpty)

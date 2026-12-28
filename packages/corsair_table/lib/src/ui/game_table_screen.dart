@@ -20,6 +20,7 @@ import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
+import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
@@ -543,6 +544,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           : () => setState(() => _roomFor = null),
       isGiving: _givingTo != null,
       onPanel: panel != null,
+      isPhone: !hasRail,
     );
     // The bars are always as high, so the cards stay as large.
     final room = hasRail

@@ -15,14 +15,14 @@ import 'llm_provider.dart';
 LlmProvider? openLlm(String key, {required http.Client client}) =>
     switch (ServiceKey.tryParse(key)) {
       ServiceKey(name: 'anthropic', parts: [final model, final secret])
-          when _isHeader(secret) =>
+          when isLlmSecret(secret) =>
         AnthropicLlm(client, model: model, key: secret),
       ServiceKey(
         name: 'openai',
         parts: [final address, final model, final secret],
       )
-          when _isHeader(secret) =>
-        switch (_server(address)) {
+          when isLlmSecret(secret) =>
+        switch (parseLlmServer(address)) {
           null => null,
           final server => ChatCompletionsLlm(
             client,
@@ -34,12 +34,18 @@ LlmProvider? openLlm(String key, {required http.Client client}) =>
       _ => null,
     };
 
-/// Whether [secret] can be sent. The parts of a [ServiceKey] can have any
-/// character in them.
-bool _isHeader(String secret) => RegExp(r'^[!-~]+$').hasMatch(secret);
+/// Whether [secret] can be sent as a key: only printable ASCII, no spaces.
+bool isLlmSecret(String secret) => RegExp(r'^[!-~]+$').hasMatch(secret);
 
-Uri? _server(String address) {
-  final uri = Uri.tryParse(address.contains('://') ? address : '//$address');
+/// Reads the address of a service, such as `api.example.com/v1`. Returns `null`
+/// if it is none, or if the key and the conversation would go through a network
+/// without TLS.
+///
+/// Without a scheme it has TLS, unless it [isTyped] by a person and on this
+/// device, where programs rarely have it.
+Uri? parseLlmServer(String address, {bool isTyped = false}) {
+  final text = address.trim();
+  final uri = Uri.tryParse(text.contains('://') ? text : '//$text');
   if (uri == null ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
@@ -47,7 +53,15 @@ Uri? _server(String address) {
       uri.hasFragment) {
     return null;
   }
-  final server = uri.hasScheme ? uri : uri.replace(scheme: 'https');
-  final isLocal = server.isScheme('http') && server.host == '127.0.0.1';
-  return server.isScheme('https') || isLocal ? server : null;
+  final isHere = isThisDevice(uri);
+  final server = uri.hasScheme
+      ? uri
+      : uri.replace(scheme: isTyped && isHere ? 'http' : 'https');
+  return server.isScheme('https') || server.isScheme('http') && isHere
+      ? server
+      : null;
 }
+
+/// Whether what is sent to [server] stays on this device.
+bool isThisDevice(Uri server) =>
+    const ['localhost', '127.0.0.1', '::1'].contains(server.host);

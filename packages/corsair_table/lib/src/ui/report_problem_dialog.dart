@@ -31,17 +31,6 @@ Future<void> showReportProblemDialog(
   builder: (_) => _ReportProblemDialog(cubit: cubit, saveFile: saveFile),
 );
 
-/// Marks what the player sees at [cubit]'s table for a later report, and says so.
-void markMoment(BuildContext context, TableCubit cubit) {
-  if (cubit.canMarkMoment) {
-    RealmToasts.of(context).show(
-      cubit.markMoment()
-          ? 'Marked for your report.'
-          : 'This match has no room for more marks.',
-    );
-  }
-}
-
 /// Says where the player marked something, or `null`.
 String? _marksText(List<MatchMark> marks) {
   if (marks.isEmpty) return null;

@@ -30,6 +30,9 @@ abstract final class CorsairRoutes {
   /// What the cards do, in numbers.
   static const String cardStatistics = '/catalog/statistics';
 
+  /// How often the player won with each deck.
+  static const String results = '/lobby/results';
+
   /// Offline match playmat against the built-in solo bot.
   static const String playSolo = '/play/solo';
 
