@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 import '../card_catalog.dart';
@@ -60,6 +62,13 @@ class PathProgress {
     'declined': declined.toList(),
   };
 
+  /// The one of this and [other] that is further along, with a number of
+  /// matches that neither has used for a match.
+  PathProgress joined(PathProgress other) =>
+      (other.stepsWon > stepsWon ? other : this).copyWith(
+        matches: max(matches, other.matches),
+      );
+
   /// A copy with other values.
   PathProgress copyWith({
     int? stepsWon,
@@ -102,6 +111,22 @@ class LearningProgress {
 
   /// Whether the player has played on the path [pathId].
   bool hasStarted(String pathId) => _paths.containsKey(pathId);
+
+  /// Whether nothing was played or chosen yet.
+  bool get isEmpty => pathId == null && _paths.isEmpty;
+
+  /// Steps that are done, on all paths together.
+  int get stepsWon => _paths.values.fold(0, (sum, path) => sum + path.stepsWon);
+
+  /// All that is in this or in [other], on the path of this one.
+  LearningProgress joined(LearningProgress other) => LearningProgress(
+    pathId: pathId ?? other.pathId,
+    paths: {
+      ..._paths,
+      for (final MapEntry(:key, :value) in other._paths.entries)
+        key: _paths[key]?.joined(value) ?? value,
+    },
+  );
 
   /// Encodes this progress to JSON.
   Map<String, Object?> toJson() => {

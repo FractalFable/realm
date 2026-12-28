@@ -589,5 +589,36 @@ void main() {
       expect(again.pathId, 'blue');
       expect(again['red'].declined, {'A+-B'});
     });
+
+    test('two devices together have what either of them has', () {
+      final here = LearningProgress(
+        pathId: 'red',
+        paths: {
+          'red': PathProgress(stepsWon: 2, losses: 1, matches: 9),
+          'blue': PathProgress(stepsWon: 1, matches: 1),
+        },
+      );
+      final there = LearningProgress(
+        pathId: 'green',
+        paths: {
+          'red': PathProgress(stepsWon: 4, matches: 5, declined: {'A+-B'}),
+          'blue': PathProgress(matches: 3),
+          'green': PathProgress(stepsWon: 1, matches: 1),
+        },
+      );
+      final both = here.joined(there);
+      expect(both.pathId, 'red');
+      expect(both.stepsWon, 6);
+      expect(
+        (both['red'].stepsWon, both['red'].losses, both['red'].matches),
+        (4, 0, 9),
+      );
+      expect(both['red'].declined, {'A+-B'});
+      expect((both['blue'].stepsWon, both['blue'].matches), (1, 3));
+      expect(both.joined(there).toJson(), both.toJson());
+      expect(LearningProgress().joined(there).toJson(), there.toJson());
+      expect(LearningProgress().isEmpty, isTrue);
+      expect(here.isEmpty, isFalse);
+    });
   });
 }

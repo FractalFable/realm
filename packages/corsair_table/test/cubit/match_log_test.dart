@@ -429,6 +429,50 @@ void main() {
       store.save(called('d'));
       expect(store.ids, ['d']);
     });
+
+    MatchRecord begun(String id, int at) =>
+        MatchRecord.fromJson({...log.toJson(), 'id': id, 'startedAt': at});
+
+    test('gets logs from elsewhere, and lets none go for them', () {
+      final store = MatchLogStore(storage, maxLogs: 4)
+        ..save(begun('b', 2))
+        ..save(begun('d', 4));
+      final result = store.restore([
+        for (final (i, id) in ['a', 'b', 'c', 'd', 'e'].indexed)
+          begun(id, i + 1),
+      ]);
+      expect(result, (added: 2, known: 2, noRoom: 1));
+      // By time, so that the next match takes the place of the oldest one.
+      expect(store.ids, ['b', 'c', 'd', 'e']);
+      expect(store.load('e')!.startedAt, 5);
+      expect(storage.texts, isNot(contains('match_log.a')));
+      expect(store.restore([begun('e', 5)]), (added: 0, known: 1, noRoom: 0));
+    });
+
+    test('says when there is no room for logs from elsewhere', () {
+      logs().save(begun('a', 1));
+      final one = storage.texts['match_log.a']!.length;
+      final before = {...storage.texts};
+      const none = (added: 0, known: 0, noRoom: 1);
+      final small = MatchLogStore(storage, maxLength: one * 3 ~/ 2);
+      expect(small.restore([begun('b', 2)]), none);
+      final tight = MatchLogStore(_TightStorage(storage, listsRefused: 1));
+      expect(tight.restore([begun('b', 2)]), none);
+      storage.isFull = true;
+      expect(logs().restore([begun('b', 2)]), none);
+      expect(storage.texts, before);
+    });
+
+    test('takes a log from elsewhere for one that is damaged here', () {
+      logs()
+        ..save(begun('a', 1))
+        ..save(begun('b', 2));
+      storage.texts['match_log.b'] = '{';
+      final result = logs().restore([begun('b', 2)]);
+      expect(result, (added: 1, known: 0, noRoom: 0));
+      expect(logs().ids, ['a', 'b']);
+      expect(logs().load('b'), isNotNull);
+    });
   });
 
   group('the results of matches against the bot', () {
@@ -552,6 +596,47 @@ void main() {
       MatchLogStore(_FullStorage(storage, refused: 1)).save(finished('c'));
       expect(kept(store), ['a', 'b', 'c']);
       expect(store.ids, ['b', 'c']);
+    });
+
+    PlayedResult ended(String id, int at) => .fromJson({
+      ...PlayedResult.of(finished('x'))!.toJson(),
+      'id': id,
+      'startedAt': at,
+    });
+
+    test('come from elsewhere, too, and none goes for them', () {
+      final store = logs()..restoreResults([ended('b', 2), ended('d', 4)]);
+      final others = [
+        for (final (i, id) in ['a', 'b', 'c', 'c'].indexed) ended(id, i + 1),
+      ];
+      expect(store.restoreResults(others), (added: 2, noRoom: 0));
+      // By time, so that the oldest one is the first to go later.
+      expect(kept(store), ['a', 'b', 'c', 'd']);
+      final before = {...storage.texts};
+      expect(store.restoreResults(others), (added: 0, noRoom: 0));
+      expect(
+        MatchLogStore(_FullStorage(storage, refused: 1))
+            .restoreResults([ended('e', 5)]),
+        (added: 0, noRoom: 1),
+      );
+      expect(storage.texts, before);
+
+      store.restoreResults([
+        for (var i = 4; i < PlayedResult.maxCount - 1; i++) ended('$i', i),
+      ]);
+      expect(
+        store.restoreResults([ended('old', 0), ended('new', 5000)]),
+        (added: 1, noRoom: 1),
+      );
+      final all = kept(store);
+      expect((all.length, all.first, all.last), (1000, 'a', 'new'));
+    });
+
+    test('from elsewhere join those that only the logs know', () {
+      final store = logs()..save(finished('a'));
+      storage.remove('match_results');
+      store.restoreResults([ended('b', 1)]);
+      expect(kept(store), unorderedEquals(['a', 'b']));
     });
   });
 }
