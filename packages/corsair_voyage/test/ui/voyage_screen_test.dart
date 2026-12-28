@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:corsair_voyage/src/ui/sea_painting.dart';
 import 'package:corsair_voyage/src/ui/voyage_texts.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -140,6 +141,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(runOf(cubit).path, [1]);
       expect(runOf(cubit).stop, isA<BeforeFight>());
+    }
+  });
+
+  testWidgets('there is light where the ship is and where it can go', (
+    tester,
+  ) async {
+    final start = engine.start(
+      seed: 7,
+      leaderId: engine.startLeaders(7).first.id,
+    );
+    Finder lights() => find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is GlowPainter,
+    );
+    for (final run in [start, runs[OnMap]!]) {
+      await pump(tester, run: run);
+      final open = engine.mapOf(run).nextFrom(run.row + 1, run.column);
+      expect(lights(), findsNWidgets(open.length + 1));
+      expect(byName('corsair_voyage_glow_${run.row}_${run.column}'), findsOne);
+      for (final column in open) {
+        expect(byName('corsair_voyage_glow_${run.row + 1}_$column'), findsOne);
+      }
     }
   });
 

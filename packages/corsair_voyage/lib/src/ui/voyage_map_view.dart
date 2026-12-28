@@ -42,11 +42,18 @@ class VoyageMapView extends StatefulWidget {
 }
 
 class _VoyageMapViewState extends State<VoyageMapView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _next = GlobalKey();
   late final AnimationController _sailing = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1100),
+  );
+
+  /// Shows where the ship is and where it can go, for a moment only, so that a
+  /// map on which nobody does anything costs nothing.
+  late final AnimationController _rings = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 6400),
   );
 
   /// The place in the next row that the ship is on its way to.
@@ -59,7 +66,14 @@ class _VoyageMapViewState extends State<VoyageMapView>
       if (_next.currentContext case final context?) {
         Scrollable.ensureVisible(context, alignment: 0.4);
       }
+      _startRings();
     });
+  }
+
+  void _startRings() {
+    if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+      _rings.forward(from: 0);
+    }
   }
 
   @override
@@ -69,11 +83,13 @@ class _VoyageMapViewState extends State<VoyageMapView>
     if (old.run.row != widget.run.row || old.run.sea != widget.run.sea) {
       _target = null;
       _sailing.reset();
+      _startRings();
     }
   }
 
   @override
   void dispose() {
+    _rings.dispose();
     _sailing.dispose();
     super.dispose();
   }
@@ -115,7 +131,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
           run.row < 0
               ? 'Choose the island to sail to first. The boss waits on the last '
                     'one.'
-              : 'Choose the island to sail to next. The bright lines show where '
+              : 'Choose the island to sail to next. The golden lines show where '
                     'your ship can go.',
         ),
         LayoutBuilder(
@@ -181,6 +197,37 @@ class _VoyageMapViewState extends State<VoyageMapView>
               ),
             ),
           ),
+          // No light goes beyond the sea.
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: IgnorePointer(
+                child: Stack(
+                  children: [
+                    for (final (row, column) in [
+                      (run.row, run.column),
+                      for (final column in open) (nextRow, column),
+                    ])
+                      Positioned.fromRect(
+                        rect: chart.glow(row, column),
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: ValueKey('corsair_voyage_glow_${row}_$column'),
+                            painter: GlowPainter(
+                              color: row == run.row
+                                  ? colors.hereGlow
+                                  : colors.openGlow,
+                              isHere: row == run.row,
+                              rings: _rings,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           for (final (row, places) in map.rows.indexed)
             for (final (column, place) in places.indexed)
               Positioned.fromRect(
@@ -197,7 +244,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
                     size: chart.islandSize,
                     width: chart.slot(row, column).width,
                     seed: run.seed + run.sea * 100 + row * 10 + column,
-                    light: colors.light,
+                    colors: colors,
                     isHere: row == run.row && column == run.column,
                     isPast:
                         row < run.row || row == run.row && column != run.column,
@@ -313,6 +360,21 @@ class _SeaChart {
           );
   }
 
+  /// Where the light around an island is, or around the ship at the start of
+  /// the sea, which is close to the edge.
+  Rect glow(int row, int? column) => column == null
+      ? Rect.fromCenter(
+          center: at(row, column),
+          width: islandSize,
+          height: islandSize,
+        )
+      : Rect.fromCenter(
+          // The land is below the middle of the picture.
+          center: at(row, column) + Offset(0, islandSize * 0.17),
+          width: islandSize * 1.7,
+          height: islandSize * 1.7,
+        );
+
   /// The room for an island and its name.
   Rect slot(int row, int column) {
     final center = at(row, column);
@@ -383,7 +445,7 @@ class _Island extends StatelessWidget {
     required this.size,
     required this.width,
     required this.seed,
-    required this.light,
+    required this.colors,
     required this.isHere,
     required this.isPast,
     required this.onPressed,
@@ -401,7 +463,7 @@ class _Island extends StatelessWidget {
   /// How wide the names can be.
   final double width;
   final int seed;
-  final Color light;
+  final SeaColors colors;
   final bool isHere;
   final bool isPast;
 
@@ -410,15 +472,19 @@ class _Island extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final app = context.colors;
     final (:label, :icon) = placeText(place);
     final isOpen = onPressed != null;
+    final glow = isHere
+        ? colors.hereGlow
+        : isOpen
+        ? colors.openGlow
+        : null;
     final (background, foreground) = switch (place) {
-      _ when isHere => (colors.leafSoft, colors.onLeafSoft),
-      _ when isOpen => (colors.brand, colors.onBrand),
-      .boss when !isPast => (colors.dangerSoft, colors.onDangerSoft),
-      .elite when !isPast => (colors.emberSoft, colors.onEmberSoft),
-      _ => (colors.surface, colors.ink),
+      _ when glow != null => (glow, SeaColors.ink),
+      .boss when !isPast => (app.dangerSoft, app.onDangerSoft),
+      .elite when !isPast => (app.emberSoft, app.onEmberSoft),
+      _ => (app.surface, app.ink),
     };
     final titleStyle = context.texts.small.copyWith(
       color: foreground,
@@ -441,8 +507,8 @@ class _Island extends StatelessWidget {
           painter: IslandPainter(
             place: place,
             seed: seed,
-            light: light,
-            isOpen: isOpen,
+            light: colors.light,
+            glow: glow,
             isFaded: isPast,
           ),
         ),
