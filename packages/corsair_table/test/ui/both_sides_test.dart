@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/banner_letters.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -183,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(table(cubit).projectedState.winner, loser.opponent);
     expect(
-      tester.widget<Text>(_key('corsair_match_end_title')).data,
+      tester.widget<BannerLetters>(_key('corsair_match_end_title')).text,
       '$winner won',
     );
     expect(find.text('$who conceded.'), findsOne);

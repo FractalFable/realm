@@ -8,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
 import 'attack_arrow.dart';
+import 'banner_letters.dart';
 import 'card_tile.dart';
 import 'table_zones.dart';
 
@@ -1176,38 +1177,19 @@ class const _TurnBanner({
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends StatelessWidget {
-  // The same in every theme: it is seen on top of pictures.
-  static const _own = Color(0xFFFFD43B);
-  static const _other = Color(0xFFFFFFFF);
-  static const _dark = Color(0xFF101010);
-
   @override
   Widget build(BuildContext context) {
     final size = math
         .min(boards.width * 0.17, boards.height * 0.3)
         .clamp(44, 150)
         .toDouble();
-    final style = context.texts.display.copyWith(fontSize: size);
-    final color = own ? _own : _other;
-    final edge = SizedBox(
-      height: math.max(2, size * 0.025),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              color.withValues(alpha: 0),
-              color,
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
-    );
+    final color = own ? BannerColors.own : BannerColors.other;
+    final edge = BannerEdge(color: color, height: math.max(2, size * 0.025));
     final band = SizedBox(
       key: const ValueKey('corsair_turn_band'),
       height: size * 1.6,
       child: ColoredBox(
-        color: _dark.withValues(alpha: 0.62),
+        color: BannerColors.dark.withValues(alpha: 0.62),
         child: Column(
           mainAxisAlignment: .spaceBetween,
           crossAxisAlignment: .stretch,
@@ -1215,29 +1197,7 @@ class const _TurnBanner({
         ),
       ),
     );
-    final letters = Stack(
-      children: [
-        Text(
-          text,
-          maxLines: 1,
-          style: style.copyWith(
-            foreground: Paint()
-              ..color = _dark
-              ..style = .stroke
-              ..strokeJoin = .round
-              ..strokeWidth = size * 0.16,
-            shadows: [
-              Shadow(
-                color: _dark.withValues(alpha: 0.6),
-                blurRadius: size * 0.2,
-                offset: Offset(0, size * 0.05),
-              ),
-            ],
-          ),
-        ),
-        Text(text, maxLines: 1, style: style.copyWith(color: color)),
-      ],
-    );
+    final letters = BannerLetters(text: text, color: color, size: size);
     return _Once(
       duration: const Duration(milliseconds: 1600),
       onDone: () => onDone(this),

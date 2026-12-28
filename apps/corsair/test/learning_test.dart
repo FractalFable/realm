@@ -80,7 +80,14 @@ void main() {
     expect(red().losses, 1);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('You lost'), findsOneWidget);
+    // Once as the outline, and once as the letters.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_match_end_title')),
+        matching: find.text('You lost'),
+      ),
+      findsNWidgets(2),
+    );
     expect(find.text('Return to Learning Path'), findsOneWidget);
     await tap(tester, 'corsair_match_end_exit');
     expect(find.text('Not this time'), findsOneWidget);
