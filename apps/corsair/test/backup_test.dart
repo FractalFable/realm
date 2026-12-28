@@ -90,6 +90,19 @@ class _Device {
     await table.close();
   }
 
+  /// Goes on with the match that was left, and gives it up.
+  Future<void> giveUpKept() async {
+    final table = TableCubit(
+      catalog: catalog,
+      localMatches: LocalMatchStore(storage),
+      matchLogs: logs,
+    );
+    expect(await table.resumeLocalMatch(.soloBot), isTrue);
+    await table.concede();
+    await table.close();
+    expect(LocalMatchStore(storage).load(.soloBot), isNull);
+  }
+
   Future<void> saveDeck(String name, {int less = 1, String? id}) async {
     final deck = buildStarterDeck(.red);
     final [first, ...rest] = deck.mainDeck;
@@ -267,8 +280,7 @@ void main() {
     final device = _Device();
     await device.play('same');
     final json = await device.backUp();
-    await device.play('same', givesUp: true);
-    LocalMatchStore(device.storage).forgetAll();
+    await device.giveUpKept();
     final before = {...device.storage.texts};
     expect(await device.restore(json), ['1 past match was still here.']);
     expect(device.storage.texts, before);
@@ -277,6 +289,21 @@ void main() {
     device.storage.texts.removeWhere((name, _) => name.startsWith('match_log'));
     expect(await device.restore(json), ['1 past match is back.']);
     expect(LocalMatchStore(device.storage).load(.soloBot), isNull);
+  });
+
+  test('a match that was started once more comes back', () async {
+    final old = _Device();
+    for (final slot in [null, 'learning']) {
+      await old.play('same', slot: slot, givesUp: true);
+      await old.play('same', slot: slot);
+    }
+    LearningStore(old.storage).save(
+      LearningProgress(pathId: 'red', paths: {'red': PathProgress(matches: 1)}),
+    );
+    final fresh = _Device();
+    final news = await fresh.restore(await old.backUp());
+    expect(news, contains('1 unfinished match is back.'));
+    expect(news, contains('Your unfinished match there is back.'));
   });
 
   test('a fight and a lesson come back also if only they are gone', () async {

@@ -63,18 +63,31 @@ String _are(int count) => count == 1 ? 'is' : 'are';
 /// How it went with a match that was left in the middle.
 enum _Unfinished { added, known, occupied, noRoom }
 
-/// Puts [match] into [matches], unless there is one of its mode, or this device
+/// A match that was left in the middle, and the ID of its log.
+typedef _Kept = ({SavedLocalMatch match, String? log});
+
+_Kept _keptOf(_Json json) =>
+    (match: .fromJson(json), log: json['log'] as String?);
+
+/// The match of [mode] in [matches], for [_keptOf].
+_Json? _keep(LocalMatchStore matches, TableMode mode, MatchLogStore logs) =>
+    switch (matches.load(mode)) {
+      final match? => {...match.toJson(), 'log': ?logs.logOf(match.record)?.id},
+      null => null,
+    };
+
+/// Puts [kept] into [matches], unless there is one of its mode, or this device
 /// has seen its end. Playing that one again would replace its log.
 _Unfinished _restoreMatch(
-  SavedLocalMatch match,
+  _Kept kept,
   LocalMatchStore matches,
   MatchLogStore logs,
 ) {
-  final id = match.record.matchId;
+  final (:match, :log) = kept;
   if (matches.load(match.mode) case final here?) {
-    return here.record.matchId == id ? .known : .occupied;
+    return here.record.matchId == match.record.matchId ? .known : .occupied;
   }
-  if (logs.hasEnded(id)) {
+  if (log != null && logs.hasEnded(log)) {
     return .known;
   }
   matches.save(match);
@@ -110,7 +123,8 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
     return Ok({
       'progress': progress.toJson(),
       'run': ?run?.toJson(),
-      if (run != null) 'fight': ?_fights.load(.soloBot)?.toJson(),
+      if (run != null)
+        'fight': ?_keep(_fights, .soloBot, MatchLogStore(_storage)),
     });
   }
 
@@ -137,7 +151,7 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
     final parts = json as _Json;
     final progress = _tryRead(parts['progress'], VoyageProgress.fromJson);
     final run = _tryRead(parts['run'], VoyageRun.fromJson);
-    final fight = _tryRead(parts['fight'], SavedLocalMatch.fromJson);
+    final fight = _tryRead(parts['fight'], _keptOf);
     final news = [
       ?_restoreProgress(progress.value),
       ?_restoreRun(_going(run.value), fight.value),
@@ -156,7 +170,7 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
         : 'This device has no room for what you reached on your voyages.';
   }
 
-  String? _restoreRun(VoyageRun? run, SavedLocalMatch? fight) {
+  String? _restoreRun(VoyageRun? run, _Kept? fight) {
     if (run == null) {
       return null;
     }
@@ -228,7 +242,10 @@ final class LearningBackup(
     return Ok(
       packs.isEmpty
           ? null
-          : {'packs': packs, 'match': ?_matches.load(.soloBot)?.toJson()},
+          : {
+              'packs': packs,
+              'match': ?_keep(_matches, .soloBot, MatchLogStore(_storage)),
+            },
     );
   }
 
@@ -259,7 +276,7 @@ final class LearningBackup(
         store.save(both) ? isBack = true : hasRoom = false;
       }
     }
-    final match = _tryRead((json as _Json)['match'], SavedLocalMatch.fromJson);
+    final match = _tryRead((json as _Json)['match'], _keptOf);
     final result = switch (match.value) {
       final match? => _restoreMatch(match, _matches, MatchLogStore(_storage)),
       null => null,
@@ -369,12 +386,11 @@ final class UnfinishedBackup(
   @override
   String get label => 'Unfinished matches';
 
-  static List<({SavedLocalMatch? value, bool isDamaged})> _read(Object json) =>
-      [
-        for (final mode in _modes)
-          if ((json as _Json)[mode.name] case final match?)
-            _tryRead(match, SavedLocalMatch.fromJson),
-      ];
+  static List<({_Kept? value, bool isDamaged})> _read(Object json) => [
+    for (final mode in _modes)
+      if ((json as _Json)[mode.name] case final match?)
+        _tryRead(match, _keptOf),
+  ];
 
   static String _some(int count) =>
       _count(count, 'unfinished match', 'unfinished matches');
@@ -382,7 +398,7 @@ final class UnfinishedBackup(
   @override
   Future<Result<Object?, String>> backUp() async {
     final json = {
-      for (final mode in _modes) mode.name: ?_matches.load(mode)?.toJson(),
+      for (final mode in _modes) mode.name: ?_keep(_matches, mode, _logs),
     };
     return Ok(json.isEmpty ? null : json);
   }
