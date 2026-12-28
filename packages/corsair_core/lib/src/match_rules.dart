@@ -298,7 +298,7 @@ extension MatchRules on MatchView {
       };
 
   /// Whether the Character [card] can block for its player as things stand: an
-  /// attack that is under way, or else the next one. An attack on the card itself
+  /// attack that can still be blocked, or else the next one. An attack on the card itself
   /// it cannot, and some attackers nobody can.
   bool isBlocker(CardInstance card, CardCatalog catalog) {
     if (catalog.require(card.cardId).type != .character ||
@@ -307,6 +307,8 @@ extension MatchRules on MatchView {
     }
     final battle = this.battle;
     if (battle == null ||
+        // Too late for this attack, but not for the next one.
+        battle.step != .attack && battle.step != .block ||
         findInPlay(card.instanceId)?.$1 != battle.defenderSeat) {
       return true;
     }

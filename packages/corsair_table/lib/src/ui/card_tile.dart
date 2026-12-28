@@ -577,12 +577,12 @@ class CardMarks extends StatelessWidget {
             ],
           ),
         ),
-        // Below what has changed, and above where the text of a printed card
-        // begins.
+        // Below the power and the Energy, where no other sign ever is, and above
+        // where the text of a printed card begins.
         if (showsShield)
           Positioned(
-            left: DrawnCard.inset,
-            top: BoardCardTile.heightFor(width) * 0.4,
+            right: DrawnCard.inset,
+            top: BoardCardTile.heightFor(width) * 0.44,
             child: _Shield(size: math.max(18, width * 0.24)),
           ),
         if (pictured != null)

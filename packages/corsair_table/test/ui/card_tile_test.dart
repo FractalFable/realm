@@ -660,6 +660,14 @@ void main() {
       words: const GameWords(),
       width: width,
       inPlay: true,
+      // As much as there can be on a card.
+      instance: CardInstance(
+        instanceId: 'i',
+        cardId: 'TEST-001',
+        attachedEnergy: 12,
+      ),
+      effectivePower: 17000,
+      grantedKeywords: const {.rush, .banish, .doubleAttack},
       isBlocker: isBlocker,
       highlighted: isAsked,
       cue: .block,
@@ -671,6 +679,14 @@ void main() {
       final shield = tester.getRect(_key('corsair_tile_shield'));
       final card = tester.getRect(find.byType(BoardCardTile));
       expect(shield.width, greaterThanOrEqualTo(18));
+      for (final sign in [
+        'corsair_tile_energy_pill',
+        'corsair_tile_power_pill',
+        for (final name in ['rush', 'banish', 'doubleAttack'])
+          'corsair_granted_keyword_$name',
+      ]) {
+        expect(tester.getRect(_key(sign)).deflate(1).overlaps(shield), isFalse);
+      }
       expect(card.expandToInclude(shield), card);
       expect(find.bySemanticsLabel(RegExp('can block')), findsOneWidget);
     }

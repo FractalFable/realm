@@ -88,13 +88,17 @@ void main() {
     duration: .thisTurn,
     sourceSeat: .p1,
   );
-  GameState attacked({String by = 'LEAD', String on = 'FOE'}) => state.copyWith(
+  GameState attacked({
+    String by = 'LEAD',
+    String on = 'FOE',
+    BattleStep step = .block,
+  }) => state.copyWith(
     battle: ActiveBattle(
       attackerSeat: .p1,
       attackerInstanceId: by,
       defenderSeat: .p2,
       targetInstanceId: on,
-      step: .block,
+      step: step,
     ),
   );
 
@@ -140,6 +144,11 @@ void main() {
     expect(blockers(attacked()), {'GUARD', 'OTHER'});
     expect(blockers(attacked(on: 'GUARD')), {'OTHER'});
     expect(blockers(attacked(by: 'GHOST')), isEmpty);
+    // After that step, they are there for the next attack.
+    expect(blockers(attacked(by: 'GHOST', on: 'GUARD', step: .counter)), {
+      'GUARD',
+      'OTHER',
+    });
   });
 
   test('is the same for what a player sees', () {
