@@ -1,0 +1,726 @@
+part of '../solo_bot.dart';
+
+/// What the bot answers when the match asks it something.
+extension _BotPrompts on SoloBot {
+  GameAction _choosePromptAction(
+    GameState state,
+    PlayerSeat seat,
+    PendingPrompt prompt,
+    List<GameAction> legal,
+  ) => switch (prompt) {
+    ChooseTurnOrderPrompt() => _chooseTurnOrder(state, seat, legal),
+    MulliganPrompt() => _chooseMulligan(state, seat, legal),
+    ConfirmAbilityPrompt(:final trigger) => _chooseToUse(state, seat, trigger),
+    final ChooseOptionPrompt prompt => _chooseOption(state, seat, prompt),
+    final ArrangeCardsPrompt prompt => _chooseArrangement(
+      state,
+      seat,
+      prompt,
+      legal,
+    ),
+    LifeTriggerPrompt(:final lifeCard) => _chooseLifeTrigger(
+      state,
+      seat,
+      lifeCard,
+      legal,
+    ),
+    final SelectFromRevealedPrompt prompt => _chooseRevealedCard(
+      state,
+      seat,
+      prompt,
+      legal,
+    ),
+    SelectTargetsPrompt() => _chooseTargets(state, seat, prompt, legal),
+  };
+
+  GameAction _chooseTurnOrder(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final board = state.boardOf(seat);
+    var oddCostCount = 0;
+    var evenCostCount = 0;
+    for (final card in board.deck) {
+      final cost = catalog.require(card.cardId).cost ?? 0;
+      if (cost <= 0) {
+        continue;
+      }
+      if (cost.isEven) {
+        evenCostCount++;
+      } else {
+        oddCostCount++;
+      }
+    }
+    // Going second grants an extra draw and even-cost Energy curve (2, 4, 6...).
+    final preferFirst = oddCostCount > evenCostCount + 4;
+    for (final action in legal) {
+      if (action is ChooseTurnOrderAction && action.goFirst == preferFirst) {
+        return action;
+      }
+    }
+    return legal.first;
+  }
+
+  GameAction _chooseMulligan(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final board = state.boardOf(seat);
+    var hasEarlyPlay = false;
+    for (final card in board.hand) {
+      final def = catalog.require(card.cardId);
+      final cost = def.cost ?? 99;
+      if ((def.type == .character || def.type == .stage) && cost <= 3) {
+        hasEarlyPlay = true;
+        break;
+      }
+    }
+    for (final action in legal) {
+      if (action is MulliganAction && action.keepHand == hasEarlyPlay) {
+        return action;
+      }
+    }
+    return legal.first;
+  }
+
+  GameAction _chooseToUse(
+    GameState state,
+    PlayerSeat seat,
+    PendingTrigger trigger,
+  ) {
+    if (_givesExtraTurn(state, seat, trigger.effects)) {
+      return ConfirmAbilityAction(
+        use: _isTurnWorthIt(state, seat, trigger.sourceInstanceId),
+      );
+    }
+    if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
+      return const ConfirmAbilityAction(use: false);
+    }
+    if (trigger.saves case final saved?) {
+      return ConfirmAbilityAction(
+        use: _isWorthSaving(state, seat, saved, trigger),
+      );
+    }
+    final effects = _stepsNow(
+      state,
+      seat,
+      trigger.sourceInstanceId,
+      catalog.require(trigger.sourceCardId),
+      trigger.effects,
+    );
+    return ConfirmAbilityAction(
+      use:
+          (trigger.costs.isEmpty || _canTurnAttack(state, seat, effects)) &&
+          _isEffectListBeneficial(
+            state,
+            seat,
+            effects,
+            sourceInstanceId: trigger.sourceInstanceId,
+            allowInBattle: state.battle != null,
+          ),
+    );
+  }
+
+  /// The choice that leads to the most power for [seat] against the opponent, or
+  /// `null` if none is worth it.
+  SelectTargetsAction? _bestSwap(
+    GameState state,
+    PlayerSeat seat,
+    SwapBasePowerEffect effect,
+    String sourceInstanceId,
+    List<SelectTargetsAction> choices,
+  ) {
+    (int, int) sideAndPower(String id) => switch (state.findInPlay(id)) {
+      (final owner, final card) => (
+        owner == seat ? 1 : -1,
+        state.basePower(card, catalog) ?? 0,
+      ),
+      null => (0, 0),
+    };
+    int gain(String a, String b) {
+      final (sideA, powerA) = sideAndPower(a);
+      final (sideB, powerB) = sideAndPower(b);
+      return (sideA - sideB) * (powerB - powerA);
+    }
+
+    final firstId = effect.firstId;
+    final others = firstId != null
+        ? const <String>[]
+        : state.findTargets(
+            seat,
+            effect.second,
+            catalog,
+            sourceInstanceId: sourceInstanceId,
+          );
+    SelectTargetsAction? best;
+    var most = 0;
+    for (final choice in choices) {
+      final id = choice.targetInstanceIds.single;
+      final worth = firstId != null
+          ? gain(firstId, id)
+          : others
+                .where((other) => other != id)
+                .map((other) => gain(id, other))
+                .fold(0, max);
+      if (worth > most) {
+        (best, most) = (choice, worth);
+      }
+    }
+    return best;
+  }
+
+  /// Puts good cards on top of a pile of [seat], and bad ones on top of one of
+  /// the opponent.
+  GameAction _chooseArrangement(
+    GameState state,
+    PlayerSeat seat,
+    ArrangeCardsPrompt prompt,
+    List<GameAction> legal,
+  ) {
+    final owner = state.boardOf(prompt.owner);
+    final energy = owner.totalEnergy - owner.energyDeck;
+    final worth = {
+      for (final card in prompt.cards)
+        if (catalog.require(card.cardId) case final def)
+          card.instanceId:
+              _cardWorth(def, energy) +
+              (prompt.life && def.abilitiesFor(.lifeTrigger).isNotEmpty
+                  ? 3000
+                  : 0),
+    };
+    int score(ArrangeCardsAction action) {
+      var sum = 0;
+      for (final (i, weight) in const [4, 2, 1].indexed) {
+        // An unknown card of the pile is an average one.
+        final value = worth[action.top.elementAtOrNull(i)] ?? 3000;
+        sum += value * weight;
+      }
+      return prompt.owner == seat ? sum : -sum;
+    }
+
+    return legal.whereType<ArrangeCardsAction>().reduce(
+      (a, b) => score(b) > score(a) ? b : a,
+    );
+  }
+
+  /// The first option that helps [seat], or else the last one.
+  GameAction _chooseOption(
+    GameState state,
+    PlayerSeat seat,
+    ChooseOptionPrompt prompt,
+  ) {
+    if (prompt.options.every(
+      (effects) => effects.firstOrNull is ReturnEnergyEffect,
+    )) {
+      // As few as possible.
+      return const ChooseOptionAction(0);
+    }
+    if (_guess(state, prompt) case final index?) {
+      return ChooseOptionAction(index);
+    }
+    if (prompt.howMany &&
+        prompt.options.first.firstOrNull is AttachEnergyEffect) {
+      // The card that gets it was the choice.
+      return const ChooseOptionAction(0);
+    }
+    final controller = prompt.controller;
+    final source = [
+      for (final owner in PlayerSeat.values) ...[
+        ...state.cardsInPlay(owner),
+        ...state.boardOf(owner).trash,
+        ...state.boardOf(owner).hand,
+      ],
+    ].where((card) => card.instanceId == prompt.sourceInstanceId).firstOrNull;
+    if (source == null) {
+      return ChooseOptionAction(prompt.labels.length - 1);
+    }
+    final index = prompt.options.indexWhere(
+      (effects) =>
+          _isEffectListBeneficial(
+            state,
+            controller,
+            _stepsNow(
+              state,
+              controller,
+              source.instanceId,
+              catalog.require(source.cardId),
+              effects,
+            ),
+            sourceInstanceId: source.instanceId,
+            allowInBattle: state.battle != null,
+          ) ==
+          (controller == seat),
+    );
+    return ChooseOptionAction(index < 0 ? prompt.labels.length - 1 : index);
+  }
+
+  /// Which option names the cost that most of the owner's cards in sight have,
+  /// if [prompt] asks for a cost.
+  int? _guess(GameState state, ChooseOptionPrompt prompt) {
+    final steps = [
+      for (final effects in prompt.options)
+        if (effects.firstOrNull case final GuessTopDeckEffect step) step,
+    ];
+    if (steps.length < prompt.options.length || steps.isEmpty) {
+      return null;
+    }
+    final seat = steps.first.owner == .self
+        ? prompt.controller
+        : prompt.controller.opponent;
+    final seen = <int, int>{};
+    for (final card in [
+      ...state.cardsInPlay(seat),
+      ...state.boardOf(seat).trash,
+    ]) {
+      if (catalog.require(card.cardId).cost case final cost?) {
+        seen[cost] = (seen[cost] ?? 0) + 1;
+      }
+    }
+    // Without anything to go by, one in the middle.
+    var best = steps.length ~/ 2;
+    for (final (i, step) in steps.indexed) {
+      if ((seen[step.cost] ?? 0) > (seen[steps[best].cost] ?? 0)) {
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /// [first], and as many of the other cards of [prompt] as fit with it, the
+  /// best of [ranked] first.
+  GameAction _withMore(
+    GameState state,
+    SelectTargetsPrompt prompt,
+    GameAction first,
+    List<String> ranked, {
+    required int limit,
+  }) {
+    final effect = prompt.pendingEffect;
+    if (first is! SelectTargetsAction || first.targetInstanceIds.isEmpty) {
+      return first;
+    }
+    final chosen = [...first.targetInstanceIds];
+    for (final id in ranked) {
+      if (chosen.length >= min(limit, prompt.maxTargets)) {
+        break;
+      }
+      if (!chosen.contains(id) &&
+          (effect is! TargetedEffect ||
+              state.fitTogether(effect.target, [...chosen, id], catalog))) {
+        chosen.add(id);
+      }
+    }
+    return SelectTargetsAction(targetInstanceIds: chosen);
+  }
+
+  /// Whether the card [saved] is worth more than what [trigger] costs.
+  bool _isWorthSaving(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    int worth(CardInstance card) =>
+        state.effectivePower(seat, card, catalog) +
+        (catalog.require(card.cardId).cost ?? 0) * 1200;
+    final found = state.findInPlay(saved);
+    if (found == null || found.$1 != seat) {
+      return false;
+    }
+    var price = 0;
+    for (final cost in trigger.costs) {
+      price += switch (cost) {
+        RestEnergyCost(:final amount) => amount * 500,
+        ReturnEnergyCost(:final amount) => amount * 2500,
+        TrashFromHandCost(:final count) => count * 2500,
+        TakeLifeCost(:final all, :final count) => (all ? 4 : count) * 3500,
+        TrashLifeCost(:final all, :final count) => (all ? 4 : count) * 5000,
+        TurnLifeCost() => 0,
+        AttachEnergyCost() => 300,
+        RestSelfCost() => 800,
+        TrashSelfCost() => switch (state.findInPlay(trigger.sourceInstanceId)) {
+          (_, final card) => worth(card),
+          null => 0,
+        },
+        CardsCost(kind: .revealFromHand) ||
+        CardsCost(target: TargetFilter(owner: .opponent)) => 0,
+        CardsCost(kind: .modifyPower, :final delta) => delta < 0 ? -delta : 0,
+        CardsCost(kind: .restCards, :final count) => count * 800,
+        CardsCost(:final target, :final count) =>
+          target.zone == .trash
+              ? 0
+              : target.zone == .hand
+              ? count * 2500
+              : ([
+                  for (final id in state.findTargets(
+                    seat,
+                    target,
+                    catalog,
+                    sourceInstanceId: trigger.sourceInstanceId,
+                  ))
+                    if (state.findInPlay(id) case (_, final card)
+                        when id != saved)
+                      worth(card),
+                ]..sort()).take(count).fold(0, (sum, value) => sum + value),
+      };
+    }
+    return worth(found.$2) > price;
+  }
+
+  /// Whether [effects] can turn an attack on [seat] that would hit, if power
+  /// for this battle is all that they give.
+  bool _canTurnAttack(
+    GameState state,
+    PlayerSeat seat,
+    List<EffectStep> effects,
+  ) {
+    final battle = state.battle;
+    final boosts = effects.whereType<ModifyPowerEffect>();
+    if (battle == null ||
+        battle.defenderSeat != seat ||
+        boosts.length != effects.length ||
+        boosts.any((step) => step.duration != .thisBattle)) {
+      return true;
+    }
+    final attacker = state.findInPlay(battle.attackerInstanceId);
+    final target = state.findInPlay(battle.targetInstanceId);
+    if (attacker == null || target == null) {
+      return false;
+    }
+    final lead =
+        state.effectivePower(attacker.$1, attacker.$2, catalog) -
+        state.effectivePower(target.$1, target.$2, catalog) +
+        (catalog.rules.tieHits ? 1 : 0);
+    return lead > 0 &&
+        boosts.fold(0, (sum, step) => sum + step.delta.abs()) >= lead;
+  }
+
+  /// A card that matches [filter] and withstands the attack on [seat], if the
+  /// one that is attacked does not.
+  String? _shieldFor(
+    GameState state,
+    PlayerSeat seat,
+    TargetFilter filter,
+    String sourceInstanceId,
+  ) {
+    final battle = state.battle;
+    final attacker = state.findInPlay(battle?.attackerInstanceId ?? '');
+    if (battle == null || battle.defenderSeat != seat || attacker == null) {
+      return null;
+    }
+    final attack =
+        state.effectivePower(attacker.$1, attacker.$2, catalog) +
+        (catalog.rules.tieHits ? 1 : 0);
+    int power(String id) => switch (state.findInPlay(id)) {
+      (final owner, final card) => state.effectivePower(owner, card, catalog),
+      null => attack,
+    };
+
+    if (power(battle.targetInstanceId) >= attack) {
+      return null;
+    }
+    return state
+        .findTargets(seat, filter, catalog, sourceInstanceId: sourceInstanceId)
+        .where((id) => power(id) >= attack)
+        .firstOrNull;
+  }
+
+  /// [counted] as often as [per] says, or nothing.
+  List<EffectStep> _counted(
+    GameState state,
+    PlayerSeat seat,
+    Per per,
+    String sourceInstanceId,
+    EffectStep Function(int times) counted,
+  ) => switch (state.timesOf(
+    seat,
+    per,
+    catalog,
+    sourceInstanceId: sourceInstanceId,
+  )) {
+    0 => const [],
+    final times => [counted(times)],
+  };
+
+  /// What [effects] of the card [def] would do now: the branch of each
+  /// condition that holds, and the abilities that they use.
+  List<EffectStep> _stepsNow(
+    GameState state,
+    PlayerSeat seat,
+    String sourceInstanceId,
+    CardDefinition def,
+    List<EffectStep> effects,
+  ) => [
+    for (final step in effects)
+      ...switch (step) {
+        ConditionalEffect(
+          :final conditions,
+          :final effects,
+          :final otherwise,
+        ) =>
+          _stepsNow(
+            state,
+            seat,
+            sourceInstanceId,
+            def,
+            state.conditionsMet(
+                  seat,
+                  conditions,
+                  catalog,
+                  sourceInstanceId: sourceInstanceId,
+                )
+                ? effects
+                : otherwise,
+          ),
+        GuessTopDeckEffect(:final effects) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          effects,
+        ),
+        WithTargetEffect(:final unfolded) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          unfolded,
+        ),
+        PlayCardEffect(:final then) when then.isNotEmpty => [
+          step,
+          ..._stepsNow(state, seat, sourceInstanceId, def, [
+            // What the new card itself gets matters less than having it.
+            for (final more in then)
+              if (!mentionsChosen(more.toJson())) more,
+          ]),
+        ],
+        // The opponent decides for what is worse, and that is hard to know.
+        MayDoEffect(
+          :final effects,
+          :final ifDone,
+          :final otherwise,
+          :final byOpponent,
+        ) =>
+          _stepsNow(
+            state,
+            seat,
+            sourceInstanceId,
+            def,
+            byOpponent && otherwise.isNotEmpty
+                ? otherwise
+                : [...effects, ...ifDone],
+          ),
+        ModifyPowerEffect(value: _?, :final target, :final duration) => [
+          ModifyPowerEffect(
+            target: target,
+            delta: target.owner == .self ? 2000 : -2000,
+            duration: duration,
+          ),
+        ],
+        ModifyCostEffect(value: _?, :final target, :final duration) => [
+          ModifyCostEffect(target: target, delta: -2, duration: duration),
+        ],
+        DrawCardsEffect(:final per?) => _counted(
+          state,
+          seat,
+          per,
+          sourceInstanceId,
+          step.counted,
+        ),
+        DrawThenTrashEffect(:final per?) => _counted(
+          state,
+          seat,
+          per,
+          sourceInstanceId,
+          step.counted,
+        ),
+        DrawCardsEffect(owner: .opponent) => const [],
+        ChooseOneEffect(:final options) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          options.first.effects,
+        ),
+        AtEndOfTurnEffect(:final effects) => _stepsNow(
+          state,
+          seat,
+          sourceInstanceId,
+          def,
+          effects,
+        ),
+        ModifyCostEffect(:final per?) => [
+          step.counted(
+            state.timesOf(
+              seat,
+              per,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            ),
+          ),
+        ],
+        ModifyPowerEffect(:final per?) => [
+          step.counted(
+            state.timesOf(
+              seat,
+              per,
+              catalog,
+              sourceInstanceId: sourceInstanceId,
+            ),
+          ),
+        ],
+        DrawCardsEffect(upToHand: _?) => [
+          if (step.countWith(state.boardOf(seat).hand.length) case final n
+              when n > 0)
+            DrawCardsEffect(n),
+        ],
+        // Good for an own card, and bad for one of the opponent.
+        SetBasePowerEffect(:final target, :final duration) => [
+          ModifyPowerEffect(
+            target: target,
+            delta: target.owner == .self ? 2000 : -2000,
+            duration: duration,
+          ),
+        ],
+        UseAbilityEffect(:final trigger) => [
+          for (final ability in def.abilitiesFor(trigger))
+            ..._stepsNow(state, seat, sourceInstanceId, def, ability.effects),
+        ],
+        _ => [step],
+      },
+  ];
+
+  GameAction _chooseLifeTrigger(
+    GameState state,
+    PlayerSeat seat,
+    CardInstance lifeCard,
+    List<GameAction> legal,
+  ) {
+    final def = catalog.require(lifeCard.cardId);
+    final triggers = def.abilitiesFor(.lifeTrigger);
+    final shouldActivate =
+        triggers.isNotEmpty &&
+        _isEffectListBeneficial(
+          state,
+          seat,
+          _stepsNow(
+            state,
+            seat,
+            lifeCard.instanceId,
+            def,
+            triggers.first.effects,
+          ),
+          sourceInstanceId: lifeCard.instanceId,
+          allowInBattle: true,
+        );
+    for (final action in legal) {
+      if (action is ResolveLifeTriggerAction &&
+          action.activateTrigger == shouldActivate) {
+        return action;
+      }
+    }
+    return legal.first;
+  }
+
+  GameAction _chooseRevealedCard(
+    GameState state,
+    PlayerSeat seat,
+    SelectFromRevealedPrompt prompt,
+    List<GameAction> legal,
+  ) {
+    final board = state.boardOf(seat);
+    final totalEnergy =
+        board.activeEnergy +
+        board.restedEnergy +
+        board.leader.attachedEnergy +
+        board.characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
+    final byId = {for (final c in prompt.revealedCards) c.instanceId: c};
+    // The deck keeps what is better than the trash.
+    final isLost = prompt.search?.to == .trash;
+
+    SelectRevealedCardAction? bestAction;
+    int? bestScore;
+    for (final action in legal) {
+      if (action is! SelectRevealedCardAction) {
+        continue;
+      }
+      final id = action.chosenInstanceId;
+      if (id == null) {
+        continue;
+      }
+      final card = byId[id];
+      if (card == null) {
+        continue;
+      }
+      final worth = _cardWorth(catalog.require(card.cardId), totalEnergy);
+      final score = isLost ? -worth : worth;
+      if (score > (bestScore ?? (isLost ? score - 1 : -1))) {
+        bestScore = score;
+        bestAction = action;
+      }
+    }
+
+    if (bestAction != null) {
+      return bestAction;
+    }
+    for (final action in legal) {
+      if (action is SelectRevealedCardAction &&
+          action.chosenInstanceId == null) {
+        return action;
+      }
+    }
+    return legal.first;
+  }
+}
+
+bool _givesExtraTurn(
+  GameState state,
+  PlayerSeat seat,
+  List<EffectStep> effects,
+) =>
+    state.activePlayer == seat &&
+    state.nextTurnOf == null &&
+    effects.any((step) => step is ExtraTurnEffect);
+
+/// Whether another turn is worth a high price. Simulated matches, each played
+/// on with it and without it, say so only if it can end the match, if [seat]
+/// may not get another chance, or if it has no Characters but the one with the
+/// ability, [sourceId].
+bool _isTurnWorthIt(GameState state, PlayerSeat seat, String sourceId) {
+  final board = state.boardOf(seat);
+  return state.boardOf(seat.opponent).life.length <= 1 ||
+      board.life.isEmpty ||
+      board.characters.every((card) => card.instanceId == sourceId);
+}
+
+/// How much a player with [totalEnergy] wants to have [def] in hand.
+int _cardWorth(CardDefinition def, int totalEnergy) {
+  final cost = def.cost ?? 0;
+  var score = (def.power ?? 0) ~/ 10 + def.counter;
+  if (def.type == .character) {
+    score += 1000;
+  }
+  if (cost <= totalEnergy + 2) {
+    score += 1500;
+  }
+  if (def.counter >= 2000) {
+    score += 1200;
+  }
+  if (def.hasKeyword(.rush) ||
+      def.hasKeyword(.doubleAttack) ||
+      def.hasKeyword(.banish)) {
+    score += 1200;
+  }
+  if (def.hasKeyword(.blocker) || def.hasKeyword(.steadfast)) {
+    score += 900;
+  }
+  if (def.hasKeyword(.evasive)) {
+    score += 1000;
+  }
+  if (def.abilitiesFor(.onPlay).isNotEmpty) {
+    score += 800;
+  }
+  return score;
+}
