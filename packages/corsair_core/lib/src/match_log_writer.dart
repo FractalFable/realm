@@ -176,28 +176,33 @@ class const MatchLogWriter(final CardCatalog catalog) {
     PendingPrompt? prompt,
   ) {
     final seat = board.seat;
+    final trash = {for (final card in board.trash) card.instanceId};
     return {
-      for (final (place, cards, others) in [
-        (_Place.play, board.characters, other.characters),
-        (_Place.play, [?board.stage], const <CardInstance>[]),
-        (_Place.hand, board.hand, other.hand),
-        (_Place.deck, board.deck, other.deck),
-        (_Place.life, board.life, other.life),
-        (_Place.trash, board.trash, other.trash),
-        (
-          _Place.shown,
-          switch (prompt) {
-            SelectFromRevealedPrompt(:final player, :final revealedCards)
-                when player == seat =>
-              revealedCards,
-            LifeTriggerPrompt(:final player, :final lifeCard)
-                when player == seat =>
-              [lifeCard],
-            _ => const <CardInstance>[],
-          },
-          const <CardInstance>[],
-        ),
-      ])
+      for (final (place, cards, others)
+          in <(_Place, Iterable<CardInstance>, Object)>[
+            (_Place.play, board.characters, other.characters),
+            (_Place.play, [?board.stage], const <CardInstance>[]),
+            (_Place.hand, board.hand, other.hand),
+            (_Place.deck, board.deck, other.deck),
+            (_Place.life, board.life, other.life),
+            (_Place.trash, board.trash, other.trash),
+            (
+              _Place.shown,
+              switch (prompt) {
+                SelectFromRevealedPrompt(:final player, :final revealedCards)
+                    when player == seat =>
+                  // Those of the trash are still there, where everybody sees them.
+                  revealedCards.where(
+                    (card) => !trash.contains(card.instanceId),
+                  ),
+                LifeTriggerPrompt(:final player, :final lifeCard)
+                    when player == seat =>
+                  [lifeCard],
+                _ => const <CardInstance>[],
+              },
+              const <CardInstance>[],
+            ),
+          ])
         if (!identical(cards, others))
           for (final card in cards)
             card.instanceId: (place: place, owner: seat, card: card),
