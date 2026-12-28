@@ -9,14 +9,17 @@
 //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
 //   --absent <text>    Fail if this text is in the semantics tree at the end; repeatable
 //   --api <url>        Forward /api/ to this running server, as Caddy does in production
+//   --cards <folder>   Corsair only: play with the cards and pictures of this folder, through its bin/serve.dart
 //   --path <path>      Route to open (default /)
 //   --page <path>      Path of the page itself, before the #, as in a QR link (default /)
-//   --all              Shoot phone + desktop in light + dark, and a small and a sideways phone (default: phone light)
+//   --all              Shoot phone + desktop in light + dark, and a small and a sideways phone,
+//                      and a full HD screen in light + dark (default: phone light)
+//   --large            Shoot only a full HD screen, 1920x1080, in light + dark
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 //   --name <folder>    Save screenshots in build/preview/<app>/<folder>
 // PREVIEW_CHANNEL=chrome uses the installed Chrome instead of Playwright's Chromium.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
@@ -33,7 +36,7 @@ function fail(message) {
 }
 
 const args = process.argv.slice(2);
-const opts = { steps: [], expect: [], absent: [], page: '/', path: '/', api: null, name: '', all: false, list: false, build: true };
+const opts = { steps: [], expect: [], absent: [], page: '/', path: '/', api: null, cards: null, name: '', all: false, large: false, list: false, build: true };
 let app;
 while (args.length) {
   const arg = args.shift();
@@ -46,16 +49,25 @@ while (args.length) {
   } else if (arg === '--expect') opts.expect.push(value());
   else if (arg === '--absent') opts.absent.push(value());
   else if (arg === '--api') opts.api = value();
+  else if (arg === '--cards') opts.cards = resolve(value());
   else if (arg === '--name') opts.name = value();
   else if (arg === '--path') opts.path = value();
   else if (arg === '--page') opts.page = value();
   else if (arg === '--all') opts.all = true;
+  else if (arg === '--large') opts.large = true;
   else if (arg === '--list') opts.list = true;
   else if (arg === '--no-build') opts.build = false;
   else if (!arg.startsWith('-') && !app) app = arg;
   else fail(`unknown argument ${arg}`);
 }
 if (!runnable().includes(app)) fail(`pick an app: ${runnable().join(', ')}`);
+
+if (opts.cards) {
+  if (app !== 'corsair') fail('--cards is for corsair');
+  if (opts.api) fail('use --cards or --api, not both');
+  if (!existsSync(join(opts.cards, 'bin/serve.dart'))) fail(`no bin/serve.dart in ${opts.cards}`);
+}
+if (opts.all && opts.large) fail('--all has the large screen already');
 
 let chromium;
 try {
@@ -77,6 +89,27 @@ if (opts.build) {
     fail(`build\n${`${build.stdout}${build.stderr}`.split('\n').slice(-30).join('\n')}`);
   }
 } else if (!existsSync(webDir)) fail('no previous build; drop --no-build');
+
+let cards;
+if (opts.cards) {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await new Promise((done) => probe.once('listening', done));
+  const { port } = probe.address();
+  await new Promise((done) => probe.close(done));
+  cards = spawn('dart', ['run', 'bin/serve.dart', `${port}`], { cwd: opts.cards, stdio: ['ignore', 'ignore', 'pipe'] });
+  let errors = '';
+  cards.stderr.on('data', (data) => (errors += data));
+  cards.on('error', (e) => (errors += e.message));
+  process.on('exit', () => cards.kill());
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+  opts.api = `http://localhost:${port}`;
+  const isThere = () => fetch(`${opts.api}/api/v1/corsair/card-pack`).then((r) => r.ok, () => false);
+  let tries = 90; // The first start gets its packages.
+  while (!(await isThere())) {
+    if (cards.exitCode !== null || !--tries) fail(`the cards are not served\n${errors.slice(-1500)}`);
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+}
 
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -103,14 +136,17 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${server.address().port}${opts.page}#${opts.path}`; // Apps use Flutter's default hash routing.
+// Not 127.0.0.1, because a card server gives its pictures only to pages of localhost.
+const url = `http://localhost:${server.address().port}${opts.page}#${opts.path}`; // Apps use Flutter's default hash routing.
 
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };
-const shots = opts.all
+const large = ['light', 'dark'].map((scheme) => ({ name: 'large', width: 1920, height: 1080, scheme }));
+const shots = opts.large ? large : opts.all
   ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme }))).concat(
       { name: 'small', width: 320, height: 568, scheme: 'light' },
       { name: 'sideways', width: 667, height: 375, scheme: 'light' },
+      ...large,
     )
   : [{ ...phone, scheme: 'light' }];
 const outDir = join(root, 'build/preview', app, opts.name);
@@ -124,6 +160,8 @@ try {
     const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
     page.on('pageerror', (e) => problems.push(`${label}: ${e.message}`));
     page.on('console', (m) => {
+      // A card server has nothing else, such as accounts.
+      if (opts.cards && m.text().includes('404') && m.location().url.includes('/api/')) return;
       if (m.type() === 'error' || m.text().includes('EXCEPTION CAUGHT')) {
         problems.push(`${label}: ${m.text().slice(0, 600)}`);
       }
@@ -187,6 +225,7 @@ try {
 } finally {
   await browser.close();
   server.close();
+  cards?.kill();
 }
 if (problems.length) fail(`${problems.length} problem(s)\n${problems.join('\n')}`);
 console.log(`PREVIEW_OK: ${app}`);

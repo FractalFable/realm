@@ -45,6 +45,7 @@ CAUSES = {
     "screen": "clipped, hidden, or out of reach at some size, or for a screen reader",
     "wording": "a text or document that says something untrue",
     "clash": "two features that work alone and not together",
+    "interaction": "a card effect, cost, or rule that is wrong together with another one",
     "missing-test": "the code was right, but nothing proved it",
     "random-test": "a test that depends on time, order, or the machine",
     "other": "none of these; say what in the Lesson line",
