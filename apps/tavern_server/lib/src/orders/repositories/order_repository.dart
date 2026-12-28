@@ -9,6 +9,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
 import '../../menu/repositories/option_groups.dart';
+import '../../push/repositories/order_notice_repository.dart';
 import '../../stock/repositories/stock_ledger.dart';
 import '../../venue_code/repositories/venue_code_repository.dart';
 
@@ -351,6 +352,7 @@ INSERT INTO order_status_changes (order_id, status, account_id)
 VALUES (@id:uuid, @status, @account:uuid)'''),
       parameters: {'id': id, 'status': status.name, 'account': accountId},
     );
+    await OrderNoticeRepository.note(tx, id, status);
     if (status == .cancelled) {
       await returnStock(tx, id, accountId: accountId);
     }

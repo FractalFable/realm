@@ -69,7 +69,9 @@ import '../payments/besteron.dart';
 import '../payments/payment_provider.dart';
 import '../payments/repositories/online_payment_repository.dart';
 import '../payments/services/online_payment_service.dart';
+import '../push/repositories/order_notice_repository.dart';
 import '../push/repositories/push_repository.dart';
+import '../push/services/order_notice_service.dart';
 import '../push/services/push_service.dart';
 import '../recipes/repositories/recipe_repository.dart';
 import '../recipes/services/recipe_service.dart';
@@ -209,7 +211,7 @@ final class TavernDatabase._(
   late final OrderService orders = OrderService(
     OrderRepository(_pool),
     OrderRemovalRepository(_pool),
-    onChanged: () => live.publish(ordersChangedEvent),
+    onChanged: _ordersChanged,
     onPlaced: (order, takenBy) => unawaited(
       push.notify(
         order.table.isTakeaway ? .takeaway : .order,
@@ -314,7 +316,7 @@ final class TavernDatabase._(
   /// What the bar and the kitchen have to make.
   late final TicketService tickets = TicketService(
     TicketRepository(_pool),
-    onChanged: () => live.publish(ordersChangedEvent),
+    onChanged: _ordersChanged,
   );
 
   /// What the tables still have to pay.
@@ -330,7 +332,7 @@ final class TavernDatabase._(
         ..publish(billsChangedEvent)
         ..publish(fiscalChangedEvent);
     },
-    onMoved: () => live.publish(ordersChangedEvent),
+    onMoved: _ordersChanged,
   );
 
   /// What staff count at the end of a shift.
@@ -399,6 +401,17 @@ final class TavernDatabase._(
           .refused => (problem: .failed, detail: host),
         }, askedAt: sentAt),
   );
+
+  /// Tells guests when their takeaway orders are ready.
+  late final OrderNoticeService orderNotices = OrderNoticeService(
+    OrderNoticeRepository(_pool),
+    push,
+  );
+
+  void _ordersChanged() {
+    live.publish(ordersChangedEvent);
+    unawaited(orderNotices.sendNews());
+  }
 
   /// Whether the server and what it depends on are working. The server has
   /// started when somebody first asks for this.

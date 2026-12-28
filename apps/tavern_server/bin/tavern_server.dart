@@ -443,6 +443,7 @@ Future<void> _serve() async {
       health: health,
       live: database?.live,
       push: database?.push,
+      orderNotices: database?.orderNotices,
       venueCode: database?.venueCode,
       takeaway: features == null
           ? null
