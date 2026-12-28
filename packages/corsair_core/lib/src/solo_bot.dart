@@ -1,6 +1,7 @@
 import 'dart:math' show max, min;
 
 import 'ability.dart';
+import 'bot_style.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
@@ -53,6 +54,10 @@ class const SoloBot(
   /// What it cares about at [BotDifficulty.planning], or `null` for what the
   /// card pack says.
   final PlanningWeights? weights,
+
+  /// What it likes at [BotDifficulty.planning]. The others have no numbers to
+  /// tell which moves are about as good, so they play the same with each style.
+  final BotStyle style = .balanced,
 }) {
   /// Hard cap on [GameEngine.applyAction] calls per tactical decision.
   static const int maxLookaheadEvals = 24;
@@ -76,6 +81,7 @@ class const SoloBot(
     catalog,
     effort: effort,
     weights: weights ?? catalog.manifest.bot ?? const PlanningWeights(),
+    style: style,
   );
 
   /// [chooseAction] for a caller that already has the [legal] actions.

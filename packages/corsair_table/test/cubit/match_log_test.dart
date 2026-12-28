@@ -106,6 +106,7 @@ void main() {
       final log = logs().loadAll().single;
       expect(log.mode, 'soloBot');
       expect(log.difficulty, 'standard');
+      expect(log.style, isNull);
       expect(log.p1Handle, 'Ann');
       expect(log.result, isNull);
       expect(log.steps, hasLength(log.record.actions.length + 1));

@@ -9,5 +9,6 @@
 - **Long work on the asking thread**: `await` and streams alone never let a browser draw or take a tap; only a timer does. So the time since the last pause has to outlive single calls, as in `LocalPairPlayer`.
 - **Web parity**: the same seed gives the same match in JavaScript (`test/web_parity_test.dart` compares both and needs Node), so no negative shifts or products above 2^53.
 - **Where the code is**: `game_engine.dart` and `solo_bot.dart` hold the public members; the rest is in parts by topic, as extensions, in `lib/src/engine/` and `lib/src/bot/`. Put new code into the part that fits, not into the main file.
+- **Free bots** (`PlanningWeights.isFree`): `decide` hands them every legal move, also useless ones. Whatever picks among those moves for another reason than their score has to leave these out itself (`withoutVoid`, `withoutWaste`).
 - **Effects together**: use the `new-effect` skill for each new effect, cost, or option, and add it to `test/random_effects_test.dart`, which combines all of them at random.
 - **Tier**: Tier 3 for `lib/`; run `./scripts/changes.py`. Play with the `playtest` skill after a change of the bot, an effect, or a rule.

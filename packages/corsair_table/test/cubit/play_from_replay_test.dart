@@ -112,6 +112,29 @@ void main() {
     expect(cubit.canPlayFromHere, isTrue);
   });
 
+  test('the bot keeps its style in a try, and in the next one', () async {
+    final (record, step) = await playedMatch(open());
+    final cubit = open();
+    await cubit.loadReplay(
+      record: record,
+      viewer: .p1,
+      initialStep: step,
+      difficulty: .planning,
+      style: .aggressive,
+    );
+    for (var i = 0; i < 2; i++) {
+      cubit.playFromHere();
+      expect(table(cubit).isTry, isTrue);
+      expect(cubit.botStyle, BotStyle.aggressive);
+      await cubit.backToReplay();
+    }
+
+    // It is gone with the next replay, whose bot has none.
+    await cubit.loadReplay(record: record, viewer: .p1, initialStep: step);
+    cubit.playFromHere();
+    expect(cubit.botStyle, BotStyle.balanced);
+  });
+
   test('a try leaves nothing behind, and keeps what was there', () async {
     final (record, step) = await playedMatch(open());
     // An unfinished match waits while an older one is looked at.

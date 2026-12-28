@@ -39,6 +39,9 @@ typedef _OpenReplay = ({
 
   /// How well the bot played, or `null` if it was a person.
   BotDifficulty? difficulty,
+
+  /// What the bot likes.
+  BotStyle style,
 });
 
 /// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
@@ -83,6 +86,9 @@ class TableCubit extends Cubit<TableState> {
 
   /// Difficulty tier of the active [SoloBot] instance.
   BotDifficulty get botDifficulty => _bot.difficulty;
+
+  /// What the bot likes in a solo match.
+  BotStyle get botStyle => _bot.style;
 
   /// Base interval per replay step at `1x` auto-play speed.
   final Duration replayStepInterval;
@@ -268,6 +274,7 @@ class TableCubit extends Cubit<TableState> {
       viewer: viewer,
       initialStep: initialStep,
       difficulty: _bot.difficulty,
+      style: _bot.style,
       isGoldfish: isGoldfish,
     );
   }
@@ -317,6 +324,7 @@ class TableCubit extends Cubit<TableState> {
         viewer: tried.viewer,
         initialStep: tried.step,
         difficulty: replay.difficulty,
+        style: replay.style,
         isGoldfish: replay.mode == .goldfish,
       );
     }
@@ -339,7 +347,11 @@ class TableCubit extends Cubit<TableState> {
     _tried = (step: step, viewer: viewer);
     _localSeat = viewer.seat ?? .p1;
     _localActions.addAll(actions.take(step));
-    _bot = SoloBot(_catalog, difficulty: replay.difficulty ?? .planning);
+    _bot = SoloBot(
+      _catalog,
+      difficulty: replay.difficulty ?? .planning,
+      style: replay.style,
+    );
     var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
     if (replay.difficulty == null) {
       // The bot takes the place of a person.
@@ -370,6 +382,7 @@ class TableCubit extends Cubit<TableState> {
     required DeckList playerDeck,
     DeckList? botDeck,
     BotDifficulty difficulty = .standard,
+    BotStyle style = .balanced,
     int seed = 42,
     String playerHandle = 'You',
     String botHandle = 'Solo Bot',
@@ -379,7 +392,7 @@ class TableCubit extends Cubit<TableState> {
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
-    _bot = SoloBot(_catalog, difficulty: difficulty);
+    _bot = SoloBot(_catalog, difficulty: difficulty, style: style);
     final resolvedBotDeck =
         botDeck ?? _catalog.opponentDeck(against: playerDeck) ?? playerDeck;
     _startLocalMatch(
@@ -461,6 +474,7 @@ class TableCubit extends Cubit<TableState> {
         playerDeck: playerDeck,
         botDeck: opponentDeck,
         difficulty: _bot.difficulty,
+        style: _bot.style,
         seed: newMatchSeed(),
         playerHandle: playerHandle,
         botHandle: opponentHandle,
@@ -507,7 +521,7 @@ class TableCubit extends Cubit<TableState> {
     if (isClosed) {
       return false;
     }
-    _bot = SoloBot(_catalog, difficulty: saved.difficulty);
+    _bot = SoloBot(_catalog, difficulty: saved.difficulty, style: saved.style);
     _clearLocalMatch();
     _localActions.addAll(record.actions);
     _enterLocalMatch(
@@ -573,9 +587,9 @@ class TableCubit extends Cubit<TableState> {
   /// Loads a deterministic [ReplayRecord] at [initialStep] from [viewer]'s
   /// perspective.
   ///
-  /// For [playFromHere], [difficulty] is that of the bot in this match, or
-  /// `null` if people played it, and [isGoldfish] says that the opponent only
-  /// passed.
+  /// For [playFromHere], [difficulty] and [style] are those of the bot in this
+  /// match, without a difficulty if people played it, and [isGoldfish] says that
+  /// the opponent only passed.
   Future<void> loadReplay({
     required ReplayRecord record,
     String p1Handle = 'Player 1',
@@ -583,6 +597,7 @@ class TableCubit extends Cubit<TableState> {
     ViewerRole viewer = .spectator,
     int initialStep = 0,
     BotDifficulty? difficulty,
+    BotStyle style = .balanced,
     bool isGoldfish = false,
   }) async {
     _stopSessionTimers();
@@ -598,6 +613,7 @@ class TableCubit extends Cubit<TableState> {
           p2Handle: p2Handle,
           mode: isGoldfish ? .goldfish : .soloBot,
           difficulty: difficulty,
+          style: style,
         );
         emit(
           TableActive(
@@ -1246,6 +1262,9 @@ class TableCubit extends Cubit<TableState> {
           ? MatchRecord.tryMode
           : _localMatches?.slot ?? mode.name,
       difficulty: mode == .soloBot ? _bot.difficulty.name : null,
+      style: mode == .soloBot && _bot.style != .balanced
+          ? _bot.style.name
+          : null,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
       resumes: resumes,
@@ -1284,6 +1303,7 @@ class TableCubit extends Cubit<TableState> {
       SavedLocalMatch(
         mode: mode,
         difficulty: _bot.difficulty,
+        style: _bot.style,
         p1Handle: _localP1Handle,
         p2Handle: _localP2Handle,
         record: record,

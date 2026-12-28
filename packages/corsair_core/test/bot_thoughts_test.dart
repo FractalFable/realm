@@ -89,6 +89,18 @@ void main() {
       ),
     )!;
     expect([for (final move in thoughts.moves) move.score], [14.6, 15]);
+    final styled = BotThoughts.of(
+      catalog,
+      state,
+      const PlannedMove(
+        [EndMainPhaseAction(), ConcedeAction()],
+        [15, 15],
+        why: .style,
+        ownScore: 12,
+      ),
+    )!;
+    expect([for (final move in styled.moves) move.score], [12, 15]);
+    expect(styled.lines.first, contains('fits its style'));
     for (final (_, planned) in decisions) {
       expect(planned.ownScore, planned.why == .quieter ? isNotNull : isNull);
       if (planned.ownScore case final own?) {

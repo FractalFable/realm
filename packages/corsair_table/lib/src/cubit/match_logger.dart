@@ -14,6 +14,7 @@ class MatchLogger {
     required ReplayRecord record,
     required this.mode,
     required this.difficulty,
+    required this.style,
     required this.p1Handle,
     required this.p2Handle,
     bool resumes = false,
@@ -58,6 +59,9 @@ class MatchLogger {
 
   /// See [MatchRecord.difficulty].
   final String? difficulty;
+
+  /// See [MatchRecord.style].
+  final String? style;
 
   /// What the player is called.
   final String p1Handle;
@@ -142,6 +146,7 @@ class MatchLogger {
     id: _id,
     mode: mode,
     difficulty: difficulty,
+    style: style,
     p1Handle: p1Handle,
     p2Handle: p2Handle,
     startedAt: _startedAt,

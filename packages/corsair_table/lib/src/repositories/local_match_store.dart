@@ -16,6 +16,9 @@ class const SavedLocalMatch({
   /// How well the bot plays.
   required final BotDifficulty difficulty,
 
+  /// What the bot likes.
+  required final BotStyle style,
+
   /// What the player is called.
   required final String p1Handle,
 
@@ -34,6 +37,11 @@ class const SavedLocalMatch({
           final other => throw FormatException('Not a local match: $other'),
         },
         difficulty: BotDifficulty.fromName(json['difficulty']! as String),
+        // Older matches have none.
+        style: switch (json['style']) {
+          final String name => BotStyle.fromName(name),
+          _ => .balanced,
+        },
         p1Handle: json['p1Handle']! as String,
         p2Handle: json['p2Handle']! as String,
         record: ReplayRecord.fromJson(json['record']! as Map<String, Object?>),
@@ -43,6 +51,7 @@ class const SavedLocalMatch({
   Map<String, Object?> toJson() => {
     'mode': mode.name,
     'difficulty': difficulty.name,
+    if (style != .balanced) 'style': style.name,
     'p1Handle': p1Handle,
     'p2Handle': p2Handle,
     'record': record.toJson(),

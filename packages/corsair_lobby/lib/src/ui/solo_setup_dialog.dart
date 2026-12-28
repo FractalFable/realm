@@ -8,6 +8,9 @@ import 'package:realm_ui/realm_ui.dart';
 class const SoloSetupDraft({
   required final DeckList opponentDeck,
   required final BotDifficulty difficulty,
+
+  /// Always [BotStyle.balanced] for a bot that has no styles.
+  final BotStyle style = .balanced,
 });
 
 /// Precomputed Leader and main-deck summary for a solo opponent deck.
@@ -220,6 +223,7 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
     ownDecks: widget.ownDecks,
   );
   late BotDifficulty _difficulty = widget.initialDifficulty;
+  BotStyle _style = .balanced;
 
   /// One of [_opponentDecks], of which several can have the same Leader.
   late DeckList? _selectedDeck = _initialDeck();
@@ -247,8 +251,13 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
     if (selected == null) {
       return;
     }
-    Navigator.of(context)
-        .pop(SoloSetupDraft(opponentDeck: selected, difficulty: _difficulty));
+    Navigator.of(context).pop(
+      SoloSetupDraft(
+        opponentDeck: selected,
+        difficulty: _difficulty,
+        style: _difficulty == .planning ? _style : .balanced,
+      ),
+    );
   }
 
   @override
@@ -299,6 +308,38 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               ),
             ],
           ),
+          if (_difficulty == .planning)
+            Column(
+              crossAxisAlignment: .start,
+              spacing: 8,
+              children: [
+                Text('Play Style', style: texts.label),
+                Wrap(
+                  key: const ValueKey('corsair_solo_setup_style'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final style in BotStyle.values)
+                      Semantics(
+                        identifier: 'corsair_solo_setup_style_${style.name}',
+                        child: RealmChip(
+                          key: ValueKey(
+                            'corsair_solo_setup_style_${style.name}',
+                          ),
+                          selected: _style == style,
+                          onSelected: (_) => setState(() => _style = style),
+                          child: Text(soloStyleLabel(style)),
+                        ),
+                      ),
+                  ],
+                ),
+                Text(
+                  soloStyleDescription(_style, _previewCatalog.words),
+                  key: const ValueKey('corsair_solo_setup_style_hint'),
+                  style: texts.small.copyWith(color: colors.inkSoft),
+                ),
+              ],
+            ),
           if (!hasOpponentDecks)
             Text(
               'No opponent decks are legal for the active card catalog.',
@@ -559,3 +600,29 @@ String soloDifficultyDescription(BotDifficulty difficulty) =>
       .planning =>
         'The strongest: tries out how its turn can go before it acts.',
     };
+
+/// Human-readable display label for a [BotStyle].
+String soloStyleLabel(BotStyle style) => switch (style) {
+  .balanced => 'Balanced',
+  .aggressive => 'Aggressive',
+  .careful => 'Careful',
+};
+
+/// What a [BotStyle] looks like at the table, in the [words] of the game.
+String soloStyleDescription(BotStyle style, GameWords words) => switch (style) {
+  .balanced => 'Plays whatever wins most often.',
+  .aggressive =>
+    'Goes for your ${words.life} and rarely stops to defend itself.',
+  .careful =>
+    'Fights your ${words.characters} first and holds back its '
+        '${words.keyword(.blocker)}s.',
+};
+
+/// What the bot is called at the table.
+String soloBotName(BotDifficulty difficulty, BotStyle style) => switch ([
+  if (difficulty != .standard) soloDifficultyLabel(difficulty),
+  if (style != .balanced) soloStyleLabel(style),
+]) {
+  [] => 'Solo Bot',
+  final parts => 'Solo Bot (${parts.join(', ')})',
+};

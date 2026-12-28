@@ -277,6 +277,9 @@ class const MatchRecord({
   /// How well the bot played, if there was one.
   final String? difficulty,
 
+  /// The name of its `BotStyle`, if it has one of its own.
+  final String? style,
+
   /// `null` for a match that was not finished.
   final MatchResult? result,
 
@@ -302,6 +305,7 @@ class const MatchRecord({
       id: json['id']! as String,
       mode: json['mode']! as String,
       difficulty: json['difficulty'] as String?,
+      style: json['style'] as String?,
       p1Handle: json['p1Handle']! as String,
       p2Handle: json['p2Handle']! as String,
       startedAt: json['startedAt']! as int,
@@ -372,6 +376,7 @@ class const MatchRecord({
         id: id,
         mode: mode,
         difficulty: difficulty,
+        style: style,
         p1Handle: p1Handle,
         p2Handle: p2Handle,
         startedAt: startedAt,
@@ -397,6 +402,7 @@ class const MatchRecord({
     'problems': [for (final problem in problems) problem.toJson()],
     'mode': mode,
     'difficulty': ?difficulty,
+    'style': ?style,
     'p1Handle': p1Handle,
     'p2Handle': p2Handle,
     'startedAt': startedAt,
