@@ -203,4 +203,29 @@ void main() {
     }
     expect(() => MatchEmote.fromName('unknown'), throwsArgumentError);
   });
+
+  test('rematch messages survive the wire', () {
+    expect(
+      MatchClientMessage.fromJson(const AskForRematchMessage().toJson()),
+      isA<AskForRematchMessage>(),
+    );
+    for (final message in const [
+      MatchRematchMessage(
+        asked: true,
+        opponentAsked: false,
+        opponentHere: true,
+        wasRated: true,
+      ),
+      MatchRematchMessage(
+        asked: false,
+        opponentAsked: false,
+        opponentHere: false,
+        wasRated: false,
+        nextMatchId: 'next',
+        problem: 'No room.',
+      ),
+    ]) {
+      expect(MatchServerMessage.fromJson(message.toJson()), message);
+    }
+  });
 }

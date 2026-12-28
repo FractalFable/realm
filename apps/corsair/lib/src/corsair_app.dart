@@ -373,7 +373,7 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
       GoRoute(
         path: CorsairRoutes.matchPattern,
-        builder: (_, state) => _TableRouteScreen(
+        builder: (context, state) => _TableRouteScreen(
           launch: _OnlineMatchLaunch(
             matchId: state.pathParameters['matchId'] ?? '',
           ),
@@ -381,6 +381,12 @@ class _CorsairAppState extends State<CorsairApp> {
           resolvePlayerHandle: _resolvePlayerHandle,
           storage: _modeStorage,
           onBack: _exitTable,
+          // Instead of the match that is over, so that the browser's way back
+          // does not lead there and forward again.
+          onRematch: (matchId) => Router.neglect(
+            context,
+            () => _router.go(CorsairRoutes.match(matchId)),
+          ),
         ),
       ),
       GoRoute(
@@ -1329,8 +1335,11 @@ class _TableRouteScreen extends StatefulWidget {
     required this.resolveDefaultDeck,
     required this.resolvePlayerHandle,
     required this.onBack,
+    this.onRematch,
   });
 
+  /// Opens the next match with the same opponent.
+  final ValueChanged<String>? onRematch;
   final _TableLaunch launch;
   final AppStorage storage;
   final DeckList Function() resolveDefaultDeck;
@@ -1342,10 +1351,23 @@ class _TableRouteScreen extends StatefulWidget {
 }
 
 class _TableRouteScreenState extends State<_TableRouteScreen> {
+  /// Where the last match of this page began.
+  TableCubit? _table;
+
   @override
   void initState() {
     super.initState();
     _triggerLaunch(widget.launch);
+  }
+
+  /// The browser's way back leaves the table, too. Otherwise the opponent would
+  /// see somebody there who is gone.
+  @override
+  void dispose() {
+    if (widget.launch case _OnlineMatchLaunch(:final matchId)) {
+      unawaited(_table?.leaveOnlineMatch(matchId));
+    }
+    super.dispose();
   }
 
   @override
@@ -1429,7 +1451,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   }
 
   void _triggerLaunch(_TableLaunch launch) {
-    final table = context.read<TableCubit>();
+    final table = _table = context.read<TableCubit>();
     final handle = widget.resolvePlayerHandle();
     switch (launch) {
       case _SoloLaunch(
@@ -1508,16 +1530,35 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     }
   }
 
+  /// The next match with the same opponent, once it has started.
+  String? _rematchOf(TableState state) => switch ((widget.launch, state)) {
+    (
+      _OnlineMatchLaunch(:final matchId),
+      TableActive(:final projectedState, :final rematch?),
+    )
+        when projectedState.matchId == matchId =>
+      rematch.nextMatchId,
+    _ => null,
+  };
+
   @override
-  Widget build(BuildContext context) => MatchReviewScope(
-    child: GameTableScreen(
-      onBack: widget.onBack,
-      storage: widget.storage,
-      reviewBuilder: buildMatchReview,
-      cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-        card: card,
-        catalog: context.read<TableCubit>().catalog,
-        fallback: fallback,
+  Widget build(BuildContext context) => BlocListener<TableCubit, TableState>(
+    listenWhen: (before, after) => _rematchOf(before) != _rematchOf(after),
+    listener: (_, state) {
+      if (_rematchOf(state) case final next?) {
+        widget.onRematch?.call(next);
+      }
+    },
+    child: MatchReviewScope(
+      child: GameTableScreen(
+        onBack: widget.onBack,
+        storage: widget.storage,
+        reviewBuilder: buildMatchReview,
+        cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+          card: card,
+          catalog: context.read<TableCubit>().catalog,
+          fallback: fallback,
+        ),
       ),
     ),
   );

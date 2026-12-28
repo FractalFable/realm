@@ -73,6 +73,10 @@ final class const TableActive({
   /// The step of the replay from which this match goes on, or `null` for a match
   /// from its beginning.
   final int? triedFrom,
+
+  /// Whether there will be another match after this one, which was online. `null`
+  /// until it is over, and where the server knows no rematch.
+  final MatchRematchMessage? rematch,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -163,6 +167,8 @@ final class const TableActive({
     int? replaySpeed,
     TableLegalHints? legalHints,
     bool? opponentActing,
+    MatchRematchMessage? rematch,
+    bool clearRematch = false,
   }) => TableActive(
     mode: mode ?? this.mode,
     projectedState: projectedState ?? this.projectedState,
@@ -192,6 +198,7 @@ final class const TableActive({
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
     triedFrom: triedFrom,
+    rematch: clearRematch ? null : (rematch ?? this.rematch),
   );
 
   @override
@@ -219,7 +226,8 @@ final class const TableActive({
           other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints &&
           other.opponentActing == opponentActing &&
-          other.triedFrom == triedFrom);
+          other.triedFrom == triedFrom &&
+          other.rematch == rematch);
 
   @override
   int get hashCode => Object.hash(
@@ -246,7 +254,7 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
-    Object.hash(opponentActing, triedFrom),
+    Object.hash(opponentActing, triedFrom, rematch),
   );
 }
 

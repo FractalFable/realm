@@ -413,6 +413,86 @@ void main() {
     expect(find.text('Joining match match-live-99...'), findsOneWidget);
   });
 
+  testWidgets('a rematch opens the next match, and not another time', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final server = FakeMatchSessionRepository();
+    addTearDown(server.dispose);
+    await tester.pumpWidget(
+      CorsairApp(dependencies: _testDependencies(matchRepository: server)),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
+        .goCorsairMatch('first');
+    await tester.pump();
+    await tester.pump();
+
+    final catalog = buildDefaultCorsairCatalog();
+    MatchSnapshotMessage snapshot(String matchId, {required bool isOver}) {
+      final match = GameEngine(catalog)
+          .createMatch(
+            matchId: matchId,
+            p1Deck: buildStarterDeck(.red),
+            p2Deck: buildStarterDeck(.blue),
+            seed: 5,
+          )
+          .valueOrNull!;
+      return MatchSnapshotMessage(
+        state: projectGameState(
+          isOver
+              ? match.copyWith(
+                  phase: .gameOver,
+                  clearPrompt: true,
+                  winner: .p1,
+                  endReason: .concede,
+                )
+              : match,
+          .p1,
+        ),
+        p1Handle: 'Captain',
+        p2Handle: 'Rival',
+      );
+    }
+
+    const started = MatchRematchMessage(
+      asked: false,
+      opponentAsked: false,
+      opponentHere: true,
+      wasRated: false,
+      nextMatchId: 'second',
+    );
+    server
+      ..emit(snapshot('first', isOver: true))
+      ..emit(started);
+    // The page that connects has a spinner, so nothing settles. The old stream
+    // closes outside of the test's clock.
+    await tester.pump();
+    await tester.pump();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect(server.connectedMatchIds, ['first', 'second']);
+
+    server.emit(snapshot('second', isOver: false));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_game_over_banner')),
+      findsNothing,
+    );
+    expect(server.connectedMatchIds, ['first', 'second']);
+
+    // Leaving without the button of the table, as with the browser's way back.
+    expect(server.isConnected, isTrue);
+    tester.element(find.byType(GameTableScreen)).goCorsairLobby();
+    await tester.pump();
+    await tester.pump();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    expect(server.isConnected, isFalse);
+  });
+
   testWidgets('Account tab renders SignIn when signed out and Profile when '
       'signed in', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
