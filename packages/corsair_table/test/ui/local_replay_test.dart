@@ -79,7 +79,7 @@ void main() {
       expect(active.projectedState.phase, TurnPhase.main);
       final hand = tester.widgetList<BoardCardTile>(
         find.descendant(
-          of: _key('corsair_replay_bar'),
+          of: _key('corsair_open_hand_${active.bottomSeat.name}'),
           matching: find.byType(BoardCardTile),
         ),
       );

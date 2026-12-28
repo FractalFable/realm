@@ -655,32 +655,42 @@ class ProjectedGameState implements MatchView {
 
 /// Projects authoritative [state] into a wire-safe [ProjectedGameState] for
 /// [viewer].
-ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
-    ProjectedGameState(
-      matchId: state.matchId,
-      turnNumber: state.turnNumber,
-      firstPlayer: state.firstPlayer,
-      activePlayer: state.activePlayer,
-      phase: state.phase,
-      turnPhaseId: state.turnPoint?.id,
-      viewer: viewer,
-      p1: _projectBoard(state.p1, viewer),
-      p2: _projectBoard(state.p2, viewer),
-      battle: state.battle?.projected,
-      powerModifiers: state.powerModifiers,
-      costModifiers: state.costModifiers,
-      keywordModifiers: state.keywordModifiers,
-      restrictions: state.restrictions,
-      handsTrashed: state.handsTrashed,
-      remembered: state.remembered,
-      nextTurnOf: state.nextTurnOf,
-      pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
-      pendingTriggers: _projectPendingTriggers(state),
-      sequence: state.sequence,
-      winner: state.winner,
-      endReason: state.endReason,
-      log: [for (final entry in state.log) ?entry.seenBy(viewer.seat)],
-    );
+///
+/// With [openHands], the viewer sees both hands, and what the log says about
+/// them. Only for a match in which nobody has anything to hide, as when bots
+/// play: a server never sends this.
+ProjectedGameState projectGameState(
+  GameState state,
+  ViewerRole viewer, {
+  bool openHands = false,
+}) => ProjectedGameState(
+  matchId: state.matchId,
+  turnNumber: state.turnNumber,
+  firstPlayer: state.firstPlayer,
+  activePlayer: state.activePlayer,
+  phase: state.phase,
+  turnPhaseId: state.turnPoint?.id,
+  viewer: viewer,
+  p1: _projectBoard(state.p1, openHands ? .p1 : viewer),
+  p2: _projectBoard(state.p2, openHands ? .p2 : viewer),
+  battle: state.battle?.projected,
+  powerModifiers: state.powerModifiers,
+  costModifiers: state.costModifiers,
+  keywordModifiers: state.keywordModifiers,
+  restrictions: state.restrictions,
+  handsTrashed: state.handsTrashed,
+  remembered: state.remembered,
+  nextTurnOf: state.nextTurnOf,
+  pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
+  pendingTriggers: _projectPendingTriggers(state),
+  sequence: state.sequence,
+  winner: state.winner,
+  endReason: state.endReason,
+  log: [
+    for (final entry in state.log)
+      ?entry.seenBy(openHands ? entry.hiddenFor : viewer.seat),
+  ],
+);
 
 List<ProjectedPendingTrigger> _projectPendingTriggers(GameState state) {
   if (state.pendingTriggers.isEmpty) {

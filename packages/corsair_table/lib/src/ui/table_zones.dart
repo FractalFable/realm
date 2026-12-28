@@ -41,6 +41,9 @@ class const TableMetrics._({
 
     /// How many places for Characters a board shows.
     int places = 5,
+
+    /// For how many hands there has to be room.
+    int hands = 1,
   }) {
     // Beside the Characters, or in a row of their own: Life, the Leader, the
     // Stage, and the two piles.
@@ -51,7 +54,7 @@ class const TableMetrics._({
     TableMetrics layout({required bool stacked}) {
       final rows = stacked ? 4 : 2;
       // The lines around the boards, and the edges of the hand.
-      final height = room.height - 22 - (rows + 2) * gap;
+      final height = room.height - 22 - (rows + 1 + hands) * gap;
       final least = (isPhone ? 48 : 56) * grow;
       // Life and the piles are narrower than a card, but not too narrow.
       // The line before the Characters lies between two gaps.
@@ -65,15 +68,15 @@ class const TableMetrics._({
           : (width - 2 * least - gaps) / (places + 2);
       // The hand gets a little less than a row of the table, but on a phone
       // that would be too little to read.
-      final byHeight =
-          height / (rows + (isPhone ? 1 : 0.76)) / BoardCardTile.ratio;
+      final share = isPhone && hands < 2 ? 1 : 0.76;
+      final byHeight = height / (rows + hands * share) / BoardCardTile.ratio;
       final card = math.max(math.min(byHeight, byWidth), least);
       final cardWidth = math.min(card, byWidth).floorToDouble();
       final rest = height - rows * BoardCardTile.heightFor(cardWidth);
       return TableMetrics._(
         stacked: stacked,
         cardWidth: cardWidth,
-        handCardWidth: (rest / BoardCardTile.ratio)
+        handCardWidth: (rest / math.max(hands, 1) / BoardCardTile.ratio)
             .clamp(
               least,
               math.max(

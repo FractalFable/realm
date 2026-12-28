@@ -167,6 +167,7 @@ void main() {
 
     final other = open();
     await other.loadReplay(record: end.replayRecord!);
+    other.setReplayViewer(.spectator, openHands: true);
     expect(table(other).replayGoesOn, isFalse);
     var turns = 0;
     while (table(other).replayStep != table(other).replayTotalSteps) {
@@ -243,6 +244,49 @@ void main() {
       ..playFromHere();
     expect(cubit.botDifficulty, BotDifficulty.standard);
     expect(table(cubit).p1Handle, 'Red (Bot)');
+  });
+
+  test('shows both hands, one of them, or none', () async {
+    final cubit = await paused();
+    void expectHands({required bool p1, required bool p2}) {
+      final ProjectedGameState(p1: red, p2: blue) = table(cubit).projectedState;
+      expect(red.visibleHand?.length, p1 ? red.handCount : null);
+      expect(blue.visibleHand?.length, p2 ? blue.handCount : null);
+      expect(table(cubit).hasOpenHands, p1 && p2);
+    }
+
+    expectHands(p1: true, p2: true);
+    for (final (viewer, isOpen, p1, p2) in const [
+      (ViewerRole.p1, false, true, false),
+      (ViewerRole.p2, false, false, true),
+      (ViewerRole.spectator, false, false, false),
+      (ViewerRole.spectator, true, true, true),
+    ]) {
+      cubit.setReplayViewer(viewer, openHands: isOpen);
+      expectHands(p1: p1, p2: p2);
+      // It stays so with new moves, back, and by turn.
+      cubit.stepReplayTurn();
+      expectHands(p1: p1, p2: p2);
+      cubit.stepReplay(-1);
+      expectHands(p1: p1, p2: p2);
+      cubit
+        ..seekReplay(0)
+        ..stepReplayTurn();
+      expectHands(p1: p1, p2: p2);
+      cubit.playFromHere();
+      expect(table(cubit).isTry, isTrue);
+      expect(table(cubit).hasOpenHands, isFalse);
+      await cubit.backToReplay();
+      expectHands(p1: p1, p2: p2);
+    }
+  });
+
+  test('another replay begins with closed hands', () async {
+    final cubit = await paused();
+    cubit.stepReplayTurn();
+    await cubit.loadReplay(record: table(cubit).replayRecord!);
+    expect(table(cubit).projectedState.p1.visibleHand, isNull);
+    expect(table(cubit).projectedState.p2.visibleHand, isNull);
   });
 
   test('a match that begins afterwards has nothing of it', () async {
