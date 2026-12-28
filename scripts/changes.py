@@ -42,6 +42,8 @@ RULES: list[tuple[int, list[str]]] = [
     ]),
     (3, [
         "packages/realm_core/**", "packages/realm_server_kit/**", "packages/*_protocol/**",
+        # Each rule and effect meets all others, and a wrong one ruins a match.
+        "packages/corsair_core/lib/**",
         "apps/*_server/**", "**/bloc/**", "**/cubit/**", "**/services/**",
         "**/repositories/**", "**/server/**", "**/db/**", "**/pubspec.*", ".claude/**",
         ".mcp.json", ".github/**", "docs/REVIEW_POLICY.md", "docs/MODEL_ROUTING.md",

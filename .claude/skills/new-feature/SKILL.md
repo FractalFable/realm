@@ -53,7 +53,7 @@ Export only the screen, Cubit, and repository types. Features never import each 
 
 - Cubit tests with `bloc_test` and the fake: every state change, including failure and retry (first time in a package: `dart pub -C packages/<name> add dev:bloc_test`)
 - Widget test: light and dark, 2 branding seeds, phone and desktop sizes, a small phone (320 wide) and one held sideways with double text size in the longest language, and the four accessibility guidelines (`docs/TESTING_AND_DEBUGGING.md` §2)
-- The `preview` skill: drive the main flow in the real app and look at the screenshot. Then open the new screen with `--all` and look at `small` and `sideways` too: can you reach everything? `--all` repeats every step at each size, so stop before the step that saves something
+- The `preview` skill: drive the main flow in the real app and look at the screenshot. Then open the new screen with `--all` and look at `small`, `sideways`, and `large` too: can you reach everything, and does it pass "Judge a screen like its user"? `--all` repeats every step at each size, so stop before the step that saves something
 - **Together with the others**: turn every feature on, and use this one next to those you listed in section 1. For Tavern, extend `scripts/run_order_e2e.mjs` where they meet. Load the page again halfway, and don't let the script repeat a step that a user would not
 - A flow in `apps/<app>/flows.json`, so CI repeats that proof on every PR
 

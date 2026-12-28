@@ -8,4 +8,4 @@
 - **Card names**: text that names a card uses `CardDefinition.nameWithId`, because different cards have the same name.
 - **Long work on the asking thread**: `await` and streams alone never let a browser draw or take a tap; only a timer does. So the time since the last pause has to outlive single calls, as in `LocalPairPlayer`.
 - **Web parity**: the same seed gives the same match in JavaScript (`test/web_parity_test.dart` compares both and needs Node), so no negative shifts or products above 2^53.
-- **Tier**: at least Tier 2 (Tier 3 for shared domain/rules changes); run `./scripts/changes.py`.
+- **Tier**: Tier 3 for `lib/`; run `./scripts/changes.py`. Play with the `playtest` skill after a change of the bot, an effect, or a rule.
