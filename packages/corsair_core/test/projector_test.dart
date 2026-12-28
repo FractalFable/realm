@@ -651,6 +651,37 @@ void main() {
   });
 
   group('ReplayRecord and replayToStep', () {
+    test('keeps checkpoints that are in the match, in order', () {
+      final deck = DeckList(name: 'Any', leaderId: 'L', mainDeck: const []);
+      final record = ReplayRecord(
+        matchId: 'm',
+        packVersion: '1',
+        seed: 1,
+        p1Deck: deck,
+        p2Deck: deck,
+        actions: const [
+          ReplayActionEntry(seq: 1, actor: .p1, action: ConcedeAction()),
+        ],
+      );
+      expect(record.checkpoints, isEmpty);
+      expect(record.toJson(), isNot(contains('checkpoints')));
+      final marked = record.withCheckpoints([1, 2, 0, -1, 1]);
+      expect(marked.checkpoints, [0, 1]);
+      expect(marked.actions, record.actions);
+      final json = jsonDecode(jsonEncode(marked.toJson()));
+      expect(ReplayRecord.fromJson(json as Map<String, Object?>).checkpoints, [
+        0,
+        1,
+      ]);
+      expect(
+        () => ReplayRecord.fromJson({
+          ...record.toJson(),
+          'checkpoints': ['x'],
+        }),
+        throwsA(isA<TypeError>()),
+      );
+    });
+
     test('reproduces exact GameState at step 0, mid-game, and end-game', () {
       final catalog = _buildTestCatalog();
       final engine = GameEngine(catalog);

@@ -86,6 +86,19 @@ void main() {
     expect(decodedClient.action, isA<ChooseTurnOrderAction>());
   });
 
+  test('SetCheckpointRequest round-trips JSON and rejects bad input', () {
+    const request = SetCheckpointRequest(matchId: 'm-1', sequence: 7);
+    final decoded = setCheckpoint.decodeRequest(
+      setCheckpoint.encodeRequest(request),
+    );
+    expect(decoded.matchId, 'm-1');
+    expect(decoded.sequence, 7);
+    expect(
+      () => setCheckpoint.decodeRequest(const {'matchId': 'm-1'}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
   test('Deck, room, matchmaking, and replay DTOs round-trip JSON', () {
     final now = DateTime.utc(2026, 12, 24, 12);
     final deck = SavedDeckDto(

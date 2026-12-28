@@ -116,6 +116,29 @@ class const GetReplayRequest({required final String matchId}) {
   Map<String, Object?> toJson() => {'matchId': matchId};
 }
 
+/// Marks a moment of one's own match, so that it is easy to find in the replay.
+/// The same moment counts once, so a request can be sent again.
+@immutable
+class const SetCheckpointRequest({
+  required final String matchId,
+
+  /// The [ProjectedGameState.sequence] of the table that the player saw.
+  required final int sequence,
+}) {
+  /// Decodes a [SetCheckpointRequest] from JSON.
+  factory SetCheckpointRequest.fromJson(Map<String, Object?> json) =>
+      SetCheckpointRequest(
+        matchId: json['matchId']! as String,
+        sequence: json['sequence']! as int,
+      );
+
+  /// Encodes this request to JSON.
+  Map<String, Object?> toJson() => {'matchId': matchId, 'sequence': sequence};
+
+  /// How many checkpoints a player can set in a match.
+  static const maxPerMatch = 20;
+}
+
 /// Full deterministic replay payload for playback in `corsair_table`.
 @immutable
 class const MatchReplayResponse({
@@ -636,6 +659,16 @@ const getReplay = Endpoint<GetReplayRequest, MatchReplayResponse>.post(
   encodeResponse: _encodeMatchReplay,
 );
 
+/// Sets a checkpoint in a match of the signed-in player. Nobody else gets to
+/// know about it.
+const setCheckpoint = Endpoint<SetCheckpointRequest, EmptyPayload>.post(
+  '/api/v1/matches/checkpoints',
+  decodeRequest: SetCheckpointRequest.fromJson,
+  encodeRequest: _encodeSetCheckpoint,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
 /// Builds the match WebSocket path for [matchId].
 String matchWebSocketPath(String matchId) => '/api/v1/matches/$matchId/ws';
 
@@ -649,5 +682,6 @@ Map<String, Object?> _encodeLiveMatchList(LiveMatchListResponse v) =>
 Map<String, Object?> _encodeActiveMatch(ActiveMatchResponse v) => v.toJson();
 Map<String, Object?> _encodeMatchResults(MatchResultsResponse v) => v.toJson();
 Map<String, Object?> _encodeReplayList(ReplayListResponse v) => v.toJson();
+Map<String, Object?> _encodeSetCheckpoint(SetCheckpointRequest v) => v.toJson();
 Map<String, Object?> _encodeGetReplay(GetReplayRequest v) => v.toJson();
 Map<String, Object?> _encodeMatchReplay(MatchReplayResponse v) => v.toJson();
