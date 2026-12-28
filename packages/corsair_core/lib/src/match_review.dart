@@ -140,7 +140,8 @@ class MatchReviewer {
   static const _guesses = 36;
   static const _firstGuesses = 12;
 
-  /// The [ReviewedMove.step] of each decision in which [seat] had a choice.
+  /// The [ReviewedMove.step] of each decision in which [seat] had a choice. Who
+  /// gave up while the opponent had to act had none, so that is not one.
   late final List<int> decisions = [
     for (var i = 0; i + 1 < _states.length; i++)
       if (_actions[i].actor == seat &&
@@ -183,7 +184,7 @@ class MatchReviewer {
                 (played is ConcedeAction ? _leastToGiveUp : _least) &&
             _isSure(results);
     String told(GameAction action) =>
-        moveInWords(catalog, state, action, forPlayers: true);
+        moveInWords(catalog, state, action, seenBy: seat);
     return ReviewedMove(
       step: step,
       turn: state.turnNumber,
@@ -214,14 +215,15 @@ class MatchReviewer {
         return null;
       }
       if (state.isGameOver || state.turnNumber != turn) {
-        break;
+        return before;
       }
       if (state.pendingPrompt == null && state.battle == null) {
         final after = _bot.winNowOf(state, seat) ?? 0;
         return before - after >= 0.2 ? before : null;
       }
     }
-    return before;
+    // Nobody knows how this turn went on.
+    return null;
   }
 
   /// Whether more guesses could still show that the second move is better.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_review/src/reviewers/open_review.dart';
 import 'package:corsair_review/src/reviewers/review_job.dart';
@@ -61,6 +63,35 @@ void main() {
       openThread: (job) => Stream.error(StateError('broken')),
     );
     expect(review, emitsError(isStateError));
+  });
+
+  test('starts nothing more once nobody listens', () async {
+    final threads = [
+      for (var i = 0; i < 2; i++) StreamController<ReviewNews>(),
+    ];
+    final late = StreamController<void>();
+    // The first one takes a moment to stop, and meanwhile the other is lost.
+    threads.first.onCancel = () => late.done;
+    final heard = <ReviewNews>[];
+    final listener = shareReview(
+      catalog,
+      record,
+      .p1,
+      threads: 2,
+      openThread: (job) => threads[job.part].stream,
+    ).listen(heard.add);
+    await pumpEventQueue();
+    threads.last.addError(const ReviewThreadLost('gone'));
+    final cancelled = listener.cancel();
+    late.stream.listen((_) {});
+    await late.close();
+    await cancelled;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(heard, isEmpty);
+    for (final thread in threads) {
+      expect(thread.hasListener, isFalse);
+      await thread.close();
+    }
   });
 
   test('uses some of the cores, and at least one', () {

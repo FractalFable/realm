@@ -55,19 +55,25 @@ Stream<ReviewNews> _worker(JSString cards, ReviewJob job) {
     }
   }
 
+  // A decision takes less than a second.
+  void waitForIt() {
+    silence?.cancel();
+    silence = Timer(
+      const Duration(seconds: 30),
+      () => lose('It did not answer.'),
+    );
+  }
+
   news
     ..onListen = () {
       try {
-        silence = Timer(
-          const Duration(seconds: 30),
-          () => lose('It did not answer.'),
-        );
+        waitForIt();
         worker = Worker(_script.toJS)
           ..onmessage = ((MessageEvent event) {
-            silence?.cancel();
             if (news.isClosed) {
               return;
             }
+            waitForIt();
             final json = (jsonDecode((event.data! as JSString).toDart) as Map)
                 .cast<String, Object?>();
             if (json['error'] case final String error) {

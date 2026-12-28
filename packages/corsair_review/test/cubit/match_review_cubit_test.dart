@@ -79,6 +79,13 @@ void main() {
     await pumpEventQueue();
     expect(cubit.state.progress, ReviewProgress.failed);
     expect(cubit.state.moves, hasLength(1));
+
+    // Not with each step of the replay, only if the player asks.
+    await cubit.review(catalog, record, .p1);
+    expect(opened, hasLength(1));
+    await cubit.review(catalog, record, .p1, again: true);
+    expect(opened, hasLength(2));
+    expect(cubit.state.progress, ReviewProgress.working);
   });
 
   test('stops when it is closed', () async {

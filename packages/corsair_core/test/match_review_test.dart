@@ -93,6 +93,55 @@ void main() {
     expect(move.better, isNot(contains('[')));
   });
 
+  test('claims no missed win when the match breaks off', () {
+    final bot = PlanningBot(catalog);
+    for (var seed = 1; seed < 30; seed++) {
+      final (record, step) = play(
+        seed: seed,
+        other: (state, legal) => (bot.winNowOf(state, .p1) ?? 0) < 0.9
+            ? null
+            : legal
+                  .whereType<DeclareAttackAction>()
+                  .where(
+                    (attack) =>
+                        attack.targetInstanceId != state.p2.leader.instanceId,
+                  )
+                  .firstOrNull,
+      );
+      if (step == null) continue;
+      final cut = ReplayRecord(
+        matchId: record.matchId,
+        packVersion: record.packVersion,
+        seed: record.seed,
+        p1Deck: record.p1Deck,
+        p2Deck: record.p2Deck,
+        actions: record.actions.take(step + 1).toList(),
+      );
+      final reviewer = MatchReviewer(catalog, cut, .p1);
+      expect(reviewer.review(step).winMissed, isNull);
+      return;
+    }
+    fail('No match had such an attack.');
+  });
+
+  test('names no card that the player does not see', () {
+    // The cards are there once somebody has chosen who goes first.
+    final (record, _) = play(seed: 1, most: 1);
+    final state = replayToStep(catalog, record, 1).valueOrNull!;
+    String told(String id, PlayerSeat? seat) => moveInWords(
+      catalog,
+      state,
+      SelectTargetsAction(targetInstanceIds: [id]),
+      seenBy: seat,
+    );
+    final (hand, deck) = (state.p1.hand.first, state.p1.deck.first);
+    final name = catalog.require(hand.cardId).nameWithId;
+    expect(told(hand.instanceId, .p1), 'choose $name');
+    expect(told(hand.instanceId, .p2), 'choose a card');
+    expect(told(deck.instanceId, .p1), 'choose a card');
+    expect(told(deck.instanceId, null), contains('[${deck.instanceId}]'));
+  });
+
   test('tells somebody who gave up too early', () {
     final (record, step) = play(
       seed: 2,

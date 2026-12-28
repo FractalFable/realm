@@ -117,15 +117,34 @@ class const BotThoughts({
 }
 
 /// What [action] does in [state], in a few words and with hidden cards. Each
-/// card has its instance in brackets, because there can be several copies,
-/// unless this is [forPlayers].
+/// card has its instance in brackets, because there can be several copies.
+///
+/// With [seenBy], this is for the player there: without instances, and without
+/// the names of cards that this player does not see.
 String moveInWords(
   CardCatalog catalog,
   GameState state,
   GameAction action, {
-  bool forPlayers = false,
+  PlayerSeat? seenBy,
 }) {
   String card(String id) {
+    final shown = switch (state.pendingPrompt) {
+      SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
+      ArrangeCardsPrompt(:final cards) => cards,
+      LifeTriggerPrompt(:final lifeCard) => [lifeCard],
+      _ => const <CardInstance>[],
+    };
+    bool isHidden(CardInstance card) =>
+        seenBy != null &&
+        !card.faceUp &&
+        !shown.any((other) => other.instanceId == card.instanceId) &&
+        [
+          ...state.boardOf(seenBy.opponent).hand,
+          for (final board in [state.p1, state.p2]) ...[
+            ...board.life,
+            ...board.deck,
+          ],
+        ].any((other) => other.instanceId == card.instanceId);
     final found = [
       for (final board in [state.p1, state.p2]) ...[
         board.leader,
@@ -136,17 +155,12 @@ String moveInWords(
         ...board.trash,
         ...board.deck,
       ],
-      ...switch (state.pendingPrompt) {
-        SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
-        ArrangeCardsPrompt(:final cards) => cards,
-        LifeTriggerPrompt(:final lifeCard) => [lifeCard],
-        _ => const <CardInstance>[],
-      },
+      ...shown,
     ].where((card) => card.instanceId == id).firstOrNull;
-    final name = found == null
+    final name = found == null || isHidden(found)
         ? null
         : catalog.require(found.cardId).nameWithId;
-    return forPlayers ? name ?? 'a card' : [?name, '[$id]'].join(' ');
+    return seenBy != null ? name ?? 'a card' : [?name, '[$id]'].join(' ');
   }
 
   String cards(Iterable<String> ids) =>
@@ -163,7 +177,7 @@ String moveInWords(
       if (trashCharacterInstanceId != null)
         'in place of ${card(trashCharacterInstanceId)}',
     ].join(' '),
-    ActivateAbilityAction(:final sourceInstanceId) when forPlayers =>
+    ActivateAbilityAction(:final sourceInstanceId) when seenBy != null =>
       'use the ability of ${card(sourceInstanceId)}',
     ActivateAbilityAction(:final sourceInstanceId, :final abilityId) =>
       'use $abilityId of ${card(sourceInstanceId)}',

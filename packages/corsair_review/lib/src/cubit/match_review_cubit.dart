@@ -20,14 +20,15 @@ class MatchReviewCubit extends Cubit<MatchReviewState> {
   final Map<PlayerSeat, MatchReviewState> _finished = {};
 
   /// Shows what the player at [seat] did in [record]. Goes on if it already
-  /// does. Can be called while widgets are built: the state changes later.
+  /// does, or if that failed, unless this is a try [again]. Can be called while widgets are built: the state changes later.
   Future<void> review(
     CardCatalog catalog,
     ReplayRecord record,
-    PlayerSeat seat,
-  ) async {
+    PlayerSeat seat, {
+    bool again = false,
+  }) async {
     if (_wanted case (final wantedRecord, final wantedSeat)
-        when identical(wantedRecord, record) && wantedSeat == seat) {
+        when !again && identical(wantedRecord, record) && wantedSeat == seat) {
       return;
     }
     if (!identical(_wanted?.$1, record)) {

@@ -97,6 +97,7 @@ Stream<ReviewNews> shareReview(
 }) {
   final running = <StreamSubscription<ReviewNews>>{};
   final news = StreamController<ReviewNews>();
+  var isCancelled = false;
 
   void start(Stream<ReviewNews> work, {ReviewJob? orHere}) {
     late final StreamSubscription<ReviewNews> thread;
@@ -112,6 +113,9 @@ Stream<ReviewNews> shareReview(
     thread = work.listen(
       news.add,
       onError: (Object error, StackTrace trace) {
+        if (isCancelled) {
+          return;
+        }
         if (error is ReviewThreadLost && orHere != null) {
           start(_here(catalog, orHere));
         } else {
@@ -138,9 +142,8 @@ Stream<ReviewNews> shareReview(
       }
     }
     ..onCancel = () async {
-      for (final thread in running.toList()) {
-        await thread.cancel();
-      }
+      isCancelled = true;
+      await Future.wait([for (final thread in running) thread.cancel()]);
     };
   return news.stream;
 }
