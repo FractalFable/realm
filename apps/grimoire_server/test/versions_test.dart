@@ -164,36 +164,52 @@ void main() {
       );
     });
 
-    test('nothing is left after a delete, also of many saves at the same '
-        'moment', () async {
-      for (var i = 0; i < 10; i++) {
+    test('nothing is left after a delete', () async {
+      final id = newBlobId();
+      await save(id, 0);
+      await save(id, 1);
+      expect(await stored(), 1);
+      await vaults.delete(account, DeleteBlobRequest(blobId: id, revision: 1));
+      expect(await stored(), 0);
+      expect(await revisions(id), isEmpty);
+      expect(
+        code(
+          await vaults.keepVersion(
+            account,
+            VersionRequest(blobId: id, revision: 1),
+          ),
+        ),
+        ApiErrorCode.notFound,
+      );
+    });
+
+    for (final (name, sql) in [
+      ('note', 'UPDATE vault_blobs SET nonce = NULL, ciphertext = NULL'),
+      ('vault', 'DELETE FROM vault_blobs'),
+    ]) {
+      test('no version is stored while its $name is being deleted', () async {
         final id = newBlobId();
         await save(id, 0);
-        await save(id, 1);
-        final next = blob(vault, id: id, revision: 2, fill: 9);
-        final now = VersionRequest(blobId: id, revision: 1);
-        await Future.wait([
-          vaults.keepVersion(account, now),
-          vaults.save(account, next),
-          vaults.delete(account, DeleteBlobRequest(blobId: id, revision: 1)),
-          vaults.keepVersion(account, now),
-        ]);
-        for (final revision in [1, 2]) {
-          await vaults.delete(
-            account,
-            DeleteBlobRequest(blobId: id, revision: revision),
-          );
-        }
-        expect(await stored(), 0);
-        expect(await revisions(id), isEmpty);
+        late final Future<List<ApiResult<Object?>>> meanwhile;
+        await database.runTx((tx) async {
+          await tx.execute(sql);
+          meanwhile = Future.wait([
+            vaults.keepVersion(
+              account,
+              VersionRequest(blobId: id, revision: 0),
+            ),
+            vaults.save(account, blob(vault, id: id, revision: 1, fill: 9)),
+          ]);
+          // Both have reached the database by now, and wait for this to end.
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
         expect(
-          code(await vaults.keepVersion(account, now)),
-          ApiErrorCode.notFound,
+          (await meanwhile).map(code),
+          everyElement(ApiErrorCode.notFound),
         );
-      }
-      await save(newBlobId(), 0);
-      expect(await vaults.deleteVault('ana@example.com'), 1);
-    });
+        expect(await stored(), 0);
+      });
+    }
 
     test('a vault with versions can be deleted', () async {
       final id = newBlobId();
