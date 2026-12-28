@@ -10,6 +10,7 @@ import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
 import 'copies_stepper.dart';
 import 'lists_notice.dart';
+import 'price_texts.dart';
 
 /// One of the player's lists.
 enum _ListKind {
@@ -133,6 +134,7 @@ class _CardListsScreenState extends State<CardListsScreen> {
         entries: entries,
         total: total,
         state: state,
+        prices: widget.catalog.manifest.prices,
         onOpenCatalog: widget.onOpenCatalog,
       ),
     );
@@ -173,6 +175,7 @@ class _CardList extends StatelessWidget {
     required this.entries,
     required this.total,
     required this.state,
+    required this.prices,
     required this.onOpenCatalog,
   });
 
@@ -180,6 +183,7 @@ class _CardList extends StatelessWidget {
   final List<_Entry> entries;
   final int total;
   final CardListsReady state;
+  final CardPrices? prices;
   final VoidCallback onOpenCatalog;
 
   Future<void> _copy(BuildContext context) async {
@@ -261,11 +265,27 @@ class _CardList extends StatelessWidget {
                     crossAxisAlignment: .center,
                     spacing: 8,
                     children: [
-                      Text(
-                        '$total ${total == 1 ? 'copy' : 'copies'} of '
-                        '${_cards(entries.length)}',
-                        key: ValueKey('corsair_lists_total_${kind.key}'),
-                        style: context.texts.body,
+                      Column(
+                        crossAxisAlignment: .start,
+                        children: [
+                          Text(
+                            [
+                              if (total == 1)
+                                '1 copy of 1 card'
+                              else
+                                '$total copies of ${_cards(entries.length)}',
+                              if (prices case final prices?)
+                                priceTotalText(prices, {
+                                  for (final entry in entries)
+                                    entry.cardId: entry.copies,
+                                }),
+                            ].join(' • '),
+                            key: ValueKey('corsair_lists_total_${kind.key}'),
+                            style: context.texts.body,
+                          ),
+                          if (prices case final prices?)
+                            Text(prices.source, style: context.texts.small),
+                        ],
                       ),
                       Wrap(
                         children: [
@@ -307,6 +327,7 @@ class _CardList extends StatelessWidget {
                     ),
                     kind: kind,
                     entry: entries[index],
+                    prices: prices,
                     counts: state.lists[entries[index].cardId],
                   ),
                 ),
@@ -355,12 +376,14 @@ class _CardRow extends StatelessWidget {
   const _CardRow({
     required this.kind,
     required this.entry,
+    required this.prices,
     required this.counts,
     super.key,
   });
 
   final _ListKind kind;
   final _Entry entry;
+  final CardPrices? prices;
   final CardCounts counts;
 
   @override
@@ -394,6 +417,9 @@ class _CardRow extends StatelessWidget {
           Text(
             [
               if (card == null) 'Not in the cards loaded now' else cardId,
+              if (prices case final prices?)
+                if (prices.centsOf(cardId) case final cents?)
+                  '${prices.format(cents)}${copies > 1 ? ' each' : ''}',
               if (kind != .owned && counts.owned > 0) 'you own ${counts.owned}',
               if (kind != .buy && counts.toBuy > 0) '${counts.toBuy} to buy',
             ].join(' • '),

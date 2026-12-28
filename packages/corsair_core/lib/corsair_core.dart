@@ -11,6 +11,7 @@ export 'src/card_catalog.dart';
 export 'src/card_facts.dart';
 export 'src/card_fit.dart';
 export 'src/card_lists.dart';
+export 'src/card_prices.dart';
 export 'src/deck.dart';
 export 'src/deck_forge.dart';
 export 'src/ex02_pack.dart';
