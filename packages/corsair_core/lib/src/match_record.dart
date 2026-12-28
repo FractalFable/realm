@@ -330,6 +330,14 @@ class const MatchRecord({
     );
   }
 
+  /// The match for a replay, with the [marks] as its checkpoints. One that was
+  /// set when the match was over is only for a report.
+  ReplayRecord get replay => record.withCheckpoints([
+    ...record.checkpoints,
+    for (final mark in marks)
+      if (result == null || mark.step < record.actions.length) mark.step,
+  ]);
+
   /// What [toJson] says it is.
   static const String format = 'corsair.match-log';
 

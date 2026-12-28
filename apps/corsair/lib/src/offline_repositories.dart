@@ -63,6 +63,7 @@ final class CorsairDependencies {
     required this.cardListRepository,
     this.initialCatalog,
     this.matchRepository,
+    this.matchReplays,
     this.localMatches,
     this.matchLogs,
     this.resultRepository,
@@ -84,6 +85,7 @@ final class CorsairDependencies {
     CardListRepository? cardListRepository,
     ResultRepository? resultRepository,
     MatchSessionRepository? matchRepository,
+    MatchReplayRepository? matchReplays,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
     AppStorage? storage,
@@ -108,6 +110,7 @@ final class CorsairDependencies {
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       resultRepository: resultRepository,
       matchRepository: fakeMatch,
+      matchReplays: matchReplays,
       localMatches: localMatches,
       matchLogs: matchLogs,
       storage: storage,
@@ -194,6 +197,7 @@ final class CorsairDependencies {
         isServerGone: () => sessionStatus.isServerGone,
       ),
       matchRepository: matchRepository,
+      matchReplays: ApiMatchReplayRepository(api),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
       storage: storage,
@@ -233,6 +237,9 @@ final class CorsairDependencies {
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;
+
+  /// The checkpoints and replays of online matches, or `null` without a server.
+  final MatchReplayRepository? matchReplays;
 
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.

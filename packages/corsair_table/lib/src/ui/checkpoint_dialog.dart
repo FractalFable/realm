@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -14,6 +16,10 @@ void markMoment(BuildContext context, TableCubit cubit) {
   if (!cubit.canMarkMoment || table is! TableActive) {
     return;
   }
+  if (table.mode == .online) {
+    unawaited(_markOnline(context, cubit));
+    return;
+  }
   final isSet = cubit.markMoment();
   RealmToasts.of(context).show(
     !isSet
@@ -24,6 +30,49 @@ void markMoment(BuildContext context, TableCubit cubit) {
         ? 'Checkpoint set.'
         : 'Checkpoint set. You can go back to it when the match is over.',
   );
+}
+
+Future<void> _markOnline(BuildContext context, TableCubit cubit) async {
+  final toasts = RealmToasts.of(context);
+  final problem = await cubit.markOnlineMoment();
+  toasts.show(
+    problem == null
+        ? 'Checkpoint set. Only you can see it, in the replay after the match.'
+        : 'No checkpoint was set. $problem',
+  );
+}
+
+/// Goes to a checkpoint of the replay that is open, or lets the player choose
+/// one of several.
+Future<void> showReplayCheckpoints(
+  BuildContext context,
+  TableCubit cubit,
+) async {
+  cubit.pauseReplay();
+  final checkpoints = cubit.replayCheckpoints();
+  if (checkpoints.isEmpty) {
+    return;
+  }
+  final record = (cubit.state as TableActive).replayRecord;
+  final chosen = checkpoints.length == 1
+      ? checkpoints.single
+      : await showRealmDialog<Checkpoint>(
+          context: context,
+          builder: (_) => _CheckpointDialog(
+            title: 'Go to which checkpoint?',
+            checkpoints: checkpoints,
+            isNewestFirst: false,
+            words: cubit.catalog.words,
+          ),
+        );
+  // Another replay can be open by now.
+  if (chosen == null || cubit.isClosed) {
+    return;
+  }
+  if (cubit.state case TableActive(mode: .replay, :final replayRecord)
+      when identical(replayRecord, record)) {
+    cubit.seekReplay(chosen.replayStep);
+  }
 }
 
 /// Goes back to the checkpoint of [cubit]'s table, or lets the player choose
@@ -51,14 +100,15 @@ Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
 }
 
 class const _CheckpointDialog({
-  /// The newest first.
   required final List<Checkpoint> checkpoints,
   required final GameWords words,
+  final String title = 'Back to which checkpoint?',
+  final bool isNewestFirst = true,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RealmDialog(
     key: const ValueKey('corsair_checkpoint_dialog'),
-    title: const Text('Back to which checkpoint?'),
+    title: Text(title),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
       child: Column(
@@ -74,7 +124,7 @@ class const _CheckpointDialog({
                 padding: const .symmetric(horizontal: 8),
                 leading: const Icon(RealmIcons.flagPennant),
                 title: Text(
-                  'Checkpoint ${checkpoints.length - i} · '
+                  'Checkpoint ${isNewestFirst ? checkpoints.length - i : i + 1} · '
                   '${checkpoint.turn == 0 ? 'before the first turn' : 'turn ${checkpoint.turn}'}',
                 ),
                 subtitle: Text(

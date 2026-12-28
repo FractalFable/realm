@@ -117,6 +117,7 @@ class const _WideReview({
               step: panel.step,
               steps: panel.record.actions.length,
               onSeek: panel.onSeek,
+              checkpoints: panel.record.checkpoints,
             ),
           const SizedBox(height: 12),
           _Verdict(review: review, step: panel.step),

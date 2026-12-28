@@ -498,6 +498,39 @@
       ]
     },
     {
+      "name": "checkpoint_in_replay",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_mark_moment",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_match_end_close",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_watch_local_replay",
+        "--tap",
+        "corsair_replay_checkpoints",
+        "--expect",
+        "Match review",
+        "--expect",
+        "Go to a checkpoint",
+        "--absent",
+        "Step 0 /"
+      ]
+    },
+    {
       "name": "review_earlier_match",
       "args": [
         "--tap",
