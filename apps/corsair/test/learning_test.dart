@@ -72,7 +72,11 @@ void main() {
 
     await concede(tester);
     expect(red().losses, 1);
-    await tap(tester, 'corsair_back');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('You lost'), findsOneWidget);
+    expect(find.text('Return to Learning Path'), findsOneWidget);
+    await tap(tester, 'corsair_match_end_exit');
     expect(find.text('Not this time'), findsOneWidget);
     expect(find.text('Play the match'), findsOneWidget);
   });
@@ -163,6 +167,7 @@ void main() {
             playerHandle: 'You',
             onEnded: (_, {required won}) {},
             onLeave: () {},
+            leaveLabel: 'Return',
           );
         },
       ),
@@ -275,6 +280,7 @@ void main() {
           playerHandle: 'You',
           onEnded: (_, {required won}) => results.add(won),
           onLeave: () {},
+          leaveLabel: 'Return',
         ),
       ),
     );
@@ -340,6 +346,7 @@ void main() {
           playerHandle: 'You',
           onEnded: (_, {required won}) => results.add(won),
           onLeave: () {},
+          leaveLabel: 'Return',
         ),
       ),
     );
