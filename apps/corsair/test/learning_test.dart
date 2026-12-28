@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair/src/mode_match.dart';
@@ -11,6 +12,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+/// A picture in the format PNG.
+const _onePixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
+    'WjR9awAAAABJRU5ErkJggg==';
 
 void main() {
   late MemoryAppStorage storage;
@@ -374,6 +380,26 @@ void main() {
     expect((cubit.state as TableActive).mode, TableMode.replay);
     expect((cubit.state as TableActive).projectedState.isGameOver, isTrue);
     expect(results, [false]);
+  });
+
+  testWidgets('a card with a picture shows only that, and opens', (
+    tester,
+  ) async {
+    await open(tester, at: CorsairRoutes.learn);
+    expect(find.byType(CorsairCardTile), findsNothing);
+    final frame = find.byType(CorsairCardFrame).first;
+    final card = tester.widget<CorsairCardFrame>(frame).card;
+    final pictures = CardPicturesScope.maybeOf(tester.element(frame))!;
+    final number = CardPictures.numberOf(card);
+    await tester.runAsync(() => pictures.add(number, base64Decode(_onePixel)));
+    await tester.pumpAndSettle();
+
+    final tile = find.byType(CorsairCardTile);
+    final size = tester.getSize(tile);
+    expect(size.width / size.height, closeTo(cardAspectRatio, 0.001));
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.byType(CardDetailSheet), findsOneWidget);
   });
 }
 

@@ -113,6 +113,17 @@ void main() {
     return cubit;
   }
 
+  /// Opens the filter called [name], and picks [choice] there.
+  Future<void> pick(WidgetTester tester, String name, String choice) async {
+    await tester.tap(find.byKey(ValueKey('corsair_catalog_filter_$name')));
+    await tester.pumpAndSettle();
+    final option = find.byKey(ValueKey('corsair_catalog_$choice'));
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openPackMenu(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('corsair_catalog_pack_menu')));
     await tester.pumpAndSettle();
@@ -284,8 +295,7 @@ void main() {
           find.byKey(const ValueKey('corsair_catalog_type_event')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('corsair_catalog_cost_2')));
-        await tester.pumpAndSettle();
+        await pick(tester, 'cost', 'cost_2');
         expect(find.text('Arcane Surge'), findsOneWidget);
         expect(find.text('Ironclad Sentinel'), findsNothing);
 
@@ -422,6 +432,10 @@ void main() {
         find.descendant(of: stormRunnerCard, matching: find.text('Banish')),
         findsOneWidget,
       );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_catalog_filter_keyword')),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('corsair_catalog_keyword_doubleAttack')),
         findsOneWidget,
@@ -430,6 +444,8 @@ void main() {
         find.byKey(const ValueKey('corsair_catalog_keyword_banish')),
         findsOneWidget,
       );
+
+      await closeMenu(tester);
 
       // Reset to built-in starter pack.
       await openPackMenu(tester);
@@ -469,17 +485,11 @@ void main() {
       await closeMenu(tester);
 
       // Filter by EX02 pack.
-      await tester.tap(
-        find.byKey(const ValueKey('corsair_catalog_pack_$ex02PackId')),
-      );
-      await tester.pumpAndSettle();
+      await pick(tester, 'pack', 'pack_$ex02PackId');
       expect(find.textContaining('40 of 124 cards'), findsOneWidget);
 
       // Filter by Evasive keyword.
-      await tester.tap(
-        find.byKey(const ValueKey('corsair_catalog_keyword_evasive')),
-      );
-      await tester.pumpAndSettle();
+      await pick(tester, 'keyword', 'keyword_evasive');
       final evasiveEx02Count = merged.manifest.cards
           .where(
             (c) =>
@@ -492,13 +502,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Scroll trait row if needed and tap Crimson Fleet (yields empty with EX02).
-      final crimsonChip = find.byKey(
-        const ValueKey('corsair_catalog_trait_crimson_fleet'),
-      );
-      await tester.ensureVisible(crimsonChip);
-      await tester.tap(crimsonChip);
-      await tester.pumpAndSettle();
+      // No card of EX02 has this trait.
+      await pick(tester, 'trait', 'trait_crimson_fleet');
       expect(
         find.byKey(const ValueKey('corsair_catalog_empty_message')),
         findsOneWidget,
@@ -509,7 +514,7 @@ void main() {
         find.byKey(const ValueKey('corsair_catalog_clear_filters')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('124 of 124 cards'), findsOneWidget);
+      expect(find.text('124 cards'), findsOneWidget);
     });
 
     testWidgets(
@@ -531,7 +536,15 @@ void main() {
                 colors: const {.blue},
                 cost: 2,
                 power: 3000,
-                traits: const ['Sea Dog', 'Sea-Dog', '!!!'],
+                traits: const [
+                  'Sea Dog',
+                  'Sea-Dog',
+                  'Sea Dog 2',
+                  '!!!',
+                  'Trait 1',
+                  'Any',
+                  'Filter',
+                ],
               ),
             ],
           ),
@@ -552,6 +565,10 @@ void main() {
         await openPackMenu(tester);
         expect(canReset(tester), isTrue);
         await closeMenu(tester);
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_catalog_filter_trait')),
+        );
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('corsair_catalog_trait_sea_dog')),
           findsOneWidget,
@@ -564,6 +581,17 @@ void main() {
           find.byKey(const ValueKey('corsair_catalog_trait_trait_1')),
           findsOneWidget,
         );
+        for (final id in [
+          'any_trait',
+          'filter_trait',
+          'trait_any',
+          'trait_filter',
+          'trait_sea_dog_3',
+          'trait_trait_1_2',
+        ]) {
+          expect(find.byKey(ValueKey('corsair_catalog_$id')), findsOneWidget);
+        }
+        await closeMenu(tester);
 
         await openPackMenu(tester);
         await tester.tap(

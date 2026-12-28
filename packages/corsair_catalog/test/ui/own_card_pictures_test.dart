@@ -110,4 +110,23 @@ void main() {
     expect(find.byType(RawImage), findsNothing);
     expect(tester.getSize(find.byType(CorsairCardArt)).height, 144);
   });
+
+  testWidgets('a card in the catalog shows only its picture', (tester) async {
+    Widget tile(CardDefinition card) => Center(
+      child: SizedBox(
+        width: 240,
+        height: 240 / cardAspectRatio,
+        child: CorsairCardTile(card: card, catalog: catalog, onTap: () {}),
+      ),
+    );
+    await open(tester, _png, tile(card));
+    expect(find.byType(RawImage), findsOneWidget);
+    expect(find.text(card.name), findsNothing);
+    expect(find.bySemanticsLabel(card.nameWithId), findsOneWidget);
+    // Without a picture, all that a player looks for is written.
+    await open(tester, _png, tile(other));
+    expect(find.text(other.name), findsOneWidget);
+    expect(find.textContaining(other.printedId), findsOneWidget);
+    expect(find.text(other.effectText), findsOneWidget);
+  });
 }

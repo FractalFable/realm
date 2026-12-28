@@ -20,6 +20,7 @@ class CorsairCardArt extends StatelessWidget {
     required this.fallback,
     this.alignment = .topCenter,
     this.fit = .cover,
+    this.loading,
     super.key,
   });
 
@@ -38,6 +39,9 @@ class CorsairCardArt extends StatelessWidget {
   /// Whether a picture of another shape than its place is cut or gets a margin.
   final BoxFit fit;
 
+  /// Shown while a picture loads, if that is not [fallback].
+  final Widget? loading;
+
   @override
   Widget build(BuildContext context) {
     final original = _original(context);
@@ -51,7 +55,7 @@ class CorsairCardArt extends StatelessWidget {
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => original,
       frameBuilder: (_, child, frame, isThere) =>
-          isThere || frame != null ? child : fallback,
+          isThere || frame != null ? child : loading ?? fallback,
     );
   }
 
@@ -66,7 +70,7 @@ class CorsairCardArt extends StatelessWidget {
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => fallback,
       loadingBuilder: (_, child, progress) =>
-          progress == null ? child : fallback,
+          progress == null ? child : loading ?? fallback,
     );
   }
 }
