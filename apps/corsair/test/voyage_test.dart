@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -9,6 +10,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
+
+/// A picture in the format PNG.
+const _onePixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
+    'WjR9awAAAABJRU5ErkJggg==';
 
 void main() {
   late MemoryAppStorage storage;
@@ -161,6 +167,27 @@ void main() {
     expect(run().lives, 2);
     await tap(tester, 'corsair_back');
     expect(byName('corsair_voyage_start_0'), findsOneWidget);
+  });
+
+  testWidgets('an own picture for a card shows at once', (tester) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    final begun = engine.sail(engine.start(seed: 5, leaderId: leader.id), 0);
+    VoyageStore(storage).save(begun);
+    await open(tester, at: CorsairRoutes.voyage);
+    await tap(tester, 'corsair_voyage_deck');
+    expect(find.byType(LargeCard), findsNothing);
+    final id = begun.deck.keys.first;
+    final pictures = CardPicturesScope.maybeOf(
+      tester.element(find.byType(CorsairCardFrame).first),
+    )!;
+    final number = CardPictures.numberOf(engine.card(id));
+    await tester.runAsync(() => pictures.add(number, base64Decode(_onePixel)));
+    await tester.pumpAndSettle();
+    expect(find.byType(LargeCard), findsOneWidget);
+    await tester.runAsync(() => pictures.remove(number));
+    await tester.pumpAndSettle();
+    expect(find.byType(LargeCard), findsNothing);
   });
 
   testWidgets('upgrades are on the pictures, between fights and in the hand', (

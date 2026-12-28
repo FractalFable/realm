@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -66,8 +67,40 @@ void main() {
       );
       expect(names(), {'EX01-001.png'});
       expect(await store.list(), isNot(before));
+      expect(await store.read('EX01-001'), [0x89, 0x50]);
       await store.remove('EX01-001');
       expect(names(), isEmpty);
+      expect(await store.read('EX01-001'), isNull);
+    });
+
+    test('has another version once a file has changed', () async {
+      await store.write('EX01-001', file);
+      final before = await store.list();
+      expect(await store.list(), before);
+      File('${store.folder.path}/EX01-001.jpg').writeAsBytesSync([...file, 2]);
+      expect(await store.list(), isNot(before));
+      expect(await store.read('EX01-001'), [...file, 2]);
+    });
+
+    test('never touches a file outside', () async {
+      store.folder.createSync();
+      final outside = File('${parent.path}/x.jpg')..writeAsBytesSync([1]);
+      for (final number in ['../x', '${parent.path}/x', r'..\x', '', 'a b']) {
+        expect(await store.write(number, file), isFalse, reason: number);
+        expect(await store.read(number), isNull, reason: number);
+        await store.remove(number);
+      }
+      expect(outside.readAsBytesSync(), [1]);
+      expect(names(), isEmpty);
+    });
+
+    test('takes two pictures for a card at once', () async {
+      final results = await Future.wait([
+        store.write('EX01-001', file),
+        store.write('EX01-001', Uint8List.fromList([...file, 2])),
+      ]);
+      expect(results, [true, true]);
+      expect(names(), {'EX01-001.jpg'});
     });
 
     test('takes what the player puts there', () async {
@@ -135,6 +168,28 @@ void main() {
       await tap(tester, 'crop_done');
       expect(store.pictures.keys, [number]);
       expect(find.text('Change my picture'), findsOneWidget);
+
+      files.picked = PictureFile(
+        name: 'cat.png',
+        bytes: await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          ui.Canvas(recorder).drawColor(const ui.Color(0xFF336699), .src);
+          final image = await recorder.endRecording().toImage(63, 88);
+          final png = (await image.toByteData(format: .png))!;
+          return Uint8List.sublistView(png);
+        }),
+      );
+      await tap(tester, 'card_picture_choose');
+      // Pictures are decoded outside of the time of the test.
+      final warning = find.textContaining('replaces and deletes');
+      for (var i = 0; i < 100 && warning.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(warning, findsOneWidget);
+      await tap(tester, 'crop_cancel');
 
       await tap(tester, 'card_picture_original');
       expect(find.textContaining(card.nameWithId), findsOneWidget);

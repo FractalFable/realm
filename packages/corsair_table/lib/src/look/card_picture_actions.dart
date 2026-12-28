@@ -34,7 +34,10 @@ class _CardPictureActionsState extends State<CardPictureActions> {
       context,
       image: MemoryImage(bytes),
       shape: 1 / BoardCardTile.ratio,
-      note: 'It is for ${widget.card.nameWithId}.',
+      note: pictures.imageOf(_number) == null
+          ? 'It is for ${widget.card.nameWithId}.'
+          : 'It replaces and deletes the one that you have for '
+                '${widget.card.nameWithId}.',
     );
     if (crop == null || !mounted) return;
     setState(() => _isBusy = true);
@@ -231,8 +234,9 @@ Future<void> askForOriginal(
       maxWidth: 400,
       title: const Text('Back to the original?'),
       content: Text(
-        'This deletes $what from the app. A file that you chose it from stays '
-        'where it is.',
+        'This deletes $what'
+        '${pictures.openFolder == null ? '' : ', also from the folder'}. '
+        'The file that you chose in the app stays where it is.',
       ),
       actions: [
         for (final (name, label, build, answer) in const [

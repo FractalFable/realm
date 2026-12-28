@@ -15,7 +15,7 @@ CardPictureStore openCardPictureStore(String app) =>
 
 /// Keeps each picture as a file in [folder], with the number of the card as its
 /// name. The player can put files there, too.
-final class const FolderCardPictureStore(final Directory folder)
+final class FolderCardPictureStore(final Directory folder)
     implements CardPictureStore {
   static final _name = RegExp(
     r'^(.+)\.(png|jpe?g|webp|gif|bmp)$',
@@ -24,6 +24,12 @@ final class const FolderCardPictureStore(final Directory folder)
 
   /// Larger than any photo.
   static const _maxBytes = 100 * 1024 * 1024;
+
+  /// What was in the folder the last time. Looking again for each picture would
+  /// be slow with many of them.
+  Map<String, List<(File, FileStat)>> _known = const {};
+
+  int _writes = 0;
 
   /// The files for each card, the newest first.
   Future<Map<String, List<(File, FileStat)>>> _files() async {
@@ -42,7 +48,7 @@ final class const FolderCardPictureStore(final Directory folder)
     for (final same in files.values) {
       same.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
     }
-    return files;
+    return _known = files;
   }
 
   @override
@@ -57,10 +63,12 @@ final class const FolderCardPictureStore(final Directory folder)
 
   @override
   Future<Uint8List?> read(String number) async {
-    final file = (await _files())[number.toUpperCase()]?.first;
-    if (file == null || file.$2.size > _maxBytes) return null;
+    final key = number.toUpperCase();
+    final file = (_known[key] ?? (await _files())[key])?.first.$1;
+    if (file == null) return null;
     try {
-      return await file.$1.readAsBytes();
+      if (await file.length() > _maxBytes) return null;
+      return await file.readAsBytes();
     } on FileSystemException {
       return null;
     }
@@ -68,13 +76,16 @@ final class const FolderCardPictureStore(final Directory folder)
 
   @override
   Future<bool> write(String number, Uint8List bytes) async {
+    // Anything else could be a way out of the folder.
+    if (!cardNumberPattern.hasMatch(number)) return false;
+    // Another one for the same card can be on its way.
+    final next = File('${folder.path}/$number.${_writes++}.new');
     try {
       await folder.create(recursive: true);
       final old =
           (await _files())[number.toUpperCase()] ?? const <(File, FileStat)>[];
       final file = File('${folder.path}/$number.${_endingOf(bytes)}');
       // If the app or the power goes in the middle, the old one is still there.
-      final next = File('${file.path}.new');
       await next.writeAsBytes(bytes, flush: true);
       await next.rename(file.path);
       for (final (other, _) in old) {
@@ -83,8 +94,14 @@ final class const FolderCardPictureStore(final Directory folder)
           await other.delete();
         }
       }
+      _known = const {};
       return true;
     } on FileSystemException {
+      try {
+        await next.delete();
+      } on FileSystemException {
+        // It was not there yet, or is the picture by now.
+      }
       return false;
     }
   }
@@ -100,6 +117,7 @@ final class const FolderCardPictureStore(final Directory folder)
         // Another program holds it, and it stays.
       }
     }
+    _known = const {};
   }
 
   /// What the name of a picture with [bytes] ends with.

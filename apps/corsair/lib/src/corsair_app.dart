@@ -534,35 +534,38 @@ class _CorsairAppState extends State<CorsairApp> {
 
   /// The whole picture of [card], with what its upgrades change on top of it.
   Widget _voyageCard(CardDefinition card) {
-    // The drawn frame has all numbers and more text than a drawn picture.
-    if (_activeCatalog.imageUriFor(card) == null &&
-        _cardPictures.imageOf(CardPictures.numberOf(card)) == null) {
-      return _modeCard(card, isLarge: true);
-    }
     final words = _activeCatalog.words;
     Widget art(BuildContext context, CardDefinition card, Widget fallback) =>
         CorsairCardArt(card: card, catalog: _activeCatalog, fallback: fallback);
     return Builder(
-      builder: (context) => MergeSemantics(
-        child: RealmPressable(
-          onPressed: () => unawaited(
-            showCardInspectorDialog(
-              context,
-              definition: card,
-              words: words,
-              artBuilder: art,
+      builder: (context) {
+        final own = CardPicturesScope.maybeOf(context);
+        // The drawn frame has all numbers and more text than a drawn picture.
+        if (_activeCatalog.imageUriFor(card) == null &&
+            own?.imageOf(CardPictures.numberOf(card)) == null) {
+          return _modeCard(card, isLarge: true);
+        }
+        return MergeSemantics(
+          child: RealmPressable(
+            onPressed: () => unawaited(
+              showCardInspectorDialog(
+                context,
+                definition: card,
+                words: words,
+                artBuilder: art,
+              ),
+            ),
+            child: LayoutBuilder(
+              builder: (_, box) => LargeCard(
+                definition: card,
+                words: words,
+                width: box.maxWidth,
+                artBuilder: art,
+              ),
             ),
           ),
-          child: LayoutBuilder(
-            builder: (_, box) => LargeCard(
-              definition: card,
-              words: words,
-              width: box.maxWidth,
-              artBuilder: art,
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 

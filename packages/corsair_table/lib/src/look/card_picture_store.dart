@@ -37,7 +37,8 @@ final class MemoryCardPictureStore implements CardPictureStore {
 
   @override
   Future<Map<String, int>> list() async => {
-    for (final number in pictures.keys) number: 0,
+    for (final MapEntry(key: number, value: bytes) in pictures.entries)
+      number: identityHashCode(bytes),
   };
 
   @override
