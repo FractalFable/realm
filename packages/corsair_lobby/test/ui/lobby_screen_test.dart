@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 /// With the real letters, because those of tests are far too wide to say what
 /// fits.
@@ -779,6 +780,7 @@ void main() {
             viewport: size,
           );
           expect(tester.takeException(), isNull);
+          expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
         });
       }
     }

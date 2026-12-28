@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 import '../runs.dart';
 
@@ -488,6 +489,23 @@ void main() {
         await expectAccessible(tester);
       }
       handle.dispose();
+    });
+
+    testWidgets('$name leaves every control in reach on a phone', (
+      tester,
+    ) async {
+      for (final (size, scale) in const [
+        (Size(390, 844), 1.0),
+        (Size(667, 375), 1.0),
+        (Size(320, 568), 2.0),
+      ]) {
+        await pump(tester, run: run, size: size, textScale: scale);
+        expect(
+          await controlsOutOfReach(tester.pumpAndSettle),
+          isEmpty,
+          reason: '$size x$scale',
+        );
+      }
     });
   }
 
