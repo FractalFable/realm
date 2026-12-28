@@ -973,7 +973,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           when !_areOnTable(active, candidateInstanceIds) =>
         CardPicker(
           key: key,
-          title: targetTitle(pendingEffect, words: words),
+          title: targetTitle(prompt, words: words),
           catalog: catalog,
           cards: {
             for (final id in candidateInstanceIds)

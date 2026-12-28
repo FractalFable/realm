@@ -103,7 +103,7 @@ void main() {
       await pumpTable(tester, cubit);
 
       expect(_key('corsair_prompt_step_title'), findsOneWidget);
-      expect(find.text('Rest a card'), findsOneWidget);
+      expect(find.text('Choose 2 cards to rest'), findsOneWidget);
       expect(find.text('0 / 2'), findsOneWidget);
 
       await tester.tap(_key('corsair_card_$p1LeaderId'));
@@ -351,7 +351,7 @@ void main() {
         pendingEffect: const MoveCardsEffect(target: inHand, to: .trash),
       ),
     );
-    expect(find.text('Hand to Trash'), findsOneWidget);
+    expect(find.text('Choose a card to trash'), findsOneWidget);
     await tester.tap(_key('corsair_hand_${card.instanceId}'));
     await tester.pumpAndSettle();
     expect(

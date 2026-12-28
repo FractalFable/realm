@@ -135,14 +135,14 @@ _Status _statusOf(
       :final maxTargets,
       :final pendingEffect,
     )) {
-      final needed = minTargets == maxTargets
-          ? '$minTargets'
-          : 'up to $maxTargets';
       final together = togetherLabel(pendingEffect).trim();
       return _Status(
         key: key,
         title: title,
-        count: maxTargets > 1 ? '${chosen.length} / $needed' : null,
+        // The title says whether it can be fewer.
+        count: maxTargets > 1
+            ? '${chosen.length} / ${mostTargets(asked)}'
+            : null,
         note: together.isEmpty ? null : together,
         tone: .asked,
         buttons: [
@@ -359,9 +359,9 @@ _Status _statusOf(
           ),
         ],
       );
-    case SelectTargetsPrompt(:final candidateInstanceIds, :final pendingEffect):
+    case SelectTargetsPrompt(:final candidateInstanceIds):
       return (
-        targetTitle(pendingEffect, words: words),
+        targetTitle(prompt, words: words),
         [
           for (final id in const [
             ReturnEnergyEffect.active,
@@ -1413,14 +1413,17 @@ class const _BottomBar({
       else if (!isOver)
         energy,
     ];
+    // What happens to the cards and which ones go together both count more than
+    // the Energy, and there is no room for all three.
+    final isChoice = status.note != null && status.count != null;
     Widget name = Text(
       status.title,
       key: const ValueKey('corsair_prompt_step_title'),
-      maxLines: status.note == null && status.turn == null ? 2 : 1,
+      maxLines: isChoice || status.note == null && status.turn == null ? 2 : 1,
       overflow: .ellipsis,
       style: style,
     );
-    if (status.note != null && status.count == null) {
+    if (status.note != null && !isChoice) {
       // The number at the end of a card's name tells it from its namesakes.
       name = FittedBox(fit: .scaleDown, alignment: .centerLeft, child: name);
     }
@@ -1500,7 +1503,7 @@ class const _BottomBar({
                       children: [
                         Flexible(
                           // Two lines, next to one with the Energy.
-                          flex: status.note == null ? 2 : 1,
+                          flex: status.note == null || isChoice ? 2 : 1,
                           child: title,
                         ),
                         if (status.note case final note?)
@@ -1515,7 +1518,7 @@ class const _BottomBar({
                                       key: const ValueKey(
                                         'corsair_status_note',
                                       ),
-                                      maxLines: 2,
+                                      maxLines: isChoice ? 1 : 2,
                                       overflow: .ellipsis,
                                       style: texts.tiny.copyWith(
                                         color: foreground,
@@ -1524,7 +1527,7 @@ class const _BottomBar({
                                     ),
                                   ),
                                   // Large text gets smaller where it does not fit.
-                                  if (!isOver)
+                                  if (!isOver && !isChoice)
                                     ConstrainedBox(
                                       constraints: BoxConstraints(
                                         maxWidth: math.max(
@@ -1836,6 +1839,24 @@ class const _RailActions({
         status.count == null &&
         status.note == null &&
         status.buttons.isEmpty;
+    final count = switch (status.count) {
+      final count? => Text(
+        count,
+        key: const ValueKey('corsair_target_count'),
+        textAlign: .center,
+        style: name,
+      ),
+      null => null,
+    };
+    final note = switch (status.note) {
+      final note? => Text(
+        note,
+        key: const ValueKey('corsair_status_note'),
+        textAlign: .center,
+        style: small,
+      ),
+      null => null,
+    };
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 6,
@@ -1911,20 +1932,18 @@ class const _RailActions({
                       ),
                     ),
                   ),
-                if (status.count case final count?)
-                  Text(
-                    count,
-                    key: const ValueKey('corsair_target_count'),
-                    textAlign: .center,
-                    style: texts.name.copyWith(color: foreground),
-                  ),
-                if (status.note case final note?)
-                  Text(
-                    note,
-                    key: const ValueKey('corsair_status_note'),
-                    textAlign: .center,
-                    style: small,
-                  ),
+                // Side by side where there is little height for them.
+                if (!isRoomy && count != null && note != null)
+                  Wrap(
+                    alignment: .center,
+                    crossAxisAlignment: .center,
+                    spacing: 6,
+                    children: [count, note],
+                  )
+                else ...[
+                  ?count,
+                  ?note,
+                ],
                 if (status.badges.isNotEmpty)
                   Wrap(
                     alignment: .center,
