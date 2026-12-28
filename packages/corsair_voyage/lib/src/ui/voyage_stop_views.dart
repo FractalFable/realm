@@ -341,6 +341,7 @@ class VoyageNewsView extends _StopView {
     children: [
       EncounterStory(
         run: run,
+        picture: engine.pictureAt(run),
         title: 'What happened',
         arrives: false,
         children: [for (final line in stop.news) Text(line)],

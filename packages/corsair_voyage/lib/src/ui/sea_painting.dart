@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 
+import 'place_painting.dart';
+
 /// The colors of the painted sea. It is a picture, so it does not follow the
 /// brand, but by night it is dark.
 class const SeaColors._({
@@ -323,6 +325,7 @@ class IslandPainter extends CustomPainter {
     this.glow,
     this.isFaded = false,
     this.isClose = false,
+    this.picture,
   });
 
   /// What is there.
@@ -342,6 +345,9 @@ class IslandPainter extends CustomPainter {
 
   /// Whether it is seen from the water, not from above: its land is flatter.
   final bool isClose;
+
+  /// How it looks, if somebody has drawn it. Otherwise it looks like [place].
+  final PlacePicture? picture;
 
   static const _foam = Color(0x88FFFFFF);
   static const _lagoon = Color(0xFF7FDBDA);
@@ -384,15 +390,39 @@ class IslandPainter extends CustomPainter {
           ..maskFilter = const .blur(.normal, 0.09),
       );
     }
-    _fill(canvas, land(0.98, 0.6), _lagoon.withValues(alpha: 0.75));
-    _fill(canvas, land(0.9, 0.52), _foam);
-    _fill(canvas, land(0.84, 0.47, 0.37), _wetSand);
-    _fill(canvas, land(0.84, 0.46), _sand);
-    _fill(canvas, land(0.68, 0.33, 0.29), switch (place) {
-      .boss => _darkRock,
-      .treasure => _sand,
-      _ => _grass,
-    });
+    final ground = switch (picture) {
+      null => switch (place) {
+        .boss => _darkRock,
+        .treasure => _sand,
+        _ => _grass,
+      },
+      PlacePicture(:final ground?) => Color(ground),
+      _ => null,
+    };
+    if (ground != null) {
+      final shore = switch (picture) {
+        null => _sand,
+        PlacePicture(:final shore) => Color(shore),
+      };
+      _fill(canvas, land(0.98, 0.6), _lagoon.withValues(alpha: 0.75));
+      _fill(canvas, land(0.9, 0.52), _foam);
+      _fill(
+        canvas,
+        land(0.84, 0.47, 0.37),
+        shore == _sand ? _wetSand : Color.lerp(shore, _ink, 0.25)!,
+      );
+      _fill(canvas, land(0.84, 0.46), shore);
+      _fill(canvas, land(0.68, 0.33, 0.29), ground);
+    }
+    if (picture case final picture?) {
+      paintPlace(canvas, picture.shapes);
+    } else {
+      _paintKind(canvas, random);
+    }
+    canvas.restore();
+  }
+
+  void _paintKind(Canvas canvas, math.Random random) {
     switch (place) {
       case .fight:
         _hill(canvas, -0.28, 0.2, 0.42, 0.42 + random.nextDouble() * 0.16);
@@ -428,7 +458,6 @@ class IslandPainter extends CustomPainter {
         _palm(canvas, 0.48, 0.28, 0.56);
         _chest(canvas);
     }
-    canvas.restore();
   }
 
   static Path _blob(List<double> bumps, double rx, double ry, double y) {
@@ -775,7 +804,8 @@ class IslandPainter extends CustomPainter {
       old.light != light ||
       old.glow != glow ||
       old.isFaded != isFaded ||
-      old.isClose != isClose;
+      old.isClose != isClose ||
+      old.picture != picture;
 }
 
 /// Paints the ship of the player, with its bow to the right.

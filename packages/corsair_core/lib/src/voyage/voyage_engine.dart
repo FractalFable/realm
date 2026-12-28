@@ -12,6 +12,7 @@ import '../simulation/match_simulation.dart' show simulationSeed;
 import '../solo_bot.dart';
 import 'card_upgrade.dart';
 import 'default_voyage.dart';
+import 'place_picture.dart';
 import 'voyage_content.dart';
 import 'voyage_map.dart';
 import 'voyage_progress.dart';
@@ -144,6 +145,7 @@ class VoyageEngine {
           : given.encounters,
       seas: given.seas.isEmpty ? defaultSeas : given.seas,
       starts: given.starts,
+      places: given.places,
     );
     return VoyageEngine._(
       base,
@@ -516,6 +518,17 @@ class VoyageEngine {
     return order[((run.sea - 1) * VoyageMap.length + run.row) % order.length];
   }
 
+  /// How the island where [run] is looks, or `null` if nobody has drawn it.
+  PlacePicture? pictureAt(VoyageRun run) {
+    final VoyageRun(:row, :column) = run;
+    if (row < 0 || column == null) {
+      return null;
+    }
+    final isEncounter = mapOf(run).rows[row][column] == .encounter;
+    return content.places[(isEncounter ? _encounterAt(run).place : null) ??
+        islandsOf(run)[row][column]];
+  }
+
   /// The sea where [run] is.
   VoyageSea seaOf(VoyageRun run) =>
       content.seas[min(run.sea, content.seas.length) - 1];
@@ -545,6 +558,23 @@ class VoyageEngine {
         }
       }
     }
+    // Stories come second: somebody who lives there matters more.
+    for (final (row, places) in rows.indexed) {
+      final column = places.indexOf(.encounter);
+      if (column >= 0) {
+        final place = _encounterAt(
+          run.movedTo(
+            sea: run.sea,
+            row: row,
+            column: column,
+            stop: const OnMap(),
+          ),
+        ).place;
+        if (place != null) {
+          homes.putIfAbsent(place, () => (row, column));
+        }
+      }
+    }
     final (shuffled, _) = SeededRng(simulationSeed(run.seed, 8000 + run.sea))
         .shuffle(seaOf(run).islands);
     final free = [
@@ -554,8 +584,11 @@ class VoyageEngine {
         ...defaultSeas[run.sea - 1].islands,
       }.where((name) => !homes.containsKey(name)),
     ];
-    // The home of somebody who is not here comes last.
-    final all = {for (final opponent in content.opponents) ?opponent.island};
+    // The place of somebody or something that is not here comes last.
+    final all = {
+      for (final opponent in content.opponents) ?opponent.island,
+      for (final encounter in content.encounters) ?encounter.place,
+    };
     final own = {...shuffled};
     final names = [
       ...free.where((name) => own.contains(name) && !all.contains(name)),
