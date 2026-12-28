@@ -147,7 +147,7 @@ extension _BotVoidMoves on SoloBot {
               state.battle?.defenderSeat == seat &&
                   (state.battle!.step == .attack ||
                       state.battle!.step == .block) &&
-                  state.canBlock(card, catalog),
+                  state.isBlocker(card, catalog),
         AttachRestedEnergyEffect() when owner == seat =>
           id == state.battle?.attackerInstanceId ||
               _canAttackThisTurn(state, card),

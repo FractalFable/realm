@@ -30,6 +30,12 @@ void main() {
     card('HELP', more: {'counter': 1000}),
     card('TWIN', more: {'name': 'LEAD'}),
     card(
+      'SLY',
+      more: {
+        'keywords': ['evasive'],
+      },
+    ),
+    card(
       'WALL',
       more: {
         'keywords': ['blocker'],
@@ -140,6 +146,20 @@ void main() {
         .expand((action) => action.targetInstanceIds);
     expect(kept, containsAll(['p2_leader', 'wall']));
     expect(kept, isNot(contains('plain')));
+
+    // Nothing blocks this one.
+    final sly = match.attack(
+      match.state(mine: ['SLY'], theirs: ['ALARM', 'WALL']),
+      'sly',
+      'p2_leader',
+    );
+    expect(match.choices(sly), contains('wall'));
+    expect(
+      useful(sly)
+          .whereType<SelectTargetsAction>()
+          .expand((action) => action.targetInstanceIds),
+      ['p2_leader'],
+    );
 
     // The attacker's own Blocker has nothing to block.
     final own = match.attack(
