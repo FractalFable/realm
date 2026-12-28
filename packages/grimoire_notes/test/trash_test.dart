@@ -237,6 +237,11 @@ void main() {
       expect(find.text('apples'), findsOneWidget);
       expect(find.textContaining('Deleted Dec 26, 2026'), findsOneWidget);
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      if (size.width < 900) {
+        // Whole, because half a button is too small for the guidelines.
+        await tester.ensureVisible(byKey('grimoire_all_notes_button'));
+        await tester.pumpAndSettle();
+      }
       for (final guideline in [
         textContrastGuideline,
         androidTapTargetGuideline,

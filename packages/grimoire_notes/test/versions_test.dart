@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
+import 'package:grimoire_notes/src/ui/note_reader.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
@@ -32,7 +33,13 @@ void main() {
   GrimoireWorkspaceReady ready() => cubit.state as GrimoireWorkspaceReady;
   String textOf(NoteDocument? note) =>
       (note!.blocks.first as RichTextBlock).text;
-  final old = note('a', 'first');
+  final old = note('a', 'first').copyWith(
+    blocks: [
+      RichTextBlock(id: 's1', text: 'first'),
+      NoteLinkBlock(id: 'l1', targetNoteId: 'b'),
+      NoteLinkBlock(id: 'l2', targetNoteId: 'gone'),
+    ],
+  );
 
   setUp(() async {
     store = TestStore([note('a', 'third', revision: 2), note('b', 'other')])
@@ -252,6 +259,14 @@ void main() {
       expect(find.text('Dec 26, 2026, 15:05'), findsOneWidget);
       await tap('grimoire_version_0');
       expect(find.text('first'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NoteReader),
+          matching: find.text('Note b at 0'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Missing note'), findsOneWidget);
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
       for (final guideline in [
         textContrastGuideline,

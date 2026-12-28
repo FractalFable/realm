@@ -998,12 +998,6 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     return _conflicts[id] == conflicts;
   }
 
-  void _say(String message) {
-    if (state case final GrimoireWorkspaceReady ready when !isClosed) {
-      emit(ready.copyWith(statusMessage: message));
-    }
-  }
-
   /// Shows [changed] on top of the list, and saves it at once.
   Future<void> _replace(NoteDocument changed, {bool selects = false}) async {
     if (state case final GrimoireWorkspaceReady ready) {

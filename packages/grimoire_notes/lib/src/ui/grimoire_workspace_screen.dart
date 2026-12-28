@@ -369,6 +369,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
           state: state,
           aiEnabled: aiEnabled,
           onSelectNote: onSelectNote,
+          onShowTag: onShowTag,
           onDeleteNote: onDeleteNote,
           onShowVersions: onShowVersions,
           onRunScript: onRunScript,
