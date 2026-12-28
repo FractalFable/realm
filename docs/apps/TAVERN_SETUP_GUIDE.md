@@ -82,6 +82,16 @@ The same features are in `.env` on the server, which you can leave as it is. It 
 
 **Stock**, **Recipes**, **Shifts**, **Checklists**, **Cash up**, and, for admins, **Statistics** are always there. You can start with them whenever you like.
 
+### Numbers for the accountant
+
+An admin opens **Statistics**, picks a day, a week, or a month, and presses the download button next to **Refresh**. There are three spreadsheets (CSV):
+
+- **Sales by day**: orders, sales, and what was paid and given back, by cash, card, and online.
+- **Items sold**: every item, how many, and for how much.
+- **Cash reports**: every count that was handed in during these days, with the difference.
+
+A day goes from 5:00 to 5:00, as in the statistics. Sales count when guests order, and payments when they pay, so the two can differ. The files do not split off VAT, and they do not have what only your till sold: take both from the till. Money that a guest paid online too late, and that you still have to give back, is not in them either.
+
 ## 6. Before you open
 
 - [ ] The name, hours, prices, and allergens are right in the guests' app, in each language that you use.

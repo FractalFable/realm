@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_statistics/tavern_statistics.dart';
 
@@ -14,7 +15,11 @@ Finder _key(String name) => find.byKey(ValueKey('tavern_statistics_$name'));
 
 void main() {
   late FakeStatisticsRepository repository;
-  setUp(() => repository = FakeStatisticsRepository([sampleSales()]));
+  final files = <String, String>{};
+  setUp(() {
+    repository = FakeStatisticsRepository([sampleSales()]);
+    files.clear();
+  });
 
   Future<void> pump(
     WidgetTester tester, {
@@ -40,7 +45,13 @@ void main() {
             minScaleFactor: textScale,
             child: BlocProvider.value(
               value: cubit,
-              child: StatisticsScreen(clock: () => now),
+              child: StatisticsScreen(
+                clock: () => now,
+                saveFile: ({required name, required text, required type}) {
+                  files[name] = text;
+                  return type == 'text/csv';
+                },
+              ),
             ),
           ),
         ),
@@ -108,6 +119,44 @@ void main() {
     await tap(tester, _key('refresh_button'));
     expect(find.byKey(const ValueKey('realm_toast')), findsOneWidget);
     expect(text(tester, 'paid'), '€1,400.50');
+  });
+
+  testWidgets('saves files for the accountant', (tester) async {
+    repository
+      ..export = sampleExport()
+      ..exportErrors.add(offline);
+    await pump(tester);
+    await tap(tester, _key('export_button'));
+    expect(find.text('Dec 28 – Jan 3, 2027'), findsNWidgets(2));
+    expect(_key('export_not_over'), findsOneWidget);
+    await tap(tester, _key('export_days'));
+    expect(text(tester, 'export_notice'), contains('could not reach'));
+    expect(files, isEmpty);
+    await tap(tester, _key('export_days'));
+    const name = 'sales-by-day-2026-12-28-2027-01-03.csv';
+    expect(text(tester, 'export_notice'), 'Downloaded: $name');
+    expect(files.keys, [name]);
+    await tap(tester, _key('export_cashReports'));
+    expect(text(tester, 'export_notice'), contains('nothing to download'));
+    expect(files.keys, [name]);
+
+    // One at a time, and none once the dialog is closed.
+    final slow = Completer<void>();
+    repository.delay = slow.future;
+    await tester.tap(_key('export_items'));
+    await tester.pump();
+    expect(tester.widget<RealmTile>(_key('export_days')).isEnabled, isFalse);
+    await tester.tap(_key('export_close_button'));
+    await tester.pumpAndSettle();
+    expect(_key('export_dialog'), findsNothing);
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(files.keys, [name]);
+
+    repository.delay = null;
+    await tap(tester, _key('previous_button'));
+    await tap(tester, _key('export_button'));
+    expect(_key('export_not_over'), findsNothing);
   });
 
   testWidgets('shows the sales of the till, but never adds them up', (
@@ -235,7 +284,26 @@ void main() {
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       }
+      await tap(tester, _key('export_button'));
+      await tap(tester, _key('export_items')); // Says that there is nothing.
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
       semantics.dispose();
+    });
+  }
+
+  for (final size in const [Size(320, 568), Size(568, 320)]) {
+    testWidgets('the download fits in Slovenian: $size', (tester) async {
+      tester.platformDispatcher.localeTestValue = const Locale('sl');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      await pump(tester, size: size, textScale: 2);
+      await tap(tester, _key('export_button'));
+      expect(find.text('Prenos za računovodstvo'), findsOneWidget);
+      await tap(tester, _key('export_items'));
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
     });
   }
 }
