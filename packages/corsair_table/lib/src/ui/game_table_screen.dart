@@ -910,10 +910,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             for (final id in candidateInstanceIds)
               id: _cardIn(active.projectedState, id),
           },
-          // Of the player's own cards, only Life can be hidden from them. Any
-          // other back is a card in the hand or Life of the opponent.
-          isMine: (id) =>
-              active.bottomBoard.life.any((l) => l.instanceId == id),
+          isMine: (id) => _isOf(active.bottomSeat, id),
           eligible: candidateInstanceIds.toSet(),
           min: minTargets,
           max: maxTargets,
@@ -2097,6 +2094,11 @@ class const _SkipTargetsButton() extends StatelessWidget {
     ),
   );
 }
+
+/// Whether the card [instanceId] is one of the deck of [seat]. The engine names
+/// cards after their seat, so this works for a card that nobody can see too.
+bool _isOf(PlayerSeat seat, String instanceId) =>
+    instanceId.startsWith('${seat.name}_');
 
 /// The card [instanceId] in play, in a trash, or in the hand of the viewer.
 CardInstance? _cardIn(ProjectedGameState state, String instanceId) =>

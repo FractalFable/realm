@@ -519,6 +519,11 @@ void main() {
     expect(await part.restore(const <String, Object?>{}), [
       'Playmats and sleeves: all of it was here.',
     ]);
+    device.looks.look = const PlayerLook(isOneMat: true);
+    expect(await part.restore(const <String, Object?>{}), [
+      'Playmats and sleeves: what you have chosen here stays.',
+    ]);
+    device.looks.look = const PlayerLook();
     device.storage.isFull = true;
     expect(
       await part.restore({'look': const PlayerLook(isOneMat: true).toJson()}),

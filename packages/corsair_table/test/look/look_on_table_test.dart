@@ -2,7 +2,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
-import 'package:corsair_table/src/ui/card_picker.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -39,6 +38,7 @@ void main() {
     Size size = const Size(1920, 945),
     ViewerRole viewer = .p1,
     Brightness brightness = .light,
+    GameState Function(GameState state)? change,
   }) async {
     final engine = GameEngine(catalog);
     var state = engine
@@ -65,7 +65,7 @@ void main() {
     await cubit.joinOnlineMatch(matchId: 'look');
     repo.emit(
       MatchSnapshotMessage(
-        state: projectGameState(state, viewer),
+        state: projectGameState(change?.call(state) ?? state, viewer),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
       ),
@@ -151,40 +151,50 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Empty .* slot')), findsWidgets);
   });
 
-  testWidgets('hidden cards to choose from have the sleeves of their side', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tester.pumpWidget(
-      LookScope(
-        looks: looks,
-        child: RealmApp(
-          title: 'Example Realm',
-          branding: AppBranding(name: 'Example', primaryColorArgb: 0xFF6B2D5C),
-          home: CardPicker(
-            title: 'Take a card',
-            catalog: catalog,
-            cards: const {'mine': null, 'theirs': null},
-            isMine: (id) => id == 'mine',
-            eligible: const {'mine', 'theirs'},
-            min: 1,
-            max: 1,
-            onConfirm: (_) {},
-          ),
-        ),
-      ),
-    );
-    Finder card(String id) => _key('corsair_pick_$id');
-    expect(_paint(_mySleeve, inside: card('mine')), findsOneWidget);
-    expect(_paint(_theirSleeve, inside: card('theirs')), findsOneWidget);
-    await tester.tap(card('mine'));
-    await tester.pumpAndSettle();
-    // The mark of a chosen one can be read on any sleeve.
-    expect(
-      find.descendant(of: card('mine'), matching: find.text('✓')),
-      findsOneWidget,
-    );
-  });
+  for (final seat in PlayerSeat.values) {
+    testWidgets('hidden cards that ${seat.name} chooses from have the sleeves '
+        'of their side', (tester) async {
+      late List<String> mine;
+      late List<String> theirs;
+      await pump(
+        tester,
+        viewer: seat == .p1 ? .p1 : .p2,
+        change: (state) {
+          final (own, other) = (
+            state.boardOf(seat),
+            state.boardOf(seat.opponent),
+          );
+          mine = [own.life.first.instanceId, own.deck.first.instanceId];
+          theirs = [
+            other.life.first.instanceId,
+            other.deck.first.instanceId,
+            other.hand.first.instanceId,
+          ];
+          return state.copyWith(
+            pendingPrompt: SelectTargetsPrompt(
+              player: seat,
+              sourceInstanceId: own.leader.instanceId,
+              abilityId: 'a',
+              candidateInstanceIds: [...mine, ...theirs],
+              minTargets: 0,
+              maxTargets: 1,
+              pendingEffect: const MoveCardsEffect(
+                target: TargetFilter(owner: .any, zone: .life),
+                to: .hand,
+              ),
+            ),
+          );
+        },
+      );
+      Finder card(String id) => _key('corsair_pick_$id');
+      for (final id in mine) {
+        expect(_paint(_mySleeve, inside: card(id)), findsOneWidget);
+      }
+      for (final id in theirs) {
+        expect(_paint(_theirSleeve, inside: card(id)), findsOneWidget);
+      }
+    });
+  }
 
   testWidgets('the menu of the table opens the page', (tester) async {
     await pump(tester);
