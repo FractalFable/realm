@@ -1601,9 +1601,14 @@ class const GameEngine(
   // The state machine: phases of the turn, and of an attack within it
   // ---------------------------------------------------------------------------
 
+  /// The most that can happen without a choice of a player. Real matches need a
+  /// few dozen steps at once.
+  static const _maxSteps = 1000;
+
   /// Goes on until a player has to choose something or the match is over.
   GameState _advance(GameState state) {
     var next = state;
+    var steps = 0;
     while (!next.isGameOver) {
       if (_withoutLife(next) case final loser?) {
         return _finishMatch(
@@ -1622,7 +1627,17 @@ class const GameEngine(
       if (next.pendingRemovals.isNotEmpty) {
         next = _resolveRemoval(next);
       } else if (next.pendingTriggers.isNotEmpty) {
-        next = _resolveNextTrigger(next);
+        next = ++steps < _maxSteps
+            ? _resolveNextTrigger(next)
+            // Such as a card that comes back from the trash whenever it is K.O.'d.
+            : _appendLog(
+                next.copyWith(pendingTriggers: const []),
+                actor: null,
+                type: 'abilitiesStopped',
+                message:
+                    'These abilities would start each other forever, so they '
+                    'stop here.',
+              );
       } else if (next.phase == .mulligan) {
         // What happens at the start of the match is done.
         next = _dealHands(next);
@@ -3118,7 +3133,11 @@ class const GameEngine(
   ) {
     // What an earlier ability has moved is not about this one.
     var next = state.copyWith(moved: 0);
-    for (final cost in costs) {
+    // Rested Energy can still be returned, but not the other way around.
+    for (final cost in [
+      ...costs.whereType<RestEnergyCost>(),
+      ...costs.where((cost) => cost is! RestEnergyCost),
+    ]) {
       switch (cost) {
         case RestEnergyCost(:final amount, orMore: false):
           final b = next.boardOf(actor);
