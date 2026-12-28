@@ -8,8 +8,11 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'block_menu.dart';
 import 'leave_notes.dart';
+import 'note_links.dart';
 import 'note_list.dart';
+import 'note_tags.dart';
 import 'note_text_fields.dart';
 import 'saving_status.dart';
 import 'trash_view.dart';
@@ -171,6 +174,17 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                   _showsTrash = false;
                 });
               },
+              onFilterByTag: cubit.filterByTag,
+              onShowTag: (tag) {
+                cubit
+                  ..updateSearchQuery('')
+                  ..filterByTag(tag);
+                _searchController.clear();
+                setState(() {
+                  _isReading = false;
+                  _showsTrash = false;
+                });
+              },
               onCreateNote: () => unawaited(_showCreateNoteDialog(context)),
               onDeleteNote: (note) => _moveToTrash(context, note),
               onRunScript: (blockId, permissions) => unawaited(
@@ -294,6 +308,8 @@ class _ReadyWorkspaceView extends StatelessWidget {
     required this.searchController,
     required this.onSearchChanged,
     required this.onSelectNote,
+    required this.onFilterByTag,
+    required this.onShowTag,
     required this.onCreateNote,
     required this.onDeleteNote,
     required this.onRunScript,
@@ -310,6 +326,8 @@ class _ReadyWorkspaceView extends StatelessWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onSelectNote;
+  final ValueChanged<String> onFilterByTag;
+  final ValueChanged<String> onShowTag;
   final VoidCallback onCreateNote;
   final ValueChanged<NoteDocument> onDeleteNote;
   final void Function(String blockId, Set<ScriptPermission> permissions)
@@ -325,6 +343,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
         searchController: searchController,
         onSearchChanged: onSearchChanged,
         onSelectNote: onSelectNote,
+        onFilterByTag: onFilterByTag,
         onCreateNote: onCreateNote,
         showsTrash: showsTrash,
         onShowTrash: onShowTrash,
@@ -335,6 +354,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
               state: state,
               aiEnabled: aiEnabled,
               onSelectNote: onSelectNote,
+              onShowTag: onShowTag,
               onDeleteNote: onDeleteNote,
               onRunScript: onRunScript,
             );
@@ -444,6 +464,7 @@ class _NoteWorkspacePane extends StatefulWidget {
     required this.state,
     required this.aiEnabled,
     required this.onSelectNote,
+    required this.onShowTag,
     required this.onDeleteNote,
     required this.onRunScript,
   });
@@ -451,6 +472,7 @@ class _NoteWorkspacePane extends StatefulWidget {
   final GrimoireWorkspaceReady state;
   final bool aiEnabled;
   final ValueChanged<String> onSelectNote;
+  final ValueChanged<String> onShowTag;
   final ValueChanged<NoteDocument> onDeleteNote;
   final void Function(String blockId, Set<ScriptPermission> permissions)
   onRunScript;
@@ -464,7 +486,10 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
   String? _newBlockId;
 
   void _add(NoteDocument note, RichTextStyle style) {
-    final id = _nextBlockId(note, style == .checklist ? 'todo' : 'note');
+    final id = GrimoireWorkspaceCubit.nextBlockId(
+      note,
+      style == .checklist ? 'todo' : 'note',
+    );
     setState(() => _newBlockId = id);
     context.read<GrimoireWorkspaceCubit>().addBlock(
       RichTextBlock(
@@ -500,7 +525,9 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
     }
 
     final backlinks = state.activeBacklinks;
-    final titlesById = {for (final n in state.notes) n.id: n.title};
+    final titlesById = {
+      for (final n in state.trash.followedBy(state.notes)) n.id: n.title,
+    };
 
     return Column(
       crossAxisAlignment: .start,
@@ -544,7 +571,11 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
                 key: const ValueKey('grimoire_backlinks_chip'),
                 child: Text('Backlinks: ${backlinks.length}'),
               ),
-            for (final tag in note.tags) RealmTag(child: Text('#$tag')),
+            NoteTags(
+              note: note,
+              allTags: state.allTags,
+              onShowTag: widget.onShowTag,
+            ),
           ],
         ),
         if (backlinks.isNotEmpty) ...[
@@ -564,10 +595,25 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
           ),
         ],
         const SizedBox(height: 12),
-        for (final block in note.blocks) ...[
-          _buildBlockWidget(context, note, block, titlesById),
-          const SizedBox(height: 10),
-        ],
+        for (final (index, block) in note.blocks.indexed)
+          Padding(
+            // It keeps its state, such as the focus, when it moves.
+            key: ValueKey((note.id, block.id)),
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _buildBlockWidget(
+              context,
+              block,
+              titlesById,
+              moves: (
+                up: index == 0
+                    ? null
+                    : () => cubit.moveBlock(block.id, isUp: true),
+                down: index == note.blocks.length - 1
+                    ? null
+                    : () => cubit.moveBlock(block.id, isUp: false),
+              ),
+            ),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -595,6 +641,15 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
                   child: Text(label),
                 ),
               ),
+            Semantics(
+              identifier: 'grimoire_add_link_block',
+              child: RealmButton.soft(
+                key: const ValueKey('grimoire_add_link_block'),
+                icon: const Icon(RealmIcons.link),
+                onPressed: () => unawaited(addNoteLink(context, note.id)),
+                child: const Text('Add link'),
+              ),
+            ),
           ],
         ),
       ],
@@ -603,28 +658,45 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
 
   Widget _buildBlockWidget(
     BuildContext context,
-    NoteDocument note,
     NoteBlock block,
-    Map<String, String> titlesById,
-  ) => switch (block) {
+    Map<String, String> titlesById, {
+    required BlockMoves moves,
+  }) => switch (block) {
     RichTextBlock() => TextBlockEditor(
-      key: ValueKey((note.id, block.id)),
       block: block,
       takesFocus: block.id == _newBlockId,
       onChanged: context.read<GrimoireWorkspaceCubit>().updateBlock,
+      moves: moves,
       onDelete: () =>
           context.read<GrimoireWorkspaceCubit>().deleteBlock(block.id),
     ),
-    NoteLinkBlock() => RealmCard(
-      child: RealmTile(
-        key: ValueKey('grimoire_link_${block.id}'),
-        leading: const Icon(RealmIcons.arrowUpRight),
-        title: Text(
-          block.alias ?? titlesById[block.targetNoteId] ?? block.targetNoteId,
+    _ => Row(
+      crossAxisAlignment: .start,
+      children: [
+        Expanded(child: _buildCard(context, block, titlesById)),
+        BlockMenu(
+          name: 'grimoire_block_menu_${block.id}',
+          moves: moves,
+          onDelete: () =>
+              context.read<GrimoireWorkspaceCubit>().deleteBlock(block.id),
         ),
-        subtitle: const Text('Linked note'),
-        onPressed: () => widget.onSelectNote(block.targetNoteId),
+      ],
+    ),
+  };
+
+  Widget _buildCard(
+    BuildContext context,
+    NoteBlock block,
+    Map<String, String> titlesById,
+  ) => switch (block) {
+    RichTextBlock() => const SizedBox.shrink(), // Has no card.
+    NoteLinkBlock() => NoteLinkCard(
+      block: block,
+      title: titlesById[block.targetNoteId],
+      isInTrash: widget.state.trash.any(
+        (note) => note.id == block.targetNoteId,
       ),
+      onOpen: () => widget.onSelectNote(block.targetNoteId),
     ),
     WebEmbedBlock() => RealmCard(
       key: ValueKey('grimoire_embed_${block.id}'),
@@ -698,17 +770,6 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
       ],
     ),
   };
-
-  String _nextBlockId(NoteDocument note, String prefix) {
-    final existing = {for (final b in note.blocks) b.id};
-    var idx = note.blocks.length + 1;
-    var candidate = '$prefix-$idx';
-    while (existing.contains(candidate)) {
-      idx++;
-      candidate = '$prefix-$idx';
-    }
-    return candidate;
-  }
 }
 
 class _ScriptBlockCard extends StatefulWidget {
