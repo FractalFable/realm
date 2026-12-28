@@ -37,6 +37,30 @@ void main() {
       expect(decoded.excludeFromCloudAi, isTrue);
     });
 
+    test('goes to the trash and back, and keeps that in every copy', () {
+      final note = NoteDocument(
+        id: 'note-1',
+        title: 'Plan',
+        tags: const {'garden'},
+        excludeFromCloudAi: true,
+        createdAt: created,
+        updatedAt: updated,
+        revision: 2,
+      );
+      expect(note.isInTrash, isFalse);
+      expect(note.toJson(), isNot(contains('deletedAt')));
+      final trashed = note.movedToTrash(DateTime.utc(2026, 12));
+      expect(trashed.isInTrash, isTrue);
+      expect(trashed, isNot(note));
+      expect(NoteDocument.fromJson(trashed.toJson()), trashed);
+      expect(trashed.copyWith(revision: 3).deletedAt, DateTime.utc(2026, 12));
+      expect(trashed.restored(), note);
+      expect(
+        () => NoteDocument.fromJson({...note.toJson(), 'deletedAt': 'soon'}),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects duplicate block IDs, bad timestamps, and blank fields', () {
       expect(
         () => NoteDocument(

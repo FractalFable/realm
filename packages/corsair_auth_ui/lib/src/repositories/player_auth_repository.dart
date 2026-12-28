@@ -39,6 +39,13 @@ abstract interface class PlayerAuthRepository {
   Future<ApiResult<PlayerProfileDto>> updateProfile(
     UpdateProfileRequest request,
   );
+
+  /// Replaces the signed-in player's password, which ends their other sessions.
+  Future<ApiResult<SessionDto>> changePassword(ChangePasswordRequest request);
+
+  /// Sets a new password with the token from a reset link, and signs the player
+  /// in.
+  Future<ApiResult<SessionDto>> resetPassword(AcceptInviteRequest request);
 }
 
 /// Network-backed [PlayerAuthRepository] talking to Realm and Corsair
@@ -90,6 +97,14 @@ final class const ApiPlayerAuthRepository(final ApiClient _api)
   Future<ApiResult<PlayerProfileDto>> updateProfile(
     UpdateProfileRequest request,
   ) => _api.call(corsair.updateMyProfile, request);
+
+  @override
+  Future<ApiResult<SessionDto>> changePassword(ChangePasswordRequest request) =>
+      _api.call(realm.changePassword, request);
+
+  @override
+  Future<ApiResult<SessionDto>> resetPassword(AcceptInviteRequest request) =>
+      _api.call(realm.acceptInvite, request);
 }
 
 /// In-memory [PlayerAuthRepository] for offline mode, previews, and tests.
@@ -260,4 +275,26 @@ final class FakePlayerAuthRepository implements PlayerAuthRepository {
     profile = updated;
     return Ok(updated);
   }, request.toJson());
+
+  @override
+  Future<ApiResult<SessionDto>> changePassword(ChangePasswordRequest request) =>
+      _answer('changePassword', () {
+        final active = session;
+        return active == null
+            ? Err(ApiError(code: .unauthorized, message: 'Please sign in.'))
+            : Ok(active);
+      });
+
+  @override
+  Future<ApiResult<SessionDto>> resetPassword(AcceptInviteRequest request) =>
+      _answer('resetPassword', () {
+        final active = SessionDto(
+          accountId: profile?.accountId ?? 'player-reset',
+          email: 'player@example.com',
+          role: .member,
+          idleMinutes: 60,
+        );
+        session = active;
+        return Ok(active);
+      });
 }

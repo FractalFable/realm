@@ -61,11 +61,14 @@ class _CorsairStartState extends State<CorsairStart>
   /// From the invite link that opened the page, until it is used.
   String? _inviteCode;
 
+  /// From the link for a new password that opened the page, until it is used.
+  String? _resetToken;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _inviteCode = _inviteIn(
+    _readLink(
       Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
     );
     if (widget.opening._cards case final cards?) {
@@ -73,10 +76,17 @@ class _CorsairStartState extends State<CorsairStart>
     }
   }
 
-  static String? _inviteIn(Uri? address) => switch (address?.pathSegments) {
-    ['invite', final code] => code,
-    _ => null,
-  };
+  void _readLink(Uri? address) {
+    final link = address?.pathSegments;
+    _inviteCode = switch (link) {
+      ['invite', final code] => code,
+      _ => null,
+    };
+    _resetToken = switch (link) {
+      ['reset', final token] => token,
+      _ => null,
+    };
+  }
 
   /// While the sign-in page is open, there is no router that sees an invite
   /// link, or another address, that somebody opens in the same tab.
@@ -88,7 +98,7 @@ class _CorsairStartState extends State<CorsairStart>
       return false;
     }
     setState(() {
-      _inviteCode = _inviteIn(routeInformation.uri);
+      _readLink(routeInformation.uri);
       _location = '${routeInformation.uri}';
     });
     return true;
@@ -119,7 +129,17 @@ class _CorsairStartState extends State<CorsairStart>
         _app = null;
         _api = widget.openApi();
         _location = CorsairRoutes.lobby;
-        _inviteCode = null;
+        _readLink(null);
+      });
+    }
+  }
+
+  /// Goes on without the link for a new password.
+  void _leaveReset() {
+    if (mounted) {
+      setState(() {
+        _resetToken = null;
+        _location = CorsairRoutes.profile;
       });
     }
   }
@@ -140,9 +160,9 @@ class _CorsairStartState extends State<CorsairStart>
       return false;
     }
     setState(() {
-      if (_inviteCode != null) {
+      if (_inviteCode != null || _resetToken != null) {
         _location = CorsairRoutes.profile;
-        _inviteCode = null;
+        _readLink(null);
       }
       _app = _open(cards);
     });
@@ -162,6 +182,8 @@ class _CorsairStartState extends State<CorsairStart>
       storage: widget.storage,
       branding: _branding,
       inviteCode: _inviteCode,
+      resetToken: _resetToken,
+      onResetDone: _leaveReset,
       onSignedIn: _signedIn,
     ),
   };
@@ -172,6 +194,8 @@ class const _SignInFirst({
   required final AppStorage storage,
   required final AppBranding branding,
   required final String? inviteCode,
+  required final String? resetToken,
+  required final VoidCallback onResetDone,
 
   /// Returns whether it worked.
   required final Future<bool> Function() onSignedIn,
@@ -234,6 +258,12 @@ class _SignInFirstState extends State<_SignInFirst> {
                 listenWhen: (_, state) => state is PlayerAuthSignedIn,
                 listener: (_, _) => unawaited(_open()),
                 builder: (_, state) => switch (state) {
+                  _ when widget.resetToken != null =>
+                    CorsairResetPasswordScreen(
+                      key: ValueKey(widget.resetToken),
+                      token: widget.resetToken!,
+                      onDone: widget.onResetDone,
+                    ),
                   PlayerAuthSignedOut() => CorsairSignInScreen(
                     key: ValueKey(widget.inviteCode),
                     title: widget.branding.name,

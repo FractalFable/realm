@@ -10,6 +10,8 @@ import 'package:realm_a2ui/realm_a2ui.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'test_store.dart';
+
 void main() {
   final sampleTime = DateTime.utc(2026, 11, 22, 12);
 
@@ -191,7 +193,7 @@ void main() {
 
     test('keeps the search and the tier while a save is on its way', () async {
       final saveGate = Completer<void>();
-      final store = _TestStore(buildSampleNotes());
+      final store = TestStore(buildSampleNotes());
       final cubit = createCubit(store: store);
       addTearDown(cubit.close);
       await cubit.load();
@@ -218,7 +220,7 @@ void main() {
   });
 
   group('saving', () {
-    late _TestStore store;
+    late TestStore store;
     late GrimoireWorkspaceCubit cubit;
     GrimoireWorkspaceReady ready() => cubit.state as GrimoireWorkspaceReady;
     void type(String text) =>
@@ -227,7 +229,7 @@ void main() {
         note?.blocks.whereType<RichTextBlock>().firstOrNull?.text;
 
     setUp(() async {
-      store = _TestStore(buildSampleNotes());
+      store = TestStore(buildSampleNotes());
       cubit = createCubit(store: store);
       addTearDown(() async {
         if (!cubit.isClosed) {
@@ -513,7 +515,7 @@ void main() {
           updatedAt: DateTime.utc(2026),
         );
         const failure = VaultUnavailableException('No connection.');
-        final store = _TestStore([note])
+        final store = TestStore([note])
           ..isOffline = true
           ..refreshFailure = failure;
         final cubit = GrimoireWorkspaceCubit(
@@ -894,7 +896,7 @@ void main() {
       'shows what another device wrote, and goes on in a copy after a '
       'conflict',
       (tester) async {
-        final store = _TestStore(buildSampleNotes());
+        final store = TestStore(buildSampleNotes());
         final cubit = createCubit(store: store);
         addTearDown(cubit.close);
         await cubit.load(selectNoteId: 'script-playground');
@@ -1016,8 +1018,8 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tap(byKey('grimoire_delete_note_button'));
-      await tap(byKey('grimoire_delete_note_confirm'));
       expect(ready().notes, hasLength(2));
+      expect(ready().trash.single.title, 'Groceries');
       expect(find.text('Groceries'), findsNothing);
 
       // A small screen shows the list or a note.
@@ -1028,159 +1030,4 @@ void main() {
       expect(byKey('grimoire_search_field'), findsOneWidget);
     });
   });
-}
-
-/// A store whose connection, room, and other devices the test controls.
-final class _TestStore implements LocalVaultStore {
-  _TestStore(Iterable<NoteDocument> notes)
-    : notes = {for (final note in notes) note.id: note};
-
-  /// What the server has.
-  final Map<String, NoteDocument> notes;
-
-  /// What only this device has.
-  final Map<String, NoteDocument> unsent = {};
-  final List<NoteDocument> saves = [];
-
-  /// Why the next saves do not arrive.
-  VaultUnavailableException? failure;
-  bool hasNoRoom = false;
-  Future<void>? gate;
-  Future<void>? sendGate;
-  Future<void>? deleteGate;
-  Future<void>? getGate;
-  VaultUnavailableException? deleteFailure;
-  int _clock = 0;
-
-  DateTime _tick() => DateTime.utc(2027, 1, 1, 0, 0, ++_clock);
-
-  void changeElsewhere(String id, String text) {
-    final note = notes[id]!;
-    notes[id] = note.copyWith(
-      blocks: [RichTextBlock(id: 's1', text: text)],
-      revision: note.revision + 1,
-      updatedAt: _tick(),
-    );
-  }
-
-  @override
-  int unreadableCount = 0;
-
-  @override
-  Set<String> get unsentNoteIds => unsent.keys.toSet();
-
-  @override
-  Set<String> get unstoredNoteIds => hasNoRoom ? unsentNoteIds : const {};
-
-  @override
-  Future<List<NoteDocument>> listNotes() async {
-    await gate;
-    return {...notes, ...unsent}.values.toList();
-  }
-
-  @override
-  bool isOffline = false;
-
-  /// Why the next [refresh] fails.
-  VaultUnavailableException? refreshFailure;
-  Future<void>? refreshGate;
-  int refreshes = 0;
-
-  @override
-  Future<void> refresh() async {
-    refreshes++;
-    await refreshGate;
-    if (refreshFailure case final failure?) {
-      throw failure;
-    }
-    isOffline = false;
-  }
-
-  @override
-  Future<NoteDocument?> getNote(String noteId) async {
-    await getGate;
-    return unsent[noteId] ?? notes[noteId];
-  }
-
-  @override
-  Future<NoteDocument> saveNote(
-    NoteDocument note, {
-    int? expectedRevision,
-  }) async {
-    await gate;
-    saves.add(note);
-    final changed = note.copyWith(
-      revision: expectedRevision == null ? 0 : expectedRevision + 1,
-      updatedAt: _tick(),
-    );
-    if (failure case final failure?) {
-      unsent[note.id] = changed;
-      throw failure;
-    }
-    unsent.remove(note.id);
-    if (expectedRevision != null &&
-        (notes[note.id]?.revision != expectedRevision ||
-            notes[note.id]?.updatedAt != note.updatedAt)) {
-      throw _keepCopy(note);
-    }
-    return notes[note.id] = changed;
-  }
-
-  VaultRevisionConflictException _keepCopy(NoteDocument note) {
-    final copy = NoteDocument(
-      id: newBlobId(),
-      title: '${note.title} (copy)',
-      blocks: note.blocks,
-      createdAt: note.createdAt,
-      updatedAt: note.updatedAt,
-    );
-    notes[copy.id] = copy;
-    return VaultRevisionConflictException(
-      noteId: note.id,
-      expectedRevision: note.revision,
-      actualRevision: notes[note.id]?.revision ?? -1,
-      copyId: copy.id,
-    );
-  }
-
-  @override
-  Future<List<VaultRevisionConflictException>> sendUnsent() async {
-    await sendGate;
-    if (failure case final failure?) {
-      throw failure;
-    }
-    final conflicts = <VaultRevisionConflictException>[];
-    for (final note in unsent.values.toList()) {
-      unsent.remove(note.id);
-      if (notes[note.id] case final theirs?
-          when theirs.revision >= note.revision) {
-        conflicts.add(_keepCopy(note));
-      } else {
-        notes[note.id] = note;
-      }
-    }
-    return conflicts;
-  }
-
-  @override
-  Future<bool> deleteNote(String noteId) async {
-    await deleteGate;
-    if (deleteFailure ?? failure case final failure?) {
-      throw failure;
-    }
-    if (_seen[noteId] case final seen? when seen != notes[noteId]?.revision) {
-      _seen.remove(noteId);
-      throw VaultRevisionConflictException(
-        noteId: noteId,
-        expectedRevision: seen,
-        actualRevision: notes[noteId]?.revision ?? -1,
-      );
-    }
-    return notes.remove(noteId) != null;
-  }
-
-  /// The revisions that this device knows.
-  late final Map<String, int> _seen = {
-    for (final note in notes.values) note.id: 0,
-  };
 }

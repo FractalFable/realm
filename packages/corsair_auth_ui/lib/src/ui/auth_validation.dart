@@ -29,6 +29,13 @@ String? validatePlayerHandle(String? value) {
 String? validateInviteCode(String? value) =>
     (value ?? '').trim().isEmpty ? 'Enter the code from your invite.' : null;
 
+/// Says why a new password is refused.
+String explainPasswordProblem(PasswordProblem problem) => switch (problem) {
+  .tooShort => 'Password must be at least $minPasswordLength characters.',
+  .tooLong => 'Password must be at most $maxPasswordLength characters.',
+  .tooCommon => 'Choose a less common password.',
+};
+
 /// Validates a password against the `realm_auth` length policy (12–128 chars)
 /// and, when [isRegistration] is true, checks common-password rules as well.
 String? validatePlayerPassword(
@@ -45,12 +52,9 @@ String? validatePlayerPassword(
     return 'Password must be at most $maxPasswordLength characters.';
   }
   if (isRegistration) {
-    final problem = checkNewPassword(text, email: email);
-    return switch (problem) {
+    return switch (checkNewPassword(text, email: email)) {
       null => null,
-      .tooShort => 'Password must be at least $minPasswordLength characters.',
-      .tooLong => 'Password must be at most $maxPasswordLength characters.',
-      .tooCommon => 'Choose a less common password.',
+      final problem => explainPasswordProblem(problem),
     };
   }
   return null;

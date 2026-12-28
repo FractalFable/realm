@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:test/test.dart';
+
+import 'test_harness.dart';
 
 void main() {
   late TestPostgres postgres;
@@ -22,22 +25,57 @@ void main() {
     await folder.delete(recursive: true);
   });
 
+  Future<(int, String)> run(String url, List<String> args) async {
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [program, ...args],
+      environment: {
+        'DATABASE_URL': url,
+        'MIGRATIONS_DIR': 'migrations',
+        'AUTH_MIGRATIONS_DIR': '../../packages/realm_auth/migrations',
+        'PUBLIC_URL': 'https://example.com',
+        'CORSAIR_REGISTRATION_MODE': 'inviteOnly',
+      },
+    );
+    return (result.exitCode, '${result.stdout}${result.stderr}');
+  }
+
+  test('the owner makes a link for a forgotten password', () async {
+    final name = await postgres.createDatabase();
+    final server = await openCorsairServer(postgres, databaseName: name);
+    await registerTestPlayer(
+      server,
+      email: 'mara@example.com',
+      handle: 'Mara of Port',
+    );
+    // Without quotes, the name arrives in pieces.
+    final (made, text) = await run(postgres.url(name), [
+      ...['reset-password', 'mara', 'of', 'port'],
+    ]);
+    expect(made, 0, reason: text);
+    expect(text, contains('Mara of Port (mara@example.com)'));
+    final token = RegExp(
+      r'^https://example\.com/#/reset/([A-Za-z0-9_-]{43})$',
+      multiLine: true,
+    ).firstMatch(text)![1]!;
+    final session = await server.openBrowser().call(
+      acceptInvite,
+      AcceptInviteRequest(token: token, password: 'quiet-anchor-meadow-7'),
+    );
+    expect(session.valueOrNull?.email, 'mara@example.com');
+
+    final (missing, problem) = await run(postgres.url(name), [
+      ...['reset-password', 'nobody@example.com'],
+    ]);
+    expect(missing, 1);
+    expect(problem, contains('no player'));
+    expect((await run(postgres.url(name), ['reset-password'])).$1, 1);
+  });
+
   test('the owner makes, lists, and cancels invite links', () async {
     final url = postgres.url(await postgres.createDatabase());
-    Future<(int, String)> invite(List<String> args) async {
-      final result = await Process.run(
-        Platform.resolvedExecutable,
-        [program, 'invite', ...args],
-        environment: {
-          'DATABASE_URL': url,
-          'MIGRATIONS_DIR': 'migrations',
-          'AUTH_MIGRATIONS_DIR': '../../packages/realm_auth/migrations',
-          'PUBLIC_URL': 'https://example.com',
-          'CORSAIR_REGISTRATION_MODE': 'inviteOnly',
-        },
-      );
-      return (result.exitCode, '${result.stdout}${result.stderr}');
-    }
+    Future<(int, String)> invite(List<String> args) =>
+        run(url, ['invite', ...args]);
 
     final (made, links) = await invite(['3']);
     expect(made, 0, reason: links);
