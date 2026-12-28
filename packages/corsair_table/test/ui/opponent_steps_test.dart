@@ -237,6 +237,10 @@ void main() {
       final letters = tester.getCenter(find.byWidget(outlined().single));
       final boards = tester.getCenter(_key('corsair_drop_zone'));
       expect(letters, offsetMoreOrLessEquals(boards, epsilon: 1));
+      // On a band from one side of the boards to the other.
+      final band = tester.getRect(_key('corsair_turn_band'));
+      expect(band.center, offsetMoreOrLessEquals(boards, epsilon: 1));
+      expect(band.width, tester.getSize(_key('corsair_drop_zone')).width);
     }
 
     isInTheMiddle();
