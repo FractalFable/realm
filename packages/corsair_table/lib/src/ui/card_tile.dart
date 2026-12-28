@@ -9,6 +9,7 @@ import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
+import 'color_wheel.dart';
 import 'custom_frame.dart';
 import 'effect_text.dart';
 import 'waiting_ring.dart';
@@ -524,6 +525,9 @@ class _Marks {
   List<String> semantics(GameWords words) => [
     definition.nameWithId,
     words.cardType(definition.type).toLowerCase(),
+    // As in the hexagon.
+    if (pictured != null || isBare)
+      definition.colors.map((color) => color.name).join(' and '),
     if (cost != null)
       if (costModified) 'cost $cost (base ${printed.cost})' else 'cost $cost',
     if (power != null)
@@ -739,6 +743,7 @@ class CardMarks extends StatelessWidget {
               definition: definition,
               words: words,
               isReadable: isReadable,
+              width: width,
               overlap: CustomFrameShape.overlapFor(width),
               // Down from where the text of a printed card begins.
               height: pictured == null
@@ -751,12 +756,15 @@ class CardMarks extends StatelessWidget {
   }
 }
 
-/// The name and the traits of a card, and what it does if [isReadable], above
-/// those that are printed on the picture of another card.
+/// The name, the colors, and the traits of a card, and what it does if
+/// [isReadable], above those that are printed on the picture of another card.
 class const _TrueText({
   required final CardDefinition definition,
   required final GameWords words,
   required final bool isReadable,
+
+  /// How wide the card is.
+  required final double width,
 
   /// How tall it is at least.
   required final double height,
@@ -784,37 +792,56 @@ class const _TrueText({
             EdgeInsets.fromLTRB(overlap, 0, overlap, overlap),
         child: Column(
           mainAxisSize: .min,
+          mainAxisAlignment: .spaceBetween,
           crossAxisAlignment: .stretch,
           spacing: 2,
           children: [
-            Text(
-              definition.nameWithId,
-              maxLines: 2,
-              overflow: .ellipsis,
-              style: style.copyWith(fontWeight: .w700),
+            Column(
+              crossAxisAlignment: .stretch,
+              spacing: 2,
+              children: [
+                Text(
+                  definition.nameWithId,
+                  maxLines: 2,
+                  overflow: .ellipsis,
+                  style: style.copyWith(fontWeight: .w700),
+                ),
+                if (isReadable && definition.effectText.isNotEmpty)
+                  EffectText(
+                    definition.effectText,
+                    words: words,
+                    maxLines: 8,
+                    style: style.copyWith(
+                      fontSize: 6,
+                      height: 1.25,
+                      fontWeight: .w400,
+                    ),
+                  ),
+              ],
             ),
-            if (definition.traits.isNotEmpty)
-              Text(
-                definition.traits.join(' / '),
-                key: const ValueKey('corsair_tile_traits'),
-                maxLines: 2,
-                overflow: .ellipsis,
-                style: style.copyWith(
-                  fontSize: isReadable ? 6 : 7.5,
-                  color: colors.inkSoft,
+            // At the bottom, as on printed cards.
+            Row(
+              spacing: 4,
+              children: [
+                ColorWheel(
+                  key: const ValueKey('corsair_tile_colors'),
+                  colors: definition.colors,
+                  size: math.max(14, width * 0.13),
                 ),
-              ),
-            if (isReadable && definition.effectText.isNotEmpty)
-              EffectText(
-                definition.effectText,
-                words: words,
-                maxLines: 8,
-                style: style.copyWith(
-                  fontSize: 6,
-                  height: 1.25,
-                  fontWeight: .w400,
+                Expanded(
+                  child: Text(
+                    definition.traits.join(' / '),
+                    key: const ValueKey('corsair_tile_traits'),
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                    style: style.copyWith(
+                      fontSize: isReadable ? 6 : 7.5,
+                      color: colors.inkSoft,
+                    ),
+                  ),
                 ),
-              ),
+              ],
+            ),
           ],
         ),
       ),

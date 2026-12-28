@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/color_wheel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -908,6 +909,36 @@ void main() {
       }
     });
 
+    testWidgets(
+      'has its colors at the bottom left, however short its text is',
+      (tester) async {
+        final card = CardDefinition(
+          id: 'VOY-003',
+          name: 'Example Giant',
+          type: .leader,
+          colors: const {.yellow, .purple},
+          life: 5,
+          power: 5000,
+        ).asCustom(pictured: baseChar);
+        for (final width in [100.0, 240.0]) {
+          await _pumpTile(
+            tester,
+            LargeCard(
+              definition: card,
+              words: const GameWords(),
+              width: width,
+              artBuilder: picture,
+            ),
+          );
+          final whole = tester.getRect(find.byType(LargeCard));
+          final wheel = tester.getRect(_key('corsair_tile_colors'));
+          expect(wheel.left - whole.left, lessThan(width * 0.1));
+          expect(whole.bottom - wheel.bottom, lessThan(width * 0.1));
+        }
+        expect(find.bySemanticsLabel(RegExp('yellow and purple')), findsOne);
+      },
+    );
+
     testWidgets('says what is wrong on the picture of another card', (
       tester,
     ) async {
@@ -939,6 +970,10 @@ void main() {
       expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
       expect(find.textContaining('Example Giant ('), findsOneWidget);
       expect(find.text('Giant / Example Crew'), findsOneWidget);
+      expect(
+        tester.widget<ColorWheel>(_key('corsair_tile_colors')).colors,
+        own.colors,
+      );
       expect(find.bySemanticsLabel(RegExp('without Blocker')), findsOneWidget);
 
       // Its border says that there is something to read, whatever else does.
