@@ -141,7 +141,12 @@ class _Device {
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
     ]);
-    await looks.add(utf8.encode('a sea'), .mat, id: 'sea');
+    await looks.add(
+      utf8.encode('a sea'),
+      .mat,
+      id: 'sea',
+      crop: const PictureCrop(x: 0.25, zoom: 2),
+    );
     looks.look = const PlayerLook(
       mine: SideLook(mat: OwnPicture('sea'), sleeve: DrawnDesign(.rays, .rose)),
     );

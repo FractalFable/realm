@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:ffi' hide Size;
+import 'dart:ffi' as ffi show Size;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -34,6 +36,39 @@ void main() {
           });
       expect(milliseconds, greaterThan(20), reason: sound.name);
     }
+  }, skip: skip);
+
+  testWidgets('takes a picture from the window for files', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('corsair');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}\\my sea.png')..writeAsBytesSync([1, 2]);
+
+    Future<PictureFile?> pick({required String? type}) async {
+      final picked = const DevicePictureFiles().pick();
+      var window = 0;
+      for (var i = 0; i < 150 && window == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        window = _findWindow(0, 0, _text('#32770'), _text('Choose a picture'));
+      }
+      expect(window, isNot(0));
+      await tester.pump(const Duration(seconds: 2));
+      if (type != null) {
+        // The field for the name.
+        final field = ['ComboBoxEx32', 'ComboBox', 'Edit'].fold(
+          window,
+          (parent, name) => _findWindow(parent, 0, _text(name), nullptr),
+        );
+        expect(field, isNot(0));
+        _sendMessage(field, _wmSetText, 0, _text(type).address);
+      }
+      _postMessage(window, _wmCommand, type == null ? _idCancel : _idOk, 0);
+      return await picked.timeout(const Duration(seconds: 20));
+    }
+
+    final picture = await pick(type: file.path);
+    expect(picture?.name, 'my sea.png');
+    expect(picture?.bytes, [1, 2]);
+    expect(await pick(type: null), isNull);
   }, skip: skip);
 
   testWidgets('plays a match and keeps it on the computer', (tester) async {
@@ -107,6 +142,41 @@ void main() {
     expect(signIns, 1);
     await _takePicture(tester, 'windows-signed-in');
   }, skip: skip);
+}
+
+const _wmSetText = 0x000C;
+const _wmCommand = 0x0111;
+const _idOk = 1;
+const _idCancel = 2;
+
+final _user32 = DynamicLibrary.open('user32.dll');
+final _findWindow = _user32
+    .lookupFunction<
+      IntPtr Function(IntPtr, IntPtr, Pointer<Uint16>, Pointer<Uint16>),
+      int Function(int, int, Pointer<Uint16>, Pointer<Uint16>)
+    >('FindWindowExW');
+final _sendMessage = _user32
+    .lookupFunction<
+      IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr),
+      int Function(int, int, int, int)
+    >('SendMessageW');
+final _postMessage = _user32
+    .lookupFunction<
+      Int32 Function(IntPtr, Uint32, IntPtr, IntPtr),
+      int Function(int, int, int, int)
+    >('PostMessageW');
+final _allocate = DynamicLibrary.open('ole32.dll')
+    .lookupFunction<
+      Pointer<Uint16> Function(ffi.Size),
+      Pointer<Uint16> Function(int)
+    >('CoTaskMemAlloc');
+
+/// [text] for Windows. It stays until the test ends.
+Pointer<Uint16> _text(String text) {
+  final units = [...text.codeUnits, 0];
+  final place = _allocate(units.length * 2);
+  place.asTypedList(units.length).setAll(0, units);
+  return place;
 }
 
 const _session = SessionDto(

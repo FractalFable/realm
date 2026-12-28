@@ -604,9 +604,14 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
   @override
   Future<Result<Object?, String>> backUp() async {
     final pictures = [
-      for (final (:id, :kind) in _looks.pictures)
+      for (final (:id, :kind, :crop) in _looks.pictures)
         if (_looks.bytesOf(id) case final bytes?)
-          {'id': id, 'kind': kind.name, 'file': base64Encode(bytes)},
+          {
+            'id': id,
+            'kind': kind.name,
+            'crop': crop.toJson(),
+            'file': base64Encode(bytes),
+          },
     ];
     return Ok(
       pictures.isEmpty && _looks.look == const PlayerLook()
@@ -632,12 +637,18 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
         (json) => (
           id: _checked(json['id']! as String),
           kind: LookKind.values.byName(json['kind']! as String),
+          crop: PictureCrop.fromJson(json['crop']),
           bytes: base64Decode(json['file']! as String),
         ),
       ).value;
       final result = read == null
           ? AddedPicture.unreadable
-          : (await _looks.add(read.bytes, read.kind, id: read.id)).result;
+          : (await _looks.add(
+              read.bytes,
+              read.kind,
+              id: read.id,
+              crop: read.crop,
+            )).result;
       counts.update(result, (count) => count + 1, ifAbsent: () => 1);
     }
     // What the player has chosen here since stays.

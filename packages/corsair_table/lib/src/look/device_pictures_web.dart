@@ -8,10 +8,6 @@ import 'package:web/web.dart';
 import 'picture_files.dart';
 import 'player_look.dart';
 
-/// Whether [pickPicture] can ask the player for a file. Where it cannot, there
-/// is [findPictures].
-const bool canPickPicture = true;
-
 /// Asks the player for a picture. Gives `null` if they choose none.
 Future<PictureFile?> pickPicture() {
   final input = HTMLInputElement()
@@ -51,9 +47,6 @@ Future<PictureFile> _read(File file) async {
   }
   return PictureFile(name: file.name, bytes: bytes);
 }
-
-/// A page cannot look into the downloads.
-Future<List<PictureFile>> findPictures() async => const [];
 
 /// [bytes] as a JPEG file that is as small as [kind] asks for.
 Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) async {

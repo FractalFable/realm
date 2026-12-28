@@ -7,8 +7,9 @@ import 'package:realm_client/realm_client.dart';
 import 'picture_files.dart';
 import 'player_look.dart';
 
-/// A picture of the player, for the playmat or the sleeves.
-typedef LookPicture = ({String id, LookKind kind});
+/// A picture of the player, for the playmat or the sleeves, and which part of it
+/// shows.
+typedef LookPicture = ({String id, LookKind kind, PictureCrop crop});
 
 /// How it went with a picture that was to be added.
 enum AddedPicture { added, known, tooMany, unreadable, noRoom }
@@ -74,13 +75,18 @@ class PlayerLooks extends ChangeNotifier {
       for (final entry in list)
         if (entry case {'id': final String id, 'kind': final String kind})
           if (LookKind.values.asNameMap()[kind] case final kind?)
-            (id: id, kind: kind),
+            (id: id, kind: kind, crop: .fromJson(entry['crop'])),
   ];
 
   bool _writeIndex(List<LookPicture> pictures) => _storage.write(
     _indexName,
     jsonEncode([
-      for (final (:id, :kind) in pictures) {'id': id, 'kind': kind.name},
+      for (final (:id, :kind, :crop) in pictures)
+        {
+          'id': id,
+          'kind': kind.name,
+          if (crop != const PictureCrop()) 'crop': crop.toJson(),
+        },
     ]),
   );
 
@@ -105,12 +111,31 @@ class PlayerLooks extends ChangeNotifier {
     },
   );
 
+  /// Which part of the picture [id] shows.
+  PictureCrop cropOf(String id) =>
+      _pictures.where((picture) => picture.id == id).firstOrNull?.crop ??
+      const PictureCrop();
+
+  /// Shows the part [crop] of the picture [id], wherever it is.
+  void crop(String id, PictureCrop crop) {
+    _pictures = [
+      for (final picture in _readIndex())
+        if (picture.id == id)
+          (id: id, kind: picture.kind, crop: crop)
+        else
+          picture,
+    ];
+    _writeIndex(_pictures);
+    notifyListeners();
+  }
+
   /// Keeps the picture in [bytes] for [kind]. One from a backup has its [id]
-  /// already.
+  /// and [crop] already.
   Future<({AddedPicture result, String id})> add(
     Uint8List bytes,
     LookKind kind, {
     String? id,
+    PictureCrop crop = const PictureCrop(),
   }) async {
     final name = id ?? DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     AddedPicture? refusal() {
@@ -128,7 +153,7 @@ class PlayerLooks extends ChangeNotifier {
     final small = await files.prepare(bytes, kind);
     if (small == null) return (result: AddedPicture.unreadable, id: name);
     if (refusal() case final result?) return (result: result, id: name);
-    final next = [..._readIndex(), (id: name, kind: kind)];
+    final next = [..._readIndex(), (id: name, kind: kind, crop: crop)];
     if (!_storage.write(_pictureName(name), base64Encode(small)) ||
         !_writeIndex(next)) {
       _storage.remove(_pictureName(name));

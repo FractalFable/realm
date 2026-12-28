@@ -1,67 +1,38 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
 
 import 'picture_files.dart';
 import 'player_look.dart';
 
-/// Whether [pickPicture] can ask the player for a file. Where it cannot, there
-/// is [findPictures].
-const bool canPickPicture = false;
+/// The way to `windows/runner/picture_picker.cpp` of the app.
+const picturePicker = MethodChannel('corsair/pictures');
 
-/// Only a browser has a window for this. Gives `null`.
-Future<PictureFile?> pickPicture() => Future.value();
+/// Larger than any photo.
+const _maxBytes = 100 * 1024 * 1024;
 
-/// The newest pictures in the downloads of this Windows computer.
-Future<List<PictureFile>> findPictures() =>
-    switch (Platform.environment['USERPROFILE']) {
-      final home? when Platform.isWindows => findPicturesIn(
-        Directory('$home/Downloads'),
-      ),
-      _ => Future.value(const []),
-    };
-
-/// The newest pictures in [folder]: at most [max] of them, and no more than
-/// [maxTotal] bytes, because the player looks at all of them at once.
-Future<List<PictureFile>> findPicturesIn(
-  Directory folder, {
-  int max = 12,
-  int maxTotal = 90 * 1024 * 1024,
-}) async {
-  final kinds = RegExp(r'\.(png|jpe?g|webp|gif|bmp)$', caseSensitive: false);
-  final files = <(File, FileStat)>[];
+/// Asks the player for a picture in a window of Windows. Gives `null` if they
+/// choose none, and outside of the Windows app.
+Future<PictureFile?> pickPicture() async {
+  final String? path;
   try {
-    await for (final entry in folder.list()) {
-      if (entry is File && kinds.hasMatch(entry.path)) {
-        // One that is gone by now has a size of -1.
-        final stat = entry.statSync();
-        if (stat.size > 0) files.add((entry, stat));
-      }
-    }
-  } on FileSystemException {
-    // Those that were found before still count.
-  }
-  files.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
-  final found = <PictureFile>[];
-  var total = 0;
-  for (final (file, stat) in files) {
-    if (found.length == max) break;
-    if (total + stat.size > maxTotal) continue;
-    total += stat.size;
-    found.add(
-      PictureFile(name: file.uri.pathSegments.last, bytes: await _read(file)),
-    );
-  }
-  return found;
-}
-
-Future<Uint8List?> _read(File file) async {
-  try {
-    return await file.readAsBytes();
-  } on FileSystemException {
+    path = await picturePicker.invokeMethod<String>('pick');
+  } on PlatformException {
+    return null;
+  } on MissingPluginException {
     return null;
   }
+  if (path == null) return null;
+  final file = File(path);
+  Uint8List? bytes;
+  try {
+    if (await file.length() <= _maxBytes) bytes = await file.readAsBytes();
+  } on FileSystemException {
+    // It is gone, or belongs to somebody else.
+  }
+  return PictureFile(name: file.uri.pathSegments.last, bytes: bytes);
 }
 
 /// How much larger than [LookKind.maxBytes] a picture can be here. Flutter

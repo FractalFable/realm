@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -21,22 +22,100 @@ class const DesignPaint({
         return RepaintBoundary(
           child: CustomPaint(painter: _DesignPainter(pattern, color, kind)),
         );
-      case OwnPicture(:final id, :final part):
-        final image = LookScope.maybeOf(context)?.imageOf(id);
-        if (image == null) return fallback;
-        final place = part / OwnPicture.maxPart * 2 - 1;
-        return Image(
+      case OwnPicture(:final id):
+        final looks = LookScope.maybeOf(context);
+        final image = looks?.imageOf(id);
+        if (looks == null || image == null) return fallback;
+        return LoadedPicture(
           image: image,
-          fit: .cover,
-          width: .infinity,
-          height: .infinity,
-          alignment: Alignment(place, place),
-          gaplessPlayback: true,
-          excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => fallback,
+          fallback: fallback,
+          builder: (picture) => RepaintBoundary(
+            child: CustomPaint(
+              painter: _PicturePainter(picture, looks.cropOf(id)),
+            ),
+          ),
         );
     }
   }
+}
+
+/// Builds with [image] once it is there.
+class const LoadedPicture({
+  required final ImageProvider image,
+  required final Widget Function(ui.Image picture) builder,
+
+  /// Instead of a picture that is damaged.
+  required final Widget fallback,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<LoadedPicture> createState() => _LoadedPictureState();
+}
+
+class _LoadedPictureState extends State<LoadedPicture> {
+  late final _listener = ImageStreamListener(
+    (info, _) => setState(() {
+      _info?.dispose();
+      _info = info;
+      _isDamaged = false;
+    }),
+    onError: (_, _) => setState(() => _isDamaged = true),
+  );
+  ImageStream? _stream;
+  ImageInfo? _info;
+  bool _isDamaged = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(LoadedPicture old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) _load();
+  }
+
+  void _load() {
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = stream..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _info?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_info) {
+    _ when _isDamaged => widget.fallback,
+    final info? => widget.builder(info.image),
+    null => const SizedBox.shrink(),
+  };
+}
+
+class const _PicturePainter(final ui.Image picture, final PictureCrop crop)
+    extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final whole = Size(picture.width.toDouble(), picture.height.toDouble());
+    canvas.drawImageRect(
+      picture,
+      crop.partOf(whole, size),
+      Offset.zero & size,
+      Paint()..filterQuality = .medium,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PicturePainter old) =>
+      old.picture != picture || old.crop != crop;
 }
 
 class const _DesignPainter(

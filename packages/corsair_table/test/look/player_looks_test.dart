@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/device_pictures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 
@@ -15,13 +15,7 @@ final class _SlowFiles implements PictureFiles {
   final ready = Completer<void>();
 
   @override
-  bool get canPick => true;
-
-  @override
   Future<PictureFile?> pick() async => null;
-
-  @override
-  Future<List<PictureFile>> find() async => const [];
 
   @override
   Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async {
@@ -57,10 +51,7 @@ void main() {
   test('everything that was chosen is still there the next time', () {
     final storage = MemoryAppStorage();
     const look = PlayerLook(
-      mine: SideLook(
-        mat: OwnPicture('a', part: 9),
-        sleeve: DrawnDesign(.stars, .night),
-      ),
+      mine: SideLook(mat: OwnPicture('a'), sleeve: DrawnDesign(.stars, .night)),
       theirs: SideLook(
         mat: DrawnDesign(.planks, .amber),
         sleeve: OwnPicture('b'),
@@ -154,6 +145,54 @@ void main() {
     expect((await looks.add(file, .sleeve)).result, AddedPicture.added);
   });
 
+  test('remembers which part of a picture shows', () async {
+    final storage = MemoryAppStorage();
+    final looks = open(storage);
+    await looks.add(file, .mat, id: 'a');
+    await looks.add(file, .mat, id: 'b');
+    const crop = PictureCrop(x: 0.25, y: 1, zoom: 2);
+    looks.crop('a', crop);
+    expect(looks.cropOf('a'), crop);
+    expect(open(storage).cropOf('a'), crop);
+    expect(open(storage).cropOf('b'), const PictureCrop());
+    // One that is gone meanwhile does not come back.
+    looks
+      ..remove('a')
+      ..crop('a', crop);
+    expect(open(storage).pictures.single.id, 'b');
+    expect(
+      PictureCrop.fromJson(const {'x': -3, 'y': 'top', 'zoom': 1e9}),
+      const PictureCrop(x: 0, zoom: PictureCrop.maxZoom),
+    );
+    expect(PictureCrop.fromJson(7), const PictureCrop());
+  });
+
+  test('a picture always fills its place', () {
+    const picture = Size(400, 200);
+    for (final room in const [Size(100, 100), Size(900, 100), Size(10, 90)]) {
+      for (final x in const [0.0, 0.3, 1.0]) {
+        for (final zoom in const [1.0, 2.5, PictureCrop.maxZoom]) {
+          final crop = PictureCrop(x: x, y: x, zoom: zoom);
+          final part = crop.partOf(picture, room);
+          expect(part.left, greaterThanOrEqualTo(-1e-6));
+          expect(part.top, greaterThanOrEqualTo(-1e-6));
+          expect(part.right, lessThanOrEqualTo(400 + 1e-6));
+          expect(part.bottom, lessThanOrEqualTo(200 + 1e-6));
+          expect(
+            part.width / part.height,
+            moreOrLessEquals(room.width / room.height, epsilon: 1e-6),
+          );
+        }
+      }
+    }
+    expect(
+      const PictureCrop().partOf(picture, const Size(100, 100)),
+      const Rect.fromLTWH(100, 0, 200, 200),
+    );
+    final edge = const PictureCrop(x: 0).within(picture, const Size(100, 100));
+    expect(edge.x, 0.25);
+  });
+
   test('another tab does not lose its pictures', () async {
     final storage = MemoryAppStorage();
     final slow = _SlowFiles();
@@ -217,28 +256,32 @@ void main() {
       expect((await sizeOf(less)).$1, lessThan(640));
     });
 
-    test('are found, the newest first', () async {
+    test('are read where the player chose them', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final folder = Directory.systemTemp.createTempSync('pictures');
       addTearDown(() => folder.deleteSync(recursive: true));
-      for (final (days, name) in [
-        (3, 'old.png'),
-        (1, 'new.JPG'),
-        (2, 'middle.webp'),
-        (0, 'letter.pdf'),
-      ]) {
-        File('${folder.path}/$name')
-          ..writeAsBytesSync(file)
-          ..setLastModifiedSync(DateTime(2026, 5, 10 - days));
+      final chosen = File('${folder.path}/my sea.png')..writeAsBytesSync(file);
+      Future<PictureFile?> pick(Future<Object?> Function() answer) {
+        messenger.setMockMethodCallHandler(picturePicker, (call) {
+          expect(call.method, 'pick');
+          return answer();
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(picturePicker, null),
+        );
+        return pickPicture();
       }
-      Directory('${folder.path}/folder.png').createSync();
-      final found = await findPicturesIn(folder, max: 2);
-      expect(found.map((f) => f.name), ['new.JPG', 'middle.webp']);
-      expect(found.first.bytes, file);
-      expect(await findPicturesIn(folder, maxTotal: 7), hasLength(2));
-      expect(
-        await findPicturesIn(Directory('${folder.path}/missing')),
-        isEmpty,
-      );
+
+      final found = await pick(() async => chosen.path);
+      expect(found!.name, 'my sea.png');
+      expect(found.bytes, file);
+      final gone = await pick(() async => '${folder.path}/gone.png');
+      expect(gone!.bytes, isNull);
+      expect(await pick(() async => null), isNull);
+      expect(await pick(() => throw PlatformException(code: 'no')), isNull);
+      messenger.setMockMethodCallHandler(picturePicker, null);
+      expect(await pickPicture(), isNull);
     });
   });
 }
