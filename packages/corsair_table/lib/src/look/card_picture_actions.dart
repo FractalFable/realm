@@ -96,6 +96,27 @@ class _CardPictureActionsState extends State<CardPictureActions> {
               ),
           ],
         ),
+        if (hasOwn)
+          Semantics(
+            identifier: 'corsair_card_picture_marked',
+            child: RealmSwitchTile(
+              key: const ValueKey('corsair_card_picture_marked'),
+              padding: .zero,
+              title: const Text(
+                'Show name, numbers, and text on it at the table',
+              ),
+              value: pictures.isMarked(_number),
+              onChanged: (value) {
+                final isKept = pictures.mark(_number, isMarked: value);
+                setState(
+                  () => _problem = isKept
+                      ? null
+                      : 'This device has no room to keep that. It is only for '
+                            'now.',
+                );
+              },
+            ),
+          ),
         if (_problem case final problem?)
           Semantics(
             liveRegion: true,

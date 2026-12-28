@@ -25,6 +25,7 @@ List<BackupPart> corsairBackupParts({
   required DeckRepository decks,
   required CardListRepository cardLists,
   required PlayerLooks looks,
+  required CardPictures cardPictures,
 }) => [
   VoyageBackup(storage),
   LearningBackup(storage, packId: learningPackOf(catalog)),
@@ -33,6 +34,7 @@ List<BackupPart> corsairBackupParts({
   DecksBackup(decks, catalog),
   CardListsBackup(cardLists),
   LooksBackup(looks),
+  CardPicturesBackup(cardPictures),
 ];
 
 typedef _Json = Map<String, Object?>;
@@ -684,5 +686,105 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
         '${_pictures(count)} ${_are(count)} damaged.',
     ];
     return news.isEmpty ? ['$label: all of it was here.'] : news;
+  }
+}
+
+/// The pictures that the player has chosen for cards.
+final class CardPicturesBackup(final CardPictures _pictures)
+    implements BackupPart {
+  /// For the pictures before they are text, which takes a third more. A browser
+  /// reads files of up to 50 MB.
+  static const _maxBytes = 20 * 1024 * 1024;
+
+  @override
+  String get name => 'cardPictures';
+
+  @override
+  String get label => 'Pictures of cards';
+
+  static String _count(int count) =>
+      '$count ${count == 1 ? 'picture' : 'pictures'} of cards';
+
+  static List<Object?> _read(Object json) =>
+      switch ((json as _Json)['pictures']) {
+        final List<Object?> list => list,
+        _ => const [],
+      };
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final files = <_Json>[];
+    var total = 0;
+    var left = 0;
+    for (final number in _pictures.numbers) {
+      final bytes = await _pictures.smallFileOf(number);
+      if (bytes == null) continue;
+      if (total + bytes.length > _maxBytes) {
+        left++;
+        continue;
+      }
+      total += bytes.length;
+      files.add({
+        'card': number,
+        'file': base64Encode(bytes),
+        if (_pictures.isMarked(number)) 'marked': true,
+      });
+    }
+    return Ok(
+      files.isEmpty && left == 0 ? null : {'pictures': files, 'left': left},
+    );
+  }
+
+  @override
+  String? describe(Object json) => switch ((json as _Json)['left']) {
+    final int left when left > 0 && _read(json).isEmpty =>
+      'No ${label.toLowerCase()}: $left did not fit',
+    final int left when left > 0 =>
+      '${_count(_read(json).length)}, without $left more that did not fit',
+    _ => _count(_read(json).length),
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    await _pictures.refresh();
+    var added = 0;
+    var known = 0;
+    var full = 0;
+    var damaged = 0;
+    for (final picture in _read(json)) {
+      final read = _tryRead(picture, (json) {
+        final number = json['card']! as String;
+        return cardNumberPattern.hasMatch(number)
+            ? (
+                number: number.toUpperCase(),
+                bytes: base64Decode(json['file']! as String),
+                isMarked: json['marked'] == true,
+              )
+            : throw FormatException('No number of a card', number);
+      }).value;
+      if (read == null) {
+        damaged++;
+      } else if (_pictures.imageOf(read.number) != null) {
+        known++;
+      } else {
+        switch (await _pictures.add(read.number, read.bytes)) {
+          case .added:
+            added++;
+            _pictures.mark(read.number, isMarked: read.isMarked);
+          case .noRoom:
+            full++;
+          case _:
+            damaged++;
+        }
+      }
+    }
+    return [
+      if (added > 0) '${_count(added)} ${_are(added)} back.',
+      if (full > 0) '${_count(full)} found no room on this device.',
+      if (damaged > 0) '${_count(damaged)} ${_are(damaged)} damaged.',
+      if (known > 0) '$label: what is here stays.',
+      if (added + known + full + damaged == 0)
+        '$label: there is none in the backup.',
+    ];
   }
 }

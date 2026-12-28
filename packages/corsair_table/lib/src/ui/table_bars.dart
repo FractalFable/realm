@@ -21,14 +21,34 @@ class const _Status({
   final List<Widget> badges = const [],
   final List<Widget> buttons = const [],
   final _Tone tone = .quiet,
-});
+
+  /// Whether the answers are here, and not on a panel over the table or a card.
+  final bool isAnsweredHere = true,
+}) {
+  /// Whether the match goes on only when the viewer does something here.
+  bool get isWaiting => switch (tone) {
+    .asked => isAnsweredHere,
+    .battle || .safe => buttons.isNotEmpty,
+    .quiet || .own || .over => false,
+  };
+}
 
 enum _Tone {
   quiet,
   own,
   asked,
   battle,
+
+  /// A battle that the viewer does not lose as it stands.
+  safe,
   over;
+
+  /// The border of what waits for the viewer.
+  Color ringIn(BuildContext context) => switch (this) {
+    .battle => attackColor,
+    .safe => context.colors.leaf,
+    .quiet || .own || .asked || .over => context.colors.ember,
+  };
 
   (Color background, Color foreground) colorsIn(BuildContext context) {
     final colors = context.colors;
@@ -37,6 +57,7 @@ enum _Tone {
       .own || .over => (colors.brandSoft, colors.onBrandSoft),
       .asked => (colors.emberSoft, colors.onEmberSoft),
       .battle => (colors.dangerSoft, colors.onDangerSoft),
+      .safe => (colors.leafSoft, colors.onLeafSoft),
     };
   }
 }
@@ -98,7 +119,14 @@ _Status _statusOf(
     }
     final (title, buttons) = _questionOf(context, active, catalog, asked);
     const key = ValueKey('corsair_prompt_banner');
-    if (isAskedElsewhere) return _Status(key: key, title: title, tone: .asked);
+    if (isAskedElsewhere) {
+      return _Status(
+        key: key,
+        title: title,
+        tone: .asked,
+        isAnsweredHere: false,
+      );
+    }
     if (asked case SelectTargetsPrompt(
       :final minTargets,
       :final maxTargets,
@@ -575,6 +603,12 @@ _Status _battleStatus(
           (rules.lifeLoss == .atZero ? hits : 0);
   final gap = attackerPower - defenderPower;
   final isDefending = rules.tieHits ? gap < 0 : gap <= 0;
+  // Red until the counters are enough, for the player who has to add them.
+  final isSafe =
+      isDefending &&
+      attacker != null &&
+      target != null &&
+      battle.defenderSeat == projected.viewer.seat;
   // Counters come in thousands in games whose power does, too.
   final needed = !rules.tieHits
       ? gap
@@ -588,7 +622,7 @@ _Status _battleStatus(
         '${nameOf(target, 'Defender')}, $defenderPower power',
     powers: (attackerPower, defenderPower),
     turn: turn,
-    tone: .battle,
+    tone: isSafe ? .safe : .battle,
     badges: [
       if (attacker != null && target != null)
         _HeaderBadge(
@@ -596,8 +630,16 @@ _Status _battleStatus(
           label: isDefending
               ? 'Defending (+${-gap})'
               : 'Need +$needed to defend',
-          background: isDefending ? colors.leafSoft : colors.emberSoft,
-          foreground: isDefending ? colors.onLeafSoft : colors.onEmberSoft,
+          background: isSafe
+              ? colors.leaf
+              : isDefending
+              ? colors.leafSoft
+              : colors.emberSoft,
+          foreground: isSafe
+              ? colors.ground
+              : isDefending
+              ? colors.onLeafSoft
+              : colors.onEmberSoft,
         ),
       if (isLethal)
         _HeaderBadge(
@@ -744,7 +786,7 @@ class const _TurnButtons({
                     child: const Text('Cancel'),
                   )
                 : canAttach
-                ? Draggable<TableDragPayload>(
+                ? Draggable<EnergyTokenDrag>(
                     data: const EnergyTokenDrag(),
                     // What it fills is told by where the pointer itself is.
                     dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -1405,81 +1447,90 @@ class const _BottomBar({
           else if (seated && !isOver)
             _TurnButtons(active: active, catalog: catalog),
         ];
-        return Container(
-          key: status.key,
-          height: heightFor(MediaQuery.textScalerOf(context).scale(10) / 10),
-          color: background,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          child: Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: ReactionBubbleArea(
-                  seat: active.bottomSeat,
-                  handle: active.bottomHandle,
-                  // The strip of a player who is only watched has its own.
-                  reaction: seated ? active.emotes[active.bottomSeat] : null,
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    mainAxisAlignment: .center,
-                    spacing: status.note == null ? 3 : 0,
-                    children: [
-                      Flexible(
-                        // Two lines, next to one with the Energy.
-                        flex: status.note == null ? 2 : 1,
-                        child: title,
-                      ),
-                      if (status.note case final note?)
+        return WaitingRing(
+          isOn: status.isWaiting,
+          color: status.tone.ringIn(context),
+          child: Container(
+            key: status.key,
+            height: heightFor(MediaQuery.textScalerOf(context).scale(10) / 10),
+            color: background,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: ReactionBubbleArea(
+                    seat: active.bottomSeat,
+                    handle: active.bottomHandle,
+                    // The strip of a player who is only watched has its own.
+                    reaction: seated ? active.emotes[active.bottomSeat] : null,
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      mainAxisAlignment: .center,
+                      spacing: status.note == null ? 3 : 0,
+                      children: [
                         Flexible(
-                          child: LayoutBuilder(
-                            builder: (context, line) => Row(
-                              spacing: 8,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    note,
-                                    key: const ValueKey('corsair_status_note'),
-                                    maxLines: 2,
-                                    overflow: .ellipsis,
-                                    style: texts.tiny.copyWith(
-                                      color: foreground,
-                                      height: 1.1,
+                          // Two lines, next to one with the Energy.
+                          flex: status.note == null ? 2 : 1,
+                          child: title,
+                        ),
+                        if (status.note case final note?)
+                          Flexible(
+                            child: LayoutBuilder(
+                              builder: (context, line) => Row(
+                                spacing: 8,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      note,
+                                      key: const ValueKey(
+                                        'corsair_status_note',
+                                      ),
+                                      maxLines: 2,
+                                      overflow: .ellipsis,
+                                      style: texts.tiny.copyWith(
+                                        color: foreground,
+                                        height: 1.1,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                // Large text gets smaller where it does not fit.
-                                if (!isOver)
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: math.max(0, line.maxWidth - 8),
+                                  // Large text gets smaller where it does not fit.
+                                  if (!isOver)
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: math.max(
+                                          0,
+                                          line.maxWidth - 8,
+                                        ),
+                                      ),
+                                      child: FittedBox(
+                                        fit: .scaleDown,
+                                        child: energy,
+                                      ),
                                     ),
-                                    child: FittedBox(
-                                      fit: .scaleDown,
-                                      child: energy,
-                                    ),
-                                  ),
-                              ],
+                                ],
+                              ),
+                            ),
+                          )
+                        else if (below.isNotEmpty)
+                          Flexible(
+                            child: FittedBox(
+                              fit: .scaleDown,
+                              alignment: .centerLeft,
+                              child: Row(spacing: 6, children: below),
                             ),
                           ),
-                        )
-                      else if (below.isNotEmpty)
-                        Flexible(
-                          child: FittedBox(
-                            fit: .scaleDown,
-                            alignment: .centerLeft,
-                            child: Row(spacing: 6, children: below),
-                          ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              for (final button in buttons)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
-                  child: button,
-                ),
-            ],
+                for (final button in buttons)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
+                    child: button,
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -1727,83 +1778,88 @@ class const _RailActions({
             catalog: catalog,
             compact: true,
           ),
-        Container(
-          key: status.key,
-          padding: EdgeInsets.all(isRoomy ? 12 : 8),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: .stretch,
-            spacing: 6,
-            children: [
-              if (status.turn case final turn?
-                  when isRoomy || status.powers == null)
-                Text(turn, textAlign: .center, style: small),
-              if (_turnClock(
-                    active,
-                    nowMs,
-                    style: texts.name.copyWith(color: foreground),
-                  )
-                  case final clock?)
-                Center(
-                  child: FittedBox(fit: .scaleDown, child: clock),
-                ),
-              if (status.powers case (final attacker, final defender))
-                _Powers(
-                  attacker: attacker,
-                  defender: defender,
-                  label: status.title,
-                  style: texts.title.copyWith(
-                    fontFamily: texts.name.fontFamily,
-                    fontWeight: .w700,
-                    color: foreground,
+        WaitingRing(
+          isOn: status.isWaiting,
+          color: status.tone.ringIn(context),
+          corners: .circular(12),
+          child: Container(
+            key: status.key,
+            padding: EdgeInsets.all(isRoomy ? 12 : 8),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              spacing: 6,
+              children: [
+                if (status.turn case final turn?
+                    when isRoomy || status.powers == null)
+                  Text(turn, textAlign: .center, style: small),
+                if (_turnClock(
+                      active,
+                      nowMs,
+                      style: texts.name.copyWith(color: foreground),
+                    )
+                    case final clock?)
+                  Center(
+                    child: FittedBox(fit: .scaleDown, child: clock),
                   ),
-                )
-              else
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    status.title,
-                    key: const ValueKey('corsair_prompt_step_title'),
+                if (status.powers case (final attacker, final defender))
+                  _Powers(
+                    attacker: attacker,
+                    defender: defender,
+                    label: status.title,
+                    style: texts.title.copyWith(
+                      fontFamily: texts.name.fontFamily,
+                      fontWeight: .w700,
+                      color: foreground,
+                    ),
+                  )
+                else
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      status.title,
+                      key: const ValueKey('corsair_prompt_step_title'),
+                      textAlign: .center,
+                      style: texts.name.copyWith(color: foreground),
+                    ),
+                  ),
+                if (status.count case final count?)
+                  Text(
+                    count,
+                    key: const ValueKey('corsair_target_count'),
                     textAlign: .center,
                     style: texts.name.copyWith(color: foreground),
                   ),
-                ),
-              if (status.count case final count?)
-                Text(
-                  count,
-                  key: const ValueKey('corsair_target_count'),
-                  textAlign: .center,
-                  style: texts.name.copyWith(color: foreground),
-                ),
-              if (status.note case final note?)
-                Text(
-                  note,
-                  key: const ValueKey('corsair_status_note'),
-                  textAlign: .center,
-                  style: small,
-                ),
-              if (status.badges.isNotEmpty)
-                Wrap(
-                  alignment: .center,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: status.badges,
-                ),
-              if (isTall &&
-                  status.buttons.isNotEmpty &&
-                  status.buttons.first is! _EnergyChoice)
-                ...status.buttons
-              else if (status.buttons.isNotEmpty)
-                Wrap(
-                  alignment: .center,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: status.buttons,
-                ),
-            ],
+                if (status.note case final note?)
+                  Text(
+                    note,
+                    key: const ValueKey('corsair_status_note'),
+                    textAlign: .center,
+                    style: small,
+                  ),
+                if (status.badges.isNotEmpty)
+                  Wrap(
+                    alignment: .center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: status.badges,
+                  ),
+                if (isTall &&
+                    status.buttons.isNotEmpty &&
+                    status.buttons.first is! _EnergyChoice)
+                  ...status.buttons
+                else if (status.buttons.isNotEmpty)
+                  Wrap(
+                    alignment: .center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: status.buttons,
+                  ),
+              ],
+            ),
           ),
         ),
         if (isRoomy)

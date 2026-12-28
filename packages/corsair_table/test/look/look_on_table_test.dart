@@ -130,6 +130,32 @@ void main() {
     }
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('the line before the Characters shows on ${brightness.name}', (
+      tester,
+    ) async {
+      await pump(tester, brightness: brightness);
+      final colors = tester.element(find.byType(ZoneDivider).first).colors;
+      Set<Color> lines() => {
+        for (final box in tester.widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(ZoneDivider),
+            matching: find.byType(DecoratedBox),
+          ),
+        ))
+          ((box.decoration as BoxDecoration).gradient! as LinearGradient)
+              .colors[1]
+              .withValues(alpha: 1),
+      };
+      expect(find.byType(ZoneDivider), findsNWidgets(2));
+      expect(lines(), {colors.inkSoft});
+      looks.look = const PlayerLook();
+      await tester.pumpAndSettle();
+      expect(find.byType(ZoneDivider), findsNWidgets(2));
+      expect(lines(), {colors.lineStrong});
+    });
+  }
+
   testWidgets('cards stay where they are, whatever the table looks like', (
     tester,
   ) async {

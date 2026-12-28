@@ -100,6 +100,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late final CardPictures _cardPictures = CardPictures(
     widget.dependencies.cardPictures ?? MemoryCardPictureStore(),
     nameOf: (number) => _activeCatalog[number]?.name,
+    storage: _modeStorage,
   );
   StreamSubscription<DeckBuilderState>? _decksSubscription;
 
@@ -835,6 +836,7 @@ class _CorsairAppState extends State<CorsairApp> {
           decks: deps.deckRepository,
           cardLists: deps.cardListRepository,
           looks: _looks,
+          cardPictures: _cardPictures,
         ),
         onRestored: _onRestored,
       ),

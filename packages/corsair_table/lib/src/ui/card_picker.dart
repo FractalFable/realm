@@ -7,9 +7,11 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'waiting_ring.dart';
 
 /// Cards that are not on the table, large and on top of it, with what is asked
-/// about them. The player can put it aside to look at the table.
+/// about them. The player can put it aside to look at the table. It is only there
+/// while the match waits for the answer, so it always has the [WaitingRing].
 class const CardPanel({
   required final String title,
 
@@ -72,7 +74,7 @@ class _CardPanelState extends State<CardPanel> {
                 color: colors.raised,
                 borderRadius: Leaf.card,
               ),
-              child: toggle,
+              child: WaitingRing(corners: Leaf.control, child: toggle),
             ),
             // They keep their room, so that the toggle stays where it is and a
             // second tap on the same spot brings the cards back.
@@ -128,7 +130,8 @@ class _CardPanelState extends State<CardPanel> {
         ),
       ),
     );
-    return widget.isLow ? _place(panel) : panel;
+    final waiting = WaitingRing(child: panel);
+    return widget.isLow ? _place(waiting) : waiting;
   }
 
   static const _padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
