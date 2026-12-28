@@ -28,7 +28,7 @@ class VoyageCubit extends Cubit<VoyageState> {
   final VoyageStore _store;
   final int Function() _newSeed;
 
-  VoyageState _choosing({bool replacesRun = false}) {
+  VoyageState _choosing({required bool replacesRun, required bool isSaved}) {
     if (engine.leaders.isEmpty) {
       return const VoyageUnavailable();
     }
@@ -36,7 +36,12 @@ class VoyageCubit extends Cubit<VoyageState> {
     return VoyageChoosing(
       seed: seed,
       leaders: engine.startLeaders(seed),
+      beaten: engine.customLeaders(_progress.leaders),
+      others: _progress.won > 0 ? engine.leaders : const [],
+      level: _progress.level,
+      openLevel: _progress.level,
       replacesRun: replacesRun,
+      isSaved: isSaved,
     );
   }
 
@@ -47,12 +52,27 @@ class VoyageCubit extends Cubit<VoyageState> {
   /// The voyage that goes on. Unlike [state] it changes after [close], too.
   VoyageRun? _run;
 
+  /// What the player has reached, also if the device has no room to keep it.
+  VoyageProgress _progress = VoyageProgress();
+
+  /// Adds what [run] and other tabs have reached. Returns `false` if the device
+  /// has no room for it.
+  bool _advance(VoyageRun? run) {
+    final kept = _store.loadProgress();
+    final now = kept.joined(_progress);
+    _progress = run == null ? now : engine.progressWith(now, run);
+    return kept.covers(_progress) || _store.saveProgress(_progress);
+  }
+
   /// Shows what the device has.
   void _open() {
     final kept = _kept = _store.load();
     final run = _run = kept == null ? null : engine.repaired(kept);
+    final isSaved = _advance(run);
     _emit(
-      run == null ? _choosing(replacesRun: kept != null) : VoyageUnderway(run),
+      run == null
+          ? _choosing(replacesRun: kept != null, isSaved: isSaved)
+          : VoyageUnderway(run, isSaved: isSaved),
     );
   }
 
@@ -68,7 +88,8 @@ class VoyageCubit extends Cubit<VoyageState> {
   }
 
   void _show(VoyageRun run) {
-    final isSaved = _store.save(run);
+    final hasAdvanced = _advance(run);
+    final isSaved = _store.save(run) && hasAdvanced;
     _kept = _store.load();
     _run = run;
     _emit(VoyageUnderway(run, isSaved: isSaved));
@@ -86,9 +107,23 @@ class VoyageCubit extends Cubit<VoyageState> {
     if (_hasMoved()) {
       return;
     }
-    if (state case VoyageChoosing(:final seed, :final leaders)
-        when leaders.any((leader) => leader.id == leaderId)) {
-      _show(engine.start(seed: seed, leaderId: leaderId));
+    if (state case final VoyageChoosing choosing
+        when choosing.offers(leaderId)) {
+      _show(
+        engine.start(
+          seed: choosing.seed,
+          leaderId: leaderId,
+          level: choosing.level,
+        ),
+      );
+    }
+  }
+
+  /// Makes the next voyage as hard as [level], if that is open.
+  void chooseLevel(int level) {
+    if (state case final VoyageChoosing choosing
+        when level >= 1 && level <= choosing.openLevel) {
+      _emit(choosing.on(level));
     }
   }
 

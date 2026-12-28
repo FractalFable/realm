@@ -20,14 +20,18 @@ void main() {
     WidgetTester tester,
     VoyageRun? run,
     Brightness brightness,
-    int brand,
-  ) async {
+    int brand, [
+    VoyageProgress? progress,
+  ]) async {
     tester.view.physicalSize = const Size(1000, 9000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final storage = MemoryAppStorage();
     if (run != null) {
       VoyageStore(storage).save(run);
+    }
+    if (progress != null) {
+      VoyageStore(storage).saveProgress(progress);
     }
     final cubit = VoyageCubit(
       engine: engine,
@@ -65,6 +69,10 @@ void main() {
       final handle = tester.ensureSemantics();
       for (final run in [null, ...runs.values]) {
         await pump(tester, run, brightness, brand);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
+      for (final run in [null, beatenBoss(engine)]) {
+        await pump(tester, run, brightness, brand, muchProgress(engine));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
       }
       final harbor = withRemovable(engine, runs[AtHarbor]!.copyWith(lives: 2));

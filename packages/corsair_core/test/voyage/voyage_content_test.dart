@@ -90,7 +90,7 @@ void main() {
     expect(again.voyage!.treasures.single.name, 'Gem');
   });
 
-  test('a Leader of its own is only for opponents', () {
+  test('a Leader of its own is for opponents, until it is beaten', () {
     final json = jsonDecode(jsonEncode(valid())) as Map<String, Object?>;
     (json['cards']! as List<Object?>).add({
       'id': 'ZZ-2',
@@ -103,6 +103,13 @@ void main() {
     final opponent = (json['opponents']! as List<Object?>).single;
     (opponent! as Map<String, Object?>)['leaderId'] = 'ZZ-2';
     expect(parse(json).voyage!.opponents.single.leaderId, 'ZZ-2');
+    // Its first deck, for a player who has beaten it.
+    json['starts'] = {
+      'zz-2': [
+        {'cardId': 'EX01-002', 'count': 36},
+      ],
+    };
+    expect(parse(json).voyage!.starts.keys, ['ZZ-2']);
     json['leaders'] = ['ZZ-2'];
     expect(() => parse(json), throwsFormatException);
   });
@@ -255,6 +262,33 @@ void main() {
     );
     refuses(['opponents', 0, 'kind'], 'king', 'one of fight');
     refuses(['opponents', 0, 'sea'], 4, 'from 1 to 3');
+    refuses(['opponents', 0, 'level'], 10, 'from 1 to 9');
+    refuses(['encounters', 0, 'choices', 0, 'chance'], 50, 'need each other');
+    refuses(
+      ['encounters', 0, 'choices', 0, 'otherwise'],
+      {'gold': 1},
+      'need each other',
+    );
+    refuses(
+      ['encounters', 0, 'choices', 1],
+      {
+        'label': 'Bet',
+        'chance': 50,
+        'otherwise': {'label': 'x'},
+      },
+      'otherwise: unknown key "label"',
+    );
+    // What it costs without luck counts, too.
+    refuses(
+      ['encounters', 0, 'choices', 1],
+      {
+        'label': 'Bet',
+        'gold': 5,
+        'chance': 50,
+        'otherwise': {'gold': -5},
+      },
+      'has to be free',
+    );
     refuses(['opponents', 0, 'treasures'], ['ring'], 'no treasure ring');
     refuses(['opponents', 0, 'deck', 0, 'count'], 4, 'from 40 to 100');
     refuses(

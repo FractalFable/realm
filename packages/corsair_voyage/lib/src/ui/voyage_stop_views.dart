@@ -45,6 +45,26 @@ abstract class _StopView extends StatelessWidget {
     );
   }
 
+  /// The Leader whom the player has just beaten, if they can now set out with
+  /// it.
+  List<Widget> _unlocked() => switch (engine.unlockedIn(run)) {
+    null => const [],
+    final leader => [
+      VoyageSection(
+        key: const ValueKey('corsair_voyage_unlocked'),
+        icon: RealmIcons.compass,
+        title: 'A ${engine.base.words.leader} for your next voyages',
+        children: [
+          Text(
+            'You have beaten ${leader.nameWithId}. When you start a new '
+            'voyage, you can choose this ${engine.base.words.leader}.',
+          ),
+          VoyageGrid(children: [VoyageCard(picture: cardBuilder(leader))]),
+        ],
+      ),
+    ],
+  };
+
   Widget _leave(String label) => VoyageButton(
     name: 'corsair_voyage_leave',
     label: label,
@@ -125,6 +145,7 @@ class VoyageRewardView extends _StopView {
             ),
           ],
         ),
+      ..._unlocked(),
       _leave(
         reward.cards.isEmpty && reward.treasures.isEmpty
             ? 'Sail On'
@@ -147,6 +168,8 @@ class VoyageMarketView extends _StopView {
 
   /// What is for sale.
   final AtMarket market;
+
+  int _price(int price) => engine.priceIn(run, price);
 
   VoidCallback? _ifRich(int price, VoidCallback buy) =>
       run.gold >= price ? buy : null;
@@ -173,11 +196,11 @@ class VoyageMarketView extends _StopView {
                     id,
                     button: VoyageButton(
                       name: 'corsair_voyage_buy_$id',
-                      label: '${engine.priceOf(id)} Gold',
+                      label: '${engine.priceOf(run, id)} Gold',
                       icon: RealmIcons.coins,
                       kind: RealmButton.soft,
                       onPressed: _ifRich(
-                        engine.priceOf(id),
+                        engine.priceOf(run, id),
                         () => cubit.act((run) => engine.buyCard(run, id)),
                       ),
                     ),
@@ -196,11 +219,11 @@ class VoyageMarketView extends _StopView {
                 treasure: engine.treasure(id),
                 button: VoyageButton(
                   name: 'corsair_voyage_buy_$id',
-                  label: '${VoyagePrices.treasure} Gold',
+                  label: '${_price(VoyagePrices.treasure)} Gold',
                   icon: RealmIcons.coins,
                   kind: RealmButton.soft,
                   onPressed: _ifRich(
-                    VoyagePrices.treasure,
+                    _price(VoyagePrices.treasure),
                     () => cubit.act((run) => engine.buyTreasure(run, id)),
                   ),
                 ),
@@ -215,10 +238,10 @@ class VoyageMarketView extends _StopView {
             if (market.hasUpgrade)
               VoyageButton(
                 name: 'corsair_voyage_upgrade',
-                label: 'Upgrade a Card: ${VoyagePrices.upgrade} Gold',
+                label: 'Upgrade a Card: ${_price(VoyagePrices.upgrade)} Gold',
                 icon: RealmIcons.arrowUp,
                 onPressed: _ifRich(
-                  VoyagePrices.upgrade,
+                  _price(VoyagePrices.upgrade),
                   () => unawaited(
                     chooseUpgrade(context, cubit, run, cardBuilder),
                   ),
@@ -227,10 +250,10 @@ class VoyageMarketView extends _StopView {
             if (market.hasRemoval)
               VoyageButton(
                 name: 'corsair_voyage_remove',
-                label: 'Remove a Card: ${VoyagePrices.removal} Gold',
+                label: 'Remove a Card: ${_price(VoyagePrices.removal)} Gold',
                 icon: RealmIcons.remove,
                 onPressed: _ifRich(
-                  VoyagePrices.removal,
+                  _price(VoyagePrices.removal),
                   () => unawaited(
                     chooseRemoval(context, cubit, run, cardBuilder),
                   ),
@@ -441,19 +464,36 @@ class VoyageOverView extends _StopView {
         ),
       ),
       Text(
-        'You won ${counted(run.wins, 'fight')} with '
+        'You won ${counted(run.wins, 'fight')} on level ${run.level} with '
         '${engine.leaderIn(run).nameWithId} '
         '${hasWon ? 'and beat every boss.' : 'and came as far as sea '
                   '${run.sea}.'} '
         'Have a last look at your deck, or set out again.',
         textAlign: .center,
       ),
+      if (hasWon) ...[_news(), ..._unlocked()],
       VoyageButton(
         name: 'corsair_voyage_again',
         label: 'New Voyage',
         icon: RealmIcons.sailboat,
         kind: RealmButton.new,
         onPressed: cubit.startAgain,
+      ),
+    ],
+  );
+
+  /// What winning brings for the next voyages.
+  Widget _news() => VoyageSection(
+    icon: RealmIcons.trophy,
+    title: run.level < maxVoyageLevel
+        ? 'Level ${run.level + 1} is open'
+        : 'You have won on the highest level',
+    children: [
+      if (run.level < maxVoyageLevel)
+        for (final rule in engine.rulesOf(run.level + 1)) Text(rule),
+      Text(
+        'You can now set out with any ${engine.base.words.leader}, not only '
+        'with one of three.',
       ),
     ],
   );

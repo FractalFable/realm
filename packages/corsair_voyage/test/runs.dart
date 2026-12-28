@@ -85,3 +85,31 @@ List<List<String>> pagesForDeck(VoyageEngine engine, VoyageRun run) {
     ['corsair_voyage_remove', 'corsair_voyage_pick_$removed'],
   ];
 }
+
+/// A run that has just beaten the boss of [sea] on [level], and with the last
+/// one the whole voyage.
+VoyageRun beatenBoss(VoyageEngine engine, {int sea = 3, int level = 1}) {
+  final run = engine
+      .start(seed: 5, leaderId: engine.startLeaders(5).first.id, level: level)
+      .movedTo(
+        sea: sea,
+        row: VoyageMap.length - 1,
+        column: 0,
+        stop: const BeforeFight(),
+      );
+  return engine.finishFight(
+    run,
+    fightId: engine.fightIdOf(run)!,
+    hasWon: true,
+    lifeLeft: 1,
+  );
+}
+
+/// What a player has reached who has seen a lot.
+VoyageProgress muchProgress(VoyageEngine engine) => VoyageProgress(
+  won: 8,
+  leaders: {
+    for (final card in engine.content.cards)
+      if (card.type == .leader) card.id,
+  },
+);

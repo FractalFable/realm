@@ -14,6 +14,7 @@ import 'card_upgrade.dart';
 import 'default_voyage.dart';
 import 'voyage_content.dart';
 import 'voyage_map.dart';
+import 'voyage_progress.dart';
 import 'voyage_run.dart';
 
 /// Lives at the start, and the most that a player can have.
@@ -29,7 +30,7 @@ const int maxVoyageLife = 15;
 /// Copies that come with each new card.
 const int copiesPerOffer = 2;
 
-/// Prices at a market.
+/// Prices at a market, before [VoyageEngine.priceIn].
 abstract final class VoyagePrices {
   /// A normal card.
   static const int card = 40;
@@ -83,7 +84,22 @@ class const _Strength({
   final int upgrades = 0,
   final int treasures = 0,
   final int customCards = 0,
-});
+}) {
+  /// The same on [level], for a fight of [kind]. See [VoyageEngine.rulesOf].
+  _Strength on(int level, FightKind kind) => _Strength(
+    difficulty: level < 7 || kind != .boss
+        ? difficulty
+        : BotDifficulty.values[min(
+            difficulty.index + 1,
+            BotDifficulty.values.length - 1,
+          )],
+    deck: deck,
+    life: level < 6 || kind == .fight ? life : life + 1,
+    upgrades: level < 2 ? upgrades : upgrades + 1,
+    treasures: level < 4 || kind == .fight ? treasures : treasures + 1,
+    customCards: customCards,
+  );
+}
 
 /// The rules of voyages. Each step takes a run and gives back the next one.
 ///
@@ -179,11 +195,19 @@ class VoyageEngine {
   /// game deal so many cards that small decks are not enough.
   late final List<CardDefinition> leaders = [
     for (final id in content.leaders.isEmpty ? content.pool : content.leaders)
-      if (base[id] case final card?
-          when card.type == .leader &&
-              _forge.cardsFor(card).length >= 12 &&
-              base.rules.dealt(maxVoyageLife) < minVoyageDeckSize)
-        card,
+      if (base[id] case final card? when _canLead(card)) card,
+  ];
+
+  bool _canLead(CardDefinition card) =>
+      card.type == .leader &&
+      _forge.cardsFor(card).length >= 12 &&
+      base.rules.dealt(maxVoyageLife) < minVoyageDeckSize;
+
+  /// Those of [leaders] that exist only in voyages, and can lead one. The
+  /// player has to beat them first: see [unlockedIn].
+  List<CardDefinition> customLeaders(Set<String> leaders) => [
+    for (final card in _customCards.values)
+      if (leaders.contains(card.id) && _canLead(card)) card,
   ];
 
   // ---------------------------------------------------------------------------
@@ -219,7 +243,7 @@ class VoyageEngine {
 
   /// The Leader of [run], with what the treasures do to it.
   CardDefinition leaderIn(VoyageRun run) =>
-      _leaderWith(base.require(run.leaderId), [...run.treasures.map(treasure)]);
+      _leaderWith(card(run.leaderId), [...run.treasures.map(treasure)]);
 
   CardDefinition _leaderWith(
     CardDefinition leader,
@@ -292,8 +316,11 @@ class VoyageEngine {
   /// Whether the player can afford [choice] and, if it costs something, gets
   /// anything for it.
   bool canChoose(VoyageRun run, EncounterChoice choice) {
-    if (run.gold + choice.gold < 0 || run.lives + choice.lives < 1) {
-      return false;
+    // The player has to be able to pay without luck, too.
+    for (final part in [choice, ?choice.otherwise]) {
+      if (run.gold + part.gold < 0 || run.lives + part.lives < 1) {
+        return false;
+      }
     }
     return choice.isFree ||
         !choice.promises ||
@@ -306,9 +333,14 @@ class VoyageEngine {
             run.deck.keys.any((id) => upgradesFor(run, id).isNotEmpty));
   }
 
-  /// The price of the card with [id].
-  int priceOf(String id) =>
-      isCustom(id) ? VoyagePrices.customCard : VoyagePrices.card;
+  /// The price of the card with [id] in [run].
+  int priceOf(VoyageRun run, String id) =>
+      priceIn(run, isCustom(id) ? VoyagePrices.customCard : VoyagePrices.card);
+
+  /// What something for [price], one of the [VoyagePrices], costs in [run].
+  /// It goes in steps of 5.
+  int priceIn(VoyageRun run, int price) =>
+      run.level < 5 ? price : (price * 1.25 / 5).round() * 5;
 
   // ---------------------------------------------------------------------------
   // The start
@@ -318,17 +350,57 @@ class VoyageEngine {
   List<CardDefinition> startLeaders(int seed) =>
       _pick(leaders, 3, SeededRng(simulationSeed(seed, 1)));
 
-  /// Sets out with one of [startLeaders].
-  VoyageRun start({required int seed, required String leaderId}) => VoyageRun(
+  /// What gets harder on [level], as sentences. The rules of all levels before
+  /// it count, too. Empty for the first one.
+  List<String> rulesOf(int level) {
+    return [
+      ?switch (level) {
+        2 => 'Each opponent has upgraded 1 more card.',
+        3 => 'You set out without gold.',
+        4 => 'Elites and bosses have 1 more treasure.',
+        5 => 'Everything at markets costs about a quarter more.',
+        6 => 'Elites and bosses have 1 more ${base.words.life}.',
+        7 => 'Bosses play better.',
+        8 => 'You set out with 1 life less.',
+        9 => 'Each boss has a rare treasure on top of its others.',
+        _ => null,
+      },
+      if (level > 1) ...{
+        for (final opponent in content.opponents)
+          if (opponent.level == level)
+            '${switch (opponent.kind) {
+              .fight => 'A new opponent',
+              .elite => 'A new elite',
+              .boss => 'A new boss',
+            }} can turn up in ${switch (opponent.sea) {
+              null => 'every sea',
+              final sea => 'sea $sea',
+            }}.',
+      },
+    ];
+  }
+
+  /// Lives at the start on [level].
+  static int livesOn(int level) =>
+      level < 8 ? maxVoyageLives : maxVoyageLives - 1;
+
+  /// Sets out with one of [startLeaders] or, if the player has them, another of
+  /// [leaders] or one of [customLeaders].
+  VoyageRun start({
+    required int seed,
+    required String leaderId,
+    int level = 1,
+  }) => VoyageRun(
     seed: seed,
     leaderId: leaderId,
+    level: level,
     deck: {
       for (final entry
           in content.starts[leaderId] ??
               _forge
                   .build(
                     name: 'Start',
-                    leader: base.require(leaderId),
+                    leader: card(leaderId),
                     seed: simulationSeed(seed, 2),
                     size: voyageStartSize,
                     copies: 3,
@@ -336,8 +408,8 @@ class VoyageEngine {
                   .mainDeck)
         entry.cardId: entry.count,
     },
-    lives: maxVoyageLives,
-    gold: 50,
+    lives: livesOn(level),
+    gold: level < 3 ? 50 : 0,
   );
 
   /// [run] without what the cards of today no longer have, or `null` if it
@@ -346,7 +418,8 @@ class VoyageEngine {
     // Leaders are cards too, but never part of a deck.
     bool exists(String id) =>
         (isCustom(id) || base[id] != null) && card(id).type != .leader;
-    if (base[run.leaderId]?.type != .leader ||
+    final leader = _customCards[run.leaderId] ?? base[run.leaderId];
+    if (leader?.type != .leader ||
         run.sea < 1 ||
         run.sea > voyageSeas ||
         run.row >= VoyageMap.length ||
@@ -427,11 +500,17 @@ class VoyageEngine {
           cards: [..._cardOffers(there, 3), ..._customOffers(there, 1)],
           treasures: _treasureOffers(there, 2),
         ),
-        .encounter => AtEncounter(
-          _pick(content.encounters, 1, _rng(there, 3)).single.id,
-        ),
+        .encounter => AtEncounter(_encounterAt(there).id),
       },
     );
+  }
+
+  VoyageEncounter _encounterAt(VoyageRun run) {
+    // In an order that holds for the whole voyage, so that nothing happens
+    // twice in a sea if there is enough of it.
+    final (order, _) = SeededRng(simulationSeed(run.seed, 4000))
+        .shuffle(content.encounters);
+    return order[((run.sea - 1) * VoyageMap.length + run.row) % order.length];
   }
 
   /// The sea where [run] is.
@@ -541,11 +620,11 @@ class VoyageEngine {
     final stop = run.stop;
     if (stop is! AtMarket ||
         !stop.cards.contains(id) ||
-        run.gold < priceOf(id)) {
+        run.gold < priceOf(run, id)) {
       return run;
     }
     return _withCard(run, id).copyWith(
-      gold: run.gold - priceOf(id),
+      gold: run.gold - priceOf(run, id),
       stop: AtMarket(
         cards: [...stop.cards.where((other) => other != id)],
         treasures: stop.treasures,
@@ -560,12 +639,12 @@ class VoyageEngine {
     final stop = run.stop;
     if (stop is! AtMarket ||
         !stop.treasures.contains(id) ||
-        run.gold < VoyagePrices.treasure) {
+        run.gold < priceIn(run, VoyagePrices.treasure)) {
       return run;
     }
     final next = _withTreasure(run, id);
     return next.copyWith(
-      gold: next.gold - VoyagePrices.treasure,
+      gold: next.gold - priceIn(run, VoyagePrices.treasure),
       stop: AtMarket(
         cards: stop.cards,
         treasures: [...stop.treasures.where((other) => other != id)],
@@ -583,7 +662,7 @@ class VoyageEngine {
     }
     return _serve(
       run,
-      price: VoyagePrices.upgrade,
+      price: priceIn(run, VoyagePrices.upgrade),
       isSold: (market) => !market.hasUpgrade,
       sell: (market) => AtMarket(
         cards: market.cards,
@@ -601,7 +680,7 @@ class VoyageEngine {
       ? run
       : _serve(
           run,
-          price: VoyagePrices.removal,
+          price: priceIn(run, VoyagePrices.removal),
           isSold: (market) => !market.hasRemoval,
           sell: (market) => AtMarket(
             cards: market.cards,
@@ -644,8 +723,14 @@ class VoyageEngine {
         !canChoose(run, choices[index])) {
       return run;
     }
-    final choice = choices[index];
+    var choice = choices[index];
     final news = <String>[];
+    if (choice.otherwise case final otherwise?) {
+      final (roll, _) = _rng(run, 13).nextInt(100);
+      final isLucky = roll < choice.chance;
+      news.add(isLucky ? 'You are lucky!' : 'No luck this time.');
+      choice = isLucky ? choice : otherwise;
+    }
     final cards = <String>{};
     var next = run;
     if (choice.gold != 0) {
@@ -745,7 +830,7 @@ class VoyageEngine {
 
   List<String> _cardOffers(VoyageRun run, int count) => [
     for (final card in _forge.offers(
-      leader: base.require(run.leaderId),
+      leader: card(run.leaderId),
       seed: _rng(run, 4).state,
       count: count,
     ))
@@ -754,7 +839,7 @@ class VoyageEngine {
 
   List<String> _customOffers(VoyageRun run, int count) => [
     for (final card in _customForge.offers(
-      leader: base.require(run.leaderId),
+      leader: card(run.leaderId),
       seed: _rng(run, 5).state,
       count: count,
     ))
@@ -799,7 +884,7 @@ class VoyageEngine {
       return null;
     }
     final lost = (run.stop as BeforeFight).lost;
-    final strength = _strengthOf(kind, run);
+    final strength = _strengthOf(kind, run).on(run.level, kind);
     final opponent = _opponentFor(run, kind);
     final leader = card(opponent.leaderId);
 
@@ -847,6 +932,18 @@ class VoyageEngine {
         strength.treasures,
         _rng(run, 24),
       ),
+      if (run.level >= 9 && kind == .boss)
+        ..._pick(
+          [
+            for (final treasure in content.treasures)
+              if (treasure.helpsInFights &&
+                  treasure.isRare &&
+                  !opponent.treasures.contains(treasure.id))
+                treasure,
+          ],
+          1,
+          _rng(run, 26),
+        ),
     ];
     final upgraded = {
       for (final entry in _pick(cards, strength.upgrades, _rng(run, 25)))
@@ -920,7 +1017,7 @@ class VoyageEngine {
     BeforeFight(:final lost) when fightKindOf(run) != null =>
       // Another number with other rules of fights: a match that was kept in the
       // middle cannot go on with them, and starts again.
-      'voyage2_${run.seed}_${run.sea}_${run.row}_${run.column}_$lost',
+      'voyage3_${run.seed}_${run.sea}_${run.row}_${run.column}_$lost',
     _ => null,
   };
 
@@ -954,7 +1051,11 @@ class VoyageEngine {
         } +
         3 * lifeLeft +
         own.fold<int>(0, (sum, treasure) => sum + treasure.goldPerFight);
-    final next = run.copyWith(wins: run.wins + 1, gold: run.gold + gold);
+    final next = run.copyWith(
+      wins: run.wins + 1,
+      gold: run.gold + gold,
+      beaten: _opponentFor(run, kind).leaderId,
+    );
     if (kind == .boss && run.sea >= voyageSeas) {
       return next.copyWith(stop: const VoyageOver(hasWon: true));
     }
@@ -980,11 +1081,35 @@ class VoyageEngine {
     );
   }
 
+  /// The Leader whom the player has just beaten in [run] and can set out with
+  /// from now on, or `null` if there is none: most can be chosen anyway.
+  CardDefinition? unlockedIn(VoyageRun run) {
+    final hasBeaten = switch (run.stop) {
+      AtReward() => true,
+      VoyageOver(:final hasWon) => hasWon,
+      _ => false,
+    };
+    return hasBeaten ? customLeaders({?run.beaten}).firstOrNull : null;
+  }
+
+  /// [progress] with what [run] adds to it. The same run adds nothing twice.
+  VoyageProgress progressWith(VoyageProgress progress, VoyageRun run) =>
+      progress.joined(
+        VoyageProgress(
+          won: switch (run.stop) {
+            VoyageOver(hasWon: true) => min(run.level, maxVoyageLevel),
+            _ => 0,
+          },
+          leaders: {?unlockedIn(run)?.id},
+        ),
+      );
+
   VoyageOpponent _opponentFor(VoyageRun run, FightKind kind) {
     final fitting = [
       for (final opponent in content.opponents)
         if (opponent.kind == kind &&
             (opponent.sea == null || opponent.sea == run.sea) &&
+            opponent.level <= run.level &&
             // Without a deck of its own, there have to be cards for one.
             (opponent.deck != null ||
                 _forge.cardsFor(card(opponent.leaderId)).isNotEmpty))

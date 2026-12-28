@@ -42,7 +42,7 @@ void main() {
     ],
     AtMarket(:final cards, :final treasures) => [
       for (final id in cards)
-        if (run.gold >= voyage.priceOf(id)) () => voyage.buyCard(run, id),
+        if (run.gold >= voyage.priceOf(run, id)) () => voyage.buyCard(run, id),
       for (final id in treasures)
         if (run.gold >= VoyagePrices.treasure)
           () => voyage.buyTreasure(run, id),
@@ -215,7 +215,7 @@ void main() {
     final cardId = market.cards.first;
     expect(voyage.buyCard(poor, cardId), same(poor));
     final bought = voyage.buyCard(rich, cardId);
-    expect(bought.gold, 1000 - voyage.priceOf(cardId));
+    expect(bought.gold, 1000 - voyage.priceOf(run, cardId));
     expect(voyage.buyCard(bought, cardId), same(bought));
 
     final treasureId = market.treasures.first;
@@ -907,5 +907,302 @@ void main() {
       start().copyWith(stop: const AfterEncounter(['A'], cards: ['GONE-1'])),
     );
     expect((gone!.stop as AfterEncounter).cards, isEmpty);
+  });
+
+  /// [run] at the boss of its sea, with [stop] to do there.
+  VoyageRun atBoss(VoyageRun run, VoyageStop stop, {int? sea}) => run.movedTo(
+    sea: sea ?? run.sea,
+    row: VoyageMap.length - 1,
+    column: 0,
+    stop: stop,
+  );
+
+  group('levels', () {
+    VoyageRun on(int level) => voyage.start(
+      seed: 4,
+      leaderId: voyage.startLeaders(4).first.id,
+      level: level,
+    );
+
+    test('each one has a rule, and the first has none', () {
+      expect(voyage.rulesOf(1), isEmpty);
+      final all = [
+        for (var level = 2; level <= maxVoyageLevel; level++)
+          ...voyage.rulesOf(level),
+      ];
+      expect(all.length, greaterThanOrEqualTo(maxVoyageLevel - 1));
+      expect(all.toSet().length, greaterThanOrEqualTo(maxVoyageLevel - 1));
+      expect(voyage.rulesOf(3), contains('You set out without gold.'));
+      expect(voyage.rulesOf(3), contains('A new boss can turn up in sea 1.'));
+    });
+
+    test('set out with less, and pay more', () {
+      expect((on(1).lives, on(1).gold), (3, 50));
+      expect((on(2).lives, on(2).gold), (3, 50));
+      expect((on(3).lives, on(3).gold), (3, 0));
+      expect((on(8).lives, on(8).gold), (2, 0));
+      final card = voyage.content.cards.first.id;
+      expect(voyage.priceOf(on(4), card), VoyagePrices.customCard);
+      expect(voyage.priceOf(on(5), card), 95);
+      expect(voyage.priceIn(on(5), VoyagePrices.treasure), 115);
+
+      final market = on(5).copyWith(
+        gold: 114,
+        stop: const AtMarket(cards: [], treasures: ['compass']),
+      );
+      expect(voyage.buyTreasure(market, 'compass'), same(market));
+      final rich = voyage.buyTreasure(market.copyWith(gold: 115), 'compass');
+      expect(rich.gold, 0);
+      expect(rich.treasures, ['compass']);
+    });
+
+    test('make opponents stronger, one step at a time', () {
+      VoyageFight boss(int level) =>
+          voyage.fight(atBoss(on(level), const BeforeFight(), sea: 3))!;
+      int lifeOf(VoyageFight fight) {
+        final id = fight.opponentDeck.leaderId;
+        final own = [
+          for (final treasure in fight.opponentTreasures)
+            treasure.leader?.life ?? 0,
+        ];
+        return fight.catalog.require(id).life! -
+            own.fold<int>(0, (sum, life) => sum + life) -
+            voyage.card(fight.opponent.leaderId).life!;
+      }
+
+      expect(boss(2).opponentUpgrades, boss(1).opponentUpgrades + 1);
+      int treasuresOf(int level) =>
+          boss(level).opponentTreasures.length -
+          boss(level).opponent.treasures.length;
+      expect(treasuresOf(4), treasuresOf(3) + 1);
+      expect(treasuresOf(9), treasuresOf(8) + 1);
+      expect(boss(9).opponentTreasures.last.isRare, isTrue);
+      expect(lifeOf(boss(6)), lifeOf(boss(5)) + 1);
+      expect(boss(6).difficulty, BotDifficulty.tactical);
+      expect(boss(7).difficulty, BotDifficulty.planning);
+      expect(boss(9).difficulty, BotDifficulty.planning);
+    });
+
+    test('bring opponents that easier ones do not have', () {
+      final late = {
+        for (final opponent in voyage.content.opponents)
+          if (opponent.level > 1) opponent.id: opponent.level,
+      };
+      final met = <String>{};
+      for (var level = 1; level <= maxVoyageLevel; level++) {
+        for (var seed = 1; seed <= 40; seed++) {
+          for (var sea = 1; sea <= voyageSeas; sea++) {
+            final run = atBoss(
+              voyage.start(
+                seed: seed,
+                leaderId: voyage.startLeaders(seed).first.id,
+                level: level,
+              ),
+              const BeforeFight(),
+              sea: sea,
+            );
+            final opponent = voyage.fight(run)!.opponent;
+            expect(opponent.level, lessThanOrEqualTo(level));
+            met.add(opponent.id);
+          }
+        }
+      }
+      expect(met, containsAll(late.keys));
+    });
+
+    test('stay with a run, also with one from before there were any', () {
+      final run = on(6);
+      expect(reopened(run).level, 6);
+      expect(run.copyWith(gold: 1).level, 6);
+      expect(atBoss(run, const OnMap()).level, 6);
+      expect(voyage.repaired(run)!.level, 6);
+      expect(VoyageRun.fromJson(on(1).toJson()..remove('level')).level, 1);
+    });
+  });
+
+  group('what a player reaches', () {
+    test('a boss that is beaten can lead the next voyage', () {
+      final run = atBoss(start(), const BeforeFight());
+      final boss = voyage.fight(run)!.opponent.leaderId;
+      expect(voyage.isCustom(boss), isTrue);
+      expect(voyage.unlockedIn(run), isNull);
+      expect(voyage.unlockedIn(finish(run, hasWon: false)), isNull);
+      final won = finish(run, hasWon: true);
+      expect(voyage.unlockedIn(won)!.id, boss);
+      // Whoever gives up afterwards has it already.
+      expect(voyage.unlockedIn(voyage.giveUp(won)), isNull);
+      expect(voyage.unlockedIn(reopened(won))!.id, boss);
+      // Nor does it go on to other places.
+      expect(voyage.leave(won).beaten, isNull);
+      // An older run does not say whom it has beaten. Today it could be
+      // somebody else.
+      final old = VoyageRun.fromJson(won.toJson()..remove('beaten'));
+      expect(voyage.unlockedIn(old), isNull);
+
+      final progress = voyage.progressWith(VoyageProgress(), won);
+      expect(progress.won, 0);
+      expect(progress.leaders, {boss});
+      expect(voyage.progressWith(progress, won).leaders, {boss});
+      expect(progress.covers(voyage.progressWith(progress, won)), isTrue);
+      expect(VoyageProgress().covers(progress), isFalse);
+      expect(voyage.customLeaders(progress.leaders).single.id, boss);
+      expect(voyage.customLeaders({'GONE-1', 'EX01-001'}), isEmpty);
+    });
+
+    test('a treasure on the way opens nothing', () {
+      var checked = 0;
+      for (var seed = 1; seed <= 30; seed++) {
+        final run = start(seed);
+        final rows = voyage.mapOf(run).rows;
+        for (final (row, places) in rows.indexed) {
+          final column = places.indexOf(VoyagePlace.treasure);
+          if (column >= 0) {
+            checked++;
+            final there = run.movedTo(
+              sea: 1,
+              row: row,
+              column: column,
+              stop: const AtReward(gold: 0, cards: [], treasures: []),
+            );
+            expect(voyage.unlockedIn(there), isNull);
+          }
+        }
+      }
+      expect(checked, greaterThan(0));
+    });
+
+    test('a voyage that is won opens the next level', () {
+      expect(VoyageProgress().level, 1);
+      VoyageProgress winOn(int level) => voyage.progressWith(
+        VoyageProgress(won: 2),
+        atBoss(
+          voyage.start(
+            seed: 1,
+            leaderId: voyage.startLeaders(1).first.id,
+            level: level,
+          ),
+          const VoyageOver(hasWon: true),
+          sea: 3,
+        ),
+      );
+      expect((winOn(1).won, winOn(1).level), (2, 3));
+      expect((winOn(3).won, winOn(3).level), (3, 4));
+      expect((winOn(9).won, winOn(9).level), (9, maxVoyageLevel));
+      final again = VoyageProgress.fromJson(
+        jsonDecode(jsonEncode(winOn(3).toJson())) as Map<String, Object?>,
+      );
+      expect(again.toJson(), winOn(3).toJson());
+    });
+
+    test('every boss can lead a whole voyage', () {
+      final all = {for (final card in voyage.content.cards) card.id};
+      final bosses = voyage.customLeaders(all);
+      expect(bosses, hasLength(12));
+      for (final boss in bosses) {
+        var run = voyage.start(seed: 5, leaderId: boss.id);
+        expect(run.deckSize, voyageStartSize);
+        expect(voyage.leaderIn(run).id, boss.id);
+        expect(voyage.repaired(run)?.toJson(), run.toJson());
+        for (var step = 0; step < 60 && run.stop is! VoyageOver; step++) {
+          if (voyage.fight(run) case final fight?) {
+            final match = GameEngine(fight.catalog).createMatch(
+              matchId: fight.id,
+              p1Deck: fight.playerDeck,
+              p2Deck: fight.opponentDeck,
+              seed: fight.seed,
+              terms: fight.terms,
+            );
+            expect(match, isA<EngineOk<GameState>>(), reason: boss.id);
+          }
+          run = stepsFrom(run).first();
+        }
+        expect(run.wins, greaterThan(3), reason: boss.id);
+      }
+    });
+  });
+
+  group('luck', () {
+    const bet = EncounterChoice(
+      label: 'Bet',
+      gold: 60,
+      chance: 50,
+      otherwise: EncounterChoice(label: '', gold: -40),
+    );
+    final lucky = VoyageEngine(
+      catalog,
+      content: const VoyageContent(
+        encounters: [
+          VoyageEncounter(
+            id: 'bet',
+            title: 'Bet',
+            text: 'Bet.',
+            choices: [bet],
+          ),
+        ],
+      ),
+    );
+
+    test('decides between two ends, the same again after a reload', () {
+      var won = 0;
+      for (var seed = 1; seed <= 200; seed++) {
+        final run = start(seed).copyWith(stop: const AtEncounter('bet'));
+        final after = lucky.choose(run, 0);
+        expect(lucky.choose(reopened(run), 0).toJson(), after.toJson());
+        final news = (after.stop as AfterEncounter).news;
+        if (after.gold > run.gold) {
+          won++;
+          expect(after.gold, run.gold + 60);
+          expect(news, ['You are lucky!', 'You get 60 gold.']);
+        } else {
+          expect(after.gold, run.gold - 40);
+          expect(news, ['No luck this time.', 'You pay 40 gold.']);
+        }
+      }
+      expect(won, inInclusiveRange(75, 125));
+    });
+
+    test('is only for those who can pay without it', () {
+      expect(lucky.canChoose(start().copyWith(gold: 39), bet), isFalse);
+      expect(lucky.canChoose(start().copyWith(gold: 40), bet), isTrue);
+      const risk = EncounterChoice(
+        label: 'Risk',
+        gold: 9,
+        chance: 50,
+        otherwise: EncounterChoice(label: '', lives: -1),
+      );
+      expect(lucky.canChoose(start().copyWith(lives: 1), risk), isFalse);
+      expect(lucky.canChoose(start().copyWith(lives: 2), risk), isTrue);
+    });
+  });
+
+  test('nothing happens twice in a sea', () {
+    var several = 0;
+    for (var seed = 1; seed <= 60; seed++) {
+      var run = start(seed);
+      final seen = <String>[];
+      while (run.sea == 1 && run.stop is! VoyageOver) {
+        if (run.stop is OnMap) {
+          final row = voyage.mapOf(run).rows[run.row + 1];
+          final open = voyage.mapOf(run).nextFrom(run.row + 1, run.column);
+          run = voyage.sail(
+            run,
+            open.firstWhere(
+              (column) => row[column] == .encounter,
+              orElse: () => open.first,
+            ),
+          );
+        } else {
+          if (run.stop case AtEncounter(:final id)) {
+            seen.add(id);
+          }
+          run = stepsFrom(run).last();
+          // Lost fights do not matter here.
+          run = run.stop is BeforeFight ? finish(run, hasWon: true) : run;
+        }
+      }
+      expect(seen.toSet(), hasLength(seen.length));
+      several += seen.length > 1 ? 1 : 0;
+    }
+    expect(several, greaterThan(0));
   });
 }

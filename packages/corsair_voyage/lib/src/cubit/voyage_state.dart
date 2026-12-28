@@ -19,18 +19,57 @@ final class VoyageChoosing extends VoyageState {
   const VoyageChoosing({
     required this.seed,
     required this.leaders,
+    this.beaten = const [],
+    this.others = const [],
+    this.level = 1,
+    this.openLevel = 1,
     this.replacesRun = false,
+    this.isSaved = true,
   });
 
   /// Of the voyage that then starts.
   final int seed;
 
-  /// Whom the player can choose.
+  /// The Leaders that the seed offers.
   final List<CardDefinition> leaders;
+
+  /// Leaders that exist only in voyages, and whom the player has beaten.
+  final List<CardDefinition> beaten;
+
+  /// All normal Leaders, once the player has won a voyage. Empty until then.
+  final List<CardDefinition> others;
+
+  /// How hard the voyage will be.
+  final int level;
+
+  /// The hardest level that the player can choose.
+  final int openLevel;
 
   /// Whether the device keeps a voyage that needs other cards than these, which
   /// a new one replaces.
   final bool replacesRun;
+
+  /// Whether the device had room to keep what the player has reached.
+  final bool isSaved;
+
+  /// Whether the player can set out with the Leader with [id].
+  bool offers(String id) => [
+    leaders,
+    beaten,
+    others,
+  ].any((some) => some.any((leader) => leader.id == id));
+
+  /// This choice on another [level].
+  VoyageChoosing on(int level) => VoyageChoosing(
+    seed: seed,
+    leaders: leaders,
+    beaten: beaten,
+    others: others,
+    level: level,
+    openLevel: openLevel,
+    replacesRun: replacesRun,
+    isSaved: isSaved,
+  );
 }
 
 /// The player is on a voyage, or has just ended one.
