@@ -64,9 +64,16 @@ final class BrowserPushDevice implements PushDevice {
     if (answer.toDart != 'granted') {
       return null;
     }
-    final container = window.navigator.serviceWorker;
-    await container.register(worker.toJS).toDart;
-    final registration = await container.ready.toDart;
+    final registration = await window.navigator.serviceWorker
+        .register(worker.toJS)
+        .toDart;
+    // Not `ready`, which can be the guest app's worker in the staff app.
+    for (var waits = 0; registration.active == null; waits++) {
+      if (waits == 100) {
+        return null;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     // One with another key would be in the way.
     final old = await registration.pushManager.getSubscription().toDart;
     await old?.unsubscribe().toDart;
@@ -83,8 +90,13 @@ final class BrowserPushDevice implements PushDevice {
     });
   }
 
-  static Future<ServiceWorkerRegistration?> get _registration =>
-      window.navigator.serviceWorker.getRegistration().toDart;
+  /// The worker of this app. The browser also offers the one of the guest app to
+  /// the staff app, because that is at an address below it.
+  static Future<ServiceWorkerRegistration?> get _registration async {
+    final found = await window.navigator.serviceWorker.getRegistration().toDart;
+    final own = Uri.parse(document.baseURI).resolve('.').toString();
+    return found?.scope == own ? found : null;
+  }
 
   static Future<PushSubscriptionDto?> _subscribe(
     ServiceWorkerRegistration registration,

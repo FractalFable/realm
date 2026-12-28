@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
-
-import '../device/push_device.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 
 /// This package's texts. They move to `realm_l10n` once that package exists.
 enum NotificationsStrings {

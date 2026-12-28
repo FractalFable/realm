@@ -8,6 +8,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_notifications/src/ui/notifications_strings.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 
 Finder _key(String name) => find.byKey(ValueKey('tavern_notifications_$name'));
 

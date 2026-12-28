@@ -18,7 +18,7 @@ dependencies:
   realm_protocol: ^0.1.0
   realm_ui: ^0.1.0
   tavern_protocol: ^0.1.0
-  web: ^1.1.1
+  tavern_push_device: ^0.1.0
 
 dev_dependencies:
   fake_async: ^1.3.3

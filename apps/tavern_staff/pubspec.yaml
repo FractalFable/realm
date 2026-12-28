@@ -38,6 +38,7 @@ dependencies:
   tavern_order_board: ^0.1.0
   tavern_order_entry: ^0.1.0
   tavern_protocol: ^0.1.0
+  tavern_push_device: ^0.1.0
   tavern_recipes: ^0.1.0
   tavern_reservations_admin: ^0.1.0
   tavern_shifts: ^0.1.0
