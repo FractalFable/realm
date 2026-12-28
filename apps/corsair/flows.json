@@ -341,6 +341,27 @@
       ]
     },
     {
+      "name": "review_earlier_match",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_back",
+        "--tap",
+        "corsair_review_matches_button",
+        "--expect",
+        "Lost with",
+        "--absent",
+        "no finished match"
+      ]
+    },
+    {
       "name": "solo_setup_difficulty",
       "args": [
         "--tap",

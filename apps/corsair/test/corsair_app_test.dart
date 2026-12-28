@@ -196,6 +196,38 @@ void main() {
     },
   );
 
+  testWidgets('a match that was played can be reviewed later', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Finder key(String name) => find.byKey(ValueKey(name));
+    final storage = MemoryAppStorage();
+    final logs = MatchLogStore(storage);
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: .offline(storage: storage, matchLogs: logs),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(key('corsair_review_matches_button'), findsNothing);
+
+    await tester.tap(key('corsair_quick_solo_button'));
+    await tester.pumpAndSettle();
+    final table = tester.element(find.byType(GameTableScreen));
+    await table.read<TableCubit>().concede();
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(key('corsair_review_matches_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('corsair_played_match_${logs.ids.single}'));
+    // Its review runs in isolates, which a test with a fake clock never hears of.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Match review: '), findsOneWidget);
+    expect(key('corsair_replay_bar'), findsOneWidget);
+  });
+
   testWidgets('solo play uses the deck that the lobby shows', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));

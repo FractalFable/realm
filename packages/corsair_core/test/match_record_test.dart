@@ -106,6 +106,31 @@ void main() {
     );
   });
 
+  test('knows whether it still goes the same', () {
+    final log = logOf(MatchRecorder.replay(catalog, record)!);
+    expect(log.goesTheSameWith(catalog), isTrue);
+
+    MatchRecord changed(void Function(Map<String, Object?> json) change) {
+      final json = jsonDecode(jsonEncode(log.toJson())) as Map<String, Object?>;
+      change(json);
+      return MatchRecord.fromJson(json);
+    }
+
+    // The last action led to something else.
+    final otherEnd = changed(
+      (json) => ((json['steps']! as List).last as Map)['check'] = 'other',
+    );
+    expect(otherEnd.goesTheSameWith(catalog), isFalse);
+    // A card works in another way.
+    final otherCards = changed((json) => json['cards'] = 'other');
+    expect(otherCards.goesTheSameWith(catalog), isFalse);
+    // Its cards are gone.
+    expect(log.goesTheSameWith(buildStarterCatalog()), isFalse);
+    // Steps are missing.
+    final short = changed((json) => (json['steps']! as List).removeLast());
+    expect(short.goesTheSameWith(catalog), isFalse);
+  });
+
   test('keeps everything in JSON, also with others in one file', () {
     final recorder = MatchRecorder.replay(catalog, record)!
       ..failed(.refused, 'Not now.', action: const EndMainPhaseAction());

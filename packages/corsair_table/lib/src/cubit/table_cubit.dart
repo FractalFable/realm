@@ -186,6 +186,9 @@ class TableCubit extends Cubit<TableState> {
   /// The private logs of the last matches on this device, the newest last.
   List<MatchRecord> loadMatchLogs() => _matchLogs?.loadAll() ?? const [];
 
+  /// The private log called [id], if this version can read it.
+  MatchRecord? loadMatchLog(String id) => _matchLogs?.load(id);
+
   /// The [MatchRecord.id] of each match that [loadMatchLogs] can give.
   List<String> get matchLogIds => _matchLogs?.ids ?? const [];
 

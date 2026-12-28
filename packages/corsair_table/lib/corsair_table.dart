@@ -15,5 +15,6 @@ export 'src/ui/card_art.dart' show CardArtBuilder, CardFallbackArt;
 export 'src/ui/card_picker.dart' show cardWidthFor;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
+export 'src/ui/played_matches_dialog.dart';
 export 'src/ui/report_problem_dialog.dart';
 export 'src/ui/table_dialogs.dart';

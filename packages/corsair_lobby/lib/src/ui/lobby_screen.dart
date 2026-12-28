@@ -54,6 +54,7 @@ class CorsairLobbyScreen extends StatefulWidget {
     this.onPlayGoldfish,
     this.onContinueSolo,
     this.onContinueGoldfish,
+    this.onReviewMatches,
     this.soloModes = const [],
     this.onOpenSignIn,
     this.onReconnect,
@@ -89,6 +90,10 @@ class CorsairLobbyScreen extends StatefulWidget {
 
   /// Goes on with the unfinished practice, or `null` if there is none.
   final VoidCallback? onContinueGoldfish;
+
+  /// Shows the matches against the bot that were played, or `null` if nothing
+  /// was played yet.
+  final VoidCallback? onReviewMatches;
 
   /// More to play alone, next to [onPlaySolo].
   final List<SoloMode> soloModes;
@@ -269,6 +274,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           onPlayGoldfish: withDeck(widget.onPlayGoldfish),
           onContinueSolo: widget.onContinueSolo,
           onContinueGoldfish: widget.onContinueGoldfish,
+          onReviewMatches: widget.onReviewMatches,
           modes: widget.soloModes,
         ),
       if (widget.access == .signedOut)
