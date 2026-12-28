@@ -7,14 +7,17 @@ extension _Energy on GameEngine {
     GameState state,
     PlayerSeat seat, {
     required bool activeOnly,
+    bool attachedOnly = false,
   }) {
     final board = state.boardOf(seat);
     if (activeOnly) {
       return [if (board.activeEnergy > 0) ReturnEnergyEffect.active];
     }
     return [
-      if (board.restedEnergy > 0) ReturnEnergyEffect.rested,
-      if (board.activeEnergy > 0) ReturnEnergyEffect.active,
+      if (!attachedOnly) ...[
+        if (board.restedEnergy > 0) ReturnEnergyEffect.rested,
+        if (board.activeEnergy > 0) ReturnEnergyEffect.active,
+      ],
       for (final card in [board.leader, ...board.characters])
         if (card.attachedEnergy > 0) card.instanceId,
     ];
@@ -55,7 +58,20 @@ extension _Energy on GameEngine {
       if (_attachable(state, step, id) >= count) id,
   ];
 
-  GameState _returnEnergy(GameState state, PlayerSeat seat, String from) {
+  /// How much Energy of [board] is on its cards.
+  int _attachedOn(PlayerBoardState board) => [
+    board.leader,
+    ...board.characters,
+  ].fold(0, (sum, card) => sum + card.attachedEnergy);
+
+  /// [state] with one Energy of [seat] back in the Energy Deck, or beside the
+  /// cards if it [detaches].
+  GameState _returnEnergy(
+    GameState state,
+    PlayerSeat seat,
+    String from, {
+    bool detaches = false,
+  }) {
     final next = _updateInPlayCard(
       state,
       seat,
@@ -66,11 +82,13 @@ extension _Energy on GameEngine {
     return next.withBoard(
       seat,
       board.copyWith(
-        energyDeck: board.energyDeck + 1,
+        energyDeck: board.energyDeck + (detaches ? 0 : 1),
         activeEnergy:
             board.activeEnergy - (from == ReturnEnergyEffect.active ? 1 : 0),
         restedEnergy:
-            board.restedEnergy - (from == ReturnEnergyEffect.rested ? 1 : 0),
+            board.restedEnergy -
+            (from == ReturnEnergyEffect.rested ? 1 : 0) +
+            (detaches ? 1 : 0),
       ),
     );
   }

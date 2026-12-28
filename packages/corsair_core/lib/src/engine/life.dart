@@ -64,6 +64,7 @@ extension _Life on GameEngine {
           ),
         );
     next = _reactToLifeLost(state, next, [topLife], inBattle: true);
+    next = _reactToDamage(next, battle.defenderSeat);
     if (battle.remainingLeaderDamage == 1) {
       next = afterDamage(next);
     }
@@ -184,6 +185,24 @@ extension _Life on GameEngine {
       cards: {for (final card in cards) card.instanceId},
       effectOf: effectOf,
       inBattle: inBattle,
+    ),
+  );
+
+  /// After [seat] has taken one damage, by an attack or by an effect of
+  /// [effectOf].
+  GameState _reactToDamage(
+    GameState state,
+    PlayerSeat seat, {
+    PlayerSeat? effectOf,
+  }) => _react(
+    state,
+    .onDamage,
+    _Happening(
+      seen: state,
+      cards: const {},
+      effectOf: effectOf,
+      inBattle: effectOf == null,
+      whose: seat,
     ),
   );
 

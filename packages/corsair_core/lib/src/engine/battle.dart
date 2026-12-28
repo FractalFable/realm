@@ -458,11 +458,27 @@ extension _Battle on GameEngine {
           _koInBattle(next, fallen);
     }
 
-    // Target is Opponent's Leader!
+    return _offerInstead(
+          next,
+          _damage(
+            next,
+            battle.defenderSeat,
+            controller: battle.attackerSeat,
+            sourceInstanceId: attacker.instanceId,
+            abilityId: _byTheRules,
+          ),
+        ) ??
+        _hitLeader(next);
+  }
+
+  /// Deals the damage of the attack to the Leader, if nothing replaces it.
+  GameState _hitLeader(GameState state) {
+    final battle = state.battle!;
+    final attacker = state.findInPlay(battle.attackerInstanceId)!.$2;
     final defenderBoard = state.boardOf(battle.defenderSeat);
     if (defenderBoard.life.isEmpty) {
       return _finishMatch(
-        next,
+        state,
         winner: battle.attackerSeat,
         reason: .zeroLifeDamage,
         actor: battle.attackerSeat,
@@ -474,7 +490,7 @@ extension _Battle on GameEngine {
     final requestedHits = state.hasKeyword(attacker, .doubleAttack, catalog)
         ? 2
         : 1;
-    return next.copyWith(
+    return state.copyWith(
       battle: battle.copyWith(
         step: .damage,
         remainingLeaderDamage: min(requestedHits, defenderBoard.life.length),
@@ -513,10 +529,11 @@ extension _Battle on GameEngine {
   /// Ends the battle, after the abilities that react to its end.
   GameState _endBattle(GameState state) {
     final battle = state.battle!;
-    final triggers = switch (battle.beforeDamage) {
-      final seen? => _collectBattleTriggers(state, .onBattleEnd, seen),
-      null => const <PendingTrigger>[],
-    };
+    final triggers = [
+      if (battle.beforeDamage case final seen?)
+        ..._collectBattleTriggers(state, .onBattleEnd, seen),
+      ...battle.atEnd,
+    ];
     return triggers.isEmpty
         ? _cleanupBattle(state)
         : _enqueueTriggers(

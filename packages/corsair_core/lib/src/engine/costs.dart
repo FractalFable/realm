@@ -60,6 +60,17 @@ extension _Costs on GameEngine {
               message: 'No matching card in hand to pay ability cost.',
             );
           }
+        case ReturnEnergyCost(:final amount, detaches: true):
+          if ([
+                board.leader,
+                ...board.characters,
+              ].fold(0, (sum, card) => sum + card.attachedEnergy) <
+              amount) {
+            return const RuleError(
+              code: .insufficientEnergy,
+              message: 'Not enough Energy on cards to pay ability cost.',
+            );
+          }
         case ReturnEnergyCost(:final amount, activeOnly: true):
           neededActiveEnergy += amount;
         case ReturnEnergyCost(:final amount, :final isChosen):
@@ -328,9 +339,13 @@ extension _Costs on GameEngine {
           TurnLifeCost(:final count, :final faceUp, orBottom: true) => [
             TurnLifeEffect(faceUp: faceUp, count: count, orBottom: true),
           ],
-          ReturnEnergyCost(:final amount, :final orMore, isChosen: true) => [
-            ReturnEnergyEffect(amount, orMore: orMore),
-          ],
+          ReturnEnergyCost(
+            :final amount,
+            :final orMore,
+            :final detaches,
+            isChosen: true,
+          ) =>
+            [ReturnEnergyEffect(amount, orMore: orMore, detaches: detaches)],
           _ => const <EffectStep>[],
         },
     ];

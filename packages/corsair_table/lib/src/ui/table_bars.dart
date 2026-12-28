@@ -251,8 +251,16 @@ _Status _statusOf(
       return (
         saved == null
             ? 'Use the ability of $card?'
-            : 'Use the ability of $card to keep '
-                  '${catalog.require(saved.cardId).nameWithId} in play?',
+            : switch (trigger.trigger) {
+                .insteadOfDamage =>
+                  'Use the ability of $card and take no damage?',
+                .insteadOfRest =>
+                  'Use the ability of $card to keep '
+                      '${catalog.require(saved.cardId).nameWithId} active?',
+                _ =>
+                  'Use the ability of $card to keep '
+                      '${catalog.require(saved.cardId).nameWithId} in play?',
+              },
         [
           _actionButton(
             context,

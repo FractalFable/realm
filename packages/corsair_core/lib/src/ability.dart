@@ -82,10 +82,27 @@ enum AbilityTrigger {
 
   /// Replaces any way out of play by a battle or an effect, a K.O. too. Making
   /// room for another card is neither.
-  insteadOfLeaving;
+  insteadOfLeaving,
+
+  /// The controller has taken damage, once for each. Without Life they lose, so
+  /// that does not count. A life trigger comes first.
+  onDamage,
+
+  /// Replaces that an effect rests an active card.
+  insteadOfRest,
+
+  /// Replaces all damage that one attack or effect would deal to the
+  /// controller, also the last one.
+  insteadOfDamage;
 
   /// Whether abilities with this trigger replace what would happen.
-  bool get replaces => this == .insteadOfKo || this == .insteadOfLeaving;
+  bool get replaces => switch (this) {
+    .insteadOfKo ||
+    .insteadOfLeaving ||
+    .insteadOfRest ||
+    .insteadOfDamage => true,
+    _ => false,
+  };
 
   /// Whether an ability has to say which cards it is about.
   bool get needsWatch => switch (this) {
@@ -118,7 +135,7 @@ enum AbilityTrigger {
   /// about the card that has them.
   bool get canWatch =>
       needsWatch ||
-      replaces ||
+      replaces && this != .insteadOfDamage ||
       switch (this) {
         .whenAttacking ||
         .onOpponentAttack ||
@@ -138,8 +155,10 @@ enum AbilityTrigger {
         .onKO ||
         .onCharacterKo ||
         .onCharacterLeft ||
+        .onCharacterPlayed ||
         .onRested ||
         .onLifeLost ||
+        .onDamage ||
         .onEnergyReturned ||
         .onEnergyAttached ||
         .onDraw ||
@@ -170,6 +189,10 @@ enum AbilityCause {
   effect,
   ownEffect,
   opponentEffect,
+
+  /// An effect that a Character of the opponent has in play, or has when it
+  /// leaves. Its life trigger is none.
+  opponentCharacter,
 
   /// An attack.
   battle,
@@ -608,77 +631,80 @@ sealed class AbilityCost {
   const AbilityCost();
 
   /// Decodes an [AbilityCost] from JSON.
-  factory AbilityCost.fromJson(Map<String, Object?> json) =>
-      switch (_reqString(json, 'kind')) {
-        'restEnergy' || 'restDon' => RestEnergyCost(
-          _reqInt(json, 'amount'),
-          orMore: _optBool(json, 'orMore'),
-        ),
-        'restSelf' => const RestSelfCost(),
-        'trashFromHand' => TrashFromHandCost(
-          _reqInt(json, 'count'),
-          filter: switch (json['filter']) {
-            null => null,
-            final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
-          },
-          orMore: _optBool(json, 'orMore'),
-        ),
-        'returnEnergy' || 'donMinus' => ReturnEnergyCost(
-          _reqInt(json, 'amount'),
-          choice: _optBool(json, 'choice'),
-          activeOnly: _optBool(json, 'activeOnly'),
-          orMore: _optBool(json, 'orMore'),
-        ),
-        'moveCards' || 'restCards' || 'koCards' => CardsCost(
-          kind: CardsCostKind.fromName(_reqString(json, 'kind')),
-          target: TargetFilter.fromJson(_reqMap(json, 'target')),
-          count: _reqInt(json, 'count'),
-          to: switch (_optString(json, 'to')) {
-            final String to => CardDestination.fromName(to),
-            null => null,
-          },
-          orEnergy: _optBool(json, 'orEnergy'),
-          orMore: _optBool(json, 'orMore'),
-          faceUp: _optBool(json, 'faceUp'),
-        ),
-        'revealFromHand' => CardsCost(
-          kind: .revealFromHand,
-          target: TargetFilter.fromJson(_reqMap(json, 'filter')),
-          count: _reqInt(json, 'count'),
-          orMore: _optBool(json, 'orMore'),
-        ),
-        'modifyPower' => CardsCost(
-          kind: .modifyPower,
-          target: TargetFilter.fromJson(_reqMap(json, 'target')),
-          count: _optInt(json, 'count') ?? 1,
-          delta: _reqInt(json, 'delta'),
-          duration: ModifierDuration.fromName(_reqString(json, 'duration')),
-        ),
-        'trashSelf' => const TrashSelfCost(),
-        'takeLife' => TakeLifeCost(
-          _optIntWith(json, 'count', other: 'all') ?? 1,
-          all: _optBool(json, 'all'),
-          orBottom: _optBool(json, 'orBottom'),
-        ),
-        'trashLife' => TrashLifeCost(
-          _optIntWith(json, 'count', other: 'all') ?? 1,
-          all: _optBool(json, 'all'),
-          orBottom: _optBool(json, 'orBottom'),
-        ),
-        'turnLife' => TurnLifeCost(
-          _reqInt(json, 'count'),
-          faceUp: _reqBool(json, 'faceUp'),
-          orBottom: _optBool(json, 'orBottom'),
-        ),
-        'attachEnergy' => AttachEnergyCost(
-          AttachEnergyEffect._read(json, minTargets: 1),
-        ),
-        final other => throw ArgumentError.value(
-          other,
-          'kind',
-          'Unknown AbilityCost kind.',
-        ),
-      };
+  factory AbilityCost.fromJson(Map<String, Object?> json) => switch (_reqString(
+    json,
+    'kind',
+  )) {
+    'restEnergy' || 'restDon' => RestEnergyCost(
+      _reqInt(json, 'amount'),
+      orMore: _optBool(json, 'orMore'),
+    ),
+    'restSelf' => const RestSelfCost(),
+    'trashFromHand' => TrashFromHandCost(
+      _reqInt(json, 'count'),
+      filter: switch (json['filter']) {
+        null => null,
+        final filter => TargetFilter.fromJson(_asMap(filter, 'filter')),
+      },
+      orMore: _optBool(json, 'orMore'),
+    ),
+    'returnEnergy' || 'donMinus' => ReturnEnergyCost(
+      _reqInt(json, 'amount'),
+      choice: _optBool(json, 'choice'),
+      activeOnly: _optBool(json, 'activeOnly'),
+      orMore: _optBool(json, 'orMore'),
+    ),
+    'detachEnergy' => ReturnEnergyCost(_reqInt(json, 'amount'), detaches: true),
+    'moveCards' || 'restCards' || 'koCards' => CardsCost(
+      kind: CardsCostKind.fromName(_reqString(json, 'kind')),
+      target: TargetFilter.fromJson(_reqMap(json, 'target')),
+      count: _reqInt(json, 'count'),
+      to: switch (_optString(json, 'to')) {
+        final String to => CardDestination.fromName(to),
+        null => null,
+      },
+      orEnergy: _optBool(json, 'orEnergy'),
+      orMore: _optBool(json, 'orMore'),
+      faceUp: _optBool(json, 'faceUp'),
+    ),
+    'revealFromHand' => CardsCost(
+      kind: .revealFromHand,
+      target: TargetFilter.fromJson(_reqMap(json, 'filter')),
+      count: _reqInt(json, 'count'),
+      orMore: _optBool(json, 'orMore'),
+    ),
+    'modifyPower' => CardsCost(
+      kind: .modifyPower,
+      target: TargetFilter.fromJson(_reqMap(json, 'target')),
+      count: _optInt(json, 'count') ?? 1,
+      delta: _reqInt(json, 'delta'),
+      duration: ModifierDuration.fromName(_reqString(json, 'duration')),
+    ),
+    'trashSelf' => const TrashSelfCost(),
+    'takeLife' => TakeLifeCost(
+      _optIntWith(json, 'count', other: 'all') ?? 1,
+      all: _optBool(json, 'all'),
+      orBottom: _optBool(json, 'orBottom'),
+    ),
+    'trashLife' => TrashLifeCost(
+      _optIntWith(json, 'count', other: 'all') ?? 1,
+      all: _optBool(json, 'all'),
+      orBottom: _optBool(json, 'orBottom'),
+    ),
+    'turnLife' => TurnLifeCost(
+      _reqInt(json, 'count'),
+      faceUp: _reqBool(json, 'faceUp'),
+      orBottom: _optBool(json, 'orBottom'),
+    ),
+    'attachEnergy' => AttachEnergyCost(
+      AttachEnergyEffect._read(json, minTargets: 1),
+    ),
+    final other => throw ArgumentError.value(
+      other,
+      'kind',
+      'Unknown AbilityCost kind.',
+    ),
+  };
 
   /// Encodes this cost to JSON.
   Map<String, Object?> toJson();
@@ -741,13 +767,17 @@ final class const ReturnEnergyCost(
 
   /// Whether the player may return more, and then also chooses which.
   final bool orMore = false,
+
+  /// Whether it is Energy of cards that goes back beside them, rested, and not
+  /// to the Energy Deck. The player chooses which.
+  final bool detaches = false,
 }) extends AbilityCost {
   /// Whether paying this is a choice.
-  bool get isChosen => orMore || choice && !activeOnly;
+  bool get isChosen => orMore || detaches || choice && !activeOnly;
 
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'returnEnergy',
+    'kind': detaches ? 'detachEnergy' : 'returnEnergy',
     'amount': amount,
     if (choice) 'choice': true,
     if (activeOnly) 'activeOnly': true,
@@ -1075,6 +1105,7 @@ sealed class EffectStep {
         'dealDamage' => DealDamageEffect(
           owner: _optOwner(json),
           count: _optInt(json, 'count') ?? 1,
+          isCertain: _optBool(json, 'isCertain'),
         ),
         'revealHand' => RevealHandEffect(
           owner: _optOwner(json),
@@ -1102,10 +1133,21 @@ sealed class EffectStep {
           ),
         },
         'extraTurn' => const ExtraTurnEffect(),
-        'atEndOfTurn' => AtEndOfTurnEffect([
+        'atEndOfTurn' || 'atEndOfBattle' || 'atOpponentsMain' => PutOffEffect(
+          at: .fromName(_reqString(json, 'kind')),
+          [
+            for (final raw in _reqList(json, 'effects'))
+              EffectStep.fromJson(_asMap(raw, 'effects')),
+          ],
+        ),
+        'opponentDoes' => OpponentDoesEffect([
           for (final raw in _reqList(json, 'effects'))
             EffectStep.fromJson(_asMap(raw, 'effects')),
         ]),
+        'useLifeTrigger' => UseLifeTriggerEffect(
+          target: TargetFilter.fromJson(_reqMap(json, 'target')),
+          minTargets: _optInt(json, 'minTargets') ?? 0,
+        ),
         'modifyCost' => ModifyCostEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           delta: _reqInt(json, 'delta'),
@@ -1195,6 +1237,7 @@ sealed class EffectStep {
           ),
           rested: _optBool(json, 'rested'),
           reveal: _optBool(json, 'reveal'),
+          orTrash: _optBool(json, 'orTrash'),
         ),
         'revealTopLife' => RevealTopDeckEffect(
           life: true,
@@ -1259,6 +1302,10 @@ sealed class EffectStep {
           owner: _optOwner(json),
           activeOnly: _optBool(json, 'activeOnly'),
           orMore: _optBool(json, 'orMore'),
+        ),
+        'detachEnergy' => ReturnEnergyEffect(
+          _reqInt(json, 'amount'),
+          detaches: true,
         ),
         'trashTopLife' => TrashTopLifeEffect(
           targetOwner: TargetOwner.fromName(_reqString(json, 'targetOwner')),
@@ -1842,9 +1889,12 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
       return false;
     }
     // What comes at the end of the turn is a new ability.
-    final before = hasMoved && json['kind'] == 'atEndOfTurn';
+    final isLater = LaterMoment.values.any((at) => at.name == json['kind']);
+    // So is what the opponent does, and what follows that.
+    final isOfOther = json['kind'] == 'opponentDoes';
+    final before = hasMoved && isLater;
     final damagesBefore = damages;
-    hasMoved &= !before;
+    hasMoved &= !before && !isOfOther;
     if (json['of'] == Known.moved.name && !hasMoved ||
         json.values.any(isEarly)) {
       return true;
@@ -1856,6 +1906,7 @@ bool _countsMovedTooEarly(Map<String, Object?> ability) {
     damages += json['kind'] == 'dealDamage' ? 1 : 0;
     hasMoved =
         json['kind'] != 'dealDamage' &&
+        !isOfOther &&
         !(isForked && damages > damagesBefore) &&
         (hasMoved || before);
     hasMoved |= const {
@@ -1903,7 +1954,8 @@ String? togetherProblem(Map<String, Object?> json) =>
     _isAboutAllElsewhere(json, isOneChoice: json['trigger'] != 'continuous')
     ? 'can only say "differentNames", "maxTotalCost", or "maxTotalPower" of '
           'the cards that one choice of an effect takes, with "minTargets" 0 '
-          'or 1. "matching" and "per" can count "differentNames".'
+          'or 1. "matching" and "per" can count "differentNames", and a search '
+          'that plays its cards can ask for them.'
     : null;
 
 const _together = ['differentNames', 'maxTotalCost', 'maxTotalPower'];
@@ -1921,6 +1973,15 @@ bool _isAboutAllElsewhere(Object? json, {required bool isOneChoice}) {
       _together.skip(1).any(filter.containsKey) ||
           within(filter) ||
           json.entries.any((e) => e.key != 'per' && elsewhere(e.value)),
+    {
+      'kind': 'searchDeck' || 'searchTopDeck',
+      'to': 'play',
+      'filter': final Map<String, Object?> filter,
+    }
+        when filter.containsKey('differentNames') =>
+      _together.skip(1).any(filter.containsKey) ||
+          within(filter) ||
+          json.entries.any((e) => e.key != 'filter' && elsewhere(e.value)),
     {'kind': final String kind, 'target': final Object target}
         when isOneChoice &&
             json['duration'] != 'continuous' &&
@@ -2503,12 +2564,23 @@ final class const FaceUpLifeEffect(final CardDestination to)
 final class const DealDamageEffect({
   required final TargetOwner owner,
   final int count = 1,
+
+  /// Set by the engine once nothing can replace it any more.
+  final bool isCertain = false,
 }) extends EffectStep {
+  /// This damage, or what is left of it, once nothing replaces it.
+  DealDamageEffect certain([int? count]) => DealDamageEffect(
+    owner: owner,
+    count: count ?? this.count,
+    isCertain: true,
+  );
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'dealDamage',
     'owner': owner.name,
     'count': count,
+    if (isCertain) 'isCertain': true,
   };
 }
 
@@ -2567,16 +2639,74 @@ final class const SwapBasePowerEffect({
   };
 }
 
-/// Does [effects] at the end of this turn, after the abilities for that time.
+/// When a [PutOffEffect] happens.
+enum LaterMoment {
+  /// After the abilities for the end of this turn.
+  atEndOfTurn,
+
+  /// After the abilities for the end of this battle. Never without one.
+  atEndOfBattle,
+
+  /// When the opponent of the controller can act in a turn of theirs again.
+  atOpponentsMain;
+
+  /// The effect that has [name] as its kind.
+  static LaterMoment fromName(String name) => values.byName(name);
+}
+
+/// Does [effects] later, at the moment [at].
 @immutable
-final class const AtEndOfTurnEffect(final List<EffectStep> effects)
-    extends EffectStep {
+final class const PutOffEffect(
+  final List<EffectStep> effects, {
+  final LaterMoment at = .atEndOfTurn,
+}) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'atEndOfTurn',
+    'kind': at.name,
     'effects': [for (final e in effects) e.toJson()],
   };
 }
+
+/// The opponent does [effects], and is meant by "self" in them. They choose, and
+/// what they do is not an effect that the controller could be asked about.
+@immutable
+final class const OpponentDoesEffect(final List<EffectStep> effects)
+    extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'opponentDoes',
+    'effects': [for (final e in effects) e.toJson()],
+  };
+}
+
+/// Shows a card from the controller's hand and uses its life trigger. It stays
+/// in the hand, unless the trigger says something else.
+@immutable
+final class const UseLifeTriggerEffect({
+  @override required final TargetFilter target,
+  @override final int minTargets = 0,
+}) extends TargetedEffect {
+  @override
+  int get maxTargets => 1;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'useLifeTrigger',
+    'target': target.toJson(),
+    if (minTargets != 0) 'minTargets': minTargets,
+  };
+}
+
+/// [steps] of a life trigger whose card is in the hand and not in the trash.
+List<EffectStep> asFromHand(List<EffectStep> steps) => [
+  for (final step in steps)
+    _rewritten(
+      step,
+      (json) => json['onlySelf'] == true && json['zone'] == 'trash'
+          ? {...json, 'zone': 'hand'}
+          : json,
+    ),
+];
 
 /// The controller takes the turn after this one, too. In a turn of the opponent
 /// that is so anyway, and nothing changes.
@@ -2992,6 +3122,10 @@ final class const SearchTopDeckEffect({
 
   /// Whether the opponent sees all the cards, too.
   final bool reveal = false,
+
+  /// Whether the cards in the trash that fit can be taken, too. Only to play
+  /// them, and only with the whole deck.
+  final bool orTrash = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
@@ -3004,6 +3138,7 @@ final class const SearchTopDeckEffect({
     if (rest != .deckBottom) 'rest': rest.name,
     if (rested) 'rested': true,
     if (reveal) 'reveal': true,
+    if (orTrash) 'orTrash': true,
   };
 }
 
@@ -3115,13 +3250,16 @@ final class const ReturnEnergyEffect(
   /// Whether it is so many that [owner] has no more than their opponent then,
   /// whatever [amount] says.
   final bool downToOpponent = false,
+
+  /// See [ReturnEnergyCost.detaches].
+  final bool detaches = false,
 }) extends EffectStep {
   static const active = 'energy_active';
   static const rested = 'energy_rested';
 
   @override
   Map<String, Object?> toJson() => {
-    'kind': 'returnEnergy',
+    'kind': detaches ? 'detachEnergy' : 'returnEnergy',
     if (downToOpponent) 'downTo': 'opponent' else 'amount': amount,
     if (owner != .self) 'owner': owner.name,
     if (activeOnly) 'activeOnly': true,
@@ -3640,6 +3778,10 @@ class const CardAbility({
 
   /// The cards that [orTrigger] is about, as [watch] is for [trigger].
   final TargetFilter? orWatch,
+
+  /// What has to be the cause for [orTrigger], if that is not the same as [by].
+  /// Then it can also be the [trigger] itself.
+  final Set<AbilityCause> orBy = const {},
 }) {
   /// Decodes a [CardAbility] from JSON.
   factory CardAbility.fromJson(Map<String, Object?> json) => CardAbility(
@@ -3665,13 +3807,7 @@ class const CardAbility({
       null => null,
       final filter => TargetFilter.fromJson(_asMap(filter, 'watch')),
     },
-    by: switch (json['by']) {
-      final String cause => {AbilityCause.fromName(cause)},
-      _ => {
-        for (final cause in _optStringList(json, 'by'))
-          AbilityCause.fromName(cause),
-      },
-    },
+    by: _causes(json, 'by'),
     from: switch (_optString(json, 'from')) {
       final String zone => TargetZone.fromName(zone),
       null => null,
@@ -3690,7 +3826,17 @@ class const CardAbility({
       null => null,
       final filter => TargetFilter.fromJson(_asMap(filter, 'orWatch')),
     },
+    orBy: _causes(json, 'orBy'),
   );
+
+  static Set<AbilityCause> _causes(Map<String, Object?> json, String key) =>
+      switch (json[key]) {
+        final String cause => {AbilityCause.fromName(cause)},
+        _ => {
+          for (final cause in _optStringList(json, key))
+            AbilityCause.fromName(cause),
+        },
+      };
 
   // The same few abilities are asked for all the time.
   static final _isAboutTriggerCard = Expando<bool>();
@@ -3729,7 +3875,7 @@ class const CardAbility({
       conditions: conditions,
       optional: optional,
       watch: orWatch,
-      by: by,
+      by: orBy.isEmpty ? by : orBy,
     ),
   };
 
@@ -3754,6 +3900,7 @@ class const CardAbility({
     if (min > 1) 'min': min,
     if (orTrigger != null) 'orTrigger': orTrigger!.name,
     if (orWatch != null) 'orWatch': orWatch!.toJson(),
+    if (orBy.isNotEmpty) 'orBy': [for (final cause in orBy) cause.name],
   };
 }
 

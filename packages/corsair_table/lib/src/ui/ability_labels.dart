@@ -17,6 +17,8 @@ String activateMainLabel(
         RestSelfCost() => 'Rest Self',
         TrashFromHandCost(:final count, :final orMore) =>
           '$count${orMore ? '+' : ''} Hand to ${words.trash}',
+        ReturnEnergyCost(:final amount, detaches: true) =>
+          'Take Back $amount ${words.energy}',
         ReturnEnergyCost(:final amount, :final orMore) =>
           'Return $amount${orMore ? '+' : ''} ${words.energy}',
         AttachEnergyCost(:final step) => 'Attach ${step.count} ${words.energy}',
@@ -93,6 +95,9 @@ String togetherLabel(EffectStep effect) => switch (effect) {
 String targetTitle(EffectStep effect, {required GameWords words}) =>
     switch (effect) {
       PayOrMoreEffect(:final cost) => targetTitle(cost.step, words: words),
+      ReturnEnergyEffect(:final amount, detaches: true) =>
+        'Take back ${words.energy} ($amount to go)',
+      UseLifeTriggerEffect() => 'Use a [${words.trigger}]',
       ReturnEnergyEffect(:final amount) =>
         'Return ${words.energy} ($amount to go)',
       AttachEnergyEffect(targetId: _?) => 'Take ${words.energy} from',

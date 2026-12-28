@@ -164,7 +164,7 @@ class const Hindrance(
     int worthOf(AbilityTrigger trigger) => switch (trigger) {
       .onKO => _isTheirTurn && !lasts ? 0 : 2500,
       .onOpponentAttack || .onAttacked => isUnderAttack ? 2500 : 0,
-      .insteadOfKo || .insteadOfLeaving => 2500,
+      .insteadOfKo || .insteadOfLeaving || .insteadOfDamage => 2500,
       .onBlock => isUnderAttack && state.canBlock(card, catalog) ? 1500 : 0,
       .activateMain => lasts ? 3000 : 0,
       .whenAttacking ||

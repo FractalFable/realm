@@ -221,6 +221,7 @@ extension _Zones on GameEngine {
     CardInstance card, {
     required bool rested,
     required TargetZone from,
+    PlayerSeat? characterOf,
   }) {
     var next = _take(state, controller, card);
     if (state.boardOf(controller).life.contains(card)) {
@@ -265,7 +266,14 @@ extension _Zones on GameEngine {
       explained: {card.instanceId},
     );
     next = _asNewCard(next, played);
-    return _reactToPlay(next, controller, played, from: from);
+    return _reactToPlay(
+      next,
+      controller,
+      played,
+      from: from,
+      effectOf: controller,
+      characterOf: characterOf,
+    );
   }
 
   /// [state] in which [card], just played, has nothing left of the keywords
@@ -314,8 +322,9 @@ extension _Zones on GameEngine {
   GameState _playCharactersFromTrash(
     GameState state,
     PlayerSeat controller,
-    List<String> targetIds,
-  ) {
+    List<String> targetIds, {
+    PlayerSeat? characterOf,
+  }) {
     var next = state;
     for (final id in targetIds) {
       final b = next.boardOf(controller);
@@ -349,7 +358,14 @@ extension _Zones on GameEngine {
         explained: {played.instanceId},
       );
       next = _asNewCard(next, played);
-      next = _reactToPlay(next, controller, played, from: .trash);
+      next = _reactToPlay(
+        next,
+        controller,
+        played,
+        from: .trash,
+        effectOf: controller,
+        characterOf: characterOf,
+      );
     }
     return next;
   }
@@ -385,6 +401,7 @@ extension _Zones on GameEngine {
     PlayerSeat owner,
     String instanceId, {
     PlayerSeat? effectOf,
+    PlayerSeat? characterOf,
   }) {
     if (state.findInPlay(instanceId)?.$2.rested ?? true) {
       return state;
@@ -402,6 +419,7 @@ extension _Zones on GameEngine {
         seen: next,
         cards: {instanceId},
         effectOf: effectOf,
+        characterOf: characterOf,
         inBattle: effectOf == null,
       ),
     );

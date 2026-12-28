@@ -160,6 +160,9 @@ extension _BotAbilities on SoloBot {
           if ((all ? 0 : board.life.length - count) < 2 && !pushingLethal) {
             return false;
           }
+        // It is rested then, but not lost.
+        case ReturnEnergyCost(detaches: true):
+          break;
         case ReturnEnergyCost(:final amount):
           if (board.activeEnergy + board.restedEnergy - amount < 4 &&
               !pushingLethal &&
@@ -482,6 +485,13 @@ extension _BotAbilities on SoloBot {
           if (board.restedEnergy > 0 && _hasActiveAttacker(state, seat)) {
             anyBeneficial = true;
           }
+        case UseLifeTriggerEffect():
+          anyBeneficial =
+              anyBeneficial ||
+              switch (_bestLifeTrigger(state, seat, step, sourceInstanceId)) {
+                SelectTargetsAction(targetInstanceIds: []) => false,
+                _ => true,
+              };
         case MoveCardsEffect() || PlayCardEffect():
           if (_findsUse(state, seat, step, sourceInstanceId)) {
             anyBeneficial = true;
@@ -498,7 +508,8 @@ extension _BotAbilities on SoloBot {
             ChooseOneEffect() ||
             MayDoEffect() ||
             SetBasePowerEffect() ||
-            AtEndOfTurnEffect() ||
+            PutOffEffect() ||
+            OpponentDoesEffect() ||
             ExtraTurnEffect() ||
             RevealHandEffect() ||
             SwapBasePowerEffect() ||

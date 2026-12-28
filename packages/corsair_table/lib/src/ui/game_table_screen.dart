@@ -1974,7 +1974,11 @@ String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
       .onDraw => 'After Drawing',
       .onEnergyAttached => '${words.energy} Attached',
       .onGameStart => 'Start of the Match',
-      .insteadOfKo || .insteadOfLeaving => 'Instead',
+      .onDamage => 'After Damage',
+      .insteadOfKo ||
+      .insteadOfLeaving ||
+      .insteadOfRest ||
+      .insteadOfDamage => 'Instead',
     };
 
 /// A card that asks something, with its text and the answers, on the lower edge

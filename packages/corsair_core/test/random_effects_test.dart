@@ -178,6 +178,13 @@ String? _cannotAfford(
       case RestEnergyCost(:final amount) ||
           ReturnEnergyCost(:final amount, activeOnly: true):
         active += amount;
+      case ReturnEnergyCost(:final amount, detaches: true)
+          when [
+                board.leader,
+                ...board.characters,
+              ].fold(0, (sum, c) => sum + c.attachedEnergy) <
+              amount:
+        return 'less than $amount Energy on cards';
       case ReturnEnergyCost(:final amount):
         energy += amount;
       case TrashFromHandCost(:final count):
@@ -227,7 +234,7 @@ final _everyKind = {
 const _costKinds = {
   'restEnergy', 'restSelf', 'trashFromHand', 'returnEnergy', 'moveCards', //
   'restCards', 'koCards', 'revealFromHand', 'modifyPower', 'trashSelf',
-  'takeLife', 'trashLife', 'turnLife', 'attachEnergy',
+  'takeLife', 'trashLife', 'turnLife', 'attachEnergy', 'detachEnergy',
 };
 const _stepKinds = {
   'draw', 'setPower', 'setCost', 'modifyPower', 'setBasePower', 'forbidPlay', //
@@ -245,10 +252,17 @@ const _stepKinds = {
   'setEnergyActive',
   'redirectAttack',
   'activateEvent',
+  'useLifeTrigger',
 };
 const _nestedKinds = {
   'conditional', 'mayDo', 'chooseOne', 'withTarget', 'atEndOfTurn', //
-  'revealTopDeck', 'revealTopLife', 'guessTopDeck', 'revealHand',
+  'atEndOfBattle',
+  'atOpponentsMain',
+  'opponentDoes',
+  'revealTopDeck',
+  'revealTopLife',
+  'guessTopDeck',
+  'revealHand',
 };
 
 /// Makes cards up. What the loader refuses is made up again, so a card has only
@@ -348,6 +362,11 @@ class _Maker {
         'oncePerTurn': true,
       if (_maybe(.2)) 'by': _one(AbilityCause.values).name,
       if (_maybe()) 'watch': _inPlay(),
+      if (_maybe(.1)) ...{
+        'orTrigger': _maybe() ? trigger : _one(AbilityTrigger.values).name,
+        'orWatch': _inPlay(),
+        if (_maybe()) 'orBy': _one(AbilityCause.values).name,
+      },
       if (_maybe(.1)) 'to': 'hand',
     };
   }
@@ -469,6 +488,7 @@ class _Maker {
       'amount': _from(1, 2),
       if (_maybe(.3)) _one(['choice', 'activeOnly', 'orMore']): true,
     },
+    'detachEnergy' => {'kind': 'detachEnergy', 'amount': _from(1, 2)},
     'moveCards' => {
       'kind': 'moveCards',
       'target': _anywhere(_maybe(.8) ? 'self' : null),
@@ -602,7 +622,10 @@ class _Maker {
           ..._many(),
           'effects': _steps(depth, chosen: 'character'),
         },
-        'atEndOfTurn' => {'effects': _steps(depth)},
+        'atEndOfTurn' ||
+        'atEndOfBattle' ||
+        'atOpponentsMain' ||
+        'opponentDoes' => {'effects': _steps(depth)},
         'revealTopDeck' => {
           'filter': _filter('deckTop', 'self'),
           'effects': _steps(depth),
@@ -695,7 +718,7 @@ class _Maker {
           'what': _one(['draw', 'lifeToHand', 'setEnergyActive']),
           'duration': _until(),
         },
-        'dealDamage' => {'owner': _side(), 'count': 1},
+        'dealDamage' => {'owner': _side(), 'count': _from(1, 2)},
         'koTarget' || 'bounceToHand' || 'bottomDeck' => {
           'target': _filter('character'),
           'maxTargets': _from(1, 2),
@@ -728,9 +751,16 @@ class _Maker {
         },
         'searchTopDeck' || 'searchDeck' => {
           if (kind == 'searchTopDeck') 'lookCount': _from(1, 5),
-          'filter': _filter('deckTop', 'self'),
+          'filter': {
+            ..._filter('deckTop', 'self'),
+            if (_maybe(.2)) 'differentNames': true,
+          },
           'maxPicks': _from(1, 2),
-          if (_maybe()) 'to': _one(['play', 'trash', 'lifeTop']),
+          if (_maybe(.2)) ...{
+            'orTrash': true,
+            'to': 'play',
+          } else if (_maybe())
+            'to': _one(['play', 'trash', 'lifeTop']),
           if (_maybe(.3)) 'rest': _one(['deckTop', 'deckTopOrBottom', 'trash']),
           if (_maybe(.2)) 'reveal': true,
         },
@@ -740,7 +770,8 @@ class _Maker {
         },
         'arrangeTopLife' => {'count': _from(1, 2), 'owner': _owner()},
         'arrangeLife' => _maybe() ? {'owner': _owner()} : {'firstToDeck': true},
-        'revealFromHand' => {'target': _filter('hand', 'self')},
+        'revealFromHand' ||
+        'useLifeTrigger' => {'target': _filter('hand', 'self')},
         'returnEnergy' => {
           if (_maybe(.3)) 'downTo': 'opponent' else 'amount': amount,
           'owner': _side(),

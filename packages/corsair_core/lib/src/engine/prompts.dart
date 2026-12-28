@@ -545,27 +545,36 @@ extension _Prompts on GameEngine {
       }
     }
     final search = prompt.search;
+    // Those are still in the trash, and never come to the deck.
+    bool isInTrash(CardInstance card) => board.trash.contains(card);
     final effects = [
       if (picked != null && search != null && search.play)
         PlayCardEffect(
-          target: const TargetFilter(owner: .self, zone: .deckTop),
+          target: TargetFilter(
+            owner: .self,
+            zone: isInTrash(picked) ? .trash : .deckTop,
+          ),
           chosenId: picked.instanceId,
           rested: search.rested,
         ),
       ...prompt.remainingEffects,
     ];
-    final coming = [?picked, ...board.hand]
-        .where(
-          (card) =>
-              catalog.require(card.cardId).type == .character &&
-              effects.any(
-                (e) => e is PlayCardEffect && e.chosenId == card.instanceId,
-              ),
-        )
+    final toPlay = {?picked, ...board.hand, ...board.trash}.where(
+      (card) => effects.any(
+        (e) => e is PlayCardEffect && e.chosenId == card.instanceId,
+      ),
+    );
+    final coming = toPlay
+        .where((card) => catalog.require(card.cardId).type == .character)
         .length;
+    final taken = {
+      if (search != null && search.filter.differentNames)
+        for (final card in toPlay) ...catalog.require(card.cardId).names,
+    };
     final eligible = [
       for (final card in others)
         if (prompt.eligibleInstanceIds.contains(card.instanceId) &&
+            !catalog.require(card.cardId).names.any(taken.contains) &&
             (search == null ||
                 !search.play ||
                 _canPutIntoPlay(
@@ -579,13 +588,19 @@ extension _Prompts on GameEngine {
     ];
     final goesOn =
         picked != null && prompt.picksLeft > 1 && eligible.isNotEmpty;
-    final rest = goesOn ? const <CardInstance>[] : others;
+    final rest = [
+      if (!goesOn)
+        for (final card in others)
+          if (!isInTrash(card)) card,
+    ];
     final to = search?.rest ?? .deckBottom;
     final toHand = search == null || search.to == .hand;
     next = next.withBoard(
       actor,
       board.copyWith(
-        hand: picked == null || !toHand ? board.hand : [...board.hand, picked],
+        hand: picked == null || !toHand || isInTrash(picked)
+            ? board.hand
+            : [...board.hand, picked],
         deck: [
           if (to == .deckTop || to == .deckTopOrBottom) ...rest,
           ...board.deck,
@@ -669,6 +684,7 @@ extension _Prompts on GameEngine {
           pendingPrompt: SelectFromRevealedPrompt(
             player: actor,
             sourceInstanceId: prompt.sourceInstanceId,
+            abilityId: prompt.abilityId,
             revealedCards: others,
             eligibleInstanceIds: eligible,
             picksLeft: prompt.picksLeft - 1,
@@ -698,7 +714,7 @@ extension _Prompts on GameEngine {
       next,
       controller: actor,
       sourceInstanceId: prompt.sourceInstanceId,
-      abilityId: 'search',
+      abilityId: prompt.abilityId,
       effects: [
         ...effects.take(played),
         if (to == .deckTopOrBottom && rest.isNotEmpty)

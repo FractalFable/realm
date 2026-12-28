@@ -58,6 +58,9 @@ extension _Triggers on GameEngine {
             .effect => event.effectOf != null,
             .ownEffect => event.effectOf == controller,
             .opponentEffect => event.effectOf == controller.opponent,
+            .opponentCharacter =>
+              event.characterOf == controller.opponent &&
+                  event.effectOf == controller.opponent,
             .battle => event.inBattle,
             .ko => event.isKo,
           },
@@ -136,6 +139,12 @@ extension _Triggers on GameEngine {
           _note(state, cardId, ability.id, why);
           continue;
         }
+        // Its other start is about the same event. A given one is another
+        // ability, even with the same name.
+        if (given.every((g) => !identical(g.$1, printed)) &&
+            out.any((t) => t.abilityId == ability.id)) {
+          continue;
+        }
         out.add(
           PendingTrigger(
             controller: controller,
@@ -191,6 +200,8 @@ extension _Triggers on GameEngine {
     PlayerSeat controller,
     CardInstance card, {
     required TargetZone from,
+    PlayerSeat? effectOf,
+    PlayerSeat? characterOf,
   }) {
     // What was put off before it left was about the card that it was then.
     List<PendingTrigger> detached(List<PendingTrigger> triggers) => [
@@ -199,6 +210,13 @@ extension _Triggers on GameEngine {
     ];
     var next = state.copyWith(
       atEndOfTurn: detached(state.atEndOfTurn),
+      atOpponentsMain: detached(state.atOpponentsMain),
+      battle: switch (state.battle) {
+        final battle? when battle.atEnd.isNotEmpty => battle.copyWith(
+          atEnd: detached(battle.atEnd),
+        ),
+        final battle => battle,
+      },
       pendingTriggers: detached(state.pendingTriggers),
     );
     next = _enqueueTriggers(
@@ -209,7 +227,13 @@ extension _Triggers on GameEngine {
       .character => _react(
         next,
         .onCharacterPlayed,
-        _Happening(seen: next, cards: {card.instanceId}, from: from),
+        _Happening(
+          seen: next,
+          cards: {card.instanceId},
+          from: from,
+          effectOf: effectOf,
+          characterOf: characterOf,
+        ),
       ),
       .event => _reactToEvent(next, controller, card),
       .stage || .leader => next,
@@ -339,10 +363,38 @@ extension _Triggers on GameEngine {
         for (final id in targetIds)
           if (state.findInPlay(id) != null) id,
       },
+      RestTargetEffect() => {
+        for (final id in targetIds)
+          if (state.findInPlay(id) case (_, final card)? when !card.rested) id,
+      },
       _ => const {},
     },
     remainingEffects: remaining,
   );
+
+  /// The damage that [effect] deals to [seat], or an attack without one.
+  PendingRemoval _damage(
+    GameState state,
+    PlayerSeat seat, {
+    required PlayerSeat controller,
+    required String sourceInstanceId,
+    required String abilityId,
+    DealDamageEffect? effect,
+    List<EffectStep> remaining = const [],
+  }) {
+    final leader = state.boardOf(seat).leader.instanceId;
+    return PendingRemoval(
+      moved: state.moved,
+      controller: controller,
+      sourceInstanceId: sourceInstanceId,
+      abilityId: abilityId,
+      effect: effect,
+      targetIds: [leader],
+      leaving: {leader},
+      remainingEffects: remaining,
+      isDamage: true,
+    );
+  }
 
   /// [state] with [removal] waiting, or `null` if nothing can replace it.
   GameState? _offerInstead(GameState state, PendingRemoval removal) {
@@ -363,10 +415,12 @@ extension _Triggers on GameEngine {
     GameState state,
     PendingRemoval removal,
   ) {
-    if (!catalog.triggersInUse.any((trigger) => trigger.replaces)) {
+    if (!catalog.triggersInUse.any(removal.replacements.contains)) {
       return null;
     }
-    final savedBy = removal.effect == null
+    final savedBy = removal.isDamage
+        ? null
+        : removal.effect == null
         ? CardKeyword.battleProof
         : removal.isKo
         ? CardKeyword.steadfast
@@ -375,22 +429,30 @@ extension _Triggers on GameEngine {
       final card = removal.leaving.contains(id)
           ? state.findInPlay(id)?.$2
           : null;
-      if (card == null || _isSaved(state, card, savedBy)) {
+      if (card == null ||
+          // It may have paid for another one.
+          removal.effect is RestTargetEffect && card.rested ||
+          _isSaved(state, card, savedBy)) {
         continue;
       }
       final event = _Happening(
         seen: state,
         cards: {id},
         effectOf: removal.effect == null ? null : removal.controller,
+        characterOf: removal.effect == null
+            ? null
+            : _characterBehind(
+                state,
+                removal.sourceInstanceId,
+                removal.abilityId,
+              ),
+        whose: removal.isDamage ? state.findInPlay(id)?.$1 : null,
         inBattle: removal.effect == null,
         isKo: removal.isKo,
       );
       final all = [
         for (final seat in [state.activePlayer, state.activePlayer.opponent])
-          for (final timing in [
-            if (removal.isKo) AbilityTrigger.insteadOfKo,
-            AbilityTrigger.insteadOfLeaving,
-          ])
+          for (final timing in removal.replacements)
             ..._collectBoardTriggers(state, seat, timing, event),
       ];
       for (final trigger in [
@@ -427,6 +489,21 @@ extension _Triggers on GameEngine {
         if (!removal.leaving.contains(id) || state.findInPlay(id) != null) id,
     ];
     final next = state.copyWith(pendingRemovals: others, moved: removal.moved);
+    if (removal.isDamage) {
+      return switch (removal.effect) {
+        final DealDamageEffect damage => _executeEffectQueue(
+          next,
+          controller: removal.controller,
+          sourceInstanceId: removal.sourceInstanceId,
+          abilityId: removal.abilityId,
+          effects: [
+            if (ids.isNotEmpty) damage.certain(),
+            ...removal.remainingEffects,
+          ],
+        ),
+        _ => ids.isEmpty ? next : _hitLeader(next),
+      };
+    }
     if (removal.effect case final effect?) {
       return _executeEffectQueue(
         _applyTargetedEffect(

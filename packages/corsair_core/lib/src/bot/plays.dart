@@ -384,7 +384,9 @@ extension _BotPlays on SoloBot {
                   ChooseOneEffect() ||
                   MayDoEffect() ||
                   SetBasePowerEffect() ||
-                  AtEndOfTurnEffect() ||
+                  PutOffEffect() ||
+                  OpponentDoesEffect() ||
+                  UseLifeTriggerEffect() ||
                   ExtraTurnEffect() ||
                   RevealHandEffect() ||
                   SwapBasePowerEffect() ||

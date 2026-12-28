@@ -141,7 +141,7 @@ void main() {
       id: 'later',
       trigger: .onPlay,
       effects: [
-        AtEndOfTurnEffect([
+        PutOffEffect([
           SetBasePowerEffect(
             target: TargetFilter(owner: .opponent, zone: .character),
             power: 0,
