@@ -16,6 +16,7 @@ import 'note_tags.dart';
 import 'note_text_fields.dart';
 import 'saving_status.dart';
 import 'trash_view.dart';
+import 'versions_view.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
 /// notes.
@@ -54,8 +55,8 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
   /// Whether a small screen shows the note, and not the list.
   bool _isReading = false;
 
-  /// Whether the trash is in the place of the note.
-  bool _showsTrash = false;
+  /// What is in the place of the note.
+  _Pane _pane = .note;
 
   /// Without an assistant, nobody needs to know what it may read.
   bool get _hasAi => widget.bootstrap.capabilities.aiAssistantEnabled;
@@ -158,12 +159,14 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               state: state,
               aiEnabled: _hasAi,
               isReading: _isReading,
-              showsTrash: _showsTrash,
+              pane: _pane,
               onShowList: () => setState(() {
                 _isReading = false;
-                _showsTrash = false;
+                _pane = .note;
               }),
-              onShowTrash: () => setState(() => _showsTrash = true),
+              onShowTrash: () => setState(() => _pane = .trash),
+              onShowVersions: () => setState(() => _pane = .versions),
+              onShowNote: () => setState(() => _pane = .note),
               banner: widget.banner,
               searchController: _searchController,
               onSearchChanged: cubit.updateSearchQuery,
@@ -171,7 +174,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                 cubit.selectNote(id);
                 setState(() {
                   _isReading = true;
-                  _showsTrash = false;
+                  _pane = .note;
                 });
               },
               onFilterByTag: cubit.filterByTag,
@@ -182,7 +185,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                 _searchController.clear();
                 setState(() {
                   _isReading = false;
-                  _showsTrash = false;
+                  _pane = .note;
                 });
               },
               onCreateNote: () => unawaited(_showCreateNoteDialog(context)),
@@ -214,7 +217,7 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
     if (result != null && mounted) {
       setState(() {
         _isReading = true;
-        _showsTrash = false;
+        _pane = .note;
       });
       await cubit.createNote(
         title: result.title,
@@ -223,6 +226,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
     }
   }
 }
+
+/// What a part of the screen shows.
+enum _Pane { note, versions, trash }
 
 class _CreateNoteDialog extends StatefulWidget {
   const _CreateNoteDialog({required this.asksAboutAi});
@@ -302,9 +308,11 @@ class _ReadyWorkspaceView extends StatelessWidget {
     required this.state,
     required this.aiEnabled,
     required this.isReading,
-    required this.showsTrash,
+    required this.pane,
     required this.onShowList,
     required this.onShowTrash,
+    required this.onShowVersions,
+    required this.onShowNote,
     required this.searchController,
     required this.onSearchChanged,
     required this.onSelectNote,
@@ -319,9 +327,11 @@ class _ReadyWorkspaceView extends StatelessWidget {
   final GrimoireWorkspaceReady state;
   final bool aiEnabled;
   final bool isReading;
-  final bool showsTrash;
+  final _Pane pane;
   final VoidCallback onShowList;
   final VoidCallback onShowTrash;
+  final VoidCallback onShowVersions;
+  final VoidCallback onShowNote;
   final Widget? banner;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -345,19 +355,25 @@ class _ReadyWorkspaceView extends StatelessWidget {
         onSelectNote: onSelectNote,
         onFilterByTag: onFilterByTag,
         onCreateNote: onCreateNote,
-        showsTrash: showsTrash,
+        showsTrash: pane == .trash,
         onShowTrash: onShowTrash,
       );
-      final workspace = showsTrash
-          ? TrashView(state: state)
-          : _NoteWorkspacePane(
-              state: state,
-              aiEnabled: aiEnabled,
-              onSelectNote: onSelectNote,
-              onShowTag: onShowTag,
-              onDeleteNote: onDeleteNote,
-              onRunScript: onRunScript,
-            );
+      final workspace = switch ((pane, state.activeNote)) {
+        (.trash, _) => TrashView(state: state),
+        (.versions, final note?) => VersionsView(
+          key: ValueKey(note.id),
+          note: note,
+          onDone: onShowNote,
+        ),
+        _ => _NoteWorkspacePane(
+          state: state,
+          aiEnabled: aiEnabled,
+          onSelectNote: onSelectNote,
+          onDeleteNote: onDeleteNote,
+          onShowVersions: onShowVersions,
+          onRunScript: onRunScript,
+        ),
+      };
 
       final notices = [?banner, ..._notices(state)];
 
@@ -391,7 +407,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
                   spacing: 12,
                   children: [
                     ...notices,
-                    if (!showsTrash &&
+                    if (pane != .trash &&
                         (!isReading || state.activeNote == null)) ...[
                       sidebar,
                       if (state.notes.isEmpty) workspace,
@@ -466,6 +482,7 @@ class _NoteWorkspacePane extends StatefulWidget {
     required this.onSelectNote,
     required this.onShowTag,
     required this.onDeleteNote,
+    required this.onShowVersions,
     required this.onRunScript,
   });
 
@@ -473,6 +490,7 @@ class _NoteWorkspacePane extends StatefulWidget {
   final bool aiEnabled;
   final ValueChanged<String> onSelectNote;
   final ValueChanged<String> onShowTag;
+  final VoidCallback onShowVersions;
   final ValueChanged<NoteDocument> onDeleteNote;
   final void Function(String blockId, Set<ScriptPermission> permissions)
   onRunScript;
@@ -537,6 +555,15 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
           children: [
             Expanded(
               child: NoteTitleField(note: note, onChanged: cubit.setTitle),
+            ),
+            Semantics(
+              identifier: 'grimoire_versions_button',
+              child: RealmIconButton(
+                key: const ValueKey('grimoire_versions_button'),
+                tooltip: 'Earlier versions',
+                icon: const Icon(RealmIcons.clock),
+                onPressed: widget.onShowVersions,
+              ),
             ),
             Semantics(
               identifier: 'grimoire_delete_note_button',

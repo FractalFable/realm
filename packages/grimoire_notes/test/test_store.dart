@@ -149,4 +149,40 @@ final class TestStore implements LocalVaultStore {
     }
     return notes.remove(noteId) != null;
   }
+
+  /// The earlier versions, by note and revision.
+  final Map<String, Map<int, NoteDocument>> versions = {};
+
+  /// Why nobody can reach the versions.
+  VaultUnavailableException? versionFailure;
+  Future<void>? versionGate;
+
+  Future<void> _reachVersions() async {
+    await versionGate;
+    if (versionFailure case final failure?) {
+      throw failure;
+    }
+  }
+
+  @override
+  Future<List<NoteVersion>> listVersions(String noteId) async {
+    await _reachVersions();
+    return [
+      for (final note in (versions[noteId] ?? const {}).values)
+        if (note.revision != notes[noteId]?.revision)
+          NoteVersion(revision: note.revision, savedAt: note.updatedAt),
+    ]..sort((a, b) => b.revision.compareTo(a.revision));
+  }
+
+  @override
+  Future<NoteDocument?> getVersion(String noteId, int revision) async {
+    await _reachVersions();
+    return versions[noteId]?[revision];
+  }
+
+  @override
+  Future<void> keepVersion(NoteDocument note) async {
+    await _reachVersions();
+    (versions[note.id] ??= {})[note.revision] = notes[note.id]!;
+  }
 }

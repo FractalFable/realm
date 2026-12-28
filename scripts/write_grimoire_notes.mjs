@@ -232,6 +232,32 @@ async function write() {
   await desk.type('grimoire_search_field', 'narwhal');
   await desk.see('No notes match');
 
+  // What the note was before comes back from the server, and a deleted note from the trash.
+  await desk.tap('grimoire_search_clear');
+  await desk.page.getByText('Secret garden').first().click();
+  await desk.tap('grimoire_versions_button');
+  await desk.tap('grimoire_version_row'); // The first of the list.
+  await desk.see('Restore this version');
+  await desk.shoot('9-version');
+  await desk.tap('grimoire_restore_version');
+  await desk.see('This version is back');
+  await desk.gone('Restore this version');
+  await desk.tap('grimoire_versions_button');
+  await desk.tap('grimoire_version_row'); // Now that is what was there a moment ago.
+  await desk.see('Buy soil, gloves and seeds');
+  await desk.tap('grimoire_restore_version');
+  await desk.seeIn('grimoire_text_todo-2', 'Buy soil, gloves and seeds');
+  await desk.see('Saved');
+  await desk.tap('grimoire_delete_note_button');
+  await desk.tap('grimoire_trash_button');
+  await desk.tap('grimoire_trashed_row');
+  await desk.see('Buy soil, gloves and seeds');
+  await desk.shoot('9-trash');
+  await desk.tap('grimoire_restore_note');
+  await desk.see('The trash is empty');
+  await desk.page.getByText('Secret garden').first().click();
+  await desk.see('Saved');
+
   // The server never gets anything that it could read.
   for (const text of [...desk.sent, ...phone.sent]) {
     for (const secret of ['Secret garden', 'čebulice', 'CEBULICE', 'narwhal', 'soil', passphrase, recoveryKey]) {

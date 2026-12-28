@@ -6,6 +6,7 @@ import 'package:grimoire_core/grimoire_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/grimoire_workspace_cubit.dart';
+import 'expandable_tile.dart';
 import 'note_reader.dart';
 import 'saving_status.dart';
 
@@ -132,65 +133,48 @@ class _TrashViewState extends State<TrashView> {
     );
   }
 
-  Widget _row(NoteDocument note) {
-    final isOpen = note.id == _openId;
-    return Column(
-      key: ValueKey('grimoire_trashed_row_${note.id}'),
-      mainAxisSize: .min,
+  Widget _row(NoteDocument note) => ExpandableTile(
+    key: ValueKey('grimoire_trashed_row_${note.id}'),
+    name: 'grimoire_trashed',
+    id: note.id,
+    icon: RealmIcons.notePencil,
+    title: note.title,
+    subtitle: 'Deleted ${note.deletedAt!.toLocal().englishShort}',
+    isOpen: note.id == _openId,
+    onToggle: () =>
+        setState(() => _openId = note.id == _openId ? null : note.id),
+    builder: (_) => Column(
       crossAxisAlignment: .stretch,
+      spacing: 16,
       children: [
-        Semantics(
-          identifier: 'grimoire_trashed_row',
-          expanded: isOpen,
-          child: RealmTile(
-            key: ValueKey('grimoire_trashed_${note.id}'),
-            leading: const Icon(RealmIcons.notePencil),
-            title: Text(note.title),
-            subtitle: Text('Deleted ${note.deletedAt!.toLocal().englishShort}'),
-            trailing: Icon(
-              isOpen ? RealmIcons.chevronDown : RealmIcons.chevronRight,
+        NoteReader(note: note),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Semantics(
+              identifier: 'grimoire_restore_note',
+              child: RealmButton(
+                key: const ValueKey('grimoire_restore_note'),
+                icon: const Icon(RealmIcons.arrowCounterClockwise),
+                onPressed: _isDeleting ? null : () => _restore(note),
+                child: const Text('Restore'),
+              ),
             ),
-            onPressed: () => setState(() => _openId = isOpen ? null : note.id),
-          ),
+            Semantics(
+              identifier: 'grimoire_delete_for_good',
+              child: RealmButton.quiet(
+                key: const ValueKey('grimoire_delete_for_good'),
+                icon: const Icon(RealmIcons.delete),
+                onPressed: _isDeleting
+                    ? null
+                    : () => unawaited(_deleteForGood([note])),
+                child: const Text('Delete for good'),
+              ),
+            ),
+          ],
         ),
-        if (isOpen)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: 16,
-              children: [
-                NoteReader(note: note),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Semantics(
-                      identifier: 'grimoire_restore_note',
-                      child: RealmButton(
-                        key: const ValueKey('grimoire_restore_note'),
-                        icon: const Icon(RealmIcons.arrowCounterClockwise),
-                        onPressed: _isDeleting ? null : () => _restore(note),
-                        child: const Text('Restore'),
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'grimoire_delete_for_good',
-                      child: RealmButton.quiet(
-                        key: const ValueKey('grimoire_delete_for_good'),
-                        icon: const Icon(RealmIcons.delete),
-                        onPressed: _isDeleting
-                            ? null
-                            : () => unawaited(_deleteForGood([note])),
-                        child: const Text('Delete for good'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
       ],
-    );
-  }
+    ),
+  );
 }
