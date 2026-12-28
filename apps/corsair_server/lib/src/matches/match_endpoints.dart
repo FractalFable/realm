@@ -32,6 +32,15 @@ void registerMatchEndpoints(
           Ok(await matches.listResults(current.details.accountId)),
     )
     ..handleAs(
+      setCheckpoint,
+      anyone,
+      (_, current, body) => matches.setCheckpoint(
+        accountId: current.details.accountId,
+        matchId: body.matchId,
+        sequence: body.sequence,
+      ),
+    )
+    ..handleAs(
       listReplays,
       anyone,
       (_, current, _) async =>

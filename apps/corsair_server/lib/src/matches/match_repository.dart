@@ -96,6 +96,9 @@ class MatchRow {
   );
 }
 
+/// What came of [MatchRepository.addCheckpoint].
+enum CheckpointOutcome { added, noSuchMatch, noSuchMoment, full }
+
 /// Persistence layer for `matches` and `match_actions`.
 class MatchRepository(final Pool<void> _pool) {
   /// Inserts a new active match row on [session] (which may be a transaction).
@@ -204,6 +207,85 @@ ORDER BY seq ASC'''),
           ),
         ),
     ];
+  }
+
+  /// Adds a checkpoint of [accountId] after [sequence], unless they have
+  /// [limit] others in this match. One that is there already stays.
+  Future<CheckpointOutcome> addCheckpoint({
+    required String matchId,
+    required String accountId,
+    required int sequence,
+    required int limit,
+  }) async {
+    if (!isUuid(matchId) || !isUuid(accountId)) {
+      return .noSuchMatch;
+    }
+    return await _pool.runTx((session) async {
+      final parameters = {'matchId': matchId, 'accountId': accountId};
+      // One after another, or two at once could go past the limit. Moves only
+      // need a weaker lock, so they don't wait.
+      final match = await session.execute(
+        Sql.named('''
+SELECT status = 'finished' FROM matches
+WHERE id = @matchId:uuid
+  AND (p1_account_id = @accountId:uuid OR p2_account_id = @accountId:uuid)
+FOR NO KEY UPDATE'''),
+        parameters: parameters,
+      );
+      if (match.isEmpty) {
+        return .noSuchMatch;
+      }
+      final actions = await session.execute(
+        Sql.named('''
+SELECT coalesce(max(seq), 0) FROM match_actions
+WHERE match_id = @matchId:uuid'''),
+        parameters: {'matchId': matchId},
+      );
+      final last = actions.single.single! as int;
+      // A match that ends by the clock or a lost connection goes one further
+      // without an action. See [MatchService].
+      final isFinished = match.single.single! as bool;
+      final seq = isFinished && sequence == last + 1 ? last : sequence;
+      if (seq < 0 || seq > last) {
+        return .noSuchMoment;
+      }
+      final counts = await session.execute(
+        Sql.named('''
+SELECT count(*)::int FROM match_checkpoints
+WHERE match_id = @matchId:uuid AND account_id = @accountId:uuid
+  AND seq <> @seq'''),
+        parameters: {...parameters, 'seq': seq},
+      );
+      if ((counts.single.single! as int) >= limit) {
+        return .full;
+      }
+      await session.execute(
+        Sql.named('''
+INSERT INTO match_checkpoints (match_id, account_id, seq)
+VALUES (@matchId:uuid, @accountId:uuid, @seq)
+ON CONFLICT DO NOTHING'''),
+        parameters: {...parameters, 'seq': seq},
+      );
+      return .added;
+    });
+  }
+
+  /// After which actions [accountId] set a checkpoint in [matchId], in order.
+  Future<List<int>> loadCheckpoints({
+    required String matchId,
+    required String accountId,
+  }) async {
+    if (!isUuid(matchId) || !isUuid(accountId)) {
+      return const [];
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT seq FROM match_checkpoints
+WHERE match_id = @matchId:uuid AND account_id = @accountId:uuid
+ORDER BY seq'''),
+      parameters: {'matchId': matchId, 'accountId': accountId},
+    );
+    return [for (final row in rows) row[0]! as int];
   }
 
   /// The private log of a match, played again with [catalog], with the hidden

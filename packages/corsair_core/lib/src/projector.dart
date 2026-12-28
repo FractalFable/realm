@@ -813,7 +813,14 @@ class ReplayRecord {
     required this.p2Deck,
     required List<ReplayActionEntry> actions,
     this.terms = .standard,
-  }) : actions = List.unmodifiable(actions);
+    Iterable<int> checkpoints = const [],
+  }) : actions = List.unmodifiable(actions),
+       checkpoints = List.unmodifiable(
+         {
+           for (final step in checkpoints)
+             if (step >= 0 && step <= actions.length) step,
+         }.toList()..sort(),
+       );
 
   /// Decodes a [ReplayRecord] from JSON.
   factory ReplayRecord.fromJson(Map<String, Object?> json) => ReplayRecord(
@@ -829,6 +836,10 @@ class ReplayRecord {
     terms: json['terms'] == null
         ? .standard
         : MatchTerms.fromJson(_castMap(json['terms'])),
+    checkpoints: [
+      for (final step in json['checkpoints'] as List<Object?>? ?? const [])
+        step! as int,
+    ],
   );
 
   /// Match identifier.
@@ -852,6 +863,23 @@ class ReplayRecord {
   /// Ordered actions applied during the match.
   final List<ReplayActionEntry> actions;
 
+  /// The moments that the player marked, each as the number of actions before
+  /// it, in order. They are private: only the player who set them gets them.
+  final List<int> checkpoints;
+
+  /// This replay with other [checkpoints]. Those outside of the match are left
+  /// out.
+  ReplayRecord withCheckpoints(Iterable<int> checkpoints) => ReplayRecord(
+    matchId: matchId,
+    packVersion: packVersion,
+    seed: seed,
+    p1Deck: p1Deck,
+    p2Deck: p2Deck,
+    actions: actions,
+    terms: terms,
+    checkpoints: checkpoints,
+  );
+
   /// Who had the first turn, or `null` if nobody chose. Then the seed decided,
   /// or the match ended before.
   PlayerSeat? get firstPlayer => switch (actions.firstOrNull) {
@@ -872,6 +900,7 @@ class ReplayRecord {
     'p2Deck': p2Deck.toJson(),
     if (terms != .standard) 'terms': terms.toJson(),
     'actions': [for (final entry in actions) entry.toJson()],
+    if (checkpoints.isNotEmpty) 'checkpoints': checkpoints,
   };
 }
 

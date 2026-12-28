@@ -457,9 +457,38 @@ class MatchService(
         results: await _repository.listResultsForPlayer(accountId),
       );
 
+  /// Marks the moment after [sequence] in a match of [accountId], for its replay.
+  Future<ApiResult<EmptyPayload>> setCheckpoint({
+    required String accountId,
+    required String matchId,
+    required int sequence,
+  }) async => switch (await _repository.addCheckpoint(
+    matchId: matchId,
+    accountId: accountId,
+    sequence: sequence,
+    limit: SetCheckpointRequest.maxPerMatch,
+  )) {
+    .added => const Ok(EmptyPayload()),
+    // Also of a match of others, which is nobody's business.
+    .noSuchMatch => Err(ApiError(code: .notFound, message: 'Match not found.')),
+    .noSuchMoment => Err(
+      ApiError(
+        code: .validationFailed,
+        message: 'The match has not come that far.',
+      ),
+    ),
+    .full => Err(
+      ApiError(
+        code: .conflict,
+        message: 'This match has no room for more checkpoints.',
+      ),
+    ),
+  };
+
   /// Returns a complete deterministic replay for a finished match.
   ///
   /// Refuses active matches (403) so private deck/hand/seed data cannot leak.
+  /// Of the checkpoints, it has only those of the account that asks.
   Future<ApiResult<MatchReplayResponse>> getReplay({
     required String requesterAccountId,
     required String matchId,
@@ -489,6 +518,10 @@ class MatchService(
     }
 
     final actions = await _repository.loadActions(matchId);
+    final marked = await _repository.loadCheckpoints(
+      matchId: matchId,
+      accountId: requesterAccountId,
+    );
     final handles = await _profiles.findHandles([
       row.p1AccountId,
       row.p2AccountId,
@@ -510,6 +543,10 @@ class MatchService(
       p1Deck: row.p1Deck,
       p2Deck: row.p2Deck,
       actions: actions,
+      checkpoints: [
+        for (final sequence in marked)
+          actions.where((entry) => entry.seq <= sequence).length,
+      ],
     );
     return Ok(MatchReplayResponse(summary: summary, record: record));
   }
