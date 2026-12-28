@@ -7,4 +7,5 @@ export 'src/repositories/catalog_repository.dart';
 export 'src/statistics/statistics_screen.dart';
 export 'src/ui/card_art.dart';
 export 'src/ui/card_frame.dart';
+export 'src/ui/card_picture_headers.dart';
 export 'src/ui/catalog_screen.dart';

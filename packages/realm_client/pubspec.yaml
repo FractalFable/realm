@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  ffi: ^2.2.0
   http: ^1.7.0
   meta: ^1.17.0
   realm_core: ^0.1.0
