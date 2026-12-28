@@ -76,3 +76,50 @@ Future<Uint8List?> _draw(Uint8List bytes, int maxSide) async {
     codec?.dispose();
   }
 }
+
+/// A file as small as this stays as it is, if all of it shows.
+const _smallCard = 400 * 1024;
+
+/// The part [crop] of the picture in [bytes], in the shape of [most] and not
+/// larger.
+Future<Uint8List?> cutCardPicture(
+  Uint8List bytes,
+  PictureCrop crop,
+  ui.Size most,
+) async {
+  ui.Codec? codec;
+  ui.Image? image;
+  ui.Image? cut;
+  try {
+    codec = await ui.instantiateImageCodec(bytes);
+    image = (await codec.getNextFrame()).image;
+    final whole = ui.Size(image.width.toDouble(), image.height.toDouble());
+    final part = crop.partOf(whole, most);
+    final showsAll =
+        part.width > whole.width * 0.97 && part.height > whole.height * 0.97;
+    // Flutter writes only PNG files, which are larger than most others.
+    if (showsAll && bytes.length <= _smallCard) return bytes;
+    final width = math.max(1, math.min(most.width, part.width).round());
+    final height = math.max(1, (width * most.height / most.width).round());
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawImageRect(
+      image,
+      part,
+      ui.Offset.zero & ui.Size(width.toDouble(), height.toDouble()),
+      ui.Paint()..filterQuality = .medium,
+    );
+    final picture = recorder.endRecording();
+    cut = await picture.toImage(width, height);
+    picture.dispose();
+    final png = await cut.toByteData(format: .png);
+    return png == null ? null : Uint8List.sublistView(png);
+    // Flutter throws its own types for what is no picture.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    return null;
+  } finally {
+    cut?.dispose();
+    image?.dispose();
+    codec?.dispose();
+  }
+}

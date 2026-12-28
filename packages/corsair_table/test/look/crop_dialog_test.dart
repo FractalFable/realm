@@ -48,8 +48,15 @@ void main() {
         brightness: brightness,
         home: Builder(
           builder: (context) => RealmButton(
-            onPressed: () =>
-                showCropDialog(context, looks, id: 'sea', kind: kind),
+            onPressed: () async {
+              final next = await showCropDialog(
+                context,
+                image: looks.imageOf('sea'),
+                shape: kind == .sleeve ? 63 / 88 : size.width / 300,
+                crop: crop(),
+              );
+              if (next != null) looks.crop('sea', next);
+            },
             child: const Text('Open'),
           ),
         ),
@@ -159,7 +166,7 @@ void main() {
 
   testWidgets('a damaged picture can only be left', (tester) async {
     await open(tester, bytes: Uint8List.fromList([1, 2, 3]));
-    expect(find.textContaining('This picture is damaged'), findsOneWidget);
+    expect(find.textContaining('This is not a picture'), findsOneWidget);
     await tap(tester, 'cancel');
     expect(find.byKey(const ValueKey('corsair_crop')), findsNothing);
   });

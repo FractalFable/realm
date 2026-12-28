@@ -6,53 +6,46 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../ui/card_tile.dart';
 import 'design_paint.dart';
 import 'player_look.dart';
-import 'player_looks.dart';
 
-/// Lets the player choose which part of their picture [id] shows as a [kind].
-/// Gives `false` if the device has no room to keep that.
-Future<bool?> showCropDialog(
-  BuildContext context,
-  PlayerLooks looks, {
-  required String id,
-  required LookKind kind,
-}) => showRealmDialog<bool>(
+/// Lets the player choose which part of [image] shows in a place of the [shape],
+/// which is its width for a height of 1. Gives `null` if they cancel.
+Future<PictureCrop?> showCropDialog(
+  BuildContext context, {
+  required ImageProvider? image,
+  required double shape,
+  PictureCrop crop = const PictureCrop(),
+
+  /// More about it, such as what the picture is for.
+  String? note,
+}) => showRealmDialog(
   context: context,
   canDismiss: false, // A drag can end beside it.
-  builder: (_) => _CropDialog(looks: looks, id: id, kind: kind),
+  builder: (_) =>
+      _CropDialog(image: image, shape: shape, crop: crop, note: note),
 );
 
 class const _CropDialog({
-  required final PlayerLooks looks,
-  required final String id,
-  required final LookKind kind,
+  required final ImageProvider? image,
+  required final double shape,
+  required final PictureCrop crop,
+  required final String? note,
 }) extends StatefulWidget {
   @override
   State<_CropDialog> createState() => _CropDialogState();
 }
 
 class _CropDialogState extends State<_CropDialog> {
-  late PictureCrop _crop = widget.looks.cropOf(widget.id);
+  late PictureCrop _crop = widget.crop;
 
   /// What it was when two fingers came down.
   double _zoomBefore = 1;
 
-  /// How wide the place of the picture is for its height. That of a mat is about
-  /// the one of the table on this screen.
-  double _shapeOn(Size screen) {
-    if (widget.kind == .sleeve) return 1 / BoardCardTile.ratio;
-    final half = screen.width > screen.height ? 4.48 : 1.4;
-    return widget.looks.look.isOneMat ? half / 2 : half;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final image = widget.looks.imageOf(widget.id);
-    const damaged = Text(
-      'This picture is damaged. Delete it and add it again.',
-    );
+    final image = widget.image;
+    const damaged = Text('This is not a picture that can be shown here.');
     return RealmDialog(
       key: const ValueKey('corsair_crop'),
       maxWidth: 680,
@@ -71,12 +64,7 @@ class _CropDialogState extends State<_CropDialog> {
       actions: [
         for (final (name, label, build, close) in [
           ('cancel', 'Cancel', RealmButton.quiet, () => null),
-          (
-            'done',
-            'Done',
-            RealmButton.new,
-            () => widget.looks.crop(widget.id, _crop),
-          ),
+          ('done', 'Done', RealmButton.new, () => _crop),
         ])
           Semantics(
             identifier: 'corsair_crop_$name',
@@ -92,7 +80,7 @@ class _CropDialogState extends State<_CropDialog> {
 
   Widget _content(BuildContext context, ui.Image picture, double width) {
     final screen = MediaQuery.sizeOf(context);
-    final shape = _shapeOn(screen);
+    final shape = widget.shape;
     final area = Size(width, (screen.height * 0.4).clamp(160, 360));
     // Around it is some of what does not show.
     final room = Size(area.width - 32, area.height - 32);
@@ -146,12 +134,7 @@ class _CropDialogState extends State<_CropDialog> {
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Text(
-          widget.kind == .sleeve
-              ? 'Drag the picture, and zoom in or out.'
-              : 'Drag the picture, and zoom in or out. On another screen, a '
-                    'bit more or less of it can show.',
-        ),
+        Text(['Drag the picture, and zoom in or out.', ?widget.note].join(' ')),
         Semantics(
           label: 'Your picture',
           image: true,

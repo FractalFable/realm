@@ -18,6 +18,9 @@ final class _SlowFiles implements PictureFiles {
   Future<PictureFile?> pick() async => null;
 
   @override
+  Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) async => bytes;
+
+  @override
   Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async {
     await ready.future;
     return bytes;
@@ -264,6 +267,26 @@ void main() {
       final less = await preparePicture(Uint8List.sublistView(full!), .sleeve);
       expect(less!.length, lessThanOrEqualTo(LookKind.sleeve.maxBytes * 10));
       expect((await sizeOf(less)).$1, lessThan(640));
+    });
+
+    test('are cut to the shape of a card', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      Future<(int, int)?> cut(Uint8List bytes, PictureCrop crop) async {
+        final cut = await cutCardPicture(bytes, crop, cardPictureSize);
+        if (cut == null) return null;
+        final codec = await ui.instantiateImageCodec(cut);
+        final image = (await codec.getNextFrame()).image;
+        return (image.width, image.height);
+      }
+
+      const whole = PictureCrop();
+      expect(await cut(await png(3000, 2000), whole), (744, 1039));
+      expect(await cut(await png(3000, 400), whole), (286, 399));
+      // One that is a card already stays as it is.
+      final card = await png(630, 880);
+      expect(await cutCardPicture(card, whole, cardPictureSize), same(card));
+      expect(await cut(card, const PictureCrop(zoom: 2)), (315, 440));
+      expect(await cut(file, whole), isNull);
     });
 
     test('are read where the player chose them', () async {
