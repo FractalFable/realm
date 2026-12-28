@@ -133,6 +133,13 @@ String conditionLabel(
   OpponentTurnCondition() => "Opponent's Turn",
   PlayedThisTurnCondition() => 'Played This Turn',
   HandTrashedThisTurnCondition() => 'Hand to ${words.trash} This Turn',
+  HappenedThisTurnCondition(:final what, :final owner, :final minBaseCost) =>
+    '${owner == .opponent ? 'Opp ' : ''}${switch (what) {
+          .characterKo => words.knockedOut,
+          .eventPlayed => words.event,
+          .battledCharacter => 'Battled a ${words.character}',
+        }}${minBaseCost == 0 ? '' : ' of Cost${_range(minBaseCost, null)}'}'
+        ' This Turn',
   TurnCondition(:final min, :final max) => 'Turn${_range(min, max)}',
   CountCondition(:final of, :final owner, :final min, :final max) =>
     '${switch (owner) {

@@ -257,14 +257,17 @@ extension _Costs on GameEngine {
   /// The part of [costs] that the player has to choose, as steps before the
   /// effects.
   ///
-  /// Asked before anything is paid.
+  /// Asked before anything is paid. If [effects] are about the cards that pay,
+  /// the engine tells them which ones those are.
   List<EffectStep> _chosenCosts(
     MatchView state,
     PlayerSeat actor,
     CardInstance source,
     List<AbilityCost> costs, {
+    required List<EffectStep> effects,
     String? saves,
   }) {
+    final countsCards = areAboutPaidCards(effects);
     EffectStep fixed(CardsCost cost) {
       final ids = _payable(
         state,
@@ -282,6 +285,8 @@ extension _Costs on GameEngine {
       );
       return cost.orMore
           ? PayOrMoreEffect(cost.on(target), maxTargets: ids.length)
+          : countsCards
+          ? PayOrMoreEffect(cost.on(target), maxTargets: cost.count)
           : cost.stepOn(target);
     }
 

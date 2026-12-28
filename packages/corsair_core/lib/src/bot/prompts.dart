@@ -181,20 +181,24 @@ extension _BotPrompts on SoloBot {
   ) {
     final owner = state.boardOf(prompt.owner);
     final energy = owner.totalEnergy - owner.energyDeck;
-    final worth = {
+    final cards = {
       for (final card in prompt.cards)
-        if (catalog.require(card.cardId) case final def)
-          card.instanceId:
-              _cardWorth(def, energy) +
-              (prompt.life && def.abilitiesFor(.lifeTrigger).isNotEmpty
-                  ? 3000
-                  : 0),
+        card.instanceId: catalog.require(card.cardId),
     };
+    int worth(CardDefinition def, {required bool asLife}) =>
+        _cardWorth(def, energy) +
+        (asLife && def.abilitiesFor(.lifeTrigger).isNotEmpty ? 3000 : 0);
     int score(ArrangeCardsAction action) {
       var sum = 0;
       for (final (i, weight) in const [4, 2, 1].indexed) {
         // An unknown card of the pile is an average one.
-        final value = worth[action.top.elementAtOrNull(i)] ?? 3000;
+        final value = switch (cards[action.top.elementAtOrNull(i)]) {
+          final def? => worth(
+            def,
+            asLife: prompt.life && !(prompt.firstToDeck && i == 0),
+          ),
+          null => 3000,
+        };
         sum += value * weight;
       }
       return prompt.owner == seat ? sum : -sum;

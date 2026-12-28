@@ -143,7 +143,9 @@ class _ArrangeCardsState extends State<ArrangeCards> {
       title:
           '${prompt.atBottom ? 'Bottom of ' : ''}'
           '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile',
-      note: 'Move the cards into order',
+      note: prompt.firstToDeck
+          ? 'The first card goes on top of the deck'
+          : 'Move the cards into order',
       actions: [
         Semantics(
           identifier: 'corsair_arrange_done',
@@ -178,7 +180,12 @@ class _ArrangeCardsState extends State<ArrangeCards> {
                 spacing: 12,
                 children: [
                   _pile(
-                    prompt.atBottom ? 'Very bottom last' : 'Top first',
+                    switch (prompt) {
+                      ArrangeCardsPrompt(firstToDeck: true) =>
+                        'First to the deck, then ${words.life} from the top',
+                      ArrangeCardsPrompt(atBottom: true) => 'Very bottom last',
+                      _ => 'Top first',
+                    },
                     _top,
                     width,
                   ),

@@ -483,7 +483,9 @@ extension MatchRules on MatchView {
     )) {
       if (findInPlay(id) case (final owner, final card)
           when catalog.require(card.cardId).power != null) {
-        final power = _power(owner, card, catalog, continuous);
+        final power = effect.ofBase
+            ? _basePower(card, catalog, continuous) ?? 0
+            : _power(owner, card, catalog, continuous);
         highest = max(highest ?? power, power);
       }
     }
@@ -598,6 +600,9 @@ extension MatchRules on MatchView {
       return ids.contains(card.instanceId);
     }
     if (filter.chosen ||
+        filter.paid ||
+        filter.namedAsPaid ||
+        filter.excludedIds.contains(card.instanceId) ||
         !(filter.chosenIds?.contains(card.instanceId) ?? true)) {
       return false;
     }
@@ -620,7 +625,21 @@ extension MatchRules on MatchView {
       return false;
     }
     final def = catalog.require(card.cardId);
-    if (!def.fits(filter)) {
+    final asksForAttribute =
+        filter.requiredAttribute != null || filter.withoutAttribute != null;
+    if (!def.fits(
+      filter,
+      moreAttributes: {
+        if (asksForAttribute)
+          for (final mod in keywordModifiers)
+            if (mod.targetInstanceId == card.instanceId) ?mod.attribute,
+      },
+    )) {
+      return false;
+    }
+    if (filter.costIsAttachedEnergy &&
+        (def.type == .leader ||
+            _cost(card, catalog, continuous) != card.attachedEnergy)) {
       return false;
     }
     final power = _basePower(card, catalog, continuous);
@@ -774,6 +793,20 @@ extension MatchRules on MatchView {
       YourTurnCondition() => activePlayer == controller,
       OpponentTurnCondition() => activePlayer != controller,
       HandTrashedThisTurnCondition() => handsTrashed.contains(controller),
+      HappenedThisTurnCondition(
+        :final what,
+        :final owner,
+        :final minBaseCost,
+      ) =>
+        remembered.any(
+          (m) =>
+              m.what == what &&
+              (what == .battledCharacter
+                  ? m.cardId == sourceInstanceId
+                  : m.cost >= minBaseCost &&
+                        (owner == .any ||
+                            (m.seat == controller) == (owner == .self))),
+        ),
       PlayedThisTurnCondition() =>
         findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
       TurnCondition(:final min, :final max) => _within(turnNumber, min, max),

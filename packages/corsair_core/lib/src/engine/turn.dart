@@ -34,6 +34,7 @@ extension _Turn on GameEngine {
         turnNumber: turnNumber,
         activePlayer: active,
         handsTrashed: const {},
+        remembered: const {},
       ),
       _rules.turn.start,
     );

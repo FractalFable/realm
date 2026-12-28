@@ -499,6 +499,52 @@ class PlanningBot {
     );
   }
 
+  /// How each of [moves] turns out for [seat] in [state], from 0 to 1, once for
+  /// each guess of the hidden cards.
+  ///
+  /// Each guess is the same for all [moves], so two of them can be compared
+  /// guess by guess. They are not those of [decide], because the move that it
+  /// likes best was lucky there.
+  Iterable<List<double>> tryOut(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> moves,
+  ) sync* {
+    var rng = SeededRng(
+      state.rngState ^ (state.sequence * 104729) ^ (seat == .p1 ? 5 : 6),
+    );
+    // Near seeds start alike.
+    for (var i = 0; i < 4; i++) {
+      rng = rng.nextUint32().$2;
+    }
+    while (true) {
+      final (world, next) = _guess(state, seat, rng);
+      rng = next;
+      yield [
+        for (final move in moves)
+          switch (_engine.applyAction(world, seat, move).valueOrNull) {
+            final result? => _playOut(
+              result,
+              seat,
+              turn: state.turnNumber,
+              mover: state.activePlayer,
+            ),
+            null => 0,
+          },
+      ];
+    }
+  }
+
+  /// How likely [seat] wins with the attacks of this turn, or `null` if it is
+  /// not free to attack or has too little for it.
+  double? winNowOf(GameState state, PlayerSeat seat) =>
+      state.activePlayer == seat &&
+          state.pendingPrompt == null &&
+          state.battle == null &&
+          !state.isGameOver
+      ? _policy.lethalPlanOf(state, seat)?.chance
+      : null;
+
   /// A move of [left], the best first, that is about as good as the best but
   /// tells the opponent less, or `null`. It attacks before it plays what does
   /// not help, and keeps the Energy for other attacks open until their turn.

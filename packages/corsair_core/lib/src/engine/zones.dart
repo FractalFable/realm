@@ -265,7 +265,7 @@ extension _Zones on GameEngine {
   }
 
   /// [state] in which [card], just played, has nothing left of the keywords
-  /// that it had when it was in play before.
+  /// that it had when it was in play before, and has not battled.
   ///
   /// The oldest keywords stay, so that stored matches go on as they did.
   GameState _asNewCard(GameState state, CardInstance card) => state.copyWith(
@@ -275,6 +275,12 @@ extension _Zones on GameEngine {
             m.keyword.index <= CardKeyword.steadfast.index)
           m,
     ],
+    remembered: {
+      for (final memory in state.remembered)
+        if (memory.what != .battledCharacter ||
+            memory.cardId != card.instanceId)
+          memory,
+    },
   );
 
   GameState _returnCardsFromTrashToHand(
@@ -447,6 +453,7 @@ extension _Zones on GameEngine {
     var next = state;
     for (final (seat, _, card) in victims) {
       next = _removeCharacterToTrash(next, seat, card.instanceId);
+      next = _remember(next, .characterKo, seat, card);
       next = _appendLog(
         next,
         actor: seat,

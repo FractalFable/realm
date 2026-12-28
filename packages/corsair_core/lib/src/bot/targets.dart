@@ -19,6 +19,10 @@ extension _BotTargets on SoloBot {
       // The first is a rested one, if there is any.
       return legal.first;
     }
+    if (prompt.pendingEffect is PayOrMoreEffect &&
+        areAboutPaidCards(prompt.remainingEffects)) {
+      return _chooseHandTrash(state, seat, _payingWell(state, prompt, legal));
+    }
     if (effect is MoveCardsEffect &&
         effect.to.isLife &&
         effect.target.owner == .self &&
@@ -123,6 +127,7 @@ extension _BotTargets on SoloBot {
       ArrangeCardsEffect() ||
       TrashTopLifeEffect() ||
       TrashDownToEffect() ||
+      TrashFaceUpLifeEffect() ||
       PlayCardEffect() ||
       ActivateEventEffect() ||
       RedirectAttackEffect() ||
@@ -229,6 +234,55 @@ extension _BotTargets on SoloBot {
       );
     }
     return fighter ?? best ?? emptySelection ?? singleTargets.first;
+  }
+
+  /// Those of [legal] that pay with cards for which the rest of the ability
+  /// finds something, or all of them if there are none.
+  List<GameAction> _payingWell(
+    GameState state,
+    SelectTargetsPrompt prompt,
+    List<GameAction> legal,
+  ) {
+    final cards = {
+      for (final card in [
+        ...state.cardsInPlay(prompt.controller),
+        ...state.boardOf(prompt.controller).hand,
+        ...state.boardOf(prompt.controller).trash,
+      ])
+        card.instanceId: catalog.require(card.cardId),
+    };
+    final source = cards[prompt.sourceInstanceId];
+    if (source == null) {
+      return legal;
+    }
+    bool isGood(GameAction action) {
+      final ids = action is SelectTargetsAction
+          ? action.targetInstanceIds
+          : const <String>[];
+      final steps = _stepsNow(
+        state,
+        prompt.controller,
+        prompt.sourceInstanceId,
+        source,
+        withPaid(
+          prompt.remainingEffects,
+          ids.length,
+          ids: ids,
+          names: {for (final id in ids) ...?cards[id]?.names},
+        ),
+      );
+      return steps.whereType<TargetedEffect>().every(
+        (step) => _hasMatchingTarget(
+          state,
+          prompt.controller,
+          step.target,
+          sourceInstanceId: prompt.sourceInstanceId,
+        ),
+      );
+    }
+
+    final good = legal.where(isGood).toList();
+    return good.isEmpty ? legal : good;
   }
 
   GameAction _chooseHandTrash(

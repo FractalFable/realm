@@ -238,7 +238,12 @@ const _stepKinds = {
   'arrangeTopLife', 'arrangeLife', 'revealFromHand', 'returnEnergy',
   'trashTopLife', 'trashLifeDownTo', 'discardDownTo', 'recoverLife', 'koAll',
   'grantKeyword', 'returnFromTrash', 'playFromTrash', 'drawThenTrash',
-  'moveCards', 'turnLife', 'playCard', 'setEnergyActive', 'redirectAttack',
+  'trashFaceUpLife',
+  'moveCards',
+  'turnLife',
+  'playCard',
+  'setEnergyActive',
+  'redirectAttack',
   'activateEvent',
 };
 const _nestedKinds = {
@@ -263,7 +268,9 @@ class _Maker {
       'id': id,
       'name': id,
       'type': type,
-      'colors': ['red'],
+      'colors': [
+        _one(['red', 'blue']),
+      ],
       'traits': [_one(_traits)],
       if (type == 'leader') 'life': _from(2, 5) else 'cost': _from(0, 5),
       if (type == 'leader' || type == 'character') 'power': _from(1, 9) * 1000,
@@ -315,15 +322,16 @@ class _Maker {
             },
             {'kind': 'setBasePower', 'target': _inPlay(), 'power': 7000},
             {
+              'kind': 'setBasePower',
+              'target': _inPlay(),
+              'sameBaseAs': _filter('leader', _side()),
+            },
+            {
               'kind': 'modifyCost',
               'target': _inPlay(),
               'delta': _one([1, -2]),
             },
-            {
-              'kind': 'grantKeyword',
-              'target': _inPlay(),
-              'keyword': _keyword(),
-            },
+            {'kind': 'grantKeyword', 'target': _inPlay(), ..._keyword()},
           ]),
         ],
         if (_maybe()) 'conditions': [_condition()],
@@ -340,6 +348,7 @@ class _Maker {
         'oncePerTurn': true,
       if (_maybe(.2)) 'by': _one(AbilityCause.values).name,
       if (_maybe()) 'watch': _inPlay(),
+      if (_maybe(.1)) 'to': 'hand',
     };
   }
 
@@ -349,7 +358,14 @@ class _Maker {
     for (final duration in ModifierDuration.values)
       if (duration != .continuous) duration.name,
   ]);
-  String _keyword() => _one(CardKeyword.values).name;
+  Map<String, Object?> _keyword() {
+    final keyword = _one(CardKeyword.values);
+    return {
+      'keyword': keyword.name,
+      if (keyword == .moreAttributes)
+        'attribute': _one(CardAttribute.values).name,
+    };
+  }
 
   /// How many cards, from "up to one" to "all".
   Map<String, Object?> _many() => switch (_random.nextInt(4)) {
@@ -365,6 +381,9 @@ class _Maker {
     if (_maybe(.2)) 'maxCost': _from(1, 5),
     if (_maybe(.1)) 'requiredTrait': _one(_traits),
     if (_maybe(.1)) 'excludeSelf': true,
+    if (_maybe(.05)) 'costIsAttachedEnergy': true,
+    // Often without a cost that can tell which, and then refused.
+    if (_maybe(.1)) _one(['paid', 'namedAsPaid']): true,
   };
 
   Map<String, Object?> _inPlay([String? owner]) => {
@@ -386,6 +405,12 @@ class _Maker {
     {'kind': 'opponentTurn'},
     {'kind': 'playedThisTurn'},
     {'kind': 'handTrashedThisTurn'},
+    {
+      'kind': 'happenedThisTurn',
+      'what': _one(TurnEvent.values).name,
+      if (_maybe()) 'owner': _side(),
+      if (_maybe(.3)) 'minBaseCost': 2,
+    },
     {
       'kind': 'count',
       'of': _one(Countable.values).name,
@@ -496,7 +521,7 @@ class _Maker {
           {
             'kind': 'grantKeyword',
             'target': _chosen(chosen),
-            'keyword': _keyword(),
+            ..._keyword(),
             'duration': _until(),
           },
           {
@@ -506,6 +531,17 @@ class _Maker {
           },
           {'kind': 'restTarget', 'target': _chosen(chosen)},
           {'kind': 'koTarget', 'target': _chosen(chosen)},
+          {
+            'kind': 'koTarget',
+            'target': {..._chosen(chosen)..remove('chosen'), 'notChosen': true},
+          },
+          {
+            'kind': 'playCard',
+            'target': {
+              ..._filter(_one(['hand', 'trash']), 'self'),
+              'otherColorThanChosen': true,
+            },
+          },
         ])
       else
         _step(depth),
@@ -605,7 +641,9 @@ class _Maker {
           ..._many(),
           if (_maybe(.3))
             'per': {
-              'of': _one(['paid', 'moved', 'hand', 'trash']),
+              'of': _one([
+                ...['paid', 'moved', 'hand', 'trash', 'attachedToTarget'],
+              ]),
             },
         },
         'modifyCost' => {
@@ -616,10 +654,13 @@ class _Maker {
         },
         'setBasePower' => {
           'target': _inPlay(),
-          if (_maybe())
-            'power': 6000
-          else
-            'sameAs': {'owner': 'opponent', 'zone': 'leader'},
+          ..._one([
+            {'power': 6000},
+            for (final from in ['sameAs', 'sameBaseAs'])
+              {
+                from: {'owner': 'opponent', 'zone': 'leader'},
+              },
+          ]),
           'duration': _until(),
           ..._many(),
         },
@@ -681,10 +722,10 @@ class _Maker {
           if (_maybe(.3)) 'atBottom': true,
         },
         'arrangeTopLife' => {'count': _from(1, 2), 'owner': _owner()},
-        'arrangeLife' => {'owner': _owner()},
+        'arrangeLife' => _maybe() ? {'owner': _owner()} : {'firstToDeck': true},
         'revealFromHand' => {'target': _filter('hand', 'self')},
         'returnEnergy' => {
-          'amount': amount,
+          if (_maybe(.3)) 'downTo': 'opponent' else 'amount': amount,
           'owner': _side(),
           if (_maybe(.3)) 'activeOnly': true,
         },
@@ -693,7 +734,7 @@ class _Maker {
         'discardDownTo' => {'count': _from(1, 3), 'owner': _side()},
         'grantKeyword' => {
           'target': _inPlay(),
-          'keyword': _keyword(),
+          ..._keyword(),
           'duration': _until(),
           ..._many(),
         },
