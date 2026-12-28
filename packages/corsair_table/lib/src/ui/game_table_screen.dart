@@ -1700,6 +1700,9 @@ class _BoardZoneSection extends StatelessWidget {
       CardButtons(
         buttons: _buttonsOn(context, card),
         colors: catalog.require(card.cardId).colors,
+        place: .card(card.instanceId),
+        isAsked: answersOn == card.instanceId,
+        isChosen: active.selectedAttackerInstanceId == card.instanceId,
         rested: card.rested,
         child: _playCardTile(context, card),
       );
@@ -1728,12 +1731,22 @@ class _BoardZoneSection extends StatelessWidget {
         _ => const [],
       };
     }
-    if (!hasCardButtons ||
-        !isBottom ||
-        active.selectedAttackerInstanceId != card.instanceId) {
+    // A tap on a card of this side means something else while one is chosen.
+    if (!hasCardButtons || !isBottom || _isChoosing || givingTo != null) {
       return const [];
     }
     final usable = _usableAbilities(active, catalog, card);
+    if (usable.length > 1 &&
+        active.selectedAttackerInstanceId != card.instanceId) {
+      // Which one is asked once the card is chosen, and not on all of it before.
+      return [
+        CardButton(
+          id: 'corsair_board_abilities',
+          label: 'Activate',
+          onPressed: () => onBoardTap(card.instanceId),
+        ),
+      ];
+    }
     return [
       for (final ability in usable)
         CardButton(

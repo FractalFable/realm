@@ -875,16 +875,33 @@ class _EffectAnchorState extends State<EffectAnchor> {
   }
 
   @override
+  Widget build(BuildContext context) =>
+      WithArrival(place: widget.place, child: widget.child);
+}
+
+/// Hides the [child] while the card of [place] is on its way there.
+class const WithArrival({
+  required final TablePlace place,
+  required final Widget child,
+
+  /// Whether it can be touched before that.
+  final bool isTouchable = true,
+  super.key,
+}) extends StatelessWidget {
+  @override
   Widget build(BuildContext context) {
     // Piles and hidden hands stay: only a card is not there yet.
     final arrives =
-        widget.place.isCard &&
+        place.isCard &&
         (context
                 .dependOnInheritedWidgetOfExactType<_EffectScope>()
                 ?.arriving
-                .contains(widget.place) ??
+                .contains(place) ??
             false);
-    return Opacity(opacity: arrives ? 0 : 1, child: widget.child);
+    return IgnorePointer(
+      ignoring: arrives && !isTouchable,
+      child: Opacity(opacity: arrives ? 0 : 1, child: child),
+    );
   }
 }
 
