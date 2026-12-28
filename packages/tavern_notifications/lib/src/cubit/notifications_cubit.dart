@@ -4,8 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart' show PushKeyDto;
+import 'package:tavern_push_device/tavern_push_device.dart';
 
-import '../device/push_device.dart';
 import '../repositories/notification_repository.dart';
 
 /// Whether this device gets notifications.

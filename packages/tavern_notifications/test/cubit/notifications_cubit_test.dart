@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 
 final _offline = ApiError(code: .networkError, message: 'Offline.');
 final _signedOut = ApiError(code: .unauthorized, message: 'Sign in.');

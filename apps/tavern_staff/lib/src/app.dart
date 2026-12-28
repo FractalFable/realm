@@ -22,6 +22,7 @@ import 'package:tavern_menu_admin/tavern_menu_admin.dart';
 import 'package:tavern_notifications/tavern_notifications.dart';
 import 'package:tavern_order_board/tavern_order_board.dart';
 import 'package:tavern_order_entry/tavern_order_entry.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 import 'package:tavern_recipes/tavern_recipes.dart';
 import 'package:tavern_reservations_admin/tavern_reservations_admin.dart';
 import 'package:tavern_shifts/tavern_shifts.dart';

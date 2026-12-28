@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tavern_notifications/tavern_notifications.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 
 void main() {
   test('a device that is no browser gets no notifications', () async {
