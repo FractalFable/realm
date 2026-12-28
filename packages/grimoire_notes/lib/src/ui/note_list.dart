@@ -15,6 +15,8 @@ class NoteList extends StatelessWidget {
     required this.onSelectNote,
     required this.onFilterByTag,
     required this.onCreateNote,
+    required this.showsTrash,
+    required this.onShowTrash,
     super.key,
   });
 
@@ -38,6 +40,12 @@ class NoteList extends StatelessWidget {
 
   /// Starts a new note.
   final VoidCallback onCreateNote;
+
+  /// Whether the trash is open, and no note.
+  final bool showsTrash;
+
+  /// Opens the trash.
+  final VoidCallback onShowTrash;
 
   static String _firstLine(NoteDocument note) => note.blocks
       .whereType<RichTextBlock>()
@@ -156,7 +164,7 @@ class NoteList extends StatelessWidget {
                     for (final hit in hits)
                       RealmTile(
                         key: ValueKey('grimoire_note_${hit.note.id}'),
-                        selected: hit.note.id == activeId,
+                        selected: !showsTrash && hit.note.id == activeId,
                         leading: Icon(
                           aiEnabled && hit.note.excludeFromCloudAi
                               ? RealmIcons.shield
@@ -172,6 +180,18 @@ class NoteList extends StatelessWidget {
                   ],
                 ),
         ),
+        if (showsTrash || state.trash.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            identifier: 'grimoire_trash_button',
+            child: RealmButton.quiet(
+              key: const ValueKey('grimoire_trash_button'),
+              icon: const Icon(RealmIcons.delete),
+              onPressed: onShowTrash,
+              child: Text('Trash (${state.trash.length})'),
+            ),
+          ),
+        ],
       ],
     );
   }

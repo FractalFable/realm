@@ -84,9 +84,14 @@ void main() {
       expect(ready().activeBacklinks, {'plan'});
     });
 
-    test('says so if the note or the target is gone', () {
+    test('says so if the note or the target is gone', () async {
       cubit.addLink('plan', targetId: 'gone');
       expect(ready().statusMessage, contains('link was not added'));
+      await cubit.moveToTrash('trip');
+      cubit.addLink('plan', targetId: 'trip');
+      expect(ready().statusMessage, contains('link was not added'));
+      expect(ready().searchHits, hasLength(2));
+      await cubit.restoreNote('trip');
       for (final change in <VoidCallback>[
         () => cubit.addLink('plan', targetId: 'trip'),
         () => cubit.addTags('plan', 'late'),
@@ -267,7 +272,15 @@ void main() {
       await tap('grimoire_tag_filter_all');
       expect(byKey('grimoire_note_trip'), findsOneWidget);
 
-      // A link says when its note is gone.
+      // A link says when its note is in the trash, or gone.
+      await cubit.moveToTrash('seeds');
+      await tester.pumpAndSettle();
+      await tap('grimoire_note_plan');
+      expect(find.text('Seeds'), findsOneWidget);
+      expect(find.text('In the trash'), findsOneWidget);
+      if (size.width < 900) {
+        await tap('grimoire_all_notes_button');
+      }
       await cubit.deleteNote('seeds');
       await tester.pumpAndSettle();
       await tap('grimoire_note_plan');

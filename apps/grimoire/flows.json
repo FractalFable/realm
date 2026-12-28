@@ -46,6 +46,23 @@
         "--expect", "Garden plan",
         "--absent", "Vault Architecture"
       ]
+    },
+    {
+      "name": "delete_note_and_restore_it",
+      "args": [
+        "--tap", "grimoire_new_note_button",
+        "--type", "grimoire_new_note_title=Shopping list",
+        "--tap", "grimoire_new_note_submit",
+        "--type", "grimoire_text_b1=For the weekend",
+        "--tap", "grimoire_delete_note_button",
+        "--tap", "grimoire_trash_button",
+        "--tap", "grimoire_trashed_row",
+        "--tap", "grimoire_restore_note",
+        "--tap", "grimoire_all_notes_button",
+        "--expect", "Shopping list",
+        "--expect", "For the weekend",
+        "--absent", "Trash"
+      ]
     }
   ]
 }

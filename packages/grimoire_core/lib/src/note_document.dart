@@ -33,6 +33,9 @@ class NoteDocument._({
   required final DateTime createdAt,
   required final DateTime updatedAt,
   required final int revision,
+
+  /// When the note was put in the trash, or `null` if it is not there.
+  required final DateTime? deletedAt,
 }) {
   /// Creates and validates a [NoteDocument], normalizing timestamps to UTC and
   /// enforcing unique block identifiers.
@@ -45,6 +48,7 @@ class NoteDocument._({
     Set<String> tags = const {},
     bool excludeFromCloudAi = false,
     int revision = 0,
+    DateTime? deletedAt,
   }) {
     final trimmedId = id.trim();
     if (trimmedId.isEmpty) {
@@ -109,6 +113,7 @@ class NoteDocument._({
       createdAt: utcCreatedAt,
       updatedAt: utcUpdatedAt,
       revision: revision,
+      deletedAt: deletedAt?.toUtc(),
     );
   }
 
@@ -198,8 +203,14 @@ class NoteDocument._({
       createdAt: createdAt,
       updatedAt: updatedAt,
       revision: revision,
+      deletedAt: json['deletedAt'] == null
+          ? null
+          : _parseIso8601Utc(json['deletedAt'], 'deletedAt'),
     );
   }
+
+  /// Whether the note is in the trash.
+  bool get isInTrash => deletedAt != null;
 
   /// IDs of notes referenced directly by [NoteLinkBlock]s inside this note.
   Set<String> get linkedNoteIds => Set.unmodifiable({
@@ -219,10 +230,30 @@ class NoteDocument._({
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
       'revision': revision,
+      'deletedAt': ?deletedAt?.toIso8601String(),
     };
   }
 
-  /// Returns a copy of this note with updated fields.
+  /// This note in the trash since [time].
+  NoteDocument movedToTrash(DateTime time) => _withDeletedAt(time);
+
+  /// This note out of the trash.
+  NoteDocument restored() => _withDeletedAt(null);
+
+  NoteDocument _withDeletedAt(DateTime? time) => NoteDocument(
+    id: id,
+    title: title,
+    blocks: blocks,
+    tags: tags,
+    excludeFromCloudAi: excludeFromCloudAi,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    revision: revision,
+    deletedAt: time,
+  );
+
+  /// Returns a copy of this note with updated fields. It stays where it is, in
+  /// the trash or not.
   NoteDocument copyWith({
     String? id,
     String? title,
@@ -241,6 +272,7 @@ class NoteDocument._({
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     revision: revision ?? this.revision,
+    deletedAt: deletedAt,
   );
 
   @override
@@ -255,6 +287,7 @@ class NoteDocument._({
         other.createdAt != createdAt ||
         other.updatedAt != updatedAt ||
         other.revision != revision ||
+        other.deletedAt != deletedAt ||
         other.blocks.length != blocks.length ||
         other.tags.length != tags.length ||
         !tags.containsAll(other.tags)) {
@@ -278,5 +311,6 @@ class NoteDocument._({
     createdAt,
     updatedAt,
     revision,
+    deletedAt,
   );
 }

@@ -12,6 +12,7 @@ class NoteLinkCard extends StatelessWidget {
   const NoteLinkCard({
     required this.block,
     required this.title,
+    required this.isInTrash,
     required this.onOpen,
     super.key,
   });
@@ -22,6 +23,9 @@ class NoteLinkCard extends StatelessWidget {
   /// The title of the linked note, or `null` if that is not here.
   final String? title;
 
+  /// Whether the linked note is in the trash, from where it can come back.
+  final bool isInTrash;
+
   /// Opens the linked note.
   final VoidCallback onOpen;
 
@@ -31,14 +35,18 @@ class NoteLinkCard extends StatelessWidget {
       identifier: 'grimoire_link_${block.id}',
       child: RealmTile(
         key: ValueKey('grimoire_link_${block.id}'),
-        leading: Icon(title == null ? RealmIcons.warning : RealmIcons.link),
+        leading: Icon(
+          title == null || isInTrash ? RealmIcons.warning : RealmIcons.link,
+        ),
         title: Text(block.alias ?? title ?? 'Missing note'),
         subtitle: Text(
           title == null
               ? 'It was deleted, or cannot be read here.'
+              : isInTrash
+              ? 'In the trash'
               : 'Linked note',
         ),
-        onPressed: title == null ? null : onOpen,
+        onPressed: title == null || isInTrash ? null : onOpen,
       ),
     ),
   );

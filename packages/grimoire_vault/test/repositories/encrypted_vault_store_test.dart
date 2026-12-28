@@ -83,6 +83,51 @@ void main() {
     expect(store.unsentNoteIds, isEmpty);
   });
 
+  test('a note that was put in the trash without a connection arrives there '
+      'later, and keeps what another device wrote', () async {
+    final here = await open(storage: disk);
+    final there = await open();
+    final note = await here.saveNote(draft('one'));
+    final other = await here.saveNote(draft('two'));
+    await there.listNotes();
+    fail(.networkError);
+    for (final gone in [note, other]) {
+      await expectLater(
+        here.saveNote(
+          gone.movedToTrash(DateTime.utc(2027)),
+          expectedRevision: gone.revision,
+        ),
+        throwsA(isUnavailable),
+      );
+    }
+    fail(null);
+    await there.saveNote(edit(note, 'one, better'), expectedRevision: 0);
+    expect(await here.sendUnsent(), hasLength(1));
+
+    final found = await (await open()).listNotes();
+    expect(
+      {for (final n in found) (textOf(n), n.isInTrash)},
+      {('one, better', false), ('one', true), ('two', true)},
+    );
+  });
+
+  test('a delete spares a newer version that nobody has seen', () async {
+    final here = await open();
+    final there = await open();
+    final note = await here.saveNote(draft('one'));
+    await there.listNotes();
+    await there.saveNote(edit(note, 'one, better'), expectedRevision: 0);
+    await here.refresh(); // Nobody has looked at the result.
+    await expectLater(
+      here.deleteNote(note.id, seen: note),
+      throwsA(isConflict),
+    );
+    expect(await kept(), ['one, better']);
+    final seen = await here.getNote(note.id);
+    expect(await here.deleteNote(note.id, seen: seen), isTrue);
+    expect(await kept(), isEmpty);
+  });
+
   test('a save whose answer got lost is not stored twice, and no '
       'conflict', () async {
     final store = await open(storage: disk);

@@ -14,6 +14,8 @@ import 'note_links.dart';
 import 'note_list.dart';
 import 'note_tags.dart';
 import 'note_text_fields.dart';
+import 'saving_status.dart';
+import 'trash_view.dart';
 
 /// Responsive, white-label workspace screen for Grimoire E2EE interactive
 /// notes.
@@ -51,6 +53,9 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
 
   /// Whether a small screen shows the note, and not the list.
   bool _isReading = false;
+
+  /// Whether the trash is in the place of the note.
+  bool _showsTrash = false;
 
   /// Without an assistant, nobody needs to know what it may read.
   bool get _hasAi => widget.bootstrap.capabilities.aiAssistantEnabled;
@@ -153,13 +158,21 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               state: state,
               aiEnabled: _hasAi,
               isReading: _isReading,
-              onShowList: () => setState(() => _isReading = false),
+              showsTrash: _showsTrash,
+              onShowList: () => setState(() {
+                _isReading = false;
+                _showsTrash = false;
+              }),
+              onShowTrash: () => setState(() => _showsTrash = true),
               banner: widget.banner,
               searchController: _searchController,
               onSearchChanged: cubit.updateSearchQuery,
               onSelectNote: (id) {
                 cubit.selectNote(id);
-                setState(() => _isReading = true);
+                setState(() {
+                  _isReading = true;
+                  _showsTrash = false;
+                });
               },
               onFilterByTag: cubit.filterByTag,
               onShowTag: (tag) {
@@ -167,10 +180,13 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
                   ..updateSearchQuery('')
                   ..filterByTag(tag);
                 _searchController.clear();
-                setState(() => _isReading = false);
+                setState(() {
+                  _isReading = false;
+                  _showsTrash = false;
+                });
               },
               onCreateNote: () => unawaited(_showCreateNoteDialog(context)),
-              onDeleteNote: (note) => unawaited(_askToDelete(context, note)),
+              onDeleteNote: (note) => _moveToTrash(context, note),
               onRunScript: (blockId, permissions) => unawaited(
                 cubit.runScriptBlock(blockId, approvedPermissions: permissions),
               ),
@@ -181,42 +197,12 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
     );
   }
 
-  Future<void> _askToDelete(BuildContext context, NoteDocument note) async {
-    final cubit = context.read<GrimoireWorkspaceCubit>();
-    final isSure = await showRealmDialog<bool>(
-      context: context,
-      builder: (context) => RealmDialog(
-        title: const Text('Delete this note?'),
-        content: Text('"${note.title}" will be gone for good.'),
-        actions: [
-          RealmButton.quiet(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          Semantics(
-            identifier: 'grimoire_delete_note_confirm',
-            child: RealmButton.danger(
-              key: const ValueKey('grimoire_delete_note_confirm'),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete'),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (isSure ?? false) {
-      await cubit.deleteNote(note.id);
-      if (mounted && _activeId(cubit) != note.id) {
-        setState(() => _isReading = false);
-      }
-    }
+  /// Asks nothing, because the note can come back.
+  void _moveToTrash(BuildContext context, NoteDocument note) {
+    unawaited(context.read<GrimoireWorkspaceCubit>().moveToTrash(note.id));
+    RealmToasts.of(context).show('Moved to the trash.');
+    setState(() => _isReading = false);
   }
-
-  static String? _activeId(GrimoireWorkspaceCubit cubit) =>
-      switch (cubit.state) {
-        GrimoireWorkspaceReady(:final activeNote) => activeNote?.id,
-        _ => null,
-      };
 
   Future<void> _showCreateNoteDialog(BuildContext context) async {
     final cubit = context.read<GrimoireWorkspaceCubit>();
@@ -226,7 +212,10 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
           builder: (_) => _CreateNoteDialog(asksAboutAi: _hasAi),
         );
     if (result != null && mounted) {
-      setState(() => _isReading = true);
+      setState(() {
+        _isReading = true;
+        _showsTrash = false;
+      });
       await cubit.createNote(
         title: result.title,
         excludeFromCloudAi: result.excludeFromCloudAi,
@@ -313,7 +302,9 @@ class _ReadyWorkspaceView extends StatelessWidget {
     required this.state,
     required this.aiEnabled,
     required this.isReading,
+    required this.showsTrash,
     required this.onShowList,
+    required this.onShowTrash,
     required this.searchController,
     required this.onSearchChanged,
     required this.onSelectNote,
@@ -328,7 +319,9 @@ class _ReadyWorkspaceView extends StatelessWidget {
   final GrimoireWorkspaceReady state;
   final bool aiEnabled;
   final bool isReading;
+  final bool showsTrash;
   final VoidCallback onShowList;
+  final VoidCallback onShowTrash;
   final Widget? banner;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -352,15 +345,19 @@ class _ReadyWorkspaceView extends StatelessWidget {
         onSelectNote: onSelectNote,
         onFilterByTag: onFilterByTag,
         onCreateNote: onCreateNote,
+        showsTrash: showsTrash,
+        onShowTrash: onShowTrash,
       );
-      final workspace = _NoteWorkspacePane(
-        state: state,
-        aiEnabled: aiEnabled,
-        onSelectNote: onSelectNote,
-        onShowTag: onShowTag,
-        onDeleteNote: onDeleteNote,
-        onRunScript: onRunScript,
-      );
+      final workspace = showsTrash
+          ? TrashView(state: state)
+          : _NoteWorkspacePane(
+              state: state,
+              aiEnabled: aiEnabled,
+              onSelectNote: onSelectNote,
+              onShowTag: onShowTag,
+              onDeleteNote: onDeleteNote,
+              onRunScript: onRunScript,
+            );
 
       final notices = [?banner, ..._notices(state)];
 
@@ -394,7 +391,8 @@ class _ReadyWorkspaceView extends StatelessWidget {
                   spacing: 12,
                   children: [
                     ...notices,
-                    if (!isReading || state.activeNote == null) ...[
+                    if (!showsTrash &&
+                        (!isReading || state.activeNote == null)) ...[
                       sidebar,
                       if (state.notes.isEmpty) workspace,
                     ] else ...[
@@ -459,46 +457,6 @@ class _Notice extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// Says where the last changes are.
-class _SavingStatus extends StatelessWidget {
-  const _SavingStatus(this.saving);
-
-  final NoteSaving saving;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, tone, text) = switch (saving) {
-      .saved => (RealmIcons.checkCircle, RealmTone.good, 'Saved'),
-      .saving => (RealmIcons.clock, RealmTone.calm, 'Saving…'),
-      .unsent => (
-        RealmIcons.cloudSlash,
-        RealmTone.attention,
-        'No connection. Kept on this device, and sent later.',
-      ),
-      .unstored => (
-        RealmIcons.warning,
-        RealmTone.attention,
-        'Not saved yet. Keep this page open.',
-      ),
-      .refused => (
-        RealmIcons.warning,
-        RealmTone.attention,
-        'The server does not take this. A note may be too long.',
-      ),
-    };
-    return Semantics(
-      identifier: 'grimoire_saving_status',
-      liveRegion: saving != .saving && saving != .saved,
-      child: RealmTag(
-        key: const ValueKey('grimoire_saving_status'),
-        icon: Icon(icon),
-        tone: tone,
-        child: Text(text),
-      ),
-    );
-  }
 }
 
 class _NoteWorkspacePane extends StatefulWidget {
@@ -567,7 +525,9 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
     }
 
     final backlinks = state.activeBacklinks;
-    final titlesById = {for (final n in state.notes) n.id: n.title};
+    final titlesById = {
+      for (final n in state.trash.followedBy(state.notes)) n.id: n.title,
+    };
 
     return Column(
       crossAxisAlignment: .start,
@@ -582,7 +542,7 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
               identifier: 'grimoire_delete_note_button',
               child: RealmIconButton(
                 key: const ValueKey('grimoire_delete_note_button'),
-                tooltip: 'Delete note',
+                tooltip: 'Move to the trash',
                 icon: const Icon(RealmIcons.delete),
                 onPressed: () => widget.onDeleteNote(note),
               ),
@@ -594,7 +554,7 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _SavingStatus(state.saving),
+            SavingStatus(state.saving),
             if (widget.aiEnabled)
               RealmChip(
                 key: const ValueKey('grimoire_cloud_ai_chip'),
@@ -733,6 +693,9 @@ class _NoteWorkspacePaneState extends State<_NoteWorkspacePane> {
     NoteLinkBlock() => NoteLinkCard(
       block: block,
       title: titlesById[block.targetNoteId],
+      isInTrash: widget.state.trash.any(
+        (note) => note.id == block.targetNoteId,
+      ),
       onOpen: () => widget.onSelectNote(block.targetNoteId),
     ),
     WebEmbedBlock() => RealmCard(
