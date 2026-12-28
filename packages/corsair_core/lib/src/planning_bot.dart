@@ -48,6 +48,11 @@ class const PlanningWeights({
   /// What judges the table instead of [network], which then only suggests
   /// moves. Each can learn its own job that way.
   final BotNetwork? judge,
+
+  /// Whether [network] may make every move that the game allows. Otherwise the
+  /// rules of the simple bot leave out what looks bad, finish an opponent who
+  /// can be beaten, and give the network a hint.
+  final bool isFree = false,
 }) {
   /// Reads what [toJson] wrote. A feature that is missing is worth nothing.
   factory PlanningWeights.fromJson(Map<String, Object?> json) {
@@ -71,6 +76,10 @@ class const PlanningWeights({
     final cards = fields.object('cards');
     final network = fields['network'];
     final judge = fields['judge'];
+    final isFree = fields.flag('isFree');
+    if (isFree && network == null) {
+      fields.refuse('isFree', 'needs a network.');
+    }
     fields.done();
     return PlanningWeights(
       now: [for (final (now, _) in pairs) now],
@@ -88,6 +97,7 @@ class const PlanningWeights({
       },
       network: network == null ? null : BotNetwork.fromJson(network),
       judge: judge == null ? null : BotNetwork.fromJson(judge),
+      isFree: isFree,
     );
   }
 
@@ -183,6 +193,7 @@ class const PlanningWeights({
         },
       'network': ?network?.toJson(),
       'judge': ?judge?.toJson(),
+      if (isFree) 'isFree': true,
     };
   }
 
@@ -392,9 +403,12 @@ class PlanningBot {
     this.effort = const PlanningEffort(),
     this.weights = const PlanningWeights(),
   }) : _engine = GameEngine(catalog, writesLog: false),
-       _policy = SoloBot(catalog),
-       _sense = _senseOf(weights.network, catalog),
-       _judge = _senseOf(weights.judge, catalog);
+       _policy = SoloBot(catalog) {
+    if (!_needsCards) {
+      _sense = _senseOf(weights.network, catalog);
+      _judge = _senseOf(weights.judge, catalog);
+    }
+  }
 
   static _Sense? _senseOf(BotNetwork? network, CardCatalog catalog) =>
       network == null
@@ -406,8 +420,59 @@ class PlanningBot {
   final PlanningWeights weights;
   final GameEngine _engine;
   final SoloBot _policy;
-  final _Sense? _sense;
-  final _Sense? _judge;
+  _Sense? _sense;
+  _Sense? _judge;
+
+  late final bool _needsCards =
+      (weights.network?.knowsFacts ?? false) ||
+      (weights.judge?.knowsFacts ?? false);
+  Set<String> _cards = const {};
+
+  /// Gets the networks ready for the cards of the match, if they need that. The
+  /// cards stay the same for the whole match.
+  void _meet(GameState state) {
+    if (!_needsCards) {
+      return;
+    }
+    final cards = {
+      for (final board in [state.p1, state.p2]) ...[
+        board.leader.cardId,
+        ?board.stage?.cardId,
+        for (final card in [
+          ...board.characters,
+          ...board.hand,
+          ...board.life,
+          ...board.deck,
+          ...board.trash,
+        ])
+          card.cardId,
+      ],
+      ...switch (state.pendingPrompt) {
+        SelectFromRevealedPrompt(:final revealedCards) => [
+          for (final card in revealedCards) card.cardId,
+        ],
+        ArrangeCardsPrompt(:final cards) => [
+          for (final card in cards) card.cardId,
+        ],
+        LifeTriggerPrompt(:final lifeCard) => [lifeCard.cardId],
+        _ => const <String>[],
+      },
+    };
+    if (_cards.containsAll(cards)) {
+      return;
+    }
+    _cards = cards;
+    _sense = _senseOf(weights.network?.forCards(catalog, cards), catalog);
+    _judge = _senseOf(weights.judge?.forCards(catalog, cards), catalog);
+  }
+
+  bool get _isFree => weights.isFree && weights.network != null;
+
+  /// The moves of [legal] that a free network chooses from: all but to concede.
+  static List<GameAction> freeMoves(List<GameAction> legal) => [
+    for (final action in legal)
+      if (action is! ConcedeAction) action,
+  ];
 
   /// Selects a legal action for [seat] in [state]. The same state always gives
   /// the same action.
@@ -416,25 +481,28 @@ class PlanningBot {
 
   /// [chooseAction], with what the bot thinks of the other moves.
   PlannedMove decide(GameState state, PlayerSeat seat) {
-    final legal = _policy.withoutWaste(
-      _engine.legalActions(state, seat),
-      state,
-      seat,
-    );
+    _meet(state);
+    final all = _engine.legalActions(state, seat);
+    final legal = _isFree
+        ? freeMoves(all)
+        : _policy.withoutWaste(all, state, seat);
     if (legal.length == 1) {
       return PlannedMove([legal.first], const [0], why: .onlyMove);
     }
-    final usual = _policy.chooseFrom(legal, state, seat);
+    final usual = _isFree ? null : _policy.chooseFrom(legal, state, seat);
     if (state.pendingPrompt is ChooseTurnOrderPrompt) {
-      return PlannedMove([usual], const [0]);
+      return PlannedMove(
+        [usual ?? _likelyMoves(state, seat, legal, null).$1.first],
+        const [0],
+      );
     }
-    if (state.pendingPrompt == null && state.battle == null) {
+    if (!_isFree && state.pendingPrompt == null && state.battle == null) {
       if (_policy.chooseLethal(state, seat, legal) case final move?) {
         final chance = _policy.lethalPlanOf(state, seat)?.chance;
         return PlannedMove([move], const [0], chances: [?chance], why: .lethal);
       }
     }
-    final distinct = distinctMoves(state, seat, legal, usual);
+    final distinct = distinctMoves(state, seat, legal, usual ?? legal.first);
     final (moves, hunches) = _sense == null
         ? (_movesToTry(state, seat, distinct), null)
         : _likelyMoves(state, seat, distinct, usual);
@@ -482,7 +550,7 @@ class PlanningBot {
       }
     }
     left.sort(byWorth);
-    final quiet = _quieter(state, seat, moves, left, worth);
+    final quiet = _isFree ? null : _quieter(state, seat, moves, left, worth);
     final top = worth(left.first);
     if (quiet != null) {
       left
@@ -521,6 +589,7 @@ class PlanningBot {
     PlayerSeat seat,
     List<GameAction> moves,
   ) sync* {
+    _meet(state);
     var rng = SeededRng(
       state.rngState ^ (state.sequence * 104729) ^ (seat == .p1 ? 5 : 6),
     );
@@ -609,7 +678,7 @@ class PlanningBot {
     GameState state,
     PlayerSeat seat,
     List<GameAction> distinct,
-    GameAction usual,
+    GameAction? usual,
   ) {
     final scores = _scoresOf(state, seat, distinct, usual);
     final order = [for (var i = 0; i < distinct.length; i++) i]
@@ -628,7 +697,7 @@ class PlanningBot {
     GameState state,
     PlayerSeat seat,
     List<GameAction> moves,
-    GameAction usual,
+    GameAction? usual,
   ) {
     final (:input, :run) = _sense!;
     input
@@ -644,10 +713,12 @@ class PlanningBot {
     if (all.length == 1) {
       return all.first;
     }
-    final legal = _policy.withoutVoid(all, state, seat);
-    final usual = _policy.chooseFrom(legal, state, seat);
+    final legal = _isFree
+        ? freeMoves(all)
+        : _policy.withoutVoid(all, state, seat);
+    final usual = _isFree ? null : _policy.chooseFrom(legal, state, seat);
     if (_sense == null || legal.length == 1) {
-      return usual;
+      return usual ?? legal.first;
     }
     final scores = _scoresOf(state, seat, legal, usual);
     var best = 0;
