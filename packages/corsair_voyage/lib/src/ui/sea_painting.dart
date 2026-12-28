@@ -88,6 +88,9 @@ class SeaPainter extends CustomPainter {
     required this.rose,
   });
 
+  /// Of the edge of the sea.
+  static const corners = BorderRadius.all(.circular(16));
+
   /// What it is painted with.
   final SeaColors colors;
 
@@ -109,7 +112,7 @@ class SeaPainter extends CustomPainter {
     final random = math.Random(seed);
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(bounds, const .circular(16)))
+      ..clipRRect(corners.toRRect(bounds))
       ..drawRect(
         bounds,
         Paint()

@@ -165,6 +165,28 @@ void main() {
     }
   });
 
+  testWidgets('rings show the way for a moment, unless nothing may move', (
+    tester,
+  ) async {
+    Animation<double> rings() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<GlowPainter>()
+        .first
+        .rings;
+    await pump(tester, run: runs[OnMap]);
+    // It has settled, so that nothing draws any more.
+    expect(rings().value, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, run: runs[OnMap]);
+    expect(rings().value, 0);
+  });
+
   testWidgets('the names on the map grow with the size of text', (
     tester,
   ) async {

@@ -200,7 +200,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
           // No light goes beyond the sea.
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: SeaPainter.corners,
               child: IgnorePointer(
                 child: Stack(
                   children: [
