@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart' as device;
 import 'package:realm_ui/realm_ui.dart';
 
+import '../cubit/sales_export_cubit.dart';
 import '../cubit/sales_period.dart';
 import '../cubit/statistics_cubit.dart';
+import 'export_dialog.dart';
+import 'export_strings.dart';
 import 'sales_view.dart';
 import 'statistics_controls.dart';
 import 'statistics_strings.dart';
@@ -16,10 +20,17 @@ import 'till_strings.dart';
 /// [StatisticsCubit] above it.
 class StatisticsScreen extends StatefulWidget {
   /// Creates the screen.
-  const StatisticsScreen({super.key, this.clock = DateTime.now});
+  const StatisticsScreen({
+    super.key,
+    this.clock = DateTime.now,
+    this.saveFile = device.saveTextFile,
+  });
 
   /// Tells the time at the venue.
   final DateTime Function() clock;
+
+  /// Gives the person a file for the accountant.
+  final SaveFile saveFile;
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -131,6 +142,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ),
       ),
       statisticsControl(
+        'export_button',
+        (key) => RealmIconButton(
+          key: key,
+          tooltip: ExportStrings.of(context).title,
+          icon: const Icon(RealmIcons.download),
+          onPressed: () => _export(context),
+        ),
+      ),
+      statisticsControl(
         'refresh_button',
         (key) => RealmIconButton(
           key: key,
@@ -219,6 +239,18 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ],
         ),
       ],
+    );
+  }
+
+  void _export(BuildContext context) {
+    final cubit = context.read<StatisticsCubit>();
+    unawaited(
+      showExportDialog(
+        context,
+        period: cubit.state.period,
+        today: SalesPeriod.dayOf(widget.clock()),
+        create: () => cubit.export(save: widget.saveFile),
+      ),
     );
   }
 

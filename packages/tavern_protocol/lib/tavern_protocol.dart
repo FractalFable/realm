@@ -16,6 +16,7 @@ export 'src/cash_reports.dart';
 export 'src/cash_reports_endpoints.dart';
 export 'src/checklists.dart';
 export 'src/checklists_endpoints.dart';
+export 'src/csv_table.dart' show formatCsv;
 export 'src/events.dart';
 export 'src/events_endpoints.dart';
 export 'src/features.dart';

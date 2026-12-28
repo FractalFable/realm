@@ -4,6 +4,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../repositories/statistics_repository.dart';
+import 'sales_export_cubit.dart';
 import 'sales_period.dart';
 
 /// What is known about the sales in [period].
@@ -87,6 +88,10 @@ class StatisticsCubit extends Cubit<StatisticsState> {
   final void Function() onRefused;
 
   Future<ApiError?>? _latestFetch;
+
+  /// Creates a cubit that saves these statistics as files with [save].
+  SalesExportCubit export({required SaveFile save}) =>
+      SalesExportCubit(_repository, save: save, onRefused: onRefused);
 
   /// Fetches the statistics again, and shows nothing until they are there.
   Future<void> load() => show(state.period);

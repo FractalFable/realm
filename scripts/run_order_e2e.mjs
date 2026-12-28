@@ -4,7 +4,7 @@
 // staff have just changed, the staff see it at once and the keg has less in it,
 // the guest sees how it goes, asks for the bill, moves to another table, and
 // pays. Then the admin counts the cash, plans a shift, writes a recipe and two
-// checklists, looks at the statistics, publishes an event and photos that the guest looks at,
+// checklists, looks at the statistics and downloads them for the accountant, publishes an event and photos that the guest looks at,
 // hosts a quiz that the guest plays, and saves the keys for online payments and
 // the AI assistant, and the guest pays
 // the next bill on the website. At last the admin gets a notification, connects
@@ -1448,6 +1448,26 @@ try {
   await staff.sees('€7.60');
   await staff.sees('Card €3.80');
   await staff.page.screenshot({ path: join(outDir, 'statistics.png') });
+  // The accountant gets the same numbers: two beers, the refund, and the count
+  // with 50 cents missing.
+  await staff.tap('tavern_statistics_export_button');
+  for (const [kind, name, numbers] of [
+    ['days', 'sales-by-day', ',EUR,1,7.60,3.80,3.80,0.00,7.60,0.00,1.00,0.00,1.00,6.60'],
+    ['items', 'items-sold', 'House lager,2,7.60,EUR'],
+    ['cashReports', 'cash-reports', ',-0.50,'],
+  ]) {
+    const download = staff.page.waitForEvent('download', { timeout: 10000 });
+    await staff.tap(`tavern_statistics_export_${kind}`);
+    const file = await download;
+    const text = readFileSync(await file.path(), 'utf8');
+    if (!file.suggestedFilename().startsWith(name) || !text.includes(numbers)) {
+      throw new Error(`${file.suggestedFilename()} has no ${numbers}: ${text}`);
+    }
+    writeFileSync(join(outDir, `${name}.csv`), text);
+    await staff.sees('Downloaded:');
+  }
+  await staff.page.screenshot({ path: join(outDir, 'accountant.png') });
+  await staff.tap('tavern_statistics_export_close_button');
   // Further down, where the page only builds it once it is near.
   await staff.page.mouse.move(700, 500);
   await staff.page.mouse.wheel(0, 3000);
