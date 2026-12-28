@@ -11,6 +11,10 @@ import 'package:realm_ui/testing.dart';
 
 Finder _key(String name) => find.byKey(ValueKey('corsair_match_end$name'));
 
+/// The words are drawn twice, the first time as an outline.
+Finder _title(String text) =>
+    find.descendant(of: _key('_title'), matching: find.text(text)).last;
+
 const _bot = 'TheLongestHandleOfAll';
 
 void main() {
@@ -126,7 +130,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(_key(''), findsNothing);
       await wait(tester);
-      expect(find.text('You lost'), findsOneWidget);
+      expect(_title('You lost'), findsOneWidget);
       expect(find.text('You conceded.'), findsOneWidget);
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
 
@@ -139,6 +143,37 @@ void main() {
       expect(_key(''), findsNothing);
     });
   }
+
+  testWidgets('is large, over the middle of the table', (tester) async {
+    await startSolo();
+    await pumpTable(tester, size: const Size(1920, 1080));
+    await cubit.concede();
+    await wait(tester);
+    final ground = tester.getRect(
+      find.byKey(const ValueKey('corsair_table_ground')),
+    );
+    expect(ground.width, lessThan(1700));
+    final popup = tester.getRect(_key(''));
+    expect(popup.center.dx, moreOrLessEquals(ground.center.dx, epsilon: 1));
+    expect(popup.width, greaterThan(800));
+
+    // The log beside the table is not the table either.
+    await tap(tester, '_close');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.pumpAndSettle();
+    await cubit.playAgain();
+    await tester.pumpAndSettle();
+    await cubit.concede();
+    await wait(tester);
+    final smaller = tester.getRect(
+      find.byKey(const ValueKey('corsair_table_ground')),
+    );
+    expect(smaller.width, lessThan(ground.width));
+    expect(
+      tester.getRect(_key('')).center.dx,
+      moreOrLessEquals(smaller.center.dx, epsilon: 1),
+    );
+  });
 
   testWidgets('leaves the table, or plays again', (tester) async {
     await startSolo();
@@ -271,7 +306,7 @@ void main() {
         ),
       );
       await wait(tester);
-      expect(find.text(title), findsOneWidget);
+      expect(_title(title), findsOneWidget);
       if (why != null) expect(find.text(why), findsOneWidget);
     });
   }

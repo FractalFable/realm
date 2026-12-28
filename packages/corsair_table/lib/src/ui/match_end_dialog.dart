@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../sound/table_sound.dart';
+import 'banner_letters.dart';
 import 'checkpoint_dialog.dart';
 
 /// Tells the player that the match of [active] has just ended, a moment after
@@ -24,6 +27,10 @@ class const MatchEndNotice({
 
   /// Leaves the table, or `null` if there is nowhere to go.
   required final VoidCallback? onExit,
+
+  /// How much of a page of some size is on the right of the table. The news is
+  /// over the middle of the table, not of the page.
+  required final double Function(Size page) besidesTable,
   required final Widget child,
   super.key,
 }) extends StatefulWidget {
@@ -67,6 +74,7 @@ class _MatchEndNoticeState extends State<MatchEndNotice> {
             table: context,
             exitLabel: widget.exitLabel,
             onExit: widget.onExit,
+            besidesTable: (page) => mounted ? widget.besidesTable(page) : 0,
           ),
         ),
       ),
@@ -154,6 +162,7 @@ class const _MatchEndDialog({
   required final BuildContext table,
   required final String exitLabel,
   required final VoidCallback? onExit,
+  required final double Function(Size page) besidesTable,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocConsumer<TableCubit, TableState>(
@@ -166,22 +175,61 @@ class const _MatchEndDialog({
       }
     },
     buildWhen: (_, state) => _isEndOf(state, end.projectedState.matchId),
-    builder: (context, state) => _build(
-      context,
-      _isEndOf(state, end.projectedState.matchId) ? state as TableActive : end,
-    ),
+    builder: (context, state) {
+      final active = _isEndOf(state, end.projectedState.matchId)
+          ? state as TableActive
+          : end;
+      // Dark in every theme, like the band of a new turn.
+      return RealmTheme(
+        style: RealmStyle(
+          AppBranding(
+            name: 'Table', // Shown nowhere.
+            primaryColorArgb: RealmStyle.of(context).brand.toARGB32(),
+          ),
+          brightness: .dark,
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, page) {
+              final besides = besidesTable(page.biggest);
+              return Padding(
+                padding: EdgeInsets.only(right: besides),
+                child: Center(
+                  child: _build(
+                    context,
+                    active,
+                    Size(page.maxWidth - besides, page.maxHeight),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    },
   );
 
-  Widget _build(BuildContext context, TableActive active) {
+  /// The news, on a table as large as [room].
+  Widget _build(BuildContext context, TableActive active, Size room) {
     final cubit = context.read<TableCubit>();
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final texts = context.texts;
     final ProjectedGameState(:winner, :viewer) = active.projectedState;
     final hasWon = winner != null && (viewer.seat ?? winner) == winner;
     final note = active.isTry
         ? 'This was a try, so it does not count.'
         : rematchNote(active);
     // A phone on its side has no room for more than words and buttons.
-    final hasIcon = MediaQuery.sizeOf(context).height >= 480;
+    final hasIcon = room.height >= 480;
+    final panelWidth = math.min(
+      room.width - 24,
+      (room.width * 0.6).clamp(400, 860).toDouble(),
+    );
+    final isWide = panelWidth >= 560;
+    final letters = math
+        .min(panelWidth * 0.17, room.height * 0.15)
+        .clamp(44, 140)
+        .toDouble();
+    final color = hasWon ? BannerColors.own : BannerColors.other;
 
     /// Closes this first, because [then] can lead away from the table.
     VoidCallback closing([VoidCallback? then]) => () {
@@ -196,113 +244,138 @@ class const _MatchEndDialog({
       final id = 'corsair_match_end_$name';
       return Semantics(
         identifier: id,
-        child: build(ValueKey(id), Text(label, textAlign: .center)),
+        child: SizedBox(
+          width: isWide ? 230 : double.infinity,
+          child: build(ValueKey(id), Text(label, textAlign: .center)),
+        ),
       );
     }
 
-    return RealmDialogFrame(
+    final buttons = [
+      if (active.isTry)
+        button(
+          'review',
+          (key, child) => RealmButton(
+            key: key,
+            onPressed: closing(() => unawaited(cubit.backToReplay())),
+            child: child,
+          ),
+          'Back to Review',
+        )
+      else if (onExit case final onExit?)
+        button(
+          'exit',
+          (key, child) =>
+              RealmButton(key: key, onPressed: closing(onExit), child: child),
+          exitLabel,
+        ),
+      if (active.isTry)
+        button(
+          'try_again',
+          (key, child) => RealmButton.outline(
+            key: key,
+            onPressed: closing(
+              cubit.canGoBackToCheckpoint
+                  ? () => unawaited(goBackToCheckpoint(table, cubit))
+                  : cubit.tryAgain,
+            ),
+            child: child,
+          ),
+          cubit.canGoBackToCheckpoint ? 'Back to Checkpoint' : 'Try Again',
+        )
+      else if (cubit.canPlayAgain)
+        button(
+          'play_again',
+          (key, child) => RealmButton.outline(
+            key: key,
+            onPressed: closing(() => unawaited(cubit.playAgain())),
+            child: child,
+          ),
+          'Play Again',
+        )
+      else if (openRematch(active) case final rematch?)
+        button(
+          'rematch',
+          (key, child) => RealmButton.outline(
+            key: key,
+            // This stays open and says what the opponent answers.
+            onPressed: active.reconnecting
+                ? null
+                : () => unawaited(cubit.askForRematch()),
+            child: child,
+          ),
+          rematchLabel(rematch),
+        ),
+      button(
+        'close',
+        (key, child) =>
+            RealmButton.outline(key: key, onPressed: closing(), child: child),
+        'Look at the Board',
+      ),
+    ];
+
+    return _Panel(
       key: const ValueKey('corsair_match_end'),
-      maxWidth: 400,
-      isAlert: true,
+      width: panelWidth,
+      color: color,
+      hasRays: hasWon,
       child: SingleChildScrollView(
-        padding: const .fromLTRB(24, 24, 24, 20),
+        padding: isWide
+            ? const .symmetric(horizontal: 40, vertical: 32)
+            : const .fromLTRB(20, 24, 20, 20),
         child: Column(
           mainAxisSize: .min,
           crossAxisAlignment: .stretch,
-          spacing: 8,
+          spacing: isWide ? 12 : 8,
           children: [
             if (hasIcon)
-              Center(
-                child: _Emblem(
-                  icon: hasWon ? RealmIcons.trophy : RealmIcons.flagPennant,
-                  background: hasWon ? colors.brand : colors.sunken,
-                  foreground: hasWon ? colors.onBrand : colors.inkSoft,
-                ),
+              Icon(
+                hasWon ? RealmIcons.trophy : RealmIcons.flagPennant,
+                size: letters * 0.85,
+                color: color,
               ),
             Semantics(
               header: true,
               namesRoute: true,
               container: true,
-              child: Text(
-                matchEndTitle(active),
-                key: const ValueKey('corsair_match_end_title'),
-                style: texts.display,
-                textAlign: .center,
+              child: _Landing(
+                child: FittedBox(
+                  fit: .scaleDown,
+                  child: Padding(
+                    // Room for the outline.
+                    padding: EdgeInsets.symmetric(horizontal: letters * 0.1),
+                    child: BannerLetters(
+                      key: const ValueKey('corsair_match_end_title'),
+                      text: matchEndTitle(active),
+                      color: color,
+                      size: letters,
+                    ),
+                  ),
+                ),
               ),
             ),
             if (matchEndReason(active, cubit.catalog.words) case final reason?)
-              Text(reason, textAlign: .center),
+              Text(
+                reason,
+                style: isWide ? texts.body.copyWith(fontSize: 21) : texts.body,
+                textAlign: .center,
+              ),
             if (note != null)
-              Text(note, style: texts.small, textAlign: .center),
-            const SizedBox(height: 4),
-            if (active.isTry)
-              button(
-                'review',
-                (key, child) => RealmButton(
-                  key: key,
-                  onPressed: closing(() => unawaited(cubit.backToReplay())),
-                  child: child,
-                ),
-                'Back to Review',
-              )
-            else if (onExit case final onExit?)
-              button(
-                'exit',
-                (key, child) => RealmButton(
-                  key: key,
-                  onPressed: closing(onExit),
-                  child: child,
-                ),
-                exitLabel,
+              Text(
+                note,
+                style: texts.small.copyWith(color: texts.color),
+                textAlign: .center,
               ),
-            if (active.isTry)
-              button(
-                'try_again',
-                (key, child) => RealmButton.outline(
-                  key: key,
-                  onPressed: closing(
-                    cubit.canGoBackToCheckpoint
-                        ? () => unawaited(goBackToCheckpoint(table, cubit))
-                        : cubit.tryAgain,
-                  ),
-                  child: child,
-                ),
-                cubit.canGoBackToCheckpoint
-                    ? 'Back to Checkpoint'
-                    : 'Try Again',
+            SizedBox(height: isWide ? 12 : 4),
+            if (isWide)
+              Wrap(
+                alignment: .center,
+                spacing: 16,
+                runSpacing: 12,
+                children: buttons,
               )
-            else if (cubit.canPlayAgain)
-              button(
-                'play_again',
-                (key, child) => RealmButton.outline(
-                  key: key,
-                  onPressed: closing(() => unawaited(cubit.playAgain())),
-                  child: child,
-                ),
-                'Play Again',
-              )
-            else if (openRematch(active) case final rematch?)
-              button(
-                'rematch',
-                (key, child) => RealmButton.outline(
-                  key: key,
-                  // This stays open and says what the opponent answers.
-                  onPressed: active.reconnecting
-                      ? null
-                      : () => unawaited(cubit.askForRematch()),
-                  child: child,
-                ),
-                rematchLabel(rematch),
-              ),
-            button(
-              'close',
-              (key, child) => RealmButton.quiet(
-                key: key,
-                onPressed: closing(),
-                child: child,
-              ),
-              'Look at the Board',
-            ),
+            else
+              ...buttons,
           ],
         ),
       ),
@@ -310,27 +383,120 @@ class const _MatchEndDialog({
   }
 }
 
-/// The picture above the words, which grows to its size.
-class const _Emblem({
-  required final IconData icon,
-  required final Color background,
-  required final Color foreground,
-}) extends StatelessWidget {
+/// Lets [child] land from close up, like the words of a new turn.
+class const _Landing({required final Widget child}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(
-      begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0.4,
+      begin: MediaQuery.disableAnimationsOf(context) ? 1 : 1.7,
       end: 1,
     ),
-    duration: const Duration(milliseconds: 450),
-    curve: Curves.easeOutBack,
+    duration: const Duration(milliseconds: 350),
+    curve: Curves.easeOutCubic,
     builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
-    child: DecoratedBox(
-      decoration: BoxDecoration(color: background, shape: .circle),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Icon(icon, size: 44, color: foreground),
-      ),
-    ),
+    child: child,
   );
+}
+
+/// The dark sheet behind the news, through which the table can still be seen.
+class const _Panel({
+  required final double width,
+
+  /// The color of the news.
+  required final Color color,
+
+  /// Whether light shines from behind the picture.
+  required final bool hasRays,
+  required final Widget child,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final edge = BannerEdge(color: color, height: 4);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: SizedBox(
+        width: width,
+        child: Semantics(
+          role: .alertDialog,
+          scopesRoute: true,
+          explicitChildNodes: true,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: Leaf.sheet,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: hasRays ? 0.35 : 0.12),
+                  blurRadius: 48,
+                  // Not below the sheet, which would make it less dark.
+                  blurStyle: .outer,
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: Leaf.sheet,
+              child: CustomPaint(
+                painter: _PanelPainter(color: color, hasRays: hasRays),
+                child: Stack(
+                  children: [
+                    child,
+                    Positioned(top: 0, left: 0, right: 0, child: edge),
+                    Positioned(bottom: 0, left: 0, right: 0, child: edge),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class const _PanelPainter({
+  required final Color color,
+  required final bool hasRays,
+}) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = BannerColors.dark.withValues(alpha: 0.8),
+    );
+    final center = Offset(size.width / 2, math.min(size.height * 0.25, 90));
+    final reach = size.longestSide * 0.62;
+    final light = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          color.withValues(alpha: hasRays ? 0.3 : 0.12),
+          color.withValues(alpha: 0),
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: reach));
+    if (!hasRays) {
+      canvas.drawCircle(center, reach, light);
+      return;
+    }
+    const rays = 14;
+    const step = 2 * math.pi / rays;
+    final path = Path();
+    for (var i = 0; i < rays; i++) {
+      final start = i * step;
+      path
+        ..moveTo(center.dx, center.dy)
+        ..lineTo(
+          center.dx + reach * math.cos(start),
+          center.dy + reach * math.sin(start),
+        )
+        ..lineTo(
+          center.dx + reach * math.cos(start + step / 2),
+          center.dy + reach * math.sin(start + step / 2),
+        )
+        ..close();
+    }
+    canvas.drawPath(path, light);
+  }
+
+  @override
+  bool shouldRepaint(_PanelPainter old) =>
+      old.color != color || old.hasRays != hasRays;
 }

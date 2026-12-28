@@ -469,6 +469,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
               active: widget.active,
               exitLabel: widget.exitLabel,
               onExit: widget.onBack,
+              besidesTable: _widthBesidesTable,
               child: _buildScaffold(context),
             ),
           ),
@@ -489,6 +490,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       _hasRail(page) && page.width >= 1180 && page.height >= 560;
 
   static const _dockedLogWidth = 320.0;
+
+  /// How much of the page on the right is not for the table.
+  double _widthBesidesTable(Size page) {
+    if (!_hasRail(page)) return 0;
+    final hasColumn =
+        _canDockLog(page) &&
+        (_actionLogDocked || _review(isCompact: false) != null);
+    return _SideRail.widthFor(page.width) + (hasColumn ? _dockedLogWidth : 0);
+  }
 
   /// A match that two bots still play has nothing to review yet, and somebody
   /// who sees no hand must not read about one.
@@ -575,12 +585,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     );
     // The bars are always as high, so the cards stay as large.
     final room = hasRail
-        ? Size(
-            page.width -
-                _SideRail.widthFor(page.width) -
-                (docksLog || review != null ? _dockedLogWidth : 0),
-            page.height,
-          )
+        ? Size(page.width - _widthBesidesTable(page), page.height)
         : Size(
             page.width,
             page.height - _TopBar.height - _BottomBar.heightFor(textScale),

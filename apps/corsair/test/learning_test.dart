@@ -80,7 +80,7 @@ void main() {
     expect(red().losses, 1);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('You lost'), findsOneWidget);
+    expect(find.text('You lost'), findsWidgets);
     expect(find.text('Return to Learning Path'), findsOneWidget);
     await tap(tester, 'corsair_match_end_exit');
     expect(find.text('Not this time'), findsOneWidget);
