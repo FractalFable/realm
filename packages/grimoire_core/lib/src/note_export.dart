@@ -140,11 +140,12 @@ String _block(
   ].join('\n\n'),
 };
 
-/// Code within a line, a sign that is already escaped, a `<` that starts HTML,
-/// or the start of a line that opens a block of code.
+/// Code within a line or a sign that is already escaped, which both stay. Then
+/// what needs escaping: other backticks, which would make code of what comes
+/// after them, a `<` that starts HTML, and `~~~`, which opens a block of code.
 final _special = RegExp(
   r'((?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)|\\[^\n])'
-  r'|<(?=[a-z/!?])|(?<=^[ \t]*)(?=```|~~~)',
+  r'|`|<(?=[a-z/!?])|(?=~~~)(?<=^[ \t]*)',
   multiLine: true,
   caseSensitive: false,
 );

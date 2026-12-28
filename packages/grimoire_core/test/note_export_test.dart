@@ -111,17 +111,26 @@ Draw
     ).split('# T\n\n').last;
     expect(
       lines(.paragraph, 'List<String> <!-- 1 < 2\n```dart\n  ~~~\n*x* `a`'),
-      '${r'List\<String> \<!-- 1 < 2'}\n${r'\```dart'}\n${r'  \~~~'}\n*x* `a`\n',
+      '${r'List\<String> \<!-- 1 < 2'}\n${r'\`\`\`dart'}\n${r'  \~~~'}\n*x* `a`\n',
     );
     const kept = r'a `List<String>` ``b`<i>`` \<b> \\ ```c<d>```';
     expect(lines(.paragraph, kept), '$kept\n');
     expect(
       lines(.paragraph, r'\\<b> `open <i>'),
-      r'\\\<b> `open \<i>'
+      r'\\\<b> \`open \<i>'
       '\n',
     );
-    expect(lines(.quote, '```\n<b>'), '${r'> \```'}\n${r'> \<b>'}\n');
-    expect(lines(.checklist, 'a\n```'), '- [ ] a\n${r'  \```'}\n');
+    // Markdown looks for the second backtick on the next line too.
+    expect(
+      lines(.paragraph, 'a ` b\n`<style>` c ` d'),
+      '${r'a \` b'}\n${r'`<style>` c \` d'}\n',
+    );
+    final long = '${' ' * 50000}${'` ' * 5000}${'<b' * 5000}x';
+    final watch = Stopwatch()..start();
+    lines(.paragraph, long);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    expect(lines(.quote, '```\n<b>'), '${r'> \`\`\`'}\n${r'> \<b>'}\n');
+    expect(lines(.checklist, 'a\n```'), '- [ ] a\n${r'  \`\`\`'}\n');
     expect(lines(.heading1, '<b>'), '${r'## \<b>'}\n');
     expect(lines(.code, 'a<b>'), '```\na<b>\n```\n');
   });
