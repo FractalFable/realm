@@ -133,4 +133,8 @@ final class _RefusingRepository implements CardListRepository {
   @override
   Future<ApiResult<CardListsCopy>> change(List<CardStep> steps) async =>
       Err(ApiError(code: .validationFailed, message: 'Too many.'));
+
+  @override
+  Future<ApiResult<int>> addMissing(CardLists lists) async =>
+      Err(ApiError(code: .validationFailed, message: 'Too many.'));
 }

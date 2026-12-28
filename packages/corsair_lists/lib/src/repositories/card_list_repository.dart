@@ -36,7 +36,22 @@ abstract interface class CardListRepository {
   /// Makes all [steps], at most one for each card, and returns the lists after
   /// that.
   Future<ApiResult<CardListsCopy>> change(List<CardStep> steps);
+
+  /// Adds those cards of [lists] that are on no list yet, and returns how many
+  /// that were. The others keep their numbers. Fails if nobody can say which
+  /// cards the account has.
+  Future<ApiResult<int>> addMissing(CardLists lists);
 }
+
+/// The steps that give [here] the cards of [lists] that it does not have.
+/// Leaves out what no list can take.
+List<CardStep> missingSteps(CardLists here, CardLists lists) => [
+  for (final MapEntry(key: id, value: counts) in lists.counts.entries)
+    if (!here.counts.containsKey(id) &&
+        counts.isValid &&
+        checkListedCardId(id) == null)
+      CardStep.between(id, const CardCounts(), counts),
+];
 
 /// The lists in the account of the signed-in player.
 abstract interface class RemoteCardLists {
@@ -125,4 +140,10 @@ final class FakeCardListRepository implements CardListRepository {
       (await remote.change(
         ChangeCardListsRequest(id: '${remote.sent.length}', steps: steps),
       )).map(CardListsCopy.new);
+
+  @override
+  Future<ApiResult<int>> addMissing(CardLists lists) async {
+    final steps = missingSteps(remote.lists, lists);
+    return (await change(steps)).map((_) => steps.length);
+  }
 }

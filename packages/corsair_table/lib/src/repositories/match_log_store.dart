@@ -143,6 +143,92 @@ class const MatchLogStore(
     }
   }
 
+  /// Adds those of [logs] that are not here, the newest first, for as long as
+  /// there is room. Unlike [save], it lets nothing go for them, also no log that
+  /// this version cannot read, and leaves the [results] to [restoreResults].
+  ({int added, int known, int noRoom}) restore(Iterable<MatchRecord> logs) {
+    final lengths = _lengths();
+    final began = {for (final id in lengths.keys) id: load(id)?.startedAt};
+    final added = <String>[];
+    var known = 0;
+    var noRoom = 0;
+    var total = lengths.values.fold(0, (sum, length) => sum + length);
+    for (final log in [
+      ...logs,
+    ]..sort((a, b) => b.startedAt.compareTo(a.startedAt))) {
+      if (_storage.read(_name(log.id)) != null) {
+        known++;
+        continue;
+      }
+      final text = jsonEncode(log.toJson());
+      final next = total - (lengths[log.id] ?? 0) + text.length;
+      final isOneMore = !lengths.containsKey(log.id);
+      if (lengths.length + (isOneMore ? 1 : 0) > maxLogs ||
+          next > maxLength ||
+          !_storage.write(_name(log.id), text)) {
+        noRoom++;
+        continue;
+      }
+      total = next;
+      lengths[log.id] = text.length;
+      began[log.id] = log.startedAt;
+      added.add(log.id);
+    }
+    final ids = [...lengths.keys]
+      ..sort((a, b) => (began[a] ?? 0).compareTo(began[b] ?? 0));
+    final index = jsonEncode({for (final id in ids) id: lengths[id]});
+    // The list needs room, too.
+    if (added.isNotEmpty && !_storage.write(_index, index)) {
+      for (final id in added) {
+        _storage.remove(_name(id));
+      }
+      noRoom += added.length;
+      added.clear();
+    }
+    return (added: added.length, known: known, noRoom: noRoom);
+  }
+
+  /// Adds those of [others] that are not among the [results], the newest first,
+  /// for as long as there is room. Unlike [save], it lets nothing go for them,
+  /// and adds none to a list that this version cannot read.
+  ({int added, int leftOut}) restoreResults(Iterable<PlayedResult> others) {
+    final canRead = _keptResults() != null || _storage.read(_results) == null;
+    final here = results();
+    final known = {for (final result in here) result.id};
+    final missing = [
+      for (final other in others)
+        if (known.add(other.id)) other,
+    ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final added = missing
+        .take(canRead ? max(0, PlayedResult.maxCount - here.length) : 0)
+        .toList();
+    final all = [...here, ...added]
+      ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    if (added.isNotEmpty && !_storage.write(_results, jsonEncode(all))) {
+      added.clear();
+    }
+    return (added: added.length, leftOut: missing.length - added.length);
+  }
+
+  /// The log of the match that has come as far as [record], or `null` if there
+  /// is none. The same match can have been started more than once.
+  MatchRecord? logOf(ReplayRecord record) {
+    for (final id in ids.reversed) {
+      final log = id.endsWith('-${record.matchId}') ? load(id) : null;
+      if (log != null &&
+          log.record.seed == record.seed &&
+          log.record.actions.length == record.actions.length) {
+        return log;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the match with the log [id] was played to its end here. Of one
+  /// against the bot, this is known also when the log is gone.
+  bool hasEnded(String id) =>
+      load(id)?.result != null || results().any((result) => result.id == id);
+
   /// Forgets every log and result, as when the player signs out.
   void forgetAll() {
     for (final id in ids) {

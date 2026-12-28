@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:realm_client/src/file_app_storage.dart';
+import 'package:realm_client/src/find_in_folder.dart';
 import 'package:realm_client/src/save_in_folder.dart';
 import 'package:test/test.dart';
 
@@ -62,6 +63,25 @@ void main() {
         saveInFolder(Directory('${folder.path}/x'), name: 'a', text: ''),
         isFalse,
       );
+    });
+  });
+
+  group('findInFolder', () {
+    test('finds the newest files of one kind', () {
+      for (final name in ['b-1.json', 'b-3.json', 'b-2.json', 'b-4.txt', 'c']) {
+        File('${folder.path}/$name').writeAsStringSync('of $name – ②');
+      }
+      Directory('${folder.path}/b-9.json').createSync();
+      final found = findInFolder(folder, start: 'b-', end: '.json', max: 2);
+      expect([for (final file in found) file.name], ['b-3.json', 'b-2.json']);
+      expect(found.first.text, 'of b-3.json – ②');
+    });
+
+    test('says when a file is no text, and when there is no folder', () {
+      File('${folder.path}/b.json').writeAsBytesSync([0xFF, 0xFE, 0x00]);
+      expect(findInFolder(folder, start: 'b', end: '').single.text, isNull);
+      final none = Directory('${folder.path}/x');
+      expect(findInFolder(none, start: '', end: ''), isEmpty);
     });
   });
 }

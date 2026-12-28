@@ -21,7 +21,7 @@ class MatchLogger {
     String? appVersion,
     int Function()? now,
   }) : _now = now ?? _clock {
-    final kept = resumes ? _keptLog(record) : null;
+    final kept = resumes ? _store?.logOf(record) : null;
     _startedAt = kept?.startedAt ?? _now();
     _id = kept?.id ?? '$_startedAt-${record.matchId}';
     _note = kept?.note;
@@ -77,22 +77,6 @@ class MatchLogger {
   late final List<MatchMark> _marks;
   String? _note;
   Map<String, Object?>? _table;
-
-  MatchRecord? _keptLog(ReplayRecord record) {
-    final store = _store;
-    if (store == null) {
-      return null;
-    }
-    for (final id in store.ids.reversed) {
-      final log = id.endsWith('-${record.matchId}') ? store.load(id) : null;
-      if (log != null &&
-          log.record.seed == record.seed &&
-          log.record.actions.length == record.actions.length) {
-        return log;
-      }
-    }
-    return null;
-  }
 
   /// See [MatchRecord.marks].
   List<MatchMark> get marks => List.unmodifiable(_marks);
