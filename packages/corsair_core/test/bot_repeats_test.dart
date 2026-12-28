@@ -90,6 +90,12 @@ void main() {
           .withoutVoid(match.engine.legalActions(state, .p1), state, .p1)
           .any((action) => action is ActivateAbilityAction);
 
+  /// Whether a bot without rules of thumb may use the ability now.
+  bool triesFreely(GameState state) =>
+      SoloBot(match.catalog)
+          .freeMoves(match.engine.legalActions(state, .p1), state, .p1)
+          .any((action) => action is ActivateAbilityAction);
+
   test('no bot uses a free ability when it does nothing more', () {
     final ready = match.state(mine: ['ONCE']);
     expect(tries(ready), isTrue);
@@ -97,6 +103,8 @@ void main() {
     expect(used.p1.restedEnergy, 1);
     expect(match.canUse(used, 'once'), isTrue);
     expect(tries(used), isFalse);
+    expect(triesFreely(ready), isTrue);
+    expect(triesFreely(used), isFalse);
 
     final tidy = match.state(mine: ['TIDY']);
     expect(tries(tidy), isTrue);
@@ -125,6 +133,8 @@ void main() {
     final without = match.state(mine: ['LURE'], hand: ['PLAIN']);
     expect(match.canUse(without, 'lure'), isTrue);
     expect(tries(without), isFalse);
+    // It has a cost, so it comes to an end, and the network learns the rest.
+    expect(triesFreely(without), isTrue);
     expect(tries(match.state(mine: ['LURE'], hand: ['FISH'])), isTrue);
     // To turn it is what makes this one draw.
     expect(tries(match.state(mine: ['SHOW'])), isTrue);

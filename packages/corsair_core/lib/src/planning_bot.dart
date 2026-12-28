@@ -475,12 +475,6 @@ class PlanningBot {
 
   bool get _isFree => weights.isFree && weights.network != null;
 
-  /// The moves of [legal] that a free network chooses from: all but to concede.
-  static List<GameAction> freeMoves(List<GameAction> legal) => [
-    for (final action in legal)
-      if (action is! ConcedeAction) action,
-  ];
-
   /// Selects a legal action for [seat] in [state]. The same state always gives
   /// the same action.
   GameAction chooseAction(GameState state, PlayerSeat seat) =>
@@ -491,7 +485,7 @@ class PlanningBot {
     _meet(state);
     final all = _engine.legalActions(state, seat);
     final legal = _isFree
-        ? freeMoves(all)
+        ? _policy.freeMoves(all, state, seat)
         : _policy.withoutWaste(all, state, seat);
     if (legal.length == 1) {
       return PlannedMove([legal.first], const [0], why: .onlyMove);
@@ -774,7 +768,7 @@ class PlanningBot {
       return all.first;
     }
     final legal = _isFree
-        ? freeMoves(all)
+        ? _policy.freeMoves(all, state, seat)
         : _policy.withoutVoid(all, state, seat);
     final usual = _isFree ? null : _policy.chooseFrom(legal, state, seat);
     if (_sense == null || legal.length == 1) {

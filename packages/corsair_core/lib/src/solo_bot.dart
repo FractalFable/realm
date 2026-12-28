@@ -374,6 +374,34 @@ class const SoloBot(
     ];
   }
 
+  /// The moves of [legal] that a network without rules of thumb chooses from:
+  /// all but to concede, and to use a free ability that changes nothing. Such
+  /// an ability can be used without end, so a bot could be stuck with it.
+  List<GameAction> freeMoves(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+  ) => [
+    for (final action in legal)
+      if (switch (action) {
+        ConcedeAction() => false,
+        ActivateAbilityAction(:final sourceInstanceId, :final abilityId) =>
+          !_isFreeAbility(state, sourceInstanceId, abilityId) ||
+              !_isVoidAbility(state, seat, action),
+        _ => true,
+      })
+        action,
+  ];
+
+  bool _isFreeAbility(GameState state, String cardInstanceId, String id) {
+    final (_, card) = state.findInPlay(cardInstanceId)!;
+    final ability = catalog
+        .require(card.cardId)
+        .abilities
+        .firstWhere((ability) => ability.id == id);
+    return ability.costs.isEmpty && !ability.oncePerTurn;
+  }
+
   /// The card of [seat] that has Energy for an attack that it has not made.
   String? preparedAttacker(GameState state, PlayerSeat seat) {
     final board = state.boardOf(seat);
