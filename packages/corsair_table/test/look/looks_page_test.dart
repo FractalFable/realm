@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
+import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,10 +117,37 @@ void main() {
           .where(
             (tile) =>
                 (tile.selected ?? false) &&
-                '${tile.key}'.contains('corsair_look_arrow_'),
+                '${tile.key}'.contains('corsair_look_arrow_') &&
+                !'${tile.key}'.contains('_color_'),
           );
       expect(chosen.single.key, ValueKey('corsair_look_arrow_${style.name}'));
     }
+  });
+
+  testWidgets('the arrow has a color on a target and one before', (
+    tester,
+  ) async {
+    await open(tester);
+    AttackArrow preview() => tester
+        .widgetList<AttackArrow>(find.byType(AttackArrow))
+        .singleWhere((arrow) => arrow.sample == null);
+    expect(preview().isSure, isTrue);
+    for (final color in ArrowColor.values) {
+      await tap(tester, 'aim_color_${color.name}');
+      expect(looks.look.aimColor, color);
+      expect(looks.look.arrowColor, ArrowColor.red);
+      // The preview shows what is chosen.
+      expect(preview().isSure, isFalse);
+    }
+    for (final color in ArrowColor.values) {
+      await tap(tester, 'arrow_color_${color.name}');
+      expect(looks.look.arrowColor, color);
+      expect(looks.look.aimColor, ArrowColor.values.last);
+      expect(preview().isSure, isTrue);
+    }
+    await tap(tester, 'aim_color_blue');
+    await tap(tester, 'arrow_fire');
+    expect(preview().isSure, isTrue);
   });
 
   testWidgets('an own picture is added and deleted', (tester) async {

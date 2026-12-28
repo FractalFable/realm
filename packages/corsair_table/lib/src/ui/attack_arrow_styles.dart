@@ -18,13 +18,16 @@ class _ArrowPen({
   /// Seconds, or `null` while it stands still.
   required final double? time,
   required final bool isSure,
+  required final ArrowColor color,
 }) {
   static const _white = Color(0xFFFFFFFF);
   static const _shade = Color(0xFF14060A);
 
-  Color get _body => isSure ? attackColor : const Color(0xFFFFB938);
-  Color get _light =>
-      isSure ? const Color(0xFFFFC27A) : const Color(0xFFFFF0B8);
+  Color get _body => color.body;
+  Color get _light => color.light;
+
+  /// [_body] closer to [other], the more the higher [part] is.
+  Color _mix(Color other, double part) => Color.lerp(_body, other, part)!;
 
   void draw(ArrowStyle style) => switch (style) {
     .map => _drawMap(),
@@ -190,7 +193,7 @@ class _ArrowPen({
     for (final (color, extra) in [
       (_shade, 1.0),
       (_white, 0.55),
-      (isSure ? const Color(0xFFE3142A) : _body, 0.0),
+      (color == .red ? const Color(0xFFE3142A) : _body, 0.0),
     ]) {
       _stroke(dashes, color, thick * (0.85 + extra));
       _stroke(cross, color, thick * (1.15 + extra));
@@ -263,19 +266,26 @@ class _ArrowPen({
                 (1 + wild * lick * (0.35 + 0.65 * (1 - part))),
           );
         });
-    final (outer, middle, inner, core) = isSure
-        ? const (
-            Color(0xFFD01212),
-            Color(0xFFFF5A14),
-            Color(0xFFFFB52E),
-            Color(0xFFFFF3C4),
-          )
-        : const (
-            Color(0xFFC76A08),
-            Color(0xFFFFA41C),
-            Color(0xFFFFD65A),
-            Color(0xFFFFFBE0),
-          );
+    final (outer, middle, inner, core) = switch (color) {
+      .red => const (
+        Color(0xFFD01212),
+        Color(0xFFFF5A14),
+        Color(0xFFFFB52E),
+        Color(0xFFFFF3C4),
+      ),
+      .gold => const (
+        Color(0xFFC76A08),
+        Color(0xFFFFA41C),
+        Color(0xFFFFD65A),
+        Color(0xFFFFFBE0),
+      ),
+      _ => (
+        _mix(_shade, 0.2),
+        _body,
+        _mix(_light, 0.6),
+        Color.lerp(_light, _white, 0.6)!,
+      ),
+    };
     final whole = Path.combine(.union, flame(1, 0, 0.34), _tip(head, 0.62));
     _glow(whole, middle, thick * 2.6, 0.12);
     _stroke(whole, _shade, thick * 0.7);
@@ -360,10 +370,14 @@ class _ArrowPen({
     );
     _stroke(shape, _shade, thick * 1.25);
     _stroke(shape, _white, thick * 0.7);
-    _fill(shape, isSure ? const Color(0xFFD90F24) : _body);
+    _fill(shape, color == .red ? const Color(0xFFD90F24) : _body);
     // The hairs of the brush.
     final dark = Color.lerp(
-      isSure ? const Color(0xFFE0102E) : const Color(0xFFE08A1E),
+      switch (color) {
+        .red => const Color(0xFFE0102E),
+        .gold => const Color(0xFFE08A1E),
+        _ => _mix(_shade, 0.15),
+      },
       _shade,
       0.45,
     )!;

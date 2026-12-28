@@ -80,7 +80,33 @@ class const LookColors({
         _Swatch(
           id: 'corsair_look_${name}_color_${color.name}',
           label: color.label,
-          color: color,
+          color: color.base,
+          isChosen: chosen == color,
+          onPressed: () => onChosen(color),
+        ),
+    ],
+  );
+}
+
+/// Every [ArrowColor] to choose from.
+class const ArrowColors({
+  /// Part of what tests find the colors by.
+  required final String name,
+
+  /// What the color is for.
+  required final String label,
+  required final ArrowColor chosen,
+  required final ValueChanged<ArrowColor> onChosen,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Wrap(
+    children: [
+      for (final color in ArrowColor.values)
+        _Swatch(
+          id: 'corsair_look_${name}_color_${color.name}',
+          label: '$label: ${color.label}',
+          color: color.body,
           isChosen: chosen == color,
           onPressed: () => onChosen(color),
         ),
@@ -96,7 +122,7 @@ Widget _marked(String id, Widget Function(Key key) build) =>
 class const _Swatch({
   required final String id,
   required final String label,
-  required final LookColor? color,
+  required final Color? color,
   required final bool isChosen,
   required final VoidCallback onPressed,
 }) extends StatelessWidget {
@@ -123,7 +149,7 @@ class const _Swatch({
                   height: 34,
                   decoration: BoxDecoration(
                     shape: .circle,
-                    color: color?.base ?? colors.sunken,
+                    color: color ?? colors.sunken,
                     border: Border.all(
                       color: isChosen ? colors.ink : colors.lineStrong,
                       width: isChosen ? 3 : 1,
@@ -133,9 +159,12 @@ class const _Swatch({
                       ? Icon(
                           RealmIcons.check,
                           size: 18,
-                          color: color == null
-                              ? colors.ink
-                              : const Color(0xFFFFFFFF),
+                          color: switch (color) {
+                            null => colors.ink,
+                            final color when color.computeLuminance() > 0.3 =>
+                              const Color(0xFF14060A),
+                            _ => const Color(0xFFFFFFFF),
+                          },
                         )
                       : color == null
                       ? Icon(

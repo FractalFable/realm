@@ -30,6 +30,11 @@ class const _LooksPage({required final PlayerLooks looks})
 class _LooksPageState extends State<_LooksPage> {
   bool _isMine = true;
 
+  /// Whether the arrow of the preview has no target yet: after its color for
+  /// that was chosen. After a style was chosen it is on its target, as in the
+  /// tiles, because only there it has everything, such as the cross.
+  bool _isAiming = false;
+
   /// What is being added now, or what went wrong with it.
   LookKind? _adding;
   ({LookKind kind, String text})? _problem;
@@ -176,7 +181,9 @@ class _LooksPageState extends State<_LooksPage> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Center(child: _Preview(look: _look)),
+                    child: Center(
+                      child: _Preview(look: _look, isAiming: _isAiming),
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -197,7 +204,7 @@ class _LooksPageState extends State<_LooksPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
-                child: _Preview(look: _look),
+                child: _Preview(look: _look, isAiming: _isAiming),
               ),
             ),
           );
@@ -301,10 +308,33 @@ class _LooksPageState extends State<_LooksPage> {
                 text: style.label,
                 size: const Size(108, 62),
                 isChosen: _look.arrow == style,
-                onPressed: () => _looks.look = _look.copyWith(arrow: style),
+                onPressed: () {
+                  setState(() => _isAiming = false);
+                  _looks.look = _look.copyWith(arrow: style);
+                },
                 child: _ArrowSample(style),
               ),
           ],
+        ),
+        const Text('Color on a target'),
+        ArrowColors(
+          name: 'arrow',
+          label: 'Color on a target',
+          chosen: _look.arrowColor,
+          onChosen: (color) {
+            setState(() => _isAiming = false);
+            _looks.look = _look.copyWith(arrowColor: color);
+          },
+        ),
+        const Text('Color while you aim'),
+        ArrowColors(
+          name: 'aim',
+          label: 'Color while you aim',
+          chosen: _look.aimColor,
+          onChosen: (color) {
+            setState(() => _isAiming = true);
+            _looks.look = _look.copyWith(aimColor: color);
+          },
         ),
         const OwnCardPicturesList(),
       ],
@@ -562,7 +592,12 @@ class const _ArrowSample(final ArrowStyle style) extends StatelessWidget {
 }
 
 /// A small table with a few cards on it, one of which attacks.
-class const _Preview({required final PlayerLook look}) extends StatefulWidget {
+class const _Preview({
+  required final PlayerLook look,
+
+  /// Whether the attack has no target yet.
+  required final bool isAiming,
+}) extends StatefulWidget {
   @override
   State<_Preview> createState() => _PreviewState();
 }
@@ -623,6 +658,7 @@ class _PreviewState extends State<_Preview> {
                     to: () => _rectOf(_target),
                     progress: kAlwaysCompleteAnimation,
                     moves: kAlwaysCompleteAnimation,
+                    isSure: !widget.isAiming,
                   ),
                 ],
               ),
