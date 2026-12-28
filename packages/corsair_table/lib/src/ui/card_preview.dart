@@ -39,6 +39,10 @@ class const CardPreview({
   final Widget? actions,
   super.key,
 }) extends StatelessWidget {
+  /// How thick the frame of a large picture is, in the color of the ring in the
+  /// card that the mouse pointer is on.
+  static const _frame = 5.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -57,6 +61,9 @@ class const CardPreview({
       }.difference(printed.ownKeywords))
         '+${cardKeywordLabel(keyword, words)}',
     ];
+    final isReading = readingWidth != null;
+    // It lies on top of other cards, which often have the same white edge.
+    final frame = isReading ? _frame : 0.0;
     final art = switch (artWidth) {
       final width? => LargeCard(
         definition: definition,
@@ -68,7 +75,6 @@ class const CardPreview({
       ),
       null => null,
     };
-    final isReading = readingWidth != null;
     final reading = texts.body.copyWith(
       color: colors.ink,
       fontSize: 18,
@@ -137,11 +143,19 @@ class const CardPreview({
       final picture = art == null
           ? null
           : DecoratedBox(
+              key: const ValueKey('corsair_preview_frame'),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(artWidth! * 0.05),
-                boxShadow: shadow,
+                color: colors.brand,
+                borderRadius: BorderRadius.circular(
+                  math.max(10, artWidth! * 0.05) + frame,
+                ),
+                boxShadow: [
+                  ...shadow,
+                  // A line around it, for what has the color of the frame.
+                  BoxShadow(color: colors.ground, spreadRadius: 2),
+                ],
               ),
-              child: art,
+              child: Padding(padding: EdgeInsets.all(frame), child: art),
             );
       // The panel ends with the text, so that more of the table is in sight. A
       // very long text gets smaller, but none of it is cut off.
@@ -160,7 +174,8 @@ class const CardPreview({
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: width,
-                    maxHeight: BoardCardTile.heightFor(artWidth ?? width),
+                    maxHeight:
+                        BoardCardTile.heightFor(artWidth ?? width) + 2 * frame,
                   ),
                   child: panel,
                 ),
@@ -336,9 +351,10 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
     final height = math.min(620, math.max(240, room.height * 0.68));
     final isNarrow = room.width < 560;
     final width = math.min(
-      math.min(height, room.height) / BoardCardTile.ratio,
+      math.min(height, room.height - 2 * CardPreview._frame) /
+          BoardCardTile.ratio,
       // Room for a text beside it that is almost as wide.
-      (room.width - 8) / 1.85,
+      (room.width - 8 - 2 * CardPreview._frame) / 1.85,
     );
     return CardPreview(
       key: const ValueKey('corsair_card_preview'),
