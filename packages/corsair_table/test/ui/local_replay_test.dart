@@ -161,6 +161,75 @@ void main() {
     });
   }
 
+  for (final (size, brightness, seed) in const [
+    (Size(1920, 1080), Brightness.light, 0xFF6B2D5C),
+    (Size(1280, 800), Brightness.dark, 0xFF6B2D5C),
+    (Size(390, 844), Brightness.dark, 0xFF0B6E4F),
+    (Size(320, 568), Brightness.light, 0xFF0B6E4F),
+  ]) {
+    testWidgets('goes back to a checkpoint ($size)', (tester) async {
+      final isPhone = size.width < 640;
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.startSoloBot(playerDeck: redDeck, botDeck: blueDeck);
+      await pumpTable(
+        tester,
+        cubit,
+        size: size,
+        brightness: brightness,
+        seed: seed,
+      );
+      TableActive table() => cubit.state as TableActive;
+      Future<void> tap(String name) async {
+        await tester.tap(_key(name));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('when the match is over'), findsOneWidget);
+      expect(_key('corsair_back_to_checkpoint'), findsNothing);
+      await finishSetupToMain(cubit);
+      await cubit.concede();
+      await tester.pumpAndSettle();
+      expect(_key('corsair_play_again'), findsOneWidget);
+      // On a phone, it is in the menu.
+      expect(
+        _key('corsair_watch_local_replay'),
+        isPhone ? findsNothing : findsOneWidget,
+      );
+      await tap('corsair_table_menu');
+      expect(_key('corsair_watch_local_replay'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      await tap('corsair_back_to_checkpoint');
+      expect(table().isTry, isTrue);
+      expect(find.textContaining('keeps its result'), findsOneWidget);
+      await finishSetupToMain(cubit);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(cubit.checkpoints, hasLength(2));
+
+      // A try can be left before it is over. The newest is the first.
+      await tap('corsair_table_menu');
+      await tap('corsair_menu_checkpoint');
+      expect(find.text('Before the first turn'), findsOneWidget);
+      await tap('corsair_checkpoint_0');
+      expect(table().isViewerMainPhase, isTrue);
+
+      await cubit.concede();
+      await tester.pumpAndSettle();
+      expect(_key('corsair_try_again'), findsNothing);
+      await tap('corsair_back_to_checkpoint');
+      await tap('corsair_checkpoint_cancel');
+      expect(table().projectedState.isGameOver, isTrue);
+      await tap('corsair_back_to_review');
+      expect(table().mode, TableMode.replay);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('replay auto-play timer', () {
     test('advances at 1x and 2x and stops at end of replay', () async {
       final recorder = TableCubit(catalog: catalog);

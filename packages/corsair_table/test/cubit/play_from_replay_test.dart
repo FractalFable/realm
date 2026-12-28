@@ -129,8 +129,7 @@ void main() {
     );
     cubit.playFromHere();
     await play(cubit, 3);
-    expect(cubit.canMarkMoment, isFalse);
-    expect(cubit.markMoment(), isFalse);
+    expect(cubit.markMoment(), isTrue);
     // A report is still possible.
     expect(cubit.matchLog(note: 'Odd')?.mode, MatchRecord.tryMode);
     await cubit.concede();
@@ -216,6 +215,85 @@ void main() {
     cubit.playFromHere();
     expect(table(cubit).mode, TableMode.goldfish);
     expect(table(cubit).p2Handle, 'Goldfish');
+  });
+
+  test(
+    'a checkpoint leads back once the match is over, which counts',
+    () async {
+      final cubit = open();
+      await cubit.startSoloBot(playerDeck: red, seed: 5, playerHandle: 'Ana');
+      await play(cubit, 12);
+      expect(cubit.markMoment(), isTrue);
+      expect(cubit.markMoment(), isTrue);
+      final point = cubit.checkpoints.single;
+      final before = table(cubit).projectedState.toJson();
+      expect(point.ownLife, table(cubit).bottomBoard.life.length);
+
+      // Not while the match that counts goes on.
+      expect(cubit.canGoBackToCheckpoint, isFalse);
+      final now = cubit.state;
+      cubit.backToCheckpoint(point);
+      expect(cubit.state, now);
+
+      await play(cubit, 5);
+      await cubit.concede();
+      final played = cubit.localReplayRecord!.toJson();
+      final kept = {...storage.texts};
+      expect(cubit.canGoBackToCheckpoint, isTrue);
+      cubit.backToCheckpoint(point);
+      expect(table(cubit).isTry, isTrue);
+      expect(table(cubit).projectedState.toJson(), before);
+
+      // One more in the try, and back to each of them, at any time.
+      await play(cubit, 3);
+      expect(cubit.markMoment(), isTrue);
+      final second = table(cubit).projectedState.toJson();
+      expect(cubit.checkpoints, hasLength(2));
+      await play(cubit, 2);
+      cubit.backToCheckpoint(cubit.checkpoints.last);
+      expect(table(cubit).projectedState.toJson(), second);
+      await cubit.concede();
+      cubit.backToCheckpoint(cubit.checkpoints.first);
+      expect(table(cubit).projectedState.toJson(), before);
+
+      // The match is as it was, and so is its replay.
+      expect(storage.texts, kept);
+      await cubit.backToReplay();
+      expect(table(cubit).replayRecord!.toJson(), played);
+      expect(table(cubit).replayStep, point.replayStep);
+      cubit.playFromHere();
+      expect(cubit.checkpoints, hasLength(2));
+
+      await cubit.startSoloBot(playerDeck: red, seed: 6);
+      expect(cubit.checkpoints, isEmpty);
+    },
+  );
+
+  test('checkpoints are still there after a reload', () async {
+    final before = open();
+    await before.startSoloBot(playerDeck: red, seed: 5);
+    expect(before.markMoment(), isTrue);
+    await play(before, 9);
+    expect(before.markMoment(), isTrue);
+    await play(before, 2);
+
+    final after = open();
+    expect(await after.resumeLocalMatch(.soloBot), isTrue);
+    expect(
+      [for (final point in after.checkpoints) point.start.toJson()],
+      [for (final point in before.checkpoints) point.start.toJson()],
+    );
+    expect(after.checkpoints, hasLength(2));
+    // Marked again, it is still the same one.
+    expect(after.markMoment(), isTrue);
+    expect(after.markMoment(), isTrue);
+    expect(after.checkpoints, hasLength(3));
+    await after.concede();
+    // The end is for a report only.
+    expect(after.markMoment(), isTrue);
+    expect(after.checkpoints, hasLength(3));
+    after.backToCheckpoint(after.checkpoints.first);
+    expect(table(after).isPlaying, isTrue);
   });
 
   test('nothing goes on from the end of a match', () async {

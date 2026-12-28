@@ -1,6 +1,7 @@
 /// Responsive interactive card battle playmat, solo bot, online match, and replay UI.
 library;
 
+export 'src/cubit/checkpoint.dart';
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
 export 'src/repositories/local_match_store.dart';

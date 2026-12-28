@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../repositories/local_match_store.dart';
 import '../repositories/match_log_store.dart';
 import '../repositories/match_repository.dart';
+import 'checkpoint.dart';
 import 'match_logger.dart';
 import 'table_state.dart';
 
@@ -113,8 +114,12 @@ class TableCubit extends Cubit<TableState> {
   /// The replay that is open, or from which this match goes on.
   _OpenReplay? _replay;
 
-  /// Where this match goes on from [_replay], and who looked at it then.
-  ({int step, ViewerRole viewer})? _tried;
+  /// The match up to where this one goes on, the step of [_replay] for that,
+  /// and who looked at it then.
+  ({ReplayRecord start, int step, ViewerRole viewer})? _tried;
+
+  /// See [checkpoints].
+  List<Checkpoint> _checkpoints = const [];
 
   /// Where the player sits in a solo or goldfish match.
   PlayerSeat _localSeat = .p1;
@@ -178,22 +183,36 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// Whether [markMoment] works at this table. The private log of an online match
-  /// is on the server, and that of a try is not kept.
-  bool get canMarkMoment => _logger != null && _tried == null;
+  /// is on the server, and there it would be unfair to go back.
+  bool get canMarkMoment => _logger != null;
 
   /// The moments that the player marked in this match.
   List<MatchMark> get marks => _logger?.marks ?? const [];
 
-  /// Marks what the player sees now in the private log, so that it is easy to
-  /// find there. Returns `false` if there is no such log or no room in it.
+  /// The moments to which [backToCheckpoint] can go, the newest last: those that
+  /// the player marked in this match, and in every try that came from it.
+  List<Checkpoint> get checkpoints => _checkpoints;
+
+  /// Whether [backToCheckpoint] works now. The match that counts has to end
+  /// first, but a try can be left at any time.
+  bool get canGoBackToCheckpoint => switch (state) {
+    TableActive(
+      mode: .soloBot || .goldfish,
+      :final isTry,
+      :final projectedState,
+    ) =>
+      _checkpoints.isNotEmpty && (isTry || projectedState.isGameOver),
+    _ => false,
+  };
+
+  /// Marks what the player sees now: as one of the [checkpoints] unless the
+  /// match is over, and in the private log, so that it is easy to find there.
+  /// Returns `false` if there is no such log or no room in it.
   bool markMoment() {
     final logger = _logger;
     final record = localReplayRecord;
     final table = state;
-    if (!canMarkMoment ||
-        logger == null ||
-        record == null ||
-        table is! TableActive) {
+    if (logger == null || record == null || table is! TableActive) {
       return false;
     }
     // The match can be ahead of what is shown.
@@ -206,8 +225,35 @@ class TableCubit extends Cubit<TableState> {
       return false;
     }
     logger.save(record);
+    _addCheckpoint(record, step, shown);
     return true;
   }
+
+  void _addCheckpoint(ReplayRecord record, int step, GameState shown) {
+    if (shown.isGameOver) {
+      return;
+    }
+    final checkpoint = Checkpoint(
+      start: _upTo(record, step),
+      replayStep: _tried?.step ?? step,
+      turn: shown.turnNumber,
+      ownLife: shown.boardOf(_localSeat).life.length,
+      opponentLife: shown.boardOf(_localSeat.opponent).life.length,
+    );
+    if (!_checkpoints.any(checkpoint.isSameAs)) {
+      _checkpoints = List.unmodifiable([..._checkpoints, checkpoint]);
+    }
+  }
+
+  static ReplayRecord _upTo(ReplayRecord record, int step) => ReplayRecord(
+    matchId: record.matchId,
+    packVersion: record.packVersion,
+    seed: record.seed,
+    p1Deck: record.p1Deck,
+    p2Deck: record.p2Deck,
+    actions: record.actions.take(step).toList(),
+    terms: record.terms,
+  );
 
   /// The private logs of the last matches on this device, the newest last.
   List<MatchRecord> loadMatchLogs() => _matchLogs?.loadAll() ?? const [];
@@ -255,22 +301,40 @@ class TableCubit extends Cubit<TableState> {
     if (record == null) {
       return;
     }
-    final p1Handle = _localP1Handle;
-    final p2Handle = _localP2Handle;
-    final isGoldfish = switch (state) {
-      TableActive(:final mode) => mode == .goldfish,
-      _ => false,
-    };
-    await loadReplay(
-      record: record,
-      p1Handle: p1Handle,
-      p2Handle: p2Handle,
+    await _openReplay(
+      _localReplay(record),
       viewer: viewer,
       initialStep: initialStep,
-      difficulty: _bot.difficulty,
-      isGoldfish: isGoldfish,
     );
   }
+
+  /// The replay of the local match, which has [record].
+  _OpenReplay _localReplay(ReplayRecord record) => (
+    record: record,
+    p1Handle: _localP1Handle,
+    p2Handle: _localP2Handle,
+    mode: switch (state) {
+      TableActive(mode: .goldfish) => .goldfish,
+      _ => .soloBot,
+    },
+    difficulty: _bot.difficulty,
+  );
+
+  /// Shows [replay] and keeps the [checkpoints].
+  Future<void> _openReplay(
+    _OpenReplay replay, {
+    required ViewerRole viewer,
+    required int initialStep,
+  }) => loadReplay(
+    record: replay.record,
+    p1Handle: replay.p1Handle,
+    p2Handle: replay.p2Handle,
+    viewer: viewer,
+    initialStep: initialStep,
+    difficulty: replay.difficulty,
+    isGoldfish: replay.mode == .goldfish,
+    checkpoints: _checkpoints,
+  );
 
   /// Whether [playFromHere] works at the step of the replay that is shown.
   bool get canPlayFromHere => switch (_replayGameState) {
@@ -292,53 +356,64 @@ class TableCubit extends Cubit<TableState> {
         shown.mode == .replay &&
         replay != null &&
         canPlayFromHere) {
-      _try(
-        replay,
-        step: shown.replayStep ?? 0,
+      final step = shown.replayStep ?? 0;
+      _try(replay, (
+        start: _upTo(replay.record, step),
+        step: step,
         viewer: shown.projectedState.viewer,
-      );
+      ));
     }
   }
 
-  /// Begins the try of [playFromHere] again.
+  /// Lets the player try something else from [checkpoint] on, see
+  /// [canGoBackToCheckpoint]. The match that counts keeps its result.
+  void backToCheckpoint(Checkpoint checkpoint) {
+    final record = localReplayRecord;
+    if (!canGoBackToCheckpoint || record == null) {
+      return;
+    }
+    _try(_replay ?? _localReplay(record), (
+      start: checkpoint.start,
+      step: checkpoint.replayStep,
+      viewer: _tried?.viewer ?? .p1,
+    ));
+  }
+
+  /// Begins the try of [playFromHere] or [backToCheckpoint] again.
   void tryAgain() {
     if ((_replay, _tried) case (final replay?, final tried?)) {
-      _try(replay, step: tried.step, viewer: tried.viewer);
+      _try(replay, tried);
     }
   }
 
-  /// Goes back from a try to the step of the replay where it began.
+  /// Goes back from a try to the step of the replay where it left the match.
   Future<void> backToReplay() async {
     if ((_replay, _tried) case (final replay?, final tried?)) {
-      await loadReplay(
-        record: replay.record,
-        p1Handle: replay.p1Handle,
-        p2Handle: replay.p2Handle,
-        viewer: tried.viewer,
-        initialStep: tried.step,
-        difficulty: replay.difficulty,
-        isGoldfish: replay.mode == .goldfish,
-      );
+      await _openReplay(replay, viewer: tried.viewer, initialStep: tried.step);
     }
   }
 
   void _try(
-    _OpenReplay replay, {
-    required int step,
-    required ViewerRole viewer,
-  }) {
-    final ReplayRecord(:p1Deck, :p2Deck, :seed, :terms, :actions) =
-        replay.record;
-    final from = replayToStep(_catalog, replay.record, step).valueOrNull;
+    _OpenReplay replay,
+    ({ReplayRecord start, int step, ViewerRole viewer}) tried,
+  ) {
+    final ReplayRecord(:p1Deck, :p2Deck, :seed, :terms, :actions) = tried.start;
+    final from = replayToStep(
+      _catalog,
+      tried.start,
+      actions.length,
+    ).valueOrNull;
     if (from == null || from.isGameOver) {
       return;
     }
+    final checkpoints = _checkpoints;
     _stopSessionTimers();
     _clearLocalMatch();
+    _checkpoints = checkpoints;
     _replay = replay;
-    _tried = (step: step, viewer: viewer);
-    _localSeat = viewer.seat ?? .p1;
-    _localActions.addAll(actions.take(step));
+    _tried = tried;
+    _localSeat = tried.viewer.seat ?? .p1;
+    _localActions.addAll(actions);
     _bot = SoloBot(_catalog, difficulty: replay.difficulty ?? .planning);
     var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
     if (replay.difficulty == null) {
@@ -575,7 +650,7 @@ class TableCubit extends Cubit<TableState> {
   ///
   /// For [playFromHere], [difficulty] is that of the bot in this match, or
   /// `null` if people played it, and [isGoldfish] says that the opponent only
-  /// passed.
+  /// passed. The [checkpoints] are still there after a try from this replay.
   Future<void> loadReplay({
     required ReplayRecord record,
     String p1Handle = 'Player 1',
@@ -584,10 +659,12 @@ class TableCubit extends Cubit<TableState> {
     int initialStep = 0,
     BotDifficulty? difficulty,
     bool isGoldfish = false,
+    List<Checkpoint> checkpoints = const [],
   }) async {
     _stopSessionTimers();
     await _disconnectOnline();
     _clearLocalMatch();
+    _checkpoints = checkpoints;
     final clamped = initialStep.clamp(0, record.actions.length);
     switch (replayToStep(_catalog, record, clamped)) {
       case EngineOk(:final value):
@@ -1251,6 +1328,15 @@ class TableCubit extends Cubit<TableState> {
       resumes: resumes,
       appVersion: _appVersion,
     );
+    if (resumes) {
+      final record = localReplayRecord!;
+      for (final MatchMark(:step) in marks) {
+        if (step > record.actions.length) continue;
+        if (replayToStep(_catalog, record, step).valueOrNull case final at?) {
+          _addCheckpoint(record, step, at);
+        }
+      }
+    }
     final state = _advanceAutomatedOpponent(initial, mode);
     _localState = state;
     _saveLog();
@@ -1675,6 +1761,7 @@ class TableCubit extends Cubit<TableState> {
     _replayGameState = null;
     _replay = null;
     _tried = null;
+    _checkpoints = const [];
     _localSeat = .p1;
     _localP1Deck = null;
     _localP2Deck = null;
