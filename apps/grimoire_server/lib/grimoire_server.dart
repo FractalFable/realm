@@ -26,6 +26,7 @@ RelicApp createGrimoireServerApp(
   final bootstrap = AppBootstrap(
     branding: config.branding,
     capabilities: AppCapabilities(
+      aiAssistantEnabled: config.allowsAi,
       enabledModules: {'grimoire', if (database != null) notesModule},
     ),
   );

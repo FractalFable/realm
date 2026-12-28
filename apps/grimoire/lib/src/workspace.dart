@@ -5,6 +5,7 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:grimoire_assistant/grimoire_assistant.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_notes/grimoire_notes.dart';
 import 'package:realm_a2ui/realm_a2ui.dart';
@@ -16,6 +17,7 @@ class Workspace extends StatefulWidget {
   const Workspace({
     required this.store,
     required this.bootstrap,
+    required this.openAi,
     super.key,
     this.onLock,
     this.actions = const [],
@@ -27,6 +29,9 @@ class Workspace extends StatefulWidget {
 
   /// The name of the app and what the server offers.
   final AppBootstrap bootstrap;
+
+  /// Makes what answers questions about the notes. Called once.
+  final AiRepository Function() openAi;
 
   /// Closes the vault, or `null` if there is none.
   final VoidCallback? onLock;
@@ -52,10 +57,16 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
 
+  late final _notes = _WorkspaceNotes(_cubit);
+
+  /// The conversation. It stays while the person looks at a note.
+  late final _assistant = AssistantCubit(widget.openAi(), _notes);
+
   @override
   void initState() {
     super.initState();
     unawaited(_cubit.load());
+    unawaited(_assistant.load());
     _active = this;
     _registerDebugExtension();
   }
@@ -65,6 +76,7 @@ class _WorkspaceState extends State<Workspace> {
     if (identical(_active, this)) {
       _active = null;
     }
+    unawaited(_assistant.close());
     // Saves what was typed last. The vault waits for that before it closes.
     unawaited(_cubit.close());
     super.dispose();
@@ -103,8 +115,35 @@ class _WorkspaceState extends State<Workspace> {
     child: GrimoireWorkspaceScreen(
       bootstrap: widget.bootstrap,
       onLock: widget.onLock,
+      onAsk: (showNote) => unawaited(
+        showAssistant(
+          context,
+          cubit: _assistant,
+          notes: _notes,
+          onOpenNote: showNote,
+          pageOrigin: kIsWeb ? Uri.base.origin : null,
+          isDemo: widget.onLock == null,
+        ),
+      ),
       actions: widget.actions,
       banner: widget.banner,
     ),
   );
+}
+
+/// The notes on the screen, for the assistant. Those in the trash are not there.
+class const _WorkspaceNotes(final GrimoireWorkspaceCubit _cubit)
+    implements ReadableNotes {
+  @override
+  List<NoteDocument> get notes => switch (_cubit.state) {
+    GrimoireWorkspaceReady(:final notes) => notes,
+    _ => const [],
+  };
+
+  @override
+  Stream<void> get changes => _cubit.stream;
+
+  @override
+  void setCloudAi(Set<String> ids, {required bool isAllowed}) =>
+      _cubit.setCloudAi(ids, isAllowed: isAllowed);
 }

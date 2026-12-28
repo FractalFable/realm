@@ -54,7 +54,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     required this.selectedNoteId,
     required this.searchQuery,
     required List<NoteSearchHit> searchHits,
-    required this.aiTrustTier,
     List<NoteDocument> trash = const [],
     Map<String, ScriptExecutionResult> scriptResults = const {},
     this.tagFilter = '',
@@ -88,9 +87,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
 
   /// The notes that match [searchQuery] and [tagFilter], best first.
   final List<NoteSearchHit> searchHits;
-
-  /// Active AI privacy tier controlling cloud-exclusion filtering.
-  final AiTrustTier aiTrustTier;
 
   /// Latest execution output keyed by [ScriptBlock.id].
   final Map<String, ScriptExecutionResult> scriptResults;
@@ -152,7 +148,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     String? searchQuery,
     String? tagFilter,
     List<NoteSearchHit>? searchHits,
-    AiTrustTier? aiTrustTier,
     Map<String, ScriptExecutionResult>? scriptResults,
     String? statusMessage,
     bool clearStatusMessage = false,
@@ -167,7 +162,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     searchQuery: searchQuery ?? this.searchQuery,
     tagFilter: tagFilter ?? this.tagFilter,
     searchHits: searchHits ?? this.searchHits,
-    aiTrustTier: aiTrustTier ?? this.aiTrustTier,
     scriptResults: scriptResults ?? this.scriptResults,
     statusMessage: clearStatusMessage
         ? null
@@ -186,7 +180,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
         other.selectedNoteId != selectedNoteId ||
         other.searchQuery != searchQuery ||
         other.tagFilter != tagFilter ||
-        other.aiTrustTier != aiTrustTier ||
         other.statusMessage != statusMessage ||
         other.saving != saving ||
         other.unreadableCount != unreadableCount ||
@@ -229,7 +222,6 @@ final class GrimoireWorkspaceReady extends GrimoireWorkspaceState {
     searchQuery,
     tagFilter,
     Object.hashAll(searchHits),
-    aiTrustTier,
     Object.hashAllUnordered([
       for (final e in scriptResults.entries) Object.hash(e.key, e.value),
     ]),
@@ -305,7 +297,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Goes up when a conflict of a note is found, and again when it is resolved.
   final Map<String, int> _conflicts = {};
 
-  /// Copies that a conflict made after this was closed, so no state has them.
+  /// What a conflict made after this was closed, so no state has it.
   final Map<String, NoteDocument> _lateCopies = {};
   Timer? _saveTimer;
   Timer? _retryTimer;
@@ -333,7 +325,6 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
           selectedNoteId: selectNoteId ?? '',
           searchQuery: '',
           searchHits: const [],
-          aiTrustTier: .strictLocal,
         ),
         all: notes,
       );
@@ -388,7 +379,6 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       _searchIndex.search(
         notes: state.notes,
         query: state.searchQuery,
-        trustTier: state.aiTrustTier,
         requiredTags: {if (state.tagFilter.isNotEmpty) state.tagFilter},
         graphDepth: 0,
         requireAllTerms: true,
@@ -483,10 +473,9 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// The title of a note that has none.
   static const untitled = 'Untitled';
 
-  /// Toggles `excludeFromCloudAi` on the active note.
-  void toggleExcludeFromCloudAi() => _edit(
-    (note) => note.copyWith(excludeFromCloudAi: !note.excludeFromCloudAi),
-  );
+  /// Lets cloud AI read the notes in [noteIds], or no longer.
+  void setCloudAi(Set<String> noteIds, {required bool isAllowed}) =>
+      _change(noteIds, (note) => note.copyWith(excludeFromCloudAi: !isAllowed));
 
   /// Appends [block] to the active note.
   void addBlock(NoteBlock block) =>
@@ -620,30 +609,38 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   static bool _isSameTag(String a, String b) =>
       a.toLowerCase() == b.toLowerCase();
 
+  /// Changes the active note.
   void _edit(NoteDocument Function(NoteDocument note) change) {
+    if (state case GrimoireWorkspaceReady(:final activeNote?)) {
+      _change({activeNote.id}, change);
+    }
+  }
+
+  void _change(
+    Set<String> noteIds,
+    NoteDocument Function(NoteDocument note) change,
+  ) {
     final current = state;
     if (current is! GrimoireWorkspaceReady) {
       return;
     }
-    final before = current.activeNote;
-    if (before == null) {
+    final changed = <String>{};
+    final notes = [
+      for (final note in current.notes)
+        if (noteIds.contains(note.id)) change(note) else note,
+    ];
+    for (final (index, note) in current.notes.indexed) {
+      if (notes[index] != note) {
+        changed.add(note.id);
+      }
+    }
+    if (changed.isEmpty) {
       return;
     }
-    final after = change(before);
-    if (after == before) {
-      return;
-    }
-    _changed.add(after.id);
+    _changed.addAll(changed);
     // Search and backlinks follow once it is saved, not with every letter.
     emit(
-      current.copyWith(
-        notes: [
-          for (final note in current.notes)
-            if (note.id == after.id) after else note,
-        ],
-        saving: .saving,
-        clearStatusMessage: true,
-      ),
+      current.copyWith(notes: notes, saving: .saving, clearStatusMessage: true),
     );
     _saveTimer?.cancel();
     _saveTimer = Timer(saveDelay, () => unawaited(flush()));
@@ -686,7 +683,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         return;
       }
       _changed.remove(id);
-      final note = _note(id) ?? _lateCopies.remove(id);
+      final note = _lateCopies.remove(id) ?? _note(id);
       if (note != null && !await _save(note)) {
         _changed.add(id);
         return;
@@ -697,6 +694,11 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Returns whether the store has [note] now, or a copy of it.
   Future<bool> _save(NoteDocument note) async {
     final base = _stored[note.id];
+    // The server has the text already, so nobody needs a copy of it.
+    final isOnlyPermission =
+        base != null &&
+        note.hasSameTextAs(base) &&
+        !_vaultStore.unsentNoteIds.contains(note.id);
     try {
       final saved = await _vaultStore.saveNote(
         base == null
@@ -709,7 +711,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return true;
     } on VaultRevisionConflictException catch (conflict) {
       _refused.remove(note.id);
-      await _resolve(conflict, sent: note);
+      await _resolve(conflict, sent: note, isOnlyPermission: isOnlyPermission);
       return true;
     } on VaultUnavailableException catch (error) {
       if (!_vaultStore.unsentNoteIds.contains(note.id)) {
@@ -750,27 +752,58 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
 
   /// Another device was faster. Its version takes the place of the note, and
   /// the person goes on in the copy that has their own text, [sent] and later.
+  ///
+  /// If the person has only changed whether cloud AI may read the note, there is
+  /// no copy, and that change goes on top of the other version. In any case, a
+  /// note that is closed on one of the two stays closed, with its copy: the
+  /// person counts on that.
   Future<void> _resolve(
     VaultRevisionConflictException conflict, {
     NoteDocument? sent,
+    bool isOnlyPermission = false,
+    bool isDeleting = false,
   }) async {
     final id = conflict.noteId;
     _countConflict(id);
-    final theirs = await _vaultStore.getNote(id);
+    var theirs = await _vaultStore.getNote(id);
     var mine = switch (conflict.copyId) {
       null => null,
       final copyId => await _vaultStore.getNote(copyId),
     };
+    var isMerged = false;
+    if (isOnlyPermission && theirs != null && mine != null) {
+      try {
+        await _vaultStore.deleteNote(mine.id, seen: mine);
+        mine = null;
+        isMerged = true;
+      } on Exception {
+        // Then there is a copy that nobody needs, which does no harm.
+      }
+    }
     final ready = state;
     if (ready is! GrimoireWorkspaceReady) {
       return;
     }
     final draft = _note(id);
-    final isNewer = _changed.remove(id);
+    final wasChanged = _changed.remove(id);
+    final isNewer =
+        wasChanged &&
+        !(isMerged && draft != null && draft.hasSameTextAs(sent!));
     final sentTitle = (sent ?? _stored[id])?.title;
-    _stored.remove(id);
+    final wasClosed = _stored.remove(id)?.excludeFromCloudAi ?? false;
     if (theirs != null) {
       _stored[id] = theirs;
+      final wanted = draft ?? sent ?? mine;
+      final isClosed = wanted?.excludeFromCloudAi ?? false;
+      final isOpenedHere =
+          isMerged && !isNewer && wasClosed && wanted != null && !isClosed;
+      if (isClosed != theirs.excludeFromCloudAi && (isClosed || isOpenedHere)) {
+        theirs = theirs.copyWith(excludeFromCloudAi: isClosed);
+        _changed.add(id);
+        if (this.isClosed) {
+          _lateCopies[id] = theirs;
+        }
+      }
     }
     if (mine != null) {
       _stored[mine.id] = mine;
@@ -786,7 +819,8 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
             : draft.title,
         blocks: draft.blocks,
         tags: draft.tags,
-        excludeFromCloudAi: draft.excludeFromCloudAi,
+        excludeFromCloudAi:
+            draft.excludeFromCloudAi || (theirs?.excludeFromCloudAi ?? false),
         createdAt: draft.createdAt,
         updatedAt: mine?.updatedAt ?? draft.updatedAt,
         revision: mine?.revision ?? 0,
@@ -811,6 +845,11 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
             ? mine.id
             : ready.selectedNoteId,
         statusMessage: switch ((mine, theirs)) {
+          (null, NoteDocument(isInTrash: true)) =>
+            '"$title" was put in the trash on another device.',
+          (null, null) => '"$title" was deleted on another device.',
+          (null, _) when !isDeleting =>
+            '"$title" was changed on another device, and now shows that text.',
           (null, _) =>
             '"$title" was changed on another device. Look at it again before '
                 'you delete it.',
@@ -1065,7 +1104,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
         );
       }
     } on VaultRevisionConflictException catch (conflict) {
-      await _resolve(conflict);
+      await _resolve(conflict, isDeleting: true);
     } on Exception catch (error) {
       if (state case final GrimoireWorkspaceReady ready when !isClosed) {
         emit(ready.copyWith(statusMessage: 'The note is still here. $error'));
@@ -1093,10 +1132,6 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       ),
     ),
   );
-
-  /// Switches the AI trust tier and refreshes filtered search hits.
-  void setAiTrustTier(AiTrustTier tier) =>
-      _searchAgain((state) => state.copyWith(aiTrustTier: tier));
 
   void _searchAgain(
     GrimoireWorkspaceReady Function(GrimoireWorkspaceReady state) change,

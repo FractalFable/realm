@@ -130,42 +130,38 @@ void main() {
       },
     );
 
-    test('filters search hits by AiTrustTier and executes scripts', () async {
-      final cubit = createCubit();
-      addTearDown(cubit.close);
+    test(
+      'finds notes that no cloud AI may read, and executes scripts',
+      () async {
+        final cubit = createCubit();
+        addTearDown(cubit.close);
 
-      await cubit.load();
-      cubit.updateSearchQuery('vault');
-      var ready = cubit.state as GrimoireWorkspaceReady;
-      expect(
-        ready.searchHits.map((h) => h.note.id),
-        contains('vault-overview'),
-      );
+        await cubit.load();
+        cubit.updateSearchQuery('vault');
+        var ready = cubit.state as GrimoireWorkspaceReady;
+        expect(
+          ready.searchHits.map((h) => h.note.id),
+          contains('vault-overview'),
+        );
 
-      cubit.setAiTrustTier(AiTrustTier.optInByokCloud);
-      ready = cubit.state as GrimoireWorkspaceReady;
-      expect(
-        ready.searchHits.map((h) => h.note.id),
-        isNot(contains('vault-overview')),
-      );
+        await cubit.runScriptBlock(
+          'b4',
+          approvedPermissions: const {ScriptPermission.readCurrentNote},
+        );
+        ready = cubit.state as GrimoireWorkspaceReady;
+        expect(ready.scriptResults['b4'], isA<ScriptErrorResult>());
 
-      await cubit.runScriptBlock(
-        'b4',
-        approvedPermissions: const {ScriptPermission.readCurrentNote},
-      );
-      ready = cubit.state as GrimoireWorkspaceReady;
-      expect(ready.scriptResults['b4'], isA<ScriptErrorResult>());
-
-      await cubit.runScriptBlock(
-        'b4',
-        approvedPermissions: const {
-          ScriptPermission.readCurrentNote,
-          ScriptPermission.emitA2ui,
-        },
-      );
-      ready = cubit.state as GrimoireWorkspaceReady;
-      expect(ready.scriptResults['b4'], isA<ScriptA2uiResult>());
-    });
+        await cubit.runScriptBlock(
+          'b4',
+          approvedPermissions: const {
+            ScriptPermission.readCurrentNote,
+            ScriptPermission.emitA2ui,
+          },
+        );
+        ready = cubit.state as GrimoireWorkspaceReady;
+        expect(ready.scriptResults['b4'], isA<ScriptA2uiResult>());
+      },
+    );
 
     test('finds only notes with every word, and what was just typed', () async {
       final cubit = createCubit();
@@ -191,7 +187,7 @@ void main() {
       expect(found(), ['script-playground']);
     });
 
-    test('keeps the search and the tier while a save is on its way', () async {
+    test('keeps the search while a save is on its way', () async {
       final saveGate = Completer<void>();
       final store = TestStore(buildSampleNotes());
       final cubit = createCubit(store: store);
@@ -207,14 +203,11 @@ void main() {
         ),
       );
       final saving = cubit.flush();
-      cubit
-        ..updateSearchQuery('script')
-        ..setAiTrustTier(AiTrustTier.optInByokCloud);
+      cubit.updateSearchQuery('sandboxed');
       saveGate.complete();
       await saving;
       final afterSave = cubit.state as GrimoireWorkspaceReady;
-      expect(afterSave.searchQuery, 'script');
-      expect(afterSave.aiTrustTier, AiTrustTier.optInByokCloud);
+      expect(afterSave.searchQuery, 'sandboxed');
       expect(afterSave.searchHits.map((h) => h.note.id), ['script-playground']);
     });
   });
@@ -368,7 +361,7 @@ void main() {
       final saving = cubit.flush();
       cubit
         ..setTitle('Interactive')
-        ..toggleExcludeFromCloudAi();
+        ..setCloudAi({'script-playground'}, isAllowed: false);
       gate.complete();
       await saving;
       expect(ready().activeNote!.title, 'Interactive');
@@ -578,6 +571,149 @@ void main() {
       expect(ready().activeNote!.title, 'Untitled');
     });
 
+    test(
+      'opens several notes to cloud AI at once, and saves only those',
+      () async {
+        Future<Set<String>> closed() async => {
+          for (final note in await store.listNotes())
+            if (note.excludeFromCloudAi) note.id,
+        };
+        final before = [for (final note in ready().notes) note.id];
+        cubit.setCloudAi({'vault-overview', 'gone'}, isAllowed: true);
+        await cubit.flush();
+        expect(await closed(), isEmpty);
+        cubit.setCloudAi(before.toSet(), isAllowed: false);
+        expect(ready().saving, NoteSaving.saving);
+        await cubit.flush();
+        expect(await closed(), before.toSet());
+        expect([for (final note in ready().notes) note.id], before);
+
+        final revisions = [for (final note in ready().notes) note.revision];
+        cubit.setCloudAi(before.toSet(), isAllowed: false);
+        await cubit.flush();
+        expect([for (final note in ready().notes) note.revision], revisions);
+      },
+    );
+
+    group('closing a note to cloud AI that another device has changed', () {
+      const id = 'script-playground';
+      NoteDocument shown() =>
+          ready().notes.singleWhere((note) => note.id == id);
+
+      setUp(() => store.changeElsewhere(id, 'theirs'));
+
+      test('closes their version, without a copy', () async {
+        cubit.setCloudAi({id}, isAllowed: false);
+        await cubit.flush();
+        expect(ready().notes, hasLength(2));
+        expect(textOf(shown()), 'theirs');
+        expect(shown().excludeFromCloudAi, isTrue);
+        expect(store.notes, hasLength(2));
+        expect(textOf(store.notes[id]), 'theirs');
+        expect(store.notes[id]!.excludeFromCloudAi, isTrue);
+        expect(ready().statusMessage, contains('now shows that text'));
+      });
+
+      test('also when the notes are locked meanwhile', () async {
+        final gate = Completer<void>();
+        store.gate = gate.future;
+        cubit.setCloudAi({id}, isAllowed: false);
+        final closing = cubit.close();
+        gate.complete();
+        await closing;
+        expect(textOf(store.notes[id]), 'theirs');
+        expect(store.notes[id]!.excludeFromCloudAi, isTrue);
+      });
+
+      test('keeps what was typed at the same time', () async {
+        type('mine');
+        cubit.setCloudAi({id}, isAllowed: false);
+        await cubit.flush();
+        expect(ready().notes, hasLength(3));
+        expect(textOf(ready().activeNote), 'mine');
+        expect(textOf(store.notes[id]), 'theirs');
+        expect(store.notes[id]!.excludeFromCloudAi, isTrue);
+      });
+
+      test('keeps what was typed during the save', () async {
+        final gate = Completer<void>();
+        store.gate = gate.future;
+        cubit.setCloudAi({id}, isAllowed: false);
+        final saving = cubit.flush();
+        type('mine');
+        gate.complete();
+        await saving;
+        expect(textOf(ready().activeNote), 'mine');
+        expect(ready().activeNote!.id, isNot(id));
+        expect(ready().activeNote!.excludeFromCloudAi, isTrue);
+        expect(textOf(shown()), 'theirs');
+        expect(shown().excludeFromCloudAi, isTrue);
+      });
+
+      test('keeps text that no server has yet', () async {
+        store.failure = const VaultUnavailableException('No connection.');
+        type('mine');
+        await cubit.flush();
+        cubit.setCloudAi({id}, isAllowed: false);
+        store.failure = null;
+        await cubit.flush();
+        expect(store.notes.values.map(textOf), containsAll(['mine', 'theirs']));
+      });
+
+      test('opens theirs only if the person has opened it here', () async {
+        final note = store.notes[id]!;
+        store.notes[id] = note.copyWith(excludeFromCloudAi: true);
+        type('mine');
+        type('Sandboxed JS runs locally with explicit capability grants.');
+        await cubit.flush();
+        expect(store.notes[id]!.excludeFromCloudAi, isTrue);
+        expect(shown().excludeFromCloudAi, isTrue);
+
+        store.changeElsewhere(id, 'theirs again');
+        cubit.setCloudAi({id}, isAllowed: true);
+        await cubit.flush();
+        expect(textOf(store.notes[id]), 'theirs again');
+        expect(store.notes[id]!.excludeFromCloudAi, isFalse);
+      });
+
+      test('says that theirs is in the trash', () async {
+        store.notes[id] = store.notes[id]!.movedToTrash(DateTime.utc(2027));
+        cubit.setCloudAi({id}, isAllowed: false);
+        await cubit.flush();
+        expect(ready().statusMessage, contains('in the trash'));
+        expect(ready().trash.single.excludeFromCloudAi, isTrue);
+      });
+
+      test('shows their text if closing it had to wait', () {
+        fakeAsync((time) {
+          store.unsent[id] = store.notes[id]!.copyWith(
+            excludeFromCloudAi: true,
+          );
+          store.onlyCloses.add(id);
+          final later = createCubit(store: store);
+          GrimoireWorkspaceReady now() => later.state as GrimoireWorkspaceReady;
+          unawaited(later.load(selectNoteId: id));
+          time.flushMicrotasks();
+          store.changeElsewhere(id, 'theirs again');
+          time.elapse(GrimoireWorkspaceCubit.retryDelay);
+          expect(textOf(now().activeNote), 'theirs again');
+          expect(now().activeNote!.excludeFromCloudAi, isTrue);
+          expect(now().notes, hasLength(2));
+          expect(now().statusMessage, contains('now shows that text'));
+          unawaited(later.close());
+          time.flushMicrotasks();
+        });
+      });
+
+      test('leaves a copy that cannot be deleted', () async {
+        store.deleteFailure = const VaultUnavailableException('No.');
+        cubit.setCloudAi({id}, isAllowed: false);
+        await cubit.flush();
+        expect(ready().notes, hasLength(3));
+        expect(store.notes[id]!.excludeFromCloudAi, isTrue);
+      });
+    });
+
     test('counts notes that cannot be read', () async {
       store.unreadableCount = 2;
       await cubit.refresh();
@@ -591,13 +727,18 @@ void main() {
       required AppBootstrap bootstrap,
       required Brightness brightness,
       VoidCallback? onLock,
+      void Function(ValueChanged<String> showNote)? onAsk,
     }) => BlocProvider<GrimoireWorkspaceCubit>.value(
       value: cubit,
       child: RealmApp(
         title: 'Example Realm',
         branding: bootstrap.branding,
         brightness: brightness,
-        home: GrimoireWorkspaceScreen(bootstrap: bootstrap, onLock: onLock),
+        home: GrimoireWorkspaceScreen(
+          bootstrap: bootstrap,
+          onLock: onLock,
+          onAsk: onAsk,
+        ),
       ),
     );
 
@@ -658,144 +799,144 @@ void main() {
       expect(darkScheme.colors.brand, isNot(equals(lightScheme.colors.brand)));
     });
 
-    testWidgets(
-      'supports interactive blocks, RAG trust toggle, locking, and a11y',
-      (tester) async {
-        final semantics = tester.ensureSemantics();
-        final cubit = createCubit();
-        addTearDown(cubit.close);
-        await cubit.load();
-        NoteSaving? savedWhenLocked;
+    testWidgets('supports interactive blocks, asking, locking, and a11y', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final cubit = createCubit();
+      addTearDown(cubit.close);
+      await cubit.load();
+      NoteSaving? savedWhenLocked;
 
-        final bootstrap = AppBootstrap(
-          branding: AppBranding(
-            name: 'Example Grimoire',
-            primaryColorArgb: 0xFF283593,
-          ),
-          capabilities: AppCapabilities(
-            aiAssistantEnabled: true,
-            enabledModules: const {'grimoire'},
+      final bootstrap = AppBootstrap(
+        branding: AppBranding(
+          name: 'Example Grimoire',
+          primaryColorArgb: 0xFF283593,
+        ),
+        capabilities: AppCapabilities(
+          aiAssistantEnabled: true,
+          enabledModules: const {'grimoire'},
+        ),
+      );
+
+      try {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        await tester.pumpWidget(
+          buildHarness(
+            cubit: cubit,
+            bootstrap: bootstrap,
+            brightness: .light,
+            onLock: () => savedWhenLocked =
+                (cubit.state as GrimoireWorkspaceReady).saving,
+            onAsk: (showNote) => showNote('script-playground'),
           ),
         );
+        await tester.pumpAndSettle();
 
-        try {
-          await tester.binding.setSurfaceSize(const Size(390, 844));
-          await tester.pumpWidget(
-            buildHarness(
-              cubit: cubit,
-              bootstrap: bootstrap,
-              brightness: .light,
-              onLock: () => savedWhenLocked =
-                  (cubit.state as GrimoireWorkspaceReady).saving,
-            ),
-          );
-          await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_note_vault-overview')),
+        );
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_note_vault-overview')),
-          );
-          await tester.pumpAndSettle();
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        await tester.pumpAndSettle();
 
-          await tester.binding.setSurfaceSize(const Size(1280, 800));
-          await tester.pumpAndSettle();
+        // Toggle checklist block
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_checklist_b1-check')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          ((cubit.state as GrimoireWorkspaceReady).activeNote!.blocks[1]
+                  as RichTextBlock)
+              .checked,
+          isTrue,
+        );
 
-          // Toggle checklist block
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_checklist_b1-check')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            ((cubit.state as GrimoireWorkspaceReady).activeNote!.blocks[1]
-                    as RichTextBlock)
-                .checked,
-            isTrue,
-          );
+        // Toggle web embed interactive mode
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_embed_toggle_b3')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          ((cubit.state as GrimoireWorkspaceReady).activeNote!.blocks[3]
+                  as WebEmbedBlock)
+              .allowInteractive,
+          isTrue,
+        );
 
-          // Toggle web embed interactive mode
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_embed_toggle_b3')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            ((cubit.state as GrimoireWorkspaceReady).activeNote!.blocks[3]
-                    as WebEmbedBlock)
-                .allowInteractive,
-            isTrue,
-          );
+        // Execute script block emitting A2UI
+        await tester.tap(find.byKey(const ValueKey('grimoire_script_run_b4')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('realm_a2ui_surface_script_b4')),
+          findsOneWidget,
+        );
 
-          // Execute script block emitting A2UI
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_script_run_b4')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('realm_a2ui_surface_script_b4')),
-            findsOneWidget,
-          );
+        // Navigate via NoteLinkBlock and back via backlink ActionChip
+        await tester.tap(find.byKey(const ValueKey('grimoire_link_b2')));
+        await tester.pumpAndSettle();
+        expect(
+          (cubit.state as GrimoireWorkspaceReady).activeNote?.id,
+          'script-playground',
+        );
 
-          // Navigate via NoteLinkBlock and back via backlink ActionChip
-          await tester.tap(find.byKey(const ValueKey('grimoire_link_b2')));
-          await tester.pumpAndSettle();
-          expect(
-            (cubit.state as GrimoireWorkspaceReady).activeNote?.id,
-            'script-playground',
-          );
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_backlink_vault-overview')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          (cubit.state as GrimoireWorkspaceReady).activeNote?.id,
+          'vault-overview',
+        );
 
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_backlink_vault-overview')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            (cubit.state as GrimoireWorkspaceReady).activeNote?.id,
-            'vault-overview',
-          );
+        // Say what cloud AI may read, and ask.
+        await tester.tap(find.byKey(const ValueKey('grimoire_cloud_ai_chip')));
+        await tester.pumpAndSettle();
+        expect(
+          (cubit.state as GrimoireWorkspaceReady)
+              .activeNote!
+              .excludeFromCloudAi,
+          isFalse,
+        );
+        await tester.tap(find.byKey(const ValueKey('grimoire_ask_button')));
+        await tester.pumpAndSettle();
+        expect(
+          (cubit.state as GrimoireWorkspaceReady).activeNote?.id,
+          'script-playground',
+        );
 
-          // Switch AI trust tier to BYOK cloud and confirm cloud-excluded note disappears from search list
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_trust_tier_toggle')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('grimoire_note_vault-overview')),
-            findsNothing,
-          );
-          expect(
-            find.byKey(const ValueKey('grimoire_note_script-playground')),
-            findsOneWidget,
-          );
+        // Locking first saves what was typed.
+        await tester.tap(
+          find.byKey(const ValueKey('grimoire_note_script-playground')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('grimoire_text_s1')),
+          'Typed just now',
+        );
+        await tester.tap(find.byKey(const ValueKey('grimoire_lock_button')));
+        await tester.pumpAndSettle();
+        expect(savedWhenLocked, NoteSaving.saved);
 
-          // Locking first saves what was typed.
-          await tester.tap(
-            find.byKey(const ValueKey('grimoire_note_script-playground')),
-          );
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('grimoire_text_s1')),
-            'Typed just now',
-          );
-          await tester.tap(find.byKey(const ValueKey('grimoire_lock_button')));
-          await tester.pumpAndSettle();
-          expect(savedWhenLocked, NoteSaving.saved);
+        expect(
+          find.byKey(const ValueKey('grimoire_active_note_title')),
+          findsOneWidget,
+        );
 
-          expect(
-            find.byKey(const ValueKey('grimoire_active_note_title')),
-            findsOneWidget,
-          );
-
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        } finally {
-          await tester.binding.setSurfaceSize(null);
-          semantics.dispose();
-        }
-      },
-    );
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      } finally {
+        await tester.binding.setSurfaceSize(null);
+        semantics.dispose();
+      }
+    });
 
     for (final (name, size, scale, brightness, color) in const [
       ('a phone', Size(390, 844), 1.0, Brightness.light, 0xFF283593),

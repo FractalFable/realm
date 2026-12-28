@@ -24,7 +24,7 @@ Rather than baking venue names, colors, logos, or feature toggles into builds, c
 
 ## 3. Server-Only Secrets & BYOK API Keys
 
-- **Never ship API keys in Flutter clients.** All LLM, payment, POS/fiscal, email, and SMS calls proxy through the Dart backend.
+- **Never ship API keys in Flutter clients.** All LLM, payment, POS/fiscal, email, and SMS calls proxy through the Dart backend. The one exception is a **person's own key** for a language model in Grimoire: its server must not see notes, so the app keeps the key sealed on the device (`SealedSettings`) and asks the service itself (`packages/grimoire_assistant`).
 - **Infrastructure secrets** (database credentials, JWT signing keys, `REALM_MASTER_KEY`):
   - *Local dev*: gitignored `.env` paired with a committed `.env.example` containing placeholder keys only.
   - *Staging / Production*: **Docker Secrets** (`/run/secrets/*` or `*_FILE` env pointers), `systemd` `LoadCredential`, or **SOPS + `age`** encrypted files—avoid plaintext `.env` files on production hosts.

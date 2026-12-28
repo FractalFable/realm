@@ -1,6 +1,9 @@
 # Runs Grimoire on one server. How to use it: README.md.
 name: grimoire
 
+# What a page may ask with somebody's own key. Empty turns that off.
+x-ai-origins: &ai_origins ${AI_ORIGINS-https://api.anthropic.com https://api.openai.com http://localhost:* http://127.0.0.1:*}
+
 x-service: &service
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
@@ -15,6 +18,7 @@ services:
     build: { context: ../.., dockerfile: deploy/grimoire/Dockerfile, target: caddy }
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      AI_ORIGINS: *ai_origins
     ports: ["80:80", "443:443", "443:443/udp"]
     networks: [edge]
     volumes: ["caddy_data:/data"]
@@ -39,6 +43,7 @@ services:
       # Right because only Caddy can reach this service.
       TRUST_PROXY: "true"
       GRIMOIRE_NAME: ${GRIMOIRE_NAME:-}
+      AI_ORIGINS: *ai_origins
       GRIMOIRE_COLOR: ${GRIMOIRE_COLOR:-}
     networks: [edge, database]
     secrets: [database_url]

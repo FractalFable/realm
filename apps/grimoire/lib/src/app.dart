@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:grimoire_assistant/grimoire_assistant.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:grimoire_protocol/grimoire_protocol.dart';
 import 'package:grimoire_vault/grimoire_vault.dart';
@@ -27,6 +28,7 @@ class GrimoireApp extends StatefulWidget {
     required this.storage,
     required this.offlineStorage,
     super.key,
+    this.openAi = DirectAiRepository.new,
     this.brightness,
   });
 
@@ -45,6 +47,9 @@ class GrimoireApp extends StatefulWidget {
   /// Keeps their encrypted notes on this device too.
   final OfflineStorage offlineStorage;
 
+  /// Asks the model that somebody has chosen in their settings.
+  final AiRepository Function(PrivateSettings settings) openAi;
+
   /// Light or dark, or `null` to follow the device.
   final Brightness? brightness;
 
@@ -54,6 +59,7 @@ class GrimoireApp extends StatefulWidget {
 
 class _GrimoireAppState extends State<GrimoireApp> {
   late final LocalVaultStore _demoStore = createDemoStore();
+  final _demoSettings = InMemoryPrivateSettings();
   late final _copy = OfflineCopy(widget.offlineStorage);
   late final _auth = OfflineAuthRepository(
     widget.authRepository,
@@ -100,6 +106,7 @@ class _GrimoireAppState extends State<GrimoireApp> {
 
   Widget _demo() => Workspace(
     store: _demoStore,
+    openAi: () => widget.openAi(_demoSettings),
     bootstrap: widget.bootstrap,
     banner: const DemoBanner(),
   );
@@ -139,10 +146,11 @@ class _GrimoireAppState extends State<GrimoireApp> {
       },
       child: VaultGate(
         footer: const SignOutButton(),
-        builder: (context, store, _) {
+        builder: (context, store, settings) {
           final vault = context.read<VaultCubit>();
           return Workspace(
             store: store,
+            openAi: () => widget.openAi(settings),
             bootstrap: widget.bootstrap,
             onLock: () => unawaited(vault.lock()),
             actions: const [AccountMenu()],

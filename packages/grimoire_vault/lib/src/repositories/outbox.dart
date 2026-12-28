@@ -55,9 +55,14 @@ final class MemoryStorage implements DeviceStorage {
 ///
 /// `sent` may have arrived although no answer came, so it has to be sent again
 /// just as it is. `next` was never sent, and builds on `sent`.
+///
+/// If it `onlyCloses`, its text is not from this device: it says no more than
+/// that cloud AI may not read the note. That holds for any newer text as well,
+/// so nobody needs a copy of the old one.
 typedef UnsentChange = ({
   EncryptedBlobEnvelope sent,
   EncryptedBlobEnvelope? next,
+  bool onlyCloses,
 });
 
 /// Keeps encrypted changes on this device until the server has them, so that
@@ -103,6 +108,7 @@ class Outbox(
       jsonEncode({
         'sent': change.sent.toJson(),
         'next': ?change.next?.toJson(),
+        if (change.onlyCloses) 'onlyCloses': true,
       }),
     );
     isStored ? _unstored.remove(noteId) : _unstored.add(noteId);
@@ -188,6 +194,7 @@ class Outbox(
       return (
         sent: read(json['sent']),
         next: json['next'] == null ? null : read(json['next']),
+        onlyCloses: json['onlyCloses'] == true,
       );
       // Whatever is wrong with it, it is no change that could be sent.
       // ignore: avoid_catches_without_on_clauses

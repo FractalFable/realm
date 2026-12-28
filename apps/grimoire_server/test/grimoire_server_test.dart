@@ -47,6 +47,7 @@ void main() {
       expect(boot.statusCode, 200);
       final bootstrap = AppBootstrap.fromJson(boot.body);
       expect(bootstrap.branding, config.branding);
+      expect(bootstrap.capabilities.aiAssistantEnabled, isFalse);
       expect(bootstrap.capabilities.enabledModules, {
         'grimoire',
       }, reason: 'without a database it keeps no notes, and has to say so');
@@ -66,6 +67,17 @@ void main() {
     },
   );
 
+  test('says that the pages may ask a language model', () {
+    bool allowsAi(String origins) =>
+        GrimoireServerConfig.fromEnvironment({'AI_ORIGINS': origins}).allowsAi;
+    expect(allowsAi(''), isFalse);
+    expect(allowsAi('  '), isFalse);
+    expect(
+      allowsAi('https://api.example.com http://localhost:* http://127.0.0.1:1'),
+      isTrue,
+    );
+  });
+
   test('settings are read, and wrong ones are explained', () {
     final read = GrimoireServerConfig.fromEnvironment(const {
       'GRIMOIRE_NAME': 'Example Notes',
@@ -84,6 +96,11 @@ void main() {
       {'PUBLIC_URL': 'https://example.com/notes'},
       {'TRUST_PROXY': 'yes'},
       {'PORT': '99999'},
+      {'AI_ORIGINS': 'https://ai.example.com/v1'},
+      {'AI_ORIGINS': 'https://ai.example.com; script-src *'},
+      {'AI_ORIGINS': 'https://ai.example.com,http://localhost:*'},
+      {'AI_ORIGINS': 'https://*'},
+      {'AI_ORIGINS': '*'},
     ]) {
       expect(
         () => GrimoireServerConfig.fromEnvironment(wrong),

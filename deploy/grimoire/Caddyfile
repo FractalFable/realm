@@ -15,10 +15,11 @@
 	encode zstd gzip
 
 	header {
-		# Pages may load and reach only this server, so injected code can neither run
-		# nor send a note or a passphrase away. Flutter needs 'wasm-unsafe-eval' to
+		# Pages may load only from this server, so injected code cannot run. They may
+		# reach only this server and the language models in AI_ORIGINS, to which people
+		# send parts of their notes with their own key. Flutter needs 'wasm-unsafe-eval' to
 		# draw, and 'unsafe-inline' for its <style> elements; neither lets a script in.
-		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' {$AI_ORIGINS}; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Resource-Policy same-origin
 		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
