@@ -54,7 +54,9 @@ class const TableMetrics._({
       final height = room.height - 22 - (rows + 2) * gap;
       final least = (isPhone ? 48 : 56) * grow;
       // Life and the piles are narrower than a card, but not too narrow.
-      final gaps = (places + 3) * gap;
+      // The line before the Characters lies between two gaps.
+      final line = places > 0 ? gap + ZoneDivider.width : 0;
+      final gaps = (places + 3) * gap + line;
       final beside = (width - gaps) / (places + 2 + 2 * _sideShare);
       final byWidth = stacked
           ? (width - (across - 1) * gap) / across
@@ -147,6 +149,41 @@ class const EmptySlot({
                 ),
               )
             : null,
+      ),
+    );
+  }
+}
+
+/// A faint line between the Leader and the Stage, and the Characters beside
+/// them.
+class const ZoneDivider({
+  required final double height,
+
+  /// Whether it is on a playmat with a design, and not on a plain one.
+  final bool isOnDesign = false,
+  super.key,
+}) extends StatelessWidget {
+  static const width = 2.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = isOnDesign
+        ? colors.inkSoft.withValues(alpha: 0.6)
+        : colors.lineStrong.withValues(alpha: 0.6);
+    final clear = color.withValues(alpha: 0);
+    return SizedBox(
+      width: width,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: .topCenter,
+            end: .bottomCenter,
+            colors: [clear, color, color, clear],
+            stops: const [0, 0.2, 0.8, 1],
+          ),
+        ),
       ),
     );
   }

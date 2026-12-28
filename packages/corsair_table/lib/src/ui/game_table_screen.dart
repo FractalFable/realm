@@ -1488,6 +1488,12 @@ class _BoardZoneSection extends StatelessWidget {
             [
               life,
               ...leaderAndStage,
+              if (characters.isNotEmpty)
+                ZoneDivider(
+                  key: ValueKey('corsair_zone_divider_${seat.name}'),
+                  height: cardHeight,
+                  isOnDesign: mat != null,
+                ),
               ...characters,
               Column(spacing: gap, children: piles),
             ],
