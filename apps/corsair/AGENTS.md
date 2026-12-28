@@ -5,4 +5,5 @@
 - **Public API**: `lib/src/corsair_app.dart`, `lib/src/routes.dart`, `lib/src/offline_repositories.dart`, `lib/src/mode_match.dart` (`ModeMatchScreen`, the table for every solo mode), and `lib/main.dart`.
 - **Commands**: `(cd apps/corsair && flutter test --no-pub --reporter=failures-only)`, `(cd apps/corsair && flutter build web --no-pub)`, and `./scripts/check.sh --quiet`; preview against `corsair_server` with `node scripts/run_flows.mjs corsair`.
 - **Invariants**: Thin shell only (all game engine, deck rules, lobby, auth, and playmat logic live in `packages/corsair_*`); automatic offline fallback to built-in zero-IP starter decks and solo play when signed out or when the backend is unreachable; zero copyrighted/trademarked names, card codes, or artwork; zero hardcoded `http(s)://` URLs in `lib/`; `ValueKey` + `Semantics` identifiers on primary controls.
+- **Signed out is not server gone**: A screen that needs the account must tell the two apart (`CorsairSessionStatus.isServerGone`): "sign in" only helps in the first case. Test both (#469, #601).
 - **Tier**: Tier 2–3 (`apps/corsair/**`).
