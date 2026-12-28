@@ -54,6 +54,19 @@ void main() {
     expect(conditions(' Draw 1 card.\nLucky Hat: +1000 power.'), [
       'Lucky Hat:',
     ]);
+    expect(
+      conditions('[Activate: Main] [Once Per Turn] You may rest 1 card: Draw.'),
+      ['You may rest 1 card:'],
+    );
+    // Words in brackets are a part of the sentence around them.
+    expect(conditions('[On Play] If you have [A.B, C: D] or [Rush], draw.'), [
+      'If you have [A.B, C: D] or [Rush],',
+    ]);
+    expect(conditions('It has [Rush]. Then, draw 1 card.'), isEmpty);
+    expect(conditions('. Draw 1 card ... [Rush'), isEmpty);
+    expect(conditions('[Blocker] (It blocks.)\n[On Play] Pay 1: Draw.'), [
+      'Pay 1:',
+    ]);
     expect(conditions(''), isEmpty);
   });
 
@@ -83,6 +96,6 @@ void main() {
       for (final span in (text.textSpan! as TextSpan).children!)
         if (span is TextSpan && span.style?.fontWeight == .w800) span.text,
     ];
-    expect(bold, [' You may rest 1 card:']);
+    expect(bold, ['You may rest 1 card:']);
   });
 }

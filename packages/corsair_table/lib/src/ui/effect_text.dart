@@ -13,9 +13,30 @@ class const EffectText(
   static final _brackets = RegExp(r'\[([^\]]+)\]');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        for (final (:text, :isCondition) in effectParts(text))
+          ..._signed(
+            text,
+            isCondition ? const TextStyle(fontWeight: .w800) : null,
+          ),
+      ],
+    ),
+    style: style,
+    maxLines: maxLines,
+    overflow: maxLines == null ? null : .ellipsis,
+  );
+
+  List<InlineSpan> _signed(String text, TextStyle? own) {
     final spans = <InlineSpan>[];
     var from = 0;
+    void plainUntil(int end) {
+      if (end > from) {
+        spans.add(TextSpan(text: text.substring(from, end), style: own));
+      }
+    }
+
     for (final match in _brackets.allMatches(text)) {
       final label = match[1]!;
       final sign = EffectSign.of(label, words);
@@ -23,46 +44,38 @@ class const EffectText(
       if (sign == null) {
         continue;
       }
-      spans
-        ..addAll(_plain(text.substring(from, match.start)))
-        ..add(
-          WidgetSpan(
-            alignment: .middle,
-            child: _Sign(sign: sign, label: label, style: style),
-          ),
-        );
+      plainUntil(match.start);
+      spans.add(
+        WidgetSpan(
+          alignment: .middle,
+          child: _Sign(sign: sign, label: label, style: style),
+        ),
+      );
       from = match.end;
     }
-    spans.addAll(_plain(text.substring(from)));
-    return Text.rich(
-      TextSpan(children: spans),
-      style: style,
-      maxLines: maxLines,
-      overflow: maxLines == null ? null : .ellipsis,
-    );
+    plainUntil(text.length);
+    return spans;
   }
-
-  static List<InlineSpan> _plain(String text) => [
-    for (final (:text, :isCondition) in effectParts(text))
-      TextSpan(
-        text: text,
-        style: isCondition ? const TextStyle(fontWeight: .w800) : null,
-      ),
-  ];
 }
 
-// The full stops in "K.O." do not end one.
-final _sentence = RegExp(r'(?:[A-Z]\.|\.(?!\s|$)|[^.])+\.?');
+// What is in brackets belongs together, and the full stops in "K.O." do not end
+// a sentence.
+final _sentence = RegExp(r'(?:\[[^\]]*\]|[A-Z]\.|\.(?!\s|$)|[^.\n])+\.?|[.\n]');
 
-final _condition = RegExp(r'^\s*(?:[^:]+:|(?:Then, )?[Ii]f [^,]+,)(?= )');
+// First the signs that say when, and then what has to be paid or true.
+final _condition = RegExp(
+  r'^((?:\s*\[[^\]]*\])*\s*)'
+  r'((?:\[[^\]]*\]|[^:\[])+:|(?:Then, )?[Ii]f (?:\[[^\]]*\]|[^,\[])+,)(?=\s)',
+);
 
 /// [text] in parts: what has to be paid or true, as in "You may rest 2 cards:"
 /// or "If you have 2 or less cards,", and what happens then.
 List<({String text, bool isCondition})> effectParts(String text) => [
   for (final sentence in _sentence.allMatches(text).map((match) => match[0]!))
-    if (_condition.stringMatch(sentence) case final condition?) ...[
-      (text: condition, isCondition: true),
-      (text: sentence.substring(condition.length), isCondition: false),
+    if (_condition.firstMatch(sentence) case final match?) ...[
+      if (match[1]!.isNotEmpty) (text: match[1]!, isCondition: false),
+      (text: match[2]!, isCondition: true),
+      (text: sentence.substring(match.end), isCondition: false),
     ] else
       (text: sentence, isCondition: false),
 ];
