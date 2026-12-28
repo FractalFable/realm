@@ -1,0 +1,498 @@
+part of '../game_engine.dart';
+
+/// Attacks, blocks, counters, and damage.
+extension _Battle on GameEngine {
+  EngineResult<GameState> _applyDeclareAttack(
+    GameState state,
+    PlayerSeat actor,
+    DeclareAttackAction action,
+  ) {
+    if (state.turnNumber < _rules.firstAttackTurn) {
+      return EngineErr(
+        RuleError(
+          code: .cannotAttackNow,
+          message: 'No attacks before turn ${_rules.firstAttackTurn}.',
+        ),
+      );
+    }
+    final board = state.boardOf(actor);
+    final opp = state.boardOf(actor.opponent);
+
+    CardInstance? attacker;
+    if (board.leader.instanceId == action.attackerInstanceId) {
+      attacker = board.leader;
+    } else {
+      for (final char in board.characters) {
+        if (char.instanceId == action.attackerInstanceId) {
+          attacker = char;
+          break;
+        }
+      }
+    }
+    if (attacker == null) {
+      return const EngineErr(
+        RuleError(code: .cardNotFound, message: 'Attacker not found on board.'),
+      );
+    }
+    if (attacker.rested) {
+      return const EngineErr(
+        RuleError(
+          code: .cannotAttackNow,
+          message: 'Rested cards cannot attack.',
+        ),
+      );
+    }
+    final attackerDef = catalog.require(attacker.cardId);
+    if (attackerDef.type == .character &&
+        state.waitsToAttack(attacker, catalog)) {
+      return const EngineErr(
+        RuleError(
+          code: .cannotAttackNow,
+          message:
+              'Characters cannot attack on the turn played without [Rush].',
+        ),
+      );
+    }
+    if (!state.canAttack(attacker, catalog)) {
+      return EngineErr(
+        RuleError(
+          code: .cannotAttackNow,
+          message: 'An effect keeps ${attackerDef.nameWithId} from attacking.',
+        ),
+      );
+    }
+
+    CardInstance? target;
+    for (final card in [opp.leader, ...opp.characters]) {
+      if (card.instanceId == action.targetInstanceId) {
+        target = card;
+      }
+    }
+    if (target == null) {
+      return const EngineErr(
+        RuleError(
+          code: .invalidAttackTarget,
+          message: 'Attack target not found on opponent board.',
+        ),
+      );
+    }
+    if (!state.canBeAttacked(target, catalog, attacker: attacker)) {
+      return EngineErr(
+        RuleError(
+          code: .invalidAttackTarget,
+          message:
+              'Cannot attack ${target == opp.leader
+                  ? 'the Leader'
+                  : target.rested
+                  ? 'a rested Character'
+                  : 'an active Character'}.',
+        ),
+      );
+    }
+
+    var next = _bumpSeq(state);
+    next = _rest(next, actor, attacker.instanceId);
+    next = next.copyWith(
+      battle: ActiveBattle(
+        attackerSeat: actor,
+        attackerInstanceId: attacker.instanceId,
+        defenderSeat: actor.opponent,
+        targetInstanceId: target.instanceId,
+        step: .attack,
+      ),
+    );
+    next = _appendLog(
+      next,
+      actor: actor,
+      type: 'attackDeclared',
+      kind: 'attack',
+      sourceInstanceId: attacker.instanceId,
+      targetInstanceIds: [target.instanceId],
+      message:
+          "${actor.name.toUpperCase()} attacked ${actor.opponent.name.toUpperCase()}'s "
+          '${_withPower(next, target.instanceId)} with '
+          '${_withPower(next, attacker.instanceId)}.',
+      explained: {attacker.instanceId},
+    );
+
+    return EngineOk(_enterPhase(next, _rules.attack.start));
+  }
+
+  List<CardInstance> _eligibleBlockers(
+    GameState state,
+    PlayerBoardState defenderBoard,
+    ActiveBattle battle,
+  ) {
+    final attacker = state.findInPlay(battle.attackerInstanceId)?.$2;
+    if (attacker != null && state.hasKeyword(attacker, .evasive, catalog)) {
+      return const [];
+    }
+    return [
+      for (final char in defenderBoard.characters)
+        if (char.instanceId != battle.targetInstanceId &&
+            state.canBlock(char, catalog))
+          char,
+    ];
+  }
+
+  EngineResult<GameState> _applyBattleAction(
+    GameState state,
+    PlayerSeat actor,
+    ActiveBattle battle,
+    GameAction action,
+  ) {
+    if (actor != battle.defenderSeat) {
+      return const EngineErr(
+        RuleError(
+          code: .notYourTurn,
+          message: 'Only the defending player may act during this battle step.',
+        ),
+      );
+    }
+
+    if (battle.step == .block) {
+      if (action is! DeclareBlockerAction) {
+        return const EngineErr(
+          RuleError(
+            code: .wrongPhase,
+            message: 'Declare a Blocker or pass during Block Step.',
+          ),
+        );
+      }
+      var next = _bumpSeq(state);
+      final blockerId = action.blockerInstanceId;
+      if (blockerId == null) {
+        return EngineOk(_leavePhase(next));
+      }
+      final defenderBoard = next.boardOf(actor);
+      final eligible = _eligibleBlockers(next, defenderBoard, battle);
+      CardInstance? blocker;
+      for (final candidate in eligible) {
+        if (candidate.instanceId == blockerId) {
+          blocker = candidate;
+          break;
+        }
+      }
+      if (blocker == null) {
+        return const EngineErr(
+          RuleError(
+            code: .invalidBlocker,
+            message: 'Chosen card is not an active eligible [Blocker].',
+          ),
+        );
+      }
+      next = _rest(next, actor, blocker.instanceId);
+      next = next.copyWith(
+        battle: battle.copyWith(
+          targetInstanceId: blocker.instanceId,
+          blockerUsed: true,
+        ),
+      );
+      next = _appendLog(
+        next,
+        actor: actor,
+        type: 'blockerDeclared',
+        kind: 'block',
+        sourceInstanceId: blocker.instanceId,
+        targetInstanceIds: [battle.attackerInstanceId],
+        message:
+            '${actor.name.toUpperCase()} blocked with '
+            '${_withPower(next, blocker.instanceId)}.',
+        explained: {blocker.instanceId},
+      );
+
+      final blockTriggers = _collectCardTriggers(
+        next,
+        actor,
+        blocker,
+        .onBlock,
+      );
+      return EngineOk(
+        _react(
+          _enqueueTriggers(next, blockTriggers),
+          .onBlockerUsed,
+          _Happening(seen: next, cards: {blocker.instanceId}),
+        ),
+      );
+    }
+
+    if (battle.step == .counter) {
+      if (action is PassCounterStepAction) {
+        return EngineOk(_leavePhase(_bumpSeq(state)));
+      }
+      if (action is! PlayCounterCardAction) {
+        return const EngineErr(
+          RuleError(
+            code: .wrongPhase,
+            message: 'Play a Counter card or pass Counter Step.',
+          ),
+        );
+      }
+      final defenderBoard = state.boardOf(actor);
+      final idx = defenderBoard.hand.indexWhere(
+        (c) => c.instanceId == action.handInstanceId,
+      );
+      if (idx == -1) {
+        return const EngineErr(
+          RuleError(code: .cardNotFound, message: 'Counter card not in hand.'),
+        );
+      }
+      final card = defenderBoard.hand[idx];
+      final def = catalog.require(card.cardId);
+
+      // Character Counter (+1000 / +2000 from hand)
+      final counter = state.counterOf(card, catalog);
+      if (def.type == .character || counter > 0) {
+        if (counter <= 0) {
+          return EngineErr(
+            RuleError(
+              code: .invalidCounter,
+              message: '${def.nameWithId} has no Counter value.',
+            ),
+          );
+        }
+        final remainingHand = List<CardInstance>.of(defenderBoard.hand)
+          ..removeAt(idx);
+        var next = _bumpSeq(state)
+            .withBoard(
+              actor,
+              defenderBoard.copyWith(
+                hand: remainingHand,
+                trash: [...defenderBoard.trash, card],
+              ),
+            )
+            .copyWith(
+              battle: battle.copyWith(
+                counterPowerBonus: battle.counterPowerBonus + counter,
+              ),
+            );
+        next = _appendLog(
+          next,
+          actor: actor,
+          type: 'counterPlayed',
+          kind: 'counter',
+          sourceInstanceId: card.instanceId,
+          targetInstanceIds: [battle.targetInstanceId],
+          message:
+              '${actor.name.toUpperCase()} countered with ${def.nameWithId} '
+              '(+$counter)${_powerNow(next, battle.targetInstanceId)}.',
+          explained: {card.instanceId},
+        );
+        return EngineOk(next);
+      }
+
+      // Counter Event (pays active Energy and runs counter ability)
+      if (def.type == .event && def.abilitiesFor(.counter).isNotEmpty) {
+        final cost = state.effectiveCost(card, catalog);
+        if (defenderBoard.activeEnergy < cost) {
+          return EngineErr(
+            RuleError(
+              code: .insufficientEnergy,
+              message:
+                  'Need $cost active Energy to play Counter Event ${def.nameWithId}.',
+            ),
+          );
+        }
+        final ability = def.abilitiesFor(.counter).first;
+        final remainingHand = List<CardInstance>.of(defenderBoard.hand)
+          ..removeAt(idx);
+        var next = _bumpSeq(state).withBoard(
+          actor,
+          defenderBoard.copyWith(
+            activeEnergy: defenderBoard.activeEnergy - cost,
+            restedEnergy: defenderBoard.restedEnergy + cost,
+            hand: remainingHand,
+            trash: [...defenderBoard.trash, card],
+          ),
+        );
+        next = _appendLog(
+          next,
+          actor: actor,
+          type: 'counterEventPlayed',
+          kind: 'counter',
+          sourceInstanceId: card.instanceId,
+          targetInstanceIds: [battle.targetInstanceId],
+          message:
+              '${actor.name.toUpperCase()} played the '
+              '[${catalog.words.counter}] ${def.nameWithId} for $cost ${catalog.words.energy}.',
+          explained: {card.instanceId},
+          explainsEnergy: true,
+        );
+        if (next.conditionsMet(
+              actor,
+              ability.conditions,
+              catalog,
+              sourceInstanceId: card.instanceId,
+            ) &&
+            _canPayCosts(next, actor, card, ability.costs) == null) {
+          final chosen = _chosenCosts(next, actor, card, ability.costs);
+          next = _payCosts(next, actor, card, ability.costs);
+          next = _executeEffectQueue(
+            next,
+            controller: actor,
+            sourceInstanceId: card.instanceId,
+            abilityId: ability.id,
+            effects: [...chosen, ...ability.effects],
+          );
+        }
+        return EngineOk(_reactToEvent(next, card));
+      }
+
+      return EngineErr(
+        RuleError(
+          code: .invalidCounter,
+          message: '${def.nameWithId} cannot be played during Counter Step.',
+        ),
+      );
+    }
+
+    return const EngineErr(
+      RuleError(code: .wrongPhase, message: 'Unexpected battle step.'),
+    );
+  }
+
+  /// Compares both sides of the attack, and applies the result.
+  GameState _dealDamage(GameState before) {
+    final state = catalog.triggersInUse.contains(AbilityTrigger.onBattleEnd)
+        ? before.copyWith(battle: before.battle!.copyWith(beforeDamage: before))
+        : before;
+    final battle = state.battle!;
+    final attackerFound = state.findInPlay(battle.attackerInstanceId);
+    final targetFound = state.findInPlay(battle.targetInstanceId);
+    if (attackerFound == null || targetFound == null) {
+      return state;
+    }
+    final attacker = attackerFound.$2;
+    final target = targetFound.$2;
+    final attackerPower = state.effectivePower(
+      battle.attackerSeat,
+      attacker,
+      catalog,
+    );
+    final defenderPower = state.effectivePower(
+      battle.defenderSeat,
+      target,
+      catalog,
+    );
+
+    final targetDef = catalog.require(target.cardId);
+    final hits =
+        attackerPower > defenderPower ||
+        attackerPower == defenderPower && _rules.tieHits;
+    final attackerFalls =
+        _rules.weakerAttackerFalls &&
+        attackerPower <= defenderPower &&
+        targetDef.type == .character;
+    var next = state;
+    if (!hits) {
+      next = _appendLog(
+        next,
+        actor: battle.defenderSeat,
+        type: 'attackBlockedOrDefended',
+        kind: 'battle',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [battle.targetInstanceId],
+        message: 'The attack failed ($attackerPower against $defenderPower).',
+      );
+    } else {
+      next = _appendLog(
+        next,
+        actor: battle.attackerSeat,
+        type: 'attackHit',
+        kind: 'battle',
+        sourceInstanceId: battle.attackerInstanceId,
+        targetInstanceIds: [battle.targetInstanceId],
+        message: 'The attack hit ($attackerPower against $defenderPower).',
+      );
+    }
+    if (!hits || targetDef.type == .character) {
+      final fallen = [
+        if (hits) target.instanceId,
+        if (attackerFalls) attacker.instanceId,
+      ];
+      return _offerInstead(
+            next,
+            PendingRemoval(
+              controller: battle.attackerSeat,
+              sourceInstanceId: attacker.instanceId,
+              abilityId: _byTheRules,
+              effect: null,
+              targetIds: fallen,
+              leaving: fallen.toSet(),
+            ),
+          ) ??
+          _koInBattle(next, fallen);
+    }
+
+    // Target is Opponent's Leader!
+    final defenderBoard = state.boardOf(battle.defenderSeat);
+    if (defenderBoard.life.isEmpty) {
+      return _finishMatch(
+        next,
+        winner: battle.attackerSeat,
+        reason: .zeroLifeDamage,
+        actor: battle.attackerSeat,
+        message:
+            '${battle.attackerSeat.name.toUpperCase()} dealt the last damage at 0 ${catalog.words.life}!',
+      );
+    }
+
+    final requestedHits = state.hasKeyword(attacker, .doubleAttack, catalog)
+        ? 2
+        : 1;
+    return next.copyWith(
+      battle: battle.copyWith(
+        step: .damage,
+        remainingLeaderDamage: min(requestedHits, defenderBoard.life.length),
+      ),
+    );
+  }
+
+  /// K.O.s those of [fallen] that nothing keeps in play after an attack.
+  GameState _koInBattle(GameState state, List<String> fallen) {
+    final battle = state.battle!;
+    var next = _koCharactersBatch(
+      state,
+      fallen,
+      savedBy: .battleProof,
+      inBattle: true,
+    );
+    for (final (winner, loser) in [
+      (battle.attackerInstanceId, battle.targetInstanceId),
+      (battle.targetInstanceId, battle.attackerInstanceId),
+    ]) {
+      if (fallen.contains(loser) && next.findInPlay(loser) == null) {
+        next = _react(
+          next,
+          .onBattleKo,
+          _Happening(seen: next, cards: {winner}, inBattle: true),
+        );
+      }
+    }
+    // What the fallen do comes after the attack, if nothing else does.
+    final (phase, done) = _phaseOf(next);
+    return done == phase.auto.length && _exitOf(next) == finishPhase
+        ? _endBattle(next)
+        : next;
+  }
+
+  /// Ends the battle, after the abilities that react to its end.
+  GameState _endBattle(GameState state) {
+    final battle = state.battle!;
+    final triggers = switch (battle.beforeDamage) {
+      final seen? => _collectBattleTriggers(state, .onBattleEnd, seen),
+      null => const <PendingTrigger>[],
+    };
+    return triggers.isEmpty
+        ? _cleanupBattle(state)
+        : _enqueueTriggers(
+            state.copyWith(battle: battle.copyWith(isOver: true)),
+            triggers,
+          );
+  }
+
+  GameState _cleanupBattle(GameState state) => _withoutModifiers(
+    state.copyWith(clearBattle: true),
+    (duration, _) => duration == .thisBattle ? null : duration,
+  );
+}

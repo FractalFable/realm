@@ -1,0 +1,542 @@
+part of '../game_engine.dart';
+
+/// The abilities that something starts or replaces, and their order.
+extension _Triggers on GameEngine {
+  /// Why [ability] cannot trigger now, or `null` if it can.
+  String? _whyNotTriggered(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance source,
+    CardAbility ability, {
+    String? saves,
+  }) {
+    if (ability.trigger != .onKO &&
+        ability.trigger != .lifeTrigger &&
+        ability.trigger != .onPlay &&
+        source.attachedEnergy < ability.energyRequired) {
+      return 'too little ${catalog.words.energy} is attached';
+    }
+    if (ability.oncePerTurn &&
+        source.usedOncePerTurnAbilityIds.contains(ability.id)) {
+      return 'it was used in this turn';
+    }
+    if (!state.conditionsMet(
+      controller,
+      ability.conditions,
+      catalog,
+      sourceInstanceId: source.instanceId,
+    )) {
+      return 'its conditions do not hold';
+    }
+    return _canPayCosts(
+      state,
+      controller,
+      source,
+      ability.costs,
+      saves: saves,
+    )?.message;
+  }
+
+  /// Whether [ability] of [source] reacts to or replaces [event].
+  bool _isAbout(
+    CardAbility ability,
+    PlayerSeat controller,
+    CardInstance source,
+    _Happening event,
+  ) {
+    if (event.whose != null && event.whose != controller ||
+        event.count < ability.min ||
+        ability.toHand != (event.toHandOf != null) ||
+        ability.from != null && ability.from != event.from) {
+      return false;
+    }
+    if (ability.by.isNotEmpty &&
+        !ability.by.any(
+          (cause) => switch (cause) {
+            .effect => event.effectOf != null,
+            .ownEffect => event.effectOf == controller,
+            .opponentEffect => event.effectOf == controller.opponent,
+            .battle => event.inBattle,
+            .ko => event.isKo,
+          },
+        )) {
+      return false;
+    }
+    return switch (ability.watch) {
+      final watch? when event.toHandOf != null => switch (watch.owner) {
+        .self => event.toHandOf == controller,
+        .opponent => event.toHandOf == controller.opponent,
+        .any => true,
+      },
+      final watch? =>
+        event.seen
+            .findTargets(
+              controller,
+              watch,
+              catalog,
+              sourceInstanceId: source.instanceId,
+            )
+            .any(event.cards.contains),
+      null =>
+        event.whose != null ||
+            ability.trigger == .onOpponentAttack ||
+            event.cards.contains(source.instanceId),
+    };
+  }
+
+  List<PendingTrigger> _collectCardTriggers(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance source,
+    AbilityTrigger timing, [
+    _Happening? event,
+  ]) {
+    final def = catalog.require(source.cardId);
+    final out = <PendingTrigger>[];
+    // Most cards have none, and to ask who is silenced takes long.
+    if (!def.hasAbilityFor(timing) ||
+        state.hasKeyword(source, .silenced, catalog)) {
+      return out;
+    }
+    final saves = timing.replaces ? event?.cards.single : null;
+    for (final printed in def.abilitiesFor(timing)) {
+      final ability = event == null ? printed : printed.about(event.cards);
+      if (event == null
+          ? ability.by.isEmpty
+          : _isAbout(ability, controller, source, event)) {
+        final why = _whyNotTriggered(
+          state,
+          controller,
+          source,
+          ability,
+          saves: saves,
+        );
+        if (why != null) {
+          _note(state, source.cardId, ability.id, why);
+          continue;
+        }
+        out.add(
+          PendingTrigger(
+            controller: controller,
+            sourceInstanceId: source.instanceId,
+            sourceCardId: source.cardId,
+            abilityId: ability.id,
+            trigger: ability.trigger,
+            effects: [
+              for (final step in ability.effects)
+                if (step case DrawCardsEffect(
+                  :final count,
+                  perTriggerCard: true,
+                ))
+                  DrawCardsEffect(count * (event?.count ?? 0))
+                else
+                  step,
+            ],
+            costs: ability.costs,
+            conditions: ability.conditions,
+            energyRequired: ability.energyRequired,
+            oncePerTurn: ability.oncePerTurn,
+            // A life trigger only gets here after its player said yes.
+            optional: ability.optional && timing != .lifeTrigger,
+            saves: saves,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  List<PendingTrigger> _collectBoardTriggers(
+    GameState state,
+    PlayerSeat seat,
+    AbilityTrigger timing, [
+    _Happening? event,
+  ]) => [
+    for (final source in state.cardsInPlay(seat))
+      ..._collectCardTriggers(state, seat, source, timing, event),
+  ];
+
+  /// Queues the abilities in play that react to [event] with [timing].
+  GameState _react(GameState state, AbilityTrigger timing, _Happening event) =>
+      state.isGameOver || !catalog.triggersInUse.contains(timing)
+      ? state
+      : _enqueueTriggers(state, [
+          for (final seat in [state.activePlayer, state.activePlayer.opponent])
+            ..._collectBoardTriggers(state, seat, timing, event),
+        ]);
+
+  GameState _reactToPlay(
+    GameState state,
+    PlayerSeat controller,
+    CardInstance card, {
+    required TargetZone from,
+  }) {
+    // What was put off before it left was about the card that it was then.
+    List<PendingTrigger> detached(List<PendingTrigger> triggers) => [
+      for (final t in triggers)
+        if (t.delayed) t.withoutCard(card.instanceId) else t,
+    ];
+    var next = state.copyWith(
+      atEndOfTurn: detached(state.atEndOfTurn),
+      pendingTriggers: detached(state.pendingTriggers),
+    );
+    next = _enqueueTriggers(
+      next,
+      _collectCardTriggers(next, controller, card, .onPlay),
+    );
+    return switch (catalog.require(card.cardId).type) {
+      .character => _react(
+        next,
+        .onCharacterPlayed,
+        _Happening(seen: next, cards: {card.instanceId}, from: from),
+      ),
+      .event => _reactToEvent(next, card),
+      .stage || .leader => next,
+    };
+  }
+
+  GameState _reactToEvent(GameState state, CardInstance card) => _react(
+    state,
+    .onEventPlayed,
+    _Happening(seen: state, cards: {card.instanceId}),
+  );
+
+  /// For the Characters that have left play between [before] and [after].
+  GameState _reactToLeaving(
+    GameState before,
+    GameState after, {
+    PlayerSeat? effectOf,
+  }) => !catalog.triggersInUse.contains(AbilityTrigger.onCharacterLeft)
+      ? after
+      : [
+          for (final seat in [
+            before.activePlayer,
+            before.activePlayer.opponent,
+          ])
+            for (final card in before.boardOf(seat).characters)
+              if (after.findInPlay(card.instanceId) == null) card.instanceId,
+        ].fold(
+          after,
+          (next, id) => _react(
+            next,
+            .onCharacterLeft,
+            _Happening(seen: before, cards: {id}, effectOf: effectOf),
+          ),
+        );
+
+  /// After the ability of a card has trashed those of [ids] that were in a hand.
+  GameState _reactToHandTrashed(
+    GameState before,
+    GameState after,
+    List<String> ids, {
+    required String sourceInstanceId,
+    required PlayerSeat effectOf,
+  }) {
+    var next = after;
+    for (final seat in PlayerSeat.values) {
+      final count = before
+          .boardOf(seat)
+          .hand
+          .where((card) => ids.contains(card.instanceId))
+          .length;
+      if (count > 0) {
+        if (catalog.remembersTrashedHands) {
+          next = next.copyWith(handsTrashed: {...next.handsTrashed, seat});
+        }
+        next = _react(
+          next,
+          .onHandTrashed,
+          _Happening(
+            seen: after,
+            cards: {sourceInstanceId},
+            effectOf: effectOf,
+            whose: seat,
+            count: count,
+          ),
+        );
+      }
+    }
+    return next;
+  }
+
+  PendingRemoval _removal(
+    GameState state, {
+    required PlayerSeat controller,
+    required String sourceInstanceId,
+    required String abilityId,
+    required EffectStep effect,
+    required List<String> targetIds,
+    required List<EffectStep> remaining,
+  }) => PendingRemoval(
+    moved: state.moved,
+    controller: controller,
+    sourceInstanceId: sourceInstanceId,
+    abilityId: abilityId,
+    effect: effect,
+    targetIds: targetIds,
+    leaving: switch (effect) {
+      // Nothing replaces what pays a cost.
+      TargetedEffect(target: TargetFilter(onlyIds: _?)) => const {},
+      KoTargetEffect() ||
+      BounceToHandEffect() ||
+      BottomDeckEffect() ||
+      MoveCardsEffect() => {
+        for (final id in targetIds)
+          if (state.findInPlay(id) != null) id,
+      },
+      _ => const {},
+    },
+    remainingEffects: remaining,
+  );
+
+  /// [state] with [removal] waiting, or `null` if nothing can replace it.
+  GameState? _offerInstead(GameState state, PendingRemoval removal) {
+    // What a replacement removes is part of what it replaces, so it does not
+    // answer that again.
+    final part = state.pendingRemovals.fold(
+      removal,
+      (part, whole) => whole.offered.fold(part, (p, key) => p.offering(key)),
+    );
+    return _replacementFor(state, part) == null
+        ? null
+        : state.copyWith(pendingRemovals: [...state.pendingRemovals, part]);
+  }
+
+  /// The next ability that can replace how a card leaves play, with a key for
+  /// it. Those of the card itself come first, then those of the turn player.
+  (String, PendingTrigger)? _replacementFor(
+    GameState state,
+    PendingRemoval removal,
+  ) {
+    if (!catalog.triggersInUse.any((trigger) => trigger.replaces)) {
+      return null;
+    }
+    final savedBy = removal.effect == null
+        ? CardKeyword.battleProof
+        : removal.isKo
+        ? CardKeyword.steadfast
+        : null;
+    for (final id in removal.targetIds) {
+      final card = removal.leaving.contains(id)
+          ? state.findInPlay(id)?.$2
+          : null;
+      if (card == null || _isSaved(state, card, savedBy)) {
+        continue;
+      }
+      final event = _Happening(
+        seen: state,
+        cards: {id},
+        effectOf: removal.effect == null ? null : removal.controller,
+        inBattle: removal.effect == null,
+        isKo: removal.isKo,
+      );
+      final all = [
+        for (final seat in [state.activePlayer, state.activePlayer.opponent])
+          for (final timing in [
+            if (removal.isKo) AbilityTrigger.insteadOfKo,
+            AbilityTrigger.insteadOfLeaving,
+          ])
+            ..._collectBoardTriggers(state, seat, timing, event),
+      ];
+      for (final trigger in [
+        ...all.where((t) => t.sourceInstanceId == id),
+        ...all.where((t) => t.sourceInstanceId != id),
+      ]) {
+        final key = '$id ${trigger.sourceInstanceId} ${trigger.abilityId}';
+        if (!removal.offered.contains(key)) {
+          return (key, trigger);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Offers the next replacement for the removal that comes first, or removes
+  /// the cards if there is none left.
+  GameState _resolveRemoval(GameState state) {
+    final removal = state.pendingRemovals.last;
+    final others = state.pendingRemovals.sublist(
+      0,
+      state.pendingRemovals.length - 1,
+    );
+    if (_replacementFor(state, removal) case (final key, final trigger)) {
+      return _resolveTrigger(
+        state.copyWith(pendingRemovals: [...others, removal.offering(key)]),
+        trigger,
+        ask: trigger.optional,
+      );
+    }
+    final ids = [
+      for (final id in removal.targetIds)
+        // It may have paid for another one.
+        if (!removal.leaving.contains(id) || state.findInPlay(id) != null) id,
+    ];
+    final next = state.copyWith(pendingRemovals: others, moved: removal.moved);
+    if (removal.effect case final effect?) {
+      return _executeEffectQueue(
+        _applyTargetedEffect(
+          next,
+          controller: removal.controller,
+          sourceInstanceId: removal.sourceInstanceId,
+          abilityId: removal.abilityId,
+          effect: effect,
+          targetIds: ids,
+        ),
+        controller: removal.controller,
+        sourceInstanceId: removal.sourceInstanceId,
+        abilityId: removal.abilityId,
+        effects: removal.remainingEffects,
+      );
+    }
+    return _koInBattle(next, ids);
+  }
+
+  int _boardPosition(GameState state, PlayerSeat seat, String instanceId) {
+    final board = state.boardOf(seat);
+    if (board.leader.instanceId == instanceId) {
+      return 0;
+    }
+    final charIdx = board.characters.indexWhere(
+      (c) => c.instanceId == instanceId,
+    );
+    if (charIdx != -1) {
+      return charIdx + 1;
+    }
+    if (board.stage?.instanceId == instanceId) {
+      return 100;
+    }
+    return 999;
+  }
+
+  GameState _enqueueTriggers(GameState state, List<PendingTrigger> triggers) =>
+      triggers.isEmpty
+      ? state
+      : state.copyWith(
+          pendingTriggers: [...state.pendingTriggers, ...triggers],
+        );
+
+  GameState _resolveNextTrigger(GameState state) => _resolveTrigger(
+    state.copyWith(pendingTriggers: state.pendingTriggers.sublist(1)),
+    state.pendingTriggers.first,
+    ask: state.pendingTriggers.first.optional,
+  );
+
+  GameState _resolveTrigger(
+    GameState state,
+    PendingTrigger trigger, {
+    bool ask = false,
+  }) {
+    var next = state;
+    GameState skipped(String why) {
+      _note(next, trigger.sourceCardId, trigger.abilityId, why);
+      return next;
+    }
+
+    final inPlay = next.findInPlay(trigger.sourceInstanceId);
+    final requiresInPlay =
+        !trigger.delayed &&
+        trigger.trigger != .onKO &&
+        trigger.trigger != .lifeTrigger &&
+        trigger.trigger != .counter &&
+        trigger.trigger != .onPlay;
+    if (requiresInPlay && inPlay == null) {
+      return skipped('it has left play');
+    }
+    final source =
+        inPlay?.$2 ??
+        CardInstance(
+          instanceId: trigger.sourceInstanceId,
+          cardId: trigger.sourceCardId,
+        );
+    if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
+      return skipped('too little ${catalog.words.energy} is attached');
+    }
+    if (inPlay != null &&
+        !trigger.delayed &&
+        next.hasKeyword(source, .silenced, catalog)) {
+      return skipped('it is silenced');
+    }
+    if (trigger.oncePerTurn &&
+        source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
+      return skipped('it was used in this turn');
+    }
+    if (!next.conditionsMet(
+      trigger.controller,
+      trigger.conditions,
+      catalog,
+      sourceInstanceId: source.instanceId,
+    )) {
+      return skipped('its conditions no longer hold');
+    }
+    if (_canPayCosts(
+          next,
+          trigger.controller,
+          source,
+          trigger.costs,
+          saves: trigger.saves,
+        ) !=
+        null) {
+      return skipped('its cost can no longer be paid');
+    }
+    if (ask) {
+      return next.copyWith(pendingPrompt: ConfirmAbilityPrompt(trigger));
+    }
+    if (trigger.saves case final saved?) {
+      final waiting = next.pendingRemovals;
+      next = next.copyWith(
+        pendingRemovals: [
+          ...waiting.take(waiting.length - 1),
+          waiting.last.sparing(saved),
+        ],
+      );
+    }
+    if (trigger.oncePerTurn && inPlay != null) {
+      next = _updateInPlayCard(
+        next,
+        trigger.controller,
+        source.instanceId,
+        (c) => c.copyWith(
+          usedOncePerTurnAbilityIds: {
+            ...c.usedOncePerTurnAbilityIds,
+            trigger.abilityId,
+          },
+        ),
+      );
+    }
+    final chosen = _chosenCosts(
+      next,
+      trigger.controller,
+      source,
+      trigger.costs,
+      saves: trigger.saves,
+    );
+    next = _payCosts(next, trigger.controller, source, trigger.costs);
+    final isPublic =
+        inPlay != null ||
+        next.p1.trash.any((c) => c.instanceId == source.instanceId) ||
+        next.p2.trash.any((c) => c.instanceId == source.instanceId);
+    next = _appendLog(
+      next,
+      actor: trigger.controller,
+      type: 'abilityTriggered',
+      kind: 'ability',
+      sourceInstanceId: isPublic ? source.instanceId : null,
+      message: isPublic
+          ? '${_abilityNameOf(trigger.trigger)} of ${catalog.require(source.cardId).nameWithId} happened.'
+          : '${trigger.controller.name.toUpperCase()} used an ability.',
+      hidden: isPublic
+          ? null
+          : '${_abilityNameOf(trigger.trigger)} of '
+                '${catalog.require(source.cardId).nameWithId} happened.',
+      hiddenFor: trigger.controller,
+      abilityId: isPublic ? trigger.abilityId : null,
+    );
+    return _executeEffectQueue(
+      next,
+      controller: trigger.controller,
+      sourceInstanceId: trigger.sourceInstanceId,
+      abilityId: trigger.abilityId,
+      effects: [...chosen, ...trigger.effects],
+    );
+  }
+}
