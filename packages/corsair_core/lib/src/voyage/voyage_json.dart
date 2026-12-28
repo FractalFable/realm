@@ -72,6 +72,25 @@ class VoyageReader {
     return value;
   }
 
+  /// A size from 0 to 1, or 0 if there is none.
+  double size(String key) => switch (json[key]) {
+    null => 0,
+    final num value when value >= 0 && value <= 1 => value.toDouble(),
+    _ => _wrong(key, 'from 0 to 1'),
+  };
+
+  static final _color = RegExp(r'^#(?:[0-9a-fA-F]{2})?[0-9a-fA-F]{6}$');
+
+  /// A color as 0xAARRGGBB, written as `#RRGGBB` or `#AARRGGBB`.
+  int color(String key) {
+    final value = json[key];
+    if (value is! String || !_color.hasMatch(value)) {
+      _wrong(key, 'a color such as #1B6FA8');
+    }
+    final number = int.parse(value.substring(1), radix: 16);
+    return value.length == 7 ? 0xFF000000 + number : number;
+  }
+
   /// `true` or `false`; `false` if there is nothing.
   bool flag(String key) => switch (json[key]) {
     null => false,

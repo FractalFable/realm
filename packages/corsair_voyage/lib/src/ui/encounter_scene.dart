@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'place_painting.dart';
 import 'sea_painting.dart';
 
 /// The time of day in the picture of an encounter. It is a picture, so it does
@@ -128,11 +129,15 @@ class EncounterScene extends StatefulWidget {
     required this.run,
     required this.height,
     super.key,
+    this.picture,
     this.arrives = true,
   });
 
   /// Where the player is.
   final VoyageRun run;
+
+  /// How the island looks, if somebody has drawn it.
+  final PlacePicture? picture;
 
   /// How tall the picture is. It is as wide as it can be.
   final double height;
@@ -174,7 +179,7 @@ class _EncounterSceneState extends State<EncounterScene>
 
   @override
   Widget build(BuildContext context) {
-    final EncounterScene(:run, :height) = widget;
+    final EncounterScene(:run, :height, :picture) = widget;
     final sky = EncounterSky.of(
       RealmStyle.of(context).brightness,
       math.max(run.row, 0),
@@ -213,6 +218,7 @@ class _EncounterSceneState extends State<EncounterScene>
                           seed: seed,
                           light: sky.light,
                           isClose: true,
+                          picture: picture,
                         ),
                       ),
                     ),
@@ -240,6 +246,14 @@ class _EncounterSceneState extends State<EncounterScene>
                       );
                     },
                   ),
+                  if (picture != null)
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: AirPainter(air: picture.air, seed: seed),
+                        ),
+                      ),
+                    ),
                 ],
               );
             },

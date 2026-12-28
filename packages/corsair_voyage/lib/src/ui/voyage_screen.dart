@@ -102,6 +102,7 @@ class VoyageScreen extends StatelessWidget {
       run: run,
       sea: cubit.engine.seaOf(run),
       islands: cubit.engine.islandsOf(run),
+      pictures: cubit.engine.content.places,
       onSail: (column) => cubit.act((run) => cubit.engine.sail(run, column)),
     ),
     BeforeFight() => VoyageFightView(

@@ -34,6 +34,7 @@ class VoyageEncounterView extends StatelessWidget {
     children: [
       EncounterStory(
         run: run,
+        picture: cubit.engine.pictureAt(run),
         title: encounter.title,
         children: [Text(encounter.text)],
       ),
@@ -62,11 +63,15 @@ class EncounterStory extends StatelessWidget {
     required this.title,
     required this.children,
     super.key,
+    this.picture,
     this.arrives = true,
   });
 
   /// Where the player is.
   final VoyageRun run;
+
+  /// How the island looks, if somebody has drawn it.
+  final PlacePicture? picture;
 
   /// A few words.
   final String title;
@@ -97,7 +102,12 @@ class EncounterStory extends StatelessWidget {
             left: 0,
             right: 0,
             top: 0,
-            child: EncounterScene(run: run, height: height, arrives: arrives),
+            child: EncounterScene(
+              run: run,
+              picture: picture,
+              height: height,
+              arrives: arrives,
+            ),
           ),
           Padding(
             padding: .only(top: height - _overlap),

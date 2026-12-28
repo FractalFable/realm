@@ -4,6 +4,7 @@ import '../card_catalog.dart';
 import '../deck.dart';
 import 'card_upgrade.dart';
 import 'default_voyage.dart';
+import 'place_picture.dart';
 import 'voyage_json.dart';
 import 'voyage_progress.dart';
 
@@ -395,11 +396,14 @@ class const VoyageEncounter({
   required final String title,
   required final String text,
   required final List<EncounterChoice> choices,
+
+  /// The name of the island where it happens, or `null` for any.
+  final String? place,
 }) {
   /// Reads an encounter from a pack file.
   factory VoyageEncounter.fromJson(Map<String, Object?> json, String where) {
     final read = VoyageReader(json, where, const {
-      'id', 'title', 'text', 'choices', //
+      'id', 'title', 'text', 'choices', 'place', //
     });
     final choices = [
       for (final (index, choice) in read.objects('choices').indexed)
@@ -419,6 +423,7 @@ class const VoyageEncounter({
       title: read.text('title'),
       text: read.text('text'),
       choices: choices,
+      place: read.optionalText('place'),
     );
   }
 }
@@ -443,6 +448,7 @@ class VoyageContent {
     this.encounters = const [],
     this.seas = const [],
     this.starts = const {},
+    this.places = const {},
     this._source,
   });
 
@@ -452,7 +458,7 @@ class VoyageContent {
   factory VoyageContent.fromJson(Map<String, Object?> json) {
     final read = VoyageReader(json, 'voyage', const {
       'pool', 'leaders', 'cards', 'upgrades', 'treasures', 'opponents', //
-      'encounters', 'seas', 'starts',
+      'encounters', 'seas', 'starts', 'places',
     });
     List<T> list<T>(
       String key,
@@ -479,6 +485,10 @@ class VoyageContent {
     final starts = VoyageReader.byCard(
       read.object('starts') ?? const {},
       'voyage.starts',
+    );
+    final places = VoyageReader.byCard(
+      read.object('places') ?? const {},
+      'voyage.places',
     );
     return VoyageContent(
       source: json,
@@ -511,6 +521,13 @@ class VoyageContent {
       starts: {
         for (final leaderId in starts.json.keys)
           leaderId.toUpperCase(): starts.deck(leaderId),
+      },
+      places: {
+        for (final name in places.json.keys)
+          name.trim(): .fromJson(
+            places.object(name) ?? const {},
+            'voyage.places.$name',
+          ),
       },
     );
   }
@@ -545,6 +562,9 @@ class VoyageContent {
   /// The first deck of a run, by the ID of its Leader. The others get one made
   /// from the pool.
   final Map<String, List<DeckEntry>> starts;
+
+  /// How islands look, by name. The others look like what waits there.
+  final Map<String, PlacePicture> places;
 
   final Map<String, Object?>? _source;
 

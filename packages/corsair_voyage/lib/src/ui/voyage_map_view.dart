@@ -18,6 +18,7 @@ class VoyageMapView extends StatefulWidget {
     required this.run,
     required this.sea,
     required this.islands,
+    required this.pictures,
     required this.onSail,
     super.key,
   });
@@ -33,6 +34,9 @@ class VoyageMapView extends StatefulWidget {
 
   /// The names of the islands, by row and column.
   final List<List<String>> islands;
+
+  /// How islands look, by name.
+  final Map<String, PlacePicture> pictures;
 
   /// Goes to a place in the next row.
   final void Function(int column) onSail;
@@ -250,6 +254,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
                     name: 'corsair_voyage_place_${row}_$column',
                     title: islands[row][column],
                     place: place,
+                    picture: widget.pictures[islands[row][column]],
                     size: chart.islandSize,
                     width: chart.slot(row, column).width,
                     seed: islandSeed(run, row, column),
@@ -451,6 +456,7 @@ class _Island extends StatelessWidget {
     required this.name,
     required this.title,
     required this.place,
+    required this.picture,
     required this.size,
     required this.width,
     required this.seed,
@@ -467,6 +473,7 @@ class _Island extends StatelessWidget {
   /// What the island is called.
   final String title;
   final VoyagePlace place;
+  final PlacePicture? picture;
   final double size;
 
   /// How wide the names can be.
@@ -519,6 +526,7 @@ class _Island extends StatelessWidget {
             light: colors.light,
             glow: glow,
             isFaded: isPast,
+            picture: picture,
           ),
         ),
         // The names stay in their place, however large the letters are.
