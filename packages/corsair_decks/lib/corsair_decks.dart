@@ -9,6 +9,7 @@ export 'src/new_deck_choices.dart';
 export 'src/repositories/deck_repository.dart';
 export 'src/ui/cost_curve_chart.dart';
 export 'src/ui/deck_builder_screen.dart';
+export 'src/ui/deck_card_face.dart' show DeckArtBuilder;
 export 'src/ui/deck_card_tile.dart';
 export 'src/ui/deck_stats_panel.dart';
 export 'src/ui/leave_deck_dialog.dart';

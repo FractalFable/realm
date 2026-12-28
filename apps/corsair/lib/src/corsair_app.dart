@@ -1291,6 +1291,12 @@ class _DecksTabView extends StatelessWidget {
       'corsair_decks_${catalog.manifest.packId}_${catalog.manifest.version}',
     ),
     catalog: catalog,
+    art: (_, card, fallback, alignment) => CorsairCardArt(
+      card: card,
+      catalog: catalog,
+      fallback: fallback,
+      alignment: alignment,
+    ),
     onPlaySolo: onPlaySolo,
     onSelectForOnline: onSelectForOnline,
     onGetHelp: onGetHelp,

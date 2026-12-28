@@ -1,6 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
-import 'package:corsair_decks/src/ui/deck_color_visuals.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,12 +50,14 @@ void main() {
     required int maxCopies,
     VoidCallback? onAdd,
     VoidCallback? onRemove,
-    String keyPrefix = 'corsair_decks_pool',
+    DeckArtBuilder? art,
+    double width = 200,
+    bool isSmall = false,
+    bool marksChosen = true,
     Brightness brightness = .light,
     int seed = 0xFF1565C0,
-    Size size = const Size(1280, 800),
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       RealmApp(
@@ -66,14 +67,21 @@ void main() {
         home: RealmPage(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: DeckCardTile(
-              card: card,
-              count: count,
-              maxCopies: maxCopies,
-              onAdd: onAdd ?? () {},
-              onRemove: onRemove ?? () {},
-              keyPrefix: keyPrefix,
-              width: size.width - 32,
+            child: Align(
+              alignment: .topLeft,
+              child: SizedBox(
+                width: width,
+                child: DeckCardTile(
+                  card: card,
+                  count: count,
+                  maxCopies: maxCopies,
+                  onAdd: onAdd ?? () {},
+                  onRemove: onRemove ?? () {},
+                  art: art,
+                  isSmall: isSmall,
+                  marksChosen: marksChosen,
+                ),
+              ),
             ),
           ),
         ),
@@ -84,19 +92,6 @@ void main() {
 
   RealmColors colorsFor({required Brightness brightness, required int seed}) =>
       RealmColors.of(Color(seed), brightness);
-
-  BoxDecoration tileDecoration(WidgetTester tester) =>
-      tester
-              .widget<DecoratedBox>(
-                find
-                    .descendant(
-                      of: find.byType(DeckCardTile),
-                      matching: find.byType(DecoratedBox),
-                    )
-                    .first,
-              )
-              .decoration
-          as BoxDecoration;
 
   group('pure helpers', () {
     test('deckCardCopyStatus classifies all copy-limit states', () {
@@ -176,317 +171,146 @@ void main() {
   });
 
   group('DeckCardTile widget', () {
-    testWidgets('renders stats, keywords, capped traits, and effect preview', (
-      tester,
-    ) async {
-      await pumpTile(tester, card: fullCard(), count: 1, maxCopies: 4);
+    Finder part(String name) =>
+        find.byKey(ValueKey('corsair_decks_pool_$name'));
 
-      expect(find.text('Harbor Vanguard'), findsOneWidget);
-      expect(find.text('EX-001 • Character'), findsOneWidget);
+    testWidgets('draws a card without a picture as text', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpTile(
+        tester,
+        card: fullCard(colors: const {.red, .blue}),
+        count: 1,
+        maxCopies: 4,
+      );
+      for (final text in [
+        '3',
+        '4000',
+        'Harbor Vanguard',
+        'EX-001 • Character',
+        'Counter +1000',
+        'Draw 1 card when this Character enters play.',
+        '[Trigger] Draw 1 card.',
+        '1/4',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
       expect(
         find.descendant(
-          of: find.byKey(const ValueKey('corsair_decks_pool_cost_EX-001')),
-          matching: find.text('3'),
+          of: part('accent_EX-001'),
+          matching: find.byType(ColoredBox),
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Harbor Vanguard (EX-001), Character, Cost 3, Power 4000, '
+          'Counter +1000, 1 of 4 in the deck',
         ),
         findsOneWidget,
       );
-      expect(find.bySemanticsLabel(RegExp('Cost 3')), findsOneWidget);
-      expect(find.text('Power 4000'), findsOneWidget);
-      expect(find.text('Counter +1000'), findsOneWidget);
-      expect(
-        tester
-            .widget<RealmTag>(
-              find.byKey(const ValueKey('corsair_decks_pool_counter_EX-001')),
-            )
-            .tone,
-        RealmTone.good,
-      );
-      expect(find.text('Rush'), findsOneWidget);
-      expect(find.text('Evasive'), findsOneWidget);
-      expect(
-        tester
-            .widget<RealmTag>(
-              find.byKey(
-                const ValueKey('corsair_decks_pool_keyword_EX-001_rush'),
-              ),
-            )
-            .tone,
-        RealmTone.brand,
-      );
-      expect(find.text('Vanguard'), findsOneWidget);
-      expect(find.text('Harbor'), findsOneWidget);
-      expect(find.text('Sky'), findsOneWidget);
-      expect(find.text('Fleet'), findsNothing);
-      expect(find.text('+2 more'), findsOneWidget);
-      expect(
-        find.text('Draw 1 card when this Character enters play.'),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-        findsNothing,
-      );
+      semantics.dispose();
     });
 
-    testWidgets('handles Life Trigger badge and prefix normalization', (
-      tester,
-    ) async {
-      await pumpTile(tester, card: fullCard(), count: 0, maxCopies: 4);
-
-      final badgeFinder = find.byKey(
-        const ValueKey('corsair_decks_pool_trigger_badge_EX-001'),
-      );
-      expect(badgeFinder, findsOneWidget);
-      expect(tester.widget<RealmTag>(badgeFinder).tone, RealmTone.attention);
-      expect(find.text('[Trigger] Draw 1 card.'), findsOneWidget);
-      expect(find.text('[Trigger] [Trigger] Draw 1 card.'), findsNothing);
-
+    testWidgets('puts the word for a trigger in front once', (tester) async {
       await pumpTile(
         tester,
-        card: fullCard(id: 'EX-002', triggerText: 'Recover 1 Life.'),
+        card: fullCard(triggerText: 'Recover 1 Life.'),
         count: 0,
         maxCopies: 4,
       );
       expect(find.text('[Trigger] Recover 1 Life.'), findsOneWidget);
-
-      await pumpTile(
-        tester,
-        card: fullCard(
-          id: 'EX-003',
-          triggerText: '',
-          abilities: const [
-            CardAbility(
-              id: 'life_draw',
-              trigger: .lifeTrigger,
-              effects: [DrawCardsEffect(1)],
-            ),
-          ],
-        ),
-        count: 0,
-        maxCopies: 4,
-      );
-      expect(
-        find.byKey(const ValueKey('corsair_decks_pool_trigger_badge_EX-003')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('corsair_decks_pool_trigger_text_EX-003')),
-        findsNothing,
-      );
     });
 
-    testWidgets('renders multi-band stripe for dual-color and solid for mono', (
+    testWidgets('shows all of the picture, in the shape of a card', (
       tester,
     ) async {
-      await pumpTile(
-        tester,
-        card: fullCard(id: 'EX-DUAL', colors: const {.red, .blue}),
-        count: 0,
-        maxCopies: 4,
-      );
-      final dualAccent = find.byKey(
-        const ValueKey('corsair_decks_pool_accent_EX-DUAL'),
-      );
-      expect(
-        find.descendant(of: dualAccent, matching: find.byType(ClipRRect)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: dualAccent, matching: find.byType(ColoredBox)),
-        findsNWidgets(2),
-      );
-      expect(find.byType(CardColorDot), findsNWidgets(2));
-
-      await pumpTile(
-        tester,
-        card: fullCard(id: 'EX-MONO', colors: const {.green}),
-        count: 0,
-        maxCopies: 4,
-      );
-      final monoAccent = find.byKey(
-        const ValueKey('corsair_decks_pool_accent_EX-MONO'),
-      );
-      expect(
-        find.descendant(of: monoAccent, matching: find.byType(ClipRRect)),
-        findsNothing,
-      );
-      expect(find.byType(CardColorDot), findsOneWidget);
-    });
-
-    testWidgets(
-      'handles available, partial, maxed, overLimit, and banned states',
-      (tester) async {
-        var adds = 0;
-        var removes = 0;
-        const seed = 0xFF1565C0;
-        final lightColors = colorsFor(brightness: .light, seed: seed);
-
-        // Available (0/4): no status tag, remove disabled, add enabled, 4 pips.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 0,
-          maxCopies: 4,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        expect(
-          find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey('corsair_decks_pool_pips_EX-001')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_add_EX-001')),
-        );
-        expect(removes, 0);
-        expect(adds, 1);
-
-        // Partial (2/4): no status tag, brand border, both callbacks fire.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 2,
-          maxCopies: 4,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        expect(
-          find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-          findsNothing,
-        );
-        expect(
-          (tileDecoration(tester).border! as Border).top.color,
-          lightColors.brand,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_add_EX-001')),
-        );
-        expect(removes, 1);
-        expect(adds, 2);
-
-        // Maxed (4/4): Maxed tag (good), + still active for cubit feedback.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 4,
-          maxCopies: 4,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        final maxedTag = tester.widget<RealmTag>(
-          find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-        );
-        expect(maxedTag.tone, RealmTone.good);
-        expect(find.text('Maxed'), findsOneWidget);
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_add_EX-001')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        expect(adds, 3);
-        expect(removes, 2);
-
-        // Over limit (4/1): Over limit tag (bad), danger border, - enabled.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 4,
-          maxCopies: 1,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        final overTag = tester.widget<RealmTag>(
-          find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-        );
-        expect(overTag.tone, RealmTone.bad);
-        expect(find.text('Over limit'), findsOneWidget);
-        expect(
-          (tileDecoration(tester).border! as Border).top.color,
-          lightColors.danger,
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        expect(removes, 3);
-
-        // Banned (0/0): Banned tag (bad), no pips, - disabled, + still fires.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 0,
-          maxCopies: 0,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        final bannedTag = tester.widget<RealmTag>(
-          find.byKey(const ValueKey('corsair_decks_pool_status_EX-001')),
-        );
-        expect(bannedTag.tone, RealmTone.bad);
-        expect(find.text('Banned'), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('corsair_decks_pool_pips_EX-001')),
-          findsNothing,
-        );
-        expect(
-          (tileDecoration(tester).border! as Border).top.color,
-          lightColors.danger,
-        );
-        expect(tileDecoration(tester).color, lightColors.sunken);
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_add_EX-001')),
-        );
-        expect(removes, 3);
-        expect(adds, 4);
-
-        // Banned with existing copies (2/0): - enabled, raised surface.
-        await pumpTile(
-          tester,
-          card: fullCard(),
-          count: 2,
-          maxCopies: 0,
-          onAdd: () => adds++,
-          onRemove: () => removes++,
-        );
-        expect(tileDecoration(tester).color, lightColors.raised);
-        await tester.tap(
-          find.byKey(const ValueKey('corsair_decks_pool_remove_EX-001')),
-        );
-        expect(removes, 4);
-      },
-    );
-
-    testWidgets('shows less on a phone, and opens the rest by keyboard', (
-      tester,
-    ) async {
+      const picture = Key('picture');
       await pumpTile(
         tester,
         card: fullCard(),
-        count: 4,
+        count: 0,
         maxCopies: 4,
-        size: const Size(390, 844),
+        art: (_, _, _, _) => const SizedBox.expand(key: picture),
       );
-      expect(find.text('Power 4000'), findsOneWidget);
-      expect(find.text('Vanguard'), findsNothing);
-      for (final button in ['add', 'remove']) {
-        final size = tester.getSize(
-          find.byKey(ValueKey('corsair_decks_pool_${button}_EX-001')),
-        );
-        expect(size.shortestSide, greaterThanOrEqualTo(48));
-      }
+      final size = tester.getSize(find.byKey(picture));
+      expect(size.width / size.height, closeTo(480 / 670, 0.01));
+      expect(find.text('Harbor Vanguard'), findsNothing);
+    });
 
+    for (final (count, max, status, canRemove, color) in [
+      (0, 4, null, false, (RealmColors colors) => colors.line),
+      (2, 4, null, true, (RealmColors colors) => colors.brand),
+      (4, 4, null, true, (RealmColors colors) => colors.brand),
+      (4, 1, 'Over limit', true, (RealmColors colors) => colors.danger),
+      (0, 0, 'Banned', false, (RealmColors colors) => colors.line),
+      (2, 0, 'Banned', true, (RealmColors colors) => colors.danger),
+    ]) {
+      testWidgets('shows $count of $max copies', (tester) async {
+        var adds = 0;
+        var removes = 0;
+        await pumpTile(
+          tester,
+          card: fullCard(),
+          count: count,
+          maxCopies: max,
+          onAdd: () => adds++,
+          onRemove: () => removes++,
+        );
+        expect(find.text('$count/$max'), findsOneWidget);
+        expect(
+          part('status_EX-001'),
+          status == null ? findsNothing : findsOneWidget,
+        );
+        if (status != null) expect(find.text(status), findsOneWidget);
+        final frame = tester.widget<DecoratedBox>(part('frame_EX-001'));
+        expect(
+          ((frame.decoration as BoxDecoration).border! as Border).top.color,
+          color(colorsFor(brightness: .light, seed: 0xFF1565C0)),
+        );
+
+        // Also when there are enough, because the deck then says why not.
+        await tester.tap(part('add_EX-001'));
+        expect(adds, 1);
+        expect(
+          part('remove_EX-001'),
+          canRemove ? findsOneWidget : findsNothing,
+        );
+        if (canRemove) await tester.tap(part('remove_EX-001'));
+        expect(removes, canRemove ? 1 : 0);
+      });
+    }
+
+    testWidgets('marks a chosen card only where others are not', (
+      tester,
+    ) async {
+      final colors = colorsFor(brightness: .light, seed: 0xFF1565C0);
+      for (final (marks, count, color) in [
+        (true, 2, colors.brand),
+        (true, 0, colors.line),
+        (false, 2, colors.line),
+      ]) {
+        await pumpTile(
+          tester,
+          card: fullCard(),
+          count: count,
+          maxCopies: 4,
+          isSmall: true,
+          marksChosen: marks,
+        );
+        final frame = tester.widget<DecoratedBox>(part('frame_EX-001'));
+        expect(
+          ((frame.decoration as BoxDecoration).border! as Border).top.color,
+          color,
+        );
+        expect(
+          part('count_EX-001'),
+          count == 0 ? findsNothing : findsOneWidget,
+        );
+      }
+    });
+
+    testWidgets('opens everything about the card by keyboard', (tester) async {
+      await pumpTile(tester, card: fullCard(), count: 4, maxCopies: 4);
       Focus.of(tester.element(find.text('Harbor Vanguard'))).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -505,106 +329,44 @@ void main() {
       expect(details, findsNothing);
     });
 
-    testWidgets('fits a small phone with doubled text', (tester) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await pumpTile(
-        tester,
-        card: fullCard(colors: const {.red, .blue}),
-        count: 2,
-        maxCopies: 4,
-        size: const Size(320, 568),
-      );
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('propagates custom keyPrefix to all child keys', (
-      tester,
-    ) async {
-      await pumpTile(
-        tester,
-        card: fullCard(),
-        count: 4,
-        maxCopies: 4,
-        keyPrefix: 'custom_tile',
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_accent_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_status_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_cost_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_power_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_counter_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_trigger_badge_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_trigger_text_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_keyword_EX-001_rush')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_trait_EX-001_Vanguard')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_traits_more_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_remove_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_count_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_add_EX-001')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('custom_tile_pips_EX-001')),
-        findsOneWidget,
-      );
-    });
-
     for (final brightness in Brightness.values) {
       for (final seed in const [0xFF1565C0, 0xFF8E24AA]) {
-        for (final size in const [Size(1280, 800), Size(390, 844)]) {
-          testWidgets(
-            'renders cleanly in ${brightness.name} mode '
-            '(seed=${seed.toRadixString(16)}, ${size.width.toInt()}x${size.height.toInt()})',
-            (tester) async {
-              await pumpTile(
-                tester,
-                card: fullCard(colors: const {.red, .blue}),
-                count: 2,
-                maxCopies: 4,
-                brightness: brightness,
-                seed: seed,
-                size: size,
-              );
-              expect(tester.takeException(), isNull);
-            },
-          );
+        for (final (isSmall, width, textScale) in const [
+          (false, 136.0, 1.0),
+          (false, 172.0, 2.0),
+          (true, 104.0, 1.0),
+          (true, 104.0, 2.0),
+        ]) {
+          testWidgets('fits $width in ${brightness.name} with text x$textScale '
+              '(${seed.toRadixString(16)})', (tester) async {
+            final semantics = tester.ensureSemantics();
+            tester.platformDispatcher.textScaleFactorTestValue = textScale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            await pumpTile(
+              tester,
+              card: fullCard(colors: const {.red, .blue}),
+              count: 2,
+              maxCopies: 4,
+              brightness: brightness,
+              seed: seed,
+              width: width,
+              isSmall: isSmall,
+            );
+            expect(tester.takeException(), isNull);
+            expect(find.text(isSmall ? '2×' : '2/4'), findsOneWidget);
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
+            );
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            semantics.dispose();
+          });
         }
       }
     }

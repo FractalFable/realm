@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
 import 'cost_curve_chart.dart';
+import 'deck_card_face.dart';
 import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
@@ -31,6 +32,7 @@ class DeckBuilderScreen extends StatefulWidget {
   const DeckBuilderScreen({
     required this.catalog,
     super.key,
+    this.art,
     this.onPlaySolo,
     this.onSelectForOnline,
     this.onShowMissing,
@@ -40,6 +42,9 @@ class DeckBuilderScreen extends StatefulWidget {
 
   /// Active card catalog used to browse cards and resolve metadata.
   final CardCatalog catalog;
+
+  /// Draws the pictures of the cards. Without it they are drawn as text.
+  final DeckArtBuilder? art;
 
   /// Invoked when the player taps "Play Solo" with a legal deck.
   final void Function(DeckList deck)? onPlaySolo;
@@ -243,6 +248,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                         width: constraints.maxWidth,
                         catalog: widget.catalog,
                         state: state,
+                        art: widget.art,
                         nameController: _nameController,
                         searchController: _searchController,
                         onPickLeader: () =>
@@ -253,6 +259,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                         width: constraints.maxWidth,
                         catalog: widget.catalog,
                         state: state,
+                        art: widget.art,
                         nameController: _nameController,
                         searchController: _searchController,
                         onPickLeader: () =>
@@ -345,6 +352,7 @@ class _CompactBody extends StatelessWidget {
     required this.width,
     required this.catalog,
     required this.state,
+    required this.art,
     required this.nameController,
     required this.searchController,
     required this.onPickLeader,
@@ -354,6 +362,7 @@ class _CompactBody extends StatelessWidget {
   final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
+  final DeckArtBuilder? art;
   final TextEditingController nameController;
   final TextEditingController searchController;
   final VoidCallback onPickLeader;
@@ -369,6 +378,7 @@ class _CompactBody extends StatelessWidget {
           width: width,
           catalog: catalog,
           state: state,
+          art: art,
           searchController: searchController,
         ),
       ),
@@ -393,6 +403,7 @@ class _ExpandedBody extends StatelessWidget {
     required this.width,
     required this.catalog,
     required this.state,
+    required this.art,
     required this.nameController,
     required this.searchController,
     required this.onPickLeader,
@@ -402,6 +413,7 @@ class _ExpandedBody extends StatelessWidget {
   final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
+  final DeckArtBuilder? art;
   final TextEditingController nameController;
   final TextEditingController searchController;
   final VoidCallback onPickLeader;
@@ -416,6 +428,7 @@ class _ExpandedBody extends StatelessWidget {
           width: (width - 1) * 3 / 5,
           catalog: catalog,
           state: state,
+          art: art,
           searchController: searchController,
         ),
       ),
@@ -438,13 +451,17 @@ class _CardPoolPane extends StatelessWidget {
     required this.width,
     required this.catalog,
     required this.state,
+    required this.art,
     required this.searchController,
   });
 
   final double width;
   final CardCatalog catalog;
   final DeckBuilderReady state;
+  final DeckArtBuilder? art;
   final TextEditingController searchController;
+
+  static const double _gap = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -477,6 +494,12 @@ class _CardPoolPane extends StatelessWidget {
     );
     final filters = DeckPoolFilterButton(state: state, catalog: catalog);
     final scale = MediaQuery.textScalerOf(context).scale(1);
+    final room = width - 32;
+    // A phone shows more cards at once, a large screen shows readable ones.
+    final isSmall = room < 480;
+    final least = isSmall ? 104.0 : math.max(176, 100 + 36 * scale);
+    final columns = math.max(1, (room + _gap) ~/ (least + _gap));
+    final tileWidth = (room - _gap * (columns - 1)) / columns;
 
     return CustomScrollView(
       key: const ValueKey('corsair_decks_pool_list'),
@@ -505,8 +528,8 @@ class _CardPoolPane extends StatelessWidget {
                     ),
                   DeckPoolActiveFilters(state: state, catalog: catalog),
                   Text(
-                    '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} in '
-                    'the colors of your ${catalog.words.leader}: $colorSummary',
+                    '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} • '
+                    '$colorSummary',
                     style: texts.tiny,
                   ),
                 ],
@@ -528,16 +551,23 @@ class _CardPoolPane extends StatelessWidget {
         else
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            sliver: SliverList.separated(
+            sliver: SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: _gap,
+                mainAxisSpacing: 8,
+                mainAxisExtent:
+                    tileWidth / deckCardShape + DeckCardTile.controlsHeight,
+              ),
               itemCount: pool.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final card = pool[index];
                 return DeckCardTile(
                   words: catalog.words,
                   key: ValueKey('corsair_decks_pool_tile_${card.id}'),
                   card: card,
-                  width: width - 32,
+                  art: art,
+                  isSmall: isSmall,
                   count: state.countOf(card.id),
                   maxCopies: catalog.maxCopiesFor(
                     card.baseCardId,

@@ -3,10 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_card_details.dart';
-import 'deck_color_visuals.dart';
-
-const _maxVisibleTraits = 3;
-const _maxCopyPips = 6;
+import 'deck_card_face.dart';
 
 /// Copy-limit status of a card printing relative to the active deck and format.
 enum DeckCardCopyStatus {
@@ -59,8 +56,8 @@ List<String> normalizedCardTraits(CardDefinition card) {
   return List.unmodifiable(normalized);
 }
 
-/// Self-contained card tile rendered directly from [CardDefinition] with
-/// quantity controls for adding or removing copies from the active deck.
+/// The whole picture of a card, and below it the buttons that change how many
+/// copies are in the deck. A tap on the picture shows everything about the card.
 class DeckCardTile extends StatelessWidget {
   /// Creates a card tile for [card].
   const DeckCardTile({
@@ -70,7 +67,9 @@ class DeckCardTile extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     super.key,
-    this.width,
+    this.art,
+    this.isSmall = false,
+    this.marksChosen = true,
     this.words = const GameWords(),
     this.keyPrefix = 'corsair_decks_pool',
   });
@@ -90,9 +89,16 @@ class DeckCardTile extends StatelessWidget {
   /// Callback invoked when the user taps the `-` button.
   final VoidCallback onRemove;
 
-  /// The width of the tile, which decides how much it shows. Without one, that
-  /// of the screen.
-  final double? width;
+  /// Draws the picture of the card. Without it, the card is drawn as text.
+  final DeckArtBuilder? art;
+
+  /// Whether the count is on the picture instead of between the buttons, so
+  /// that the tile can be narrower.
+  final bool isSmall;
+
+  /// Whether a card that is in the deck has a frame. In the deck itself, that
+  /// would be every card.
+  final bool marksChosen;
 
   /// What the game calls its parts.
   final GameWords words;
@@ -101,403 +107,171 @@ class DeckCardTile extends StatelessWidget {
   /// uniquely addressable.
   final String keyPrefix;
 
+  /// The room between the picture and the buttons, and that of the buttons.
+  static const double controlsHeight = 48;
+
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final status = deckCardCopyStatus(count: count, maxCopies: maxCopies);
-    final orderedColors = [
-      for (final color in CardColor.values)
-        if (card.colors.contains(color)) color,
-    ];
-    final orderedKeywords = [
-      for (final keyword in CardKeyword.values)
-        if (card.keywords.contains(keyword)) keyword,
-    ];
-    final traits = normalizedCardTraits(card);
-    final visibleTraits = traits
-        .take(_maxVisibleTraits)
-        .toList(growable: false);
-    final traitOverflow = traits.length - visibleTraits.length;
-    final hasTrigger = cardHasLifeTrigger(card);
-    final effectText = card.effectText.trim();
-    final rawTriggerText = card.triggerText.trim();
-    final triggerLine = rawTriggerText.isEmpty
-        ? ''
-        : (rawTriggerText.toLowerCase().startsWith(
-                '[${words.trigger.toLowerCase()}]',
-              )
-              ? rawTriggerText
-              : '[${words.trigger}] $rawTriggerText');
-
-    final backgroundColor = switch (status) {
-      .banned when count <= 0 => colors.sunken,
-      _ when count > 0 => colors.raised,
-      _ => colors.surface,
-    };
-    final borderColor = switch (status) {
-      .banned || .overLimit => colors.danger,
-      _ when count > 0 => colors.brand,
-      _ => colors.line,
-    };
+    final isWrong = status == .overLimit || (status == .banned && count > 0);
     final countColor = switch (status) {
-      .overLimit => colors.danger,
-      .banned when count > 0 => colors.danger,
+      _ when isWrong => colors.danger,
       .maxed => colors.leaf,
       _ when count > 0 => colors.brand,
       _ => colors.inkSoft,
     };
-
-    List<Widget> tags({required bool isFull}) => [
-      if (status == .banned)
-        _tag('status', 'Banned', tone: .bad)
-      else if (status == .overLimit)
-        _tag('status', 'Over limit', tone: .bad)
-      else if (status == .maxed && isFull)
-        _tag('status', 'Maxed', tone: .good),
-      if (card.power case final power?) _tag('power', 'Power $power'),
-      if (card.counter > 0)
-        _tag('counter', '${words.counter} +${card.counter}', tone: .good),
-      if (hasTrigger) _tag('trigger_badge', words.trigger, tone: .attention),
-      for (final keyword in orderedKeywords)
-        _tag(
-          'keyword',
-          words.keyword(keyword),
-          suffix: '_${keyword.name}',
-          tone: .brand,
-        ),
-      if (isFull) ...[
-        for (final trait in visibleTraits)
-          _tag('trait', trait, suffix: '_$trait'),
-        if (traitOverflow > 0) _tag('traits_more', '+$traitOverflow more'),
-      ],
-    ];
-    void showDetails() => showDeckCardDetails(
-      words: words,
-      context,
-      card: card,
-      traits: traits,
-      triggerLine: triggerLine,
-    ).ignore();
-
-    // What the card costs and is called. It opens the rest.
-    final title = MergeSemantics(
-      child: Semantics(
-        identifier: '${keyPrefix}_details_${card.id}',
-        hint: 'Shows all of the card',
-        child: RealmPressable(
-          key: ValueKey('${keyPrefix}_details_${card.id}'),
-          corners: Leaf.small,
-          onPressed: showDetails,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(
-              spacing: 10,
-              children: [
-                _CostBadge(
-                  key: ValueKey('${keyPrefix}_cost_${card.id}'),
-                  cost: card.cost,
-                  colors: orderedColors,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    mainAxisSize: .min,
-                    children: [
-                      Text(
-                        card.name,
-                        style: texts.name,
-                        maxLines: 2,
-                        overflow: .ellipsis,
-                      ),
-                      Text(
-                        '${card.id} • ${words.cardType(card.type)}',
-                        style: texts.tiny,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    Widget details({required bool isFull}) => GestureDetector(
-      behavior: .opaque,
-      excludeFromSemantics: true,
-      onTap: showDetails,
-      child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          mainAxisSize: .min,
-          spacing: 4,
-          children: [
-            if (tags(isFull: isFull) case final tags when tags.isNotEmpty)
-              Wrap(spacing: 6, runSpacing: 4, children: tags),
-            if (effectText.isNotEmpty)
-              Text(
-                effectText,
-                style: texts.small,
-                maxLines: 2,
-                overflow: .ellipsis,
-              ),
-            if (triggerLine.isNotEmpty && isFull)
-              Text(
-                triggerLine,
-                key: ValueKey('${keyPrefix}_trigger_text_${card.id}'),
-                style: texts.tiny.copyWith(color: colors.ember),
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
-          ],
-        ),
-      ),
-    );
-    final copies = Row(
-      mainAxisSize: .min,
-      children: [
-        Semantics(
-          identifier: '${keyPrefix}_remove_${card.id}',
-          child: RealmIconButton(
-            key: ValueKey('${keyPrefix}_remove_${card.id}'),
-            tooltip: 'Remove ${card.nameWithId}',
-            onPressed: count > 0 ? onRemove : null,
-            icon: const Icon(RealmIcons.minusCircle),
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 34),
-          child: Text(
-            '$count/$maxCopies',
-            key: ValueKey('${keyPrefix}_count_${card.id}'),
-            textAlign: .center,
-            style: texts.label.copyWith(color: countColor),
-          ),
-        ),
-        Semantics(
-          identifier: '${keyPrefix}_add_${card.id}',
-          child: RealmIconButton(
-            key: ValueKey('${keyPrefix}_add_${card.id}'),
-            tooltip: 'Add ${card.nameWithId}',
-            onPressed: onAdd,
-            icon: const Icon(RealmIcons.plusCircle),
-          ),
-        ),
-      ],
-    );
-    final pips = maxCopies <= 0
-        ? null
-        : ExcludeSemantics(
-            child: _CopyPips(
-              key: ValueKey('${keyPrefix}_pips_${card.id}'),
-              count: count,
-              maxCopies: maxCopies,
-              status: status,
-              colors: colors,
-            ),
-          );
-
-    // Not from a LayoutBuilder: in a list, these can break the semantics.
-    final tileWidth = width ?? MediaQuery.sizeOf(context).width;
-    final textWidth =
-        (tileWidth - 24) / MediaQuery.textScalerOf(context).scale(1);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Stack(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 8, 8),
-            child: switch (textWidth) {
-              // Beside each other, with everything in sight.
-              >= 560 => Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: .stretch,
-                      children: [title, details(isFull: true)],
-                    ),
-                  ),
-                  Column(mainAxisSize: .min, children: [copies, ?pips]),
-                ],
-              ),
-              >= 240 => Column(
-                crossAxisAlignment: .stretch,
-                spacing: 2,
-                children: [
-                  Row(
-                    spacing: 4,
-                    children: [
-                      Expanded(child: title),
-                      copies,
-                    ],
-                  ),
-                  details(isFull: false),
-                ],
-              ),
-              // Large text on a phone.
-              _ => Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  title,
-                  details(isFull: false),
-                  Align(alignment: .centerRight, child: copies),
-                ],
-              ),
-            },
-          ),
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: 0,
-            child: ExcludeSemantics(
-              child: _ColorAccentStripe(
-                key: ValueKey('${keyPrefix}_accent_${card.id}'),
-                colors: orderedColors,
-                brightness: brightness,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tag(
-    String name,
-    String label, {
-    String suffix = '',
-    RealmTone tone = .calm,
-  }) => RealmTag(
-    key: ValueKey('${keyPrefix}_${name}_${card.id}$suffix'),
-    tone: tone,
-    child: Text(label),
-  );
-}
-
-/// The number that decides when a card can be played, over its colors.
-class _CostBadge extends StatelessWidget {
-  const _CostBadge({required this.cost, required this.colors, super.key});
-
-  final int? cost;
-  final List<CardColor> colors;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 38, minHeight: 42),
-    padding: const .symmetric(horizontal: 6, vertical: 3),
-    decoration: BoxDecoration(
-      color: context.colors.sunken,
-      borderRadius: Leaf.small,
-    ),
-    child: Column(
-      mainAxisSize: .min,
-      children: [
-        Text(
-          cost == null ? '–' : '$cost',
-          semanticsLabel: cost == null ? 'No cost' : 'Cost $cost',
-          style: context.texts.figure.copyWith(height: 1.15),
-        ),
-        Row(
-          mainAxisSize: .min,
-          spacing: 3,
-          children: [
-            for (final color in colors) CardColorDot(color: color, size: 8),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
-class _ColorAccentStripe extends StatelessWidget {
-  const _ColorAccentStripe({
-    required this.colors,
-    required this.brightness,
-    super.key,
-  });
-
-  final List<CardColor> colors;
-  final Brightness brightness;
-
-  static const _radius = BorderRadius.horizontal(left: Radius.circular(11));
-
-  @override
-  Widget build(BuildContext context) {
-    if (colors.length == 1) {
-      return SizedBox(
-        width: 6,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: cardColorAccent(colors.first, brightness),
-            borderRadius: _radius,
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      width: 6,
-      child: ClipRRect(
-        borderRadius: _radius,
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            for (final color in colors)
-              Expanded(
-                child: ColoredBox(color: cardColorAccent(color, brightness)),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CopyPips extends StatelessWidget {
-  const _CopyPips({
-    required this.count,
-    required this.maxCopies,
-    required this.status,
-    required this.colors,
-    super.key,
-  });
-
-  final int count;
-  final int maxCopies;
-  final DeckCardCopyStatus status;
-  final RealmColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final pipCount = maxCopies.clamp(0, _maxCopyPips);
-    final filledColor = switch (status) {
-      .overLimit => colors.danger,
-      .maxed => colors.leaf,
-      _ => colors.brand,
+    final warning = switch (status) {
+      .banned => 'Banned',
+      .overLimit => 'Over limit',
+      _ => null,
+    };
+    final frame = switch (isWrong) {
+      true => (colors.danger, 3.0),
+      false when count > 0 && marksChosen => (colors.brand, 3.0),
+      false => (colors.line, 1.0),
     };
 
-    return Row(
-      mainAxisSize: .min,
-      spacing: 3,
-      children: [
-        for (var index = 0; index < pipCount; index++)
-          SizedBox(
-            width: 14,
-            height: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: index < count ? filledColor : colors.line,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+    final face = DeckCardFace(
+      card: card,
+      art: art,
+      words: words,
+      isSmall: isSmall,
+      keyPrefix: keyPrefix,
+    );
+    final picture = Semantics(
+      identifier: '${keyPrefix}_details_${card.id}',
+      label: [
+        deckCardSummary(card, words),
+        '$count of $maxCopies in the deck',
+        ?warning,
+      ].join(', '),
+      hint: 'Shows all of the card',
+      button: true,
+      excludeSemantics: true,
+      onTap: () => _showDetails(context),
+      child: RealmPressable(
+        key: ValueKey('${keyPrefix}_details_${card.id}'),
+        corners: deckCardCorners,
+        onPressed: () => _showDetails(context),
+        child: DecoratedBox(
+          key: ValueKey('${keyPrefix}_frame_${card.id}'),
+          position: .foreground,
+          decoration: BoxDecoration(
+            borderRadius: deckCardCorners,
+            border: Border.all(color: frame.$1, width: frame.$2),
           ),
+          child: Stack(
+            fit: .expand,
+            children: [
+              if (status == .banned)
+                Opacity(opacity: 0.45, child: face)
+              else
+                face,
+              if (warning != null)
+                Align(
+                  child: RealmTag(
+                    key: ValueKey('${keyPrefix}_status_${card.id}'),
+                    tone: .bad,
+                    child: Text(warning),
+                  ),
+                ),
+              if (isSmall && count > 0)
+                Align(
+                  // Where it hides neither the cost and power nor the name.
+                  alignment: const Alignment(1, 0.35),
+                  child: _CountBadge(
+                    key: ValueKey('${keyPrefix}_count_${card.id}'),
+                    count: count,
+                    isWrong: isWrong,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
+      children: [
+        AspectRatio(aspectRatio: deckCardShape, child: picture),
+        SizedBox(
+          height: controlsHeight,
+          child: Row(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              if (count == 0)
+                const SizedBox(width: 48)
+              else
+                Semantics(
+                  identifier: '${keyPrefix}_remove_${card.id}',
+                  child: RealmIconButton(
+                    key: ValueKey('${keyPrefix}_remove_${card.id}'),
+                    tooltip: 'Remove one ${card.nameWithId}',
+                    onPressed: onRemove,
+                    icon: const Icon(RealmIcons.minusCircle),
+                  ),
+                ),
+              if (!isSmall)
+                Expanded(
+                  child: Text(
+                    '$count/$maxCopies',
+                    key: ValueKey('${keyPrefix}_count_${card.id}'),
+                    textAlign: .center,
+                    maxLines: 1,
+                    style: texts.label.copyWith(color: countColor),
+                  ),
+                ),
+              Semantics(
+                identifier: '${keyPrefix}_add_${card.id}',
+                child: RealmIconButton(
+                  key: ValueKey('${keyPrefix}_add_${card.id}'),
+                  tooltip: 'Add one ${card.nameWithId}',
+                  onPressed: onAdd,
+                  icon: const Icon(RealmIcons.plusCircle),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  void _showDetails(BuildContext context) => showDeckCardDetails(
+    context,
+    words: words,
+    card: card,
+    traits: normalizedCardTraits(card),
+    art: art,
+  ).ignore();
+}
+
+/// How many copies of a card are in the deck.
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count, required this.isWrong, super.key});
+
+  final int count;
+  final bool isWrong;
+
+  @override
+  Widget build(BuildContext context) {
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    return Container(
+      margin: const .all(5),
+      padding: const .symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: isWrong ? colors.dangerSoft : colors.night,
+        borderRadius: .circular(6),
+      ),
+      child: Text(
+        '$count×',
+        style: texts.name.copyWith(
+          color: isWrong ? colors.onDangerSoft : colors.onNight,
+        ),
+      ),
     );
   }
 }
