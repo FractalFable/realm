@@ -418,8 +418,8 @@ async function open(browser, who, url, viewport, time) {
  * Turns notifications on, and delivers one as a push service does. Neither the
  * test browser nor CI reaches a real one, so the subscription is made up.
  */
-async function getNotified(staff) {
-  const { page } = staff;
+async function getNotified(name, who, control, path, messages) {
+  const { page } = who;
   const keys = createECDH('prime256v1');
   const fake = { p256dh: [...keys.generateKeys()], auth: [...randomBytes(16)] };
   await page.evaluate((secrets) => {
@@ -428,9 +428,9 @@ async function getNotified(staff) {
       getKey: (name) => new Uint8Array(secrets[name]).buffer,
     });
   }, fake);
-  const subscribed = page.waitForResponse((r) => r.url().endsWith('/push/subscribe'), { timeout: 15000 });
-  await staff.tap('tavern_notifications_switch');
-  if (!(await subscribed).ok()) throw new Error('staff: the server refuses the browser');
+  const subscribed = page.waitForResponse((r) => r.url().endsWith(path), { timeout: 15000 });
+  await who.tap(control);
+  if (!(await subscribed).ok()) throw new Error(`${name}: the server refuses the browser`);
 
   // Opening the app again must not put another service worker in its place.
   const again = await page.context().newPage();
@@ -438,7 +438,7 @@ async function getNotified(staff) {
   await again.locator('flt-semantics-placeholder').waitFor({ state: 'attached', timeout: 45000 });
   await again.close();
   const worker = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.scriptURL);
-  if (!worker?.endsWith('/push_worker.js')) throw new Error(`staff: the service worker is ${worker}`);
+  if (!worker?.endsWith('/push_worker.js')) throw new Error(`${name}: the service worker is ${worker}`);
 
   const devtools = await page.context().newCDPSession(page);
   const registered = new Promise((done) => {
@@ -447,7 +447,7 @@ async function getNotified(staff) {
   await devtools.send('ServiceWorker.enable');
   const { registrationId, scopeURL } = await registered;
   const shown = [];
-  for (const data of ['{"notice":"bill","table":"12","zone":"Terrace"}', '{"notice":"order","table":"40","zone":null}', '{"notice":"checklist","checklists":"Bar, Kitchen"}', '']) {
+  for (const data of Object.keys(messages)) {
     await devtools.send('ServiceWorker.deliverPushMessage', { origin: new URL(scopeURL).origin, registrationId, data });
     for (let waits = 0; ; waits++) {
       // Chromium drops a notification if someone lists them while it appears.
@@ -459,12 +459,23 @@ async function getNotified(staff) {
         shown.push(all.find((text) => !shown.includes(text)));
         break;
       }
-      if (waits === 10) throw new Error(`staff: no notification for ${data || 'an empty message'}`);
+      if (waits === 10) throw new Error(`${name}: no notification for ${data || 'an empty message'}`);
     }
   }
-  const wanted = ['A guest asks for the bill|Table 12, Terrace', 'New order|Table 40', 'A checklist is late|Bar, Kitchen', 'Something new|'];
-  if (`${shown}` !== `${wanted}`) throw new Error(`staff: wrong notifications: ${shown}`);
+  if (`${shown}` !== `${Object.values(messages)}`) throw new Error(`${name}: wrong notifications: ${shown}`);
 }
+
+const staffMessages = {
+  '{"notice":"bill","table":"12","zone":"Terrace"}': 'A guest asks for the bill|Table 12, Terrace',
+  '{"notice":"order","table":"40","zone":null}': 'New order|Table 40',
+  '{"notice":"checklist","checklists":"Bar, Kitchen"}': 'A checklist is late|Bar, Kitchen',
+  '': 'Something new|',
+};
+const guestMessages = {
+  '{"order":6,"status":"ready","language":"en"}': 'Order 6 is ready|You can collect it now.',
+  '{"order":7,"status":"cancelled","language":"sl"}': 'Naročilo 7 je preklicano|Obrnite se na osebje.',
+  '': 'There is news about your order|',
+};
 
 /** Puts two tables on the floor plan, drags the first one, and saves. */
 async function drawFloorPlan(staff, [first, second]) {
@@ -1017,6 +1028,11 @@ async function takeAway(browser, guestUrl, staff, number) {
   await guest.tap('tavern_order_place_button');
   await guest.sees(`Order ${number}: Sent`);
   await guest.sees('Takeaway: Eva');
+  await guest.sees('Tell me when my order is ready');
+  await shoot('notices_offered');
+  await getNotified('takeaway', guest, 'tavern_order_notices_switch', '/orders/notices', guestMessages);
+  await guest.sees('You can close this page now.');
+  await shoot('notices_on');
   await staff.tap('tavern_staff_nav_orders');
   // The older orders are done, or the new one is out of sight below them.
   for (let older = 2; older < number; older++) {
@@ -1561,7 +1577,7 @@ try {
   }
 
   // Last, because the server would send later orders to that browser's service.
-  await getNotified(staff);
+  await getNotified('staff', staff, 'tavern_notifications_switch', '/push/subscribe', staffMessages);
   await staff.page.screenshot({ path: join(outDir, 'notifications.png') });
 
   if (!deployed) {

@@ -4,6 +4,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
@@ -39,6 +40,7 @@ void main() {
         orderTokens: openOrderTokenStore(),
         savedCart: openSavedText('cart'),
         savedLanguage: openSavedText('language'),
+        pushDevice: const BrowserPushDevice(worker: 'push_worker.js'),
         openPaymentPage: openPaymentPage,
         tableCode: tableCodeIn(Uri.base),
         showsQuizBoard: isQuizBoard(Uri.base),

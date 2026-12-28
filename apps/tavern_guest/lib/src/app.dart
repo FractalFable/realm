@@ -8,6 +8,7 @@ import 'package:tavern_events/tavern_events.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
@@ -47,6 +48,7 @@ class TavernGuestApp extends StatefulWidget {
     required this.orderTokens,
     required this.savedCart,
     required this.savedLanguage,
+    required this.pushDevice,
     required this.openPaymentPage,
     required this.tableCode,
     super.key,
@@ -90,6 +92,9 @@ class TavernGuestApp extends StatefulWidget {
 
   /// Remembers the language that the guest chose.
   final SavedText savedLanguage;
+
+  /// Shows that a takeaway order is ready, also while the app is closed.
+  final PushDevice pushDevice;
 
   /// Leaves the app, so that the guest can pay.
   final void Function(Uri page) openPaymentPage;
@@ -227,6 +232,8 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
               repository: widget.orderRepository,
               tokens: widget.orderTokens,
               savedCart: widget.savedCart,
+              pushDevice: widget.pushDevice,
+              language: () => GuestLanguage.values.byName(_language.name),
               openPaymentPage: capabilities.paymentsEnabled
                   ? widget.openPaymentPage
                   : null,
@@ -368,6 +375,8 @@ class _Ordering extends StatelessWidget {
     required this.repository,
     required this.tokens,
     required this.savedCart,
+    required this.pushDevice,
+    required this.language,
     required this.openPaymentPage,
     required this.tableCode,
     required this.needsVenueCode,
@@ -378,6 +387,10 @@ class _Ordering extends StatelessWidget {
   final GuestOrderRepository repository;
   final OrderTokenStore tokens;
   final SavedText savedCart;
+  final PushDevice pushDevice;
+
+  /// The language of the app now.
+  final GuestLanguage Function() language;
 
   /// Or `null` if guests cannot pay online.
   final void Function(Uri page)? openPaymentPage;
@@ -415,6 +428,16 @@ class _Ordering extends StatelessWidget {
           return cubit;
         },
       ),
+      BlocProvider(
+        lazy: false,
+        create: (context) => OrderNoticesCubit(
+          repository,
+          tokens,
+          pushDevice,
+          language: language,
+          onTold: () => unawaited(context.read<MyOrdersCubit>().refresh()),
+        ),
+      ),
       if (openPaymentPage case final open?)
         BlocProvider(
           lazy: false,
@@ -443,6 +466,10 @@ class _Ordering extends StatelessWidget {
               context.read<CartCubit>().updateMenu(menu);
             }
           },
+        ),
+        BlocListener<MyOrdersCubit, List<OrderDto>>(
+          listener: (context, orders) =>
+              unawaited(context.read<OrderNoticesCubit>().follow(orders)),
         ),
         if (openPaymentPage != null)
           BlocListener<MyOrdersCubit, List<OrderDto>>(

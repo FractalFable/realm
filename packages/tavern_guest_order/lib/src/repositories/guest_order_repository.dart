@@ -31,6 +31,15 @@ abstract interface class GuestOrderRepository {
   Future<ApiResult<StartedOnlinePaymentDto>> startPayment(
     StartOnlinePaymentRequest request,
   );
+
+  /// Fetches the key that the browser needs to hear about orders.
+  Future<ApiResult<PushKeyDto>> fetchNoticeKey();
+
+  /// Tells this browser when its takeaway orders are ready.
+  Future<ApiResult<void>> startNotices(OrderNoticesRequest request);
+
+  /// Says nothing more about the orders that belong to [tokens].
+  Future<ApiResult<void>> stopNotices(List<OrderToken> tokens);
 }
 
 /// Talks to the Tavern server.
@@ -77,6 +86,18 @@ final class ApiGuestOrderRepository implements GuestOrderRepository {
     // The server asks the payment service up to four questions first.
     timeout: const Duration(seconds: 75),
   );
+
+  @override
+  Future<ApiResult<PushKeyDto>> fetchNoticeKey() =>
+      _api.call(getOrderNoticeKey, const EmptyPayload());
+
+  @override
+  Future<ApiResult<void>> startNotices(OrderNoticesRequest request) =>
+      _api.call(startOrderNotices, request);
+
+  @override
+  Future<ApiResult<void>> stopNotices(List<OrderToken> tokens) =>
+      _api.call(stopOrderNotices, MyOrdersRequest(tokens));
 }
 
 /// Keeps orders in memory. For tests and previews.
@@ -115,6 +136,15 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
 
   /// The errors for the next requests about [bill] and [payments].
   final List<ApiError> billErrors = [];
+
+  /// The key for notifications, or `null` if this server sends none.
+  String? noticeKey;
+
+  /// What the server knows about who wants notifications, or `null`.
+  OrderNoticesRequest? notices;
+
+  /// The errors for the next requests about [noticeKey] and [notices].
+  final List<ApiError> noticeErrors = [];
 
   /// Whether the next order or call arrives although its answer is an error.
   bool losesAnswer = false;
@@ -207,4 +237,16 @@ class FakeGuestOrderRepository implements GuestOrderRepository {
       billErrors,
     );
   }
+
+  @override
+  Future<ApiResult<PushKeyDto>> fetchNoticeKey() =>
+      _answer(() => PushKeyDto(noticeKey), noticeErrors);
+
+  @override
+  Future<ApiResult<void>> startNotices(OrderNoticesRequest request) =>
+      _answer<void>(() => notices = request, noticeErrors);
+
+  @override
+  Future<ApiResult<void>> stopNotices(List<OrderToken> tokens) =>
+      _answer<void>(() => notices = null, noticeErrors);
 }

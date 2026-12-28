@@ -10,6 +10,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_guest_order/src/ui/order_strings.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 
 import '../sample.dart';
 
@@ -41,6 +42,14 @@ void main() {
     table = isTakeaway
         ? TableCubit.takeaway(repository)
         : TableCubit(repository, code: code.value);
+    final notices = OrderNoticesCubit(
+      repository,
+      tokens,
+      FakePushDevice(),
+      language: () => .en,
+      onTold: () {},
+    );
+    addTearDown(notices.close);
     addTearDown(cart.close);
     addTearDown(orders.close);
     addTearDown(table.close);
@@ -56,6 +65,7 @@ void main() {
         providers: [
           BlocProvider.value(value: cart),
           BlocProvider.value(value: orders),
+          BlocProvider.value(value: notices),
           BlocProvider.value(value: table),
         ],
         child: RealmApp(

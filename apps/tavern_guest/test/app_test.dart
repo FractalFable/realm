@@ -8,6 +8,7 @@ import 'package:tavern_guest/src/app.dart';
 import 'package:tavern_guest_order/tavern_guest_order.dart';
 import 'package:tavern_menu/tavern_menu.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
+import 'package:tavern_push_device/tavern_push_device.dart';
 import 'package:tavern_reservations/tavern_reservations.dart';
 import 'package:tavern_songs/tavern_songs.dart';
 import 'package:tavern_trivia/tavern_trivia.dart';
@@ -52,6 +53,7 @@ void main() {
     SavedText? savedCart,
     SavedText? savedLanguage,
     String? tableCode,
+    PushDevice? pushDevice,
     GuestOrderRepository? orders,
     FakeReservationRepository? tables,
     List<MenuDto>? menus,
@@ -115,6 +117,7 @@ void main() {
         orderTokens: tokens ?? .inMemory(),
         savedCart: savedCart ?? .inMemory(),
         savedLanguage: savedLanguage ?? .inMemory(),
+        pushDevice: pushDevice ?? FakePushDevice(),
         openPaymentPage: pages.add,
         tableCode: tableCode,
         showsQuizBoard: isBoard,
@@ -628,6 +631,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(add), findsNothing);
     expect(find.textContaining('We are closed now.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a guest who takes away can put the phone away', (tester) async {
+    final orders = FakeGuestOrderRepository()..noticeKey = 'server-key';
+    final token = OrderToken.random();
+    await orders.place(
+      PlaceOrderRequest(
+        pickupName: 'Eva',
+        token: token,
+        items: [OrderItemRequest(itemId: 'lemonade', quantity: 1)],
+        note: null,
+        expectedTotal: Money(minorUnits: 290, currencyCode: 'EUR'),
+      ),
+    );
+    await pump(
+      tester,
+      onlineOrdering: true,
+      takeaway: true,
+      orders: orders,
+      tokens: OrderTokenStore.inMemory()..add(token),
+      language: 'sl',
+    );
+    await tester.tap(find.byKey(const ValueKey('tavern_order_mine_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tavern_order_notices_switch')));
+    await tester.pumpAndSettle();
+    expect(orders.notices!.tokens, [token]);
+    expect(orders.notices!.language, GuestLanguage.sl);
+    expect(find.textContaining('Stran lahko zdaj zaprete'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
