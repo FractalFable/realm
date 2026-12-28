@@ -150,8 +150,7 @@ void main() {
       [for (var i = 0; i < count; i++) (old + i) % 30011 + 1],
       reason: what,
     );
-    const first = NetworkLayout.first;
-    const second = NetworkLayout.second;
+    final NetworkLayout(:first, :second) = layout;
     final last = ids.length - 1;
     final row = layout.cardRow(.attacked, last);
     same(row, row, first, 'a card in a zone');
@@ -490,6 +489,131 @@ void main() {
         }
       }
       expect(differs, greaterThan(20));
+    });
+  });
+
+  test('gets bigger without playing differently', () {
+    final network = random(5);
+    final big = network.widened(first: 64, second: 40);
+    final json = jsonDecode(jsonEncode(big.toJson()));
+    final read = BotNetwork.fromJson(json);
+
+    expect(network.toJson(), isNot(contains('layers')));
+    expect((read.layout.first, read.layout.second), (64, 40));
+    for (final (state, seat, moves) in choices.take(40)) {
+      final before = scoresOf(network, state, seat, moves);
+      final after = scoresOf(big, state, seat, moves);
+      final again = scoresOf(read, state, seat, moves);
+      for (var i = 0; i < before.length; i++) {
+        expect(after[i], closeTo(before[i], 1e-4));
+        expect(again[i], closeTo(before[i], .01));
+      }
+    }
+    for (final state in turns) {
+      expect(leadOf(big, state), closeTo(leadOf(network, state), 1e-4));
+    }
+    expect(() => big.widened(first: 48, second: 40), throwsArgumentError);
+    for (final layers in [
+      [64],
+      [64, 0],
+      [48, 40],
+      ['64', 40],
+    ]) {
+      expect(
+        () => BotNetwork.fromJson({...big.toJson(), 'layers': layers}),
+        throwsArgumentError,
+      );
+    }
+  });
+
+  group('knows what cards do', () {
+    final match = SmallMatch([
+      card('ONE', effects: drawOne),
+      card('TWIN', effects: drawOne),
+      card('OTHER', more: {'power': 9000}),
+    ]);
+    final catalog = match.catalog;
+    final draws = factsOf(catalog.require('ONE'));
+
+    test('from what is printed on them', () {
+      expect(draws, containsAll(['type character', 'cost 3', 'power 5']));
+      expect(draws, contains('activateMain draw'));
+      expect(factsOf(catalog.require('TWIN')), draws);
+      expect(factsOf(catalog.require('OTHER')), isNot(draws));
+      expect(commonFactsOf(catalog, cards: 3), contains('cost 3'));
+      expect(commonFactsOf(catalog, cards: 3), isNot(contains('power 9')));
+    });
+
+    test('also of a card that it never had', () {
+      final network = BotNetwork.untrained({
+        'ONE',
+        for (final fact in commonFactsOf(catalog, cards: 1))
+          BotNetwork.nameOfFact(fact),
+      }, seed: 2);
+      expect(network.knowsFacts, isTrue);
+      final ready = network.forCards(catalog, ['TWIN', 'ONE', 'OTHER']);
+      expect(ready.cards, ['ONE', 'OTHER', 'TWIN']);
+      expect(ready.knowsFacts, isFalse);
+      final NetworkLayout(:cardRow, :first) = ready.layout;
+      double sum(String id) => [
+        for (final place in network.placesOf(catalog, id))
+          network.values[network.layout.cardRow(.play, place)],
+      ].fold(0, (sum, e) => sum + e);
+      for (final (i, id) in ready.cards.indexed) {
+        expect(ready.values[cardRow(.play, i)], closeTo(sum(id), 1e-5));
+      }
+      List<double> row(int i) =>
+          ready.values.sublist(cardRow(.play, i), cardRow(.play, i) + first);
+      expect(row(2), isNot(row(1)));
+      expect(row(2).any((e) => e != 0), isTrue);
+    });
+  });
+
+  group('a free bot', () {
+    // One that knows facts, so that it also has to get ready for the cards.
+    BotNetwork free(int seed) => random(seed).knowing([
+      for (final fact in commonFactsOf(catalog, cards: 5))
+        BotNetwork.nameOfFact(fact),
+    ]);
+    final bot = PlanningBot(
+      catalog,
+      effort: const PlanningEffort(guesses: 1, moves: 100),
+      weights: PlanningWeights(network: free(3), judge: free(4), isFree: true),
+    );
+    final engine = GameEngine(catalog);
+
+    test('may do all that the game allows, but does not concede', () {
+      for (final (state, seat, _) in choices.take(60)) {
+        final legal = PlanningBot.freeMoves(engine.legalActions(state, seat));
+        final distinct = PlanningBot.distinctMoves(
+          state,
+          seat,
+          legal,
+          legal.first,
+        );
+        final PlannedMove(:moves, :why) = bot.decide(state, seat);
+        expect(why, isNot(MoveReason.lethal));
+        expect(moves, everyElement(isNot(isA<ConcedeAction>())));
+        if (state.pendingPrompt is! ChooseTurnOrderPrompt) {
+          expect(
+            {for (final move in moves) jsonEncode(move.toJson())},
+            {for (final move in distinct) jsonEncode(move.toJson())},
+          );
+        }
+      }
+    });
+
+    test('needs a network, and stays free when it is written and read', () {
+      final json = bot.weights.toJson();
+      final read = PlanningWeights.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, Object?>,
+      );
+      expect(read.isFree, isTrue);
+      expect(const PlanningWeights().toJson(), isNot(contains('isFree')));
+      expect(
+        () => PlanningWeights.fromJson({...json}..remove('network')),
+        throwsArgumentError,
+      );
     });
   });
 

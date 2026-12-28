@@ -223,8 +223,8 @@ class NetworkLesson {
   final CardCatalog _catalog;
   final NetworkInput _input;
   final NetworkRun _run;
-  final Float64List _firstSlopes = Float64List(NetworkLayout.first);
-  final Float64List _secondSlopes = Float64List(NetworkLayout.second);
+  late final Float64List _firstSlopes = Float64List(network.layout.first);
+  late final Float64List _secondSlopes = Float64List(network.layout.second);
 
   /// How wrong the network was about the winner, and how much its scores differ
   /// from what the bot found out by trying, added up over [turns] and
@@ -267,13 +267,13 @@ class NetworkLesson {
     final miss = (1 / (1 + math.exp(-lead)) - (won ? 1 : 0)) * _winnerWeight;
     final values = network.values;
     final at = network.layout.valueAt;
-    for (var j = 0; j < NetworkLayout.second; j++) {
+    for (var j = 0; j < network.layout.second; j++) {
       slopes[at + j] += miss * _run.secondSums[j];
       _secondSlopes[j] = miss * values[at + j];
     }
     final dense = _input.dense;
     for (var i = 0; i < dense.length; i++) {
-      slopes[at + NetworkLayout.second + i] += miss * dense[i];
+      slopes[at + network.layout.second + i] += miss * dense[i];
     }
     _goBack();
   }
@@ -286,7 +286,7 @@ class NetworkLesson {
     List<GameAction> moves,
     List<double> shares,
   ) {
-    const second = NetworkLayout.second;
+    final second = network.layout.second;
     _input
       ..readState(state, seat, seesAll: false)
       ..readMoves(state, seat, moves, moves.first);
@@ -321,8 +321,7 @@ class NetworkLesson {
 
   /// From the second layer to the rows of the cards.
   void _goBack() {
-    const first = NetworkLayout.first;
-    const second = NetworkLayout.second;
+    final NetworkLayout(:first, :second) = network.layout;
     final values = network.values;
     final layout = network.layout;
     final added = layout.hiddenAt + first * second;

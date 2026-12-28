@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'ability.dart';
 import 'card_catalog.dart';
+import 'card_facts.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 import 'json_fields.dart';
@@ -19,26 +20,39 @@ import 'rng.dart';
 /// about. Cards that it has never seen count only through what
 /// [PositionFeature] says about them.
 class BotNetwork {
-  BotNetwork._(this.cards, this.values)
-    : _placeOf = {for (final (i, id) in cards.indexed) id: i},
-      layout = NetworkLayout(cards.length);
+  BotNetwork._(this.cards, this.values, this.layout)
+    : _placeOf = {for (final (i, id) in cards.indexed) id: i};
 
-  /// One that uses [values] itself, which has to fit [cards].
-  factory BotNetwork.of(List<String> cards, Float32List values) {
-    if (values.length != NetworkLayout(cards.length).length) {
+  factory BotNetwork._empty(List<String> cards, int first, int second) {
+    final layout = NetworkLayout(cards.length, first: first, second: second);
+    return BotNetwork._(cards, Float32List(layout.length), layout);
+  }
+
+  /// One that uses [values] itself, which has to fit [cards] and the sizes of
+  /// both layers.
+  factory BotNetwork.of(
+    List<String> cards,
+    Float32List values, {
+    int first = 48,
+    int second = 32,
+  }) {
+    final layout = NetworkLayout(cards.length, first: first, second: second);
+    if (values.length != layout.length) {
       throw ArgumentError.value(values.length, 'values', 'must fit the cards.');
     }
-    return BotNetwork._(cards, values);
+    return BotNetwork._(cards, values, layout);
   }
 
   /// One that knows nothing yet, but plays like the simple bot, because that is
   /// the best start.
-  factory BotNetwork.untrained(Iterable<String> cards, {int seed = 1}) {
+  factory BotNetwork.untrained(
+    Iterable<String> cards, {
+    int seed = 1,
+    int first = 48,
+    int second = 32,
+  }) {
     final ids = {...cards}.toList()..sort();
-    final network = BotNetwork._(
-      ids,
-      Float32List(NetworkLayout(ids.length).length),
-    );
+    final network = BotNetwork._empty(ids, first, second);
     final NetworkLayout(:hiddenAt, :valueAt, :length) = network.layout;
     var rng = SeededRng(seed);
     for (var i = 0; i < length; i++) {
@@ -51,8 +65,7 @@ class BotNetwork {
           : 0.0;
       network.values[i] = (random / 0x80000000 - 1) * size;
     }
-    network.values[network.layout.moveRow(MoveFeature.usual.index) +
-            NetworkLayout.second] =
+    network.values[network.layout.moveRow(MoveFeature.usual.index) + second] =
         1;
     return network;
   }
@@ -69,7 +82,14 @@ class BotNetwork {
     if ({...cards}.length != cards.length) {
       fields.refuse('cards', 'has a card twice.');
     }
-    final layout = NetworkLayout(cards.length);
+    final layers = fields.list('layers');
+    if (layers.isNotEmpty &&
+        (layers.length != 2 ||
+            layers.any((size) => size is! int || size < 1 || size > 1024))) {
+      fields.refuse('layers', 'must be the sizes of both layers.');
+    }
+    final [first, second] = layers.isEmpty ? [48, 32] : layers.cast<int>();
+    final layout = NetworkLayout(cards.length, first: first, second: second);
     final sizes = fields.list('sizes');
     final Uint8List bytes;
     try {
@@ -95,7 +115,8 @@ class BotNetwork {
     }
     return BotNetwork._(
       cards,
-      version == 1 ? _grown(values, cards.length, had) : values,
+      version == 1 ? _grown(values, layout, had) : values,
+      layout,
     );
   }
 
@@ -116,8 +137,8 @@ class BotNetwork {
     roles: 15,
   );
 
-  /// The cards that it knows, by ID. Some may be missing in a card pack, which
-  /// does no harm.
+  /// The cards that it knows, by ID, and facts by [nameOfFact]. Some may be
+  /// missing in a card pack, which does no harm.
   final List<String> cards;
 
   /// All its numbers, in the order of [layout]. The trainer changes them.
@@ -125,15 +146,21 @@ class BotNetwork {
   final NetworkLayout layout;
   final Map<String, int> _placeOf;
 
+  /// How [cards] calls one of the [factsOf] a card. A network that knows them
+  /// can tell something about cards that it has never seen.
+  static String nameOfFact(String fact) => '#$fact';
+
   /// Where [cardId] is in [cards], or `null` if it does not know it.
   int? placeOf(String cardId) => _placeOf[cardId];
 
   /// What an older bot has learned, for a network with more inputs. It plays as
   /// before, because the new ones start with nothing.
-  static Float32List _grown(Float32List old, int cards, NetworkShape had) {
-    const first = NetworkLayout.first;
-    const second = NetworkLayout.second;
-    final to = NetworkLayout(cards);
+  static Float32List _grown(
+    Float32List old,
+    NetworkLayout to,
+    NetworkShape had,
+  ) {
+    final NetworkLayout(:cards, :first, :second) = to;
     final result = Float32List(to.length);
     var from = 0;
     void copy(int at, int count) {
@@ -168,37 +195,113 @@ class BotNetwork {
   /// A copy that also knows [more] cards. They start with nothing.
   BotNetwork knowing(Iterable<String> more) {
     final all = {...cards, ...more}.toList()..sort();
-    final result = BotNetwork._(
-      all,
-      Float32List(NetworkLayout(all.length).length),
-    );
+    final NetworkLayout(:first, :second) = layout;
+    final result = BotNetwork._empty(all, first, second);
     final to = result.layout;
     void copy(int from, int at, int count) =>
         result.values.setRange(at, at + count, values, from);
     for (final (i, id) in cards.indexed) {
       final j = result._placeOf[id]!;
       for (final zone in CardZone.values) {
-        copy(layout.cardRow(zone, i), to.cardRow(zone, j), NetworkLayout.first);
+        copy(layout.cardRow(zone, i), to.cardRow(zone, j), first);
       }
       for (final role in CardRole.values) {
         copy(
           layout.moveRow(NetworkLayout.moveCard(role, i)),
           to.moveRow(NetworkLayout.moveCard(role, j)),
-          NetworkLayout.second + 1,
+          second + 1,
         );
       }
     }
     copy(layout.denseAt, to.denseAt, layout.moveAt - layout.denseAt);
-    copy(
-      layout.moveAt,
-      to.moveAt,
-      MoveFeature.values.length * (NetworkLayout.second + 1),
-    );
+    copy(layout.moveAt, to.moveAt, MoveFeature.values.length * (second + 1));
     return result;
   }
 
+  /// A copy with bigger layers, which plays the same until it learns more.
+  BotNetwork widened({required int first, required int second}) {
+    final NetworkLayout(first: oldFirst, second: oldSecond) = layout;
+    if (first < oldFirst || second < oldSecond) {
+      throw ArgumentError('A network can only get wider.');
+    }
+    // What the new sums collect is random, and what they say is nothing yet.
+    final result = BotNetwork.untrained(cards, first: first, second: second);
+    final to = result.layout;
+    final numbers = result.values..fillRange(to.valueAt, to.length, 0);
+    void copy(int from, int at, int count) =>
+        numbers.setRange(at, at + count, values, from);
+    for (var row = 0; row < layout.hiddenAt ~/ oldFirst; row++) {
+      copy(row * oldFirst, row * first, oldFirst);
+    }
+    for (var i = 0; i < first; i++) {
+      final at = to.hiddenAt + i * second;
+      if (i < oldFirst) {
+        copy(layout.hiddenAt + i * oldSecond, at, oldSecond);
+      } else {
+        numbers.fillRange(at, at + oldSecond, 0);
+      }
+    }
+    copy(
+      layout.hiddenAt + oldFirst * oldSecond,
+      to.hiddenAt + first * second,
+      oldSecond,
+    );
+    copy(layout.valueAt, to.valueAt, oldSecond);
+    copy(layout.valueAt + oldSecond, to.valueAt + second, NetworkLayout.dense);
+    final moves =
+        MoveFeature.values.length + CardRole.values.length * cards.length;
+    for (var move = 0; move < moves; move++) {
+      copy(layout.moveRow(move), to.moveRow(move), oldSecond);
+      copy(layout.moveRow(move) + oldSecond, to.moveRow(move) + second, 1);
+    }
+    return result;
+  }
+
+  /// The same network for matches with the cards [ids] only. Each of them has
+  /// all that is known about its facts in its own rows, which saves time.
+  BotNetwork forCards(CardCatalog catalog, Iterable<String> ids) {
+    final NetworkLayout(:first, :second) = layout;
+    final all = {...ids}.toList()..sort();
+    final result = BotNetwork._empty(all, first, second);
+    final to = result.layout;
+    final numbers = result.values;
+    void add(int from, int at, int count) {
+      for (var i = 0; i < count; i++) {
+        numbers[at + i] += values[from + i];
+      }
+    }
+
+    for (final (j, id) in all.indexed) {
+      for (final i in placesOf(catalog, id)) {
+        for (final zone in CardZone.values) {
+          add(layout.cardRow(zone, i), to.cardRow(zone, j), first);
+        }
+        add(
+          layout.moveRow(NetworkLayout.moveCard(.play, i)),
+          to.moveRow(NetworkLayout.moveCard(.play, j)),
+          CardRole.values.length * (second + 1),
+        );
+      }
+    }
+    add(layout.denseAt, to.denseAt, layout.moveAt - layout.denseAt);
+    add(layout.moveAt, to.moveAt, MoveFeature.values.length * (second + 1));
+    return result;
+  }
+
+  /// Where [cardId] and its facts are in [cards].
+  List<int> placesOf(CardCatalog catalog, String cardId) => [
+    ?_placeOf[cardId],
+    if (knowsFacts)
+      for (final fact in factsOf(catalog.require(cardId)))
+        ?_placeOf[nameOfFact(fact)],
+  ];
+
+  /// Whether it knows facts, and so has to be used through [forCards].
+  late final bool knowsFacts = cards.any((card) => card.startsWith('#'));
+
   /// The same numbers in a list of its own.
-  BotNetwork copy() => BotNetwork._(cards, Float32List.fromList(values));
+  BotNetwork copy() =>
+      BotNetwork._(cards, Float32List.fromList(values), layout);
 
   /// Keeps 16 bits of each number, so a bot of 250 cards needs about 800 KB.
   ///
@@ -224,6 +327,8 @@ class BotNetwork {
     return {
       'version': _version,
       'cards': cards,
+      if (layout.first != 48 || layout.second != 32)
+        'layers': [layout.first, layout.second],
       'sizes': sizes,
       'values': base64Encode(data.buffer.asUint8List()),
     };
@@ -234,11 +339,13 @@ class BotNetwork {
 typedef NetworkShape = ({int zones, int situations, int moves, int roles});
 
 /// Where the numbers of a [BotNetwork] with [cards] cards are.
-class const NetworkLayout(final int cards) {
-  /// Sums in the first and in the second layer.
-  static const first = 48;
-  static const second = 32;
+class const NetworkLayout(
+  final int cards, {
 
+  /// Sums in the first and in the second layer.
+  final int first = 48,
+  final int second = 32,
+}) {
   /// What the player whose view it is has, what the other one has, and what is
   /// going on.
   static final int dense =
@@ -724,12 +831,12 @@ class NetworkInput {
           (lead < 0 ? 0 : 1 + math.min(5, lead ~/ 1000))];
 
   /// Reads the [moves] that [seat] has in [state]. The simple bot would take
-  /// [usual].
+  /// [usual], which is `null` if the network gets no hint.
   void readMoves(
     GameState state,
     PlayerSeat seat,
     List<GameAction> moves,
-    GameAction usual,
+    GameAction? usual,
   ) {
     moveStarts.clear();
     moveFeatures.clear();
@@ -934,13 +1041,12 @@ class NetworkRun {
   NetworkRun(this.network);
 
   final BotNetwork network;
-  final Float64List firstSums = Float64List(NetworkLayout.first);
-  final Float64List secondSums = Float64List(NetworkLayout.second);
+  late final Float64List firstSums = Float64List(network.layout.first);
+  late final Float64List secondSums = Float64List(network.layout.second);
 
   /// Works out both layers for the state in [input].
   void readState(NetworkInput input) {
-    const first = NetworkLayout.first;
-    const second = NetworkLayout.second;
+    final NetworkLayout(:first, :second) = network.layout;
     final values = network.values;
     final layout = network.layout;
     final sums = firstSums..fillRange(0, first, 0);
@@ -987,12 +1093,12 @@ class NetworkRun {
     final values = network.values;
     final at = network.layout.valueAt;
     var sum = 0.0;
-    for (var j = 0; j < NetworkLayout.second; j++) {
+    for (var j = 0; j < network.layout.second; j++) {
       sum += secondSums[j] * values[at + j];
     }
     final dense = input.dense;
     for (var i = 0; i < dense.length; i++) {
-      sum += dense[i] * values[at + NetworkLayout.second + i];
+      sum += dense[i] * values[at + network.layout.second + i];
     }
     return sum;
   }
@@ -1000,7 +1106,7 @@ class NetworkRun {
   /// How good each move in [input] looks. A move that is 1 ahead of another is
   /// about three times as likely to be the best.
   Float64List scoresOf(NetworkInput input) {
-    const second = NetworkLayout.second;
+    final second = network.layout.second;
     final values = network.values;
     final result = Float64List(input.moveCount);
     for (var m = 0; m < result.length; m++) {
