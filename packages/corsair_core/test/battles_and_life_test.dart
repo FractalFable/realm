@@ -568,6 +568,9 @@ void main() {
     final state = _use(_state(['ECHO'], trash: ['SMALL', 'SPELL']), 'echo');
     expect(state.p1.hand, hasLength(1));
     expect(_ids(state.p1.trash), ['t_small', 't_spell']);
+    // The table finds the card in this text.
+    final entry = state.log.firstWhere((entry) => entry.type == 'cardPlayed');
+    expect(entry.message, contains(_catalog.require('SPELL').nameWithId));
   });
 
   for (final difficulty in BotDifficulty.values) {

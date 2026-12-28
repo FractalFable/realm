@@ -700,6 +700,11 @@ void main() {
       );
       expect(next.p1.hand, isEmpty);
       expect(idsOf(next.p1.characters), ['mimic', 'h_jumper']);
+      // The table tells the players about such a card by these texts.
+      for (final type in ['lifeTriggerActivated', 'cardPlayed']) {
+        final entry = next.log.firstWhere((entry) => entry.type == type);
+        expect(entry.message, contains('JUMPER (JUMPER)'));
+      }
     });
 
     test('is the best one for the bot, and none if none helps', () {
