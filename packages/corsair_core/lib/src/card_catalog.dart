@@ -994,8 +994,8 @@ class CardDefinition {
               maxTargets < 1 ||
               !only(target, const {.leader, .character, .leaderOrCharacter}) ||
               (maxTargets > 1 || allTargets || upTo) && target.owner != .self =>
-        "gives Energy to its player's own Leader or Characters, one or more to "
-            'each.',
+        "gives Energy to its player's own cards, one or more to each Leader or "
+            'Character.',
       SearchTopDeckEffect(play: false, rested: true) =>
         'can only have "rested" for cards that come into play.',
       RevealTopDeckEffect(:final to?)
