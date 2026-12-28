@@ -5,16 +5,22 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:corsair/main.dart' as app;
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+// Only to find it.
+// ignore: implementation_imports
+import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// Tests what only a Windows computer can: the program around the app.
 ///
@@ -85,6 +91,107 @@ void main() {
 
     final kept = LocalMatchStore(openAppStorage('corsair')).load(.soloBot);
     expect(kept, isNotNull);
+  }, skip: skip);
+
+  // Windows draws in another way than the other tests: an arrow that all of them
+  // saw was not there, because the cards were exactly above each other.
+  testWidgets('draws every arrow between two Leaders', (tester) async {
+    final catalog = buildStarterCatalog();
+    final start = GameEngine(catalog)
+        .createMatch(
+          matchId: 'arrow',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 1,
+        )
+        .valueOrNull!;
+    final (own, other) = (
+      start.p1.leader.instanceId,
+      start.p2.leader.instanceId,
+    );
+    final repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    final looks = PlayerLooks(MemoryAppStorage());
+    addTearDown(looks.dispose);
+    await cubit.joinOnlineMatch(matchId: 'arrow');
+    await tester.pumpWidget(
+      LookScope(
+        looks: looks,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
+          ),
+          brightness: .dark,
+          home: BlocProvider.value(
+            value: cubit,
+            child: const GameTableScreen(),
+          ),
+        ),
+      ),
+    );
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(
+          start.copyWith(
+            activePlayer: .p2,
+            phase: .main,
+            clearPrompt: true,
+            battle: ActiveBattle(
+              attackerSeat: .p2,
+              attackerInstanceId: other,
+              defenderSeat: .p1,
+              targetInstanceId: own,
+              step: .counter,
+            ),
+          ),
+          .p1,
+        ),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    final arrow = find.byType(AttackArrow);
+    await _waitFor(tester, arrow);
+    await tester.pump(const Duration(seconds: 2));
+
+    Offset middleOf(String id) =>
+        tester.getCenter(find.byKey(ValueKey('corsair_card_$id')));
+    final (from, to) = (middleOf(other), middleOf(own));
+    expect((from.dx - to.dx).abs(), lessThan(1));
+    for (final style in ArrowStyle.values) {
+      looks.look = PlayerLook(arrow: style);
+      await tester.pump(const Duration(milliseconds: 500));
+      await _takePicture(tester, 'windows-arrow-${style.name}');
+      final layer = tester.renderObject<RenderRepaintBoundary>(
+        find.descendant(of: arrow, matching: find.byType(RepaintBoundary)),
+      );
+      await tester.pump(); // It moves, so it has to be painted right before.
+      final picture = await layer.toImage();
+      final pixels = (await picture.toByteData())!.buffer.asUint8List();
+      final width = picture.width;
+      picture.dispose();
+      // How many of the rows between the cards have something solid.
+      final (top, bottom) = (from.dy.ceil() + 30, to.dy.floor() - 30);
+      var rows = 0;
+      for (var y = top; y < bottom; y++) {
+        for (var x = 0; x < width; x++) {
+          if (pixels[(y * width + x) * 4 + 3] > 250) {
+            rows++;
+            break;
+          }
+        }
+      }
+      expect(
+        rows / (bottom - top),
+        // There are gaps between dashes.
+        greaterThan(style == .map ? 0.5 : 0.9),
+        reason: style.name,
+      );
+    }
   }, skip: skip);
 
   testWidgets('fills the screen and goes back', (tester) async {
