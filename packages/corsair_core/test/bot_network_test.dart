@@ -132,7 +132,13 @@ void main() {
   test('reads a bot from before it had all of its inputs', () {
     final ids = [...cards]..sort();
     final layout = NetworkLayout(ids.length);
-    const before = (zones: 15, situations: 18, moves: 68, roles: 15);
+    const before = (
+      zones: 15,
+      situations: 18,
+      moves: 68,
+      roles: 15,
+      mixes: false,
+    );
     final parts = layout.partsOf(before);
     // Each number says where it was.
     final values = Int16List(parts.last.$2);
@@ -186,6 +192,59 @@ void main() {
     }
   });
 
+  test('reads version 2, and can learn how the parts of a move mix', () {
+    final now = random(6);
+    final ids = now.cards;
+    final layout = now.layout;
+    const before = (
+      zones: 16,
+      situations: 23,
+      moves: 77,
+      roles: 15,
+      mixes: false,
+    );
+    final parts = layout.partsOf(before);
+    final read = BotNetwork.fromJson({
+      'version': 2,
+      'cards': ids,
+      'sizes': [for (final _ in parts) 1e-4],
+      'values': base64Encode(
+        Uint8List.sublistView(
+          Int16List.fromList([
+            for (var i = 0; i < parts.last.$2; i++) i * 7919 % 2003 - 1000,
+          ]),
+        ),
+      ),
+    });
+    List<double> part(int from, int to) => read.values.sublist(from, to);
+    // It has no say before it has learned something, but could not learn from
+    // zeros.
+    expect(part(layout.topAt, layout.length), everyElement(0));
+    expect(
+      part(layout.mixAt, layout.topAt).where((e) => e == 0).length,
+      lessThan(10),
+    );
+
+    // With it, what a move is worth is more than the sum of its parts.
+    final (state, seat, moves) = choices.firstWhere((c) => c.$3.length > 2);
+    final plain = scoresOf(read, state, seat, moves);
+    final input = NetworkInput(read, catalog)
+      ..readState(state, seat, seesAll: false)
+      ..readMoves(state, seat, moves, moves.first);
+    final run = NetworkRun(read)..readState(input);
+    final top = layout.topAt + 3;
+    read.values[top] = 1;
+    final mixed = scoresOf(read, state, seat, moves);
+    for (var m = 0; m < moves.length; m++) {
+      var sum = run.secondSums[3];
+      for (var f = input.moveStarts[m]; f < input.moveStarts[m + 1]; f++) {
+        final row = layout.mixRow(input.moveFeatures[f]);
+        sum += input.moveAmounts[f] * read.values[row + 3];
+      }
+      expect(mixed[m] - plain[m], closeTo(math.max(0, sum), 1e-6));
+    }
+  });
+
   group('sees', () {
     final match = SmallMatch([
       card(
@@ -228,6 +287,12 @@ void main() {
           {'kind': 'attachRestedEnergy', 'target': at('character'), 'count': 1},
         ],
       ),
+      card(
+        'PAYER',
+        effects: [
+          {'kind': 'returnEnergy', 'amount': 1},
+        ],
+      ),
     ]);
     final network = BotNetwork.untrained(['KING', 'PLAIN', 'SHIELD', 'GIVER']);
     NetworkInput read(GameState state, [PlayerSeat seat = .p1]) =>
@@ -248,6 +313,46 @@ void main() {
             MoveFeature.values[feature]: input.moveAmounts[i],
       };
     }
+
+    /// All that the network knows of [action].
+    List<String> whole(GameState state, GameAction action) {
+      final input = read(state)..readMoves(state, .p1, [action], null);
+      return [
+        for (final (i, feature) in input.moveFeatures.indexed)
+          '$feature ${input.moveAmounts[i]}',
+      ]..sort();
+    }
+
+    test('which Energy it returns', () {
+      final state = match.use(match.state(mine: ['PAYER']), 'payer');
+      SelectTargetsAction back(String id) =>
+          SelectTargetsAction(targetInstanceIds: [id]);
+      expect(move(state, back(ReturnEnergyEffect.active)), {
+        MoveFeature.returnActive: 1,
+      });
+      expect(move(state, back(ReturnEnergyEffect.rested)), {
+        MoveFeature.returnRested: 1,
+      });
+    });
+
+    test('each option of a card, and how many it takes', () {
+      final asked = match.state().copyWith(
+        pendingPrompt: ChooseOptionPrompt(
+          player: .p1,
+          controller: .p1,
+          sourceInstanceId: 'p1_leader',
+          abilityId: 'a',
+          labels: [for (var i = 5; i >= 0; i--) '$i'],
+          howMany: true,
+          targetId: 'p1_leader',
+        ),
+      );
+      final seen = {
+        for (var i = 0; i < 6; i++) whole(asked, ChooseOptionAction(i)).join(),
+      };
+      expect(seen, hasLength(6));
+      expect(move(asked, const ChooseOptionAction(2))[MoveFeature.howMany], 1);
+    });
 
     test('whether the ability of the Leader is used up', () {
       final ready = match.state(leader: 'KING');
