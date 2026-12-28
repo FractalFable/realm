@@ -17,7 +17,7 @@ class const _Status({
   final String? turn,
 
   /// The numbers of a battle, instead of the title.
-  final (int attacker, int defender)? powers,
+  final _Sides? powers,
   final List<Widget> badges = const [],
   final List<Widget> buttons = const [],
   final _Tone tone = .quiet,
@@ -627,7 +627,17 @@ _Status _battleStatus(
     title:
         '${nameOf(attacker, 'Attacker')}, $attackerPower power vs '
         '${nameOf(target, 'Defender')}, $defenderPower power',
-    powers: (attackerPower, defenderPower),
+    powers: battle.attackerSeat == active.bottomSeat
+        ? _Sides(
+            top: defenderPower,
+            bottom: attackerPower,
+            isTopAttacking: false,
+          )
+        : _Sides(
+            top: attackerPower,
+            bottom: defenderPower,
+            isTopAttacking: true,
+          ),
     turn: turn,
     tone: isSafe ? .safe : .battle,
     badges: [
@@ -726,31 +736,56 @@ String _phaseLabel(ProjectedGameState state, CardCatalog catalog) {
   };
 }
 
-/// Two powers, large, with a sword between them.
+/// The powers of a battle below each other, as the two sides of the table are.
+@immutable
+class const _Sides({
+  required final int top,
+  required final int bottom,
+
+  /// Whether the side at the top attacks, and not the one at the bottom.
+  required final bool isTopAttacking,
+});
+
+/// Two powers, large, with a sword at the one that attacks and a shield at the
+/// other.
 class const _Powers({
-  required final int attacker,
-  required final int defender,
+  required final _Sides sides,
   required final String label,
   required final TextStyle style,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    liveRegion: true,
-    excludeSemantics: true,
-    child: FittedBox(
-      fit: .scaleDown,
-      child: Row(
-        mainAxisSize: .min,
-        spacing: 8,
-        children: [
-          Text('$attacker', style: style),
-          Icon(RealmIcons.sword, size: style.fontSize, color: style.color),
-          Text('$defender', style: style),
-        ],
+  Widget build(BuildContext context) {
+    Widget sign({required bool isAttacking}) => Icon(
+      isAttacking ? RealmIcons.sword : RealmIcons.shield,
+      size: style.fontSize,
+      color: style.color,
+    );
+    TableRow line(int power, {required bool isAttacking}) => TableRow(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: sign(isAttacking: isAttacking),
+        ),
+        Text('$power', textAlign: .end, style: style),
+      ],
+    );
+    return Semantics(
+      label: label,
+      liveRegion: true,
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: .scaleDown,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultVerticalAlignment: .middle,
+          children: [
+            line(sides.top, isAttacking: sides.isTopAttacking),
+            line(sides.bottom, isAttacking: !sides.isTopAttacking),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The buttons that are there all the time: giving Energy to a card, or
@@ -1399,20 +1434,19 @@ class const _BottomBar({
         label: catalog.words.energy,
       ),
     );
-    final below = [
-      ...status.badges,
-      if (!seated)
+    final player = !seated
         // Nothing else names this player.
-        _PlayerStrip(
-          active: active,
-          board: active.bottomBoard,
-          handle: active.bottomHandle,
-          catalog: catalog,
-          inLine: true,
-        )
-      else if (!isOver)
-        energy,
-    ];
+        ? _PlayerStrip(
+            active: active,
+            board: active.bottomBoard,
+            handle: active.bottomHandle,
+            catalog: catalog,
+            inLine: true,
+          )
+        : isOver
+        ? null
+        : energy;
+    final below = [...status.badges, ?player];
     // What happens to the cards and which ones go together both count more than
     // the Energy, and there is no room for all three.
     final isChoice = status.note != null && status.count != null;
@@ -1428,9 +1462,8 @@ class const _BottomBar({
       name = FittedBox(fit: .scaleDown, alignment: .centerLeft, child: name);
     }
     final title = switch (status.powers) {
-      (final attacker, final defender) => _Powers(
-        attacker: attacker,
-        defender: defender,
+      final sides? => _Powers(
+        sides: sides,
         label: status.title,
         style: texts.name.copyWith(color: foreground, height: 1.15),
       ),
@@ -1496,64 +1529,90 @@ class const _BottomBar({
                     handle: active.bottomHandle,
                     // The strip of a player who is only watched has its own.
                     reaction: seated ? active.emotes[active.bottomSeat] : null,
-                    child: Column(
-                      crossAxisAlignment: .start,
-                      mainAxisAlignment: .center,
-                      spacing: status.note == null ? 3 : 0,
-                      children: [
-                        Flexible(
-                          // Two lines, next to one with the Energy.
-                          flex: status.note == null || isChoice ? 2 : 1,
-                          child: title,
-                        ),
-                        if (status.note case final note?)
-                          Flexible(
-                            child: LayoutBuilder(
-                              builder: (context, line) => Row(
-                                spacing: 8,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      note,
-                                      key: const ValueKey(
-                                        'corsair_status_note',
-                                      ),
-                                      maxLines: isChoice ? 1 : 2,
-                                      overflow: .ellipsis,
-                                      style: texts.tiny.copyWith(
-                                        color: foreground,
-                                        height: 1.1,
-                                      ),
+                    // Two powers take both lines, so the rest is beside them.
+                    child: status.powers != null
+                        ? Row(
+                            spacing: 10,
+                            children: [
+                              title,
+                              Flexible(
+                                child: FittedBox(
+                                  fit: .scaleDown,
+                                  alignment: .centerLeft,
+                                  child: Column(
+                                    crossAxisAlignment: .start,
+                                    spacing: 3,
+                                    children: [
+                                      if (status.badges.isNotEmpty)
+                                        Row(
+                                          spacing: 6,
+                                          children: status.badges,
+                                        ),
+                                      ?player,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: .start,
+                            mainAxisAlignment: .center,
+                            spacing: status.note == null ? 3 : 0,
+                            children: [
+                              Flexible(
+                                // Two lines, next to one with the Energy.
+                                flex: status.note == null || isChoice ? 2 : 1,
+                                child: title,
+                              ),
+                              if (status.note case final note?)
+                                Flexible(
+                                  child: LayoutBuilder(
+                                    builder: (context, line) => Row(
+                                      spacing: 8,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            note,
+                                            key: const ValueKey(
+                                              'corsair_status_note',
+                                            ),
+                                            maxLines: isChoice ? 1 : 2,
+                                            overflow: .ellipsis,
+                                            style: texts.tiny.copyWith(
+                                              color: foreground,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ),
+                                        // Large text gets smaller where it does not fit.
+                                        if (!isOver && !isChoice)
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: math.max(
+                                                0,
+                                                line.maxWidth - 8,
+                                              ),
+                                            ),
+                                            child: FittedBox(
+                                              fit: .scaleDown,
+                                              child: energy,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
-                                  // Large text gets smaller where it does not fit.
-                                  if (!isOver && !isChoice)
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: math.max(
-                                          0,
-                                          line.maxWidth - 8,
-                                        ),
-                                      ),
-                                      child: FittedBox(
-                                        fit: .scaleDown,
-                                        child: energy,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else if (below.isNotEmpty)
-                          Flexible(
-                            child: FittedBox(
-                              fit: .scaleDown,
-                              alignment: .centerLeft,
-                              child: Row(spacing: 6, children: below),
-                            ),
+                                )
+                              else if (below.isNotEmpty)
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: .scaleDown,
+                                    alignment: .centerLeft,
+                                    child: Row(spacing: 6, children: below),
+                                  ),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
                   ),
                 ),
                 for (final button in buttons)
@@ -1903,12 +1962,11 @@ class const _RailActions({
                   Center(
                     child: FittedBox(fit: .scaleDown, child: clock),
                   ),
-                if (status.powers case (final attacker, final defender))
+                if (status.powers case final sides?)
                   _Powers(
-                    attacker: attacker,
-                    defender: defender,
+                    sides: sides,
                     label: status.title,
-                    style: texts.title.copyWith(
+                    style: (isRoomy ? texts.title : texts.name).copyWith(
                       fontFamily: texts.name.fontFamily,
                       fontWeight: .w700,
                       color: foreground,
