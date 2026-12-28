@@ -61,6 +61,10 @@ abstract final class CorsairRoutes {
   /// invite` prints links to it.
   static const String invitePattern = '/invite/:code';
 
+  /// Route pattern for choosing a new password. `corsair_server
+  /// reset-password` prints links to it.
+  static const String resetPattern = '/reset/:token';
+
   /// Signed-in player profile, ratings, and account controls.
   static const String profile = '/profile';
 
@@ -70,6 +74,7 @@ abstract final class CorsairRoutes {
 }
 
 const _inviteBase = '/invite/';
+const _resetBase = '/reset/';
 
 /// Top-level navigation destinations displayed in the adaptive app shell.
 enum CorsairTab {
@@ -154,6 +159,7 @@ enum CorsairTab {
     }
     if (location.startsWith(CorsairRoutes.auth) ||
         location.startsWith(_inviteBase) ||
+        location.startsWith(_resetBase) ||
         location.startsWith(CorsairRoutes.profile)) {
       return .account;
     }

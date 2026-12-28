@@ -33,6 +33,10 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
   - `invite list`, in place of `invite`, shows the links that nobody has used yet: the ID that was printed in front of the link, when it was made, and until when it works. The links themselves are not kept, so they cannot be shown again.
   - `invite cancel <ID>` stops a link from working. The whole link does in place of the ID, and `invite cancel all` stops every one. Accounts that were made with a link stay.
+- **Forgotten password**: `docker compose exec corsair_server /app/bin/corsair_server reset-password mara@example.com` prints a link that lets that player choose a new password, once, within 24 hours. Their player name does in place of the email address.
+  - The old password stops working at once, and the player is signed out everywhere. Decks, lists, and results stay.
+  - Whoever has the link gets the account. So be sure who is asking, and send it only to them. The server sends no emails.
+  - Players who know their password change it themselves, under **Account**.
 - **Match logs**: `docker compose exec -T corsair_server /app/bin/corsair_server matches export <match id> > match.json` saves everything that happened in an online match, for a bug report. `all` in place of the ID saves every match. The file names the hidden cards of both players, so do not give it to anyone who is still playing. Solo matches are logged on the player's device, and **Report a problem** at the table saves them.
 - **`CORSAIR_CARD_PACK_URL`**: optional address of a JSON file with your own cards. See [Your own cards](#your-own-cards).
 - **External card artwork CDN & CSP**: by default, [`Caddyfile`](Caddyfile) enforces a strict `Content-Security-Policy` that allows only same-origin resources (`'self'`) and same-origin WebSockets (`wss://{$DOMAIN}`). You have two ways to serve custom card artwork:

@@ -265,6 +265,15 @@ class _CorsairAppState extends State<CorsairApp> {
             ),
           ),
           GoRoute(
+            path: CorsairRoutes.resetPattern,
+            builder: (context, state) => CorsairResetPasswordScreen(
+              key: ValueKey(state.uri.path),
+              token: state.pathParameters['token']!,
+              confirmSignOut: () => confirmLeavingDeck(context),
+              onDone: _leaveReset,
+            ),
+          ),
+          GoRoute(
             path: CorsairRoutes.profile,
             builder: (_, _) => _AccountTabView(
               title: _branding.name,
@@ -720,6 +729,16 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.load(keepsChanges: !hadAccount));
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  /// Opens the profile, which is also for signing in, unless the player went
+  /// to another page before the server answered.
+  void _leaveReset() {
+    if (mounted &&
+        _router.routerDelegate.currentConfiguration.fullPath ==
+            CorsairRoutes.resetPattern) {
+      _router.go(CorsairRoutes.profile);
+    }
   }
 
   void _onSelectTab(CorsairTab tab) {

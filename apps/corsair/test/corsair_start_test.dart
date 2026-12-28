@@ -86,6 +86,14 @@ class _Server {
     if (path == resumeSession.path) {
       return ResumedSessionDto(isSignedIn ? _session : null).toJson();
     }
+    if (path == acceptInvite.path) {
+      final body = jsonDecode(request.body) as Map<String, Object?>;
+      if (body['token'] != 'token-1') {
+        return null;
+      }
+      isSignedIn = true;
+      return _session.toJson();
+    }
     if (path == signIn.path || path == registerPlayer.path) {
       isSignedIn = keepsSession;
       if (path == registerPlayer.path) {
@@ -232,6 +240,44 @@ void main() {
     await submit(tester, handle: 'Ana');
     expect(server.invites, ['code-1']);
     expect(gameOf(tester), 'lanterns');
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+  });
+
+  testWidgets('a link for a new password signs in, then opens the profile', (
+    tester,
+  ) async {
+    for (final isOpenAlready in [false, true]) {
+      server.isSignedIn = false;
+      storage = MemoryAppStorage();
+      await start(tester, address: isOpenAlready ? '/' : '/reset/token-1');
+      if (isOpenAlready) {
+        await tester.binding.handlePushRoute('/reset/token-1');
+        await settle(tester);
+      }
+      expect(find.byType(CorsairResetPasswordScreen), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('corsair_password_new_field')),
+        'seven calm harbors',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_password_submit_button')),
+      );
+      await settle(tester);
+      expect(gameOf(tester), 'lanterns');
+      expect(find.byType(CorsairProfileScreen), findsOneWidget);
+    }
+  });
+
+  testWidgets('a link for a new password can be left for signing in', (
+    tester,
+  ) async {
+    await start(tester, address: '/reset/old');
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_password_cancel_button')),
+    );
+    await settle(tester);
+    expect(signInPage, findsOneWidget);
+    await submit(tester);
     expect(find.byType(CorsairProfileScreen), findsOneWidget);
   });
 

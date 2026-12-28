@@ -94,6 +94,12 @@ invites="$(docker compose exec -T corsair_server /app/bin/corsair_server invite 
 grep -q "^$invite_id " <<< "$invites" || fail "invite link not listed"
 docker compose exec -T corsair_server /app/bin/corsair_server invite cancel "$invite_id" || fail "invite link not cancelled"
 
+# A link for a forgotten password, as the README says to make one.
+reset="$(docker compose exec -T corsair_server /app/bin/corsair_server reset-password red@example.com)"
+token="$(grep -Eo '^https://localhost/#/reset/[A-Za-z0-9_-]{43}$' <<< "$reset" | sed 's|.*/||')" || fail "no link for a new password"
+curl -fksS --output /dev/null --json "{\"token\": \"$token\", \"password\": \"seven calm harbors\"}" \
+  --header 'Sec-Fetch-Site: same-origin' https://localhost/api/v1/auth/invite || fail "the link for a new password does not work"
+
 query() { docker compose exec -T postgres psql -U postgres -d corsair -XAtc "$1"; }
 restore() { docker compose run --rm -T backup restore "$@"; }
 data() { docker compose exec -T postgres pg_dump -U postgres --data-only --exclude-table-data=matchmaking_queue --restrict-key=x corsair; }
