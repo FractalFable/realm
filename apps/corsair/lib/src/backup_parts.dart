@@ -692,7 +692,8 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
 /// The pictures that the player has chosen for cards.
 final class CardPicturesBackup(final CardPictures _pictures)
     implements BackupPart {
-  /// A browser reads files of up to 50 MB, and text takes a third more.
+  /// For the pictures before they are text, which takes a third more. A browser
+  /// reads files of up to 50 MB.
   static const _maxBytes = 20 * 1024 * 1024;
 
   @override
@@ -729,7 +730,9 @@ final class CardPicturesBackup(final CardPictures _pictures)
         if (_pictures.isMarked(number)) 'marked': true,
       });
     }
-    return Ok(files.isEmpty ? null : {'pictures': files, 'left': left});
+    return Ok(
+      files.isEmpty && left == 0 ? null : {'pictures': files, 'left': left},
+    );
   }
 
   @override

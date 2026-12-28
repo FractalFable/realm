@@ -844,6 +844,31 @@ void main() {
       expect(find.text('5000'), findsOneWidget);
       expect(find.text('Blocker'), findsOneWidget);
 
+      // Nothing is left from the picture of another card, and what a card got
+      // still looks new.
+      final custom = CardDefinition(
+        id: 'VOY-009',
+        name: 'Example Hero',
+        type: .character,
+        colors: const {.red},
+        cost: 2,
+        power: 3000,
+      ).asCustom(pictured: baseChar);
+      await pictures.add(CardPictures.numberOf(custom), Uint8List(1));
+      pictures.mark(CardPictures.numberOf(custom), isMarked: true);
+      await pump(
+        BoardCardTile(
+          definition: custom,
+          words: const GameWords(),
+          grantedKeywords: const {.rush},
+        ),
+      );
+      expect(find.text(custom.nameWithId), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('+Rush'), findsOneWidget);
+      expect(_key('corsair_lost_counter'), findsNothing);
+      expect(_key('corsair_lost_keyword_blocker'), findsNothing);
+
       await pictures.add(CardPictures.numberOf(leader), Uint8List(1));
       pictures.mark(CardPictures.numberOf(leader), isMarked: true);
       await pump(inHand(leader));

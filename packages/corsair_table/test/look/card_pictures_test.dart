@@ -58,6 +58,10 @@ void main() {
     expect(pictures.isMarked(number), isFalse, reason: 'It has no picture.');
     await pictures.add(number, file);
     expect(pictures.isMarked(number), isTrue);
+    storage.isFull = true;
+    expect(pictures.mark(number, isMarked: false), isFalse);
+    storage.isFull = false;
+    expect(pictures.mark(number, isMarked: true), isTrue);
     final again = open();
     await again.refresh();
     expect(again.isMarked(number), isTrue);

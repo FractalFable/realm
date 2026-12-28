@@ -95,18 +95,20 @@ class CardPictures extends ChangeNotifier {
     null => null,
   };
 
-  /// Whether the table writes the name and the numbers of the card [number] on
-  /// its own picture, because that has none.
+  /// Whether the table writes the name, the numbers, and the text of the card
+  /// [number] on its own picture, because that has none.
   bool isMarked(String number) =>
       _marked.contains(number) && _versions.containsKey(number);
 
-  /// Changes [isMarked].
-  void mark(String number, {required bool isMarked}) {
-    if (isMarked == _marked.contains(number)) return;
+  /// Changes [isMarked]. Returns `false` if the device has no room to keep it.
+  /// Then it is only for now. A file that the player replaces by hand stays
+  /// marked.
+  bool mark(String number, {required bool isMarked}) {
+    if (isMarked == _marked.contains(number)) return true;
     _marked = isMarked ? {..._marked, number} : _marked.difference({number});
-    // Without room for it on the device, it is only for now.
-    _storage.write(_markedName, jsonEncode([..._marked]));
+    final isKept = _storage.write(_markedName, jsonEncode([..._marked]));
     notifyListeners();
+    return isKept;
   }
 
   /// The file for the card [number], small enough for a backup. Gives `null` if
