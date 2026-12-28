@@ -21,7 +21,8 @@ Run from the narrowest check upward, then run [`../scripts/check.sh`](../scripts
 1. **Test keys**: Add stable `ValueKey('...')` on interactive controls and landmarks (`WidgetTester`, `flutter_driver`, Patrol).
 2. **Semantics**: Wrap icon-only buttons and custom controls in `Semantics(identifier: '...', label: '...')` (screen readers, Maestro, a11y guideline tests).
 3. **A11y audit**: In widget tests, assert `meetsGuideline(textContrastGuideline)`, `androidTapTargetGuideline`, `iOSTapTargetGuideline`, and `labeledTapTargetGuideline` for new widgets/screens.
-4. **White-label & endpoint neutrality**: Never hardcode venue brands, fixed colors, or `http(s)://` URLs in `lib/`; use `context.colors` of `realm_ui` / `VenueBranding` and `ClientEndpointConfig` ([Config, Branding & BYOK Secrets](CONFIG_AND_SECRETS.md)).
+4. **Nothing out of reach**: At each real phone size, assert `expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty)` from `package:realm_ui/testing.dart`. It names each control that is cut off or covered. A page thousands of pixels high hides this mistake, so don't use one here.
+5. **White-label & endpoint neutrality**: Never hardcode venue brands, fixed colors, or `http(s)://` URLs in `lib/`; use `context.colors` of `realm_ui` / `VenueBranding` and `ClientEndpointConfig` ([Config, Branding & BYOK Secrets](CONFIG_AND_SECRETS.md)).
 
 ## 3. Live App Inspection & UI Driving (`dart mcp-server`)
 

@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 /// The room that the page has on a phone of 390x844 between the bar of the app
 /// and its navigation, and on a sideways one of 667x375 beside the rail.
@@ -87,6 +88,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
     });
   }
 

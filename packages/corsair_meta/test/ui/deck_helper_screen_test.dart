@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 /// Shows a fixed state, and notes what the screen asks for.
 class _Fixed extends DeckHelperCubit {
@@ -339,6 +340,7 @@ void main() {
       testWidgets('$name fits $size with text x$scale', (tester) async {
         await pump(tester, state, size: size, textScale: scale);
         expect(tester.takeException(), isNull);
+        expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
       });
     }
 

@@ -257,7 +257,11 @@ class _SeaChart {
       _step = (width - 90) / length;
     } else {
       _step = 114 + _labelHeight;
-      size = Size(math.min(width, 620), 96 + _step * length);
+      // The name of the last island ends below its step when text is large.
+      size = Size(
+        math.min(width, 620),
+        80 + _step * length + 0.36 * _labelHeight,
+      );
       islandSize = 88;
     }
   }
