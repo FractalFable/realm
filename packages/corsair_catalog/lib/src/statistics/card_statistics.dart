@@ -95,8 +95,8 @@ typedef ColorStrength = ({
   List<CardDefinition> cards,
 });
 
-/// Counts what cards do and what is printed on them. Every number is a number
-/// of cards, so a card that draws twice counts once.
+/// Counts what cards do and what is printed on them. Every [Tally] has
+/// cards, not effects, so a card that draws twice counts once.
 class CardStatistics {
   /// Counts [cards]. Of several printings of a card, only the first counts.
   CardStatistics(Iterable<CardDefinition> cards)

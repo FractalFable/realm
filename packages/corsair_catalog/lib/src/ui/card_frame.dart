@@ -56,6 +56,9 @@ _CardColorPalette _paletteFor(CardColor color) => switch (color) {
 /// Human-readable display label for a [CardColor].
 String formatCardColorLabel(CardColor color) => _paletteFor(color).label;
 
+/// The color that stands for [color] on a card.
+Color cardColorAccent(CardColor color) => _paletteFor(color).accent;
+
 /// Human-readable display label for a [CardAttribute].
 String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
   .strike => 'Strike',
