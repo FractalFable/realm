@@ -546,7 +546,7 @@ class SoloColorDot extends StatelessWidget {
         dimension: 10,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: _cardColorAccent(color, brightness),
+            color: soloColorAccent(color, brightness),
             shape: .circle,
           ),
         ),
@@ -555,7 +555,8 @@ class SoloColorDot extends StatelessWidget {
   }
 }
 
-Color _cardColorAccent(CardColor color, Brightness brightness) =>
+/// The [color] of a card on a page that is as light as [brightness] says.
+Color soloColorAccent(CardColor color, Brightness brightness) =>
     switch ((color, brightness)) {
       (.red, .light) => const Color(0xFFC62828),
       (.red, .dark) => const Color(0xFFEF5350),

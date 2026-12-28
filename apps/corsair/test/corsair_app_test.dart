@@ -268,6 +268,8 @@ void main() {
     await tester.tap(key('corsair_back'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(key('corsair_review_matches_button'));
+    await tester.pumpAndSettle();
     await tester.tap(key('corsair_review_matches_button'));
     await tester.pumpAndSettle();
     await tester.tap(key('corsair_played_match_${logs.ids.single}'));
@@ -295,7 +297,9 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('corsair_lobby_deck_dropdown')));
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_lobby_change_deck_button')),
+    );
     await tester.pumpAndSettle();
     final green = buildStarterDeck(.green);
     await tester.tap(find.textContaining(green.name));

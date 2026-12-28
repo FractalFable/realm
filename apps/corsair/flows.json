@@ -16,6 +16,19 @@
       ]
     },
     {
+      "name": "choose_deck_in_lobby",
+      "args": [
+        "--tap",
+        "corsair_lobby_change_deck_button",
+        "--tap",
+        "corsair_lobby_deck_starter-blue",
+        "--expect",
+        "• Blue",
+        "--absent",
+        "Choose your deck"
+      ]
+    },
+    {
       "name": "browse_decks",
       "args": [
         "--tap",
