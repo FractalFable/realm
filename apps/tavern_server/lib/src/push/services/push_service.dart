@@ -59,12 +59,15 @@ class PushService(
   /// when it went out.
   final void Function(PushOutcome outcome, String host, DateTime sentAt)?
   _onOutcome,
-  final Duration _retryAfter = const Duration(seconds: 5),
+  final Duration _retryAfter = defaultRetryAfter,
   final DateTime Function() _clock = DateTime.now,
 }) {
   /// How long a push service keeps a notification for a phone that is offline.
   /// After that, somebody else has long been at the table.
   static const life = Duration(minutes: 5);
+
+  /// How long a push service gets to recover before the second try.
+  static const defaultRetryAfter = Duration(seconds: 5);
 
   /// A venue does not get more than this in a minute, but somebody who plays
   /// with a table's code might. The board still shows everything.

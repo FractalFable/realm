@@ -115,6 +115,7 @@ final class TavernDatabase._(
   final IntegrationSettings _integrationSettings,
   final Uri? _publicUrl,
   final HttpClient? _http,
+  final Duration _notificationRetryAfter,
 ) {
   /// Opens the database that `DATABASE_URL_FILE` or `DATABASE_URL` in
   /// [environment] names, and applies pending migrations. Returns `null` if
@@ -125,13 +126,15 @@ final class TavernDatabase._(
   /// `AUTH_MIGRATIONS_DIR`, or [defaultAuthMigrations].
   ///
   /// [publicUrl] is where people reach this server. Notifications and online
-  /// payments need it. Notifications go out through [http].
+  /// payments need it. Notifications go out through [http], and once more
+  /// after [notificationRetryAfter] if the first try did not work.
   static Future<TavernDatabase?> open(
     Map<String, String> environment, {
     required Directory defaultMigrations,
     required Directory defaultAuthMigrations,
     Uri? publicUrl,
     HttpClient? http,
+    Duration notificationRetryAfter = PushService.defaultRetryAfter,
   }) async {
     final url = readSecret(environment, 'DATABASE_URL');
     if (url == null) {
@@ -159,7 +162,13 @@ final class TavernDatabase._(
       await pool.close();
       rethrow;
     }
-    return TavernDatabase._(pool, integrationSettings, publicUrl, http);
+    return TavernDatabase._(
+      pool,
+      integrationSettings,
+      publicUrl,
+      http,
+      notificationRetryAfter,
+    );
   }
 
   /// The venue's menu.
@@ -435,6 +444,7 @@ final class TavernDatabase._(
     venueId: _integrationKeys.venueId,
     publicUrl: _publicUrl,
     http: _http,
+    retryAfter: _notificationRetryAfter,
     onOutcome: (outcome, host, sentAt) =>
         health.watch(.notifications).note(switch (outcome) {
           // Browsers go, which is not the push service's fault.

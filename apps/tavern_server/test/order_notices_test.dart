@@ -34,6 +34,7 @@ void main() {
       environment: {'REALM_MASTER_KEY': _masterKey},
       publicUrl: Uri.parse('https://example.com'),
       http: service.client(),
+      notificationRetryAfter: const Duration(milliseconds: 300),
     );
     pool = openDatabase(venue.databaseUrl);
     addTearDown(pool.close);
@@ -206,26 +207,9 @@ void main() {
     expect(placed.status, OrderStatus.placed);
   });
 
-  /// The server's own service, but it hardly waits before it tries again.
-  Future<OrderNoticeService> quick() async {
-    // The key is bound to the venue, so it has to be the same one.
-    final rows = await pool.execute(
-      'SELECT venue_id::text FROM integration_vault',
-    );
-    final push = PushService(
-      PushRepository(pool),
-      vault: IntegrationSettings.fromEnvironment({
-        'REALM_MASTER_KEY': _masterKey,
-      }).vault,
-      venueId: () async => rows.single.single! as String,
-      publicUrl: Uri.parse('https://example.com'),
-      http: service.client(),
-      retryAfter: const Duration(milliseconds: 300),
-    );
-    return OrderNoticeService(OrderNoticeRepository(pool), push);
-  }
-
-  /// Moves every order on, without the server that would send the news.
+  /// Moves every order on. Placing one makes the server look for news on its
+  /// own, and that may still be on its way. So the tests use the same service,
+  /// and it does not matter who finds the news first.
   Future<void> become(String status) async {
     await pool.execute("UPDATE orders SET status = '$status'");
     await pool.execute(
@@ -236,18 +220,17 @@ void main() {
   test('never says that an order is ready after it was cancelled', () async {
     final (:token, order: _) = await order();
     await start([token]);
-    final notices = await quick();
     service.statuses.add(503);
     await become('ready');
-    final first = notices.sendNews();
+    final first = venue.database.orderNotices.sendNews();
     for (var i = 0; service.messages.isEmpty; i++) {
       expect(i, lessThan(200), reason: 'waited too long');
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     await become('cancelled');
-    await [first, notices.sendNews()].wait;
+    await [first, venue.database.orderNotices.sendNews()].wait;
     expect(
-      [for (final one in await heard()) (one! as Map)['status']],
+      [for (final one in await heard(atLeast: 2)) (one! as Map)['status']],
       ['ready', 'cancelled'], // The first one was refused.
     );
   });
@@ -255,12 +238,11 @@ void main() {
   test('tries again while the order is still ready', () async {
     final (:token, order: _) = await order();
     await start([token]);
-    final notices = await quick();
     service.statuses.add(503);
     await become('ready');
-    await notices.sendNews();
+    await venue.database.orderNotices.sendNews();
     expect(
-      [for (final one in await heard()) (one! as Map)['status']],
+      [for (final one in await heard(atLeast: 2)) (one! as Map)['status']],
       ['ready', 'ready'], // The first one was refused.
     );
   });
