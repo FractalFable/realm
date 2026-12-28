@@ -6,14 +6,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grimoire/src/app.dart';
 import 'package:grimoire/src/bootstrap_gate.dart';
+import 'package:grimoire_assistant/grimoire_assistant.dart';
 import 'package:grimoire_vault/grimoire_vault.dart';
-import 'package:http/http.dart' show Response;
+import 'package:http/http.dart' show Request, Response;
 import 'package:http/testing.dart';
 import 'package:realm_auth_ui/realm_auth_ui.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+typedef AiAnswers = Future<Response> Function(Request request);
+
+Future<Response> _noAi(Request request) => fail('nobody asked anything');
 
 Widget app(
   AppBootstrap bootstrap, {
@@ -22,9 +27,12 @@ Widget app(
   FakeVaultRepository? vault,
   MemoryStorage? storage,
   MemoryOfflineStorage? offline,
+  AiAnswers? answersAi,
   Key? key,
 }) => GrimoireApp(
   key: key,
+  openAi: (settings) =>
+      DirectAiRepository(settings, client: MockClient(answersAi ?? _noAi)),
   bootstrap: bootstrap,
   authRepository: auth ?? FakeAuthRepository(),
   vaultRepository: vault ?? FakeVaultRepository(),
@@ -46,7 +54,8 @@ const ana = SessionDto(
   idleMinutes: 30,
 );
 
-Finder byKey(String key) => find.byKey(ValueKey(key));
+Finder byKey(String key, {bool skipOffstage = true}) =>
+    find.byKey(ValueKey(key), skipOffstage: skipOffstage);
 
 Future<void> tap(WidgetTester tester, String key) async {
   await tester.ensureVisible(byKey(key));
@@ -58,13 +67,16 @@ Future<void> tap(WidgetTester tester, String key) async {
 Future<void> openNotes(
   WidgetTester tester,
   FakeVaultRepository vault,
-  MemoryStorage storage,
-) async {
+  MemoryStorage storage, {
+  AppBootstrap? bootstrap,
+  AiAnswers? answersAi,
+}) async {
   await tester.binding.setSurfaceSize(const Size(1280, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     app(
-      keeper,
+      bootstrap ?? keeper,
+      answersAi: answersAi,
       auth: FakeAuthRepository(session: ana),
       vault: vault,
       storage: storage,
@@ -139,6 +151,84 @@ void main() {
     expect(find.text('Unlock your notes'), findsOneWidget);
     await tap(tester, 'grimoire_gate_sign_out');
     expect(byKey('auth_email_field'), findsOneWidget);
+  });
+
+  testWidgets('answers from a note, and keeps the key locked with the notes', (
+    tester,
+  ) async {
+    final storage = MemoryStorage();
+    final keys = <String?>[];
+    await openNotes(
+      tester,
+      FakeVaultRepository(),
+      storage,
+      bootstrap: AppBootstrap(
+        branding: keeper.branding,
+        capabilities: AppCapabilities(
+          aiAssistantEnabled: true,
+          enabledModules: const {'grimoire', 'notes'},
+        ),
+      ),
+      answersAi: (request) async {
+        keys.add(request.headers['authorization']);
+        return Response(
+          jsonEncode(
+            request.url.path.endsWith('/models')
+                ? {
+                    'data': [
+                      {'id': 'example-chat'},
+                    ],
+                  }
+                : {
+                    'choices': [
+                      {
+                        'finish_reason': 'stop',
+                        'message': {'role': 'assistant', 'content': 'Yes [1].'},
+                      },
+                    ],
+                  },
+          ),
+          200,
+        );
+      },
+    );
+    await writeNote(tester);
+    expect(byKey('grimoire_ask_button'), findsOneWidget);
+    await tap(tester, 'grimoire_ask_button');
+    await tap(tester, 'grimoire_ai_set_up');
+    await tap(tester, 'grimoire_ai_provider_openAi');
+    await tester.enterText(byKey('grimoire_ai_key'), 'sk-example');
+    await tester.pumpAndSettle();
+    await tap(tester, 'grimoire_ai_find_models');
+    await tap(tester, 'grimoire_ai_save');
+    await settle(tester);
+    expect(byKey('grimoire_ai_temporary'), findsNothing);
+    expect(storage.texts.toString(), isNot(contains('sk-example')));
+
+    // A new note is closed to cloud AI.
+    Future<void> ask() async {
+      await tester.enterText(byKey('grimoire_ai_question'), 'Any herbs?');
+      await tap(tester, 'grimoire_ai_send');
+      await settle(tester);
+    }
+
+    await ask();
+    expect(byKey('grimoire_ai_nothing'), findsOneWidget);
+    await tap(tester, 'grimoire_ai_choose_notes');
+    await tap(tester, 'grimoire_ai_read_all');
+    await tap(tester, 'grimoire_ai_notes_back');
+    await ask();
+    expect(find.text('Yes [1].'), findsOneWidget);
+    expect(keys, List.filled(3, 'Bearer sk-example'));
+
+    // Whatever locks the notes also takes the conversation from the screen.
+    final vault = tester
+        .element(byKey('grimoire_scaffold', skipOffstage: false))
+        .read<VaultCubit>();
+    unawaited(vault.lock());
+    await settle(tester);
+    expect(find.text('Unlock your notes'), findsOneWidget);
+    expect(find.text('Yes [1].'), findsNothing);
   });
 
   testWidgets('asks before text is lost that is stored nowhere', (

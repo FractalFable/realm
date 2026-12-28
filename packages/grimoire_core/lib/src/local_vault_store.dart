@@ -210,7 +210,9 @@ final class InMemoryVaultStore implements LocalVaultStore {
     }
 
     final nowUtc = _now().toUtc();
-    final effectiveUpdatedAt = nowUtc.isBefore(note.createdAt)
+    final effectiveUpdatedAt = existing != null && note.hasSameTextAs(existing)
+        ? existing.updatedAt
+        : nowUtc.isBefore(note.createdAt)
         ? note.createdAt
         : nowUtc;
     final nextRevision = existing == null

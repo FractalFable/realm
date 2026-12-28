@@ -83,6 +83,186 @@ void main() {
     expect(store.unsentNoteIds, isEmpty);
   });
 
+  test('who may read a note does not change when it was written', () async {
+    NoteDocument close(NoteDocument note, {bool isClosed = true}) =>
+        note.copyWith(excludeFromCloudAi: isClosed);
+    final here = await open();
+    final there = await open();
+    final note = await here.saveNote(draft('one'));
+    await there.listNotes();
+    final closed = await here.saveNote(close(note), expectedRevision: 0);
+    expect(closed.revision, 1);
+    expect(closed.excludeFromCloudAi, isTrue);
+    expect(closed.updatedAt, note.updatedAt);
+
+    // The other device does not know that yet, and still hears of it.
+    await expectLater(
+      there.saveNote(edit(note, 'two'), expectedRevision: 0),
+      throwsA(isConflict),
+    );
+    expect((await there.getNote(note.id))!.excludeFromCloudAi, isTrue);
+    expect(await kept(), ['one', 'two']);
+
+    final changed = await here.saveNote(
+      edit(close(closed, isClosed: false), 'three'),
+      expectedRevision: 1,
+    );
+    expect(changed.updatedAt.isAfter(note.updatedAt), isTrue);
+  });
+
+  test('a note that one device has closed to cloud AI is closed after a clash, '
+      'and so is the copy', () async {
+    NoteDocument close(NoteDocument note) =>
+        note.copyWith(excludeFromCloudAi: true);
+    Future<Map<String, bool>> closed() async => {
+      for (final note in await (await open()).listNotes())
+        textOf(note): note.excludeFromCloudAi,
+    };
+    final there = await open();
+    final note = await there.saveNote(draft('one'));
+
+    // Closed here without a connection. Then the page closes.
+    final here = await open(storage: disk);
+    await here.listNotes();
+    fail(.networkError);
+    await expectLater(
+      here.saveNote(close(note), expectedRevision: 0),
+      throwsA(isUnavailable),
+    );
+    fail(null);
+    await there.saveNote(edit(note, 'two'), expectedRevision: 0);
+    final later = await open(storage: disk);
+    final notes = await later.listNotes();
+    expect(
+      {for (final note in notes) textOf(note): note.excludeFromCloudAi},
+      {'one': true, 'two': true},
+    );
+    expect(await later.sendUnsent(), isEmpty);
+    expect(later.unsentNoteIds, isEmpty);
+    expect(await closed(), {'one': true, 'two': true});
+
+    // The other way round: closed there, written here.
+    final other = await there.saveNote(draft('three'));
+    await later.refresh();
+    await there.saveNote(close(other), expectedRevision: 0);
+    await expectLater(
+      later.saveNote(edit(other, 'four'), expectedRevision: 0),
+      throwsA(isConflict),
+    );
+    expect(await closed(), {
+      'one': true,
+      'two': true,
+      'three': true,
+      'four': true,
+    });
+  });
+
+  group('closing a note that somebody else is writing', () {
+    late EncryptedVaultStore there;
+    late EncryptedVaultStore here;
+    late NoteDocument note;
+
+    Future<void> writeThere(String text) async {
+      await there.refresh();
+      final now = (await there.getNote(note.id))!;
+      await there.saveNote(
+        edit(now, text).copyWith(excludeFromCloudAi: false),
+        expectedRevision: now.revision,
+      );
+    }
+
+    // It clashes, and again before the server hears of it. So it waits.
+    setUp(() async {
+      there = await open();
+      note = await there.saveNote(draft('one'));
+      here = await open(storage: disk);
+      await here.listNotes();
+      await writeThere('two');
+      server.afterSave = () async {
+        if (server.blobs.length < 2) {
+          return; // The copy of the text here comes first.
+        }
+        server.afterSave = null;
+        await writeThere('three');
+      };
+      await expectLater(
+        here.saveNote(
+          note.copyWith(excludeFromCloudAi: true),
+          expectedRevision: 0,
+        ),
+        throwsA(isConflict),
+      );
+      expect(here.unsentNoteIds, {note.id});
+      expect(textOf(await here.getNote(note.id)), 'three');
+      expect((await here.getNote(note.id))!.excludeFromCloudAi, isTrue);
+    });
+
+    test('takes their next text without another copy', () async {
+      await writeThere('four');
+      final conflicts = await here.sendUnsent();
+      expect(conflicts.single.copyId, isNull);
+      expect(here.unsentNoteIds, isEmpty);
+      final found = await (await open()).listNotes();
+      expect(
+        {for (final n in found) textOf(n): n.excludeFromCloudAi},
+        {'one': true, 'four': true},
+      );
+    });
+
+    test('also after a restart', () async {
+      await writeThere('four');
+      final later = await open(storage: disk);
+      await later.listNotes();
+      expect(later.unsentNoteIds, isEmpty);
+      expect(await kept(), ['four', 'one']);
+      expect((await later.getNote(note.id))!.excludeFromCloudAi, isTrue);
+    });
+
+    test('does not bring back what they delete', () async {
+      await there.refresh();
+      await there.deleteNote(note.id);
+      expect((await here.sendUnsent()).single.copyId, isNull);
+      expect(await here.getNote(note.id), isNull);
+      expect(here.unsentNoteIds, isEmpty);
+      expect(await kept(), ['one']);
+    });
+
+    test('keeps what is written here on top', () async {
+      final now = (await here.getNote(note.id))!;
+      await writeThere('four');
+      await expectLater(
+        here.saveNote(edit(now, 'mine'), expectedRevision: now.revision),
+        throwsA(isConflict),
+      );
+      expect(await kept(), ['four', 'mine', 'one']);
+    });
+  });
+
+  test('two pages that have left the same note, one of them closed', () async {
+    final note = await (await open()).saveNote(draft('one'));
+    final pages = [await open(storage: disk), await open(storage: disk)];
+    for (final page in pages) {
+      await page.listNotes();
+    }
+    fail(.networkError);
+    for (final (page, change) in [
+      (pages.first, edit(note, 'two')),
+      (pages.last, note.copyWith(excludeFromCloudAi: true)),
+    ]) {
+      await expectLater(
+        page.saveNote(change, expectedRevision: 0),
+        throwsA(isUnavailable),
+      );
+    }
+    fail(null);
+    final later = await open(storage: disk);
+    await later.listNotes();
+    await later.sendUnsent();
+    final found = await (await open()).listNotes();
+    expect(found.map(textOf), containsAll(['one', 'two']));
+    expect(found.every((note) => note.excludeFromCloudAi), isTrue);
+  });
+
   test('a note that was put in the trash without a connection arrives there '
       'later, and keeps what another device wrote', () async {
     final here = await open(storage: disk);
@@ -771,6 +951,7 @@ void main() {
     Outbox(disk, id)[newBlobId()] = (
       sent: await other.key.sealNote(draft('?'), revision: 0),
       next: null,
+      onlyCloses: false,
     );
     final store = await open(storage: disk);
     await store.listNotes();

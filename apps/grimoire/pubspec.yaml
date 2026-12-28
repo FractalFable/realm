@@ -14,6 +14,7 @@ dependencies:
     sdk: flutter
   flutter_bloc: ^9.1.1
   go_router: ^18.2.1
+  grimoire_assistant: ^0.1.0
   grimoire_core: ^0.1.0
   grimoire_notes: ^0.1.0
   grimoire_protocol: ^0.1.0

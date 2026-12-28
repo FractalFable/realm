@@ -275,6 +275,16 @@ class NoteDocument._({
     deletedAt: deletedAt,
   );
 
+  /// Whether [other] is the same for a reader: only the revision, the time, and
+  /// what cloud AI may do with it can be different.
+  bool hasSameTextAs(NoteDocument other) =>
+      copyWith(
+        revision: other.revision,
+        updatedAt: other.updatedAt,
+        excludeFromCloudAi: other.excludeFromCloudAi,
+      ) ==
+      other;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {

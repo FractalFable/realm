@@ -1,5 +1,5 @@
 {
-  "server": { "app": "grimoire_server" },
+  "server": { "app": "grimoire_server", "env": { "AI_ORIGINS": "http://localhost:*" } },
   "flows": [
     { "name": "open_workspace", "args": ["--all", "--expect", "This is a demo"] },
     {
@@ -45,6 +45,18 @@
         "--expect", "1 note found",
         "--expect", "Garden plan",
         "--absent", "Vault Architecture"
+      ]
+    },
+    {
+      "name": "choose_who_answers",
+      "args": [
+        "--tap", "grimoire_ask_button",
+        "--tap", "grimoire_ai_set_up",
+        "--tap", "grimoire_ai_provider_other",
+        "--type", "grimoire_ai_address=http://ai.example.com",
+        "--tap", "grimoire_ai_find_models",
+        "--expect", "It has to be one with https",
+        "--expect", "Only I run this service"
       ]
     },
     {

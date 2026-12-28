@@ -188,7 +188,11 @@ class EncryptedVaultStore(
 
       if (_outbox[id] != null) {
         // Two pages have left changes of the same note.
-        await _keepCopy(note);
+        if (change.onlyCloses) {
+          await _closeToCloudAi(id);
+        } else {
+          await _keepCopy(note, other: _notes[id]);
+        }
         forgetIfSafe();
         continue;
       }
@@ -236,12 +240,17 @@ class EncryptedVaultStore(
         final time = _now().toUtc();
         final changed = note.copyWith(
           revision: next,
-          updatedAt: time.isBefore(note.createdAt) ? note.createdAt : time,
+          // The time says when the text has changed, not who may read it.
+          updatedAt: stored != null && note.hasSameTextAs(stored)
+              ? stored.updatedAt
+              : time.isBefore(note.createdAt)
+              ? note.createdAt
+              : time,
         );
         final sealed = await _key.sealNote(changed, revision: next);
         _outbox[note.id] = unsent == null
-            ? (sent: sealed, next: null)
-            : (sent: unsent.sent, next: sealed);
+            ? (sent: sealed, next: null, onlyCloses: false)
+            : (sent: unsent.sent, next: sealed, onlyCloses: false);
         _notes[note.id] = changed;
         _own[note.id] = (
           bases: {if (isOwn) ...own!.bases, base},
@@ -256,7 +265,13 @@ class EncryptedVaultStore(
   ///
   /// With [isCopy], nobody else can know the note, so whoever says that it has
   /// changed or is gone is not our server.
-  Future<void> _send(String noteId, {bool isCopy = false}) async {
+  ///
+  /// With [isLastTry], what clashes again waits for the next time.
+  Future<void> _send(
+    String noteId, {
+    bool isCopy = false,
+    bool isLastTry = false,
+  }) async {
     while (true) {
       final change = _outbox[noteId];
       if (change == null) {
@@ -267,7 +282,11 @@ class EncryptedVaultStore(
           _confirmed++;
           unawaited(_copy?.saveNote(change.sent));
           if (change.next case final next?) {
-            _outbox[noteId] = (sent: next, next: null);
+            _outbox[noteId] = (
+              sent: next,
+              next: null,
+              onlyCloses: change.onlyCloses,
+            );
           } else {
             _outbox.remove(noteId);
           }
@@ -277,6 +296,20 @@ class EncryptedVaultStore(
           // A proxy without our server behind it answers like this as well.
           // Then this fails, and the change waits.
           final theirs = await _fetch();
+          if (change.onlyCloses) {
+            _outbox.remove(noteId);
+            await _replace(
+              noteId,
+              theirs[noteId],
+              closes: true,
+              isLastTry: isLastTry,
+            );
+            throw VaultRevisionConflictException(
+              noteId: noteId,
+              expectedRevision: change.sent.revision - 1,
+              actualRevision: theirs[noteId]?.revision ?? -1,
+            );
+          }
           await _reportConflict(_notes[noteId]!, theirs[noteId]);
         case Err(:final error)
             when error.code == .badRequest || error.code == .validationFailed:
@@ -294,6 +327,7 @@ class EncryptedVaultStore(
           _outbox[noteId] = (
             sent: await _key.sealNote(note, revision: revision),
             next: null,
+            onlyCloses: change.onlyCloses,
           );
         case Err(:final error):
           throw _explain(error);
@@ -303,9 +337,15 @@ class EncryptedVaultStore(
 
   static const _copyMark = ' (copy)';
 
-  /// Keeps [note] as a new one next to what another device has saved, and
-  /// returns its id. If it cannot be sent now, it waits in the outbox.
-  Future<String> _keepCopy(NoteDocument note) async {
+  /// Keeps [note] as a new one next to [other], which somebody else has saved,
+  /// and returns its id. If it cannot be sent now, it waits in the outbox.
+  ///
+  /// Both have much of the same text. So if one of them is closed to cloud AI,
+  /// the other is from now on.
+  Future<String> _keepCopy(NoteDocument note, {NoteDocument? other}) async {
+    if (note.excludeFromCloudAi && other != null) {
+      await _closeToCloudAi(other.id);
+    }
     final copy = NoteDocument(
       id: newBlobId(),
       title: note.title.endsWith(_copyMark)
@@ -313,7 +353,8 @@ class EncryptedVaultStore(
           : '${note.title}$_copyMark',
       blocks: note.blocks,
       tags: note.tags,
-      excludeFromCloudAi: note.excludeFromCloudAi,
+      excludeFromCloudAi:
+          note.excludeFromCloudAi || (other?.excludeFromCloudAi ?? false),
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
       deletedAt: note.deletedAt,
@@ -321,6 +362,7 @@ class EncryptedVaultStore(
     _outbox[copy.id] = (
       sent: await _key.sealNote(copy, revision: 0),
       next: null,
+      onlyCloses: false,
     );
     _notes[copy.id] = copy;
     if (_isOffline) {
@@ -334,16 +376,67 @@ class EncryptedVaultStore(
     return copy.id;
   }
 
+  /// Closes a note that somebody else has left open. That waits in the outbox
+  /// like any change, and counts here at once.
+  Future<void> _closeToCloudAi(String noteId) async {
+    final note = _notes[noteId]!;
+    if (note.excludeFromCloudAi) {
+      return;
+    }
+    final waiting = _outbox[noteId];
+    final isRefused = _refused.remove(noteId);
+    final revision = switch (waiting) {
+      null => note.revision + 1,
+      final change when isRefused => change.sent.revision,
+      final change => change.sent.revision + 1,
+    };
+    final closed = note.copyWith(excludeFromCloudAi: true, revision: revision);
+    final sealed = await _key.sealNote(closed, revision: revision);
+    final onlyCloses = waiting?.onlyCloses ?? true;
+    _outbox[noteId] = waiting == null || isRefused
+        ? (sent: sealed, next: null, onlyCloses: onlyCloses)
+        : (sent: waiting.sent, next: sealed, onlyCloses: onlyCloses);
+    _notes[noteId] = closed;
+  }
+
+  /// Puts [theirs] in the place of a note. If the note [closes], so does theirs,
+  /// and the server hears of it at once if it can.
+  Future<void> _replace(
+    String noteId,
+    NoteDocument? theirs, {
+    required bool closes,
+    bool isLastTry = false,
+  }) async {
+    if (theirs == null) {
+      _notes.remove(noteId);
+      return;
+    }
+    _notes[noteId] = theirs;
+    if (!closes) {
+      return;
+    }
+    await _closeToCloudAi(noteId);
+    if (_isOffline || isLastTry) {
+      return;
+    }
+    try {
+      await _send(noteId, isLastTry: true);
+    } on VaultRevisionConflictException {
+      // It has changed once more. That is in its place now, and closed.
+    } on VaultUnavailableException {
+      // It waits in the outbox.
+    }
+  }
+
   /// Keeps [note] as a copy, puts [theirs] in its place, and tells the caller.
   Future<Never> _reportConflict(NoteDocument note, NoteDocument? theirs) async {
-    final copyId = await _keepCopy(note);
+    final isClosed = theirs?.excludeFromCloudAi ?? false;
+    final copyId = await _keepCopy(
+      isClosed ? note.copyWith(excludeFromCloudAi: true) : note,
+    );
     // Only now, so that the text is never in neither place.
     _outbox.replace(note.id, copyId);
-    if (theirs == null) {
-      _notes.remove(note.id);
-    } else {
-      _notes[note.id] = theirs;
-    }
+    await _replace(note.id, theirs, closes: note.excludeFromCloudAi);
     throw VaultRevisionConflictException(
       noteId: note.id,
       expectedRevision: note.revision,
