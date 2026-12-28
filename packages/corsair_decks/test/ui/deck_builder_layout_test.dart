@@ -77,6 +77,7 @@ void main() {
       await pumpBuilder(tester, size: size, textScale: textScale);
       expect(tester.takeException(), isNull);
       if (size.width < deckBuilderExpandedBreakpoint) {
+        expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
         await tester.ensureVisible(_key('corsair_decks_tab_deck'));
         await tester.tap(_key('corsair_decks_tab_deck'));
         await tester.pumpAndSettle();

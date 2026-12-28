@@ -262,12 +262,14 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
             ],
           );
           // On a sideways phone, large text or the keyboard may leave too
-          // little for the list. Then all of this scrolls.
+          // little for the list. Then all of this scrolls. The search above the
+          // list has to fit into it, or nobody can scroll to its upper part.
           final scale = MediaQuery.textScalerOf(context).scale(1);
+          final least = isExpanded ? 400 * scale - 100 : 620 * scale - 320;
           return SingleChildScrollView(
             primary: false,
             child: SizedBox(
-              height: math.max(constraints.maxHeight, 400 * scale - 100),
+              height: math.max(constraints.maxHeight, least),
               child: page,
             ),
           );

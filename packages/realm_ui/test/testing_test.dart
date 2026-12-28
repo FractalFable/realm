@@ -71,6 +71,71 @@ void main() {
     expect(await missed(tester, page), ['last']);
   });
 
+  testWidgets('does not scroll where a finger cannot', (tester) async {
+    final page = SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: Column(children: [const SizedBox(height: 700), _control('low')]),
+    );
+    expect(await missed(tester, page), ['low']);
+  });
+
+  testWidgets('checks text fields and sliders, too', (tester) async {
+    Widget page({required bool isCovered}) => Stack(
+      children: [
+        Column(
+          children: [
+            const RealmTextField(key: ValueKey('field'), label: 'Name'),
+            const RealmTextField(label: 'Off', enabled: false),
+            RealmSlider(
+              key: const ValueKey('slider'),
+              label: 'Amount',
+              value: 1,
+              max: 3,
+              onChanged: (_) {},
+            ),
+          ],
+        ),
+        if (isCovered)
+          const Positioned.fill(child: ColoredBox(color: Color(0xFF000000))),
+      ],
+    );
+    expect(await missed(tester, page(isCovered: false)), isEmpty);
+    expect(await missed(tester, page(isCovered: true)), ['field', 'slider']);
+  });
+
+  testWidgets('finds a header that leaves while people scroll', (tester) async {
+    final page = CustomScrollView(
+      slivers: [
+        SliverFloatingHeader(child: _control('header')),
+        SliverList.list(
+          children: [for (var i = 0; i < 40; i++) _control('row $i')],
+        ),
+      ],
+    );
+    expect(await missed(tester, page), isEmpty);
+  });
+
+  testWidgets('scrolls a list and the page around it', (tester) async {
+    final page = SingleChildScrollView(
+      child: Column(
+        children: [
+          const SizedBox(height: 900),
+          SizedBox(
+            height: 300,
+            child: ListView(
+              children: [
+                _control('top'),
+                const SizedBox(height: 400),
+                _control('end'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(await missed(tester, page), isEmpty);
+  });
+
   testWidgets('scrolls through what is larger than the screen', (tester) async {
     final page = SingleChildScrollView(
       child: RealmPressable(

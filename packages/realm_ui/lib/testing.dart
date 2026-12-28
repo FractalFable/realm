@@ -5,23 +5,41 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/widgets/pressable.dart';
+import 'src/widgets/slider.dart';
+import 'src/widgets/text_field.dart';
 
 /// Names each control on the page or dialog on top that people cannot fully
 /// touch, even after scrolling to it: it is cut off, or something covers it.
 ///
+/// Controls are each [RealmPressable], [RealmTextField], and [RealmSlider] that
+/// is on. A bare [GestureDetector] is not checked, nor is a row of a lazy list
+/// that is not built at the start, or no longer once it is its turn.
+///
 /// Scrolls to one control after the other, so call it at the end of a test, and
-/// once per screen size. [pump] is `tester.pumpAndSettle`. A lazy list is only
-/// checked as far as it is built, and a control that is off does not count.
+/// once per screen size. [pump] is `tester.pumpAndSettle`.
 ///
 /// ```dart
 /// expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
 /// ```
 Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
-  final controls = <Element>[];
+  final controls = <(String, Element)>[];
+  final starts = <(ScrollableState, double)>[];
   void collect(Element element) {
-    if (element.widget case RealmPressable(:final onPressed, :final onLongPress)
-        when onPressed != null || onLongPress != null) {
-      controls.add(element);
+    switch (element.widget) {
+      case RealmTextField(:final enabled):
+        if (enabled) {
+          // Its label and border are around the part that takes the taps.
+          controls.add((_nameOf(element), _inputOf(element)));
+        }
+        return;
+      case Scrollable():
+        final state = (element as StatefulElement).state as ScrollableState;
+        starts.add((state, state.position.pixels));
+      case RealmSlider(onChanged: != null):
+      case RealmPressable(onPressed: != null):
+      case RealmPressable(onLongPress: != null):
+        controls.add((_nameOf(element), element));
+      default:
     }
     element.debugVisitOnstageChildren(collect);
   }
@@ -29,19 +47,25 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
   WidgetsBinding.instance.rootElement!.debugVisitOnstageChildren(collect);
 
   final missed = <String>[];
-  for (final control in controls) {
+  for (final (name, control) in controls) {
+    // Each from the start: a header may be gone after a scroll to what is below.
+    for (final (scrollable, start) in starts) {
+      if (scrollable.mounted) {
+        scrollable.position.jumpTo(start);
+      }
+    }
+    await pump();
     // Scrolling can remove a row, and a dialog blocks the page below it.
     if (!control.mounted || !(ModalRoute.isCurrentOf(control) ?? true)) {
       continue;
     }
-    final name = _nameOf(control);
-    var missing = _spots.toSet();
+    var missing = _spots.toSet().difference(_spotsInReach(control));
     // One that is larger than the screen comes into sight part by part.
     for (final alignment in const [0.5, 0.0, 1.0]) {
       if (missing.isEmpty || !control.mounted) {
         break;
       }
-      await Scrollable.ensureVisible(control, alignment: alignment);
+      await _scrollTo(control, alignment);
       await pump();
       if (control.mounted) {
         missing = missing.difference(_spotsInReach(control));
@@ -52,6 +76,43 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
     }
   }
   return missed;
+}
+
+Element _inputOf(Element field) {
+  Element? input;
+  void find(Element element) {
+    if (element.widget is EditableText) {
+      input = element;
+    } else {
+      element.visitChildren(find);
+    }
+  }
+
+  find(field);
+  return input!;
+}
+
+/// Like [Scrollable.ensureVisible], but only where a finger can scroll, too.
+Future<void> _scrollTo(Element control, double alignment) async {
+  final target = control.renderObject!;
+  // Each scroll view moves what is right in it, such as a list with the control.
+  final moves = <(ScrollPosition, RenderObject)>[];
+  var inside = target;
+  var scrollable = Scrollable.maybeOf(control);
+  while (scrollable != null) {
+    moves.add((scrollable.position, inside));
+    inside = scrollable.context.findRenderObject()!;
+    scrollable = Scrollable.maybeOf(scrollable.context);
+  }
+  for (final (position, inside) in moves) {
+    if (position.physics.shouldAcceptUserOffset(position)) {
+      await position.ensureVisible(
+        inside,
+        alignment: alignment,
+        targetRenderObject: target,
+      );
+    }
+  }
 }
 
 /// The middle of a control and of each of its sides.
