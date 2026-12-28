@@ -418,6 +418,57 @@ class TableCubit extends Cubit<TableState> {
     );
   }
 
+  /// Whether [playAgain] works now: a solo or goldfish match is over, and it was
+  /// a normal one, no try. A mode with matches of its own decides itself what is next.
+  bool get canPlayAgain {
+    final table = state;
+    return table is TableActive &&
+        (table.mode == .soloBot || table.mode == .goldfish) &&
+        table.projectedState.isGameOver &&
+        _localP1Deck != null &&
+        _localP2Deck != null &&
+        _tried == null &&
+        _localTerms == .standard &&
+        _localMatches?.slot == null;
+  }
+
+  /// Starts another match like the one that is over: the same decks and
+  /// opponent, but other cards.
+  Future<void> playAgain() async {
+    final table = state;
+    final playerDeck = _localP1Deck;
+    final opponentDeck = _localP2Deck;
+    if (!canPlayAgain ||
+        table is! TableActive ||
+        playerDeck == null ||
+        opponentDeck == null) {
+      return;
+    }
+    final playerHandle = _localP1Handle;
+    final opponentHandle = _localP2Handle;
+    // Gone at once, so that a second tap does not start a third match.
+    _clearLocalMatch();
+    if (table.mode == .goldfish) {
+      await startGoldfish(
+        playerDeck: playerDeck,
+        seed: newMatchSeed(),
+        playerHandle: playerHandle,
+        goldfishHandle: opponentHandle,
+        replacesKept: false,
+      );
+    } else {
+      await startSoloBot(
+        playerDeck: playerDeck,
+        botDeck: opponentDeck,
+        difficulty: _bot.difficulty,
+        seed: newMatchSeed(),
+        playerHandle: playerHandle,
+        botHandle: opponentHandle,
+        replacesKept: false,
+      );
+    }
+  }
+
   /// Whether [resumeLocalMatch] can go on with a match of [mode]. It plays that
   /// match through to find out, so this is not for every frame.
   bool canResumeLocalMatch(TableMode mode) => _keptMatch(mode) != null;

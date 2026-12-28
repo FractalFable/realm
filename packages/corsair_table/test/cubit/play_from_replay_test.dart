@@ -136,6 +136,7 @@ void main() {
     await cubit.concede();
     expect(table(cubit).projectedState.isGameOver, isTrue);
     expect(table(cubit).isTry, isTrue);
+    expect(cubit.canPlayAgain, isFalse);
     expect(storage.texts, kept);
     expect(await open().resumeLocalMatch(.soloBot), isTrue);
   });

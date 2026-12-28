@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
@@ -352,8 +353,10 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(_key('corsair_watch_local_replay'), findsOneWidget);
-          expect(_key('corsair_copy_local_replay'), findsOneWidget);
+          expect(_key('corsair_play_again'), findsOneWidget);
 
+          await tester.tap(_key('corsair_table_menu'));
+          await tester.pumpAndSettle();
           await tester.tap(_key('corsair_copy_local_replay'));
           await tester.pumpAndSettle();
           expect(copiedText, isNotNull);
@@ -423,8 +426,48 @@ void main() {
 
       expect(_key('corsair_game_over_banner'), findsOneWidget);
       expect(_key('corsair_watch_local_replay'), findsNothing);
+      expect(_key('corsair_play_again'), findsNothing);
+      await tester.tap(_key('corsair_table_menu'));
+      await tester.pumpAndSettle();
       expect(_key('corsair_copy_local_replay'), findsNothing);
     });
+
+    for (final (size, textScale) in const [
+      (Size(320, 568), 1.0),
+      (Size(390, 844), 1.0),
+      (Size(390, 844), 2.0),
+      (Size(844, 390), 2.0),
+      (Size(1920, 1080), 1.0),
+    ]) {
+      testWidgets('plays again from the end of a match at $size, text '
+          'x$textScale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final cubit = TableCubit(catalog: catalog);
+        addTearDown(cubit.close);
+        await cubit.startSoloBot(playerDeck: redDeck, seed: 31);
+        await finishSetupToMain(cubit);
+        await cubit.concede();
+        await pumpTable(tester, cubit, size: size);
+
+        expect(tester.takeException(), isNull);
+        // The cards of a hand cover each other, the buttons must not.
+        final hidden = await controlsOutOfReach(tester.pumpAndSettle);
+        expect(hidden.join(), isNot(matches('Play|Review')));
+        // The check has scrolled to other controls. The wide letters of the test
+        // make the button higher than its place, so tap the part in sight.
+        await tester.ensureVisible(_key('corsair_play_again'));
+        await tester.pumpAndSettle();
+        final button = tester.getRect(_key('corsair_play_again'));
+        await tester.tapAt(button.bottomCenter - const Offset(0, 16));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(_key('corsair_game_over_banner'), findsNothing);
+        expect((cubit.state as TableActive).isPlaying, isTrue);
+        expect(cubit.localReplayRecord!.seed, isNot(31));
+      });
+    }
 
     for (final (brightness, seed, size, label) in const [
       (Brightness.light, 0xFF6B2D5C, Size(1280, 800), 'desktop light plum'),
