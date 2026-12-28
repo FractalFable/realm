@@ -772,11 +772,21 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         ?hand,
       ],
     );
-    if (!hasTray) return table;
+    // The cards take their own taps, so these are the ones between them. No card
+    // does anything on a right-click, so that works on top of them, too.
+    final page = GestureDetector(
+      key: const ValueKey('corsair_table_ground'),
+      behavior: .opaque,
+      excludeFromSemantics: true,
+      onTap: _letGo,
+      onSecondaryTap: _letGo,
+      child: table,
+    );
+    if (!hasTray) return page;
     final hasHandCard = active.selectedHandInstanceId != null;
     return Stack(
       children: [
-        Positioned.fill(child: table),
+        Positioned.fill(child: page),
         // A card of the hand has no target on the board, so its text is over
         // the board below. The buttons for a card on the board are over the
         // hand, away from all targets.
@@ -836,6 +846,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   void _onEscapeShortcut() {
     if (_isTextInputFocused()) return;
+    _letGo();
+  }
+
+  /// Ends whatever the player has begun with a card, without doing it.
+  void _letGo() {
     if (_roomFor != null) setState(() => _roomFor = null);
     context.read<TableCubit>().clearSelection();
   }
@@ -2284,8 +2299,7 @@ class const _SelectionTray({
       active: active,
       catalog: catalog,
       onPlay: onPlay,
-      // Another tap on the card would use it.
-      onClose: context.read<TableCubit>().clearSelection,
+      isTight: true,
     );
     final inHand = actions.handCard;
     if (inHand != null) {
@@ -2330,8 +2344,8 @@ class const _SelectionActions({
   /// Plays a card of the hand.
   required final ValueChanged<String> onPlay,
 
-  /// Lets go of the chosen card.
-  final VoidCallback? onClose,
+  /// Whether there is only room for the buttons that nothing else replaces.
+  final bool isTight = false,
 }) extends StatelessWidget {
   CardInstance? get handCard =>
       _findSelectedHand(active.bottomBoard.visibleHand);
@@ -2469,13 +2483,14 @@ class const _SelectionActions({
             ),
           ),
         ],
-        if (onClose != null && selectedHandCard != null)
+        // Another tap lets go of a card on the board, but uses one of the hand.
+        if (selectedHandCard != null || selectedBoardCard != null && !isTight)
           Semantics(
-            identifier: 'corsair_close_tray',
+            identifier: 'corsair_unselect',
             child: RealmButton.outline(
-              key: const ValueKey('corsair_close_tray'),
-              onPressed: onClose,
-              child: const Text('Close'),
+              key: const ValueKey('corsair_unselect'),
+              onPressed: cubit.clearSelection,
+              child: const Text('Unselect'),
             ),
           ),
       ],

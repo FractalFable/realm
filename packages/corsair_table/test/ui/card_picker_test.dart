@@ -243,7 +243,7 @@ void main() {
     await show(tester, fullBoard, size: const Size(390, 780));
     await tap(tester, 'corsair_hand_${played.instanceId}');
     expect(_key('corsair_selection_tray'), findsOneWidget);
-    await tap(tester, 'corsair_close_tray');
+    await tap(tester, 'corsair_unselect');
     expect(_key('corsair_selection_tray'), findsNothing);
     expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
   });
