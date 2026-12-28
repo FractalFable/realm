@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:corsair/main.dart' as app;
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,8 @@ void main() {
       } else if (uri.path == resumeSession.path) {
         final session = ResumedSessionDto(isSignedIn ? _session : null);
         response.write(jsonEncode(session.toJson()));
+      } else if (uri.path == getMyProfile.path && isSignedIn) {
+        response.write(jsonEncode(_profile.toJson()));
       } else {
         response.statusCode = 404;
       }
@@ -111,6 +114,16 @@ const _session = SessionDto(
   email: 'ana@example.com',
   role: .member,
   idleMinutes: 30,
+);
+
+const _profile = PlayerProfileDto(
+  accountId: 'ana',
+  handle: 'Ana',
+  avatarSeed: 1,
+  mmrCasual: 1000,
+  mmrRanked: 1000,
+  wins: 0,
+  losses: 0,
 );
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
