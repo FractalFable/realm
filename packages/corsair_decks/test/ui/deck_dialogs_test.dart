@@ -177,7 +177,7 @@ void main() {
     testWidgets(
       'shows all 6 starter colors with leader stats and pops choice',
       (tester) async {
-        StarterDeck? result;
+        NewDeckChoice? result;
         await pumpDialogHost(
           tester,
           onOpen: (context) async {
@@ -209,7 +209,18 @@ void main() {
           find.byKey(const ValueKey('corsair_decks_new_color_green')),
         );
         await tester.pumpAndSettle();
-        expect(result?.id, 'green');
+        expect(
+          result,
+          isA<NewDeckFromStarter>().having(
+            (c) => c.starter.id,
+            'deck',
+            'green',
+          ),
+        );
+        expect(
+          find.byKey(const ValueKey('corsair_decks_new_bot_random')),
+          findsNothing,
+        );
       },
     );
 
@@ -229,8 +240,36 @@ void main() {
       expect(find.textContaining('Life'), findsNothing);
     });
 
+    testWidgets('offers to let the bot build one', (tester) async {
+      NewDeckChoice? result;
+      await pumpDialogHost(
+        tester,
+        onOpen: (context) async {
+          result = await showNewDeckDialog(
+            context,
+            defaultCatalog,
+            hasBot: true,
+          );
+        },
+      );
+      for (final (name, picksLeader) in [('random', false), ('leader', true)]) {
+        await tester.tap(find.byKey(const ValueKey('open_dialog_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('corsair_decks_new_bot_$name')));
+        await tester.pumpAndSettle();
+        expect(
+          result,
+          isA<NewDeckFromBot>().having(
+            (c) => c.picksLeader,
+            'picksLeader',
+            picksLeader,
+          ),
+        );
+      }
+    });
+
     testWidgets('cancel resolves null', (tester) async {
-      StarterDeck? result = defaultCatalog.starterDecks.first;
+      NewDeckChoice? result = const NewDeckFromBot(picksLeader: false);
       await pumpDialogHost(
         tester,
         onOpen: (context) async {
@@ -249,6 +288,22 @@ void main() {
   });
 
   group('showLeaderPickerDialog', () {
+    testWidgets('offers only the Leaders that it is given', (tester) async {
+      await pumpDialogHost(
+        tester,
+        onOpen: (context) => showLeaderPickerDialog(
+          context,
+          catalog: defaultCatalog,
+          selectedLeaderId: '',
+          leaders: [defaultCatalog.require('EX02-001')],
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open_dialog_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('EX02-001'), findsWidgets);
+      expect(find.textContaining('EX01-001'), findsNothing);
+    });
+
     testWidgets('shows pack badges only for multi-pack catalogs', (
       tester,
     ) async {

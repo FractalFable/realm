@@ -158,8 +158,7 @@ class HelperAdviceView extends StatelessWidget {
     final before = percent(result.before);
     final after = percent(result.after);
     return switch ((isBetter, wasFilledUp)) {
-      (true, true) =>
-        'The bot wins $after of its matches with the finished deck',
+      (true, true) => 'The bot wins $after of its matches with the new deck',
       (true, false) => 'The bot wins $after of its matches instead of $before',
       (false, true) =>
         'A first version. The bot wins $before of its matches with it',

@@ -27,6 +27,9 @@ class _Fixed extends DeckHelperCubit {
   void stop() => calls.add('stop');
   @override
   void openNext() => calls.add('next');
+  @override
+  Future<void> build({String? leaderId, GameFormat? format}) async =>
+      calls.add('build $leaderId');
 }
 
 Future<void> _loadFonts() async {
@@ -171,10 +174,27 @@ void main() {
   Finder key(String name) => find.byKey(ValueKey(name));
 
   testWidgets('says what to do without a deck', (tester) async {
-    await pump(tester, null);
+    final cubit = await pump(tester, null);
     expect(find.textContaining('Open a deck under Decks'), findsOne);
+    await tester.tap(key('corsair_helper_random'));
+    expect(cubit.calls, ['build null']);
     await tester.tap(key('corsair_helper_back'));
     expect(opened, ['back']);
+  });
+
+  testWidgets('a deck of only a Leader can become another', (tester) async {
+    final leader = plain.require(leaders.first);
+    final only = DeckList(
+      name: leader.nameWithId,
+      leaderId: leader.id,
+      mainDeck: const [],
+    );
+    final state = (_Fixed(catalog: catalog, state: null)..open(only)).state;
+    final cubit = await pump(tester, state);
+    expect(find.text('Build the deck'), findsOne);
+    await tester.tap(key('corsair_helper_random'));
+    await tester.tap(key('corsair_helper_start'));
+    expect(cubit.calls, ['build null', 'help']);
   });
 
   testWidgets('marks cards, sets the search, and starts it', (tester) async {

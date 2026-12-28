@@ -438,6 +438,29 @@
       ]
     },
     {
+      "name": "random_deck",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_bot_random",
+        "--tap",
+        "corsair_helper_stop",
+        "--tap",
+        "corsair_helper_random",
+        "--tap",
+        "corsair_helper_stop",
+        "--expect",
+        "Build the deck",
+        "--expect",
+        "random"
+      ]
+    },
+    {
       "name": "card_lists_from_catalog",
       "args": [
         "--tap",

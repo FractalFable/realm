@@ -34,6 +34,20 @@ class DeckForge {
   /// The cards to choose from, without Leaders.
   final List<CardDefinition> pool;
 
+  /// The Leaders for whom the bot can play a deck in [format], one printing of
+  /// each.
+  List<CardDefinition> leadersFor(GameFormat? format) => {
+    for (final card in catalog.manifest.cards.reversed)
+      if (card.type == .leader &&
+          !card.isUnscripted &&
+          validateDeck(
+            DeckList(name: card.name, leaderId: card.id, mainDeck: const []),
+            catalog,
+            format: format,
+          ).every((issue) => issue.code == .wrongMainDeckSize))
+        card.baseCardId: card,
+  }.values.toList().reversed.toList();
+
   /// The cards of [pool] that a deck with [leader] may have.
   List<CardDefinition> cardsFor(CardDefinition leader) => [
     for (final card in pool)
@@ -242,7 +256,9 @@ class DeckForge {
       double Function(String base) rank,
     ) {
       final counts = <String, int>{};
+      final rows = <String, int>{};
       for (final DeckEntry(:cardId, :count) in start.mainDeck) {
+        rows.update(cardId, (n) => n + count, ifAbsent: () => count);
         counts.update(
           normalizeBaseCardId(cardId),
           (n) => n + count,
@@ -255,9 +271,6 @@ class DeckForge {
           final difference = ranks[b]!.compareTo(ranks[a]!);
           return difference != 0 ? difference : a.compareTo(b);
         });
-      final rows = {
-        for (final entry in start.mainDeck) entry.cardId: entry.count,
-      };
       var left = size - start.mainDeckCount;
       for (final base in order) {
         final card = _printingFor(cards[base]!, format);

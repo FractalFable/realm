@@ -120,6 +120,34 @@ void main() {
     expect(cubit.state.isRunning, isFalse);
   });
 
+  test('builds a deck for a Leader, chosen or random', () async {
+    final cubit = build();
+    await cubit.build(leaderId: green.leaderId);
+    final chosen = cubit.state;
+    expect(chosen.isFromLeader, isTrue);
+    expect(chosen.advice!.deck.leaderId, green.leaderId);
+    expect(validateDeck(chosen.advice!.deck, plain), isEmpty);
+    await cubit.save();
+    expect(saved.single.name, plain.require(green.leaderId).nameWithId);
+
+    for (var i = 0; i < 3; i++) {
+      final last = cubit.state.deck!.leaderId;
+      await cubit.build();
+      expect(cubit.state.deck!.leaderId, isNot(last));
+      expect(cubit.state.advice!.deck.leaderId, cubit.state.deck!.leaderId);
+    }
+  });
+
+  test('a Leader waits while the helper is busy', () async {
+    final cubit = build()..open(red);
+    final run = cubit.help();
+    await cubit.build(leaderId: green.leaderId);
+    expect(cubit.state.deck, same(red));
+    expect(cubit.state.next!.deck.leaderId, green.leaderId);
+    cubit.stop();
+    await run;
+  });
+
   test('a deck with other problems has to be repaired first', () async {
     final wrong = DeckList(
       name: 'Wrong',

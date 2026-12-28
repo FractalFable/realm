@@ -85,6 +85,48 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
     }
   }
 
+  /// Builds a whole deck for [leaderId], or for any Leader but the last one.
+  /// If the helper is busy, the Leader waits like another deck. A chosen one has
+  /// to be among [leadersFor].
+  Future<void> build({String? leaderId, GameFormat? format}) async {
+    final leader = leaderId == null
+        ? _anyLeader(format)
+        : catalog.require(leaderId);
+    if (leader == null) {
+      return;
+    }
+    open(
+      DeckList(
+        name: leader.nameWithId,
+        leaderId: leader.id,
+        mainDeck: const [],
+      ),
+      format: format,
+    );
+    if (state.next == null) {
+      await help();
+    }
+  }
+
+  /// The Leaders for whom [build] can make a deck in [format].
+  List<CardDefinition> leadersFor(GameFormat? format) =>
+      _leaders[format?.id] ??= DeckForge(catalog).leadersFor(format);
+
+  final Map<String?, List<CardDefinition>> _leaders = {};
+
+  CardDefinition? _anyLeader(GameFormat? format) {
+    final leaders = leadersFor(format);
+    final last = state.deck?.leaderId;
+    final others = [
+      for (final leader in leaders)
+        if (last == null || leader.baseCardId != _base(last)) leader,
+    ];
+    final choices = others.isEmpty ? leaders : others;
+    return choices.isEmpty
+        ? null
+        : choices[SeededRng(_newSeed()).nextInt(choices.length).$1];
+  }
+
   static String _base(String cardId) => normalizeBaseCardId(cardId);
 
   /// The decks of the meta that come with the cards. If the pack knows how
@@ -305,7 +347,10 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
     mark(.now);
     try {
       final deck = DeckList(
-        name: nameWithSuffix(advice.deck.name, ' (helped)'),
+        name: nameWithSuffix(
+          advice.deck.name,
+          state.isFromLeader ? '' : ' (helped)',
+        ),
         leaderId: advice.deck.leaderId,
         mainDeck: advice.deck.mainDeck,
       );

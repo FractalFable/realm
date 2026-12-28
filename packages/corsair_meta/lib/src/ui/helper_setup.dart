@@ -22,7 +22,11 @@ class HelperSetup extends StatelessWidget {
     final isWhole = state.missingCards == 0;
     return MetaSection(
       icon: RealmIcons.magicWand,
-      title: isWhole ? 'Make it win more' : 'Finish this deck',
+      title: isWhole
+          ? 'Make it win more'
+          : state.isFromLeader
+          ? 'Build a deck'
+          : 'Finish this deck',
       children: [
         for (final issue in state.issues)
           Text(issue.message, style: TextStyle(color: context.colors.danger)),
@@ -81,11 +85,17 @@ class HelperSetup extends StatelessWidget {
             ),
           MetaButton(
             name: 'corsair_helper_start',
-            label: isWhole ? 'Find better cards' : 'Finish the deck',
+            label: isWhole
+                ? 'Find better cards'
+                : state.isFromLeader
+                ? 'Build the deck'
+                : 'Finish the deck',
             icon: RealmIcons.sparkle,
             isMain: true,
             onPressed: state.canRun ? () => unawaited(cubit.help()) : null,
           ),
+          if (state.isFromLeader)
+            HelperRandomButton(cubit: cubit, state: state),
         ],
       ],
     );
@@ -94,6 +104,33 @@ class HelperSetup extends StatelessWidget {
   static String _thousands(int number) => number < 1000
       ? '$number'
       : '${number ~/ 1000},${'${number % 1000}'.padLeft(3, '0')}';
+}
+
+/// Builds a deck for a Leader that nobody had to choose.
+class HelperRandomButton extends StatelessWidget {
+  const HelperRandomButton({
+    required this.cubit,
+    required this.state,
+    super.key,
+  });
+
+  final DeckHelperCubit cubit;
+  final DeckHelperState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final leader = cubit.catalog.words.leader;
+    return MetaButton(
+      name: 'corsair_helper_random',
+      label: state.deck == null
+          ? 'Build a deck for a random $leader'
+          : 'Build one for another random $leader',
+      icon: RealmIcons.shuffle,
+      onPressed: cubit.leadersFor(state.format).isEmpty
+          ? null
+          : () => unawaited(cubit.build(format: state.format)),
+    );
+  }
 }
 
 class _Progress extends StatelessWidget {
