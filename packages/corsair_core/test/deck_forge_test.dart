@@ -111,6 +111,25 @@ void main() {
     );
   });
 
+  test('knows the Leaders for whom the bot can play in a format', () {
+    expect(forge.leadersFor(null).toSet(), leaders.toSet());
+    final banned = leaders.first.baseCardId;
+    final format = GameFormat(
+      id: 'test',
+      name: 'Test',
+      bannedBaseIds: {banned},
+    );
+    expect([
+      for (final leader in forge.leadersFor(format)) leader.baseCardId,
+    ], isNot(contains(banned)));
+    final other = GameFormat(
+      id: 'other',
+      name: 'Other',
+      packIds: const {'nothing'},
+    );
+    expect(forge.leadersFor(other), isEmpty);
+  });
+
   test('drafts take cards from decks that people play', () {
     final models = [for (final starter in catalog.starterDecks) starter.deck];
     for (final leader in leaders) {

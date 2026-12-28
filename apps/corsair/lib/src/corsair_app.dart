@@ -193,6 +193,12 @@ class _CorsairAppState extends State<CorsairApp> {
                 _deckHelperCubit.open(deck, format: format);
                 _router.go(CorsairRoutes.deckHelper);
               },
+              onBuild: (leaderId, format) {
+                unawaited(
+                  _deckHelperCubit.build(leaderId: leaderId, format: format),
+                );
+                _router.go(CorsairRoutes.deckHelper);
+              },
             ),
           ),
           GoRoute(
@@ -1086,12 +1092,14 @@ class _DecksTabView extends StatelessWidget {
     required this.onPlaySolo,
     required this.onSelectForOnline,
     required this.onGetHelp,
+    required this.onBuild,
   });
 
   final CardCatalog catalog;
   final void Function(DeckList deck) onPlaySolo;
   final void Function(SavedDeckDto deck) onSelectForOnline;
   final void Function(DeckList deck, GameFormat? format) onGetHelp;
+  final void Function(String? leaderId, GameFormat? format) onBuild;
 
   @override
   Widget build(BuildContext context) => DeckBuilderScreen(
@@ -1102,6 +1110,7 @@ class _DecksTabView extends StatelessWidget {
     onPlaySolo: onPlaySolo,
     onSelectForOnline: onSelectForOnline,
     onGetHelp: onGetHelp,
+    onBuild: onBuild,
     onShowMissing: (deck) => unawaited(
       showMissingCardsDialog(context, deck: deck, catalog: catalog),
     ),

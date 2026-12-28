@@ -153,6 +153,9 @@ class DeckHelperState {
 
   bool get isRunning => run != null;
 
+  /// Whether [deck] is only a Leader.
+  bool get isFromLeader => deck?.mainDeck.isEmpty ?? false;
+
   List<HelperOpponent> get included => [
     for (final opponent in opponents)
       if (opponent.isIncluded) opponent,

@@ -153,24 +153,39 @@ DeckImportInputSummary summarizeDeckImportInput(String raw) {
   );
 }
 
-/// Asks which of the [newDeckChoices] of [catalog] a new deck starts as.
-Future<StarterDeck?> showNewDeckDialog(
+/// How a new deck begins.
+sealed class const NewDeckChoice();
+
+/// As a copy of [starter].
+final class const NewDeckFromStarter(final StarterDeck starter)
+    extends NewDeckChoice;
+
+/// The bot builds it for a Leader: any, or one that the player picks next.
+final class const NewDeckFromBot({required final bool picksLeader})
+    extends NewDeckChoice;
+
+/// Asks which of the [newDeckChoices] of [catalog] a new deck starts as, or, if
+/// [hasBot], whether the bot builds it.
+Future<NewDeckChoice?> showNewDeckDialog(
   BuildContext context,
-  CardCatalog catalog,
-) => showRealmDialog<StarterDeck>(
+  CardCatalog catalog, {
+  bool hasBot = false,
+}) => showRealmDialog<NewDeckChoice>(
   context: context,
-  builder: (context) => _NewDeckDialog(catalog),
+  builder: (context) => _NewDeckDialog(catalog, hasBot: hasBot),
 );
 
 class _NewDeckDialog extends StatelessWidget {
-  const _NewDeckDialog(this.catalog);
+  const _NewDeckDialog(this.catalog, {required this.hasBot});
 
   final CardCatalog catalog;
+  final bool hasBot;
 
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final choices = newDeckChoices(catalog);
+    final leader = catalog.words.leader;
     return RealmDialog(
       key: const ValueKey('corsair_decks_new_deck_dialog'),
       maxWidth: 480,
@@ -181,6 +196,28 @@ class _NewDeckDialog extends StatelessWidget {
         crossAxisAlignment: .stretch,
         spacing: 10,
         children: [
+          if (hasBot) ...[
+            Text(
+              'Let the bot build one. It plays thousands of matches to find '
+              'good cards:',
+              style: texts.small.copyWith(color: colors.inkSoft),
+            ),
+            for (final (name, label, icon, picksLeader) in [
+              ('random', 'For a random $leader', RealmIcons.shuffle, false),
+              ('leader', 'For a $leader that I choose', RealmIcons.user, true),
+            ])
+              Semantics(
+                identifier: 'corsair_decks_new_bot_$name',
+                child: RealmButton(
+                  key: ValueKey('corsair_decks_new_bot_$name'),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pop(NewDeckFromBot(picksLeader: picksLeader)),
+                  icon: Icon(icon),
+                  child: Text(label),
+                ),
+              ),
+          ],
           Text(
             choices.every((d) => CardColor.values.asNameMap()[d.id] != null)
                 ? 'Choose a starter color to seed your new deck:'
@@ -197,7 +234,8 @@ class _NewDeckDialog extends StatelessWidget {
                   words: catalog.words,
                   starter: starter,
                   leader: catalog[starter.deck.leaderId],
-                  onPressed: () => Navigator.of(context).pop(starter),
+                  onPressed: () =>
+                      Navigator.of(context).pop(NewDeckFromStarter(starter)),
                 ),
             ],
           ),
@@ -317,25 +355,32 @@ class _StarterDeckCard extends StatelessWidget {
 }
 
 /// Opens a modal listing every Leader card in [catalog] with live search and
-/// color filters so the player can switch their active Leader.
+/// color filters so the player can switch their active Leader. With [leaders],
+/// only those.
 Future<String?> showLeaderPickerDialog(
   BuildContext context, {
   required CardCatalog catalog,
   required String selectedLeaderId,
+  List<CardDefinition>? leaders,
 }) => showRealmDialog<String>(
   context: context,
-  builder: (context) =>
-      _LeaderPickerDialog(catalog: catalog, selectedLeaderId: selectedLeaderId),
+  builder: (context) => _LeaderPickerDialog(
+    catalog: catalog,
+    selectedLeaderId: selectedLeaderId,
+    leaders: leaders,
+  ),
 );
 
 class _LeaderPickerDialog extends StatefulWidget {
   const _LeaderPickerDialog({
     required this.catalog,
     required this.selectedLeaderId,
+    required this.leaders,
   });
 
   final CardCatalog catalog;
   final String selectedLeaderId;
+  final List<CardDefinition>? leaders;
 
   @override
   State<_LeaderPickerDialog> createState() => _LeaderPickerDialogState();
@@ -347,7 +392,7 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
   CardColor? _selectedColor;
 
   late final List<CardDefinition> _allLeaders = [
-    for (final card in widget.catalog.manifest.cards)
+    for (final card in widget.leaders ?? widget.catalog.manifest.cards)
       if (card.type == .leader) card,
   ]..sort((a, b) => a.id.compareTo(b.id));
 

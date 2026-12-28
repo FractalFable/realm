@@ -35,6 +35,7 @@ class DeckBuilderScreen extends StatefulWidget {
     this.onSelectForOnline,
     this.onShowMissing,
     this.onGetHelp,
+    this.onBuild,
   });
 
   /// Active card catalog used to browse cards and resolve metadata.
@@ -54,6 +55,10 @@ class DeckBuilderScreen extends StatefulWidget {
   /// Optional callback that looks for better cards for the open deck, which may
   /// lack cards, in its format.
   final void Function(DeckList deck, GameFormat? format)? onGetHelp;
+
+  /// Optional callback that builds a deck in a format for a Leader, by its card
+  /// ID, or for a random one.
+  final void Function(String? leaderId, GameFormat? format)? onBuild;
 
   @override
   State<DeckBuilderScreen> createState() => _DeckBuilderScreenState();
@@ -96,14 +101,42 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
 
   Future<void> _handleNewDeck(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
-    final starter = await showNewDeckDialog(context, cubit.catalog);
-    if (!context.mounted ||
-        starter == null ||
-        !await confirmLeavingDeck(context) ||
-        !context.mounted) {
+    final format = switch (cubit.state) {
+      final DeckBuilderReady ready => ready.selectedFormat(cubit.catalog),
+      _ => null,
+    };
+    final leaders = widget.onBuild == null
+        ? const <CardDefinition>[]
+        : DeckForge(cubit.catalog).leadersFor(format);
+    final choice = await showNewDeckDialog(
+      context,
+      cubit.catalog,
+      hasBot: leaders.isNotEmpty,
+    );
+    if (!context.mounted) {
       return;
     }
-    context.read<DeckBuilderCubit>().createNewDeck(starter);
+    switch (choice) {
+      case null:
+        return;
+      case NewDeckFromStarter(:final starter):
+        if (await confirmLeavingDeck(context) && context.mounted) {
+          context.read<DeckBuilderCubit>().createNewDeck(starter);
+        }
+      case NewDeckFromBot(:final picksLeader):
+        // The open deck stays as it is.
+        final leaderId = picksLeader
+            ? await showLeaderPickerDialog(
+                context,
+                catalog: cubit.catalog,
+                selectedLeaderId: '',
+                leaders: leaders,
+              )
+            : null;
+        if (context.mounted && (leaderId != null || !picksLeader)) {
+          widget.onBuild?.call(leaderId, format);
+        }
+    }
   }
 
   Future<void> _handlePickLeader(

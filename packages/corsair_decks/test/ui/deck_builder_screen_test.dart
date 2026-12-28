@@ -23,6 +23,7 @@ void main() {
     void Function(DeckList deck)? onPlaySolo,
     void Function(SavedDeckDto deck)? onSelectForOnline,
     void Function(DeckList deck, GameFormat? format)? onGetHelp,
+    void Function(String? leaderId, GameFormat? format)? onBuild,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -47,6 +48,7 @@ void main() {
               onPlaySolo: onPlaySolo,
               onSelectForOnline: onSelectForOnline,
               onGetHelp: onGetHelp,
+              onBuild: onBuild,
             ),
           ),
         ),
@@ -97,6 +99,39 @@ void main() {
     await tester.tap(find.text('Deck Helper'));
     await tester.pumpAndSettle();
     expect(asked?.mainDeckCount, 50);
+  });
+
+  testWidgets('lets the bot build a deck, and leaves the open one alone', (
+    tester,
+  ) async {
+    final asked = <String?>[];
+    final cubit = await pumpBuilder(
+      tester,
+      onBuild: (leaderId, _) => asked.add(leaderId),
+    );
+    final before = cubit.state;
+    Future<void> tap(String name) async {
+      final target = find.byKey(ValueKey(name));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> choose(String who) async {
+      await tap('corsair_decks_more_button');
+      await tap('corsair_decks_new_button');
+      await tap('corsair_decks_new_bot_$who');
+    }
+
+    await choose('random');
+    expect(asked, [null]);
+    await choose('leader');
+    await tap('corsair_decks_leader_cancel');
+    expect(asked, [null]);
+    await choose('leader');
+    await tap('corsair_decks_leader_option_EX01-001');
+    expect(asked, [null, 'EX01-001']);
+    expect(cubit.state, same(before));
   });
 
   testWidgets('says whether the chosen deck is legal', (tester) async {

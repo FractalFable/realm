@@ -64,8 +64,28 @@ class DeckHelperScreen extends StatelessWidget {
       Expanded(
         child: BlocBuilder<DeckHelperCubit, DeckHelperState>(
           builder: (context, state) => switch (state.deck) {
-            null => const Center(
-              child: Text('Open a deck under Decks, and ask for help there.'),
+            null => Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Padding(
+                  padding: const .all(16),
+                  child: Column(
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
+                    spacing: 16,
+                    children: [
+                      const Text(
+                        'Open a deck under Decks, and ask for help there.',
+                        textAlign: .center,
+                      ),
+                      HelperRandomButton(
+                        cubit: context.read<DeckHelperCubit>(),
+                        state: state,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
             final deck => _body(context, state, deck),
           },
@@ -199,7 +219,10 @@ class _Deck extends StatelessWidget {
     return MetaSection(
       icon: RealmIcons.cards,
       title: deck.name.trim().isEmpty ? 'Unsaved deck' : deck.name,
-      hint: state.missingCards > 0
+      hint: state.isFromLeader
+          ? 'The helper builds the whole deck. It tries several, most of them '
+                'with cards from decks that people play, and improves the best.'
+          : state.missingCards > 0
           ? 'This deck has ${deck.mainDeckCount} of the '
                 '${deck.mainDeckCount + state.missingCards} cards that it '
                 'needs. The helper adds '
