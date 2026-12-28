@@ -308,6 +308,39 @@ void main() {
     });
   }
 
+  testWidgets('beside the card, only breakpoints and the amount have a power', (
+    tester,
+  ) async {
+    await show(tester, 10, const Size(1920, 945));
+    final card = tester.getRect(_key('corsair_card_$chosen'));
+    final drag = await tester.startGesture(
+      tester.getCenter(_key('corsair_attach_energy')),
+    );
+    for (final (part, amount) in [(0.05, 1), (0.95, 10)]) {
+      final pointer = card.bottomCenter - Offset(0, card.height * part);
+      await drag.moveTo(pointer);
+      await tester.pumpAndSettle();
+      final steps = tester.widget<EnergyFill>(find.byType(EnergyFill)).steps;
+      expect(steps.where((step) => step.isBreakpoint), isNotEmpty);
+      for (final step in steps) {
+        final level = _key('corsair_energy_level_${step.amount}');
+        expect(
+          find.descendant(of: level, matching: find.text('${step.power}')),
+          step.isBreakpoint || step.amount == amount
+              ? findsOneWidget
+              : findsNothing,
+        );
+        // It does not cover the card that it is about.
+        expect(tester.getRect(level).overlaps(card), isFalse);
+      }
+      // The level is as high as the pointer that chose it.
+      final level = tester.getRect(_key('corsair_energy_level_$amount'));
+      expect(pointer.dy, inInclusiveRange(level.top - 3, level.bottom));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
+
   test('each step has the power that the engine then gives', () {
     final state = withEnergy(6);
     final foe = state.p2.leader;
