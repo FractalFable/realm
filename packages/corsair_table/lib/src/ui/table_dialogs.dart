@@ -8,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../look/card_picture_actions.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
+import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
 
@@ -250,13 +251,19 @@ Future<void> showTrashViewerDialog(
   ValueChanged<CardSort>? onSort,
 }) => showRealmDialog<void>(
   context: context,
-  builder: (_) => _TrashDialog(
-    title: title,
-    cards: cards,
-    catalog: catalog,
-    artBuilder: artBuilder,
-    sort: sort,
-    onSort: onSort,
+  // A dialog is not below the table, and so not below what the table has there.
+  builder: (_) => CardArtScope(
+    builder: artBuilder,
+    child: CardPreviewHost(
+      child: _TrashDialog(
+        title: title,
+        cards: cards,
+        catalog: catalog,
+        artBuilder: artBuilder,
+        sort: sort,
+        onSort: onSort,
+      ),
+    ),
   ),
 );
 
@@ -326,22 +333,25 @@ class _TrashDialogState extends State<_TrashDialog> {
                   children: [
                     for (final card in cards)
                       if (catalog[card.cardId] case final def?)
-                        BoardCardTile(
-                          key: ValueKey(
-                            'corsair_trash_card_${card.instanceId}',
-                          ),
-                          definition: def,
-                          words: words,
-                          instance: card,
-                          width: isWide ? 156 : 92,
-                          artBuilder: widget.artBuilder,
-                          onTap: () => unawaited(
-                            showCardInspectorDialog(
-                              context,
-                              definition: def,
-                              words: words,
-                              instance: card,
-                              artBuilder: widget.artBuilder,
+                        PreviewOnHover(
+                          card: PreviewedCard(definition: def, words: words),
+                          child: BoardCardTile(
+                            key: ValueKey(
+                              'corsair_trash_card_${card.instanceId}',
+                            ),
+                            definition: def,
+                            words: words,
+                            instance: card,
+                            width: isWide ? 156 : 92,
+                            artBuilder: widget.artBuilder,
+                            onTap: () => unawaited(
+                              showCardInspectorDialog(
+                                context,
+                                definition: def,
+                                words: words,
+                                instance: card,
+                                artBuilder: widget.artBuilder,
+                              ),
                             ),
                           ),
                         ),

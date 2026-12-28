@@ -96,8 +96,9 @@ class const TableMetrics._({
     return isPhone || two.cardWidth > one.cardWidth ? two : one;
   }
 
-  /// How wide Life and the piles are at least, beside a card.
-  static const _sideShare = 0.42;
+  /// How wide Life and the piles are at least, beside a card: enough for two
+  /// whole cards on top of each other to be as high as one in play.
+  static const _sideShare = 0.49;
 
   /// The most places for Characters on a board that are drawn while empty.
   static const maxPlaces = 8;
@@ -286,6 +287,8 @@ class const EnergyToken({
 class const CardPile({
   required final String label,
   required final int count,
+
+  /// The room for it. It takes as much of it as a whole card can fill.
   required final double width,
   required final double height,
 
@@ -299,6 +302,9 @@ class const CardPile({
   final VoidCallback? onPressed,
   super.key,
 }) extends StatelessWidget {
+  /// How far the cards below the top one stick out.
+  static const _below = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -326,9 +332,14 @@ class const CardPile({
         null => plainBack,
       },
     );
+    // The picture of a card is never cut off to fill the room.
+    final faceWidth = math.min(
+      width - _below,
+      (height - _below) / BoardCardTile.ratio,
+    );
     final pile = SizedBox(
-      width: width,
-      height: height,
+      width: faceWidth + _below,
+      height: faceWidth * BoardCardTile.ratio + _below,
       child: Stack(
         fit: .expand,
         children: [
@@ -345,7 +356,7 @@ class const CardPile({
               ),
             ),
           Padding(
-            padding: const EdgeInsets.only(right: 4, bottom: 4),
+            padding: const EdgeInsets.only(right: _below, bottom: _below),
             child: face,
           ),
           Align(
