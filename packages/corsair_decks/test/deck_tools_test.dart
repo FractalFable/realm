@@ -266,29 +266,38 @@ void main() {
     ) async {
       final catalog = _catalogWithFormats();
       await pump(tester, catalog);
-      expect(find.text('All Packs'), findsOneWidget);
       await tester.tap(
-        find.byKey(const ValueKey('corsair_decks_format_picker')),
+        find.byKey(const ValueKey('corsair_decks_stats_button')),
       );
       await tester.pumpAndSettle();
-
       expect(
         find.byKey(const ValueKey('corsair_decks_stats_panel')),
         findsOneWidget,
       );
       expect(find.textContaining('Triggers:'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('corsair_decks_stats_close')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Format: All Packs'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_decks_format_picker')),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('corsair_decks_format_all')),
         findsOneWidget,
       );
 
-      // Select Strict Red format -> red starter becomes illegal with badge.
+      // Select Strict Red format -> red starter becomes illegal, and says why.
       await tester.tap(
         find.byKey(const ValueKey('corsair_decks_format_strict')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Strict Red'), findsWidgets);
-      expect(find.textContaining('issue(s) • Strict Red'), findsOneWidget);
+      expect(find.text('Format: Strict Red'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_decks_legality_banner')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
       await tester.pumpAndSettle();

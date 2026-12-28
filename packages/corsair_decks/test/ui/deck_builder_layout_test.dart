@@ -100,7 +100,7 @@ void main() {
         .evaluate()
         .map((tile) => tester.getRect(find.byWidget(tile.widget)))
         .where((tile) => tile.top >= 0 && tile.bottom <= _phone.height);
-    expect(wholeTiles.length, greaterThanOrEqualTo(3));
+    expect(wholeTiles.length, greaterThanOrEqualTo(4));
   });
 
   testWidgets('scrolls the pool on a sideways phone, also with large text', (
@@ -127,12 +127,8 @@ void main() {
   testWidgets('says at all times whether the deck is legal and saved', (
     tester,
   ) async {
-    final cubit = await pumpBuilder(tester, size: _phone);
-    bool canSave() =>
-        tester
-            .widget<RealmButton>(_key('corsair_decks_save_button'))
-            .onPressed !=
-        null;
+    await pumpBuilder(tester, size: _phone);
+    bool canSave() => _key('corsair_decks_save_button').evaluate().isNotEmpty;
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
     expect(canSave(), isFalse);
 
@@ -146,7 +142,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
 
-    cubit.setDeckName('Harbor Watch');
+    await tester.tap(_key('corsair_decks_more_button'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_decks_rename_button'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('corsair_decks_name_field'), ' Harbor Watch ');
+    await tester.tap(_key('corsair_decks_rename_confirm'));
     await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Not saved'), findsOneWidget);
     await tester.tap(_key('corsair_decks_save_button'));
