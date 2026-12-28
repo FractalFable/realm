@@ -650,6 +650,68 @@ void main() {
     expect(_key('corsair_tile_counter_pill'), findsNothing);
   });
 
+  for (final brightness in Brightness.values) {
+    for (final seed in const [0xFF6B2D5C, 0xFF0B6E4F]) {
+      testWidgets('stands out below the mouse pointer in ${brightness.name} '
+          'with $seed', (tester) async {
+        final ring = _key('corsair_tile_pointer_ring');
+        final card = _key('card');
+        await _pumpTile(
+          tester,
+          BoardCardTile(
+            key: const ValueKey('card'),
+            definition: baseChar,
+            words: const GameWords(),
+            highlighted: true,
+            cue: .play,
+            onTap: () {},
+          ),
+          brightness: brightness,
+          seed: seed,
+        );
+        List<BoxShadow> glow() => [
+          for (final box in tester.widgetList<DecoratedBox>(
+            find.descendant(of: card, matching: find.byType(DecoratedBox)),
+          ))
+            if (box.decoration case BoxDecoration(:final boxShadow?))
+              ...boxShadow,
+        ];
+        final before = glow();
+        expect(ring, findsNothing);
+        final mouse = await tester.createGesture(kind: .mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(card));
+        await tester.pump();
+        expect(ring, findsOneWidget);
+        expect(glow(), hasLength(before.length + 1));
+        // The border that says that it can be played stays free.
+        expect(tester.widget<Padding>(ring).padding, const EdgeInsets.all(3));
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(ring, findsNothing);
+        expect(glow(), before);
+      });
+    }
+  }
+
+  testWidgets('a card that does nothing has no ring', (tester) async {
+    await _pumpTile(
+      tester,
+      BoardCardTile(
+        key: const ValueKey('card'),
+        definition: baseChar,
+        words: const GameWords(),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(_key('card')));
+    await tester.pump();
+    expect(_key('corsair_tile_pointer_ring'), findsNothing);
+  });
+
   testWidgets('has a shield while it can block, at every size', (tester) async {
     BoardCardTile tile({
       required double width,
