@@ -5,7 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'card_picture_headers.dart';
+import 'card_art.dart';
+import 'own_card_pictures.dart';
 
 /// Visual palette pair for a [CardColor] with WCAG-compliant foreground contrast.
 @immutable
@@ -73,8 +74,8 @@ String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
 /// High-legibility, zero-IP geometric and typographic card widget for a
 /// [CardDefinition].
 ///
-/// Renders optional artwork via [Image.network] only when
-/// `catalog?.imageUriFor(card)` resolves a valid same-origin URI, automatically
+/// Renders optional artwork via [CorsairCardArt] only when the player has an own
+/// picture or `catalog?.imageUriFor(card)` resolves a valid same-origin URI, automatically
 /// falling back to a bespoke geometric emblem frame on load errors or when no
 /// image base URL is configured.
 class CorsairCardFrame extends StatelessWidget {
@@ -132,7 +133,6 @@ class CorsairCardFrame extends StatelessWidget {
     final before = card.changes?.before ?? card;
     final isPowerModified = displayPower != before.power;
     final words = catalog?.words ?? const GameWords();
-    final imageUri = catalog?.imageUriFor(card);
 
     final borderColor = selected
         ? colors.brand
@@ -166,16 +166,12 @@ class CorsairCardFrame extends StatelessWidget {
       height: compact ? 80 : 84,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
-        child: imageUri != null
-            ? Image.network(
-                imageUri.toString(),
-                headers: CardPictureHeaders.of(context, imageUri),
-                fit: BoxFit.cover,
-                errorBuilder: (context, _, _) => emblem,
-                loadingBuilder: (context, child, progress) =>
-                    progress == null ? child : emblem,
-              )
-            : emblem,
+        child: CorsairCardArt(
+          card: card,
+          catalog: catalog,
+          fallback: emblem,
+          alignment: .center,
+        ),
       ),
     );
 
@@ -751,7 +747,6 @@ class CardDetailSheet extends StatelessWidget {
         : [palettes.first.accent, palettes.first.accent];
     final words = catalog?.words ?? const GameWords();
     final maxCopies = catalog?.maxCopiesFor(card.baseCardId);
-    final imageUri = catalog?.imageUriFor(card);
     final emblem = _GeometricEmblem(
       card: card,
       palettes: palettes,
@@ -829,19 +824,12 @@ class CardDetailSheet extends StatelessWidget {
                         height: 144,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(10),
-                          child: imageUri != null
-                              ? Image.network(
-                                  imageUri.toString(),
-                                  headers: CardPictureHeaders.of(
-                                    context,
-                                    imageUri,
-                                  ),
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, _, _) => emblem,
-                                  loadingBuilder: (context, child, progress) =>
-                                      progress == null ? child : emblem,
-                                )
-                              : emblem,
+                          child: CorsairCardArt(
+                            card: card,
+                            catalog: catalog,
+                            fallback: emblem,
+                            alignment: .center,
+                          ),
                         ),
                       ),
                       // Side by side, they would copy as a jumble.
@@ -880,6 +868,7 @@ class CardDetailSheet extends StatelessWidget {
                         ),
                       ),
                       ?actions,
+                      ?OwnCardPictures.maybeOf(context)?.actionsFor(card),
                       if (card.isUnscripted)
                         DecoratedBox(
                           key: const ValueKey('corsair_card_unscripted_banner'),

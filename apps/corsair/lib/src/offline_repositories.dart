@@ -67,6 +67,7 @@ final class CorsairDependencies {
     this.matchLogs,
     this.resultRepository,
     this.storage,
+    this.cardPictures,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -197,6 +198,7 @@ final class CorsairDependencies {
       matchLogs: matchLogs,
       storage: storage,
       branding: branding,
+      cardPictures: openCardPictureStore('corsair'),
       sessionStatus: sessionStatus,
       onDispose: () {
         unawaited(lobbyRepository.dispose());
@@ -243,6 +245,10 @@ final class CorsairDependencies {
   /// Where the solo modes keep their progress and their unfinished matches, or
   /// `null` to forget both with the page.
   final AppStorage? storage;
+
+  /// Where the player's own pictures for cards are, or `null` to forget them
+  /// with the page.
+  final CardPictureStore? cardPictures;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;

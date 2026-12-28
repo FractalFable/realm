@@ -64,7 +64,7 @@ class const _SettingsPage({
             _Link(
               id: 'corsair_settings_looks',
               title: 'Playmats and sleeves',
-              subtitle: 'For both sides of the table',
+              subtitle: 'And your own pictures for cards',
               icon: RealmIcons.palette,
               onPressed: () => unawaited(showLooksPage(context, looks)),
             ),

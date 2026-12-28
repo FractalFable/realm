@@ -9,3 +9,4 @@ export 'src/ui/card_art.dart';
 export 'src/ui/card_frame.dart';
 export 'src/ui/card_picture_headers.dart';
 export 'src/ui/catalog_screen.dart';
+export 'src/ui/own_card_pictures.dart';

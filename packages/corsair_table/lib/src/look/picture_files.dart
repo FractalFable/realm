@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
+
 import 'device_pictures.dart'
     if (dart.library.js_interop) 'device_pictures_web.dart';
 import 'player_look.dart';
@@ -21,7 +23,14 @@ abstract interface class PictureFiles {
   /// Makes [bytes] small enough for [kind], without anything in the file but
   /// the picture. Gives `null` for what is no picture.
   Future<Uint8List?> prepare(Uint8List bytes, LookKind kind);
+
+  /// The part [crop] of the picture in [bytes], in the shape of a card and not
+  /// larger than any is shown. Gives `null` for what is no picture.
+  Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop);
 }
+
+/// How many pixels a picture of a card has at most, in the shape of a card.
+const cardPictureSize = Size(744, 1039);
 
 /// The files of this device.
 final class const DevicePictureFiles() implements PictureFiles {
@@ -31,6 +40,10 @@ final class const DevicePictureFiles() implements PictureFiles {
   @override
   Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) =>
       preparePicture(bytes, kind);
+
+  @override
+  Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) =>
+      cutCardPicture(bytes, crop, cardPictureSize);
 }
 
 /// Files in memory. For tests and previews.
@@ -46,5 +59,9 @@ final class FakePictureFiles implements PictureFiles {
 
   @override
   Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async =>
+      isReadable ? bytes : null;
+
+  @override
+  Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) async =>
       isReadable ? bytes : null;
 }
