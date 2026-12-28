@@ -960,6 +960,9 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   Future<bool> restoreVersion(NoteDocument version) async {
     final id = version.id;
     final conflicts = _conflicts[id];
+    if (state case final GrimoireWorkspaceReady ready when !isClosed) {
+      emit(ready.copyWith(clearStatusMessage: true)); // It is about before.
+    }
     await flush();
     if (_conflicts[id] != conflicts) {
       return false; // It has another text now. The person was told.

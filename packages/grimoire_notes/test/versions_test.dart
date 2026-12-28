@@ -69,9 +69,14 @@ void main() {
 
     test('changes nothing if the text of now cannot be kept', () async {
       store.versionFailure = noConnection;
-      expect(await cubit.restoreVersion(old), isFalse);
-      expect(textOf(ready().activeNote), 'third');
-      expect(ready().statusMessage, contains('was not restored'));
+      for (var i = 0; i < 2; i++) {
+        expect(await cubit.restoreVersion(old), isFalse);
+        expect(textOf(ready().activeNote), 'third');
+        expect(
+          ready().statusMessage,
+          'The earlier version was not restored. No connection.',
+        );
+      }
 
       store
         ..versionFailure = null
