@@ -40,6 +40,7 @@ void main() {
     String? unfinishedFight,
     bool isFull = false,
     VoyageProgress? progress,
+    bool settle = true,
   }) async {
     await tester.runAsync(_loadFonts);
     tester.view.physicalSize = size;
@@ -80,7 +81,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    }
     return cubit;
   }
 
@@ -185,6 +188,19 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pump(tester, run: runs[OnMap]);
     expect(rings().value, 0);
+
+    // Motion is turned off while they run.
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, run: runs[OnMap], settle: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(rings().value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(rings().value, 0);
+    expect(rings().isAnimating, isFalse);
   });
 
   testWidgets('the names on the map grow with the size of text', (

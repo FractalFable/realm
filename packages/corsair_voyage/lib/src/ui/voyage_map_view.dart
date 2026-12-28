@@ -70,6 +70,15 @@ class _VoyageMapViewState extends State<VoyageMapView>
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Also if the player turns motion off while they run.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _rings.value = 0;
+    }
+  }
+
   void _startRings() {
     if (mounted && !MediaQuery.disableAnimationsOf(context)) {
       _rings.forward(from: 0);
