@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:corsair_voyage/src/ui/sea_painting.dart';
 import 'package:corsair_voyage/src/ui/voyage_texts.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +40,7 @@ void main() {
     String? unfinishedFight,
     bool isFull = false,
     VoyageProgress? progress,
+    bool settle = true,
   }) async {
     await tester.runAsync(_loadFonts);
     tester.view.physicalSize = size;
@@ -79,7 +81,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    }
     return cubit;
   }
 
@@ -141,6 +145,62 @@ void main() {
       expect(runOf(cubit).path, [1]);
       expect(runOf(cubit).stop, isA<BeforeFight>());
     }
+  });
+
+  testWidgets('there is light where the ship is and where it can go', (
+    tester,
+  ) async {
+    final start = engine.start(
+      seed: 7,
+      leaderId: engine.startLeaders(7).first.id,
+    );
+    Finder lights() => find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is GlowPainter,
+    );
+    for (final run in [start, runs[OnMap]!]) {
+      await pump(tester, run: run);
+      final open = engine.mapOf(run).nextFrom(run.row + 1, run.column);
+      expect(lights(), findsNWidgets(open.length + 1));
+      expect(byName('corsair_voyage_glow_${run.row}_${run.column}'), findsOne);
+      for (final column in open) {
+        expect(byName('corsair_voyage_glow_${run.row + 1}_$column'), findsOne);
+      }
+    }
+  });
+
+  testWidgets('rings show the way for a moment, unless nothing may move', (
+    tester,
+  ) async {
+    Animation<double> rings() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<GlowPainter>()
+        .first
+        .rings;
+    await pump(tester, run: runs[OnMap]);
+    // It has settled, so that nothing draws any more.
+    expect(rings().value, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, run: runs[OnMap]);
+    expect(rings().value, 0);
+
+    // Motion is turned off while they run.
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, run: runs[OnMap], settle: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(rings().value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(rings().value, 0);
+    expect(rings().isAnimating, isFalse);
   });
 
   testWidgets('the names on the map grow with the size of text', (

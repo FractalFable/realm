@@ -14,12 +14,21 @@ class const SeaColors._({
   required final Color openRoute,
   required final Color wake,
 
+  /// Around the islands that the ship can go to.
+  required final Color openGlow,
+
+  /// Around the place where the ship is.
+  required final Color hereGlow,
+
   /// Laid over islands and ships.
   required final Color light,
 }) {
   /// Those for [brightness].
   factory SeaColors.of(Brightness brightness) =>
       brightness == .dark ? _night : _day;
+
+  /// For words on one of the glows, by day and by night.
+  static const ink = Color(0xFF1C1A22);
 
   static const _day = SeaColors._(
     shallow: Color(0xFF4DB6D3),
@@ -28,6 +37,8 @@ class const SeaColors._({
     route: Color(0x99FFFFFF),
     openRoute: Color(0xFFFFF0B8),
     wake: Color(0xFFFFFFFF),
+    openGlow: Color(0xFFFFC814),
+    hereGlow: Color(0xFFB6FFC9),
     light: Color(0xFFFFFFFF),
   );
 
@@ -38,6 +49,8 @@ class const SeaColors._({
     route: Color(0x77BFD8EE),
     openRoute: Color(0xFFFFDF8A),
     wake: Color(0xFFBFE3FF),
+    openGlow: Color(0xFFFFC93C),
+    hereGlow: Color(0xFF6DF5A0),
     light: Color(0xFFA9BBDD),
   );
 }
@@ -75,6 +88,9 @@ class SeaPainter extends CustomPainter {
     required this.rose,
   });
 
+  /// Of the edge of the sea.
+  static const corners = BorderRadius.all(.circular(16));
+
   /// What it is painted with.
   final SeaColors colors;
 
@@ -96,7 +112,7 @@ class SeaPainter extends CustomPainter {
     final random = math.Random(seed);
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(bounds, const .circular(16)))
+      ..clipRRect(corners.toRRect(bounds))
       ..drawRect(
         bounds,
         Paint()
@@ -184,7 +200,7 @@ class SeaPainter extends CustomPainter {
     final (path, kind) = route;
     final (color, width, dash, gap) = switch (kind) {
       .far => (colors.route, 2.0, 5.0, 8.0),
-      .open => (colors.openRoute, 4.0, 11.0, 8.0),
+      .open => (colors.openRoute, 5.0, 12.0, 9.0),
       .sailed => (colors.wake, 3.0, 1000.0, 0.0),
     };
     final paint = Paint()
@@ -194,6 +210,17 @@ class SeaPainter extends CustomPainter {
       ..strokeCap = .round;
     for (final metric in path.computeMetrics()) {
       final end = metric.length - clearance;
+      if (kind == .open && end > clearance) {
+        canvas.drawPath(
+          metric.extractPath(clearance, end),
+          Paint()
+            ..color = colors.openGlow.withValues(alpha: 0.55)
+            ..style = .stroke
+            ..strokeWidth = 12
+            ..strokeCap = .round
+            ..maskFilter = const .blur(.normal, 7),
+        );
+      }
       for (var at = clearance; at < end; at += dash + gap) {
         canvas.drawPath(
           metric.extractPath(at, math.min(at + dash, end)),
@@ -211,6 +238,75 @@ class SeaPainter extends CustomPainter {
       old.rose != rose;
 }
 
+/// Paints a light on the water below an island that matters now, and the rings
+/// that go out from it while [rings] runs.
+class GlowPainter extends CustomPainter {
+  /// Creates a [GlowPainter].
+  GlowPainter({required this.color, required this.isHere, required this.rings})
+    : super(repaint: rings);
+
+  /// The color of the light.
+  final Color color;
+
+  /// Whether the ship is here, which has a line around it as well.
+  final bool isHere;
+
+  /// From 0 to 1.
+  final Animation<double> rings;
+
+  /// How many rings there are, one after the other.
+  static const _count = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide / 2;
+    canvas
+      ..translate(size.width / 2, size.height / 2)
+      // Seen from the side, like the islands.
+      ..scale(1, 0.72)
+      ..drawCircle(
+        .zero,
+        radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            .zero,
+            radius,
+            [
+              color.withValues(alpha: 0.85),
+              color.withValues(alpha: 0.6),
+              color.withValues(alpha: 0),
+            ],
+            const [0, 0.55, 1],
+          ),
+      );
+    if (isHere) {
+      canvas.drawCircle(
+        .zero,
+        radius * 0.74,
+        Paint()
+          ..color = color
+          ..style = .stroke
+          ..strokeWidth = 3.5,
+      );
+    }
+    final part = rings.value * _count % 1;
+    if (part > 0) {
+      canvas.drawCircle(
+        .zero,
+        radius * (0.6 + 0.5 * part),
+        Paint()
+          ..color = color.withValues(alpha: 1 - part)
+          ..style = .stroke
+          ..strokeWidth = 3,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GlowPainter old) =>
+      old.color != color || old.isHere != isHere || old.rings != rings;
+}
+
 /// Decides the shape of an island, so that it looks the same on the map of [run]
 /// and from close by.
 int islandSeed(VoyageRun run, int row, int column) =>
@@ -224,7 +320,7 @@ class IslandPainter extends CustomPainter {
     required this.place,
     required this.seed,
     required this.light,
-    this.isOpen = false,
+    this.glow,
     this.isFaded = false,
     this.isClose = false,
   });
@@ -238,8 +334,8 @@ class IslandPainter extends CustomPainter {
   /// The light of day or night.
   final Color light;
 
-  /// Whether the player can go there now.
-  final bool isOpen;
+  /// The light around it, if it matters now.
+  final Color? glow;
 
   /// Whether the player has passed it.
   final bool isFaded;
@@ -280,11 +376,11 @@ class IslandPainter extends CustomPainter {
     ];
     Path land(double rx, double ry, [double y = 0.34]) =>
         _blob(bumps, rx, isClose ? ry * 0.5 : ry, y);
-    if (isOpen) {
+    if (glow case final glow?) {
       canvas.drawPath(
         land(1.06, 0.68),
         Paint()
-          ..color = _gold.withValues(alpha: 0.9)
+          ..color = glow
           ..maskFilter = const .blur(.normal, 0.09),
       );
     }
@@ -677,7 +773,7 @@ class IslandPainter extends CustomPainter {
       old.place != place ||
       old.seed != seed ||
       old.light != light ||
-      old.isOpen != isOpen ||
+      old.glow != glow ||
       old.isFaded != isFaded ||
       old.isClose != isClose;
 }
