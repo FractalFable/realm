@@ -189,8 +189,10 @@ class const MatchLogStore(
   }
 
   /// Adds those of [others] that are not among the [results], the newest first,
-  /// for as long as there is room. Unlike [save], it lets nothing go for them.
-  ({int added, int noRoom}) restoreResults(Iterable<PlayedResult> others) {
+  /// for as long as there is room. Unlike [save], it lets nothing go for them,
+  /// and adds none to a list that this version cannot read.
+  ({int added, int leftOut}) restoreResults(Iterable<PlayedResult> others) {
+    final canRead = _keptResults() != null || _storage.read(_results) == null;
     final here = results();
     final known = {for (final result in here) result.id};
     final missing = [
@@ -198,15 +200,23 @@ class const MatchLogStore(
         if (known.add(other.id)) other,
     ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     final added = missing
-        .take(max(0, PlayedResult.maxCount - here.length))
+        .take(canRead ? max(0, PlayedResult.maxCount - here.length) : 0)
         .toList();
     final all = [...here, ...added]
       ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
     if (added.isNotEmpty && !_storage.write(_results, jsonEncode(all))) {
       added.clear();
     }
-    return (added: added.length, noRoom: missing.length - added.length);
+    return (added: added.length, leftOut: missing.length - added.length);
   }
+
+  /// Whether the match was played to its end here, also if its log is gone.
+  bool hasEnded(String matchId) =>
+      loadAll().any(
+        (log) => log.record.matchId == matchId && log.result != null,
+      ) ||
+      // The logger makes the ID of these two.
+      results().any((result) => result.id == '${result.startedAt}-$matchId');
 
   /// Forgets every log and result, as when the player signs out.
   void forgetAll() {

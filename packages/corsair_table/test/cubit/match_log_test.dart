@@ -612,15 +612,15 @@ void main() {
       final others = [
         for (final (i, id) in ['a', 'b', 'c', 'c'].indexed) ended(id, i + 1),
       ];
-      expect(store.restoreResults(others), (added: 2, noRoom: 0));
+      expect(store.restoreResults(others), (added: 2, leftOut: 0));
       // By time, so that the oldest one is the first to go later.
       expect(kept(store), ['a', 'b', 'c', 'd']);
       final before = {...storage.texts};
-      expect(store.restoreResults(others), (added: 0, noRoom: 0));
+      expect(store.restoreResults(others), (added: 0, leftOut: 0));
       expect(
         MatchLogStore(_FullStorage(storage, refused: 1))
             .restoreResults([ended('e', 5)]),
-        (added: 0, noRoom: 1),
+        (added: 0, leftOut: 1),
       );
       expect(storage.texts, before);
 
@@ -629,7 +629,7 @@ void main() {
       ]);
       expect(store.restoreResults([ended('old', 0), ended('new', 5000)]), (
         added: 1,
-        noRoom: 1,
+        leftOut: 1,
       ));
       final all = kept(store);
       expect((all.length, all.first, all.last), (1000, 'a', 'new'));
@@ -640,6 +640,26 @@ void main() {
       storage.remove('match_results');
       store.restoreResults([ended('b', 1)]);
       expect(kept(store), unorderedEquals(['a', 'b']));
+    });
+
+    test('from elsewhere leave a list alone that cannot be read', () {
+      final store = logs()..save(finished('a'));
+      storage.write('match_results', 'newer');
+      expect(store.restoreResults([ended('b', 1)]), (added: 0, leftOut: 1));
+      expect(storage.read('match_results'), 'newer');
+    });
+
+    test('still know that a match has ended when its log is gone', () async {
+      final cubit = open();
+      await cubit.startSoloBot(playerDeck: red, seed: 7, matchId: 'mine');
+      await play(cubit, 1);
+      expect(logs().hasEnded('mine'), isFalse);
+      await cubit.concede();
+      expect(logs().hasEnded('mine'), isTrue);
+      storage.remove('match_logs');
+      expect(logs().loadAll(), isEmpty);
+      expect(logs().hasEnded('mine'), isTrue);
+      expect(logs().hasEnded('ine'), isFalse);
     });
   });
 }
