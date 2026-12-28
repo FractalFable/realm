@@ -737,6 +737,8 @@ final class CardPicturesBackup(final CardPictures _pictures)
 
   @override
   String? describe(Object json) => switch ((json as _Json)['left']) {
+    final int left when left > 0 && _read(json).isEmpty =>
+      'No ${label.toLowerCase()}, because none of the $left fit',
     final int left when left > 0 =>
       '${_count(_read(json).length)}, without $left more that did not fit',
     _ => _count(_read(json).length),

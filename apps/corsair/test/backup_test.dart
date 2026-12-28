@@ -646,5 +646,9 @@ void main() {
       ],
     );
     expect(part.describe({...json, 'left': 4}), contains('without 4 more'));
+    expect(
+      part.describe({'pictures': <Object?>[], 'left': 4}),
+      'No pictures of cards, because none of the 4 fit',
+    );
   });
 }
