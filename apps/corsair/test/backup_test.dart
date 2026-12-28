@@ -171,7 +171,7 @@ void main() {
       '1 unfinished match',
       '1 deck',
       '2 cards on your lists',
-      'Playmats and sleeves, with 1 own picture',
+      'Look of the table, with 1 own picture',
       '1 picture of cards',
     ]);
 
@@ -215,7 +215,7 @@ void main() {
       '4 past matches were still here.',
       '1 deck was still here.',
       'Card lists: all of it was here.',
-      'Playmats and sleeves: all of it was here.',
+      'Look of the table: all of it was here.',
       'Pictures of cards: what is here stays.',
     ]);
     expect(device.storage.texts, before);
@@ -246,7 +246,7 @@ void main() {
       '1 unfinished match left out, for another one here.',
       '1 deck is back.',
       '1 card is back on your lists.',
-      'Playmats and sleeves: what you have chosen here stays.',
+      'Look of the table: what you have chosen here stays.',
       '1 own picture is back.',
       '1 picture of cards is back.',
     ]);
@@ -587,15 +587,15 @@ void main() {
     final device = _Device();
     final part = device.looksPart;
     expect(await part.restore({'look': 3, 'pictures': 'none'}), [
-      'Playmats and sleeves: a part of it is damaged in the backup.',
+      'Look of the table: a part of it is damaged in the backup.',
       '1 own picture is damaged.',
     ]);
     expect(await part.restore(const <String, Object?>{}), [
-      'Playmats and sleeves: all of it was here.',
+      'Look of the table: all of it was here.',
     ]);
     device.looks.look = const PlayerLook(isOneMat: true);
     expect(await part.restore(const <String, Object?>{}), [
-      'Playmats and sleeves: what you have chosen here stays.',
+      'Look of the table: what you have chosen here stays.',
     ]);
     device.looks.look = const PlayerLook();
     device.storage.isFull = true;

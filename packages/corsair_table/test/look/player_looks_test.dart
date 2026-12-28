@@ -62,6 +62,7 @@ void main() {
       isOneMat: true,
       matStrength: 3,
       showsPlaces: false,
+      arrow: .fire,
       appColor: .rose,
       brightness: .dark,
     );
@@ -80,6 +81,7 @@ void main() {
       },
       'theirs': 7,
       'matStrength': 99,
+      'arrow': 'laser',
       'appColor': 'infrared',
       'brightness': 3,
     });

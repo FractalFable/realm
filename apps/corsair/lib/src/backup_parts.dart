@@ -578,14 +578,14 @@ final class CardListsBackup(final CardListRepository _lists)
   }
 }
 
-/// The playmats, sleeves, and colors that the player has chosen, and their own
-/// pictures.
+/// The playmats, sleeves, arrow, and colors that the player has chosen, and
+/// their own pictures.
 final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
   @override
   String get name => 'looks';
 
   @override
-  String get label => 'Playmats and sleeves';
+  String get label => 'Look of the table';
 
   static String _pictures(int count) => _count(count, 'own picture');
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
+import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
@@ -99,6 +100,26 @@ void main() {
     await tap(tester, 'mat_default');
     await tap(tester, 'sleeve_default');
     expect(looks.look.mine, const SideLook());
+  });
+
+  testWidgets('the arrow is chosen for both sides', (tester) async {
+    expect(customFrameClock.isRunning, isFalse);
+    await open(tester);
+    expect(looks.look.arrow, ArrowStyle.map);
+    // That of the preview moves.
+    expect(customFrameClock.isRunning, isTrue);
+    for (final style in [...ArrowStyle.values.skip(1), ArrowStyle.map]) {
+      await tap(tester, 'arrow_${style.name}');
+      expect(looks.look, PlayerLook(arrow: style));
+      final chosen = tester
+          .widgetList<RealmPressable>(find.byType(RealmPressable))
+          .where(
+            (tile) =>
+                (tile.selected ?? false) &&
+                '${tile.key}'.contains('corsair_look_arrow_'),
+          );
+      expect(chosen.single.key, ValueKey('corsair_look_arrow_${style.name}'));
+    }
   });
 
   testWidgets('an own picture is added and deleted', (tester) async {

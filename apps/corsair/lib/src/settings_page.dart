@@ -63,8 +63,10 @@ class const _SettingsPage({
             AppLookOptions(looks: looks),
             _Link(
               id: 'corsair_settings_looks',
-              title: 'Playmats and sleeves',
-              subtitle: 'And your own pictures for cards',
+              title: 'Look of the table',
+              subtitle:
+                  'Playmats, sleeves, the attack arrow, and your own pictures '
+                  'for cards',
               icon: RealmIcons.palette,
               onPressed: () => unawaited(showLooksPage(context, looks)),
             ),

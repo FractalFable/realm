@@ -244,7 +244,7 @@
       ]
     },
     {
-      "name": "playmats_and_sleeves",
+      "name": "look_of_the_table",
       "args": [
         "--tap",
         "corsair_settings_button",
@@ -260,8 +260,10 @@
         "corsair_look_theirs",
         "--tap",
         "corsair_look_mat_planks",
+        "--tap",
+        "corsair_look_arrow_fire",
         "--expect",
-        "Playmats and sleeves",
+        "Look of the table",
         "--expect",
         "Opponent's side"
       ]

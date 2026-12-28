@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../ui/attack_arrow.dart';
 import '../ui/card_tile.dart';
 import 'app_look_options.dart';
 import 'card_picture_actions.dart';
@@ -163,7 +164,7 @@ class _LooksPageState extends State<_LooksPage> {
       key: const ValueKey('corsair_looks_page'),
       topBar: const RealmTopBar(
         backKey: ValueKey('corsair_looks_back'),
-        title: Text('Playmats and sleeves'),
+        title: Text('Look of the table'),
       ),
       child: LayoutBuilder(
         builder: (context, box) {
@@ -287,6 +288,24 @@ class _LooksPageState extends State<_LooksPage> {
         ),
         _heading(context, 'Sleeves'),
         ..._designs(context, .sleeve),
+        _heading(context, 'Attack arrow'),
+        Text('For the attacks of both players.', style: soft),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final style in ArrowStyle.values)
+              _Tile(
+                id: 'corsair_look_arrow_${style.name}',
+                label: 'Attack arrow: ${style.label}',
+                text: style.label,
+                size: const Size(108, 62),
+                isChosen: _look.arrow == style,
+                onPressed: () => _looks.look = _look.copyWith(arrow: style),
+                child: _ArrowSample(style),
+              ),
+          ],
+        ),
         const OwnCardPicturesList(),
       ],
     );
@@ -521,8 +540,49 @@ class const _Tile({
   }
 }
 
-/// A small table with a few cards on it.
-class const _Preview({required final PlayerLook look}) extends StatelessWidget {
+/// A small arrow of one style.
+class const _ArrowSample(final ArrowStyle style) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: FittedBox(
+      child: SizedBox(
+        width: 216,
+        height: 124,
+        child: AttackArrow(
+          from: () => const Rect.fromLTWH(-30, 30, 100, 140),
+          to: () => const Rect.fromLTWH(128, -30, 100, 140),
+          progress: kAlwaysCompleteAnimation,
+          moves: kAlwaysCompleteAnimation,
+          sample: style,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A small table with a few cards on it, one of which attacks.
+class const _Preview({required final PlayerLook look}) extends StatefulWidget {
+  @override
+  State<_Preview> createState() => _PreviewState();
+}
+
+class _PreviewState extends State<_Preview> {
+  final _table = GlobalKey();
+  final _attacker = GlobalKey();
+  final _target = GlobalKey();
+
+  PlayerLook get look => widget.look;
+
+  /// Where the card with [key] is on the table.
+  Rect? _rectOf(GlobalKey key) {
+    final table = _table.currentContext?.findRenderObject();
+    final card = key.currentContext?.findRenderObject();
+    return card is RenderBox && table != null
+        ? card.localToGlobal(.zero, ancestor: table) & card.size
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -544,15 +604,27 @@ class const _Preview({required final PlayerLook look}) extends StatelessWidget {
             ),
             child: OnMat(
               design: look.isOneMat ? look.mine.mat : null,
-              child: LayoutBuilder(
-                builder: (context, box) => Column(
-                  children: [
-                    for (final isMine in const [false, true])
-                      Expanded(
-                        child: _half(context, box.maxHeight / 2, isMine),
-                      ),
-                  ],
-                ),
+              child: Stack(
+                key: _table,
+                fit: .expand,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, box) => Column(
+                      children: [
+                        for (final isMine in const [false, true])
+                          Expanded(
+                            child: _half(context, box.maxHeight / 2, isMine),
+                          ),
+                      ],
+                    ),
+                  ),
+                  AttackArrow(
+                    from: () => _rectOf(_attacker),
+                    to: () => _rectOf(_target),
+                    progress: kAlwaysCompleteAnimation,
+                    moves: kAlwaysCompleteAnimation,
+                  ),
+                ],
               ),
             ),
           ),
@@ -572,7 +644,8 @@ class const _Preview({required final PlayerLook look}) extends StatelessWidget {
       width: width,
       height: BoardCardTile.heightFor(width),
     );
-    Widget card(IconData? icon) => Container(
+    Widget card(IconData? icon, {Key? key}) => Container(
+      key: key,
       width: width,
       height: cardHeight,
       decoration: BoxDecoration(
@@ -600,8 +673,8 @@ class const _Preview({required final PlayerLook look}) extends StatelessWidget {
           mainAxisAlignment: .spaceEvenly,
           children: [
             back(width * 0.8),
-            card(RealmIcons.shieldStar),
-            card(RealmIcons.sword),
+            card(RealmIcons.shieldStar, key: isMine ? null : _target),
+            card(RealmIcons.sword, key: isMine ? _attacker : null),
             card(RealmIcons.sword),
             card(null),
             card(null),
