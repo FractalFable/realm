@@ -323,6 +323,7 @@ class _CorsairAppState extends State<CorsairApp> {
               deck: args.playerDeck,
               opponentDeck: args.opponentDeck,
               difficulty: args.difficulty,
+              style: args.style,
               seed: seed,
             ),
             final DeckList deck => _SoloLaunch(deck: deck, seed: seed),
@@ -807,6 +808,7 @@ class _CorsairAppState extends State<CorsairApp> {
     DeckList? deck,
     DeckList? opponentDeck,
     BotDifficulty difficulty = .standard,
+    BotStyle style = .balanced,
   }) {
     _router.go(
       CorsairRoutes.playSolo,
@@ -814,6 +816,7 @@ class _CorsairAppState extends State<CorsairApp> {
         playerDeck: deck ?? _resolveActiveDeck(),
         opponentDeck: opponentDeck,
         difficulty: difficulty,
+        style: style,
       ),
     );
   }
@@ -1046,6 +1049,7 @@ class _LobbyTabView extends StatefulWidget {
   final void Function({
     required DeckList opponentDeck,
     required BotDifficulty difficulty,
+    required BotStyle style,
     DeckList? deck,
   })
   onPlaySoloWithSetup;
@@ -1109,6 +1113,7 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
     widget.onPlaySoloWithSetup(
       opponentDeck: draft.opponentDeck,
       difficulty: draft.difficulty,
+      style: draft.style,
       deck: deck,
     );
   }
@@ -1286,6 +1291,7 @@ final class _SoloLaunch extends _TableLaunch {
     this.deck,
     this.opponentDeck,
     this.difficulty = .standard,
+    this.style = .balanced,
     this.seed,
     this.resume = false,
   });
@@ -1293,6 +1299,7 @@ final class _SoloLaunch extends _TableLaunch {
   final DeckList? deck;
   final DeckList? opponentDeck;
   final BotDifficulty difficulty;
+  final BotStyle style;
 
   /// Which deal to play, or `null` for a new one.
   final int? seed;
@@ -1387,16 +1394,22 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         deck: final a,
         opponentDeck: final oppA,
         difficulty: final dA,
+        style: final styleA,
         seed: final seedA,
       ),
       _SoloLaunch(
         deck: final b,
         opponentDeck: final oppB,
         difficulty: final dB,
+        style: final styleB,
         seed: final seedB,
       ),
     ) =>
-      !_sameDeck(a, b) || !_sameDeck(oppA, oppB) || dA != dB || seedA != seedB,
+      !_sameDeck(a, b) ||
+          !_sameDeck(oppA, oppB) ||
+          dA != dB ||
+          styleA != styleB ||
+          seedA != seedB,
     (
       _GoldfishLaunch(deck: final a, seed: final seedA),
       _GoldfishLaunch(deck: final b, seed: final seedB),
@@ -1458,6 +1471,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         :final deck,
         :final opponentDeck,
         :final difficulty,
+        :final style,
         :final seed,
         :final resume,
       ):
@@ -1473,9 +1487,8 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               difficulty: difficulty,
               seed: seed ?? newMatchSeed(),
               playerHandle: handle,
-              botHandle: difficulty == .standard
-                  ? 'Solo Bot'
-                  : 'Solo Bot (${soloDifficultyLabel(difficulty)})',
+              style: style,
+              botHandle: soloBotName(difficulty, style),
             ),
           ),
         );
@@ -1522,6 +1535,11 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               difficulty: BotDifficulty.values
                   .where((level) => level.name == played.difficulty)
                   .firstOrNull,
+              style:
+                  BotStyle.values
+                      .where((style) => style.name == played.style)
+                      .firstOrNull ??
+                  .balanced,
             ),
           );
         } else if (table.localReplayRecord case final local?) {

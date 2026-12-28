@@ -112,6 +112,29 @@ void main() {
     expect(cubit.canPlayFromHere, isTrue);
   });
 
+  test('the bot keeps its style in a try, and in the next one', () async {
+    final (record, step) = await playedMatch(open());
+    final cubit = open();
+    await cubit.loadReplay(
+      record: record,
+      viewer: .p1,
+      initialStep: step,
+      difficulty: .planning,
+      style: .aggressive,
+    );
+    for (var i = 0; i < 2; i++) {
+      cubit.playFromHere();
+      expect(table(cubit).isTry, isTrue);
+      expect(cubit.botStyle, BotStyle.aggressive);
+      await cubit.backToReplay();
+    }
+
+    // It is gone with the next replay, whose bot has none.
+    await cubit.loadReplay(record: record, viewer: .p1, initialStep: step);
+    cubit.playFromHere();
+    expect(cubit.botStyle, BotStyle.balanced);
+  });
+
   test('a try leaves nothing behind, and keeps what was there', () async {
     final (record, step) = await playedMatch(open());
     // An unfinished match waits while an older one is looked at.
@@ -268,6 +291,28 @@ void main() {
       expect(cubit.checkpoints, isEmpty);
     },
   );
+
+  test('the bot keeps its style after a checkpoint, and in a replay', () async {
+    final cubit = open();
+    await cubit.startSoloBot(
+      playerDeck: red,
+      difficulty: .planning,
+      style: .careful,
+      seed: 5,
+    );
+    await play(cubit, 2);
+    cubit.markMoment();
+    await cubit.concede();
+    cubit.backToCheckpoint(cubit.checkpoints.first);
+    expect(table(cubit).isTry, isTrue);
+    expect(cubit.botStyle, BotStyle.careful);
+
+    await cubit.backToReplay();
+    cubit.playFromHere();
+    expect(table(cubit).isTry, isTrue);
+    expect(cubit.botDifficulty, BotDifficulty.planning);
+    expect(cubit.botStyle, BotStyle.careful);
+  });
 
   test('a checkpoint is for the side on which it was set', () async {
     final cubit = open();

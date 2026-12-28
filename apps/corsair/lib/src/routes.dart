@@ -176,6 +176,7 @@ final class const SoloMatchLaunchArgs({
   final DeckList? playerDeck,
   final DeckList? opponentDeck,
   final BotDifficulty difficulty = .standard,
+  final BotStyle style = .balanced,
 });
 
 /// Typed navigation helpers over `go_router` for Corsair routes.

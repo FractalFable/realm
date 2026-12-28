@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 
 import 'bot_network.dart';
+import 'bot_style.dart';
 import 'card_catalog.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
@@ -402,6 +403,7 @@ class PlanningBot {
     this.catalog, {
     this.effort = const PlanningEffort(),
     this.weights = const PlanningWeights(),
+    this.style = .balanced,
   }) : _engine = GameEngine(catalog, writesLog: false),
        _policy = SoloBot(catalog) {
     if (!_needsCards) {
@@ -418,6 +420,9 @@ class PlanningBot {
   final CardCatalog catalog;
   final PlanningEffort effort;
   final PlanningWeights weights;
+
+  /// What decides between moves that are about as good.
+  final BotStyle style;
   final GameEngine _engine;
   final SoloBot _policy;
   _Sense? _sense;
@@ -550,12 +555,36 @@ class PlanningBot {
       }
     }
     left.sort(byWorth);
-    final quiet = _isFree ? null : _quieter(state, seat, moves, left, worth);
     final top = worth(left.first);
-    if (quiet != null) {
+    // A free network may see a reason to waste a card or an attack, but a style
+    // has none.
+    final sensible = !_isFree || style == .balanced
+        ? legal
+        : state.battle != null
+        ? _policy.withoutWaste(legal, state, seat)
+        : _policy.withoutVoid(legal, state, seat);
+    final favorite =
+        left[style.choose([
+          for (final i in left)
+            (
+              worth: worth(i),
+              chance: sums[i] / tries[i],
+              liked: sensible.contains(moves[i])
+                  ? style.likes(state, seat, moves[i], catalog)
+                  : null,
+            ),
+        ], hasHunches: hunches != null)];
+    // A style knows better than to be quiet.
+    final isStyled = favorite != left.first;
+    final instead = isStyled
+        ? favorite
+        : _isFree
+        ? null
+        : _quieter(state, seat, moves, left, worth);
+    if (instead != null) {
       left
-        ..remove(quiet)
-        ..insert(0, quiet);
+        ..remove(instead)
+        ..insert(0, instead);
     }
     final out = [
       for (var i = 0; i < moves.length; i++)
@@ -567,14 +596,18 @@ class PlanningBot {
       [for (final i in left) moves[i], for (final i in out) moves[i]],
       [
         for (final i in left)
-          if (i == quiet) top else worth(i),
+          if (i == instead) top else worth(i),
         for (final i in out) math.min(worth(i), least),
       ],
       chances: [
         for (final i in [...left, ...out]) sums[i] / tries[i],
       ],
-      why: quiet == null ? .compared : .quieter,
-      ownScore: quiet == null ? null : worth(quiet),
+      why: isStyled
+          ? .style
+          : instead == null
+          ? .compared
+          : .quieter,
+      ownScore: instead == null ? null : worth(instead),
     );
   }
 
@@ -961,6 +994,10 @@ enum MoveReason {
   /// Like [compared], but it took one that is about as good as the best and
   /// tells the opponent less.
   quieter,
+
+  /// Like [compared], but its [BotStyle] prefers another one that is nearly as
+  /// good as the best.
+  style,
 }
 
 /// What a [PlanningBot] found out about one decision.
@@ -977,8 +1014,9 @@ class const PlannedMove(
   final List<double> chances = const [],
   final MoveReason why = .rules,
 
-  /// For [MoveReason.quieter], what the first move itself scored. In [scores] it
-  /// has the score of the best one, so that a training prefers it.
+  /// For [MoveReason.quieter] and [MoveReason.style], what the first move itself
+  /// scored. In [scores] it has the score of the best one, so that a training
+  /// prefers it.
   final double? ownScore,
 }) {
   GameAction get action => moves.first;

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 void main() {
   Future<void> pumpHost(
@@ -338,6 +339,66 @@ void main() {
     expect(result, isNotNull);
     expect(result!.difficulty, BotDifficulty.tactical);
     expect(result!.opponentDeck.leaderId, 'EX02-001');
+  });
+
+  testWidgets('offers play styles for the Planning bot only', (tester) async {
+    SoloSetupDraft? result;
+    Future<void> tap(String key) async {
+      final control = find.byKey(ValueKey('corsair_solo_setup_$key'));
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    final styles = find.byKey(const ValueKey('corsair_solo_setup_style'));
+    await pumpHost(tester, onResult: (draft) => result = draft);
+    expect(styles, findsNothing);
+    await tap('difficulty_planning');
+    expect(styles, findsOneWidget);
+    await tap('style_careful');
+    expect(
+      find.text(soloStyleDescription(.careful, const GameWords())),
+      findsOneWidget,
+    );
+    await tap('start_button');
+    expect(result!.difficulty, BotDifficulty.planning);
+    expect(result!.style, BotStyle.careful);
+
+    // A style that was chosen and is out of sight again does not count.
+    await pumpHost(tester, onResult: (draft) => result = draft);
+    await tap('difficulty_planning');
+    await tap('style_careful');
+    await tap('difficulty_tactical');
+    expect(styles, findsNothing);
+    await tap('start_button');
+    expect(result!.style, BotStyle.balanced);
+  });
+
+  testWidgets('everything can be reached on small phones', (tester) async {
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      await pumpHost(tester, onResult: (_) {}, viewport: size);
+      final planning = find.byKey(
+        const ValueKey('corsair_solo_setup_difficulty_planning'),
+      );
+      await tester.ensureVisible(planning);
+      await tester.tap(planning);
+      await tester.pumpAndSettle();
+      expect(
+        await controlsOutOfReach(tester.pumpAndSettle),
+        isEmpty,
+        reason: '$size',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_solo_setup_cancel_button')),
+      );
+      await tester.pumpAndSettle();
+    }
+  });
+
+  test('the bot is called by its level and its style', () {
+    expect(soloBotName(.standard, .balanced), 'Solo Bot');
+    expect(soloBotName(.tactical, .balanced), 'Solo Bot (Tactical)');
+    expect(soloBotName(.planning, .careful), 'Solo Bot (Planning, Careful)');
   });
 
   testWidgets(

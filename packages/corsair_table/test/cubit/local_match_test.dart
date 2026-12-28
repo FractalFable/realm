@@ -90,6 +90,37 @@ void main() {
     expect(again.localReplayRecord!.terms, terms);
   });
 
+  test(
+    'a bot keeps its style when the match goes on, and in the log',
+    () async {
+      final logs = MatchLogStore(storage);
+      final before = TableCubit(
+        catalog: catalog,
+        localMatches: LocalMatchStore(storage),
+        matchLogs: logs,
+      );
+      addTearDown(before.close);
+      await before.startSoloBot(
+        playerDeck: red,
+        difficulty: .planning,
+        style: .aggressive,
+        seed: 5,
+      );
+      await play(before, 2);
+      final log = MatchRecord.fromJson(logs.loadAll().single.toJson());
+      expect(log.style, 'aggressive');
+      expect(log.withNote('Hm', null).style, 'aggressive');
+
+      final after = open();
+      expect(await after.resumeLocalMatch(.soloBot), isTrue);
+      expect(after.botDifficulty, BotDifficulty.planning);
+      expect(after.botStyle, BotStyle.aggressive);
+
+      await after.startSoloBot(playerDeck: red, seed: 5);
+      expect(after.botStyle, BotStyle.balanced);
+    },
+  );
+
   test('a solo match goes on where it was, and plays on the same', () async {
     final before = open();
     await before.startSoloBot(
@@ -106,6 +137,7 @@ void main() {
     final after = open();
     expect(await after.resumeLocalMatch(.soloBot), isTrue);
     expect(after.botDifficulty, BotDifficulty.tactical);
+    expect(after.botStyle, BotStyle.balanced);
     expect(table(after).mode, TableMode.soloBot);
     expect(table(after).p1Handle, 'Ana');
     expect(table(after).p2Handle, 'Solo Bot (Tactical)');
@@ -265,6 +297,19 @@ void main() {
       final reloaded = open();
       expect(await reloaded.resumeLocalMatch(.soloBot), isTrue);
       expect(reloaded.localReplayRecord!.seed, record.seed);
+    });
+
+    test('keeps the style of the bot', () async {
+      final cubit = open();
+      await cubit.startSoloBot(
+        playerDeck: red,
+        difficulty: .planning,
+        style: .careful,
+      );
+      await cubit.concede();
+      await cubit.playAgain();
+      expect(cubit.botDifficulty, BotDifficulty.planning);
+      expect(cubit.botStyle, BotStyle.careful);
     });
 
     test('works for goldfish', () async {

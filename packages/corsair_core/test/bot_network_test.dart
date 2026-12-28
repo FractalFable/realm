@@ -636,6 +636,39 @@ void main() {
       }
     });
 
+    test('can have a style, which wastes no Counters and attacks', () {
+      final styles = [
+        for (final style in [BotStyle.aggressive, BotStyle.careful])
+          PlanningBot(
+            catalog,
+            effort: bot.effort,
+            weights: bot.weights,
+            style: style,
+          ),
+      ];
+      final simple = SoloBot(catalog);
+      var styled = 0;
+      for (final (state, seat, _) in choices) {
+        final PlannedMove(:action) = bot.decide(state, seat);
+        for (final other in styles) {
+          final planned = other.decide(state, seat);
+          if (planned.why != .style) {
+            expect(planned.action.toJson(), action.toJson());
+            continue;
+          }
+          styled++;
+          final legal = engine.legalActions(state, seat);
+          final sensible = state.battle == null
+              ? simple.withoutVoid(legal, state, seat)
+              : simple.withoutWaste(legal, state, seat);
+          expect([
+            for (final move in sensible) jsonEncode(move.toJson()),
+          ], contains(jsonEncode(planned.action.toJson())));
+        }
+      }
+      expect(styled, greaterThan(20));
+    });
+
     test('needs a network, and stays free when it is written and read', () {
       final json = bot.weights.toJson();
       final read = PlanningWeights.fromJson(

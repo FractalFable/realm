@@ -66,7 +66,7 @@ class const BotThoughts({
             chance: planned.chances.elementAtOrNull(i),
             score: switch (why) {
               .lethal => null,
-              .quieter when i == 0 => planned.ownScore,
+              .quieter || .style when i == 0 => planned.ownScore,
               _ => planned.scores[i],
             },
           ),
@@ -105,6 +105,9 @@ class const BotThoughts({
       .quieter =>
         'The bot compared, and took one that is about as good as the best but '
             'shows less:',
+      .style =>
+        'The bot compared, and took one that is nearly as good as the best but '
+            'fits its style:',
     },
     for (final ConsideredMove(:move, :chance, :score) in moves)
       [
