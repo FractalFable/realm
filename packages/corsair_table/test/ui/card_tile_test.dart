@@ -851,6 +851,7 @@ void main() {
         colors: const {.red},
         cost: 4,
         power: 9000,
+        traits: const ['Giant', 'Example Crew'],
         keywords: const {.rush},
         effectText: 'It is very large.',
       ).asCustom(pictured: baseChar);
@@ -870,6 +871,7 @@ void main() {
       expect(_key('corsair_lost_counter'), findsOneWidget);
       expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
       expect(find.textContaining('Example Giant ('), findsOneWidget);
+      expect(find.text('Giant / Example Crew'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('without Blocker')), findsOneWidget);
 
       // Its border says that there is something to read, whatever else does.
@@ -942,6 +944,7 @@ void main() {
             colors: const {.red, .blue},
             cost: 9,
             power: 12000,
+            traits: const ['The Great Admirals', 'Endless Northern Fleet'],
             effectText: 'A long text. ' * 30,
           ).asCustom(pictured: triggerAbilityChar),
           [for (final upgrade in standardUpgrades) upgrade],
