@@ -75,49 +75,76 @@ List<EnergyStep> energySteps(
 }
 
 /// Over a card, as large as it: filled up to [amount], with the power it gets
-/// above it.
+/// above it. The power is on top of the whole table, because a card at the edge
+/// of its board has no room for it there.
 class const EnergyFill({
   required final List<EnergyStep> steps,
   required final int amount,
   required final GameWords words,
   super.key,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: LayoutBuilder(
-      builder: (context, box) => Stack(
-        clipBehavior: .none,
-        children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: _Levels(steps: steps, amount: amount, isOverCard: true),
+  State<EnergyFill> createState() => _EnergyFillState();
+}
+
+class _EnergyFillState extends State<EnergyFill> {
+  final _portal = OverlayPortalController()..show();
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: _portal,
+    overlayChildBuilder: (context, place) => IgnorePointer(
+      child: CustomSingleChildLayout(
+        delegate: _AboveCard(
+          MatrixUtils.transformRect(
+            place.childPaintTransform,
+            Offset.zero & place.childSize,
+          ),
+        ),
+        child: DecoratedBox(
+          decoration: _panel(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: FittedBox(
+              fit: .scaleDown,
+              child: _Outcome(step: widget.steps[widget.amount - 1]),
             ),
           ),
-          Positioned(
-            left: -80,
-            right: -80,
-            bottom: box.maxHeight + 4,
-            child: Center(
-              child: DecoratedBox(
-                decoration: _panel(context),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: FittedBox(
-                    fit: .scaleDown,
-                    child: _Outcome(step: steps[amount - 1]),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
+      ),
+    ),
+    child: IgnorePointer(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: _Levels(
+          steps: widget.steps,
+          amount: widget.amount,
+          isOverCard: true,
+        ),
       ),
     ),
   );
+}
+
+/// Centered above [card], but never beyond the edges of the page.
+class const _AboveCard(final Rect card) extends SingleChildLayoutDelegate {
+  static const _gap = 4.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(const EdgeInsets.all(_gap));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    (card.center.dx - childSize.width / 2).clamp(
+      _gap,
+      math.max(_gap, size.width - childSize.width - _gap),
+    ),
+    math.max(_gap, card.top - childSize.height - _gap),
+  );
+
+  @override
+  bool shouldRelayout(_AboveCard oldDelegate) => card != oldDelegate.card;
 }
 
 BoxDecoration _panel(BuildContext context) {

@@ -284,6 +284,17 @@ void main() {
           amount,
         );
         expect(find.text('+$amount'), findsWidgets);
+        // The line around the board is not over it, and no edge cuts it off.
+        final outcome = _key('corsair_energy_outcome');
+        final board = tester.renderObject(_key('corsair_own_board_drop_zone'));
+        RenderObject? above = tester.renderObject(outcome);
+        while (above != null && above != board) {
+          above = above.parent;
+        }
+        expect(above, isNull, reason: 'It is painted as a part of the board');
+        final label = tester.getRect(outcome);
+        expect((Offset.zero & size).expandToInclude(label), Offset.zero & size);
+        expect(label.bottom, lessThan(card.top));
       }
       // Beside the card, nothing is given.
       await drag.moveTo(const Offset(2, 2));
