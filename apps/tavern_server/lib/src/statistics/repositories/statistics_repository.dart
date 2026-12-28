@@ -35,36 +35,153 @@ sold AS (
   Future<SalesStatisticsDto> sales(SalesStatisticsRequest request) {
     final starts = request.dayStarts;
     final between = {'first': starts.first, 'end': starts.last};
-    return _database.runTx(
-      settings: TransactionSettings(
-        isolationLevel: .repeatableRead,
-        accessMode: .readOnly,
-      ),
-      (tx) async {
-        final found = <String, _Sales>{};
-        _Sales of(Object? currency) =>
-            found[currency! as String] ??= _Sales(starts.length - 1);
+    return _database.runTx(settings: _oneMoment, (tx) async {
+      final found = <String, _Sales>{};
+      _Sales of(Object? currency) =>
+          found[currency! as String] ??= _Sales(starts.length - 1);
 
-        for (final row in await tx.execute(
-          Sql.named('''
+      for (final row in await tx.execute(
+        Sql.named('''
 WITH $_days, $_sold
 SELECT currency_code, day::int4, hour, count(*)::int8, sum(
   (SELECT coalesce(sum(quantity * unit_price_minor_units), 0)
    FROM order_lines WHERE order_id = sold.id)
 )::int8
 FROM sold GROUP BY currency_code, day, hour'''),
-          parameters: {'starts': starts, ...between},
-        )) {
-          final [currency, day as int, hour as int, orders as int, sum as int] =
-              row;
-          final sales = SalesDto(amount: sum, orders: orders);
-          final _Sales(:days, :hours) = of(currency);
-          days[day] += sales;
-          hours[hour] += sales;
-        }
+        parameters: {'starts': starts, ...between},
+      )) {
+        final [currency, day as int, hour as int, orders as int, sum as int] =
+            row;
+        final sales = SalesDto(amount: sum, orders: orders);
+        final _Sales(:days, :hours) = of(currency);
+        days[day] += sales;
+        hours[hour] += sales;
+      }
 
-        for (final row in await tx.execute(
-          Sql.named('''
+      for (final (currency, item) in await _items(
+        tx,
+        starts,
+        limit: maxItems,
+      )) {
+        of(currency).items.add(item);
+      }
+
+      for (final row in await tx.execute(
+        Sql.named('''
+SELECT currency_code, method, kind = 'refund', abs(sum(amount_minor_units))::int8
+FROM payment_events p JOIN bills b ON b.id = p.bill_id
+WHERE recorded_at >= @first:timestamptz AND recorded_at < @end:timestamptz
+  AND $isNotUndone
+GROUP BY currency_code, method, kind ORDER BY method'''),
+        parameters: between,
+      )) {
+        final _Sales(:payments, :refunds) = of(row.first);
+        final isRefund = row[2]! as bool;
+        (isRefund ? refunds : payments)[.fromName(row[1]! as String)] =
+            row[3]! as int;
+      }
+
+      return SalesStatisticsDto([
+        for (final currency in found.keys.toList()..sort())
+          CurrencySalesDto(
+            currencyCode: currency,
+            days: found[currency]!.days,
+            hours: found[currency]!.hours,
+            items: found[currency]!.items,
+            payments: found[currency]!.payments,
+            refunds: found[currency]!.refunds,
+          ),
+      ]);
+    });
+  }
+
+  /// The same days as in [sales], with the payments of each day and with every
+  /// item.
+  Future<SalesExportDto> export(SalesStatisticsRequest request) {
+    final starts = request.dayStarts;
+    final parameters = {
+      'starts': starts,
+      'first': starts.first,
+      'end': starts.last,
+    };
+    return _database.runTx(settings: _oneMoment, (tx) async {
+      final found = <String, _Export>{};
+      _Export of(Object? currency) =>
+          found[currency! as String] ??= _Export(starts.length - 1);
+
+      for (final row in await tx.execute(
+        Sql.named('''
+WITH $_days, $_sold
+SELECT currency_code, day::int4, count(*)::int8, sum(
+  (SELECT coalesce(sum(quantity * unit_price_minor_units), 0)
+   FROM order_lines WHERE order_id = sold.id)
+)::int8
+FROM sold GROUP BY currency_code, day'''),
+        parameters: parameters,
+      )) {
+        final [currency, day as int, orders as int, sum as int] = row;
+        of(currency).sales[day] = SalesDto(amount: sum, orders: orders);
+      }
+
+      for (final (currency, item) in await _items(tx, starts, limit: null)) {
+        of(currency).items.add(item);
+      }
+
+      for (final row in await tx.execute(
+        Sql.named('''
+WITH $_days
+SELECT currency_code, day::int4, method, kind = 'refund',
+  abs(sum(amount_minor_units))::int8
+FROM payment_events p JOIN bills b ON b.id = p.bill_id
+JOIN days d ON recorded_at >= d.starts_at AND recorded_at < d.ends_at
+WHERE recorded_at >= @first:timestamptz AND recorded_at < @end:timestamptz
+  AND $isNotUndone
+GROUP BY currency_code, day, method, kind'''),
+        parameters: parameters,
+      )) {
+        final [
+          currency,
+          day as int,
+          method as String,
+          isRefund as bool,
+          amount as int,
+        ] = row;
+        final _Export(:payments, :refunds) = of(currency);
+        (isRefund ? refunds : payments)[day][.fromName(method)] = amount;
+      }
+
+      return SalesExportDto([
+        for (final currency in found.keys.toList()..sort())
+          CurrencySalesExportDto(
+            currencyCode: currency,
+            days: [
+              for (var day = 0; day < starts.length - 1; day++)
+                DaySalesDto(
+                  sales: found[currency]!.sales[day],
+                  payments: found[currency]!.payments[day],
+                  refunds: found[currency]!.refunds[day],
+                ),
+            ],
+            items: found[currency]!.items,
+          ),
+      ]);
+    });
+  }
+
+  static final _oneMoment = TransactionSettings(
+    isolationLevel: .repeatableRead,
+    accessMode: .readOnly,
+  );
+
+  /// What was sold of each item, by currency, the best first. At most [limit]
+  /// for each currency, unless that is `null`.
+  static Future<List<(String, ItemSalesDto)>> _items(
+    TxSession tx,
+    List<DateTime> starts, {
+    required int? limit,
+  }) async {
+    final rows = await tx.execute(
+      Sql.named('''
 WITH $_days, $_sold, items AS (
   SELECT currency_code, l.item_id::text AS id,
     (array_agg(l.name::jsonb ORDER BY sold.placed_at DESC, sold.id, l.position)
@@ -80,47 +197,33 @@ WITH $_days, $_sold, items AS (
   FROM items
 )
 SELECT currency_code, id, name, quantity, amount FROM ranked
-WHERE rank <= $maxItems ORDER BY rank'''),
-          parameters: {'starts': starts, ...between},
-        )) {
-          of(row.first).items.add(
-            ItemSalesDto(
-              itemId: row[1]! as String,
-              name: LocalizedText.fromJson(row[2]! as Map<String, Object?>),
-              quantity: row[3]! as int,
-              amount: row[4]! as int,
-            ),
-          );
-        }
-
-        for (final row in await tx.execute(
-          Sql.named('''
-SELECT currency_code, method, kind = 'refund', abs(sum(amount_minor_units))::int8
-FROM payment_events p JOIN bills b ON b.id = p.bill_id
-WHERE recorded_at >= @first:timestamptz AND recorded_at < @end:timestamptz
-  AND $isNotUndone
-GROUP BY currency_code, method, kind ORDER BY method'''),
-          parameters: between,
-        )) {
-          final _Sales(:payments, :refunds) = of(row.first);
-          final isRefund = row[2]! as bool;
-          (isRefund ? refunds : payments)[.fromName(row[1]! as String)] =
-              row[3]! as int;
-        }
-
-        return SalesStatisticsDto([
-          for (final currency in found.keys.toList()..sort())
-            CurrencySalesDto(
-              currencyCode: currency,
-              days: found[currency]!.days,
-              hours: found[currency]!.hours,
-              items: found[currency]!.items,
-              payments: found[currency]!.payments,
-              refunds: found[currency]!.refunds,
-            ),
-        ]);
+WHERE @limit:int8 IS NULL OR rank <= @limit:int8 ORDER BY rank'''),
+      parameters: {
+        'starts': starts,
+        'first': starts.first,
+        'end': starts.last,
+        'limit': limit,
       },
     );
+    return [
+      for (final [
+            currency as String,
+            id as String,
+            name as Map<String, Object?>,
+            quantity as int,
+            amount as int,
+          ]
+          in rows)
+        (
+          currency,
+          ItemSalesDto(
+            itemId: id,
+            name: LocalizedText.fromJson(name),
+            quantity: quantity,
+            amount: amount,
+          ),
+        ),
+    ];
   }
 }
 
@@ -131,4 +234,18 @@ class _Sales(int dayCount) {
   final List<ItemSalesDto> items = [];
   final Map<PaymentMethod, int> payments = {};
   final Map<PaymentMethod, int> refunds = {};
+}
+
+/// The days and items of one currency while they are being collected.
+class _Export(int dayCount) {
+  final List<SalesDto> sales = List.filled(dayCount, .none);
+  final List<Map<PaymentMethod, int>> payments = List.generate(
+    dayCount,
+    (_) => {},
+  );
+  final List<Map<PaymentMethod, int>> refunds = List.generate(
+    dayCount,
+    (_) => {},
+  );
+  final List<ItemSalesDto> items = [];
 }

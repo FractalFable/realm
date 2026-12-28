@@ -294,6 +294,27 @@ JOIN (SELECT id, row_number() OVER () n FROM r) r USING (n)''');
     expect((first.reports.length, first.hasMore), (30, true));
     final rest = await list(venue.waiter, before: first.reports.last.id);
     expect((rest.reports.length, rest.hasMore), (1, false));
+
+    // An export has no pages.
+    final today = DateTime.now().toUtc();
+    SalesStatisticsRequest day(int offset) => SalesStatisticsRequest([
+      for (final i in [offset, offset + 1])
+        today.add(Duration(days: i, hours: -12)),
+    ]);
+    final all = await venue.boss.call(getCashReportExport, day(0));
+    expect(all.valueOrNull!.reports, [...first.reports, ...rest.reports]);
+    expect(all.valueOrNull!.hasMore, isFalse);
+    for (final other in [-1, 1]) {
+      final none = await venue.boss.call(getCashReportExport, day(other));
+      expect(none.valueOrNull!.reports, isEmpty);
+    }
+    for (final (who, code) in [
+      (venue.waiter, ApiErrorCode.forbidden),
+      (venue.guest, ApiErrorCode.unauthorized),
+    ]) {
+      final refused = await who.call(getCashReportExport, day(0));
+      expect(refused.errorOrNull?.code, code);
+    }
   });
 
   test('refuses guests, and a note that is not one short line', () async {

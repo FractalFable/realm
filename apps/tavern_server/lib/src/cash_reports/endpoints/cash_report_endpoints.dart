@@ -6,7 +6,8 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../services/cash_report_service.dart';
 
-/// Registers the routes for cash reports, for everyone who works here.
+/// Registers the routes for cash reports, for everyone who works here. Only
+/// admins can export them.
 void registerCashReportEndpoints(
   RelicApp app,
   CashReportService reports,
@@ -36,5 +37,10 @@ void registerCashReportEndpoints(
           isAdmin: current.details.role == .admin,
         ),
       ),
+    )
+    ..handleAs(
+      getCashReportExport,
+      SessionAuthenticator.admin(auth),
+      (_, _, body) async => Ok(await reports.export(body)),
     );
 }

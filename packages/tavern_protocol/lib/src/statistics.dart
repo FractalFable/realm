@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
+import 'payment_amounts.dart';
 
 /// Asks for the sales of some days in a row.
 @immutable
@@ -88,21 +89,13 @@ class CurrencySalesDto({
         days: listField(json, 'days', SalesDto.fromJson),
         hours: listField(json, 'hours', SalesDto.fromJson),
         items: listField(json, 'items', ItemSalesDto.fromJson),
-        payments: _amounts('payments', field(json, 'payments')),
+        payments: paymentAmountsFromJson('payments', field(json, 'payments')),
         // An older server does not say.
-        refunds: _amounts('refunds', field(json, 'refunds') ?? const {}),
+        refunds: paymentAmountsFromJson(
+          'refunds',
+          field(json, 'refunds') ?? const {},
+        ),
       );
-
-  static Map<PaymentMethod, int> _amounts(
-    String name,
-    Map<String, Object?> json,
-  ) => {
-    for (final MapEntry(:key, :value) in json.entries)
-      .fromName(key): switch (value) {
-        final int amount => amount,
-        _ => throw ArgumentError.value(value, name, 'Expected int.'),
-      },
-  };
 
   /// One for each day, in order, also if nothing was sold.
   final List<SalesDto> days = List.unmodifiable(days);
@@ -127,12 +120,8 @@ class CurrencySalesDto({
     'days': [for (final day in days) day.toJson()],
     'hours': [for (final hour in hours) hour.toJson()],
     'items': [for (final item in items) item.toJson()],
-    'payments': {
-      for (final MapEntry(:key, :value) in payments.entries) key.name: value,
-    },
-    'refunds': {
-      for (final MapEntry(:key, :value) in refunds.entries) key.name: value,
-    },
+    'payments': paymentAmountsToJson(payments),
+    'refunds': paymentAmountsToJson(refunds),
   };
 
   @override
@@ -142,10 +131,8 @@ class CurrencySalesDto({
       listEquals(other.days, days) &&
       listEquals(other.hours, hours) &&
       listEquals(other.items, items) &&
-      other.payments.length == payments.length &&
-      payments.entries.every((e) => other.payments[e.key] == e.value) &&
-      other.refunds.length == refunds.length &&
-      refunds.entries.every((e) => other.refunds[e.key] == e.value);
+      paymentAmountsEqual(other.payments, payments) &&
+      paymentAmountsEqual(other.refunds, refunds);
 
   @override
   int get hashCode => Object.hash(
