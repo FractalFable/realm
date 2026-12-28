@@ -265,6 +265,16 @@ class _CorsairAppState extends State<CorsairApp> {
             ),
           ),
           GoRoute(
+            path: CorsairRoutes.resetPattern,
+            builder: (context, state) => CorsairResetPasswordScreen(
+              key: ValueKey(state.uri.path),
+              token: state.pathParameters['token']!,
+              confirmSignOut: () => confirmLeavingDeck(context),
+              // Which is also for signing in.
+              onDone: () => _router.go(CorsairRoutes.profile),
+            ),
+          ),
+          GoRoute(
             path: CorsairRoutes.profile,
             builder: (_, _) => _AccountTabView(
               title: _branding.name,

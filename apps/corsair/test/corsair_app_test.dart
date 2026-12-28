@@ -550,6 +550,37 @@ void main() {
     expect(find.text('code-1'), findsNothing);
   });
 
+  testWidgets('a link for a new password signs in, then shows the profile', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(
+          authRepository: FakePlayerAuthRepository(),
+        ),
+        initialLocation: '/reset/token-1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('corsair_password_new_field')),
+      'harbor-lantern-compass',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_password_submit_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CorsairProfileScreen), findsOneWidget);
+
+    // The used link does not come back.
+    final context = tester.element(find.byType(CorsairProfileScreen));
+    await context.read<PlayerAuthCubit>().signOut();
+    await tester.pumpAndSettle();
+    expect(find.byType(CorsairSignInScreen), findsOneWidget);
+  });
+
   testWidgets('without an answer, starts with the built-in cards', (
     tester,
   ) async {

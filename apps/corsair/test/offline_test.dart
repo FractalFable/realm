@@ -453,6 +453,34 @@ void main() {
       expect(copy.owner, isNull);
     });
 
+    test('a link for a new password can be for another account', () async {
+      final copy = AccountDeckCopy(storage);
+      final server = FakePlayerAuthRepository();
+      final status = CorsairSessionStatus();
+      final auth = OfflineFallbackAuthRepository(
+        remote: server,
+        accountDecks: copy,
+        sessionStatus: status,
+      );
+      copy.save('somebody else', const []);
+      const request = AcceptInviteRequest(
+        token: 'token-1',
+        password: 'long enough password',
+      );
+      server.errors['resetPassword'] = [
+        ApiError(code: .notFound, message: 'This link no longer works.'),
+      ];
+      expect((await auth.resetPassword(request)).isOk, isFalse);
+      expect(status.isServerGone, isFalse, reason: 'it did answer');
+      expect(copy.owner, 'somebody else');
+
+      final owner = (await auth.resetPassword(request)).valueOrNull!.accountId;
+      expect(copy.owner, isNull);
+      copy.save(owner, const []);
+      await auth.resetPassword(request);
+      expect(copy.owner, owner);
+    });
+
     test('signing out forgets the account, and so does another one', () async {
       final copy = AccountDeckCopy(storage);
       final server = FakePlayerAuthRepository();

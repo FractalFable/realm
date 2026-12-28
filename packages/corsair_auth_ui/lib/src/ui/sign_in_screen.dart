@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/player_auth_cubit.dart';
 import '../cubit/player_auth_state.dart';
 import 'auth_validation.dart';
+import 'password_form.dart' show AuthNote;
 
 /// Responsive sign-in and optional self-registration screen for Corsair.
 ///
@@ -55,6 +56,9 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
   late bool _createAccountMode = widget.inviteCode != null;
   bool _passwordVisible = false;
 
+  /// Whether the player asked what to do about a forgotten password.
+  bool _hasForgotten = false;
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -74,6 +78,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
     }
     setState(() {
       _createAccountMode = createAccount;
+      _hasForgotten = false;
     });
     _formKey.currentState?.reset();
     context.read<PlayerAuthCubit>().clearMessages();
@@ -379,6 +384,23 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                     : Text(isRegistering ? 'Create Account' : 'Sign In'),
               ),
             ),
+            if (!isRegistering)
+              if (_hasForgotten)
+                const AuthNote(
+                  key: ValueKey('corsair_auth_forgot_note'),
+                  text:
+                      'Ask whoever runs this server for a link to choose a new '
+                      'password. Your decks and results stay.',
+                )
+              else
+                Semantics(
+                  identifier: 'corsair_auth_forgot_button',
+                  child: RealmButton.quiet(
+                    key: const ValueKey('corsair_auth_forgot_button'),
+                    onPressed: () => setState(() => _hasForgotten = true),
+                    child: const Text('Forgot your password?'),
+                  ),
+                ),
             if (widget.onContinueSolo case final onContinueSolo?) ...[
               const RealmDivider(),
               Semantics(

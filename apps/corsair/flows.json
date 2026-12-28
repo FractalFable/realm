@@ -550,6 +550,32 @@
         "--expect",
         "Continue Fight"
       ]
+    },
+    {
+      "name": "forgot_password",
+      "args": [
+        "--path",
+        "/auth",
+        "--tap",
+        "corsair_auth_forgot_button",
+        "--expect",
+        "whoever runs this server"
+      ]
+    },
+    {
+      "name": "choose_new_password",
+      "args": [
+        "--path",
+        "/reset/some-token",
+        "--type",
+        "corsair_password_new_field=short",
+        "--tap",
+        "corsair_password_submit_button",
+        "--expect",
+        "at least 12 characters",
+        "--expect",
+        "Save and Sign In"
+      ]
     }
   ]
 }

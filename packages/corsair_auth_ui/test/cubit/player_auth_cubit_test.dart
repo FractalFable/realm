@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -369,6 +371,113 @@ void main() {
       ],
     );
 
+    group('passwords', () {
+      const signedIn = PlayerAuthSignedIn(
+        config: _openConfig,
+        session: _sampleSession,
+        profile: _sampleProfile,
+      );
+      const signedOut = PlayerAuthSignedOut(config: _openConfig);
+      late FakePlayerAuthRepository repo;
+      setUp(
+        () => repo = FakePlayerAuthRepository(
+          session: _sampleSession,
+          profile: _sampleProfile,
+        ),
+      );
+      Future<ApiResult<void>> change(PlayerAuthCubit cubit) =>
+          cubit.changePassword(
+            currentPassword: _validPassword,
+            newPassword: 'quiet-anchor-meadow-7',
+          );
+      Future<ApiResult<void>> reset(PlayerAuthCubit cubit) =>
+          cubit.resetPassword(token: 'token-1', newPassword: _validPassword);
+
+      blocTest<PlayerAuthCubit, PlayerAuthState>(
+        'changing one keeps the state, also when it is refused',
+        build: () => PlayerAuthCubit(repo),
+        seed: () => signedIn,
+        act: (cubit) async {
+          expect((await change(cubit)).isOk, isTrue);
+          repo.errors['changePassword'] = [
+            ApiError(code: .validationFailed, message: 'Wrong.'),
+          ];
+          expect((await change(cubit)).isOk, isFalse);
+        },
+        expect: () => const <PlayerAuthState>[],
+      );
+
+      blocTest<PlayerAuthCubit, PlayerAuthState>(
+        'the end of the session signs out, also while a profile is saved',
+        build: () {
+          repo.errors['changePassword'] = [
+            ApiError(code: .unauthorized, message: 'Please sign in.'),
+          ];
+          return PlayerAuthCubit(repo);
+        },
+        seed: () => signedIn,
+        act: (cubit) async {
+          final answers = Completer<void>();
+          repo.delay = answers.future;
+          final changing = change(cubit);
+          final saving = cubit.updateProfile(handle: 'Late', avatarSeed: 1);
+          answers.complete();
+          await (changing, saving).wait;
+        },
+        expect: () => [
+          isA<PlayerAuthSignedIn>(),
+          isA<PlayerAuthSignedOut>().having(
+            (state) => state.errorMessage,
+            'errorMessage',
+            contains('not changed'),
+          ),
+        ],
+      );
+
+      blocTest<PlayerAuthCubit, PlayerAuthState>(
+        'a refusal that comes after signing out changes nothing',
+        build: () {
+          repo.errors['changePassword'] = [
+            ApiError(code: .unauthorized, message: 'Please sign in.'),
+          ];
+          return PlayerAuthCubit(repo);
+        },
+        seed: () => signedIn,
+        act: (cubit) async {
+          final answer = Completer<void>();
+          repo.delay = answer.future;
+          final changing = change(cubit);
+          repo.delay = null;
+          await cubit.signOut();
+          answer.complete();
+          await changing;
+        },
+        expect: () => const [signedOut],
+      );
+
+      blocTest<PlayerAuthCubit, PlayerAuthState>(
+        'a reset link signs in, and a refusal changes nothing',
+        build: () {
+          repo.errors['resetPassword'] = [
+            ApiError(code: .notFound, message: 'Ended.'),
+          ];
+          return PlayerAuthCubit(repo);
+        },
+        seed: () => signedOut,
+        act: (cubit) async {
+          expect((await reset(cubit)).isOk, isFalse);
+          expect((await reset(cubit)).isOk, isTrue);
+        },
+        expect: () => [
+          isA<PlayerAuthSignedIn>().having(
+            (state) => state.profile,
+            'profile',
+            _sampleProfile,
+          ),
+        ],
+      );
+    });
+
     test('register without an invite code never calls repository', () async {
       final repo = FakePlayerAuthRepository(config: _inviteOnlyConfig);
       final cubit = PlayerAuthCubit(repo);
@@ -414,7 +523,17 @@ void main() {
         password: _validPassword,
         handle: 'Lookout',
       );
+      await repo.changePassword(
+        const ChangePasswordRequest(
+          currentPassword: _validPassword,
+          newPassword: _validPassword,
+        ),
+      );
+      await repo.resetPassword(
+        const AcceptInviteRequest(token: 'token-1', password: _validPassword),
+      );
       for (final (_, metadata) in repo.calls) {
+        expect(metadata.values, isNot(contains('token-1')));
         expect(metadata.containsKey('password'), isFalse);
         expect(metadata.values, isNot(contains(_validPassword)));
       }

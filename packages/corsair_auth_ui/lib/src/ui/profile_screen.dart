@@ -8,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/player_auth_cubit.dart';
 import '../cubit/player_auth_state.dart';
 import 'auth_validation.dart';
+import 'change_password_card.dart';
 import 'player_avatar_badge.dart';
 
 /// Displays the signed-in Corsair player's profile, ratings, record, editable
@@ -334,6 +335,11 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                         ),
                       ),
                     ),
+                  ),
+                  ChangePasswordCard(
+                    key: ValueKey('password ${profile.accountId}'),
+                    email: state.session.email,
+                    padding: cardPadding,
                   ),
                   Semantics(
                     identifier: 'corsair_profile_sign_out_button',

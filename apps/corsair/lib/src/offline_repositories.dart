@@ -530,6 +530,20 @@ final class const OfflineFallbackAuthRepository({
   Future<ApiResult<PlayerProfileDto>> updateProfile(
     UpdateProfileRequest request,
   ) => remote.updateProfile(request);
+
+  @override
+  Future<ApiResult<SessionDto>> changePassword(ChangePasswordRequest request) =>
+      remote.changePassword(request);
+
+  @override
+  Future<ApiResult<SessionDto>> resetPassword(
+    AcceptInviteRequest request,
+  ) async {
+    final result = await remote.resetPassword(request);
+    // A link that has ended is "not found", which does not mean that the server
+    // is gone.
+    return result.isOk ? _forgetOthers(_note(result)) : result;
+  }
 }
 
 /// The decks of the account as the server last had them, to play with when it

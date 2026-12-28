@@ -213,6 +213,55 @@ class PlayerAuthCubit extends Cubit<PlayerAuthState> {
     }
   }
 
+  /// Replaces the signed-in player's password.
+  ///
+  /// The form that asks for it shows the answer. Only the end of the session,
+  /// such as after too many wrong passwords, changes the state.
+  Future<ApiResult<void>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final before = state;
+    final result = await _repository.changePassword(
+      .new(currentPassword: currentPassword, newPassword: newPassword),
+    );
+    final now = state;
+    if (result.errorOrNull?.code == .unauthorized &&
+        !isClosed &&
+        before is PlayerAuthSignedIn &&
+        now is PlayerAuthSignedIn &&
+        identical(now.session, before.session)) {
+      _turn++; // A profile that is being saved must not sign in again.
+      emit(
+        PlayerAuthSignedOut(
+          config: now.config,
+          errorMessage:
+              'Your session has ended, and your password was not changed. '
+              'Please sign in.',
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Sets a new password with the [token] from a reset link, and signs in.
+  ///
+  /// The form that asks for it shows a refusal, so that leaves the state alone.
+  Future<ApiResult<void>> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    final turn = ++_turn;
+    final config = _currentConfig;
+    final result = await _repository.resetPassword(
+      .new(token: token, password: newPassword),
+    );
+    if (result case Ok(value: final session) when !_isStale(turn)) {
+      await _completeSignIn(config: config, session: session, turn: turn);
+    }
+    return result;
+  }
+
   /// Signs out on the server and returns to [PlayerAuthSignedOut] once
   /// confirmed.
   Future<void> signOut() async {
