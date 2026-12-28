@@ -183,6 +183,57 @@ final class VaultKey._(
     }
   }
 
+  /// Seals the [text] of the setting [name], which stays on this device.
+  Future<String> sealSetting(String name, String text) async {
+    final key = await _settingKey(name);
+    try {
+      final payload = await _cipher.encrypt(
+        suite: _realmSuite(_suite),
+        keyBytes: key,
+        plaintext: utf8.encode(text),
+        aad: _settingAad(name),
+      );
+      return '${payload.nonceBase64}.${payload.ciphertextAndMacBase64}';
+    } finally {
+      _wipe(key);
+    }
+  }
+
+  /// Opens what [sealSetting] made, or returns `null` if it was sealed under
+  /// another [name] or with another key, or was changed.
+  Future<String?> openSetting(String name, String sealed) async {
+    final key = await _settingKey(name);
+    try {
+      final [nonce, ciphertext] = sealed.split('.');
+      final clear = await _cipher.decrypt(
+        payload: _payload(_suite, nonce, ciphertext),
+        keyBytes: key,
+        aad: _settingAad(name),
+      );
+      return utf8.decode(clear);
+      // It may be anything: nobody but this device looks after it.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return null;
+    } finally {
+      _wipe(key);
+    }
+  }
+
+  Future<Uint8List> _settingKey(String name) =>
+      _subkey('grimoire setting v1 $name');
+
+  List<int> _settingAad(String name) => encodeCanonicalAad([
+    'grimoire setting v1',
+    vaultId,
+    name,
+    '$_keyVersion',
+    _suite.name,
+  ]);
+
+  /// Whether [destroy] was called.
+  bool get isDestroyed => _isDestroyed;
+
   /// Forgets the key. Whatever needs it afterwards throws a [StateError], also
   /// if it began before.
   void destroy() {
@@ -277,12 +328,15 @@ final class VaultKey._(
     }
   }
 
-  Future<Uint8List> _noteKey(String noteId) async {
+  Future<Uint8List> _noteKey(String noteId) =>
+      _subkey('grimoire note v1 $noteId');
+
+  Future<Uint8List> _subkey(String info) async {
     final bytes = _copy();
     try {
       return await _derivation.deriveSubkeyHkdfSha256(
         inputKeyBytes: bytes,
-        info: 'grimoire note v1 $noteId',
+        info: info,
       );
     } finally {
       _wipe(bytes);

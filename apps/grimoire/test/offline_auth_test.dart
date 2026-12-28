@@ -14,6 +14,24 @@ const _ana = SessionDto(
   isElevated: true,
 );
 
+/// Deletes only once it may.
+class _SlowStorage(final Future<void> _gate) implements OfflineStorage {
+  @override
+  Future<String?> read(String name) async => null;
+
+  @override
+  Future<Map<String, String>> readAll(String prefix) async => const {};
+
+  @override
+  Future<void> change({
+    String? clear,
+    Map<String, String> write = const {},
+    List<String> remove = const [],
+  }) async {
+    await _gate;
+  }
+}
+
 void main() {
   late FakeAuthRepository server;
   late MemoryStorage disk;
@@ -65,6 +83,7 @@ void main() {
       'before comes late', () async {
     await auth.resume();
     database.texts['keys'] = 'Ana';
+    disk.write('grimoire.setting.v1.ai', 'sealed');
     final late = Completer<void>();
     server.delay = late.future;
     final refresh = auth.currentSession();
@@ -77,6 +96,22 @@ void main() {
     late.complete();
     await refresh;
     expect(database.texts, isEmpty);
+    expect(disk.texts, isEmpty);
+  });
+
+  test('nothing is kept that was set while signing out', () async {
+    await auth.resume();
+    final gate = Completer<void>();
+    auth = OfflineAuthRepository(
+      server,
+      disk,
+      OfflineCopy(_SlowStorage(gate.future)),
+    );
+    final leaving = auth.signOut();
+    await pumpEventQueue();
+    disk.write('grimoire.setting.v1.ai', 'sealed');
+    gate.complete();
+    await leaving;
     expect(disk.texts, isEmpty);
   });
 
@@ -103,12 +138,15 @@ void main() {
   test('the next person does not get the notes of the last one', () async {
     await auth.resume();
     database.texts['keys'] = 'Ana';
+    disk.write('grimoire.setting.v1.ai', 'sealed');
     await auth.resume();
     expect(database.texts, isNotEmpty);
+    expect(disk.names('grimoire.setting.'), isNotEmpty);
     server.session = _ana.copyWith(accountId: 'b2');
     await auth.signIn(
       const SignInRequest(email: 'bo@example.com', password: 'x'),
     );
     expect(database.texts, isEmpty);
+    expect(disk.names('grimoire.setting.'), isEmpty);
   });
 }

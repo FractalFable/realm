@@ -17,8 +17,13 @@ class VaultGate extends StatelessWidget {
   /// Creates a gate in front of what [builder] makes of the open vault.
   const VaultGate({required this.builder, super.key, this.footer});
 
-  /// Shows the notes of the store.
-  final Widget Function(BuildContext context, LocalVaultStore store) builder;
+  /// Shows the notes of the store, and uses the settings of this device.
+  final Widget Function(
+    BuildContext context,
+    LocalVaultStore store,
+    PrivateSettings settings,
+  )
+  builder;
 
   /// Shown below the forms, such as a button to sign out. It is away while a
   /// form is being sent, and while a recovery key would be lost with the page.
@@ -47,9 +52,9 @@ class VaultGate extends StatelessWidget {
       RealmToasts.of(context).clear();
     },
     builder: (context, state) => switch (state) {
-      VaultOpen(:final store) => KeyedSubtree(
+      VaultOpen(:final store, :final settings) => KeyedSubtree(
         key: ObjectKey(store),
-        child: builder(context, store),
+        child: builder(context, store, settings),
       ),
       VaultLoading() => const RealmPage(
         child: Center(child: RealmSpinner(semanticsLabel: 'Loading')),

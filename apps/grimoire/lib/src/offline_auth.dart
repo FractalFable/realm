@@ -10,7 +10,8 @@ import 'package:realm_protocol/realm_protocol.dart';
 /// That gives nobody more than the device holds anyway: the notes open only
 /// with the passphrase, and the server still wants a session of its own. So it
 /// stays when a session ends by itself, and goes when the person signs out or
-/// somebody else signs in, together with the [_copy].
+/// somebody else signs in, together with the [_copy] and the
+/// settings of this device.
 final class OfflineAuthRepository(
   final AuthRepository _server,
   final DeviceStorage _storage,
@@ -44,6 +45,7 @@ final class OfflineAuthRepository(
     if (answer case Ok(value: final session)) {
       if (_remembered()?.accountId != session.accountId) {
         await _copy.forget();
+        SealedSettings.forgetAll(_storage);
       }
       // Whoever finds the device does not need to know the address.
       final kept = session.copyWith(email: '', isElevated: false);
@@ -130,7 +132,10 @@ final class OfflineAuthRepository(
     if (answer.isOk) {
       _turn++;
       _storage.remove(_name);
+      SealedSettings.forgetAll(_storage);
       await _copy.forget();
+      // The notes stay open until this is done, and could store one again.
+      SealedSettings.forgetAll(_storage);
     }
     return answer;
   }
