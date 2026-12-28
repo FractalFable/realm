@@ -501,11 +501,13 @@ class _TypeLegendItem extends StatelessWidget {
             ),
           ),
         ),
-        Text(
-          '${words.cardType(type)}: $count',
-          key: ValueKey('corsair_decks_stat_type_${type.name}'),
-          style: texts.small.copyWith(
-            color: count > 0 ? colors.ink : colors.inkSoft,
+        Flexible(
+          child: Text(
+            '${words.cardType(type)}: $count',
+            key: ValueKey('corsair_decks_stat_type_${type.name}'),
+            style: texts.small.copyWith(
+              color: count > 0 ? colors.ink : colors.inkSoft,
+            ),
           ),
         ),
       ],

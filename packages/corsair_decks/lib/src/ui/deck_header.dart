@@ -23,6 +23,7 @@ class DeckHeader extends StatelessWidget {
     required this.onPlaySolo,
     required this.onSelectForOnline,
     required this.onShowMissing,
+    required this.onGetHelp,
     super.key,
   });
 
@@ -55,6 +56,10 @@ class DeckHeader extends StatelessWidget {
 
   /// Shows which cards the player lacks, or `null` where nobody knows.
   final void Function(DeckList deck)? onShowMissing;
+
+  /// Asks for better cards for the deck in its format, or `null` where nobody
+  /// can help.
+  final void Function(DeckList deck, GameFormat? format)? onGetHelp;
 
   Future<void> _confirmDelete(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
@@ -102,6 +107,14 @@ class DeckHeader extends StatelessWidget {
       _ => null,
     };
 
+    final getHelp = switch (onGetHelp) {
+      final help? => () => help(
+        state.toDeckList(),
+        state.selectedFormat(catalog),
+      ),
+      null => null,
+    };
+
     final picker = _DeckPicker(
       catalog: catalog,
       state: state,
@@ -131,7 +144,8 @@ class DeckHeader extends StatelessWidget {
       ),
     );
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    final isStacked = width - 32 < 520 * scale;
+    final isStacked = width - 32 < 580 * scale;
+    final showsHelp = showsOnline && width - 32 >= 1000 * scale;
     final danger = context.colors.danger;
     final more = Semantics(
       identifier: 'corsair_decks_more_button',
@@ -149,6 +163,8 @@ class DeckHeader extends StatelessWidget {
             RealmIcons.arrowsDownUp,
             onImportExport,
           ),
+          if (getHelp != null && (isStacked || !showsHelp))
+            _action('helper', 'Deck Helper', RealmIcons.magicWand, getHelp),
           if (onShowMissing case final show?)
             _action(
               'missing',
@@ -206,6 +222,16 @@ class DeckHeader extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (getHelp != null && showsHelp)
+                  Semantics(
+                    identifier: 'corsair_decks_helper_button',
+                    child: RealmButton.quiet(
+                      key: const ValueKey('corsair_decks_helper_button'),
+                      onPressed: getHelp,
+                      icon: const Icon(RealmIcons.magicWand),
+                      child: const Text('Deck Helper'),
+                    ),
+                  ),
                 if (onSelectForOnline != null && showsOnline)
                   Semantics(
                     identifier: 'corsair_decks_select_online_button',
