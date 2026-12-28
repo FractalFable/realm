@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
+import 'card_prices.dart';
 import 'deck.dart';
 import 'ex02_pack.dart';
 import 'game_rules.dart';
@@ -1755,6 +1756,7 @@ class CardPackManifest {
     List<LearningPath> learning = const [],
     this.bot,
     this.results,
+    this.prices,
   }) : replacesBuiltIn = replacesBuiltIn || rules != null,
        resourceLabel =
            resourceLabel ?? (rules?.words ?? const GameWords()).energy,
@@ -1892,6 +1894,9 @@ class CardPackManifest {
       results: fields.has('results')
           ? RealResults.fromJson(fields['results'])
           : null,
+      prices: fields.has('prices')
+          ? CardPrices.fromJson(fields['prices'])
+          : null,
       rules: fields.has('rules') ? GameRules.fromJson(fields['rules']) : null,
       replacesBuiltIn: fields.flag('replacesBuiltIn'),
       starterDecks: [
@@ -1992,6 +1997,9 @@ class CardPackManifest {
   /// How people did with the Leaders of this pack.
   final RealResults? results;
 
+  /// What the cards of this pack cost on a market.
+  final CardPrices? prices;
+
   /// How the game goes that these cards are for, or `null` for the built-in
   /// one.
   final GameRules? rules;
@@ -2021,6 +2029,7 @@ class CardPackManifest {
       'learning': [for (final path in learning) path.toJson()],
     'bot': ?bot?.toJson(),
     'results': ?results?.toJson(),
+    'prices': ?prices?.toJson(),
     'rules': ?rules?.toJson(),
     if (replacesBuiltIn) 'replacesBuiltIn': true,
     if (starterDecks.isNotEmpty)
@@ -2114,6 +2123,7 @@ class CardCatalog {
             learning: [for (final pack in manifests) ...pack.learning],
             bot: manifests.map((pack) => pack.bot).nonNulls.firstOrNull,
             results: manifests.map((pack) => pack.results).nonNulls.firstOrNull,
+            prices: manifests.map((pack) => pack.prices).nonNulls.firstOrNull,
           );
 
     return CardCatalog._(

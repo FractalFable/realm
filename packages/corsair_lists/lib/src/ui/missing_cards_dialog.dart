@@ -5,6 +5,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
+import 'price_texts.dart';
 
 /// Shows which cards of [deck] the player does not own, and puts them on the
 /// buy list or the want list.
@@ -126,6 +127,7 @@ class _MissingCardsDialog extends StatelessWidget {
     if (missing.isEmpty) {
       return Text('You own every card of "${deck.name}".');
     }
+    final prices = catalog.manifest.prices;
     final copies = missing.fold(0, (sum, card) => sum + card.missing);
     return Column(
       mainAxisSize: .min,
@@ -136,6 +138,17 @@ class _MissingCardsDialog extends StatelessWidget {
           '"${deck.name}" needs $copies more '
           '${copies == 1 ? 'copy' : 'copies'} than you own.',
         ),
+        if (prices != null)
+          Column(
+            key: const ValueKey('corsair_lists_missing_price'),
+            crossAxisAlignment: .stretch,
+            children: [
+              Text(
+                'To buy: ${priceTotalText(prices, {for (final card in missing) card.cardId: card.missing})}.',
+              ),
+              Text(prices.source, style: texts.small),
+            ],
+          ),
         if (lists.counts.values.every((counts) => counts.owned == 0))
           Text(
             'You have not entered any card you own yet. Open a card in the '
@@ -155,7 +168,13 @@ class _MissingCardsDialog extends StatelessWidget {
                   children: [
                     Text(catalog[card.cardId]?.name ?? card.cardId),
                     Text(
-                      '${card.cardId} • you own ${card.owned} of ${card.needed}',
+                      [
+                        card.cardId,
+                        'you own ${card.owned} of ${card.needed}',
+                        if (prices?.centsOf(card.cardId) case final cents?)
+                          prices!.format(cents) +
+                              (card.missing > 1 ? ' each' : ''),
+                      ].join(' • '),
                       style: texts.small,
                     ),
                   ],

@@ -27,6 +27,16 @@ Finder _key(String name) => find.byKey(ValueKey('corsair_lists_$name'));
 void main() {
   setUpAll(_loadFonts);
   final catalog = buildDefaultCorsairCatalog();
+  final pricedCatalog = CardCatalog.fromManifest(
+    CardPackManifest.fromJson({
+      ...catalog.manifest.toJson(),
+      'prices': const {
+        'source': 'An example market on 1 May, for normal English cards.',
+        'currency': '€',
+        'cards': {'EX01-001': 100, 'EX01-002': 123456, 'EX01-003': 5},
+      },
+    }),
+  );
   final filled = CardLists(const {
     'EX01-001': CardCounts(owned: 1),
     'EX01-002': CardCounts(owned: 1, wanted: 3, toBuy: 2),
@@ -42,6 +52,7 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF1565C0,
     Widget? child,
+    CardCatalog? cards,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -60,7 +71,10 @@ void main() {
           home: RealmPage(
             child:
                 child ??
-                CardListsScreen(catalog: catalog, onOpenCatalog: () {}),
+                CardListsScreen(
+                  catalog: cards ?? catalog,
+                  onOpenCatalog: () {},
+                ),
           ),
         ),
       ),
@@ -183,10 +197,10 @@ void main() {
     );
   });
 
-  Widget opener(DeckList deck) => Builder(
+  Widget opener(DeckList deck, [CardCatalog? cards]) => Builder(
     builder: (context) => RealmButton(
       onPressed: () => unawaited(
-        showMissingCardsDialog(context, deck: deck, catalog: catalog),
+        showMissingCardsDialog(context, deck: deck, catalog: cards ?? catalog),
       ),
       child: const Text('Open'),
     ),
@@ -209,6 +223,74 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('prices show for each card and for a whole list', (tester) async {
+    final lists = FakeCardListRepository(filled);
+    await pump(tester, lists, cards: pricedCatalog);
+    expect(find.textContaining('about €3,703.73'), findsOneWidget);
+    expect(find.textContaining('EX01-002 • €1,234.56 each'), findsOneWidget);
+    expect(find.textContaining('EX01-003 • €0.05'), findsOneWidget);
+    expect(find.textContaining('An example market'), findsOneWidget);
+    await tester.tap(_key('tab_buy'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('€2,469.12, without 1 copy that has no price'),
+      findsOneWidget,
+    );
+
+    await pump(tester, lists);
+    expect(find.textContaining('€'), findsNothing);
+    expect(find.textContaining('price'), findsNothing);
+  });
+
+  testWidgets('the details of a card show its price', (tester) async {
+    final prices = pricedCatalog.manifest.prices;
+    for (final (id, text) in [
+      ('EX01-002', '€1,234.56'),
+      ('EX01-004', 'Not known'),
+    ]) {
+      await pump(
+        tester,
+        FakeCardListRepository(),
+        child: CardCountsEditor(card: catalog[id]!, prices: prices),
+      );
+      expect(find.text(text), findsOneWidget);
+    }
+    await pump(
+      tester,
+      FakeCardListRepository(),
+      child: CardCountsEditor(card: catalog['EX01-002']!),
+    );
+    expect(_key('card_price'), findsNothing);
+  });
+
+  testWidgets('missing cards show what they cost', (tester) async {
+    final deck = buildStarterDeck(.red);
+    await pump(
+      tester,
+      FakeCardListRepository(
+        CardLists({
+          for (final id in {
+            deck.leaderId,
+            for (final entry in deck.mainDeck) entry.cardId,
+          })
+            if (id != 'EX01-003') id: const CardCounts(owned: 4),
+        }),
+      ),
+      child: opener(deck, pricedCatalog),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final copies = deck.mainDeck
+        .singleWhere((entry) => entry.cardId == 'EX01-003')
+        .count;
+    expect(copies, greaterThan(1));
+    expect(
+      find.text('To buy: about €0.${'${copies * 5}'.padLeft(2, '0')}.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('€0.05 each'), findsOneWidget);
+  });
+
   for (final (size, textScale) in const [
     (Size(320, 443), 1.0),
     (Size(320, 443), 2.0),
@@ -224,6 +306,7 @@ void main() {
         FakeCardListRepository(filled),
         size: size,
         textScale: textScale,
+        cards: pricedCatalog,
       );
       for (final tab in ['want', 'buy', 'owned']) {
         await tester.tap(_key('tab_$tab'));
@@ -239,7 +322,7 @@ void main() {
         FakeCardListRepository(),
         size: size,
         textScale: textScale,
-        child: opener(buildStarterDeck(.red)),
+        child: opener(buildStarterDeck(.red), pricedCatalog),
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
@@ -257,6 +340,7 @@ void main() {
           FakeCardListRepository(filled),
           brightness: brightness,
           seed: seed,
+          cards: pricedCatalog,
         );
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

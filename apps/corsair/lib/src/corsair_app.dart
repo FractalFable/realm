@@ -263,7 +263,10 @@ class _CorsairAppState extends State<CorsairApp> {
                 onOpenStatistics: () =>
                     _router.go(CorsairRoutes.cardStatistics),
               ),
-              cardActions: (card) => CardCountsEditor(card: card),
+              cardActions: (card) => CardCountsEditor(
+                card: card,
+                prices: _activeCatalog.manifest.prices,
+              ),
             ),
           ),
           GoRoute(
@@ -278,7 +281,10 @@ class _CorsairAppState extends State<CorsairApp> {
             builder: (_, _) => StatisticsScreen(
               catalog: _activeCatalog,
               onOpenCatalog: () => _router.go(CorsairRoutes.catalog),
-              cardActions: (card) => CardCountsEditor(card: card),
+              cardActions: (card) => CardCountsEditor(
+                card: card,
+                prices: _activeCatalog.manifest.prices,
+              ),
             ),
           ),
           GoRoute(
