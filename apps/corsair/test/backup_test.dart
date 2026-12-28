@@ -222,6 +222,16 @@ void main() {
     expect(lists['EX01-002'], const CardCounts(owned: 3));
   });
 
+  test('a voyage that has ended since stays over', () async {
+    final device = _Device();
+    final run = device.sail(5);
+    final json = await device.backUp();
+    device.voyages.save(run.copyWith(stop: const VoyageOver(hasWon: false)));
+    final before = {...device.storage.texts};
+    expect(await device.restore(json), ['Voyage: all of it was here.']);
+    expect(device.storage.texts, before);
+  });
+
   test('a voyage that is over makes room, with its fight', () async {
     final old = _Device();
     await old.fill();

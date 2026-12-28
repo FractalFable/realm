@@ -162,12 +162,16 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
     if (run == null) {
       return null;
     }
-    final here = _going(_store.load());
+    final kept = _store.load();
+    final here = _going(kept);
     final isSame = jsonEncode(here) == jsonEncode(run);
-    if (here != null && !isSame) {
-      return here.seed == run.seed && here.leaderId == run.leaderId
-          ? null // It has gone on since.
-          : _otherVoyage;
+    if (kept != null && !isSame) {
+      if (kept.seed == run.seed && kept.leaderId == run.leaderId) {
+        return null; // It has gone on since, or is over.
+      }
+      if (here != null) {
+        return _otherVoyage;
+      }
     }
     if (here == null) {
       if (!_store.save(run)) {
