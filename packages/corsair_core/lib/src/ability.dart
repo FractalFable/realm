@@ -1133,6 +1133,7 @@ sealed class EffectStep {
           ),
         },
         'extraTurn' => const ExtraTurnEffect(),
+        'winMatch' => const WinMatchEffect(),
         'atEndOfTurn' || 'atEndOfBattle' || 'atOpponentsMain' => PutOffEffect(
           at: .fromName(_reqString(json, 'kind')),
           [
@@ -2707,6 +2708,13 @@ List<EffectStep> asFromHand(List<EffectStep> steps) => [
           : json,
     ),
 ];
+
+/// The controller wins the match at once.
+@immutable
+final class const WinMatchEffect() extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'winMatch'};
+}
 
 /// The controller takes the turn after this one, too. In a turn of the opponent
 /// that is so anyway, and nothing changes.

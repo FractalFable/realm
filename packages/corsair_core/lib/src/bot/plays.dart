@@ -388,6 +388,7 @@ extension _BotPlays on SoloBot {
                   OpponentDoesEffect() ||
                   UseLifeTriggerEffect() ||
                   ExtraTurnEffect() ||
+                  WinMatchEffect() ||
                   RevealHandEffect() ||
                   SwapBasePowerEffect() ||
                   ForbidEffect() ||

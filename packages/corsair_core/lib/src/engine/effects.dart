@@ -1029,6 +1029,18 @@ extension _Effects on GameEngine {
               )) {
             return resolve([...effects, ...remaining]);
           }
+        case WinMatchEffect():
+          final source = _findCard(next, sourceInstanceId)?.$2.cardId;
+          final by = source == null
+              ? ''
+              : ' by ${catalog.require(source).nameWithId}';
+          return _finishMatch(
+            next,
+            winner: controller,
+            reason: .effect,
+            actor: controller,
+            message: '${controller.name.toUpperCase()} won the match$by!',
+          );
         case ExtraTurnEffect():
           // After a turn of the opponent, the next one is the controller's
           // anyway, so that must not take an extra turn away.
@@ -1776,6 +1788,7 @@ extension _Effects on GameEngine {
         case OpponentDoesEffect():
         case UseLifeTriggerEffect():
         case ExtraTurnEffect():
+        case WinMatchEffect():
         case DealDamageEffect():
         case RevealHandEffect():
         case ForbidEffect():

@@ -227,12 +227,22 @@ extension _Battle on GameEngine {
         blocker,
         .onBlock,
       );
+      final reacted = _react(
+        _enqueueTriggers(next, blockTriggers),
+        .onBlockerUsed,
+        _Happening(seen: next, cards: {blocker.instanceId}),
+      );
+      // What wins the match does not wait for what else the Blocker does.
+      bool wins(PendingTrigger t) => t.effects.any((e) => e is WinMatchEffect);
       return EngineOk(
-        _react(
-          _enqueueTriggers(next, blockTriggers),
-          .onBlockerUsed,
-          _Happening(seen: next, cards: {blocker.instanceId}),
-        ),
+        reacted.pendingTriggers.any(wins)
+            ? reacted.copyWith(
+                pendingTriggers: [
+                  ...reacted.pendingTriggers.where(wins),
+                  ...reacted.pendingTriggers.where((t) => !wins(t)),
+                ],
+              )
+            : reacted,
       );
     }
 

@@ -170,6 +170,7 @@ extension _BotTargets on SoloBot {
       OpponentDoesEffect() ||
       UseLifeTriggerEffect() ||
       ExtraTurnEffect() ||
+      WinMatchEffect() ||
       DealDamageEffect() ||
       RevealHandEffect() ||
       ForbidEffect() ||

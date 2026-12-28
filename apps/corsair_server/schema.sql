@@ -141,7 +141,9 @@ CREATE TABLE matches (
   status text NOT NULL CHECK (status IN ('active', 'finished')),
   winner_seat text CHECK (winner_seat IN ('p1', 'p2')),
   end_reason text CHECK (
-    end_reason IN ('zeroLifeDamage', 'deckOut', 'concede', 'disconnectForfeit')
+    end_reason IN (
+      'zeroLifeDamage', 'deckOut', 'concede', 'disconnectForfeit', 'effect'
+    )
   ),
   started_at timestamptz NOT NULL DEFAULT now(),
   ended_at timestamptz

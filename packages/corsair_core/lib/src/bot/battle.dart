@@ -109,6 +109,27 @@ extension _BotBattle on SoloBot {
     return bestBlocker ?? declineAction ?? legal.last;
   }
 
+  /// [legal] without the Blockers whose use loses the match at once.
+  List<GameAction> _withoutLosingBlocks(
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+  ) {
+    if (!state
+        .cardsInPlay(seat.opponent)
+        .any((c) => catalog.require(c.cardId).hasAbilityFor(.onBlockerUsed))) {
+      return legal;
+    }
+    final engine = GameEngine(catalog, writesLog: false);
+    return [
+      for (final action in legal)
+        if (action is! DeclareBlockerAction ||
+            engine.applyAction(state, seat, action).valueOrNull?.winner !=
+                seat.opponent)
+          action,
+    ];
+  }
+
   DeclareBlockerAction? _findDeclineBlock(List<GameAction> legal) {
     for (final action in legal) {
       if (action is DeclareBlockerAction && action.blockerInstanceId == null) {

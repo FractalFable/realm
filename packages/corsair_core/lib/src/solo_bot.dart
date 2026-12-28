@@ -244,9 +244,10 @@ class const SoloBot(
 
   /// [legal] without the moves that only waste something: a Counter that can't
   /// stop the attack, or stopping halfway to one that can, an Event without its
-  /// effect, and Energy that leads to no attack and no ability. Attacks with a
-  /// Blocker that the player needs to survive are left out, too. So is letting
-  /// the last attack through that a Blocker stops for free.
+  /// effect, and Energy that leads to no attack and no ability. Also left out
+  /// are attacks with a Blocker that the player needs to survive, a block that
+  /// loses the match, and letting the last attack through that a Blocker stops
+  /// for free.
   ///
   /// A bot that thinks anew before each move needs this. It may otherwise pay
   /// for a plan, and then follow another one.
@@ -271,7 +272,12 @@ class const SoloBot(
           ? legal
           : switch (battle.step) {
               .counter => _usefulCounters(legal, state, seat, battle),
-              .block => _freeBlocks(legal, state, seat, battle),
+              .block => _freeBlocks(
+                withoutVoid(legal, state, seat),
+                state,
+                seat,
+                battle,
+              ),
               _ => legal,
             };
     }
@@ -321,6 +327,7 @@ class const SoloBot(
   /// [legal] without what does nothing: an Event or an ability without an
   /// effect, an attack that is too weak to hit, and a target that loses or
   /// gains nothing if another one does. Such attacks stay if not [attacksToo].
+  /// A block that loses the match is left out as well.
   List<GameAction> withoutVoid(
     List<GameAction> legal,
     GameState state,
@@ -329,6 +336,9 @@ class const SoloBot(
   }) {
     if (state.pendingPrompt case final SelectTargetsPrompt prompt) {
       return _withoutVoidTargets(legal, state, seat, prompt);
+    }
+    if (state.pendingPrompt == null && state.battle?.step == .block) {
+      return _withoutLosingBlocks(legal, state, seat);
     }
     if (state.pendingPrompt != null ||
         state.battle != null ||
@@ -811,7 +821,11 @@ class _TacticalCtx {
     if (!battle || cur.isGameOver || cur.battle == null) return cur;
     final b = cur.battle!;
     if (b.step == .block && _take()) {
-      final dl = engine.legalActions(cur, b.defenderSeat);
+      final dl = bot.withoutVoid(
+        engine.legalActions(cur, b.defenderSeat),
+        cur,
+        b.defenderSeat,
+      );
       final pick = b.defenderSeat == seat
           ? bot._findDeclineBlock(dl)
           : bot._chooseBlocker(cur, b.defenderSeat, b, dl);

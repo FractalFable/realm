@@ -426,6 +426,7 @@ _Status _gameOverStatus(
     .deckOut => 'Deck Out',
     .concede => 'Conceded',
     .disconnectForfeit => 'Disconnect Forfeit',
+    .effect => 'Won by a card',
     null => 'Match Ended',
   };
   final cubit = context.read<TableCubit>();

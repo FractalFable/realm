@@ -268,6 +268,7 @@ extension _BotAbilities on SoloBot {
     CardInstance source,
     CardAbility ability,
   ) =>
+      ability.effects.any((step) => step is WinMatchEffect) ||
       _givesExtraTurn(state, seat, ability.effects) &&
           _isTurnWorthIt(state, seat, source.instanceId) ||
       _areCostsWorthwhile(state, seat, ability.costs) &&
@@ -475,6 +476,8 @@ extension _BotAbilities on SoloBot {
           )) {
             anyBeneficial = true;
           }
+        case WinMatchEffect():
+          return true;
         case DealDamageEffect(:final owner, :final count):
           if (owner == .opponent) {
             anyBeneficial = true;

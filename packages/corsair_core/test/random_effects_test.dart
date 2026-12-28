@@ -239,6 +239,7 @@ const _costKinds = {
 const _stepKinds = {
   'draw', 'setPower', 'setCost', 'modifyPower', 'setBasePower', 'forbidPlay', //
   'forbidBlock', 'forbidEffect', 'dealDamage', 'swapBasePower', 'extraTurn',
+  'winMatch',
   'modifyCost', 'koTarget', 'bounceToHand', 'bottomDeck', 'restTarget',
   'restEnergyCards', 'setActive', 'addEnergy', 'attachRestedEnergy',
   'attachEnergy', 'searchTopDeck', 'searchDeck', 'arrangeTopDeck',

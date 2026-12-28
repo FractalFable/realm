@@ -73,7 +73,10 @@ enum EndReason {
   zeroLifeDamage,
   deckOut,
   concede,
-  disconnectForfeit;
+  disconnectForfeit,
+
+  /// A card says that its player wins.
+  effect;
 
   /// Parses an [EndReason] from its wire [name].
   static EndReason fromName(String name) {
