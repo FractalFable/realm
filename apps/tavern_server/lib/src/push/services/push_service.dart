@@ -34,7 +34,8 @@ enum StaffNotice {
 
 typedef _Sender = ({SenderKey key, WebPushClient client});
 
-/// Notifies the staff's phones and tablets, also while the app is closed.
+/// Notifies the staff's phones and tablets, also while the app is closed, and
+/// delivers what others have to say.
 ///
 /// Whoever holds a locked phone can read a notification. So it says only what
 /// happened and at which table: never what was ordered, a price, or a name. For
@@ -80,8 +81,8 @@ class PushService(
     CurrentSession current,
     PushSubscriptionDto browser,
   ) async {
-    if (_parse(browser) == null) {
-      return Err(_invalid);
+    if (!accepts(browser)) {
+      return Err(invalidBrowser);
     }
     return await _browsers.save(current.idHash, browser)
         ? const Ok(null)
@@ -104,8 +105,7 @@ class PushService(
     List<String> checklists = const [],
     CurrentSession? except,
   }) => _guarded(() async {
-    final sender = await _loadSender();
-    if (sender == null) {
+    if (await _loadSender() == null) {
       return;
     }
     final browsers = await _browsers.all(_clock(), except: except?.idHash);
@@ -121,10 +121,33 @@ class PushService(
       // A message has room for about 4,000 bytes.
       if (checklists.isNotEmpty) 'checklists': checklists.take(10).join(', '),
     });
+    await deliver(text, to: browsers, life: life, forget: _browsers.forget);
+  });
+
+  /// Whether [browser] is one that this server can send something to.
+  static bool accepts(PushSubscriptionDto browser) => _parse(browser) != null;
+
+  /// Sends [text] to each browser in [to], and calls [forget] with the address
+  /// of one that is gone. A push service keeps it for [life] if a phone is
+  /// offline. After an error it tries once more, unless [isCurrent] says by then
+  /// that the news is old. This can take a while, and never fails.
+  Future<void> deliver(
+    String text, {
+    required List<PushSubscriptionDto> to,
+    required Duration life,
+    required Future<void> Function(String endpoint) forget,
+    Future<bool> Function()? isCurrent,
+  }) => _guarded(() async {
+    final client = (await _loadSender())?.client;
+    if (client == null) {
+      return;
+    }
     final sending = <Future<void>>[];
-    for (final browser in browsers) {
+    for (final browser in to) {
       // Each on its own, so that one failure stops nobody else's.
-      sending.add(_guarded(() => _send(sender.client, browser, text)));
+      sending.add(
+        _guarded(() => _send(client, browser, text, life, forget, isCurrent)),
+      );
       // Encrypting takes a while. Requests can go in between.
       await Future<void>.delayed(.zero);
     }
@@ -135,8 +158,8 @@ class PushService(
     try {
       await run();
     } on Object catch (e) {
-      // The order is stored, and the board shows it.
-      stderr.writeln('Could not notify the staff: ${e.runtimeType}');
+      // What it is about is stored, and the apps show it.
+      stderr.writeln('Could not send a notification: ${e.runtimeType}');
     }
   }
 
@@ -144,21 +167,26 @@ class PushService(
     WebPushClient client,
     PushSubscriptionDto browser,
     String text,
+    Duration life,
+    Future<void> Function(String endpoint) forget,
+    Future<bool> Function()? isCurrent,
   ) async {
     final subscription = _parse(browser);
     if (subscription == null) {
-      return await _browsers.forget(browser.endpoint);
+      return await forget(browser.endpoint);
     }
     var sentAt = _clock();
     var outcome = await client.send(subscription, text, life: life);
     if (outcome == .unavailable) {
       await Future<void>.delayed(_retryAfter);
-      sentAt = _clock();
-      outcome = await client.send(subscription, text, life: life);
+      if (await isCurrent?.call() ?? true) {
+        sentAt = _clock();
+        outcome = await client.send(subscription, text, life: life);
+      }
     }
     _onOutcome?.call(outcome, subscription.endpoint.host, sentAt);
     if (outcome == .gone) {
-      await _browsers.forget(browser.endpoint);
+      await forget(browser.endpoint);
     } else if (outcome != .sent) {
       stderr.writeln(
         'No notification through ${subscription.endpoint.host}: '
@@ -242,7 +270,8 @@ class PushService(
   }
 }
 
-final _invalid = ApiError(
+/// The answer to a browser that this server sends nothing to.
+final invalidBrowser = ApiError(
   code: .validationFailed,
   message: 'This browser cannot get notifications from here.',
   fieldErrors: const {'endpoint': 'invalid'},

@@ -92,6 +92,7 @@ Future<OpenVenue> openVenue(
     weather: forecasting ?? () => weather,
     live: database.live,
     push: database.push,
+    orderNotices: database.orderNotices,
     venueCode: database.venueCode,
     takeaway: await database.takeaway('Europe/London', clock: clock),
     songs: database.songs,
