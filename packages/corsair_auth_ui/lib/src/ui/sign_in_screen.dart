@@ -253,7 +253,7 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                       context.read<PlayerAuthCubit>().clearMessages(),
                   onSubmitted: (_) => _emailFocus.requestFocus(),
                   label: 'Invite code',
-                  helper: 'The last part of your invite link',
+                  helper: 'Your invite link, or its last part',
                 ),
               ),
             Semantics(
