@@ -138,134 +138,127 @@ class _CartPageState extends State<CartPage> {
     final needsCode = table.state is TableFound && _cubit.needsVenueCode;
     final hasBadCode =
         needsCode && _hasTried && VenueCode.tryParse(_code.text) == null;
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                key: const ValueKey('tavern_order_cart_list'),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  for (final MapEntry(key: item, value: quantity)
-                      in state.cart.quantities.entries)
-                    Padding(
-                      key: ValueKey('cart ${item.id}'),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: .start,
-                              children: [
-                                Text(
-                                  item.item.name.resolve(widget.languageCode),
-                                  style: texts.name,
-                                ),
-                                if (item.options.isNotEmpty)
-                                  Text(
-                                    [
-                                      for (final option in item.options)
-                                        option.name.resolve(
-                                          widget.languageCode,
-                                        ),
-                                    ].join(', '),
-                                  ),
-                                Text(
-                                  strings.price(
-                                    Money(
-                                      minorUnits:
-                                          item.price.minorUnits * quantity,
-                                      currencyCode: item.price.currencyCode,
-                                    ),
-                                  ),
-                                ),
-                              ],
+    return RealmBarsAndBody(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            key: const ValueKey('tavern_order_cart_list'),
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final MapEntry(key: item, value: quantity)
+                  in state.cart.quantities.entries)
+                Padding(
+                  key: ValueKey('cart ${item.id}'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: .start,
+                          children: [
+                            Text(
+                              item.item.name.resolve(widget.languageCode),
+                              style: texts.name,
                             ),
-                          ),
-                          QuantityButtons(
-                            item: item,
-                            languageCode: widget.languageCode,
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  if (table.state is TableTakeaway)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Semantics(
-                        identifier: 'tavern_order_name_field',
-                        child: RealmTextField(
-                          key: const ValueKey('tavern_order_name_field'),
-                          controller: _name,
-                          enabled: state.canChange,
-                          textCapitalization: .words,
-                          autofillHints: const [AutofillHints.name],
-                          label: strings.pickupName,
-                          helper: strings.nameUse,
-                          error: hasBadName ? strings.badName : null,
-                          onChanged: (text) =>
-                              setState(() => _cubit.pickupName = text),
+                            if (item.options.isNotEmpty)
+                              Text(
+                                [
+                                  for (final option in item.options)
+                                    option.name.resolve(widget.languageCode),
+                                ].join(', '),
+                              ),
+                            Text(
+                              strings.price(
+                                Money(
+                                  minorUnits: item.price.minorUnits * quantity,
+                                  currencyCode: item.price.currencyCode,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  if (needsCode)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Semantics(
-                        identifier: 'tavern_order_code_field',
-                        child: RealmTextField(
-                          key: const ValueKey('tavern_order_code_field'),
-                          controller: _code,
-                          enabled: state.canChange,
-                          textCapitalization: .characters,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          label: strings.venueCode,
-                          helper: strings.codeUse,
-                          error: hasBadCode ? strings.badCode : null,
-                          onChanged: (text) =>
-                              setState(() => _cubit.venueCode = text),
-                        ),
+                      QuantityButtons(
+                        item: item,
+                        languageCode: widget.languageCode,
                       ),
-                    ),
-                  Semantics(
-                    identifier: 'tavern_order_note_field',
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              if (table.state is TableTakeaway)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Semantics(
+                    identifier: 'tavern_order_name_field',
                     child: RealmTextField(
-                      key: const ValueKey('tavern_order_note_field'),
-                      controller: _note,
+                      key: const ValueKey('tavern_order_name_field'),
+                      controller: _name,
                       enabled: state.canChange,
-                      minLines: 1,
-                      maxLines: 4,
-                      textCapitalization: .sentences,
-                      label: strings.note,
-                      hint: strings.noteHint,
-                      error: noteIsShort ? null : strings.noteTooLong,
-                      onChanged: (text) => setState(() => _cubit.note = text),
+                      textCapitalization: .words,
+                      autofillHints: const [AutofillHints.name],
+                      label: strings.pickupName,
+                      helper: strings.nameUse,
+                      error: hasBadName ? strings.badName : null,
+                      onChanged: (text) =>
+                          setState(() => _cubit.pickupName = text),
                     ),
                   ),
-                ],
+                ),
+              if (needsCode)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Semantics(
+                    identifier: 'tavern_order_code_field',
+                    child: RealmTextField(
+                      key: const ValueKey('tavern_order_code_field'),
+                      controller: _code,
+                      enabled: state.canChange,
+                      textCapitalization: .characters,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      label: strings.venueCode,
+                      helper: strings.codeUse,
+                      error: hasBadCode ? strings.badCode : null,
+                      onChanged: (text) =>
+                          setState(() => _cubit.venueCode = text),
+                    ),
+                  ),
+                ),
+              Semantics(
+                identifier: 'tavern_order_note_field',
+                child: RealmTextField(
+                  key: const ValueKey('tavern_order_note_field'),
+                  controller: _note,
+                  enabled: state.canChange,
+                  minLines: 1,
+                  maxLines: 4,
+                  textCapitalization: .sentences,
+                  label: strings.note,
+                  hint: strings.noteHint,
+                  error: noteIsShort ? null : strings.noteTooLong,
+                  onChanged: (text) => setState(() => _cubit.note = text),
+                ),
               ),
-            ),
+            ],
           ),
         ),
-        _BottomBar(
-          child: _send(
-            state,
-            strings,
-            table,
-            noteIsShort: noteIsShort,
-            missing: _hasTried && hasBadName
-                ? strings.badName
-                : hasBadCode
-                ? strings.badCode
-                : null,
-          ),
+      ),
+      footer: _BottomBar(
+        child: _send(
+          state,
+          strings,
+          table,
+          noteIsShort: noteIsShort,
+          missing: _hasTried && hasBadName
+              ? strings.badName
+              : hasBadCode
+              ? strings.badCode
+              : null,
         ),
-      ],
+      ),
     );
   }
 

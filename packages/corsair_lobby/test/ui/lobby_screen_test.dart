@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,18 +10,6 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
-
-/// With the real letters, because those of tests are far too wide to say what
-/// fits.
-Future<void> loadRealmFonts() async {
-  final loader = FontLoader(RealmTexts.sans);
-  for (final weight in ['Regular', 'Medium', 'Bold']) {
-    loader.addFont(
-      rootBundle.load('packages/realm_ui/fonts/RealmSans-$weight.ttf'),
-    );
-  }
-  await loader.load();
-}
 
 void main() {
   final fixedNow = DateTime.utc(2026, 6, 1, 12);
