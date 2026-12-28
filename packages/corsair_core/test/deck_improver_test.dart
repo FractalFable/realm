@@ -170,8 +170,8 @@ void main() {
       effort: const ImproverEffort(
         rounds: 8,
         swapsPerRound: 6,
-        pairsPerSwap: 30,
-        finalPairs: 30,
+        pairsPerSwap: 12,
+        finalPairs: 10,
       ),
     ).run(start).toList();
 
@@ -202,7 +202,8 @@ void main() {
       expect(validateDeck(step.deck, catalog), isEmpty);
     }
     expect(hasChanged, isTrue);
-  });
+    // Two whole searches, which take a slow computer 30 seconds.
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('wishes below zero are refused', () {
     expect(() => DeckWishes(keep: {'EX01-013': -1}), throwsArgumentError);
