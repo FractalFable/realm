@@ -320,9 +320,9 @@ class _Opponent extends StatelessWidget {
         if (advice != null && place >= 0)
           Text(
             advice.isBetter
-                ? '${percent(advice.result.matchupsBefore[place].winRate)} → '
-                      '${percent(advice.result.matchupsAfter[place].winRate)}'
-                : percent(advice.result.matchupsBefore[place].winRate),
+                ? '${percent(advice.result.matchupsBefore[place].wonShare)} → '
+                      '${percent(advice.result.matchupsAfter[place].wonShare)}'
+                : percent(advice.result.matchupsBefore[place].wonShare),
             style: context.texts.name,
           ),
       ],

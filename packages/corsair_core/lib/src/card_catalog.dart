@@ -604,7 +604,7 @@ class CardDefinition {
       }
       for (final condition in _flatten([
         ...ability.conditions,
-        for (final effect in _allSteps(ability.effects))
+        for (final effect in allSteps(ability.effects))
           if (effect is ConditionalEffect) ...effect.conditions,
       ])) {
         switch (condition) {
@@ -821,7 +821,7 @@ class CardDefinition {
           refuse("can only trash cards from its player's own hand.");
         }
       }
-      for (final effect in _allSteps(ability.effects)) {
+      for (final effect in allSteps(ability.effects)) {
         if (_effectProblem(abilities, ability, effect) case final problem?) {
           refuse(problem);
         }
@@ -834,7 +834,7 @@ class CardDefinition {
         if (_continuousProblem(type, ability) case final problem?) {
           refuse('is continuous, so it $problem');
         }
-      } else if (_allSteps(ability.effects)
+      } else if (allSteps(ability.effects)
           .any((e) => _reach(e)?.$1 == .continuous || e is CardRuleEffect)) {
         refuse('needs a duration for its effects.');
       }
@@ -865,27 +865,27 @@ class CardDefinition {
     {AbilityTrigger.onOpponentAttack, AbilityTrigger.onAttacked},
   ];
 
-  /// [steps] and those within them.
-  static Iterable<EffectStep> _allSteps(List<EffectStep> steps) => steps.expand(
+  /// [steps] and those within them, also those of each option.
+  static Iterable<EffectStep> allSteps(List<EffectStep> steps) => steps.expand(
     (e) => [
       e,
       if (e is ConditionalEffect) ...[
-        ..._allSteps(e.effects),
-        ..._allSteps(e.otherwise),
+        ...allSteps(e.effects),
+        ...allSteps(e.otherwise),
       ],
       if (e is ChooseOneEffect)
-        for (final option in e.options) ..._allSteps(option.effects),
-      if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
-      if (e is GuessTopDeckEffect) ..._allSteps(e.effects),
-      if (e is RevealHandEffect) ..._allSteps(e.effects),
-      if (e is PutOffEffect) ..._allSteps(e.effects),
-      if (e is OpponentDoesEffect) ..._allSteps(e.effects),
-      if (e is WithTargetEffect) ..._allSteps(e.effects),
-      if (e is PlayCardEffect) ..._allSteps(e.then),
+        for (final option in e.options) ...allSteps(option.effects),
+      if (e is RevealTopDeckEffect) ...allSteps(e.effects),
+      if (e is GuessTopDeckEffect) ...allSteps(e.effects),
+      if (e is RevealHandEffect) ...allSteps(e.effects),
+      if (e is PutOffEffect) ...allSteps(e.effects),
+      if (e is OpponentDoesEffect) ...allSteps(e.effects),
+      if (e is WithTargetEffect) ...allSteps(e.effects),
+      if (e is PlayCardEffect) ...allSteps(e.then),
       if (e is MayDoEffect) ...[
-        ..._allSteps(e.effects),
-        ..._allSteps(e.ifDone),
-        ..._allSteps(e.otherwise),
+        ...allSteps(e.effects),
+        ...allSteps(e.ifDone),
+        ...allSteps(e.otherwise),
       ],
     ],
   );
@@ -964,7 +964,7 @@ class CardDefinition {
         'cannot have "orMore" together with "downTo".',
       PutOffEffect(:final effects)
           when effects.isEmpty ||
-              _allSteps(effects)
+              allSteps(effects)
                   .any((e) => e is PutOffEffect || e is UseAbilityEffect) =>
         'cannot put that off.',
       PutOffEffect(at: .atEndOfBattle)
@@ -981,7 +981,7 @@ class CardDefinition {
         'puts something off until the end of a battle that there is not.',
       OpponentDoesEffect(:final effects)
           when effects.isEmpty ||
-              _allSteps(effects).any(
+              allSteps(effects).any(
                 (e) =>
                     e is PutOffEffect ||
                     e is OpponentDoesEffect ||
@@ -1368,7 +1368,7 @@ class CardDefinition {
               _eachStart(abilities).any(
                 (a) =>
                     a.trigger == trigger &&
-                    (_allSteps(a.effects).any((e) => e is UseAbilityEffect) ||
+                    (allSteps(a.effects).any((e) => e is UseAbilityEffect) ||
                         !a.oncePerTurn && _usesTrashedEvent(a)),
               ) =>
         'cannot use an ability with that trigger.',
@@ -1415,7 +1415,7 @@ class CardDefinition {
   }
 
   static bool _usesTrashedEvent(CardAbility ability) =>
-      _allSteps(ability.effects).any(
+      allSteps(ability.effects).any(
         (e) =>
             e is ActivateEventEffect &&
             e.target.zones.contains(TargetZone.trash),
@@ -1523,9 +1523,9 @@ class CardDefinition {
       return 'cannot have that "min".';
     }
     bool counted(EffectStep e) => e is DrawCardsEffect && e.perTriggerCard;
-    if (_allSteps(ability.effects).any(counted) &&
+    if (allSteps(ability.effects).any(counted) &&
         (!trigger.counts ||
-            _allSteps(ability.effects).where(counted).length !=
+            allSteps(ability.effects).where(counted).length !=
                 ability.effects.where(counted).length)) {
       return 'has nothing that "perTriggerCard" could count.';
     }
@@ -2363,7 +2363,7 @@ class CardCatalog {
     for (final card in byId.values) ...[
       ...card.keywords,
       for (final ability in card.abilities)
-        for (final step in CardDefinition._allSteps(ability.effects))
+        for (final step in CardDefinition.allSteps(ability.effects))
           if (step is GrantKeywordEffect) step.keyword,
     ],
   };
@@ -2378,7 +2378,7 @@ class CardCatalog {
       for (final ability in card.abilities) ...[
         ability.trigger,
         ?ability.orTrigger,
-        for (final step in CardDefinition._allSteps(ability.effects))
+        for (final step in CardDefinition.allSteps(ability.effects))
           if (step case GrantKeywordEffect(ability: final given?))
             given.trigger,
       ],

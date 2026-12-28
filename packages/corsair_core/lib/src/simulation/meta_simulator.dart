@@ -43,6 +43,10 @@ class const MatchupRecord({
   /// Share of matches won, from 0 to 1, or 0.5 before the first match.
   double get winRate => games == 0 ? 0.5 : (wins + unfinished / 2) / games;
 
+  /// Like [winRate], but a match without a winner is not won. A search needs
+  /// this, or it would look for decks whose matches never end.
+  double get wonShare => games == 0 ? 0.5 : wins / games;
+
   /// Share of the finished matches won when this deck took the first turn, from
   /// 0 to 1, or `null` if there are none.
   double? get winRateGoingFirst => _share(winsGoingFirst, lossesGoingFirst);

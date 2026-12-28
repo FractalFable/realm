@@ -305,6 +305,38 @@ void main() {
     );
   });
 
+  test('does not look for decks whose matches never end', () async {
+    final start = weakDeck();
+    final good = DeckForge(catalog).build(
+      name: 'Weak',
+      leader: catalog.require(start.leaderId),
+      seed: 1,
+      strength: 1,
+    );
+    final sign = start.mainDeck.first.cardId;
+    expect(good.mainDeck.any((e) => e.cardId == sign), isFalse);
+    bool isEndless(DeckList deck) => deck.mainDeck.first.cardId == sign;
+    final done =
+        await DeckImprover(
+                  catalog: catalog,
+                  meta: meta,
+                  effort: const ImproverEffort(
+                    rounds: 1,
+                    swapsPerRound: 2,
+                    pairsPerSwap: 48,
+                    finalPairs: 10,
+                  ),
+                )
+                .run(
+                  start,
+                  others: [good],
+                  player: _Scripted((pair) => 0.3, isEndless: isEndless),
+                )
+                .last
+            as ImproverDone;
+    expect(deckDifference(good, done.first), isEmpty);
+  });
+
   test('the result says which swaps led to it, and against whom', () async {
     final start = weakDeck();
     final weighted = [MetaDeck(deck: meta.first.deck, weight: 3), meta.last];
@@ -339,7 +371,7 @@ void main() {
     ]) {
       expect([for (final m in matchups) m.games], [60, 20]);
       final all = matchups.reduce((a, b) => a.plus(b));
-      expect(all.winRate, closeTo(winRate, 1e-9));
+      expect(all.wonShare, closeTo(winRate, 1e-9));
     }
   });
 
@@ -387,14 +419,18 @@ double _power(CardCatalog catalog, DeckList deck) =>
 
 /// Plays no real matches: [_chance] says how likely the deck wins a pair, and
 /// the seed decides.
-class _Scripted(final double Function(MatchPair pair) _chance)
-    implements PairPlayer {
+class _Scripted(
+  final double Function(MatchPair pair) _chance, {
+  final bool Function(DeckList deck)? isEndless,
+}) implements PairPlayer {
   @override
   Stream<(int, MatchupRecord)> play(List<MatchPair> pairs) async* {
     for (final (i, pair) in pairs.indexed) {
       yield (
         i,
-        pair.seed % 1000 < _chance(pair) * 1000
+        isEndless?.call(pair.deck) ?? false
+            ? const MatchupRecord(unfinished: 2)
+            : pair.seed % 1000 < _chance(pair) * 1000
             ? const MatchupRecord(winsGoingFirst: 1, winsGoingSecond: 1)
             : const MatchupRecord(lossesGoingFirst: 1, lossesGoingSecond: 1),
       );
