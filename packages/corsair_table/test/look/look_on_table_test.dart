@@ -132,22 +132,20 @@ void main() {
       await pump(tester, brightness: brightness);
       final colors = tester.element(find.byType(ZoneDivider).first).colors;
       Set<Color> lines() => {
-        for (final box in tester.widgetList<DecoratedBox>(
+        for (final paint in tester.widgetList<CustomPaint>(
           find.descendant(
             of: find.byType(ZoneDivider),
-            matching: find.byType(DecoratedBox),
+            matching: find.byType(CustomPaint),
           ),
         ))
-          ((box.decoration as BoxDecoration).gradient! as LinearGradient)
-              .colors[1]
-              .withValues(alpha: 1),
+          (paint.painter! as ZoneDividerPainter).color,
       };
       expect(find.byType(ZoneDivider), findsNWidgets(2));
-      expect(lines(), {colors.inkSoft});
+      expect(lines(), {colors.ink});
       looks.look = const PlayerLook();
       await tester.pumpAndSettle();
       expect(find.byType(ZoneDivider), findsNWidgets(2));
-      expect(lines(), {colors.lineStrong});
+      expect(lines(), {colors.inkSoft});
     });
   }
 

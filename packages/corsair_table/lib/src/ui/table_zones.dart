@@ -154,8 +154,8 @@ class const EmptySlot({
   }
 }
 
-/// A faint line between the Leader and the Stage, and the Characters beside
-/// them.
+/// A softly glowing line between the Leader and the Stage, and the Characters
+/// beside them.
 class const ZoneDivider({
   required final double height,
 
@@ -168,25 +168,42 @@ class const ZoneDivider({
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = isOnDesign
-        ? colors.inkSoft.withValues(alpha: 0.6)
-        : colors.lineStrong.withValues(alpha: 0.6);
-    final clear = color.withValues(alpha: 0);
-    return SizedBox(
-      width: width,
-      height: height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: .topCenter,
-            end: .bottomCenter,
-            colors: [clear, color, color, clear],
-            stops: const [0, 0.2, 0.8, 1],
-          ),
-        ),
-      ),
+    return CustomPaint(
+      size: Size(width, height),
+      painter: ZoneDividerPainter(isOnDesign ? colors.ink : colors.inkSoft),
     );
   }
+}
+
+/// Paints a [ZoneDivider]. Its glow takes no room of its own.
+class const ZoneDividerPainter(final Color color) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Offset.zero & size;
+    // Both fade out at the ends.
+    Paint fading(double alpha) {
+      final full = color.withValues(alpha: alpha);
+      final clear = color.withValues(alpha: 0);
+      return Paint()
+        ..shader = LinearGradient(
+          begin: .topCenter,
+          end: .bottomCenter,
+          colors: [clear, full, full, clear],
+          stops: const [0, 0.2, 0.8, 1],
+        ).createShader(line);
+    }
+
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(-2, 0, size.width + 2, size.height),
+        fading(0.6)..maskFilter = const MaskFilter.blur(.normal, 4),
+      )
+      ..drawRect(line, fading(0.85));
+  }
+
+  @override
+  bool shouldRepaint(ZoneDividerPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// The Energy of a player: how much is active, of all that is in play.
