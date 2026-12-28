@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:realm_client/src/file_app_storage.dart';
@@ -48,7 +49,10 @@ void main() {
   group('saveInFolder', () {
     test('never replaces a file', () {
       for (final text in ['one', 'two', 'three']) {
-        expect(saveInFolder(folder, name: 'log.json', text: text), isTrue);
+        expect(
+          saveInFolder(folder, name: 'log.json', bytes: utf8.encode(text)),
+          isTrue,
+        );
       }
       String read(String name) =>
           File('${folder.path}/$name').readAsStringSync();
@@ -59,7 +63,7 @@ void main() {
 
     test('says when there is no such folder', () {
       expect(
-        saveInFolder(Directory('${folder.path}/x'), name: 'a', text: ''),
+        saveInFolder(Directory('${folder.path}/x'), name: 'a', bytes: const []),
         isFalse,
       );
     });
