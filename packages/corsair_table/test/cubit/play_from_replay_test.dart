@@ -1,0 +1,232 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+
+void main() {
+  late MemoryAppStorage storage;
+  final catalog = buildDefaultCorsairCatalog();
+  final red = buildStarterDeck(.red);
+
+  setUp(() => storage = MemoryAppStorage());
+
+  TableCubit open() {
+    final cubit = TableCubit(
+      catalog: catalog,
+      localMatches: LocalMatchStore(storage),
+      matchLogs: MatchLogStore(storage),
+    );
+    addTearDown(cubit.close);
+    return cubit;
+  }
+
+  TableActive table(TableCubit cubit) => cubit.state as TableActive;
+
+  GameState stateOf(ReplayRecord record, [int? step]) =>
+      replayToStep(catalog, record, step ?? record.actions.length).valueOrNull!;
+
+  /// Plays [count] actions of [seat] the way a bot would.
+  Future<void> play(
+    TableCubit cubit,
+    int count, {
+    PlayerSeat seat = .p1,
+  }) async {
+    for (var i = 0; i < count; i++) {
+      final state = stateOf(cubit.localReplayRecord!);
+      if (state.isGameOver) return;
+      await cubit.submitAction(SoloBot(catalog).chooseAction(state, seat));
+      expect(table(cubit).errorBanner, isNull);
+    }
+  }
+
+  /// A finished match against the bot, and a step in the middle where [seat]
+  /// has to do something in their turn.
+  Future<(ReplayRecord, int)> playedMatch(
+    TableCubit cubit, {
+    PlayerSeat seat = .p1,
+  }) async {
+    await cubit.startSoloBot(
+      playerDeck: red,
+      botDeck: buildEx02StarterDeck(),
+      difficulty: .tactical,
+      seed: 5,
+      playerHandle: 'Ana',
+      botHandle: 'Solo Bot (Tactical)',
+    );
+    await play(cubit, 30);
+    await cubit.concede();
+    final record = cubit.localReplayRecord!;
+    final step = [
+      for (final (i, entry) in record.actions.indexed)
+        if (i > 20 && entry.actor == seat && entry.action is EndMainPhaseAction)
+          i,
+    ].first;
+    return (record, step);
+  }
+
+  test('goes on from the step that is shown, and back to it', () async {
+    final cubit = open();
+    final (record, step) = await playedMatch(cubit);
+    await cubit.openLocalReplay(initialStep: step);
+    final replay = table(cubit);
+    expect(cubit.canPlayFromHere, isTrue);
+
+    cubit.playFromHere();
+    final begun = table(cubit);
+    expect(begun.mode, TableMode.soloBot);
+    expect(begun.isTry, isTrue);
+    expect(begun.triedFrom, step);
+    expect(begun.isInteractive, isTrue);
+    expect(begun.p2Handle, 'Solo Bot (Tactical)');
+    expect(cubit.botDifficulty, BotDifficulty.tactical);
+    // The same cards, also those that nobody sees.
+    expect(
+      matchChecksum(stateOf(cubit.localReplayRecord!)),
+      matchChecksum(stateOf(record, step)),
+    );
+    expect(begun.projectedState.toJson(), replay.projectedState.toJson());
+
+    await play(cubit, 4);
+    final tried = cubit.localReplayRecord!;
+    expect(tried.actions.length, greaterThan(step));
+    expect(
+      [for (final entry in tried.actions.take(step)) entry.toJson()],
+      [for (final entry in record.actions.take(step)) entry.toJson()],
+    );
+    expect(table(cubit).triedFrom, step);
+
+    cubit.tryAgain();
+    expect(table(cubit).triedFrom, step);
+    expect(table(cubit).projectedState.toJson(), begun.projectedState.toJson());
+
+    await cubit.backToReplay();
+    expect(table(cubit).mode, TableMode.replay);
+    expect(table(cubit).isTry, isFalse);
+    expect(table(cubit).replayStep, step);
+    expect(
+      table(cubit).projectedState.toJson(),
+      replay.projectedState.toJson(),
+    );
+    // The review of the match knows it by this.
+    expect(table(cubit).replayRecord, same(replay.replayRecord));
+    expect(cubit.canPlayFromHere, isTrue);
+  });
+
+  test('a try leaves nothing behind, and keeps what was there', () async {
+    final (record, step) = await playedMatch(open());
+    // An unfinished match waits while an older one is looked at.
+    final waiting = open();
+    await waiting.startSoloBot(playerDeck: red, seed: 8);
+    await play(waiting, 3);
+    final kept = {...storage.texts};
+
+    final cubit = open();
+    await cubit.loadReplay(
+      record: record,
+      viewer: .p1,
+      initialStep: step,
+      difficulty: .standard,
+    );
+    cubit.playFromHere();
+    await play(cubit, 3);
+    expect(cubit.canMarkMoment, isFalse);
+    expect(cubit.markMoment(), isFalse);
+    // A report is still possible.
+    expect(cubit.matchLog(note: 'Odd')?.mode, MatchRecord.tryMode);
+    await cubit.concede();
+    expect(table(cubit).projectedState.isGameOver, isTrue);
+    expect(table(cubit).isTry, isTrue);
+    expect(cubit.canPlayAgain, isFalse);
+    expect(storage.texts, kept);
+    expect(await open().resumeLocalMatch(.soloBot), isTrue);
+  });
+
+  test('the next match is a normal one again', () async {
+    final cubit = open();
+    final (_, step) = await playedMatch(cubit);
+    await cubit.openLocalReplay(initialStep: step);
+    cubit.playFromHere();
+    await cubit.startSoloBot(playerDeck: red, seed: 9);
+    expect(table(cubit).isTry, isFalse);
+    await play(cubit, 2);
+    expect(cubit.matchLog()?.mode, 'soloBot');
+    expect(LocalMatchStore(storage).load(.soloBot)?.record.seed, 9);
+    // There is nothing to go back to.
+    final now = cubit.state;
+    cubit.tryAgain();
+    await cubit.backToReplay();
+    expect(cubit.state, now);
+  });
+
+  test('Player 2 of a match between people plays against a bot', () async {
+    final (record, step) = await playedMatch(open(), seat: .p2);
+    final cubit = open();
+    await cubit.loadReplay(
+      record: record,
+      p1Handle: 'Ana',
+      p2Handle: 'Ben',
+      viewer: .p2,
+      initialStep: step,
+    );
+    cubit.playFromHere();
+    expect(table(cubit).bottomHandle, 'Ben');
+    expect(table(cubit).topHandle, 'Ana (Bot)');
+    expect(table(cubit).isInteractive, isTrue);
+    expect(cubit.botDifficulty, BotDifficulty.planning);
+    await play(cubit, 3, seat: .p2);
+    final actors = {
+      for (final entry in cubit.localReplayRecord!.actions.skip(step))
+        entry.actor,
+    };
+    expect(actors, {PlayerSeat.p1, PlayerSeat.p2});
+    await cubit.concede();
+    expect(table(cubit).projectedState.winner, PlayerSeat.p1);
+    await cubit.backToReplay();
+    expect(table(cubit).p1Handle, 'Ana');
+    expect(table(cubit).projectedState.viewer, ViewerRole.p2);
+  });
+
+  test('whoever takes the side of the bot changes places with it', () async {
+    final cubit = open();
+    final (_, step) = await playedMatch(cubit, seat: .p2);
+    await cubit.openLocalReplay(viewer: .p2, initialStep: step);
+    cubit.playFromHere();
+    expect(table(cubit).bottomSeat, PlayerSeat.p2);
+    expect(table(cubit).bottomHandle, 'Ana');
+    expect(table(cubit).topHandle, 'Solo Bot (Tactical)');
+    await cubit.backToReplay();
+    expect(table(cubit).p1Handle, 'Ana');
+  });
+
+  test('from a step of the opponent, the bot goes on first', () async {
+    final cubit = open();
+    final (record, _) = await playedMatch(cubit);
+    final step = record.actions.lastIndexWhere((entry) => entry.actor == .p2);
+    await cubit.openLocalReplay(initialStep: step);
+    cubit.playFromHere();
+    expect(table(cubit).isInteractive, isTrue);
+    expect(cubit.localReplayRecord!.actions.length, greaterThan(step));
+  });
+
+  test('practice goes on as practice', () async {
+    final cubit = open();
+    await cubit.startGoldfish(playerDeck: red, seed: 7);
+    await play(cubit, 6);
+    await cubit.openLocalReplay(initialStep: 3);
+    cubit.playFromHere();
+    expect(table(cubit).mode, TableMode.goldfish);
+    expect(table(cubit).p2Handle, 'Goldfish');
+  });
+
+  test('nothing goes on from the end of a match', () async {
+    final cubit = open();
+    expect(cubit.canPlayFromHere, isFalse);
+    final (record, _) = await playedMatch(cubit);
+    expect(cubit.canPlayFromHere, isFalse);
+    await cubit.openLocalReplay(initialStep: record.actions.length);
+    expect(cubit.canPlayFromHere, isFalse);
+    final now = cubit.state;
+    cubit.playFromHere();
+    expect(cubit.state, now);
+  });
+}

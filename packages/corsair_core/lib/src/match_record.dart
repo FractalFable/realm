@@ -332,6 +332,10 @@ class const MatchRecord({
   /// The version of [toJson].
   static const int version = 1;
 
+  /// The [mode] of a match that went on from a moment of a replay, to try
+  /// something else there. It says nothing about how well anybody plays.
+  static const String tryMode = 'try';
+
   /// Whether this match still goes the way it went, action for action, with
   /// [catalog]. If not, a replay of it would show something else.
   bool goesTheSameWith(CardCatalog catalog) {
