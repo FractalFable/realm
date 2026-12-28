@@ -21,6 +21,9 @@ class const MatchPair({
   required final int seed,
   final BotDifficulty difficulty = .tactical,
 
+  /// How well [opponent] is played, or `null` for as well as [deck].
+  final BotDifficulty? opponentDifficulty,
+
   /// How long the bots think at [BotDifficulty.planning].
   final PlanningEffort effort = const PlanningEffort(),
 }) {
@@ -29,6 +32,10 @@ class const MatchPair({
     opponent: DeckList.fromJson((json['opponent']! as Map).cast()),
     seed: json['seed']! as int,
     difficulty: BotDifficulty.fromName(json['difficulty']! as String),
+    opponentDifficulty: switch (json['opponentDifficulty']) {
+      final String name => BotDifficulty.fromName(name),
+      _ => null,
+    },
     effort: PlanningEffort(
       guesses: json['guesses']! as int,
       moves: json['moves']! as int,
@@ -40,6 +47,7 @@ class const MatchPair({
     'opponent': opponent.toJson(),
     'seed': seed,
     'difficulty': difficulty.name,
+    'opponentDifficulty': ?opponentDifficulty?.name,
     'guesses': effort.guesses,
     'moves': effort.moves,
   };
@@ -54,7 +62,8 @@ class const MatchPair({
         first: isFirst ? deck : opponent,
         second: isFirst ? opponent : deck,
         seed: seed,
-        difficulty: difficulty,
+        difficulty: isFirst ? difficulty : opponentDifficulty ?? difficulty,
+        secondDifficulty: isFirst ? opponentDifficulty : difficulty,
         effort: effort,
       )) {
         if (match == null) {

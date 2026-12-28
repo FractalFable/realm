@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:meta/meta.dart';
 
 import 'card_catalog.dart';
+import 'card_fit.dart';
 import 'deck.dart';
 import 'rng.dart';
 
@@ -101,6 +102,94 @@ class DeckForge {
     );
   }
 
+  /// [start] with the cards that it still needs to be a whole deck: those that
+  /// go best with the ones it has and with its Leader, and that give it
+  /// something to play on each turn. Nothing leaves it.
+  ///
+  /// Cards named in [avoid] by their base IDs don't come in. Throws
+  /// [ArgumentError] if [format] leaves too few cards.
+  DeckList complete(
+    DeckList start, {
+    GameFormat? format,
+    Set<String> avoid = const {},
+  }) {
+    final leader = catalog.require(start.leaderId);
+    final counts = <String, int>{};
+    final held = <_Slot, int>{};
+    for (final DeckEntry(:cardId, :count) in start.mainDeck) {
+      final card = catalog.require(cardId);
+      counts.update(card.baseCardId, (n) => n + count, ifAbsent: () => count);
+      held.update(_Slot.of(card), (n) => n + count, ifAbsent: () => count);
+    }
+    final size = catalog.rules.minDeckSize;
+    var left = size - start.mainDeckCount;
+    if (left <= 0) {
+      return start;
+    }
+    final fit = CardFit([
+      leader,
+      for (final entry in start.mainDeck) catalog.require(entry.cardId),
+    ]);
+    final scores = {
+      for (final card in cardsFor(leader))
+        if (!avoid.contains(card.baseCardId))
+          ?_printingFor(card, format): worth(card, leader) + 4 * fit.of(card),
+    };
+    final ranked = scores.keys.toList()
+      ..sort((a, b) {
+        final difference = scores[b]!.compareTo(scores[a]!);
+        return difference != 0 ? difference : a.id.compareTo(b.id);
+      });
+    final added = <String, int>{};
+    void take(Iterable<CardDefinition> cards, int wanted) {
+      var missing = min(wanted, left);
+      for (final card in cards) {
+        final has = counts[card.baseCardId] ?? 0;
+        final room = catalog.maxCopiesFor(card.baseCardId, format: format);
+        final count = min(missing, room - has);
+        if (count > 0) {
+          counts[card.baseCardId] = has + count;
+          added.update(card.id, (n) => n + count, ifAbsent: () => count);
+          missing -= count;
+          left -= count;
+        }
+      }
+    }
+
+    for (final slot in _Slot.values) {
+      final wanted = (size * slot.share).round() - (held[slot] ?? 0);
+      take(ranked.where(slot.holds), wanted);
+    }
+    // Whatever a slot had too few cards for goes to the others.
+    take(ranked, left);
+    if (left > 0) {
+      throw ArgumentError.value(start.name, 'start', 'Too few cards fit it.');
+    }
+    return DeckList(
+      name: start.name,
+      leaderId: start.leaderId,
+      mainDeck: [
+        for (final DeckEntry(:cardId, :count) in start.mainDeck)
+          DeckEntry(cardId: cardId, count: count + (added.remove(cardId) ?? 0)),
+        for (final MapEntry(:key, :value) in added.entries)
+          DeckEntry(cardId: key, count: value),
+      ],
+    );
+  }
+
+  /// The first printing of [card] that [format] allows.
+  CardDefinition? _printingFor(CardDefinition card, GameFormat? format) {
+    bool isAllowed(CardDefinition printing) =>
+        format == null ||
+        format.packIds.isEmpty ||
+        format.allowsPack(catalog.packIdFor(printing.id) ?? '');
+    return isAllowed(card)
+        ? card
+        : catalog.manifest.cards
+              .where((c) => c.baseCardId == card.baseCardId && isAllowed(c))
+              .firstOrNull;
+  }
+
   /// [count] different cards to offer to somebody who plays [leader], without
   /// those in [except]. Cards that share a trait with the Leader come up more
   /// often, and cards without any effect less often.
@@ -182,6 +271,9 @@ enum _Slot(final double share) {
   middle(0.26),
   big(0.2),
   other(0.16);
+
+  static _Slot of(CardDefinition card) =>
+      values.firstWhere((slot) => slot.holds(card));
 
   bool holds(CardDefinition card) {
     final cost = card.cost ?? 0;

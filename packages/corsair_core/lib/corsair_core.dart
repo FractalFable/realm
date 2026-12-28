@@ -7,6 +7,7 @@ export 'src/ability.dart';
 export 'src/bot_network.dart';
 export 'src/bot_thoughts.dart';
 export 'src/card_catalog.dart';
+export 'src/card_fit.dart';
 export 'src/card_lists.dart';
 export 'src/deck.dart';
 export 'src/deck_forge.dart';

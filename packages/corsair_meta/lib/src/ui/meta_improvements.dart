@@ -187,6 +187,13 @@ class _Improvement extends StatelessWidget {
             '${percent(winRateBefore)}. The gain can be '
             'off by up to ${(margin * 100).ceil()} points.',
           ),
+          if (improvement.isAgainstWeakPlayers)
+            Text(
+              'Against good players this deck still loses nearly every match. '
+              'So here its opponents played worse, and only the difference '
+              'counts.',
+              style: context.texts.small,
+            ),
           for (final MapEntry(key: card, value: copies) in changes)
             Text(
               '${copies > 0 ? '+' : '−'}${copies.abs()} '

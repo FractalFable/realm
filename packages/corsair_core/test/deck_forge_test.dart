@@ -66,6 +66,81 @@ void main() {
     );
   });
 
+  test('completes a deck around a few cards, for every Leader', () {
+    for (final leader in leaders) {
+      final few = [
+        for (final card in forge.cardsFor(leader).take(3))
+          DeckEntry(cardId: card.id, count: 2),
+      ];
+      final start = DeckList(name: 'Idea', leaderId: leader.id, mainDeck: few);
+      final whole = forge.complete(start);
+      expect(validateDeck(whole, catalog), isEmpty, reason: leader.id);
+      expect(whole.name, 'Idea');
+      final difference = deckDifference(start, whole);
+      expect(difference.values.every((copies) => copies > 0), isTrue);
+      expect(forge.complete(start).toJson(), whole.toJson());
+      expect(forge.complete(whole), same(whole));
+    }
+  });
+
+  test('completes a deck only with cards that are wanted and allowed', () {
+    final leader = leaders.first;
+    final start = DeckList(name: 'Idea', leaderId: leader.id, mainDeck: []);
+    final free = forge.complete(start);
+    final [unwanted, banned, limited, ...] = [
+      for (final entry in free.mainDeck) entry.cardId,
+    ];
+    final format = GameFormat(
+      id: 'test',
+      name: 'Test',
+      bannedBaseIds: {banned},
+      restrictedBaseIds: {limited: 1},
+    );
+    final deck = forge.complete(start, format: format, avoid: {unwanted});
+    expect(validateDeck(deck, catalog, format: format), isEmpty);
+    final counts = {for (final e in deck.mainDeck) e.cardId: e.count};
+    expect(counts[unwanted], isNull);
+    expect(counts[banned], isNull);
+    expect(counts[limited], 1);
+    expect(
+      () => forge.complete(
+        start,
+        avoid: {for (final card in forge.pool) card.baseCardId},
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('completes a deck with reprints if a format has only those', () {
+    final manifest = buildStarterCatalog().manifest;
+    final reprints = CardCatalog.merge([
+      manifest,
+      CardPackManifest.fromJson({
+        ...manifest.toJson(),
+        'packId': 'reprints',
+        'cards': [
+          for (final card in manifest.cards)
+            {...card.toJson(), 'id': '${card.id}_p1'},
+        ],
+      }),
+    ]);
+    final format = GameFormat(
+      id: 'new',
+      name: 'New',
+      packIds: const {'reprints'},
+    );
+    final leader = reprints.search(type: .leader).last;
+    final deck = DeckForge(reprints).complete(
+      DeckList(
+        name: 'Idea',
+        leaderId: '${leader.baseCardId}_p1',
+        mainDeck: const [],
+      ),
+      format: format,
+    );
+    expect(validateDeck(deck, reprints, format: format), isEmpty);
+  });
+
   test('offers different cards in the colors of the Leader', () {
     final seen = <String>{};
     for (var seed = 1; seed <= 40; seed++) {
