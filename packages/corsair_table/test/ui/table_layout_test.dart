@@ -1199,6 +1199,63 @@ void main() {
     },
   );
 
+  testWidgets(
+    'cards that cannot be played are dark, but only in the own turn',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = await pump(tester, const Size(1920, 1080));
+      Set<String> handWhere(bool Function(BoardCardTile tile) isSo) => {
+        for (final id in ['h1', 'h2', 'h3', 'h4'])
+          if (isSo(tester.widget(_key('corsair_hand_$id')))) id,
+      };
+      Future<void> show(ActiveBattle? battle, {int? energy}) async {
+        final state = midGame(catalog, 'layout', battle: battle).toJson();
+        if (energy != null) {
+          (state['p1']! as Map<String, Object?>)['activeEnergy'] = energy;
+        }
+        repo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState.fromJson(state),
+            p1Handle: 'Alpha',
+            p2Handle: 'Beta',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // They cost 2, 1, 3, and 7, and there are 3 Energy.
+      expect(handWhere((tile) => tile.dimmed), {'h4'});
+      expect(handWhere((tile) => tile.lacksEnergy), {'h4'});
+      expect(
+        tester.getSemantics(_key('corsair_hand_h4')).label,
+        contains('not enough Energy'),
+      );
+
+      await show(null, energy: 1);
+      expect(handWhere((tile) => tile.dimmed), {'h1', 'h3', 'h4'});
+      expect(handWhere((tile) => tile.lacksEnergy), {'h1', 'h3', 'h4'});
+
+      // The own attack changes nothing about what is too expensive.
+      ActiveBattle attackOf(PlayerSeat seat, BattleStep step) => ActiveBattle(
+        attackerSeat: seat,
+        attackerInstanceId: seat == .p1 ? 'a1' : 'b1',
+        defenderSeat: seat.opponent,
+        targetInstanceId: seat == .p1 ? 'b2' : 'a2',
+        step: step,
+      );
+      await show(attackOf(.p1, .block), energy: 1);
+      expect(handWhere((tile) => tile.dimmed), {'h1', 'h3', 'h4'});
+
+      // In the turn of the opponent, cards are for defending.
+      for (final step in [BattleStep.block, BattleStep.counter]) {
+        await show(attackOf(.p2, step), energy: 0);
+        expect(handWhere((tile) => tile.dimmed), isEmpty, reason: '$step');
+        expect(handWhere((tile) => tile.lacksEnergy), isEmpty, reason: '$step');
+      }
+      semantics.dispose();
+    },
+  );
+
   testWidgets('shows the artwork of the app, and its own where there is none', (
     tester,
   ) async {

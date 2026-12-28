@@ -78,6 +78,8 @@ class BoardCardTile extends StatelessWidget {
     this.place,
     this.highlighted = false,
     this.faded = false,
+    this.dimmed = false,
+    this.lacksEnergy = false,
     this.inBattle = false,
     this.isWaiting = false,
     this.isAbout = false,
@@ -149,6 +151,14 @@ class BoardCardTile extends StatelessWidget {
   /// Whether it steps back, because others are to be chosen from.
   final bool faded;
 
+  /// Whether it is in the hand and cannot be played now, which makes it darker
+  /// and greyer than the ones that can.
+  final bool dimmed;
+
+  /// Whether there is too little Energy for [effectiveCost], which is red then,
+  /// also where only the picture has it otherwise.
+  final bool lacksEnergy;
+
   /// Whether this card is currently participating in an active battle.
   final bool inBattle;
 
@@ -204,6 +214,7 @@ class BoardCardTile extends StatelessWidget {
       attachedEnergy: attachedEnergy,
       inPlay: inPlay,
       isBare: _Marks._isBare(context, definition),
+      lacksEnergy: lacksEnergy,
     );
     final hasTrigger = definition.hasLifeTrigger;
     final width = this.width ?? (compact ? 92.0 : 114.0);
@@ -261,6 +272,10 @@ class BoardCardTile extends StatelessWidget {
       if (showsShield) 'can block',
       if (inBattle) 'in battle',
       if (isWaiting) 'waits for your answer',
+      if (lacksEnergy)
+        'not enough ${words.energy}'
+      else if (dimmed)
+        'not playable now',
       if (place != null) 'chosen as number $place',
       ?cue?.semantics,
     ];
@@ -279,7 +294,7 @@ class BoardCardTile extends StatelessWidget {
             reach: width * 0.16,
             corners: .circular(10),
             child: CustomFrameLight(
-              shape: faded ? null : frame,
+              shape: faded || dimmed ? null : frame,
               seed: definition.id.hashCode,
               isFrameFree: !isPointedAt,
               glows: borderWidth == 1 && !isPointedAt,
@@ -343,6 +358,7 @@ class BoardCardTile extends StatelessWidget {
                                   alpha: faded ? 0.5 : 0.25,
                                 ),
                               ),
+                            if (dimmed) const _Dimmed(),
                             // Below the numbers, which stay whole.
                             if (frame == null) ?pointerRing,
                             Padding(
@@ -360,6 +376,7 @@ class BoardCardTile extends StatelessWidget {
                               CustomFrameBase(
                                 key: const ValueKey('corsair_custom_border'),
                                 shape: frame,
+                                isDimmed: dimmed,
                               ),
                               ?pointerRing,
                             ],
@@ -385,6 +402,20 @@ class BoardCardTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Takes most of the color and light from what is below it. In both themes it
+/// gets darker, because a lighter card would look like a chosen one.
+class const _Dimmed() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    key: ValueKey('corsair_tile_dimmed'),
+    decoration: BoxDecoration(
+      color: Color(0xD9808080),
+      backgroundBlendMode: .saturation,
+    ),
+    child: ColoredBox(color: Color(0x8C000000)),
+  );
 }
 
 /// Tells [builder] whether the mouse pointer is on what it builds.
@@ -451,6 +482,7 @@ class _Marks {
     required this.inPlay,
     this.attachedEnergy = 0,
     this.isBare = false,
+    this.lacksEnergy = false,
   }) : cost = cost ?? definition.cost,
        power = definition.type == .stage ? null : power ?? definition.power;
 
@@ -464,6 +496,9 @@ class _Marks {
 
   /// Whether the picture is the player's own, and says nothing about the card.
   final bool isBare;
+
+  /// Whether there is too little Energy for [cost].
+  final bool lacksEnergy;
 
   static bool _isBare(BuildContext context, CardDefinition card) =>
       CardPicturesScope.maybeOf(context)
@@ -486,7 +521,7 @@ class _Marks {
   late final bool showsCost =
       definition.type != .leader &&
       cost != null &&
-      (costModified || pictured != null || isBare);
+      (costModified || lacksEnergy || pictured != null || isBare);
 
   // In play, the number that counts is always in the same corner. A card in the
   // hand has only what differs from the printed one.
@@ -681,6 +716,7 @@ class CardMarks extends StatelessWidget {
                   value: cost!,
                   printed: printed.cost,
                   isLowGood: true,
+                  isRefused: _marks.lacksEnergy,
                   fontSize: 14,
                   covers: Size(width * 0.2, width * 0.16),
                 )
@@ -1342,12 +1378,13 @@ class _StatPill extends StatelessWidget {
   });
 
   /// The number [value], with an arrow and a color if it is not the [printed]
-  /// one.
+  /// one. One that [isRefused] is red, whatever is printed.
   factory _StatPill.number(
     BuildContext context, {
     required int value,
     required int? printed,
     bool isLowGood = false,
+    bool isRefused = false,
     IconData? icon,
     double fontSize = 11,
     Size covers = .zero,
@@ -1355,7 +1392,10 @@ class _StatPill extends StatelessWidget {
   }) {
     final colors = context.colors;
     final isUp = value > (printed ?? value);
-    final (background, foreground, border) = value == (printed ?? value)
+    final isChanged = value != (printed ?? value);
+    final (background, foreground, border) = isRefused
+        ? (_refused, _onRefused, null)
+        : !isChanged
         ? (colors.surface, colors.ink, null)
         : isUp != isLowGood
         ? (colors.leafSoft, colors.onLeafSoft, colors.leaf)
@@ -1363,7 +1403,7 @@ class _StatPill extends StatelessWidget {
     return _StatPill(
       key: key,
       icon: icon,
-      prefix: border == null
+      prefix: !isChanged
           ? null
           : isUp
           ? '↑'
@@ -1376,6 +1416,10 @@ class _StatPill extends StatelessWidget {
       covers: covers,
     );
   }
+
+  // A real red in both themes: the one for text is pink in the dark theme.
+  static const _refused = Color(0xFFC62828);
+  static const _onRefused = Color(0xFFFFFFFF);
 
   final String? prefix;
   final IconData? icon;

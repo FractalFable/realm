@@ -2499,6 +2499,20 @@ class const _HandCards({
         asked is SelectTargetsPrompt ||
         active.isViewerDefending && projected.battle?.step == .counter;
     final isSelected = active.selectedHandInstanceId == card.instanceId;
+    // Also while the player's own attack goes on, so that the hand does not
+    // light up and go dark again with each one.
+    final isTurnToPlay =
+        active.isPlaying &&
+        projected.phase == .main &&
+        projected.activePlayer == active.bottomSeat &&
+        (projected
+                .turnPhase(catalog.rules)
+                ?.actions
+                .contains(RulesAction.play) ??
+            false) &&
+        !isAsked &&
+        !isChoosing;
+    final lacksEnergy = isTurnToPlay && cost > active.bottomBoard.activeEnergy;
     final tile = PreviewOnHover(
       card: PreviewedCard(definition: def, words: words, cost: cost),
       child: EffectAnchor(
@@ -2521,6 +2535,10 @@ class const _HandCards({
           place: placeAmong(chosen, card.instanceId),
           highlighted: isAsked || canCounter || canPlay,
           faded: !isAsked && !canCounter && isChoosing,
+          dimmed:
+              lacksEnergy ||
+              isTurnToPlay && active.isViewerMainPhase && !canPlay,
+          lacksEnergy: lacksEnergy,
           onTap: !active.isInteractive
               ? null
               : isAsked
