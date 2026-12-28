@@ -80,8 +80,14 @@ void main() {
     expect(tableOf(cubit).opponentActing, isTrue);
     expect(tableOf(cubit).isInteractive, isFalse);
     await tester.pump(const Duration(milliseconds: 200));
-    // At the top, and for a moment in the middle.
-    expect(find.text("Solo Bot's turn"), findsNWidgets(2));
+    // At the top, and for a moment in the middle: the letters, and below them
+    // their outline, which keeps them readable on any picture.
+    final turn = find.text("Solo Bot's turn");
+    expect(turn, findsNWidgets(3));
+    final outlines = tester
+        .widgetList<Text>(turn)
+        .where((text) => text.style?.foreground?.style == .stroke);
+    expect(outlines, hasLength(1));
     // What is kept is already the outcome.
     expect(cubit.localReplayRecord!.actions.last.seq, outcome.sequence);
 
@@ -205,6 +211,30 @@ void main() {
     expect(opacity(), 0);
     await tester.pumpAndSettle();
     expect(opacity(), 1);
+  });
+
+  testWidgets('only the last turn is announced, on a phone too', (
+    tester,
+  ) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    await tester.pumpAndSettle();
+    Iterable<Text> outlined() => tester
+        .widgetList<Text>(find.byType(Text))
+        .where((text) => text.style?.foreground?.style == .stroke);
+    await tester.tap(_key('corsair_end_turn'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(outlined().single.data, "Solo Bot's turn");
+    cubit.skipOpponentSteps();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(outlined().single.data, 'Your turn');
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(outlined(), isEmpty);
   });
 
   testWidgets('nothing moves for people who do not want it', (tester) async {
