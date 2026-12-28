@@ -23,7 +23,7 @@ class const PlayedResult({
   required final String opponentLeaderId,
 
   /// Whether the player had the first turn. `null` if nobody chose, as when
-  /// somebody gave up before.
+  /// somebody gave up before, or with rules that leave it to chance.
   required final bool? wentFirst,
   required final bool won,
 

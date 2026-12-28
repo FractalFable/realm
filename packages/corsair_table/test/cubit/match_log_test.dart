@@ -511,6 +511,26 @@ void main() {
       expect(kept(store), ['a', 'b', 'c']);
     });
 
+    test('are repaired before a log goes, whatever is saved', () {
+      final store = MatchLogStore(storage, maxLogs: 2);
+      for (final next in [finished('v', mode: 'voyage'), finished('b')]) {
+        store.forgetAll();
+        ['a', 'b'].map(finished).forEach(store.save);
+        storage.write('match_results', 'damaged');
+        store.save(next);
+        storage.remove('match_log.a');
+        expect(kept(store), ['a', 'b'], reason: next.id);
+      }
+    });
+
+    test('do not take all logs with them if there is never room', () {
+      final store = MatchLogStore(storage);
+      final ids = [for (var i = 0; i < 12; i++) 'm$i'];
+      ids.map(finished).forEach(store.save);
+      MatchLogStore(_FullStorage(storage, refused: 1000)).save(finished('new'));
+      expect(store.ids, [...ids.skip(5), 'new']);
+    });
+
     test('are limited in number', () {
       final store = MatchLogStore(storage, maxLogs: 1)..save(finished('0'));
       final one = store.results().single.toJson();

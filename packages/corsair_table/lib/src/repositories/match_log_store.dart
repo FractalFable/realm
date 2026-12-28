@@ -56,37 +56,38 @@ class const MatchLogStore(
 
   /// How the finished matches against the bot ended, from the oldest to the
   /// newest, also of those whose log is gone.
-  List<PlayedResult> results() {
+  List<PlayedResult> results() =>
+      _keptResults() ?? [for (final log in loadAll()) ?PlayedResult.of(log)];
+
+  /// `null` if there are none yet, or none that this version can read. The logs
+  /// still know the last ones then.
+  List<PlayedResult>? _keptResults() {
     try {
-      if (_storage.read(_results) case final text?) {
-        return [
+      return switch (_storage.read(_results)) {
+        final text? => [
           for (final json in jsonDecode(text) as List<Object?>)
             PlayedResult.fromJson(json! as Map<String, Object?>),
-        ];
-      }
-      // Damaged, or from another version. The logs still know the last ones.
+        ],
+        null => null,
+      };
+      // Whatever is wrong with it.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
-      _storage.remove(_results);
+      return null;
     }
-    return [for (final log in loadAll()) ?PlayedResult.of(log)];
   }
 
   /// What to keep as [results] with [log], or `null` if that is there already.
-  /// The first time, this has those of the logs from before there were results,
-  /// which are about to go.
+  /// Without any, this has those of the logs, which can be about to go.
   String? _resultsWith(MatchRecord log) {
     final result = PlayedResult.of(log);
-    final isFirst = _storage.read(_results) == null;
-    if (result == null && !isFirst) {
-      return null;
-    }
-    final kept = results();
-    if (!isFirst && kept.any((other) => other.id == log.id)) {
+    final kept = _keptResults();
+    if (kept != null &&
+        (result == null || kept.any((other) => other.id == log.id))) {
       return null;
     }
     final all = [
-      for (final other in kept)
+      for (final other in kept ?? results())
         if (other.id != log.id) other,
       ?result,
     ];
@@ -94,6 +95,10 @@ class const MatchLogStore(
       all.skip(max(0, all.length - PlayedResult.maxCount)).toList(),
     );
   }
+
+  /// All [results] take about as much room as this many logs. Letting more go
+  /// for them would not help.
+  static const _maxDroppedForResults = 5;
 
   /// Keeps [log] instead of what it was before, and lets old ones go for it.
   void save(MatchRecord log) {
@@ -116,7 +121,13 @@ class const MatchLogStore(
     }
 
     if (_resultsWith(log) case final results?) {
-      while (!_storage.write(_results, results) && dropOldest()) {}
+      for (
+        var dropped = 0;
+        !_storage.write(_results, results) &&
+            dropped < _maxDroppedForResults &&
+            dropOldest();
+        dropped++
+      ) {}
     }
     while (isTooMuch() && dropOldest()) {}
     // The list needs room, too.
