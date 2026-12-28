@@ -38,10 +38,23 @@ class const ImproverEffort({
   /// Pairs of matches that show how strong the opponents may be.
   int get _trialPairs => math.min(12, pairsPerSwap);
 
+  /// Pairs of matches after which only one of several first decks is left.
+  int get _draftPairs => math.min(48, pairsPerSwap);
+
+  /// How many of [drafts] first decks play all of [_draftPairs].
+  static int _goodDrafts(int drafts) => (drafts / 3).ceil();
+
   /// Most matches that one improvement can take. Most of them take nearly as
   /// many, and only weak decks need them all.
-  int get maxGames {
-    var pairs = finalPairs * 4 + _trialPairs * BotDifficulty.values.length;
+  int get maxGames => maxGamesWith(1);
+
+  /// Like [maxGames], if the search first chooses one of [drafts] decks.
+  int maxGamesWith(int drafts) {
+    var pairs =
+        finalPairs * 4 + _trialPairs * BotDifficulty.values.length * drafts;
+    if (drafts > 1) {
+      pairs += _goodDrafts(drafts) * (_draftPairs - _trialPairs);
+    }
     var played = 0;
     var competing = swapsPerRound;
     for (final (target, survivors) in stages) {
@@ -129,13 +142,16 @@ final class const ImproverChecking({
 }) extends ImproverProgress;
 
 /// The search is over. If the final check could not confirm that the changes
-/// help, [deck] is the deck from the start, and [after] equals [before].
+/// help, [deck] is [first], and [after] equals [before].
 final class const ImproverDone({
   required super.deck,
   required super.gamesPlayed,
   required super.swaps,
 
-  /// Win rate of the first deck against the meta, in the final check.
+  /// The deck that the changes began with.
+  required final DeckList first,
+
+  /// Win rate of [first] against the meta, in the final check.
   required final double before,
 
   /// Win rate of [deck] against the meta, in the final check.
@@ -206,16 +222,29 @@ class DeckImprover {
   /// an [ImproverDone]. [player] decides where the matches are played, and by
   /// default that is here.
   ///
-  /// Fails with an [ArgumentError] if [start] is not legal.
-  Stream<ImproverProgress> run(DeckList start, {PairPlayer? player}) async* {
-    checkMetaDecks([MetaDeck(deck: start)], catalog, format: format);
+  /// With [others], such as those of `DeckForge.drafts`, it first finds out which
+  /// of all these decks for the same Leader wins most, and goes on with that.
+  ///
+  /// Fails with an [ArgumentError] if one of them is not legal.
+  Stream<ImproverProgress> run(
+    DeckList start, {
+    List<DeckList> others = const [],
+    PairPlayer? player,
+  }) async* {
+    final drafts = [start, ...others];
+    checkMetaDecks(
+      [for (final deck in drafts) MetaDeck(deck: deck)],
+      catalog,
+      format: format,
+    );
+    if (others.any((deck) => deck.leaderId != start.leaderId)) {
+      throw ArgumentError.value(others, 'others', 'Need the same Leader.');
+    }
     final opponents = _opponents(
       math.max(effort.pairsPerSwap, effort.finalPairs),
     );
-    final pool = _pool(start);
-    final values = _CardValues(simulationSeed(seed, 0), _hunches(start, pool));
-    final original = start.expandMainDeck();
-    var best = original;
+    var first = start;
+    var best = first.expandMainDeck();
     final swaps = <DeckSwap>[];
     var games = 0;
 
@@ -261,23 +290,46 @@ class DeckImprover {
 
     var level = difficulty;
     // Lower levels for as long as the deck has too few chances.
-    while (level.index > 0) {
-      final trial = _Trial(best);
+    while (level.index > 0 || drafts.length > 1) {
+      final trials = [for (final deck in drafts) _Trial(deck.expandMainDeck())];
       final trialSeed = simulationSeed(seed, effort.rounds + 3 + level.index);
-      final pairs = effort._trialPairs;
-      await for (final _ in play([trial], pairs, trialSeed, against: level)) {
-        yield ImproverSearching(
-          deck: _grouped(start, best),
-          gamesPlayed: games,
-          swaps: const [],
-          round: 1,
-        );
+      Stream<ImproverProgress> tryOut(int count, int pairs) async* {
+        final playing = trials.take(count).toList();
+        await for (final _ in play(playing, pairs, trialSeed, against: level)) {
+          yield ImproverSearching(
+            deck: _grouped(start, best),
+            gamesPlayed: games,
+            swaps: const [],
+            round: 1,
+          );
+        }
+        // The first of equal ones stays the first.
+        final places = {for (final (i, t) in trials.indexed) t: i};
+        trials.sort((a, b) {
+          final difference = b.average.compareTo(a.average);
+          return difference != 0
+              ? difference
+              : places[a]!.compareTo(places[b]!);
+        });
+        best = trials.first.cards;
       }
-      if (trial.average >= _tooWeak) {
-        break;
+
+      yield* tryOut(trials.length, effort._trialPairs);
+      if (trials.first.average < _tooWeak && level.index > 0) {
+        level = BotDifficulty.values[level.index - 1];
+        continue;
       }
-      level = BotDifficulty.values[level.index - 1];
+      if (drafts.length > 1) {
+        final good = ImproverEffort._goodDrafts(drafts.length);
+        trials.length = good;
+        yield* tryOut(good, effort._draftPairs);
+        first = _grouped(start, best);
+      }
+      break;
     }
+    final original = best;
+    final pool = _pool(first);
+    final values = _CardValues(simulationSeed(seed, 0), _hunches(first, pool));
 
     for (var round = 1; round <= effort.rounds; round++) {
       // New matches each round, so that the deck can't adapt to old ones.
@@ -349,12 +401,12 @@ class DeckImprover {
     }
 
     var opponentsPlay = difficulty;
-    var first = _Trial(original);
+    var unchanged = _Trial(original);
     var last = _Trial(best);
-    yield* check(first, last, difficulty);
+    yield* check(unchanged, last, difficulty);
     if (level != difficulty &&
-        !last.leads(first) &&
-        !first.leads(last) &&
+        !last.leads(unchanged) &&
+        !unchanged.leads(last) &&
         last.average < _tooWeak) {
       // Strong opponents beat both decks. Weaker ones may show a difference,
       // and if they don't, the first check says more.
@@ -362,20 +414,21 @@ class DeckImprover {
       final weakLast = _Trial(best);
       yield* check(weakFirst, weakLast, level);
       if (weakLast.leads(weakFirst)) {
-        (first, last, opponentsPlay) = (weakFirst, weakLast, level);
+        (unchanged, last, opponentsPlay) = (weakFirst, weakLast, level);
       }
     }
-    final better = last.leads(first);
+    final better = last.leads(unchanged);
     yield ImproverDone(
-      deck: better ? _grouped(start, best) : start,
+      deck: better ? _grouped(start, best) : first,
       gamesPlayed: games,
       swaps: better ? List.unmodifiable(swaps) : const [],
-      before: first.average,
-      after: better ? last.average : first.average,
+      first: first,
+      before: unchanged.average,
+      after: better ? last.average : unchanged.average,
       opponents: opponentsPlay,
-      gainMargin: better ? 1.96 * last.leadError(first) : 0,
-      matchupsBefore: _byOpponent(first, opponents),
-      matchupsAfter: _byOpponent(better ? last : first, opponents),
+      gainMargin: better ? 1.96 * last.leadError(unchanged) : 0,
+      matchupsBefore: _byOpponent(unchanged, opponents),
+      matchupsAfter: _byOpponent(better ? last : unchanged, opponents),
     );
   }
 

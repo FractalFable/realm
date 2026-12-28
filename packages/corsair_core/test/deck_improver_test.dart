@@ -276,6 +276,35 @@ void main() {
     expect(trap.swaps, isEmpty);
   });
 
+  test('goes on with the best of several first decks', () async {
+    final weak = weakDeck();
+    final good = DeckForge(catalog).build(
+      name: 'Weak',
+      leader: catalog.require(weak.leaderId),
+      seed: 1,
+      strength: 1,
+    );
+    const effort = ImproverEffort(
+      rounds: 1,
+      swapsPerRound: 4,
+      pairsPerSwap: 24,
+      finalPairs: 30,
+    );
+    final improver = DeckImprover(catalog: catalog, meta: meta, effort: effort);
+    final done =
+        await improver.run(weak, others: [weak, good, weak]).last
+            as ImproverDone;
+    expect(deckDifference(good, done.first), isEmpty);
+    expect(done.gamesPlayed, lessThanOrEqualTo(effort.maxGamesWith(4)));
+    expect(effort.maxGamesWith(4), greaterThan(effort.maxGames));
+    expect(effort.maxGamesWith(1), effort.maxGames);
+
+    await expectLater(
+      improver.run(weak, others: [meta.first.deck]),
+      emitsError(isArgumentError),
+    );
+  });
+
   test('the result says which swaps led to it, and against whom', () async {
     final start = weakDeck();
     final weighted = [MetaDeck(deck: meta.first.deck, weight: 3), meta.last];

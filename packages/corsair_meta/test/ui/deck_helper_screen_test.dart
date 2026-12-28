@@ -96,6 +96,7 @@ void main() {
     opponents: [for (final o in ready.included) o.meta],
     saving: saving,
     result: ImproverDone(
+      first: deck,
       deck: isBetter ? better : deck,
       gamesPlayed: 4000,
       swaps: [
