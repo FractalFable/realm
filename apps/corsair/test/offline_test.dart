@@ -9,6 +9,7 @@ import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -602,6 +603,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(again, findsNothing);
     expect(signIn, findsOneWidget);
+  });
+
+  testWidgets('win rates tell a missing server from a missing account', (
+    tester,
+  ) async {
+    final gone = ApiError(code: .networkError, message: 'No connection.');
+    final status = CorsairSessionStatus();
+    addTearDown(status.dispose);
+    final auth =
+        FakePlayerAuthRepository(
+            session: const SessionDto(
+              accountId: 'ana',
+              email: 'ana@example.com',
+              role: .member,
+              idleMinutes: 60,
+            ),
+          )
+          ..errors['loadConfig'] = [gone, gone]
+          ..errors['resumeSession'] = [gone, gone];
+    final api = ApiClient(
+      config: ClientEndpointConfig.resolve(
+        webOrigin: Uri.parse('http://localhost'),
+      ),
+      httpClient: MockClient(
+        (_) async => Response(
+          jsonEncode(
+            MatchResultsResponse(
+              results: const [
+                PlayedResult(
+                  id: 'm',
+                  mode: 'ranked',
+                  startedAt: 1,
+                  deckName: 'Example Deck',
+                  leaderId: 'EX01-001',
+                  opponentLeaderId: 'EX01-001',
+                  wentFirst: true,
+                  won: true,
+                ),
+              ],
+            ).toJson(),
+          ),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+    addTearDown(api.close);
+    final parts = CorsairDependencies.offline();
+    addTearDown(parts.onDispose!);
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies(
+          catalogRepository: parts.catalogRepository,
+          deckRepository: parts.deckRepository,
+          lobbyRepository: parts.lobbyRepository,
+          cardListRepository: parts.cardListRepository,
+          authRepository: OfflineFallbackAuthRepository(
+            remote: auth,
+            sessionStatus: status,
+          ),
+          resultRepository: ApiResultRepository(
+            api,
+            onDevice: () => const [],
+            isSignedIn: () => status.isSignedIn,
+            isServerGone: () => status.isServerGone,
+          ),
+          sessionStatus: status,
+        ),
+        initialLocation: CorsairRoutes.results,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final again = find.byKey(const ValueKey('corsair_results_retry'));
+    expect(find.textContaining('cannot be reached'), findsOneWidget);
+    await tester.tap(again);
+    await tester.pumpAndSettle();
+    expect(again, findsOneWidget, reason: 'still gone');
+    await tester.tap(again);
+    await tester.pumpAndSettle();
+    expect(again, findsNothing);
+    expect(find.text('Example Deck'), findsOneWidget);
   });
 
   testWidgets('lists changed after a start without a connection are sent', (
