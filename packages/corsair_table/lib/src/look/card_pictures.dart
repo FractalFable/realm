@@ -34,6 +34,7 @@ class CardPictures extends ChangeNotifier {
 
   Map<String, int> _versions = const {};
   bool _isClosed = false;
+  int _refreshes = 0;
 
   /// The same card can have several entries, such as a changed one in a voyage.
   static String numberOf(CardDefinition card) => card.printedId.toUpperCase();
@@ -52,11 +53,14 @@ class CardPictures extends ChangeNotifier {
 
   /// Looks again, because the player can put files into the folder.
   Future<void> refresh() async {
+    final turn = ++_refreshes;
     final versions = {
       for (final MapEntry(:key, :value) in (await _store.list()).entries)
         key.toUpperCase(): value,
     };
-    if (_isClosed || mapEquals(versions, _versions)) return;
+    // A later look knows more, even if it was faster.
+    if (_isClosed || turn != _refreshes) return;
+    if (mapEquals(versions, _versions)) return;
     _versions = versions;
     notifyListeners();
   }

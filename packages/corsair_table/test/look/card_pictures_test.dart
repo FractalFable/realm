@@ -94,6 +94,26 @@ void main() {
       expect(names(), isEmpty);
     });
 
+    test('does not take an old list for a new one', () async {
+      await store.write('EX01-001', file);
+      final old = store.list();
+      final png = Uint8List.fromList([0x89, 0x50]);
+      await store.write('EX01-001', png);
+      await old;
+      expect(await store.read('EX01-001'), png);
+    });
+
+    test('clears what was never finished', () async {
+      store.folder.createSync();
+      final yesterday = DateTime.now().subtract(const Duration(days: 2));
+      File('${store.folder.path}/EX01-001.7-0.new')
+        ..writeAsBytesSync(file)
+        ..setLastModifiedSync(yesterday);
+      File('${store.folder.path}/EX01-001.7-1.new').writeAsBytesSync(file);
+      expect(await store.list(), isEmpty);
+      expect(names(), {'EX01-001.7-1.new'});
+    });
+
     test('takes two pictures for a card at once', () async {
       final results = await Future.wait([
         store.write('EX01-001', file),

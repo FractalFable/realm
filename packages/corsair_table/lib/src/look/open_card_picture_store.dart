@@ -29,14 +29,33 @@ final class FolderCardPictureStore(final Directory folder)
   /// be slow with many of them.
   Map<String, List<(File, FileStat)>> _known = const {};
 
+  /// How often the app has changed something, so that a list from before that is
+  /// not taken for a new one.
+  int _changes = 0;
+
   int _writes = 0;
+
+  /// A file that is not written yet, or never was because the app was closed.
+  static final _unfinished = RegExp(r'\.\d+-\d+\.new$');
+
+  void _changed() {
+    _changes++;
+    _known = const {};
+  }
 
   /// The files for each card, the newest first.
   Future<Map<String, List<(File, FileStat)>>> _files() async {
+    final changes = _changes;
     final files = <String, List<(File, FileStat)>>{};
     try {
       await for (final entry in folder.list()) {
-        final name = _name.firstMatch(entry.uri.pathSegments.last)?[1];
+        final fileName = entry.uri.pathSegments.last;
+        if (entry is File && _unfinished.hasMatch(fileName)) {
+          final age = DateTime.now().difference(entry.statSync().modified);
+          if (age.inDays > 0) await _delete(entry);
+          continue;
+        }
+        final name = _name.firstMatch(fileName)?[1];
         if (entry is! File || name == null) continue;
         if (!cardNumberPattern.hasMatch(name)) continue;
         // A person can write the number in small letters.
@@ -48,7 +67,8 @@ final class FolderCardPictureStore(final Directory folder)
     for (final same in files.values) {
       same.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
     }
-    return _known = files;
+    if (changes == _changes) _known = files;
+    return files;
   }
 
   @override
@@ -79,7 +99,7 @@ final class FolderCardPictureStore(final Directory folder)
     // Anything else could be a way out of the folder.
     if (!cardNumberPattern.hasMatch(number)) return false;
     // Another one for the same card can be on its way.
-    final next = File('${folder.path}/$number.${_writes++}.new');
+    final next = File('${folder.path}/$number.$pid-${_writes++}.new');
     try {
       await folder.create(recursive: true);
       final old =
@@ -91,18 +111,15 @@ final class FolderCardPictureStore(final Directory folder)
       for (final (other, _) in old) {
         if (other.uri.pathSegments.last.toLowerCase() !=
             file.uri.pathSegments.last.toLowerCase()) {
-          await other.delete();
+          await _delete(other);
         }
       }
-      _known = const {};
       return true;
     } on FileSystemException {
-      try {
-        await next.delete();
-      } on FileSystemException {
-        // It was not there yet, or is the picture by now.
-      }
+      await _delete(next);
       return false;
+    } finally {
+      _changed();
     }
   }
 
@@ -111,13 +128,17 @@ final class FolderCardPictureStore(final Directory folder)
     final files =
         (await _files())[number.toUpperCase()] ?? const <(File, FileStat)>[];
     for (final (file, _) in files) {
-      try {
-        await file.delete();
-      } on FileSystemException {
-        // Another program holds it, and it stays.
-      }
+      await _delete(file);
     }
-    _known = const {};
+    _changed();
+  }
+
+  static Future<void> _delete(File file) async {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // It is gone, or another program holds it, and it stays.
+    }
   }
 
   /// What the name of a picture with [bytes] ends with.
