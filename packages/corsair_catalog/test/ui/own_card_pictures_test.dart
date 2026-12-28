@@ -81,4 +81,33 @@ void main() {
     expect(find.text('Choose for ${card.id}'), findsOneWidget);
     expect(find.byType(RawImage), findsOneWidget);
   });
+
+  testWidgets('the details show the whole picture, beside the text if there is '
+      'room', (tester) async {
+    addTearDown(tester.view.reset);
+    for (final (width, isBeside) in [(390.0, false), (960.0, true)]) {
+      tester.view
+        ..physicalSize = Size(width, 820)
+        ..devicePixelRatio = 1;
+      await open(tester, _png, CardDetailSheet(card: card, catalog: catalog));
+      final picture = tester.getRect(find.byType(CorsairCardArt));
+      expect(picture.width / picture.height, closeTo(cardAspectRatio, 0.001));
+      // This one is a square, and nothing of it is cut.
+      expect(
+        tester.widget<RawImage>(find.byType(RawImage)).fit,
+        BoxFit.contain,
+      );
+      final buttons = tester.getRect(find.text('Choose for ${card.id}'));
+      expect(buttons.left > picture.right, isBeside);
+      expect(buttons.top > picture.bottom, !isBeside);
+    }
+  });
+
+  testWidgets('without a picture, the details have only a low drawn one', (
+    tester,
+  ) async {
+    await open(tester, _png, CardDetailSheet(card: other, catalog: catalog));
+    expect(find.byType(RawImage), findsNothing);
+    expect(tester.getSize(find.byType(CorsairCardArt)).height, 144);
+  });
 }
