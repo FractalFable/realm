@@ -22,7 +22,11 @@ const _p2Characters = ['b1', 'b2', 'b3', 'b4', 'b5'];
 
 /// The middle of a match: five Characters each, of which some are rested, a
 /// Stage, Energy on cards, and cards in the trash.
-ProjectedGameState midGame(CardCatalog catalog, String matchId) {
+ProjectedGameState midGame(
+  CardCatalog catalog,
+  String matchId, {
+  ActiveBattle? battle,
+}) {
   final start = projectGameState(
     GameEngine(catalog)
         .createMatch(
@@ -71,7 +75,8 @@ ProjectedGameState midGame(CardCatalog catalog, String matchId) {
     matchId: start.matchId,
     turnNumber: 7,
     firstPlayer: .p1,
-    activePlayer: .p1,
+    activePlayer: battle?.attackerSeat ?? .p1,
+    battle: battle,
     phase: .main,
     viewer: start.viewer,
     sequence: start.sequence + 1,
@@ -823,6 +828,77 @@ void main() {
         }
       }
       expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+    });
+  }
+
+  // A panel that jumps is clumsy to read, and its button is easy to miss.
+  for (final size in const [Size(1920, 1080), Size(1280, 720)]) {
+    testWidgets('the panel stays in place while cards are chosen at $size', (
+      tester,
+    ) async {
+      final repo = await pump(tester, size);
+      Rect panel() => tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => const [
+            ValueKey('corsair_turn_status'),
+            ValueKey('corsair_selected_status'),
+            ValueKey('corsair_battle_banner'),
+          ].contains(widget.key),
+        ),
+      );
+      Future<void> expectStill(List<String> cards) async {
+        final before = panel();
+        for (final card in cards) {
+          await tester.tap(_key(card));
+          await tester.pumpAndSettle();
+          final unselect = _key('corsair_unselect');
+          expect(unselect.hitTestable(), findsOneWidget, reason: card);
+          expect(panel().bottom, before.bottom, reason: card);
+          expect(panel().top, lessThan(before.top + 1), reason: card);
+          expect(
+            tester.getRect(unselect).bottom,
+            lessThanOrEqualTo(panel().top),
+            reason: card,
+          );
+          await tester.tap(unselect);
+          await tester.pumpAndSettle();
+          expect(panel(), before, reason: card);
+        }
+      }
+
+      await expectStill([
+        'corsair_hand_h2',
+        'corsair_card_a1',
+        'corsair_card_a2',
+        'corsair_card_a3',
+      ]);
+
+      repo.emit(
+        MatchSnapshotMessage(
+          state: midGame(
+            catalog,
+            'layout',
+            battle: const ActiveBattle(
+              attackerSeat: .p2,
+              attackerInstanceId: 'b2',
+              defenderSeat: .p1,
+              targetInstanceId: 'a2',
+              step: .counter,
+            ),
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pass = rectOf(tester, 'corsair_pass_counter');
+      await tester.tap(_key('corsair_hand_h2'));
+      await tester.pumpAndSettle();
+      expect(_key('corsair_play_counter').hitTestable(), findsOneWidget);
+      expect(rectOf(tester, 'corsair_pass_counter'), pass);
+      await tester.tap(_key('corsair_unselect'));
+      await tester.pumpAndSettle();
+      await expectStill(['corsair_hand_h2']);
     });
   }
 
