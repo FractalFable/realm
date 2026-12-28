@@ -52,6 +52,25 @@ final class VaultUnavailableException implements Exception {
   String toString() => message;
 }
 
+/// An earlier version of a note, without its text.
+@immutable
+class const NoteVersion({
+  /// The revision that the note had then.
+  required final int revision,
+
+  /// When it was saved.
+  required final DateTime savedAt,
+}) {
+  @override
+  bool operator ==(Object other) =>
+      other is NoteVersion &&
+      other.revision == revision &&
+      other.savedAt == savedAt;
+
+  @override
+  int get hashCode => Object.hash(revision, savedAt);
+}
+
 /// Platform-neutral persistence contract for Grimoire note vaults.
 abstract interface class LocalVaultStore {
   /// The notes with changes that only this device has so far.
@@ -94,6 +113,19 @@ abstract interface class LocalVaultStore {
   /// If the store knows another version than [seen], it deletes nothing and
   /// throws a [VaultRevisionConflictException].
   Future<bool> deleteNote(String noteId, {NoteDocument? seen});
+
+  /// The earlier versions of a note that are still there, the newest first. Not
+  /// every save is among them.
+  ///
+  /// Throws a [VaultUnavailableException] without a connection.
+  Future<List<NoteVersion>> listVersions(String noteId);
+
+  /// What a note was at [revision], or `null` if that is gone or unreadable.
+  Future<NoteDocument?> getVersion(String noteId, int revision);
+
+  /// Makes sure that [note], as it is stored now, stays as an earlier version.
+  /// Throws a [VaultUnavailableException] if nobody can promise that.
+  Future<void> keepVersion(NoteDocument note);
 }
 
 /// Pure-Dart in-memory [LocalVaultStore] with optimistic revision checks and
@@ -135,6 +167,7 @@ final class InMemoryVaultStore implements LocalVaultStore {
   Future<void> refresh() async {}
 
   final Map<String, NoteDocument> _notes = {};
+  final Map<String, List<NoteDocument>> _versions = {};
   final DateTime Function() _now;
 
   @override
@@ -187,6 +220,13 @@ final class InMemoryVaultStore implements LocalVaultStore {
       updatedAt: effectiveUpdatedAt,
       revision: nextRevision,
     );
+    if (existing != null) {
+      final last = _versions[note.id]?.last;
+      if (last == null ||
+          existing.updatedAt.difference(last.updatedAt) >= _versionGap) {
+        await keepVersion(existing);
+      }
+    }
     _notes[saved.id] = saved;
     return saved;
   }
@@ -201,6 +241,31 @@ final class InMemoryVaultStore implements LocalVaultStore {
         actualRevision: stored.revision,
       );
     }
+    _versions.remove(noteId);
     return _notes.remove(noteId) != null;
+  }
+
+  /// How long people can write before the next version is kept.
+  static const _versionGap = Duration(minutes: 10);
+
+  @override
+  Future<List<NoteVersion>> listVersions(String noteId) async => [
+    for (final note in (_versions[noteId] ?? const []).reversed)
+      if (note.revision != _notes[noteId]?.revision)
+        NoteVersion(revision: note.revision, savedAt: note.updatedAt),
+  ];
+
+  @override
+  Future<NoteDocument?> getVersion(String noteId, int revision) async =>
+      (_versions[noteId] ?? const <NoteDocument>[])
+          .where((note) => note.revision == revision)
+          .firstOrNull;
+
+  @override
+  Future<void> keepVersion(NoteDocument note) async {
+    final versions = _versions[note.id] ??= [];
+    if (versions.lastOrNull?.revision != note.revision) {
+      versions.add(note);
+    }
   }
 }

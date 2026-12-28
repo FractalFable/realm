@@ -22,6 +22,18 @@ abstract interface class VaultRepository {
 
   /// Deletes a note that still has this [revision].
   Future<ApiResult<EmptyPayload>> deleteBlob(String blobId, int revision);
+
+  /// The earlier versions of a note, the newest first.
+  Future<ApiResult<List<BlobVersionDto>>> fetchVersions(String blobId);
+
+  /// One of them, encrypted.
+  Future<ApiResult<EncryptedBlobEnvelope>> fetchVersion(
+    String blobId,
+    int revision,
+  );
+
+  /// Makes sure that the [revision] a note has now stays as an earlier version.
+  Future<ApiResult<EmptyPayload>> keepVersion(String blobId, int revision);
 }
 
 /// Talks to the Grimoire server.
@@ -75,6 +87,30 @@ final class ApiVaultRepository implements VaultRepository {
         endpoints.deleteBlob,
         DeleteBlobRequest(blobId: blobId, revision: revision),
       );
+
+  @override
+  Future<ApiResult<List<BlobVersionDto>>> fetchVersions(String blobId) async =>
+      (await _api.call(
+        listVersions,
+        ListVersionsRequest(blobId: blobId),
+      )).map((found) => found.versions);
+
+  @override
+  Future<ApiResult<EncryptedBlobEnvelope>> fetchVersion(
+    String blobId,
+    int revision,
+  ) => _api.call(
+    getVersion,
+    VersionRequest(blobId: blobId, revision: revision),
+    timeout: _patience,
+  );
+
+  @override
+  Future<ApiResult<EmptyPayload>> keepVersion(String blobId, int revision) =>
+      _api.call(
+        endpoints.keepVersion,
+        VersionRequest(blobId: blobId, revision: revision),
+      );
 }
 
 /// Keeps one vault in memory, by the rules of the server. For tests and
@@ -85,6 +121,9 @@ final class FakeVaultRepository implements VaultRepository {
 
   /// The encrypted notes by their ids.
   final Map<String, EncryptedBlobEnvelope> blobs = {};
+
+  /// Every revision that was replaced or kept. The server keeps fewer.
+  final Map<String, Map<int, EncryptedBlobEnvelope>> versions = {};
 
   /// While this is set, every call fails with it, and nothing is stored.
   ApiError? error;
@@ -192,6 +231,9 @@ final class FakeVaultRepository implements VaultRepository {
     if (stored == null && blobs.length >= mostBlobs) {
       return Err(ApiError(code: .validationFailed, message: 'Too many.'));
     }
+    if (stored != null && stored != blob) {
+      (versions[blob.blobId] ??= {})[stored.revision] = stored;
+    }
     return Ok(blobs[blob.blobId] = blob);
   }
 
@@ -203,7 +245,46 @@ final class FakeVaultRepository implements VaultRepository {
         }
         if (blobs.remove(blobId) != null) {
           deleted.add(blobId);
+          versions.remove(blobId);
         }
+        return const Ok(EmptyPayload());
+      });
+
+  @override
+  Future<ApiResult<List<BlobVersionDto>>> fetchVersions(String blobId) =>
+      _answer(
+        () => Ok(
+          [
+            for (final MapEntry(:key, :value)
+                in (versions[blobId] ?? const {}).entries)
+              if (key != blobs[blobId]?.revision)
+                BlobVersionDto(revision: key, updatedAt: value.updatedAt),
+          ]..sort((a, b) => b.revision.compareTo(a.revision)),
+        ),
+      );
+
+  @override
+  Future<ApiResult<EncryptedBlobEnvelope>> fetchVersion(
+    String blobId,
+    int revision,
+  ) => _answer(
+    () => switch (versions[blobId]?[revision]) {
+      final blob? => Ok(blob),
+      null => Err(ApiError(code: .notFound, message: 'Gone.')),
+    },
+  );
+
+  @override
+  Future<ApiResult<EmptyPayload>> keepVersion(String blobId, int revision) =>
+      _answer(() {
+        final stored = blobs[blobId];
+        if (stored == null) {
+          return Err(ApiError(code: .notFound, message: 'Deleted.'));
+        }
+        if (stored.revision != revision) {
+          return Err(_conflict);
+        }
+        (versions[blobId] ??= {})[revision] = stored;
         return const Ok(EmptyPayload());
       });
 }

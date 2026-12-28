@@ -437,6 +437,51 @@ class EncryptedVaultStore(
         }
       });
 
+  // These do not wait for their turn, because a server that does not answer
+  // would keep what is typed meanwhile from the outbox.
+  @override
+  Future<List<NoteVersion>> listVersions(String noteId) async {
+    final found = _valueOf(await _repository.fetchVersions(noteId));
+    return [
+      for (final version in found)
+        NoteVersion(revision: version.revision, savedAt: version.updatedAt),
+    ];
+  }
+
+  @override
+  Future<NoteDocument?> getVersion(String noteId, int revision) async {
+    final answer = await _repository.fetchVersion(noteId, revision);
+    if (answer case Err(:final error) when error.code == .notFound) {
+      return null;
+    }
+    final blob = _valueOf(answer);
+    if (_isClosed) {
+      throw const VaultUnavailableException('The vault is locked.');
+    }
+    // The server could send another note, or another revision, than was asked.
+    return blob.blobId == noteId && blob.revision == revision
+        ? await _key.openNote(blob)
+        : null;
+  }
+
+  @override
+  Future<void> keepVersion(NoteDocument note) async {
+    if (_outbox[note.id] != null) {
+      throw const VaultUnavailableException('The note is not saved yet.');
+    }
+    switch (await _repository.keepVersion(note.id, note.revision)) {
+      case Ok():
+        return;
+      case Err(:final error)
+          when error.code == .conflict || error.code == .notFound:
+        throw const VaultUnavailableException(
+          'The note was changed on another device.',
+        );
+      case Err(:final error):
+        throw _explain(error);
+    }
+  }
+
   /// Ends the use of the key, once the saves so far are done, and those that
   /// come right after one of them: text that was typed while it was on its way.
   Future<void> close() async {

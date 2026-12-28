@@ -128,6 +128,85 @@ void main() {
     expect(await kept(), isEmpty);
   });
 
+  test('another device reads the earlier versions, and the server cannot pass '
+      'one off as another', () async {
+    final here = await open();
+    final first = await here.saveNote(draft('one'));
+    final second = await here.saveNote(edit(first, 'two'), expectedRevision: 0);
+    await here.saveNote(edit(second, 'three'), expectedRevision: 1);
+    final other = await here.saveNote(draft('other'));
+
+    final there = await open();
+    final found = await there.listVersions(first.id);
+    expect(found.map((v) => v.revision), [1, 0]);
+    expect(textOf(await there.getVersion(first.id, 0)), 'one');
+    expect(await there.getVersion(first.id, 7), isNull);
+
+    final versions = server.versions[first.id]!;
+    versions[0] = versions[1]!; // Another revision.
+    expect(await there.getVersion(first.id, 0), isNull);
+    versions[0] = EncryptedBlobEnvelope.fromJson({
+      ...versions[1]!.toJson(),
+      'revision': 0,
+    });
+    expect(await there.getVersion(first.id, 0), isNull);
+    versions[0] = server.blobs[other.id]!; // Another note.
+    expect(await there.getVersion(first.id, 0), isNull);
+  });
+
+  test('promises to keep a version only if the server has it', () async {
+    final here = await open();
+    final there = await open();
+    final note = await here.saveNote(draft('one'));
+    await there.listNotes();
+    await here.keepVersion(note);
+    expect(await here.listVersions(note.id), isEmpty, reason: 'it is now');
+
+    fail(.networkError);
+    await expectLater(here.keepVersion(note), throwsA(isUnavailable));
+    await expectLater(here.listVersions(note.id), throwsA(isUnavailable));
+    await expectLater(here.getVersion(note.id, 0), throwsA(isUnavailable));
+    await expectLater(
+      here.saveNote(edit(note, 'two'), expectedRevision: 0),
+      throwsA(isUnavailable),
+    );
+    fail(null);
+    await expectLater(here.keepVersion(note), throwsA(isUnavailable));
+    await here.sendUnsent();
+    await here.keepVersion((await here.getNote(note.id))!);
+    await expectLater(there.keepVersion(note), throwsA(isUnavailable));
+  });
+
+  test('text is safe on the device while a version is being kept', () async {
+    final store = await open(storage: disk);
+    final note = await store.saveNote(draft('one'));
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final keeping = store.keepVersion(note);
+    final saving = store.saveNote(edit(note, 'two'), expectedRevision: 0);
+    await pumpEventQueue();
+    expect(disk.texts, isNotEmpty);
+    gate.complete();
+    await Future.wait([keeping, saving]);
+    expect(await kept(), ['two']);
+  });
+
+  test('a version that arrives after the vault was locked stays '
+      'closed', () async {
+    final store = await open();
+    final note = await store.saveNote(draft('one'));
+    await store.saveNote(edit(note, 'two'), expectedRevision: 0);
+    final gate = Completer<void>();
+    server.delay = gate.future;
+    final version = expectLater(
+      store.getVersion(note.id, 0),
+      throwsA(isUnavailable),
+    );
+    await store.close();
+    gate.complete();
+    await version;
+  });
+
   test('a save whose answer got lost is not stored twice, and no '
       'conflict', () async {
     final store = await open(storage: disk);

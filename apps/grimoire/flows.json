@@ -63,6 +63,19 @@
         "--expect", "For the weekend",
         "--absent", "Trash"
       ]
+    },
+    {
+      "name": "read_an_earlier_version",
+      "args": [
+        "--tap", "grimoire_new_note_button",
+        "--type", "grimoire_new_note_title=Shopping list",
+        "--tap", "grimoire_new_note_submit",
+        "--type", "grimoire_text_b1=For the weekend",
+        "--tap", "grimoire_versions_button",
+        "--tap", "grimoire_version_row",
+        "--expect", "This note is empty",
+        "--expect", "Restore this version"
+      ]
     }
   ]
 }

@@ -1,8 +1,13 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../cubit/grimoire_workspace_cubit.dart';
+
 /// What a note says, without a way to change it, such as in the trash.
+///
+/// Needs a [GrimoireWorkspaceCubit] above it, for the titles of linked notes.
 class NoteReader extends StatelessWidget {
   /// Creates a view of the parts of [note]. Its title is not among them.
   const NoteReader({required this.note, super.key});
@@ -12,10 +17,16 @@ class NoteReader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final titlesById = switch (context.watch<GrimoireWorkspaceCubit>().state) {
+      GrimoireWorkspaceReady(:final notes, :final trash) => {
+        for (final other in [...notes, ...trash]) other.id: other.title,
+      },
+      _ => const <String, String>{},
+    };
     final blocks = [
       for (final block in note.blocks)
         if (block is! RichTextBlock || block.text.trim().isNotEmpty)
-          _block(context, block),
+          _block(context, block, titlesById),
     ];
     return Column(
       crossAxisAlignment: .stretch,
@@ -38,7 +49,11 @@ class NoteReader extends StatelessWidget {
     );
   }
 
-  static Widget _block(BuildContext context, NoteBlock block) {
+  static Widget _block(
+    BuildContext context,
+    NoteBlock block,
+    Map<String, String> titlesById,
+  ) {
     final texts = context.texts;
     return switch (block) {
       RichTextBlock(:final text, :final style, :final checked) =>
@@ -60,9 +75,9 @@ class NoteReader extends StatelessWidget {
           ),
           .paragraph => Text(text),
         },
-      NoteLinkBlock(:final alias) => _WithIcon(
+      NoteLinkBlock(:final alias, :final targetNoteId) => _WithIcon(
         RealmIcons.arrowUpRight,
-        alias ?? 'Link to another note',
+        alias ?? titlesById[targetNoteId] ?? 'Missing note',
       ),
       WebEmbedBlock(:final title, :final url) => _WithIcon(
         RealmIcons.globe,

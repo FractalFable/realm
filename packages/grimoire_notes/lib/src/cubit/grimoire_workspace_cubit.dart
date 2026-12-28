@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grimoire_core/grimoire_core.dart';
 import 'package:meta/meta.dart';
 
+import 'note_versions_cubit.dart';
+
 /// Sealed UI state for [GrimoireWorkspaceCubit].
 @immutable
 sealed class GrimoireWorkspaceState {
@@ -944,6 +946,59 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     if (note != null && note.isInTrash && !isDeleting(noteId)) {
       await _replace(note.restored(), selects: true);
     }
+  }
+
+  /// The earlier versions of a note. Whoever asks for them closes them.
+  NoteVersionsCubit versionsOf(String noteId) =>
+      NoteVersionsCubit(_vaultStore, noteId);
+
+  /// Gives a note the title, the text, and the tags that it had in [version].
+  /// Returns whether it did. If not, nothing has changed, and a message says why.
+  ///
+  /// What the note has now becomes an earlier version first, so this can be
+  /// undone too. Whether an assistant may read the note stays as it is.
+  Future<bool> restoreVersion(NoteDocument version) async {
+    final id = version.id;
+    final conflicts = _conflicts[id];
+    if (state case final GrimoireWorkspaceReady ready when !isClosed) {
+      emit(ready.copyWith(clearStatusMessage: true)); // It is about before.
+    }
+    await flush();
+    if (_conflicts[id] != conflicts) {
+      return false; // It has another text now. The person was told.
+    }
+    final before = _note(id);
+    final stored = _stored[id];
+    if (before == null || before.isInTrash || stored == null) {
+      return false; // It is gone, and the person was told.
+    }
+    if (_changed.contains(id) || _vaultStore.unsentNoteIds.contains(id)) {
+      _say(
+        'The earlier version was not restored, because the text that is there '
+        'now is not saved yet.',
+      );
+      return false;
+    }
+    try {
+      await _vaultStore.keepVersion(stored);
+    } on Exception catch (error) {
+      _say('The earlier version was not restored. $error');
+      return false;
+    }
+    final now = _note(id);
+    if (now != before) {
+      _say('The earlier version was not restored. The note has just changed.');
+      return false;
+    }
+    await _replace(
+      before.copyWith(
+        title: version.title,
+        blocks: version.blocks,
+        tags: version.tags,
+      ),
+    );
+    // If another device was faster, the restored text is in a copy.
+    return _conflicts[id] == conflicts;
   }
 
   /// Shows [changed] on top of the list, and saves it at once.
