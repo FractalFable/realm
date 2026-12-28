@@ -1159,8 +1159,9 @@ class const _Blow({
   }
 }
 
-/// Whose turn starts, in large letters across both boards. They land from close
-/// up, stay for a moment, and fade away towards the player.
+/// Whose turn starts, in large letters on a dark band across both boards, through
+/// which the cards can still be seen. The band opens while the letters land from
+/// close up. They stay for a moment, and fade away towards the player.
 class const _TurnBanner({
   required final String text,
   required final bool own,
@@ -1182,6 +1183,33 @@ class const _TurnBanner({
         .clamp(44, 150)
         .toDouble();
     final style = context.texts.display.copyWith(fontSize: size);
+    final color = own ? _own : _other;
+    final edge = SizedBox(
+      height: math.max(2, size * 0.025),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              color.withValues(alpha: 0),
+              color,
+              color.withValues(alpha: 0),
+            ],
+          ),
+        ),
+      ),
+    );
+    final band = SizedBox(
+      key: const ValueKey('corsair_turn_band'),
+      height: size * 1.6,
+      child: ColoredBox(
+        color: _dark.withValues(alpha: 0.62),
+        child: Column(
+          mainAxisAlignment: .spaceBetween,
+          crossAxisAlignment: .stretch,
+          children: [edge, edge],
+        ),
+      ),
+    );
     final letters = Stack(
       children: [
         Text(
@@ -1202,11 +1230,7 @@ class const _TurnBanner({
             ],
           ),
         ),
-        Text(
-          text,
-          maxLines: 1,
-          style: style.copyWith(color: own ? _own : _other),
-        ),
+        Text(text, maxLines: 1, style: style.copyWith(color: color)),
       ],
     );
     return _Once(
@@ -1216,21 +1240,32 @@ class const _TurnBanner({
         rect: boards,
         child: Opacity(
           opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
-          child: Transform.scale(
-            scale:
-                1.7 -
-                0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
-                0.15 * _part(t, 0.72, 1, Curves.easeIn),
-            child: Center(
-              child: FittedBox(
-                fit: .scaleDown,
-                child: Padding(
-                  // Room for the outline, also of a long name.
-                  padding: EdgeInsets.symmetric(horizontal: size * 0.35),
-                  child: letters,
+          child: Stack(
+            fit: .expand,
+            children: [
+              Center(
+                child: Transform.scale(
+                  scaleY: _part(t, 0, 0.16, Curves.easeOutCubic),
+                  child: band,
                 ),
               ),
-            ),
+              Transform.scale(
+                scale:
+                    1.7 -
+                    0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
+                    0.15 * _part(t, 0.72, 1, Curves.easeIn),
+                child: Center(
+                  child: FittedBox(
+                    fit: .scaleDown,
+                    child: Padding(
+                      // Room for the outline, also of a long name.
+                      padding: EdgeInsets.symmetric(horizontal: size * 0.35),
+                      child: letters,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
