@@ -4,6 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'card_picture_headers.dart';
 import 'own_card_pictures.dart';
 
+/// The width of a card for each unit of its height.
+const double cardAspectRatio = 480 / 670;
+
 /// Only the artwork of [card]: the player's own picture, or else the one that
 /// comes with the card.
 ///
@@ -16,6 +19,7 @@ class CorsairCardArt extends StatelessWidget {
     required this.catalog,
     required this.fallback,
     this.alignment = .topCenter,
+    this.fit = .cover,
     super.key,
   });
 
@@ -31,6 +35,9 @@ class CorsairCardArt extends StatelessWidget {
   /// Which part shows where the place is not as high as a card.
   final Alignment alignment;
 
+  /// Whether a picture of another shape than its place is cut or gets a margin.
+  final BoxFit fit;
+
   @override
   Widget build(BuildContext context) {
     final original = _original(context);
@@ -38,7 +45,7 @@ class CorsairCardArt extends StatelessWidget {
     if (own == null) return original;
     return Image(
       image: own,
-      fit: .cover,
+      fit: fit,
       alignment: alignment,
       excludeFromSemantics: true,
       gaplessPlayback: true,
@@ -54,7 +61,7 @@ class CorsairCardArt extends StatelessWidget {
     return Image.network(
       uri.toString(),
       headers: CardPictureHeaders.of(context, uri),
-      fit: .cover,
+      fit: fit,
       alignment: alignment,
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => fallback,
