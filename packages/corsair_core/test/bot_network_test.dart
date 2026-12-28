@@ -117,7 +117,7 @@ void main() {
       },
       {
         ...json,
-        'sizes': [0, 1, 1, 1, 1],
+        'sizes': [0, 1, 1, 1, 1, 1, 1],
       },
       {
         ...json,
@@ -179,12 +179,28 @@ void main() {
       'what a move does with a card',
     );
     final more = NetworkLayout.dense - inputs;
+    for (final feature in [MoveFeature.returnActive, .returnRested]) {
+      same(
+        layout.moveRow(feature.index),
+        moveAt + MoveFeature.chooseTheirs.index * (second + 1),
+        second + 1,
+        'returned Energy was like any choice that is not an own card',
+      );
+    }
     for (final (at, count) in [
       (layout.denseAt + inputs * first, more * first),
       (layout.valueAt + second + inputs, more),
       (
         layout.moveRow(before.moves),
-        (MoveFeature.values.length - before.moves) * (second + 1),
+        (MoveFeature.returnActive.index - before.moves) * (second + 1),
+      ),
+      (
+        layout.moveRow(MoveFeature.option5.index),
+        (MoveFeature.values.length - MoveFeature.option5.index) * (second + 1),
+      ),
+      (
+        layout.moveRow(NetworkLayout.moveCard(.option2, last)),
+        (CardRole.values.length - before.roles) * (second + 1),
       ),
     ]) {
       expect(read.values.sublist(at, at + count), everyElement(0));
@@ -352,6 +368,14 @@ void main() {
       };
       expect(seen, hasLength(6));
       expect(move(asked, const ChooseOptionAction(2))[MoveFeature.howMany], 1);
+      // A role of its own, because older bots know the others.
+      final king = NetworkLayout.moveCard(.gets, network.placeOf('KING')!);
+      final given = asked.copyWith(p1: match.state(leader: 'KING').p1);
+      expect(whole(given, const ChooseOptionAction(2)), contains('$king 1.0'));
+      expect(
+        whole(given, const ChooseOptionAction(5)),
+        isNot(contains('$king 1.0')),
+      );
     });
 
     test('whether the ability of the Leader is used up', () {

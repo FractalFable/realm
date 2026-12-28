@@ -204,6 +204,14 @@ class BotNetwork {
     copy(to.hiddenAt, first * second + second);
     copy(to.valueAt, second + dense);
     copy(to.moveAt, had.moves * (second + 1));
+    if (had.moves <= MoveFeature.returnActive.index) {
+      // Before, it was like any other choice that is not an own card.
+      final like = to.moveRow(MoveFeature.chooseTheirs.index);
+      for (final feature in [MoveFeature.returnActive, .returnRested]) {
+        final row = to.moveRow(feature.index);
+        result.setRange(row, row + second + 1, result, like);
+      }
+    }
     for (var card = 0; card < cards; card++) {
       copy(
         to.moveRow(NetworkLayout.moveCard(.play, card)),
@@ -505,6 +513,9 @@ enum CardRole {
   option2,
   option3,
   option4,
+
+  /// The one that gets some of what an ability gives, when it asks how many.
+  gets,
 }
 
 /// What is going on besides what [PositionFeature] says.
@@ -1110,11 +1121,7 @@ class NetworkInput {
             final amount = labels.length - 1 - index;
             add(.howMany, amount / 3);
             if (targetId != null && amount > 0) {
-              final target = state.findInPlay(targetId);
-              about(
-                target?.$1 == seat ? .chooseOwn : .chooseTheirs,
-                target?.$2.cardId,
-              );
+              about(.gets, state.findInPlay(targetId)?.$2.cardId);
             }
           }
         case ArrangeCardsAction(:final top, :final bottom):
