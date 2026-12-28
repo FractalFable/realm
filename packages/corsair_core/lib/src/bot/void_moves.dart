@@ -232,6 +232,10 @@ extension _BotVoidMoves on SoloBot {
             RestEnergyCost() ||
             RestSelfCost() ||
             TrashFromHandCost() => false,
+            // Turned Life can meet the condition of an effect.
+            TurnLifeCost() => ability.effects.any(
+              (effect) => effect is! PlayCardEffect,
+            ),
             _ => true,
           },
         ) ||
@@ -246,6 +250,11 @@ extension _BotVoidMoves on SoloBot {
                         _onPaying.contains(a.orTrigger),
                   ),
             )) {
+      return false;
+    }
+    // [_stepsNow] knows only the first option, and another may do something.
+    if (CardDefinition.allSteps(ability.effects)
+        .any((step) => step is ChooseOneEffect)) {
       return false;
     }
     final steps = _stepsNow(state, seat, card.instanceId, def, ability.effects);
@@ -265,6 +274,11 @@ extension _BotVoidMoves on SoloBot {
       ).any((card) => card.rested),
       AddEnergyEffect(owner: .self) => !returns && board.energyDeck == 0,
       AttachRestedEnergyEffect() => board.restedEnergy == 0 && !brings,
+      SetEnergyActiveEffect() =>
+        board.restedEnergy == 0 && !brings ||
+            state.forbidsEffect(seat, .setEnergyActive, sourceType: def.type),
+      // It only ties the player's own hands.
+      ForbidEffect(filter: null) => true,
       GrantKeywordEffect(:final keyword) when keyword.isOfLeader =>
         !_isRuleUseful(state, seat, step),
       GrantKeywordEffect(orEnergy: true, :final target)

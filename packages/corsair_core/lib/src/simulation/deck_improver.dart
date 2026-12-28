@@ -282,7 +282,7 @@ class DeckImprover {
       await for (final (i, record) in matches.play(pairs)) {
         final (trial, pair) = places[i];
         trial.records[pair] = record;
-        trial.scores[pair] = record.winRate;
+        trial.scores[pair] = record.wonShare;
         games += 2;
         yield null;
       }
