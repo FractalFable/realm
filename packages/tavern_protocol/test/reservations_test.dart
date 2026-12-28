@@ -42,15 +42,33 @@ void main() {
           'times': ['00:00', '19:30'],
         },
       ],
+      'channels': <String>[],
     });
     expect(ReservationTimesDto.fromJson(json), times);
     expect(times, isNot(ReservationTimesDto(const [])));
+    final both = ReservationTimesDto(
+      times.days,
+      channels: const {.sms, .email},
+    );
+    expect(wire(both.toJson())['channels'], ['email', 'sms']);
+    expect(ReservationTimesDto.fromJson(wire(both.toJson())), both);
+    expect(both, isNot(times));
+    // What a server from before there were messages says.
+    expect(ReservationTimesDto.fromJson({'days': json['days']}), times);
   });
 
   test('what guests send survives the wire', () {
     final json = wire(request.toJson());
     expect(json['at'], '2026-06-19T19:30');
     expect(RequestReservationRequest.fromJson(json).toJson(), request.toJson());
+    final withEmail = {...json, 'email': 'guest@example.com', 'language': 'sl'};
+    final decoded = RequestReservationRequest.fromJson(withEmail);
+    expect(decoded.toJson(), withEmail);
+    expect(decoded.language, GuestLanguage.sl);
+    expect(
+      RequestReservationRequest.fromJson({...json, 'language': 'xx'}).language,
+      isNull,
+    );
     final mine = MyReservationsRequest.fromJson(
       wire(MyReservationsRequest([token]).toJson()),
     );
@@ -87,6 +105,23 @@ void main() {
       ],
     );
     expect(ReservationListDto.fromJson(wire(list.toJson())), list);
+    for (final channel in MessageChannel.values) {
+      for (final state in MessageState.values) {
+        final json = {
+          ...reservation.toJson(),
+          'email': 'guest@example.com',
+          'message': {'channel': channel.name, 'state': state.name},
+        };
+        final told = ReservationDto.fromJson(wire(json));
+        expect(told.toJson(), json);
+        expect(
+          told.message,
+          ReservationMessageDto(channel: channel, state: state),
+        );
+        expect(told, isNot(reservation));
+        expect('$told', isNot(contains('guest@')));
+      }
+    }
     expect('$reservation', isNot(contains('Ana')));
     expect('$reservation', isNot(contains('555')));
     for (final tableId in ['t', null]) {
@@ -119,6 +154,8 @@ void main() {
       ('phone', 'Ana Example'),
       ('note', 'a\nb'),
       ('note', 'x' * 301),
+      ('email', 'Guest@example.com'),
+      ('email', 'nobody'),
     ]) {
       expect(
         () => RequestReservationRequest.fromJson({
@@ -129,7 +166,7 @@ void main() {
         reason: '$field: $value',
       );
     }
-    for (final field in ['name', 'phone', 'note']) {
+    for (final field in ['name', 'phone', 'note', 'email']) {
       for (final value in <Object>[
         '\u202eAna',
         ['Ana'],

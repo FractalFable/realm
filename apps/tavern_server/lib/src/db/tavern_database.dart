@@ -78,6 +78,7 @@ import '../push/services/push_service.dart';
 import '../recipes/repositories/recipe_repository.dart';
 import '../recipes/services/recipe_service.dart';
 import '../reservations/repositories/reservation_repository.dart';
+import '../reservations/services/reservation_messenger.dart';
 import '../reservations/services/reservation_service.dart';
 import '../shifts/repositories/shift_repository.dart';
 import '../shifts/services/shift_service.dart';
@@ -301,19 +302,34 @@ final class TavernDatabase._(
   Future<ReservationService> reservations(
     String timeZone, {
     DateTime Function() clock = DateTime.now,
+    Uri? messagesStandIn,
   }) async => reservationsBy(
     await VenueClock.open(_pool, timeZone: timeZone, clock: clock),
+    messagesStandIn: messagesStandIn,
   );
 
   /// Like [reservations], by a [clock] that can follow the venue to another time
-  /// zone.
-  ReservationService reservationsBy(VenueClock clock) => ReservationService(
-    ReservationRepository(_pool),
-    venue,
-    clock,
-    onChanged: () => live.publish(reservationsChangedEvent),
-    onRequested: () => unawaited(push.notify(.reservation)),
-  );
+  /// zone. Tests can set a [messagesStandIn]. Close it before the database.
+  ReservationService reservationsBy(VenueClock clock, {Uri? messagesStandIn}) {
+    final reservations = ReservationRepository(_pool);
+    void onChanged() => live.publish(reservationsChangedEvent);
+    return ReservationService(
+      reservations,
+      venue,
+      clock,
+      messenger: ReservationMessenger(
+        reservations,
+        messages(standIn: messagesStandIn),
+        venue,
+        clock,
+        publicUrl: _publicUrl,
+        onChanged: onChanged,
+        onError: (error) => stderr.writeln('Message to a guest: $error'),
+      ),
+      onChanged: onChanged,
+      onRequested: () => unawaited(push.notify(.reservation)),
+    );
+  }
 
   /// Writes to guests by email and text message. Tests can set a [standIn] for
   /// the services that deliver them.

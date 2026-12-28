@@ -45,8 +45,10 @@ Saving does not check a key. **Settings → Server health** shows how the last u
 | Online payments (Besteron) | Client ID (CID), payment key, API key | Guests see **Pay online** on their bill. To try it first, see below |
 | Till and fiscal receipts (eBlagajna) | Server address, business ID, client ID, client secret | Set the till up as below |
 | AI assistant (Anthropic, OpenAI, or a service with OpenAI's API) | Model name, as the service writes it, and API key. For OpenAI, or a service with its API, also the server address | Staff see **Assistant** when they open the app again. Their questions go to that service, and so does what it looks up, such as sales, stock, and open tables |
+| Email (Resend or Brevo) | The address that sends, which the service has to know, and API key | Guests who ask for a table and give an address get your answer by email |
+| Text messages (Twilio or Brevo) | The name or number that sends, and for Twilio account SID and auth token, or for Brevo the API key. Also your country code, such as `386`, for phone numbers without one | All other guests who ask for a table get your answer as a text message. Each one costs you money |
 
-Tavern does not use the keys for email and text messages yet.
+A guest's address or phone number, and when they come, then go to that service. If a message did not go out, **Reservations** says so.
 
 **A Besteron test account**: turn on **This is a test account** when you add its key. Tavern then marks bills as paid although no money arrives, and a connected till would report them as real sales. So use it only before you open, and replace the key with the real one before you connect the till.
 

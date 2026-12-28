@@ -1194,6 +1194,29 @@ CREATE TABLE reservations (
   table_id uuid REFERENCES venue_tables (id) ON DELETE SET NULL,
   CONSTRAINT reservations_table CHECK (
     table_id IS NULL OR status IN ('accepted', 'arrived')
+  ),
+  -- How to tell the guest what staff have answered, and how far that has come.
+  -- Only the message about the latest answer counts, so there is at most one.
+  email text CHECK (
+    email ~ '^[!-~]+@[!-~]+$' AND char_length(email) <= 254
+  ),
+  -- One of GuestLanguage. The guest's app may know more than the server.
+  language text CHECK (language ~ '^[a-z]{2}$'),
+  -- Tells this message from an earlier one that may still be on its way.
+  message_id uuid UNIQUE,
+  message_channel text CHECK (message_channel IN ('email', 'sms')),
+  message_state text CHECK (
+    message_state IN ('waiting', 'sending', 'sent', 'failed')
+  ),
+  -- When to send it, if it is waiting. If it is sending, when it is clear that the
+  -- server stopped in the middle of that.
+  message_due_at timestamptz,
+  message_tries integer NOT NULL DEFAULT 0 CHECK (message_tries >= 0),
+  CONSTRAINT reservations_message CHECK (
+    (message_id IS NULL) = (message_state IS NULL)
+    AND (message_id IS NULL) = (message_channel IS NULL)
+    AND coalesce(message_state IN ('waiting', 'sending'), false) = (message_due_at IS NOT NULL)
+    AND (message_channel = 'email' AND email IS NULL) IS NOT TRUE
   )
 );
 

@@ -81,7 +81,7 @@ A version without `apps/tavern_server/migrations/0036_last_restore.sql` sends a 
 
 - Every day a file goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup has worked, and never the newest ones, as many as that number. `docker compose ps` shows `backup` as unhealthy when the newest daily backup is more than 26 hours old, and admins see the time of the last one in the staff app.
 - **Copy the folder to another machine every day**, for example with `rclone` or `restic`. A backup on the same disk does not survive losing the server.
-- The files hold staff emails, password hashes, orders, and the names and phone numbers of guests who reserved a table, unencrypted. Keep the copies private.
+- The files hold staff emails, password hashes, orders, and the names, phone numbers, and email addresses of guests who reserved a table, unencrypted. Keep the copies private.
 - They hold the whole database: orders and bills, staff and their passwords, photos, the logo that an admin uploaded, and the API keys, encrypted. **Not in them, so keep your own copies**: `secrets/realm_master_key` (apart from the backups), `.env`, `branding/`, and `compose.override.yaml` if you made one.
 
 ## Restore on the same server

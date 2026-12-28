@@ -142,6 +142,8 @@ export 'src/recipes/repositories/recipe_repository.dart';
 export 'src/recipes/services/recipe_service.dart';
 export 'src/reservations/repositories/reservation_repository.dart';
 export 'src/reservations/services/reservation_days.dart';
+export 'src/reservations/services/reservation_message_texts.dart';
+export 'src/reservations/services/reservation_messenger.dart';
 export 'src/reservations/services/reservation_service.dart';
 export 'src/shifts/repositories/shift_repository.dart';
 export 'src/shifts/services/shift_service.dart';

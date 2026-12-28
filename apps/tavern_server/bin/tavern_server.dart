@@ -164,10 +164,10 @@ Uri? _readPublicUrl() {
   );
 }
 
-/// Something on this computer that plays Besteron in tests. Never anywhere else,
-/// because it decides which bills are paid.
-Uri? _readStandIn() {
-  final text = _setting('BESTERON_STAND_IN');
+/// Something on this computer that plays an outside service in tests. Never
+/// anywhere else, because it decides which bills are paid, or gets to know guests.
+Uri? _readStandIn(String name) {
+  final text = _setting(name);
   if (text == null) {
     return null;
   }
@@ -175,7 +175,7 @@ Uri? _readStandIn() {
   if (url != null && url.isScheme('http') && url.host == '127.0.0.1') {
     return url;
   }
-  throw StateError('BESTERON_STAND_IN is only for tests on 127.0.0.1.');
+  throw StateError('$name is only for tests on 127.0.0.1.');
 }
 
 /// The variables that turn each optional feature on or off, and whether it is on
@@ -365,7 +365,8 @@ Future<void> _serve() async {
       (await InternetAddress.lookup(host)).firstOrNull ??
       InternetAddress.loopbackIPv4;
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
-  final besteronStandIn = _readStandIn();
+  final besteronStandIn = _readStandIn('BESTERON_STAND_IN');
+  final messagesStandIn = _readStandIn('MESSAGES_STAND_IN');
   final (features: defaults, :problems) = _readFeatures(
     hasPublicUrl: publicUrl != null,
   );
@@ -383,6 +384,7 @@ Future<void> _serve() async {
     }
     stdout.writeln('No DATABASE_URL set: running without a database.');
   }
+  ReservationService? reservations;
   try {
     // From now on it counts how long the server has been running.
     final health = database?.health;
@@ -405,9 +407,12 @@ Future<void> _serve() async {
       },
     );
     // Also while they are off: what guests reserved before that has to go too.
-    final reservations = features == null
+    reservations = features == null
         ? null
-        : database?.reservationsBy(database.clockOf(features));
+        : database?.reservationsBy(
+            database.clockOf(features),
+            messagesStandIn: messagesStandIn,
+          );
     final app = createTavernServerApp(
       venue: database?.venue ?? InMemoryVenueRepository(venue),
       menu:
@@ -474,6 +479,7 @@ Future<void> _serve() async {
         await [
           ?onlinePayments?.checkUnpaid(),
           _forgetGuests(reservations),
+          ?reservations?.sendMessages(),
           if (features != null) _tellLate(database!, features),
         ].wait;
       },
@@ -493,6 +499,7 @@ Future<void> _serve() async {
     // First, so that the till's answer to a sale is not lost.
     await database?.fiscalWorker.stop();
     await database?.tillSalesWorker.stop();
+    await reservations?.close();
     weatherClient.close();
     // Open connections would keep the program running after a failed start.
     await database?.close();
