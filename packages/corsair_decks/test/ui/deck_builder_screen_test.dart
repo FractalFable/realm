@@ -22,6 +22,7 @@ void main() {
     Size size = const Size(1280, 800),
     void Function(DeckList deck)? onPlaySolo,
     void Function(SavedDeckDto deck)? onSelectForOnline,
+    void Function(DeckList deck, GameFormat? format)? onGetHelp,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -45,6 +46,7 @@ void main() {
               catalog: catalog,
               onPlaySolo: onPlaySolo,
               onSelectForOnline: onSelectForOnline,
+              onGetHelp: onGetHelp,
             ),
           ),
         ),
@@ -66,6 +68,35 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Crimson Lookout'), findsWidgets);
+  });
+
+  testWidgets('asks for help with the deck as it is now', (tester) async {
+    DeckList? asked;
+    void help(DeckList deck, GameFormat? _) => asked = deck;
+
+    final cubit = await pumpBuilder(
+      tester,
+      size: const Size(1920, 1080),
+      onGetHelp: help,
+    );
+    final deck = cubit.state as DeckBuilderReady;
+    final removed = deck.toDeckList().mainDeck.first.cardId;
+    cubit.removeCard(removed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_helper_button')));
+    expect(asked?.mainDeckCount, 49);
+
+    asked = null;
+    await pumpBuilder(tester, size: const Size(390, 844), onGetHelp: help);
+    expect(
+      find.byKey(const ValueKey('corsair_decks_helper_button')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deck Helper'));
+    await tester.pumpAndSettle();
+    expect(asked?.mainDeckCount, 50);
   });
 
   testWidgets('says whether the chosen deck is legal', (tester) async {

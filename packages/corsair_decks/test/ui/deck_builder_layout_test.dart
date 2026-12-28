@@ -50,6 +50,7 @@ void main() {
               catalog: catalog,
               onPlaySolo: (_) {},
               onSelectForOnline: (_) {},
+              onGetHelp: (_, _) {},
             ),
           ),
         ),
@@ -65,7 +66,10 @@ void main() {
     (_phone, 2.0),
     (const Size(320, 443), 1.0),
     (const Size(320, 443), 2.0),
+    (const Size(840, 740), 1.0),
+    (const Size(840, 740), 1.5),
     (const Size(840, 740), 2.0),
+    (const Size(1000, 740), 1.0),
     (const Size(1190, 740), 2.0),
   ]) {
     testWidgets('fits in $size with text x$textScale', (tester) async {

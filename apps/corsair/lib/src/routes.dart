@@ -15,6 +15,9 @@ abstract final class CorsairRoutes {
   /// Constructed deck builder and saved deck manager.
   static const String decks = '/decks';
 
+  /// Looks for better cards for the deck that is open under [decks].
+  static const String deckHelper = '/decks/helper';
+
   /// Searchable card catalog and runtime JSON pack importer.
   static const String catalog = '/catalog';
 

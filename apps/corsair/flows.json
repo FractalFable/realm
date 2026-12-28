@@ -413,6 +413,31 @@
       ]
     },
     {
+      "name": "deck_helper",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_helper_button",
+        "--expect",
+        "Make it win more",
+        "--tap",
+        "corsair_helper_keep_EX01-002",
+        "--tap",
+        "corsair_helper_reach_few",
+        "--tap",
+        "corsair_helper_start",
+        "--tap",
+        "corsair_helper_stop",
+        "--expect",
+        "Find better cards",
+        "--absent",
+        "Trying other cards"
+      ]
+    },
+    {
       "name": "card_lists_from_catalog",
       "args": [
         "--tap",

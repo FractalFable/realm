@@ -88,6 +88,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late DeckBuilderCubit _deckBuilderCubit;
   late TableCubit _tableCubit;
   late MetaCubit _metaCubit;
+  late DeckHelperCubit _deckHelperCubit;
   late LearningCubit _learningCubit;
   late VoyageCubit _voyageCubit;
   late final AppStorage _modeStorage =
@@ -188,6 +189,28 @@ class _CorsairAppState extends State<CorsairApp> {
                 _lobbyCubit.selectDeck(deck.id);
                 _router.go(CorsairRoutes.lobby);
               },
+              onGetHelp: (deck, format) {
+                _deckHelperCubit.open(deck, format: format);
+                _router.go(CorsairRoutes.deckHelper);
+              },
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.deckHelper,
+            builder: (context, _) => DeckHelperScreen(
+              art: (_, card, fallback) => CorsairCardArt(
+                card: card,
+                catalog: _activeCatalog,
+                fallback: fallback,
+              ),
+              onOpenCard: (card) => unawaited(
+                CardDetailSheet.show(
+                  context,
+                  card: card,
+                  catalog: _activeCatalog,
+                ),
+              ),
+              onBack: () => _router.go(CorsairRoutes.decks),
             ),
           ),
           GoRoute(
@@ -347,6 +370,7 @@ class _CorsairAppState extends State<CorsairApp> {
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
+    _deckHelperCubit = _newDeckHelperCubit(_deckBuilderCubit);
     _learningCubit = _newLearningCubit(_activeCatalog);
     _voyageCubit = _newVoyageCubit(_activeCatalog);
 
@@ -551,6 +575,9 @@ class _CorsairAppState extends State<CorsairApp> {
     );
   }
 
+  static DeckHelperCubit _newDeckHelperCubit(DeckBuilderCubit decks) =>
+      DeckHelperCubit(catalog: decks.catalog, saveDeck: decks.addDeck);
+
   /// A simulator that follows the saved decks of [decks].
   MetaCubit _newMetaCubit(DeckBuilderCubit decks) {
     final meta = MetaCubit(catalog: decks.catalog, saveDeck: decks.addDeck);
@@ -590,6 +617,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.close());
     unawaited(_tableCubit.close());
     unawaited(_metaCubit.close());
+    unawaited(_deckHelperCubit.close());
     unawaited(_learningCubit.close());
     unawaited(_voyageCubit.close());
     widget.dependencies.onDispose?.call();
@@ -613,6 +641,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final oldDecks = _deckBuilderCubit;
     final oldTable = _tableCubit;
     final oldMeta = _metaCubit;
+    final oldHelper = _deckHelperCubit;
     final oldLearning = _learningCubit;
     final oldVoyage = _voyageCubit;
     final deps = widget.dependencies;
@@ -636,12 +665,14 @@ class _CorsairAppState extends State<CorsairApp> {
       _deckBuilderCubit = nextDecks;
       _tableCubit = nextTable;
       _metaCubit = _newMetaCubit(nextDecks);
+      _deckHelperCubit = _newDeckHelperCubit(nextDecks);
       _learningCubit = _newLearningCubit(nextCatalog);
       _voyageCubit = _newVoyageCubit(nextCatalog);
     });
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
     unawaited(oldMeta.close());
+    unawaited(oldHelper.close());
     unawaited(oldLearning.close());
     unawaited(oldVoyage.close());
     unawaited(nextDecks.load());
@@ -667,6 +698,7 @@ class _CorsairAppState extends State<CorsairApp> {
       _router.go(CorsairRoutes.profile);
     }
     _metaCubit.reset();
+    _deckHelperCubit.reset();
     // A deck made before signing in stays open, but nobody gets to see one of
     // the account that was signed in before.
     unawaited(_deckBuilderCubit.load(keepsChanges: !hadAccount));
@@ -776,6 +808,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<DeckBuilderCubit>.value(value: _deckBuilderCubit),
           BlocProvider<TableCubit>.value(value: _tableCubit),
           BlocProvider<MetaCubit>.value(value: _metaCubit),
+          BlocProvider<DeckHelperCubit>.value(value: _deckHelperCubit),
           BlocProvider<LearningCubit>.value(value: _learningCubit),
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
         ],
@@ -1052,11 +1085,13 @@ class _DecksTabView extends StatelessWidget {
     required this.catalog,
     required this.onPlaySolo,
     required this.onSelectForOnline,
+    required this.onGetHelp,
   });
 
   final CardCatalog catalog;
   final void Function(DeckList deck) onPlaySolo;
   final void Function(SavedDeckDto deck) onSelectForOnline;
+  final void Function(DeckList deck, GameFormat? format) onGetHelp;
 
   @override
   Widget build(BuildContext context) => DeckBuilderScreen(
@@ -1066,6 +1101,7 @@ class _DecksTabView extends StatelessWidget {
     catalog: catalog,
     onPlaySolo: onPlaySolo,
     onSelectForOnline: onSelectForOnline,
+    onGetHelp: onGetHelp,
     onShowMissing: (deck) => unawaited(
       showMissingCardsDialog(context, deck: deck, catalog: catalog),
     ),

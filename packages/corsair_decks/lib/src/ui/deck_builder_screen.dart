@@ -34,6 +34,7 @@ class DeckBuilderScreen extends StatefulWidget {
     this.onPlaySolo,
     this.onSelectForOnline,
     this.onShowMissing,
+    this.onGetHelp,
   });
 
   /// Active card catalog used to browse cards and resolve metadata.
@@ -49,6 +50,10 @@ class DeckBuilderScreen extends StatefulWidget {
   /// Optional callback that shows which cards of the open deck the player does
   /// not own.
   final void Function(DeckList deck)? onShowMissing;
+
+  /// Optional callback that looks for better cards for the open deck, which may
+  /// lack cards, in its format.
+  final void Function(DeckList deck, GameFormat? format)? onGetHelp;
 
   @override
   State<DeckBuilderScreen> createState() => _DeckBuilderScreenState();
@@ -193,6 +198,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 onPlaySolo: widget.onPlaySolo,
                 onSelectForOnline: widget.onSelectForOnline,
                 onShowMissing: widget.onShowMissing,
+                onGetHelp: widget.onGetHelp,
               ),
               if (state.statusMessage case final message?)
                 _StatusBanner(message: message),
