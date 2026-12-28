@@ -63,6 +63,9 @@ class const VoyageFight({
   required final BotDifficulty difficulty,
   required final int seed,
 
+  /// The treasures of the player that do something in this fight.
+  required final List<Treasure> playerTreasures,
+
   /// What the opponent has on top of a normal deck.
   required final List<Treasure> opponentTreasures,
 
@@ -1007,6 +1010,7 @@ class VoyageEngine {
       ),
       difficulty: strength.difficulty,
       seed: _rng(run, 200 + lost).state,
+      playerTreasures: [...own.where((treasure) => treasure.helpsInFights)],
       opponentTreasures: treasures,
       opponentUpgrades: upgraded.length,
     );

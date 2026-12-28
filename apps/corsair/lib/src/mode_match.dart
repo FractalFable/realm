@@ -29,6 +29,10 @@ class const ModeMatch({
   required final BotDifficulty difficulty,
   required final MatchTerms terms,
 
+  /// What the player and the opponent have for the whole match.
+  final List<Treasure> treasures = const [],
+  final List<Treasure> opponentTreasures = const [],
+
   /// Decides the deal, or `null` for a new one each time.
   final int? seed,
 });
@@ -194,6 +198,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
         child: GameTableScreen(
           onBack: widget.onLeave,
           exitLabel: widget.leaveLabel,
+          treasures: {.p1: _match.treasures, .p2: _match.opponentTreasures},
           storage: widget.storage,
           reviewBuilder: buildMatchReview,
           onOpenSettings: (context) =>

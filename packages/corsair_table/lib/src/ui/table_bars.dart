@@ -849,6 +849,9 @@ class const _TableIcons({
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
   final ValueChanged<BuildContext>? onOpenSettings,
+
+  /// Shows the treasures of both players, if nothing else on the page does.
+  final VoidCallback? onOpenTreasures,
 }) {
   List<Widget> build(BuildContext context) {
     final cubit = context.read<TableCubit>();
@@ -908,6 +911,13 @@ class const _TableIcons({
       child: Text(label),
     );
     return [
+      if (onOpenTreasures case final onOpen?)
+        option(
+          'corsair_treasures',
+          'Treasures',
+          onOpen,
+          icon: RealmIcons.package,
+        ),
       if (onSortHand case final onSort? when _isSeated(active))
         for (final sort in CardSort.values)
           option(
@@ -1118,6 +1128,9 @@ class const _PlayerStrip({
 
   /// Beside the name.
   final Widget? trailing,
+
+  /// Beside the Energy, unless all is in one line.
+  final Widget? besideEnergy,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1173,7 +1186,16 @@ class const _PlayerStrip({
                   ],
                 ),
                 if (hasHandLine) ?hand,
-                Align(alignment: .centerLeft, child: energy),
+                if (besideEnergy case final beside?)
+                  // Below each other where large text needs the room.
+                  Wrap(
+                    alignment: .spaceBetween,
+                    crossAxisAlignment: .center,
+                    spacing: 8,
+                    children: [energy, beside],
+                  )
+                else
+                  Align(alignment: .centerLeft, child: energy),
               ],
             ),
     );
@@ -1565,7 +1587,13 @@ class const _SideRail({
 
   /// Whether it is so high that each button gets a line.
   required final bool isTall,
+  required final Map<PlayerSeat, List<Treasure>> treasures,
 
+  /// How many treasures of the opponent there is room for, with what they do.
+  required final int treasureRows,
+
+  /// Shows all of [treasures]. `null` if there are none, or no room for them.
+  required final VoidCallback? onOpenTreasures,
   final VoidCallback? onBack,
   final int Function()? nowMs,
 }) extends StatelessWidget {
@@ -1616,9 +1644,21 @@ class const _SideRail({
     );
   }
 
+  Widget? _treasureCount(PlayerSeat seat) =>
+      switch ((treasures[seat]?.length ?? 0, onOpenTreasures)) {
+        (final count, final onOpen?) when count > 0 => TreasureCount(
+          seat: seat,
+          count: count,
+          onOpen: onOpen,
+        ),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final seated = _isSeated(active);
+    final theirs = treasures[active.topSeat] ?? const <Treasure>[];
+    final listsTheirs = TreasureList.fits(theirs, treasureRows);
     const icon = Icon(RealmIcons.arrowsDownUp);
     final sorts = [
       for (final sort in CardSort.values)
@@ -1681,7 +1721,17 @@ class const _SideRail({
                 catalog: catalog,
                 inLine: false,
                 isLarge: isRoomy,
+                besideEnergy: listsTheirs
+                    ? null
+                    : _treasureCount(active.topSeat),
               ),
+              if (onOpenTreasures case final onOpen? when listsTheirs)
+                TreasureList(
+                  seat: active.topSeat,
+                  treasures: theirs,
+                  rows: treasureRows,
+                  onOpen: onOpen,
+                ),
               if (_offlineChip(context, active, nowMs) case final chip?)
                 Align(
                   alignment: .centerLeft,
@@ -1748,6 +1798,7 @@ class const _SideRail({
                 inLine: false,
                 isLarge: isRoomy,
                 trailing: seated ? sort : null,
+                besideEnergy: _treasureCount(active.bottomSeat),
               ),
               if (seated && !active.projectedState.isGameOver)
                 _TurnButtons(active: active, catalog: catalog, stacked: isTall),
