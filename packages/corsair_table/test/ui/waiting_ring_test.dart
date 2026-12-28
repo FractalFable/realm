@@ -272,6 +272,52 @@ void main() {
     });
   }
 
+  for (final (size, brightness, color) in const [
+    (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
+    (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(390, 844), Brightness.dark, 0xFF6B2D5C),
+    (Size(568, 320), Brightness.light, 0xFF0B6E4F),
+  ]) {
+    testWidgets('the powers of a battle are where the sides are at $size', (
+      tester,
+    ) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      final banner = find.byKey(const ValueKey('corsair_battle_banner'));
+      Offset at(Finder finder) =>
+          tester.getCenter(find.descendant(of: banner, matching: finder));
+
+      /// Whether [upper] is right above [lower], each beside its sign.
+      void expectOrder((String, IconData) upper, (String, IconData) lower) {
+        final top = at(find.text(upper.$1));
+        final bottom = at(find.text(lower.$1));
+        expect(top.dy, lessThan(bottom.dy));
+        expect(top.dx, moreOrLessEquals(bottom.dx, epsilon: 2));
+        expect(
+          at(find.byIcon(upper.$2)).dy,
+          moreOrLessEquals(top.dy, epsilon: 2),
+        );
+        expect(
+          at(find.byIcon(lower.$2)).dy,
+          moreOrLessEquals(bottom.dy, epsilon: 2),
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      // Player 2 attacks with 5000, and player 1 has 6000 with the counter.
+      const attacker = ('5000', RealmIcons.sword);
+      const defender = ('6000', RealmIcons.shield);
+      await show(attack(counter: 1000));
+      expectOrder(attacker, defender);
+      await show(attack(counter: 1000), viewer: .p2);
+      expectOrder(defender, attacker);
+    });
+  }
+
   testWidgets('the ring pulses, rests, and stands still on demand', (
     tester,
   ) async {
