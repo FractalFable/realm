@@ -74,9 +74,7 @@ _Unfinished _restoreMatch(
   if (matches.load(match.mode) case final here?) {
     return here.record.matchId == id ? .known : .occupied;
   }
-  if (logs.loadAll().any(
-    (log) => log.record.matchId == id && log.result != null,
-  )) {
+  if (logs.hasEnded(id)) {
     return .known;
   }
   matches.save(match);
@@ -350,8 +348,8 @@ final class MatchesBackup(final MatchLogStore _logs) implements BackupPart {
         '${_matches(unreadable)} cannot be read by this version of the app.',
       if (counted.added > 0)
         '${_results(counted.added)} ${_are(counted.added)} back.',
-      if (counted.noRoom > 0)
-        'This device has no room for ${_results(counted.noRoom)}.',
+      if (counted.leftOut > 0)
+        '${_results(counted.leftOut)} could not be added here.',
       if (lostResults > 0)
         '${_results(lostResults)} cannot be read by this version of the app.',
     ];

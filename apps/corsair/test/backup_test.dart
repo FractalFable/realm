@@ -272,6 +272,11 @@ void main() {
     final before = {...device.storage.texts};
     expect(await device.restore(json), ['1 past match was still here.']);
     expect(device.storage.texts, before);
+
+    // So many matches later that its log is gone.
+    device.storage.texts.removeWhere((name, _) => name.startsWith('match_log'));
+    expect(await device.restore(json), ['1 past match is back.']);
+    expect(LocalMatchStore(device.storage).load(.soloBot), isNull);
   });
 
   test('a fight and a lesson come back also if only they are gone', () async {
