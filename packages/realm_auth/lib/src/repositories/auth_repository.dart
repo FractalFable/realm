@@ -19,7 +19,13 @@ class const Account({
 /// The sign-in tables in Postgres.
 ///
 /// Every time comes from the caller, so tests can choose it.
-class AuthRepository(final Pool<void> _database) {
+class AuthRepository(
+  final Pool<void> _database, {
+
+  /// How long a session can go unused, or `null` for what the admin has set
+  /// (30 minutes at first).
+  final Duration? _idleLimit,
+}) {
   /// The account with this normalized [email], or `null`.
   Future<Account?> findByEmail(String email) =>
       _findAccount('email = @value', email);
@@ -139,7 +145,8 @@ ON CONFLICT (token_hash, account_id) DO UPDATE
     final rows = await _database.execute(
       Sql.named('''
 WITH settings AS (
-  SELECT coalesce((SELECT idle_minutes FROM auth_settings), 30) AS idle_minutes
+  SELECT coalesce(@limit:int4, (SELECT idle_minutes FROM auth_settings), 30)
+    AS idle_minutes
 ), usable AS (
   SELECT s.id_hash, a.id, a.email, a.role, idle_minutes,
     a.role = 'admin'
@@ -161,6 +168,7 @@ RETURNING $columns'''}'''),
       parameters: {
         'id': idHash,
         'now': now,
+        'limit': _idleLimit?.inMinutes,
         if (!isRead) ...{'asAdmin': asAdmin, 'inBackground': inBackground},
       },
     );

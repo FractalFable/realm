@@ -51,6 +51,41 @@ void main() {
     },
   );
 
+  test(
+    'players stay signed in for half a year, also without playing',
+    () async {
+      var now = DateTime.now();
+      final server = await openCorsairServer(postgres, clock: () => now);
+      final (browser, _) = await registerTestPlayer(
+        server,
+        email: 'ana@example.com',
+        handle: 'Ana',
+      );
+      Future<String?> player() async => (await browser.call(
+        resumeSession,
+        const EmptyPayload(),
+      )).valueOrNull!.session?.email;
+      void expectLongCookies() => expect(
+        [for (final cookie in browser.lastSetCookies) cookie.maxAge],
+        [180 * 24 * 60 * 60, 180 * 24 * 60 * 60],
+      );
+
+      expectLongCookies();
+      now = now.add(const Duration(days: 179));
+      expect(await player(), 'ana@example.com');
+      now = now.add(const Duration(days: 1));
+      expect(await player(), isNull);
+
+      await browser.call(
+        signIn,
+        const SignInRequest(email: 'ana@example.com', password: testPassword),
+      );
+      expectLongCookies();
+      now = now.add(const Duration(days: 179));
+      expect(await player(), 'ana@example.com');
+    },
+  );
+
   test('open registration creates session cookies, enforces uniqueness, and validates passwords', () async {
     final server = await openCorsairServer(postgres);
     final browser = server.openBrowser();

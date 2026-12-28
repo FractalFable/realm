@@ -114,7 +114,16 @@ final class CorsairDatabase._(
   String get packVersion => _packVersion;
 
   late final HashQueue _hashes = HashQueue();
-  late final AuthRepository _authRepository = AuthRepository(_pool);
+
+  /// How long players stay signed in, used or not: as long as the server
+  /// remembers a browser. A game does not need the short limits of staff, whose
+  /// tablet lies on a bar.
+  static const sessionLength = AuthService.deviceMemory;
+
+  late final AuthRepository _authRepository = AuthRepository(
+    _pool,
+    idleLimit: sessionLength,
+  );
 
   /// Signs players and admins in and out.
   late final AuthService auth = AuthService(
@@ -123,6 +132,7 @@ final class CorsairDatabase._(
     hasher: _hasher,
     hashes: _hashes,
     clock: _clock,
+    sessionLength: sessionLength,
   );
 
   /// Invites for new players while registration is invite-only.
@@ -136,6 +146,7 @@ final class CorsairDatabase._(
     _pool,
     _authRepository,
     invites,
+    sessionLength: sessionLength,
     registrationMode: _config.registrationMode,
     hasher: _hasher,
     hashes: _hashes,
