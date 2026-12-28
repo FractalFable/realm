@@ -84,7 +84,16 @@ void main() {
       children: [
         Column(
           children: [
-            const RealmTextField(key: ValueKey('field'), label: 'Name'),
+            RealmTextField(
+              key: const ValueKey('field'),
+              label: 'Name',
+              suffix: RealmIconButton(
+                key: const ValueKey('clear'),
+                tooltip: 'Clear',
+                onPressed: () {},
+                icon: const Icon(RealmIcons.close),
+              ),
+            ),
             const RealmTextField(label: 'Off', enabled: false),
             RealmSlider(
               key: const ValueKey('slider'),
@@ -100,7 +109,11 @@ void main() {
       ],
     );
     expect(await missed(tester, page(isCovered: false)), isEmpty);
-    expect(await missed(tester, page(isCovered: true)), ['field', 'slider']);
+    expect(await missed(tester, page(isCovered: true)), [
+      'field',
+      'clear',
+      'slider',
+    ]);
   });
 
   testWidgets('finds a header that leaves while people scroll', (tester) async {

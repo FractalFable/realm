@@ -26,12 +26,9 @@ Future<List<String>> controlsOutOfReach(Future<void> Function() pump) async {
   final starts = <(ScrollableState, double)>[];
   void collect(Element element) {
     switch (element.widget) {
-      case RealmTextField(:final enabled):
-        if (enabled) {
-          // Its label and border are around the part that takes the taps.
-          controls.add((_nameOf(element), _inputOf(element)));
-        }
-        return;
+      case RealmTextField(enabled: true):
+        // Its label and border are around the part that takes the taps.
+        controls.add((_nameOf(element), _inputOf(element)));
       case Scrollable():
         final state = (element as StatefulElement).state as ScrollableState;
         starts.add((state, state.position.pixels));

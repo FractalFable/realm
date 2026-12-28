@@ -265,7 +265,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
           // little for the list. Then all of this scrolls. The search above the
           // list has to fit into it, or nobody can scroll to its upper part.
           final scale = MediaQuery.textScalerOf(context).scale(1);
-          final least = isExpanded ? 400 * scale - 100 : 620 * scale - 320;
+          final wide = 400 * scale - 100;
+          final least = isExpanded ? wide : math.max(wide, 620 * scale - 320);
           return SingleChildScrollView(
             primary: false,
             child: SizedBox(
