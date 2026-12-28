@@ -395,6 +395,19 @@ class _CorsairAppState extends State<CorsairApp> {
         ),
       ),
       GoRoute(
+        path: CorsairRoutes.playWatch,
+        // Nothing of the match is kept, so there is none after a reload.
+        redirect: (_, state) =>
+            state.extra is WatchSetupDraft ? null : CorsairRoutes.lobby,
+        builder: (_, state) => _TableRouteScreen(
+          launch: _WatchLaunch(state.extra! as WatchSetupDraft),
+          resolveDefaultDeck: _resolveActiveDeck,
+          resolvePlayerHandle: _resolvePlayerHandle,
+          storage: _modeStorage,
+          onBack: _exitTable,
+        ),
+      ),
+      GoRoute(
         path: CorsairRoutes.matchPattern,
         builder: (context, state) => _TableRouteScreen(
           launch: _OnlineMatchLaunch(
@@ -508,6 +521,31 @@ class _CorsairAppState extends State<CorsairApp> {
     store: VoyageStore(_modeStorage),
   );
 
+  /// Lets the player choose two bots, and shows how they play each other.
+  Future<void> _openWatch() async {
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (context == null) {
+      return;
+    }
+    final draft = await showWatchSetupDialog(
+      context,
+      catalog: _activeCatalog,
+      ownDecks: [
+        if (_deckBuilderCubit.state case DeckBuilderReady(:final decks))
+          for (final saved in decks)
+            DeckList(
+              name: saved.name,
+              leaderId: saved.leaderId,
+              mainDeck: saved.mainDeck,
+            ),
+      ],
+      initialDeck: _resolveActiveDeck(),
+    );
+    if (draft != null && mounted) {
+      _router.go(CorsairRoutes.playWatch, extra: draft);
+    }
+  }
+
   List<SoloMode> get _soloModes => [
     if (_voyageCubit.state is! VoyageUnavailable)
       SoloMode(
@@ -525,6 +563,13 @@ class _CorsairAppState extends State<CorsairApp> {
         hint: 'New here? Learn the cards step by step and build your deck.',
         onOpen: () => _router.go(CorsairRoutes.learn),
       ),
+    SoloMode(
+      name: 'watch',
+      scene: .duel,
+      label: 'Watch Bots',
+      hint: 'Pick two decks and watch the computer play them.',
+      onOpen: () => unawaited(_openWatch()),
+    ),
   ];
 
   Widget _modeCard(CardDefinition card, {bool isLarge = false}) => Builder(
@@ -1395,6 +1440,12 @@ final class _ReplayLaunch extends _TableLaunch {
   final MatchRecord? played;
 }
 
+final class _WatchLaunch extends _TableLaunch {
+  const _WatchLaunch(this.setup);
+
+  final WatchSetupDraft setup;
+}
+
 class _TableRouteScreen extends StatefulWidget {
   const _TableRouteScreen({
     required this.launch,
@@ -1428,11 +1479,15 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   }
 
   /// The browser's way back leaves the table, too. Otherwise the opponent would
-  /// see somebody there who is gone.
+  /// see somebody there who is gone, and two bots would play on for nobody.
   @override
   void dispose() {
     if (widget.launch case _OnlineMatchLaunch(:final matchId)) {
       unawaited(_table?.leaveOnlineMatch(matchId));
+    }
+    if (widget.launch is _WatchLaunch) {
+      // Nobody can hear of it while the page closes.
+      scheduleMicrotask(() => _table?.pauseReplay());
     }
     super.dispose();
   }
@@ -1485,6 +1540,10 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
       _ReplayLaunch(replay: final b, played: final playedB),
     ) =>
       a?.summary.matchId != b?.summary.matchId || playedA?.id != playedB?.id,
+    (_WatchLaunch(setup: final a), _WatchLaunch(setup: final b)) => !identical(
+      a,
+      b,
+    ),
     _ => true,
   };
 
@@ -1564,6 +1623,17 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               seed: seed ?? newMatchSeed(),
               playerHandle: handle,
             ),
+          ),
+        );
+      case _WatchLaunch(:final setup):
+        final (first, second) = setup.names;
+        unawaited(
+          table.watchBots(
+            p1: setup.first,
+            p2: setup.second,
+            p1Handle: first,
+            p2Handle: second,
+            seed: newMatchSeed(),
           ),
         );
       case _OnlineMatchLaunch(:final matchId):

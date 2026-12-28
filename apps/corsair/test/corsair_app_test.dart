@@ -17,6 +17,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -428,9 +429,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Launch Goldfish from Quick Play strip.
-    await tester.tap(
-      find.byKey(const ValueKey('corsair_quick_goldfish_button')),
+    final goldfish = find.byKey(
+      const ValueKey('corsair_quick_goldfish_button'),
     );
+    await tester.ensureVisible(goldfish);
+    await tester.pumpAndSettle();
+    await tester.tap(goldfish);
     await tester.pumpAndSettle();
     expect(find.text('Goldfish'), findsWidgets);
 
@@ -1181,5 +1185,72 @@ void main() {
         expect(tableAfterSetup.localReplayRecord?.p2Deck.leaderId, 'EX02-001');
       },
     );
+
+    testWidgets('watches two bots, and leaves them alone when it goes', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: _testDependencies(
+            catalogRepository: FakeCatalogRepository(
+              initialCatalog: buildDefaultCorsairCatalog(),
+            ),
+          ),
+          brightness: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mode = find.byKey(const ValueKey('corsair_mode_watch_button'));
+      await tester.ensureVisible(mode);
+      await tester.tap(mode);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_watch_setup_start_button')),
+      );
+      // The match plays by itself, so the page never settles.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final page = tester.element(find.byType(GameTableScreen));
+      final table = page.read<TableCubit>();
+      final shown = table.state as TableActive;
+      expect(shown.replayGoesOn, isTrue);
+      expect(shown.replayStep, greaterThan(0));
+
+      // A page that is built again does not begin another match.
+      tester.platformDispatcher.platformBrightnessTestValue = .dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pump();
+      final record = (table.state as TableActive).replayRecord!;
+      expect(record.seed, shown.replayRecord!.seed);
+
+      // As the browser's way back does it, without the button of the table.
+      GoRouter.of(page).go(CorsairRoutes.lobby);
+      await tester.pumpAndSettle();
+      expect(find.byType(GameTableScreen), findsNothing);
+      final left = table.state as TableActive;
+      expect(left.replayPlaying, isFalse);
+      await tester.pump(const Duration(seconds: 5));
+      expect((table.state as TableActive).replayStep, left.replayStep);
+    });
+
+    testWidgets('without two bots, the address of the match is the lobby', (
+      tester,
+    ) async {
+      await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
+      await tester.pumpAndSettle();
+      final page = tester.element(
+        find.byKey(const ValueKey('corsair_quick_solo_button')),
+      );
+      GoRouter.of(page).go(CorsairRoutes.playWatch);
+      await tester.pumpAndSettle();
+      expect(find.byType(GameTableScreen), findsNothing);
+      expect(
+        find.byKey(const ValueKey('corsair_quick_solo_button')),
+        findsOneWidget,
+      );
+    });
   });
 }

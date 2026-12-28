@@ -446,6 +446,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             _onReplayStepShortcut(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             _onReplayStepShortcut(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
+            _onReplayTurnShortcut(isBack: true),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
+            _onReplayTurnShortcut(isBack: false),
         const SingleActivator(LogicalKeyboardKey.keyP):
             _onReplayPlayPauseShortcut,
       },
@@ -483,8 +487,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   static const _dockedLogWidth = 320.0;
 
+  /// A match that two bots still play has nothing to review yet.
   Widget? _review({required bool isCompact}) =>
-      widget.active.mode == .replay && widget.active.replayRecord != null
+      widget.active.mode == .replay &&
+          widget.active.replayRecord != null &&
+          !widget.active.replayGoesOn
       ? widget.reviewBuilder?.call(context, widget.active, isCompact: isCompact)
       : null;
 
@@ -912,6 +919,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   void _onReplayStepShortcut(int delta) {
     if (_isTextInputFocused() || widget.active.mode != .replay) return;
     context.read<TableCubit>().stepReplay(delta);
+  }
+
+  void _onReplayTurnShortcut({required bool isBack}) {
+    if (_isTextInputFocused() || widget.active.mode != .replay) return;
+    context.read<TableCubit>().stepReplayTurn(isBack: isBack);
   }
 
   void _onReplayPlayPauseShortcut() {
@@ -2888,6 +2900,7 @@ class _ReplayDock extends StatelessWidget {
     final cubit = context.read<TableCubit>();
     final step = active.replayStep ?? 0;
     final total = active.replayTotalSteps ?? 0;
+    final goesOn = active.replayGoesOn;
     final viewer = active.projectedState.viewer;
     final visibleHand = active.bottomBoard.visibleHand;
     final isShort = review != null && MediaQuery.sizeOf(context).height < 500;
@@ -2964,6 +2977,19 @@ class _ReplayDock extends StatelessWidget {
                         icon: const Icon(RealmIcons.skipBack),
                         onPressed: step > 0 ? () => cubit.seekReplay(0) : null,
                       ),
+                      Semantics(
+                        identifier: 'corsair_replay_prev_turn',
+                        child: RealmButton.quiet(
+                          key: const ValueKey('corsair_replay_prev_turn'),
+                          onPressed: step > 0
+                              ? () => cubit.stepReplayTurn(isBack: true)
+                              : null,
+                          child: const Text(
+                            '« Turn',
+                            semanticsLabel: 'Previous Turn',
+                          ),
+                        ),
+                      ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_prev'),
                         tooltip: 'Previous Step',
@@ -2973,7 +2999,8 @@ class _ReplayDock extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
-                          'Step $step / $total',
+                          // Nobody knows yet how many there will be.
+                          goesOn ? 'Step $step' : 'Step $step / $total',
                           key: const ValueKey('corsair_replay_step_label'),
                           style: context.texts.label,
                         ),
@@ -2982,9 +3009,22 @@ class _ReplayDock extends StatelessWidget {
                         key: const ValueKey('corsair_replay_next'),
                         tooltip: 'Next Step',
                         icon: const Icon(RealmIcons.chevronRight),
-                        onPressed: step < total
+                        onPressed: step < total || goesOn
                             ? () => cubit.stepReplay(1)
                             : null,
+                      ),
+                      Semantics(
+                        identifier: 'corsair_replay_next_turn',
+                        child: RealmButton.quiet(
+                          key: const ValueKey('corsair_replay_next_turn'),
+                          onPressed: step < total || goesOn
+                              ? cubit.stepReplayTurn
+                              : null,
+                          child: const Text(
+                            'Turn »',
+                            semanticsLabel: 'Next Turn',
+                          ),
+                        ),
                       ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_end'),
@@ -3006,7 +3046,7 @@ class _ReplayDock extends StatelessWidget {
                                 ? RealmIcons.pause
                                 : RealmIcons.play,
                           ),
-                          onPressed: total > 0
+                          onPressed: total > 0 || goesOn
                               ? cubit.toggleReplayAutoPlay
                               : null,
                         ),

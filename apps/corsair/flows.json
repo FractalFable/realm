@@ -547,6 +547,31 @@
       ]
     },
     {
+      "name": "watch_two_bots",
+      "args": [
+        "--tap",
+        "corsair_mode_watch_button",
+        "--tap",
+        "corsair_watch_setup_start_button",
+        "--tap",
+        "corsair_replay_play_pause",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_next_turn",
+        "--tap",
+        "corsair_replay_prev_turn",
+        "--expect",
+        "Turn 2",
+        "--expect",
+        "Sapphire Guild Starter (EX01-029)",
+        "--absent",
+        "mistake in the app"
+      ]
+    },
+    {
       "name": "lobby_leaderboard",
       "args": [
         "--expect",

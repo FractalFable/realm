@@ -69,6 +69,10 @@ final class const TableActive({
   final int? replayStep,
   final int? replayTotalSteps,
   final ReplayRecord? replayRecord,
+
+  /// Whether the match of the replay is not over yet: two bots play it, and the
+  /// next step after the last one is their next move.
+  final bool replayGoesOn = false,
   final bool replayPlaying = false,
   final int replaySpeed = 1,
   final TableLegalHints? legalHints,
@@ -170,6 +174,7 @@ final class const TableActive({
     int? replayStep,
     int? replayTotalSteps,
     ReplayRecord? replayRecord,
+    bool? replayGoesOn,
     bool? replayPlaying,
     int? replaySpeed,
     TableLegalHints? legalHints,
@@ -201,6 +206,7 @@ final class const TableActive({
     replayStep: replayStep ?? this.replayStep,
     replayTotalSteps: replayTotalSteps ?? this.replayTotalSteps,
     replayRecord: replayRecord ?? this.replayRecord,
+    replayGoesOn: replayGoesOn ?? this.replayGoesOn,
     replayPlaying: replayPlaying ?? this.replayPlaying,
     replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
@@ -231,6 +237,7 @@ final class const TableActive({
           other.replayStep == replayStep &&
           other.replayTotalSteps == replayTotalSteps &&
           other.replayRecord == replayRecord &&
+          other.replayGoesOn == replayGoesOn &&
           other.replayPlaying == replayPlaying &&
           other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints &&
@@ -264,7 +271,7 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
-    Object.hash(opponentActing, triedFrom, rematch),
+    Object.hash(opponentActing, triedFrom, rematch, replayGoesOn),
   );
 }
 
