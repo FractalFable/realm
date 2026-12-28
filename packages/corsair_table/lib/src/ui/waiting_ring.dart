@@ -23,15 +23,54 @@ class const WaitingRing({
   /// Leave it at 0 where something cuts off what is outside of the [child].
   final double reach = 0,
   super.key,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<WaitingRing> createState() => _WaitingRingState();
+  Widget build(BuildContext context) {
+    final color = this.color ?? context.colors.ember;
+    return WaitingPulse(
+      isOn: isOn,
+      // A new color is news, so it does not wait for the next pulse.
+      news: this.color,
+      builder: (context, pulse) {
+        _RingPainter? painter({required bool isBehind}) => isOn
+            ? _RingPainter(
+                pulse: pulse,
+                color: color,
+                corners: corners,
+                reach: reach,
+                isBehind: isBehind,
+              )
+            : null;
+        return CustomPaint(
+          painter: reach > 0 ? painter(isBehind: true) : null,
+          foregroundPainter: painter(isBehind: false),
+          child: child,
+        );
+      },
+    );
+  }
 }
 
-class _WaitingRingState extends State<WaitingRing>
+/// The beat of all that waits for the player: it runs from 0 to 1, and rests
+/// before the next time. That is calmer than one without end, and no frames are
+/// drawn while a player thinks and nothing changes.
+class const WaitingPulse({
+  /// Gets `null` when nothing should move: it is not on, or people want less
+  /// motion.
+  required final Widget Function(BuildContext context, Animation<double>? pulse)
+  builder,
+  final bool isOn = true,
+
+  /// What starts the next beat at once when it changes.
+  final Object? news,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<WaitingPulse> createState() => _WaitingPulseState();
+}
+
+class _WaitingPulseState extends State<WaitingPulse>
     with SingleTickerProviderStateMixin {
-  // It rests between two pulses. That is calmer than one without end, and no
-  // frames are drawn while a player thinks and nothing changes.
   static const _rest = Duration(milliseconds: 500);
 
   late final AnimationController _pulse =
@@ -39,22 +78,42 @@ class _WaitingRingState extends State<WaitingRing>
         vsync: this,
         duration: const Duration(milliseconds: 1100),
       )..addStatusListener((status) {
-        if (status.isCompleted) _timer = Timer(_rest, _beat);
+        if (!status.isCompleted) return;
+        _timer?.cancel();
+        _timer = Timer(_rest, _beat);
       });
-  Timer? _timer;
   bool _isBeating = false;
 
-  void _beat() {
+  // All of them beat together: two on one card would look restless, and the
+  // rests of several could fill each other.
+  static final _beating = <_WaitingPulseState>{};
+  static Timer? _timer;
+
+  static void _beat() {
     _timer?.cancel();
-    _pulse.forward(from: 0);
+    for (final one in _beating) {
+      one._pulse.forward(from: 0);
+    }
+  }
+
+  void _stop() {
+    _beating.remove(this);
+    if (_beating.isEmpty) _timer?.cancel();
   }
 
   void _sync() {
     final beats = widget.isOn && !MediaQuery.disableAnimationsOf(context);
     if (beats == _isBeating) return;
     _isBeating = beats;
-    if (beats) return _beat();
-    _timer?.cancel();
+    if (beats) {
+      final other = _beating.firstOrNull;
+      _beating.add(this);
+      if (other == null) return _beat();
+      // It joins the others where they are. While they rest, so does it.
+      if (other._pulse.isAnimating) _pulse.forward(from: other._pulse.value);
+      return;
+    }
+    _stop();
     _pulse.reset();
   }
 
@@ -65,43 +124,27 @@ class _WaitingRingState extends State<WaitingRing>
   }
 
   @override
-  void didUpdateWidget(WaitingRing oldWidget) {
+  void didUpdateWidget(WaitingPulse oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sync();
-    // A new color is news, so it does not wait for the next pulse.
-    if (_isBeating && oldWidget.color != widget.color) _beat();
+    if (_isBeating && oldWidget.news != widget.news) _beat();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _stop();
     _pulse.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    _RingPainter? painter({required bool isBehind}) => widget.isOn
-        ? _RingPainter(
-            pulse: _pulse,
-            isStill: !_isBeating,
-            color: widget.color ?? context.colors.ember,
-            corners: widget.corners,
-            reach: widget.reach,
-            isBehind: isBehind,
-          )
-        : null;
-    return CustomPaint(
-      painter: widget.reach > 0 ? painter(isBehind: true) : null,
-      foregroundPainter: painter(isBehind: false),
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      widget.builder(context, _isBeating ? _pulse : null);
 }
 
 class _RingPainter({
-  required final Animation<double> pulse,
-  required final bool isStill,
+  /// `null` if it stands still.
+  required final Animation<double>? pulse,
   required final Color color,
   required final BorderRadius corners,
   required final double reach,
@@ -113,7 +156,10 @@ class _RingPainter({
 
   @override
   void paint(Canvas canvas, Size size) {
-    final strength = isStill ? 1.0 : math.sin(math.pi * pulse.value);
+    final strength = switch (pulse) {
+      final pulse? => math.sin(math.pi * pulse.value),
+      null => 1.0,
+    };
     final edge = corners.toRRect(Offset.zero & size);
     if (isBehind) {
       canvas.drawRRect(
@@ -143,7 +189,7 @@ class _RingPainter({
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.isStill != isStill ||
+      old.pulse != pulse ||
       old.color != color ||
       old.corners != corners ||
       old.reach != reach;
