@@ -649,6 +649,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
           if (active.errorBanner case final banner?)
             _ErrorBanner(
               message: banner,
+              maxHeight: MediaQuery.sizeOf(context).height / 4,
               onDismiss: context.read<TableCubit>().clearErrorBanner,
             ),
           Expanded(
@@ -1227,12 +1228,16 @@ class _ErrorBanner extends StatelessWidget {
     required this.message,
     required this.onDismiss,
     this.maxLines,
+    this.maxHeight = double.infinity,
   });
 
   final String message;
 
   /// Cuts a long message off where the other controls need the room.
   final int? maxLines;
+
+  /// How high the message gets before it scrolls.
+  final double maxHeight;
   final VoidCallback onDismiss;
 
   @override
@@ -1248,11 +1253,18 @@ class _ErrorBanner extends StatelessWidget {
             Icon(RealmIcons.warning, color: colors.onDangerSoft),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                message,
-                maxLines: maxLines,
-                overflow: maxLines == null ? null : .ellipsis,
-                style: context.texts.small.copyWith(color: colors.onDangerSoft),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: SingleChildScrollView(
+                  child: Text(
+                    message,
+                    maxLines: maxLines,
+                    overflow: maxLines == null ? null : .ellipsis,
+                    style: context.texts.small.copyWith(
+                      color: colors.onDangerSoft,
+                    ),
+                  ),
+                ),
               ),
             ),
             RealmIconButton(

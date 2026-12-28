@@ -149,6 +149,47 @@ void main() {
     expect(await missed(tester, page), isEmpty);
   });
 
+  testWidgets('finds the rows of a list below the edge of its page', (
+    tester,
+  ) async {
+    final page = SingleChildScrollView(
+      child: Column(
+        children: [
+          const SizedBox(height: 400),
+          SizedBox(
+            height: 500,
+            child: ListView(
+              children: [for (var i = 0; i < 12; i++) _control('row $i')],
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(await missed(tester, page), isEmpty);
+  });
+
+  testWidgets('scrolls through what is larger than the list around it', (
+    tester,
+  ) async {
+    final page = SingleChildScrollView(
+      child: Column(
+        children: [
+          const SizedBox(height: 700),
+          SizedBox(
+            height: 200,
+            child: SingleChildScrollView(
+              child: RealmPressable(
+                onPressed: () {},
+                child: const SizedBox(width: 100, height: 500),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(await missed(tester, page), isEmpty);
+  });
+
   testWidgets('scrolls through what is larger than the screen', (tester) async {
     final page = SingleChildScrollView(
       child: RealmPressable(
@@ -169,6 +210,24 @@ void main() {
       ],
     );
     expect(await missed(tester, page), ['below']);
+    showRealmDialog<void>(
+      context: tester.element(find.byKey(const ValueKey('below'))),
+      builder: (_) => Center(child: _control('answer')),
+    ).ignore();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('answer')), findsOneWidget);
+    expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+  });
+
+  testWidgets('leaves out a page in a navigator of its own below a dialog', (
+    tester,
+  ) async {
+    final page = Navigator(
+      onGenerateRoute: (_) => RealmPageRoute<void>(
+        builder: (_) => Align(alignment: .topLeft, child: _control('below')),
+      ),
+    );
+    expect(await missed(tester, page), isEmpty);
     showRealmDialog<void>(
       context: tester.element(find.byKey(const ValueKey('below'))),
       builder: (_) => Center(child: _control('answer')),

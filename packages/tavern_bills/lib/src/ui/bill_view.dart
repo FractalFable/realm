@@ -254,60 +254,63 @@ class _BillViewState extends State<BillView> {
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final state = context.watch<BillsCubit>().state;
     final unanswered = state.unanswered[_bill.id];
-    final content = Column(
-      mainAxisSize: isPhone ? .max : .min,
-      crossAxisAlignment: .stretch,
-      children: [
-        _header(context, strings),
-        if (_isActing) RealmProgressBar(semanticsLabel: strings.loading),
-        // Not in the list below, where they could be out of sight.
-        for (final text in [
-          if (state.error != null)
-            Row(
-              children: [
-                Expanded(child: LiveText(strings.outdated, id: 'outdated')),
-                control(
-                  'refresh_button',
-                  (key) => RealmButton.quiet(
-                    key: key,
-                    onPressed: context.read<BillsCubit>().refresh,
-                    child: Text(strings.retry),
+    final content = RealmBarsAndBody(
+      fillsHeight: isPhone,
+      header: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          _header(context, strings),
+          if (_isActing) RealmProgressBar(semanticsLabel: strings.loading),
+          // Not in the list below, where they could be out of sight.
+          for (final text in [
+            if (state.error != null)
+              Row(
+                children: [
+                  Expanded(child: LiveText(strings.outdated, id: 'outdated')),
+                  control(
+                    'refresh_button',
+                    (key) => RealmButton.quiet(
+                      key: key,
+                      onPressed: context.read<BillsCubit>().refresh,
+                      child: Text(strings.retry),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            if (_bill.isPayingOnline)
+              LiveText(strings.payingOnlineAdvice, id: 'paying_online'),
+            if (_notice case final notice?)
+              LiveText(notice, id: 'notice', isError: _isError),
+          ])
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: text,
             ),
-          if (_bill.isPayingOnline)
-            LiveText(strings.payingOnlineAdvice, id: 'paying_online'),
-          if (_notice case final notice?)
-            LiveText(notice, id: 'notice', isError: _isError),
-        ])
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: text,
-          ),
-        Flexible(
-          fit: isPhone ? .tight : .loose,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: _details(context, state, strings),
-            ),
-          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: _details(context, state, strings),
         ),
-        if (_bill.due.minorUnits > 0 || unanswered != null)
-          PaymentBar(
-            // Not from a bill that is out of date: a share of the old rest
-            // would be too much.
-            amount: state.error == null ? _choice.of(_bill) : null,
-            unanswered: unanswered,
-            isBusy: _isActing,
-            strings: strings,
-            onPay: (method, amount) =>
-                unawaited(_pay(method, amount, isAgain: unanswered != null)),
-          ),
-        const SizedBox(height: 16),
-      ],
+      ),
+      footer: Padding(
+        padding: const .only(bottom: 16),
+        child: _bill.due.minorUnits > 0 || unanswered != null
+            ? PaymentBar(
+                // Not from a bill that is out of date: a share of the old rest
+                // would be too much.
+                amount: state.error == null ? _choice.of(_bill) : null,
+                unanswered: unanswered,
+                isBusy: _isActing,
+                strings: strings,
+                onPay: (method, amount) => unawaited(
+                  _pay(method, amount, isAgain: unanswered != null),
+                ),
+              )
+            : null,
+      ),
     );
     return BlocListener<BillsCubit, BillsState>(
       listener: _follow,

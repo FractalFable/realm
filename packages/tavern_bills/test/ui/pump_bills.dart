@@ -9,6 +9,14 @@ import 'package:tavern_bills/tavern_bills.dart';
 const phone = Size(390, 844);
 const desktop = Size(1280, 800);
 
+/// Real phones with their text sizes, of which the last two leave little room.
+const phones = [
+  (phone, 1.0),
+  (Size(667, 375), 1.0),
+  (Size(667, 375), 2.0),
+  (Size(320, 568), 2.0),
+];
+
 Finder key(String name) => find.byKey(ValueKey('tavern_bills_$name'));
 
 /// Shows the bills of [repository], with a live connection.
@@ -18,7 +26,10 @@ Future<void> pumpBills(
   Brightness brightness = .light,
   int seed = 0xFF6B2D5C,
   Size size = phone,
+  double textScale = 1,
 }) async {
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final cubit = BillsCubit(repository, onRefused: () {})..start();

@@ -87,8 +87,7 @@ Future<void> showCardInspectorDialog(
                           ? .calm
                           : (cost < printed.cost! ? .good : .attention),
                       child: costModified
-                          ? Row(
-                              mainAxisSize: .min,
+                          ? Wrap(
                               spacing: 4,
                               children: [
                                 Text('Cost: $cost'),
@@ -104,8 +103,7 @@ Future<void> showCardInspectorDialog(
                           ? .calm
                           : (power > printed.power! ? .good : .bad),
                       child: powerModified
-                          ? Row(
-                              mainAxisSize: .min,
+                          ? Wrap(
                               spacing: 4,
                               children: [
                                 Text('Power: $power'),
