@@ -488,6 +488,19 @@
       ]
     },
     {
+      "name": "card_statistics",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_statistics_button",
+        "--tap",
+        "corsair_statistics_effect_draw",
+        "--expect",
+        "Draws cards"
+      ]
+    },
+    {
       "name": "missing_cards_of_a_deck",
       "args": [
         "--tap",

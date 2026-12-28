@@ -226,8 +226,10 @@ class _CorsairAppState extends State<CorsairApp> {
           GoRoute(
             path: CorsairRoutes.catalog,
             builder: (_, _) => CatalogScreen(
-              headerAction: _CardListsButton(
-                onPressed: () => _router.go(CorsairRoutes.cardLists),
+              headerAction: _CatalogActions(
+                onOpenLists: () => _router.go(CorsairRoutes.cardLists),
+                onOpenStatistics: () =>
+                    _router.go(CorsairRoutes.cardStatistics),
               ),
               cardActions: (card) => CardCountsEditor(card: card),
             ),
@@ -237,6 +239,14 @@ class _CorsairAppState extends State<CorsairApp> {
             builder: (_, _) => CardListsScreen(
               catalog: _activeCatalog,
               onOpenCatalog: () => _router.go(CorsairRoutes.catalog),
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.cardStatistics,
+            builder: (_, _) => StatisticsScreen(
+              catalog: _activeCatalog,
+              onOpenCatalog: () => _router.go(CorsairRoutes.catalog),
+              cardActions: (card) => CardCountsEditor(card: card),
             ),
           ),
           GoRoute(
@@ -1117,22 +1127,56 @@ class _DecksTabView extends StatelessWidget {
   );
 }
 
-/// The way from the catalog to the player's lists.
-class _CardListsButton extends StatelessWidget {
-  const _CardListsButton({required this.onPressed});
+/// The ways from the catalog to the player's lists and to the statistics.
+class _CatalogActions extends StatelessWidget {
+  const _CatalogActions({
+    required this.onOpenLists,
+    required this.onOpenStatistics,
+  });
 
-  final VoidCallback onPressed;
+  final VoidCallback onOpenLists;
+  final VoidCallback onOpenStatistics;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'corsair_catalog_lists_button',
-    child: RealmButton.soft(
-      key: const ValueKey('corsair_catalog_lists_button'),
-      onPressed: onPressed,
-      icon: const Icon(RealmIcons.listChecks),
-      child: const Text('My Lists'),
-    ),
-  );
+  Widget build(BuildContext context) {
+    // A phone has no room for a second text beside the name of the pack.
+    final isNarrow =
+        MediaQuery.sizeOf(context).width <
+        720 * MediaQuery.textScalerOf(context).scale(1);
+    return Row(
+      mainAxisSize: .min,
+      spacing: 8,
+      children: [
+        Semantics(
+          identifier: 'corsair_catalog_statistics_button',
+          child: isNarrow
+              ? RealmIconButton(
+                  key: const ValueKey('corsair_catalog_statistics_button'),
+                  tooltip: 'Card statistics',
+                  onPressed: onOpenStatistics,
+                  icon: const Icon(RealmIcons.chartBar),
+                )
+              : RealmButton.soft(
+                  key: const ValueKey('corsair_catalog_statistics_button'),
+                  onPressed: onOpenStatistics,
+                  icon: const Icon(RealmIcons.chartBar),
+                  child: const Text('Statistics'),
+                ),
+        ),
+        Flexible(
+          child: Semantics(
+            identifier: 'corsair_catalog_lists_button',
+            child: RealmButton.soft(
+              key: const ValueKey('corsair_catalog_lists_button'),
+              onPressed: onOpenLists,
+              icon: const Icon(RealmIcons.listChecks),
+              child: const Text('My Lists'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _AccountTabView extends StatelessWidget {

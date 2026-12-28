@@ -27,6 +27,9 @@ abstract final class CorsairRoutes {
   /// The cards that the player owns, wants, and plans to buy.
   static const String cardLists = '/catalog/lists';
 
+  /// What the cards do, in numbers.
+  static const String cardStatistics = '/catalog/statistics';
+
   /// Offline match playmat against the built-in solo bot.
   static const String playSolo = '/play/solo';
 
