@@ -1256,6 +1256,116 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Characters that cannot attack in their turn are as grey as rested ones',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = await pump(tester, const Size(1920, 1080));
+      final p2Leader = midGame(catalog, 'layout').p2.leader.instanceId;
+      Set<String> greyOnes() => {
+        for (final id in [
+          ..._p1Characters,
+          ..._p2Characters,
+          'stage',
+          p2Leader,
+        ])
+          if (find
+              .descendant(
+                of: _key('corsair_card_$id'),
+                matching: _key('corsair_tile_cannot_attack'),
+              )
+              .evaluate()
+              .isNotEmpty)
+            id,
+      };
+      Future<void> show(
+        PlayerSeat turnOf,
+        Set<String> justPlayed, {
+        String? keywordOn,
+        CardKeyword keyword = .rush,
+        bool areFoesUpright = false,
+      }) async {
+        final state = midGame(catalog, 'layout').toJson();
+        state['activePlayer'] = turnOf.name;
+        for (final seat in ['p1', 'p2']) {
+          final board = state[seat]! as Map<String, Object?>;
+          board['characters'] = [
+            for (final card in board['characters']! as List<Object?>)
+              {
+                ...card! as Map<String, Object?>,
+                if (justPlayed.contains((card as Map)['instanceId']))
+                  'turnPlayed': 7,
+                if (areFoesUpright && seat == 'p2') 'rested': false,
+              },
+          ];
+        }
+        if (keywordOn != null) {
+          state['keywordModifiers'] = [
+            KeywordModifier(
+              targetInstanceId: keywordOn,
+              keyword: keyword,
+              duration: .thisTurn,
+              sourceSeat: .p1,
+            ).toJson(),
+          ];
+        }
+        repo.emit(
+          MatchSnapshotMessage(
+            state: ProjectedGameState.fromJson(state),
+            p1Handle: 'Alpha',
+            p2Handle: 'Beta',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      expect(greyOnes(), isEmpty);
+
+      // a2 is rested, which says it already.
+      await show(.p1, {'a1', 'a2', 'a5'});
+      expect(greyOnes(), {'a1', 'a5'});
+      expect(
+        tester.getSemantics(_key('corsair_card_a1')).label,
+        contains('cannot attack now'),
+      );
+      // It stays upright.
+      expect(
+        faceOf(tester, 'a1').width,
+        moreOrLessEquals(faceOf(tester, 'a3').width),
+      );
+
+      await show(.p1, {'a1', 'a5'}, keywordOn: 'a1');
+      expect(greyOnes(), {'a5'});
+
+      // One that may only attack Characters needs a rested one.
+      await show(.p1, {'a1'}, keywordOn: 'a1', keyword: .rushCharacters);
+      expect(greyOnes(), isEmpty);
+      await show(
+        .p1,
+        {'a1'},
+        keywordOn: 'a1',
+        keyword: .rushCharacters,
+        areFoesUpright: true,
+      );
+      expect(greyOnes(), {'a1'});
+
+      // An effect can forbid it, too. A Leader looks as always even then.
+      await show(.p1, {}, keywordOn: 'a3', keyword: .cannotAttack);
+      expect(greyOnes(), {'a3'});
+      await show(.p2, {}, keywordOn: p2Leader, keyword: .cannotAttack);
+      expect(greyOnes(), isEmpty);
+
+      // The same in the turn of the opponent, where the own ones only block.
+      await show(.p2, {'b1', 'b4'});
+      expect(greyOnes(), {'b1', 'b4'});
+      await show(.p2, {});
+      expect(greyOnes(), isEmpty);
+      await show(.p2, {'a1'});
+      expect(greyOnes(), isEmpty);
+      semantics.dispose();
+    },
+  );
+
   testWidgets('shows the artwork of the app, and its own where there is none', (
     tester,
   ) async {

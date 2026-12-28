@@ -80,6 +80,7 @@ class BoardCardTile extends StatelessWidget {
     this.faded = false,
     this.dimmed = false,
     this.lacksEnergy = false,
+    this.cannotAttack = false,
     this.inBattle = false,
     this.isWaiting = false,
     this.isAbout = false,
@@ -158,6 +159,11 @@ class BoardCardTile extends StatelessWidget {
   /// Whether there is too little Energy for [effectiveCost], which is red then,
   /// also where only the picture has it otherwise.
   final bool lacksEnergy;
+
+  /// Whether it is a Character that cannot attack in the turn of its player,
+  /// such as one that was just played. It gets as grey as a rested one, but
+  /// stays upright.
+  final bool cannotAttack;
 
   /// Whether this card is currently participating in an active battle.
   final bool inBattle;
@@ -268,7 +274,7 @@ class BoardCardTile extends StatelessWidget {
 
     final semanticsParts = <String>[
       ...marks.semantics(words),
-      if (rested) 'rested',
+      if (rested) 'rested' else if (cannotAttack) 'cannot attack now',
       if (showsShield) 'can block',
       if (inBattle) 'in battle',
       if (isWaiting) 'waits for your answer',
@@ -349,10 +355,14 @@ class BoardCardTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (faded || rested)
+                            if (faded || rested || cannotAttack)
                               ColoredBox(
                                 key: ValueKey(
-                                  'corsair_tile_${faded ? 'faded' : 'rested'}',
+                                  faded
+                                      ? 'corsair_tile_faded'
+                                      : rested
+                                      ? 'corsair_tile_rested'
+                                      : 'corsair_tile_cannot_attack',
                                 ),
                                 color: colors.ground.withValues(
                                   alpha: faded ? 0.5 : 0.25,
