@@ -512,7 +512,7 @@ class _CorsairAppState extends State<CorsairApp> {
     if (_voyageCubit.state is! VoyageUnavailable)
       SoloMode(
         name: 'voyage',
-        icon: RealmIcons.sailboat,
+        scene: .voyage,
         label: 'Voyage',
         hint: 'Cross three seas and build a deck that breaks all the rules.',
         onOpen: () => _router.go(CorsairRoutes.voyage),
@@ -520,7 +520,7 @@ class _CorsairAppState extends State<CorsairApp> {
     if (_learningCubit.course.plans.isNotEmpty)
       SoloMode(
         name: 'learn',
-        icon: RealmIcons.compass,
+        scene: .route,
         label: 'Learning Path',
         hint: 'New here? Learn the cards step by step and build your deck.',
         onOpen: () => _router.go(CorsairRoutes.learn),
@@ -1192,6 +1192,12 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
     final catalog = context.watch<TableCubit>().catalog;
 
     return CorsairLobbyScreen(
+      art: (_, card, fallback, alignment) => CorsairCardArt(
+        card: card,
+        catalog: catalog,
+        fallback: fallback,
+        alignment: alignment,
+      ),
       availableDecks: availableDecks,
       catalog: catalog,
       access: switch (authState) {
