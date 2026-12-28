@@ -30,9 +30,9 @@ Open `lib/src/ability.dart` and write down, before you build, each part that:
 
 ## 3. Build all of its parts in one PR
 
-1. The type in `ability.dart`, with `fromJson` and `toJson`, and the engine in `game_engine.dart`
+1. The type in `ability.dart`, with `fromJson` and `toJson`, and the engine in `lib/src/engine/`
 2. The loader (`card_catalog.dart`, `_checkAbilities`): refuse what the engine would play wrong
-3. **The bot** (`solo_bot.dart`): what it chooses, for its own cards and for the opponent's, and what a card with this is worth. An option that harms its player is declined. If a rule moves, the bot uses the moved one in the same PR
+3. **The bot** (`lib/src/bot/`): what it chooses, for its own cards and for the opponent's, and what a card with this is worth. An option that harms its player is declined. If a rule moves, the bot uses the moved one in the same PR
 4. The hidden information: what each player may see (`projector.dart`), and one log line that says what happened
 5. The screen: a new prompt or a longer text at the sizes of the `preview` skill
 6. `docs/apps/CORSAIR.md`, one line where its neighbors are
