@@ -15,8 +15,8 @@ List<EnergyStep> _energySteps(
       const {},
 );
 
-/// A card on the board on which something can be dropped: an attacker on one of
-/// the opponent, and Energy on an own one, which fills up to the pointer.
+/// A card on the board on which Energy can be dropped if it is an own one. It
+/// fills up to the pointer.
 class const _CardDropTarget({
   required final TableActive active,
   required final CardCatalog catalog,
@@ -33,21 +33,12 @@ class _CardDropTargetState extends State<_CardDropTarget> {
   /// How much Energy the card gets if it is let go now.
   int? _amount;
 
-  bool _accepts(TableDragPayload data) {
-    final id = widget.card.instanceId;
-    return switch (data) {
-      EnergyTokenDrag() =>
-        widget.isOwn && widget.hints.energyTargetIds.contains(id),
-      AttackerCardDrag(:final instanceId) =>
-        !widget.isOwn &&
-            (widget.hints.attackTargetsByAttacker[instanceId]?.contains(id) ??
-                false),
-      HandCardDrag() => false,
-    };
-  }
+  bool get _canGet =>
+      widget.isOwn &&
+      widget.hints.energyTargetIds.contains(widget.card.instanceId);
 
-  void _move(DragTargetDetails<TableDragPayload> details) {
-    if (details.data is! EnergyTokenDrag || !_accepts(details.data)) return;
+  void _move(DragTargetDetails<EnergyTokenDrag> details) {
+    if (!_canGet) return;
     final box = context.findRenderObject()! as RenderBox;
     final most = widget.active.bottomBoard.activeEnergy;
     final fromBelow =
@@ -59,31 +50,25 @@ class _CardDropTargetState extends State<_CardDropTarget> {
     if (amount != _amount) setState(() => _amount = amount);
   }
 
-  void _drop(DragTargetDetails<TableDragPayload> details) {
-    final id = widget.card.instanceId;
-    final action = switch (details.data) {
-      EnergyTokenDrag() => AttachEnergyAction(
-        targetInstanceId: id,
-        amount: math.min(
-          _amount ?? 1,
-          math.max(1, widget.active.bottomBoard.activeEnergy),
+  void _drop(DragTargetDetails<EnergyTokenDrag> details) {
+    final amount = math.min(
+      _amount ?? 1,
+      math.max(1, widget.active.bottomBoard.activeEnergy),
+    );
+    setState(() => _amount = null);
+    unawaited(
+      context.read<TableCubit>().submitAction(
+        AttachEnergyAction(
+          targetInstanceId: widget.card.instanceId,
+          amount: amount,
         ),
       ),
-      AttackerCardDrag(:final instanceId) => DeclareAttackAction(
-        attackerInstanceId: instanceId,
-        targetInstanceId: id,
-      ),
-      HandCardDrag() => null,
-    };
-    setState(() => _amount = null);
-    if (action != null) {
-      unawaited(context.read<TableCubit>().submitAction(action));
-    }
+    );
   }
 
   @override
-  Widget build(BuildContext context) => DragTarget<TableDragPayload>(
-    onWillAcceptWithDetails: (details) => _accepts(details.data),
+  Widget build(BuildContext context) => DragTarget<EnergyTokenDrag>(
+    onWillAcceptWithDetails: (_) => _canGet,
     onMove: _move,
     onLeave: (_) => setState(() => _amount = null),
     onAcceptWithDetails: _drop,

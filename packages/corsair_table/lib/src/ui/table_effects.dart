@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
 import 'card_tile.dart';
 import 'table_zones.dart';
+
+part 'table_drag.dart';
 
 /// A place on the table from which, or to which, something can move.
 extension type const TablePlace._(String id) {
@@ -20,6 +24,9 @@ extension type const TablePlace._(String id) {
   /// A hand whose cards cannot be seen.
   new hand(PlayerSeat seat) : id = 'hand:${seat.name}';
   new energy(PlayerSeat seat) : id = 'energy:${seat.name}';
+
+  /// Both boards together, as much of them as can be seen.
+  const new boards() : id = 'boards';
 
   bool get isCard => id.startsWith('card:');
 }
@@ -371,6 +378,9 @@ class const TableEffects({
   /// is seen, however many there are. Called once for two that leave together,
   /// and for all that are simply there.
   final VoidCallback? onDraw,
+
+  /// What the player drags, which is drawn on top.
+  final TableDrag? drag,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -403,6 +413,12 @@ class _TableEffectsState extends State<TableEffects> {
   static const _shuffling = Duration(milliseconds: 800);
 
   bool _hasOpened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.drag?._table = this;
+  }
 
   @override
   void didChangeDependencies() {
@@ -457,6 +473,9 @@ class _TableEffectsState extends State<TableEffects> {
 
   @override
   void dispose() {
+    if (widget.drag case final drag? when drag._table == this) {
+      drag._table = null;
+    }
     _scrolled.dispose();
     super.dispose();
   }
@@ -489,6 +508,7 @@ class _TableEffectsState extends State<TableEffects> {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.active;
     final after = widget.active;
+    _settleDrag(before, after);
     if (before.projectedState.matchId != after.projectedState.matchId) {
       if (isBeforeFirstTurn(after)) {
         _showOpening();
@@ -530,6 +550,13 @@ class _TableEffectsState extends State<TableEffects> {
       for (final place in places) place: ?_rectOf(place),
       for (final seat in PlayerSeat.values)
         TablePlace.life(seat): ?_rectOf(.life(seat)),
+      // From where the player has let go of it.
+      if (widget.drag case TableDrag(
+        _isDropped: true,
+        :final play?,
+        :final _place?,
+      ))
+        TablePlace.card(play.id): _place,
     };
     _showSoon(
       effects,
@@ -537,6 +564,26 @@ class _TableEffectsState extends State<TableEffects> {
       firstDraw: isNewHand ? _shuffling : .zero,
       onDraw: onDraw,
     );
+  }
+
+  /// Ends a drag that waited for what the match says to it.
+  void _settleDrag(TableActive before, TableActive after) {
+    final drag = widget.drag;
+    if (drag == null || !drag._isDropped) return;
+    final hasGoneOn =
+        before.projectedState.matchId != after.projectedState.matchId ||
+        before.projectedState.sequence != after.projectedState.sequence;
+    final isRefused = before.errorBanner == null && after.errorBanner != null;
+    if (!hasGoneOn && !isRefused) return;
+    final held = drag.held;
+    final isStillInHand =
+        after.bottomBoard.visibleHand?.any((c) => c.instanceId == held?.id) ??
+        false;
+    // When the flight from there, or the arrow of the battle, takes over.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(drag.held, held)) return;
+      isRefused || isStillInHand ? drag.goBack() : drag._clear();
+    });
   }
 
   static bool _isDrawn(TableEffect effect) =>
@@ -722,6 +769,7 @@ class _TableEffectsState extends State<TableEffects> {
                         battle: battle,
                       ),
                     ..._running,
+                    if (widget.drag case final drag?) _DragLayer(drag: drag),
                   ],
                 ),
               ),
@@ -1168,7 +1216,11 @@ class _AttackLineState extends State<_AttackLine>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    // Whoever has dragged the arrow there does not have to see it grow.
+    final isThere =
+        widget.table.widget.drag?.attack?.id ==
+        widget.battle.attackerInstanceId;
+    if (isThere || MediaQuery.disableAnimationsOf(context)) {
       _controller.value = 1;
     } else {
       _controller.forward();
@@ -1184,9 +1236,10 @@ class _AttackLineState extends State<_AttackLine>
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _AttackLinePainter(
-      table: widget.table,
-      battle: widget.battle,
+      from: () => widget.table._rectOf(.card(widget.battle.attackerInstanceId)),
+      to: () => widget.table._rectOf(.card(widget.battle.targetInstanceId)),
       progress: _controller,
+      moves: widget.table._scrolled,
     ),
   );
 }
@@ -1216,22 +1269,28 @@ class _AttackLineState extends State<_AttackLine>
 }
 
 class _AttackLinePainter({
-  required final _TableEffectsState table,
-  required final ActiveBattle battle,
-  required final Animation<double> progress,
-}) extends CustomPainter {
   // Where the cards are is only asked while painting, when they have a place.
-  this : super(repaint: Listenable.merge([progress, table._scrolled]));
+  required final ValueGetter<Rect?> from,
+  required final ValueGetter<Rect?> to,
+  required final Animation<double> progress,
+
+  /// Tells when one of the ends has moved.
+  required final Listenable moves,
+
+  /// Whether it points at a card that can be attacked.
+  final bool isSure = true,
+}) extends CustomPainter {
+  this : super(repaint: Listenable.merge([progress, moves]));
 
   // The same in every theme: it is seen on top of pictures.
   static const _color = Color(0xFFFF2A2A);
+  static const _unsure = Color(0xFFB9BEC6);
   static const _light = Color(0xFFFFFFFF);
   static const _dark = Color(0xFF101010);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final from = table._rectOf(.card(battle.attackerInstanceId));
-    final to = table._rectOf(.card(battle.targetInstanceId));
+    final (from, to) = (this.from(), this.to());
     if (from == null || to == null) return;
     final (:line, :width) = attackLineBetween(from, to);
     final metric = line.computeMetrics().firstOrNull;
@@ -1255,7 +1314,7 @@ class _AttackLinePainter({
     for (final (color, around) in [
       (_dark, width * 0.95),
       (_light, width * 0.5),
-      (_color, 0.0),
+      (isSure ? _color : _unsure, 0.0),
     ]) {
       final paint = Paint()
         ..color = color

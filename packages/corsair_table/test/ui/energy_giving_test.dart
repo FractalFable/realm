@@ -286,7 +286,7 @@ void main() {
         expect(find.text('+$amount'), findsWidgets);
         // The line around the board is not over it, and no edge cuts it off.
         final outcome = _key('corsair_energy_outcome');
-        final board = tester.renderObject(_key('corsair_own_board_drop_zone'));
+        final board = tester.renderObject(_key('corsair_landing_p1_board'));
         RenderObject? above = tester.renderObject(outcome);
         while (above != null && above != board) {
           above = above.parent;
