@@ -1,6 +1,6 @@
 # packages/corsair_meta
 
-- **Purpose**: Meta simulator screen for Corsair: decks play each other for matchup statistics, and improve themselves for the meta.
+- **Purpose**: Meta simulator screen for Corsair: decks play each other for matchup statistics, and improve themselves for the meta. The deck helper finds better cards for one deck and keeps its idea.
 - **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`, `web`.
 - **Public API**: `lib/corsair_meta.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_meta`.
@@ -12,4 +12,6 @@
   - While something runs, the decks and settings can't change. A report keeps the decks that it was made with.
   - The app calls `reset()` when the account changes, so nobody sees or saves the decks of somebody else. An improvement goes away when its saved deck changes.
   - Improving never changes a saved deck. The result is saved as a new one, through the `saveDeck` callback of the app.
+  - `PacedRun` drives the runs of both cubits: it opens and closes the players, and passes on news a few times per second.
+  - The deck helper always uses the best bot. Don't show its win rates as a forecast, because they are far off where real results are known.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.

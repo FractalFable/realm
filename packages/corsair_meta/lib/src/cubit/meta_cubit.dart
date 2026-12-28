@@ -6,7 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../players/open_pair_player.dart'
     if (dart.library.js_interop) '../players/open_pair_player_web.dart';
+import 'deck_names.dart';
 import 'meta_state.dart';
+import 'paced_run.dart';
 
 /// Runs the meta simulator beside the app, so that the app stays usable.
 class MetaCubit extends Cubit<MetaState> {
@@ -17,8 +19,9 @@ class MetaCubit extends Cubit<MetaState> {
     required this.saveDeck,
     int Function()? newSeed,
     ImproverEffort Function(MetaEffort effort)? effortOf,
-    this._openPlayer = openPairPlayer,
-  }) : _newSeed = newSeed ?? _randomSeed,
+    PairPlayer Function(CardCatalog catalog) openPlayer = openPairPlayer,
+  }) : _run = PacedRun(() => openPlayer(catalog)),
+       _newSeed = newSeed ?? _randomSeed,
        _effortOf = effortOf ?? ((effort) => effort.effort),
        super(MetaState());
 
@@ -29,16 +32,7 @@ class MetaCubit extends Cubit<MetaState> {
   final Future<String?> Function(DeckList deck) saveDeck;
   final int Function() _newSeed;
   final ImproverEffort Function(MetaEffort effort) _effortOf;
-  final PairPlayer Function(CardCatalog catalog) _openPlayer;
-
-  /// Plays the matches of the current run. Each run has its own, so that
-  /// closing it stops the run at once and frees the memory of its workers.
-  PairPlayer? _player;
-
-  void _stopPlaying() {
-    _player?.close();
-    _player = null;
-  }
+  final PacedRun _run;
 
   static int _randomSeed() => math.Random().nextInt(0x7FFFFFFF) + 1;
 
@@ -88,7 +82,7 @@ class MetaCubit extends Cubit<MetaState> {
   /// Forgets all decks and results, because the next decks belong to somebody
   /// else. Call it before [setDecks] when the account changes.
   void reset() {
-    _stopPlaying();
+    _run.stop();
     emit(
       MetaState(
         gamesPerMatchup: state.gamesPerMatchup,
@@ -275,7 +269,7 @@ class MetaCubit extends Cubit<MetaState> {
       before: before,
       after: isBetter
           ? DeckList(
-              name: _improvedName(before.name),
+              name: nameWithSuffix(before.name, ' (improved)'),
               leaderId: done.deck.leaderId,
               mainDeck: done.deck.mainDeck,
             )
@@ -287,83 +281,36 @@ class MetaCubit extends Cubit<MetaState> {
     );
   }
 
-  /// Names have at most 80 UTF-16 code units, as the server counts them.
-  static String _improvedName(String name) {
-    const suffix = ' (improved)';
-    final base = name.endsWith(suffix)
-        ? name.substring(0, name.length - suffix.length)
-        : name;
-    final short = StringBuffer();
-    for (final rune in base.runes) {
-      final character = String.fromCharCode(rune);
-      if (short.length + character.length + suffix.length > 80) {
-        break;
-      }
-      short.write(character);
-    }
-    return '$short$suffix';
-  }
-
-  /// Follows [steps] to their end, and [show]s them a few times per second.
+  /// Follows [steps] to their end, and [show]s them.
   Future<void> _drive<T extends Object>(
     Stream<T> Function(PairPlayer player) steps,
-    MetaState Function(T step, Duration? Function(int done, int total) timeLeft)
-    show, {
+    MetaState Function(T step, TimeLeft timeLeft) show, {
     required MetaJob first,
     bool Function(T step)? isImportant,
   }) async {
-    _stopPlaying();
     emit(state.copyWith(job: first, hasFailed: false));
-    PairPlayer? player;
-    bool isStale() => isClosed || player != _player;
-
-    final clock = Stopwatch()..start();
-    Duration? timeLeft(int done, int total) =>
-        done == 0 || clock.elapsedMilliseconds < 1000
-        ? null
-        : clock.elapsed * ((total - done) / done);
-
-    final sinceNews = Stopwatch()..start();
-    T? unseen;
     try {
-      player = _player = _openPlayer(catalog);
-      await for (final step in steps(player)) {
-        if (isStale()) {
-          return;
-        }
-        if ((isImportant?.call(step) ?? false) ||
-            sinceNews.elapsedMilliseconds >= 250) {
-          sinceNews.reset();
-          unseen = null;
-          emit(show(step, timeLeft));
-        } else {
-          unseen = step;
-        }
-      }
-      if (unseen case final step? when !isStale()) {
-        emit(show(step, timeLeft));
-      }
-    } on PairPlayerClosed {
-      return;
-    } on Object catch (error, stackTrace) {
-      if (isStale()) {
+      final hasEnded = await _run.follow(
+        steps,
+        (step, timeLeft) => emit(show(step, timeLeft)),
+        isImportant: isImportant,
+      );
+      if (!hasEnded) {
         return;
       }
+    } on Object catch (error, stackTrace) {
       // An operator's own cards can hold combinations that nobody has tried.
       addError(error, stackTrace);
       emit(state.copyWith(hasFailed: true));
     }
-    if (!isStale()) {
-      _stopPlaying();
-      emit(state.copyWith(job: const MetaIdle()));
-    }
+    emit(state.copyWith(job: const MetaIdle()));
   }
 
   /// Ends the run. Matchups so far stay, and so do improvements that were
   /// already checked.
   void stop() {
     if (state.isRunning) {
-      _stopPlaying();
+      _run.stop();
       emit(state.copyWith(job: const MetaIdle()));
     }
   }
@@ -407,7 +354,7 @@ class MetaCubit extends Cubit<MetaState> {
 
   @override
   Future<void> close() {
-    _stopPlaying();
+    _run.stop();
     return super.close();
   }
 }

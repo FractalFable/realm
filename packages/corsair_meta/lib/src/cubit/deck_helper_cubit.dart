@@ -1,0 +1,315 @@
+import 'dart:math' as math;
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../players/open_pair_player.dart'
+    if (dart.library.js_interop) '../players/open_pair_player_web.dart';
+import 'deck_helper_state.dart';
+import 'deck_names.dart';
+import 'meta_state.dart';
+import 'paced_run.dart';
+
+/// Helps with one deck: fills it up if cards are missing, plays it against the
+/// decks of the meta, and tries other cards, but never touches those that the
+/// player wants to keep.
+///
+/// It goes on while the player does something else in the app.
+class DeckHelperCubit extends Cubit<DeckHelperState> {
+  /// [saveDeck] keeps a deck as a new one and returns what went wrong, or
+  /// `null`. The others are for tests.
+  DeckHelperCubit({
+    required this.catalog,
+    required this.saveDeck,
+    int Function()? newSeed,
+    ImproverEffort Function(MetaEffort effort)? effortOf,
+    this.difficulty = .planning,
+    PairPlayer Function(CardCatalog catalog) openPlayer = openPairPlayer,
+  }) : _run = PacedRun(() => openPlayer(catalog)),
+       _newSeed = newSeed ?? (() => math.Random().nextInt(0x7FFFFFFF) + 1),
+       _effortOf = effortOf ?? ((effort) => effort.effort),
+       super(DeckHelperState());
+
+  final CardCatalog catalog;
+  final Future<String?> Function(DeckList deck) saveDeck;
+
+  /// Who plays the deck. The best bot there is, so that the advice gets better
+  /// whenever that one does.
+  final BotDifficulty difficulty;
+  final int Function() _newSeed;
+  final ImproverEffort Function(MetaEffort effort) _effortOf;
+  final PacedRun _run;
+
+  /// Brings [deck], which may lack cards. The same deck again keeps what was
+  /// chosen and found. During a run, another deck has to wait.
+  void open(DeckList deck, {GameFormat? format}) {
+    final current = state.deck;
+    if (current != null &&
+        current.leaderId == deck.leaderId &&
+        current.name == deck.name &&
+        state.format?.id == format?.id &&
+        deckDifference(current, deck).isEmpty) {
+      emit(state.copyWith(next: () => null));
+      return;
+    }
+    if (state.isRunning) {
+      emit(state.copyWith(next: () => (deck: deck, format: format)));
+      return;
+    }
+    final missing = catalog.rules.minDeckSize - deck.mainDeckCount;
+    emit(
+      DeckHelperState(
+        deck: deck,
+        format: format,
+        issues: [
+          for (final issue in validateDeck(deck, catalog, format: format))
+            if (issue.code != .wrongMainDeckSize || missing <= 0) issue,
+        ],
+        missingCards: math.max(0, missing),
+        // Whoever brings only a few cards means those.
+        keep: missing > 0
+            ? {for (final entry in deck.mainDeck) _base(entry.cardId)}
+            : const {},
+        opponents: _opponents(format),
+        reach: state.reach,
+        effort: state.effort,
+      ),
+    );
+  }
+
+  /// Turns to the deck that waits, and gives up what runs.
+  void openNext() {
+    if (state.next case (:final deck, :final format)) {
+      stop();
+      open(deck, format: format);
+    }
+  }
+
+  static String _base(String cardId) => normalizeBaseCardId(cardId);
+
+  /// The decks of the meta that come with the cards. If the pack knows how
+  /// people do with some of them, only those.
+  List<HelperOpponent> _opponents(GameFormat? format) {
+    final results = catalog.manifest.results;
+    final legal = [
+      for (final starter in catalog.starterDecks)
+        if (validateDeck(starter.deck, catalog, format: format).isEmpty)
+          starter.deck,
+    ];
+    final known = [
+      for (final deck in legal)
+        if ((results?.matchesOf(deck.leaderId) ?? 0) > 0) deck,
+    ];
+    final opponents = [
+      for (final deck in known.isEmpty ? legal : known)
+        HelperOpponent(
+          meta: MetaDeck(
+            deck: deck,
+            weight: known.isEmpty ? 1 : results!.matchesOf(deck.leaderId),
+          ),
+          isIncluded: true,
+          botAdvantage: results?.botAdvantage(deck.leaderId),
+        ),
+    ];
+    final trusted = [
+      for (final opponent in opponents)
+        opponent.copyWith(isIncluded: !opponent.isMisplayed),
+    ];
+    return trusted.any((o) => o.isIncluded) ? trusted : opponents;
+  }
+
+  /// Whether all copies of [cardId] have to stay.
+  void setKept(String cardId, {required bool isKept}) {
+    if (!state.isRunning) {
+      final base = _base(cardId);
+      emit(
+        state.copyWith(
+          keep: isKept
+              ? {...state.keep, base}
+              : ({...state.keep}..remove(base)),
+        ),
+      );
+    }
+  }
+
+  /// Whether the helper must not suggest [cardId].
+  void setAvoided(String cardId, {required bool isAvoided}) {
+    if (!state.isRunning) {
+      final base = _base(cardId);
+      emit(
+        state.copyWith(
+          avoid: isAvoided
+              ? {...state.avoid, base}
+              : ({...state.avoid}..remove(base)),
+        ),
+      );
+    }
+  }
+
+  void setIncluded(HelperOpponent opponent, {required bool isIncluded}) {
+    if (!state.isRunning) {
+      emit(
+        state.copyWith(
+          opponents: [
+            for (final o in state.opponents)
+              if (identical(o, opponent))
+                o.copyWith(isIncluded: isIncluded)
+              else
+                o,
+          ],
+        ),
+      );
+    }
+  }
+
+  void setReach(HelperReach reach) {
+    if (!state.isRunning) {
+      emit(state.copyWith(reach: reach));
+    }
+  }
+
+  void setEffort(MetaEffort effort) {
+    if (!state.isRunning) {
+      emit(state.copyWith(effort: effort));
+    }
+  }
+
+  /// Looks for the best way to play the idea of the deck.
+  Future<void> help() async {
+    final deck = state.deck;
+    if (deck == null || !state.canRun) {
+      return;
+    }
+    final format = state.format;
+    final wasFilledUp = state.missingCards > 0;
+    final effort = _effortOf(state.effort);
+    final opponents = [for (final o in state.included) o.meta];
+    final copies = <String, int>{};
+    for (final entry in deck.mainDeck) {
+      final base = _base(entry.cardId);
+      if (state.keep.contains(base)) {
+        copies.update(
+          base,
+          (n) => n + entry.count,
+          ifAbsent: () => entry.count,
+        );
+      }
+    }
+    final wishes = DeckWishes(
+      keep: copies,
+      avoid: state.avoid,
+      // The cards that only fill up the deck are nobody's idea.
+      maxChanges: wasFilledUp ? null : state.reach.cards,
+    );
+    emit(
+      state.copyWith(
+        run: () => const HelperRun(
+          progress: 0,
+          timeLeft: null,
+          swaps: [],
+          isChecking: false,
+        ),
+        hasFailed: false,
+      ),
+    );
+    late DeckList start;
+    try {
+      final hasEnded = await _run.follow(
+        (player) {
+          start = DeckForge(catalog)
+              .complete(deck, format: format, avoid: state.avoid);
+          return DeckImprover(
+            catalog: catalog,
+            meta: opponents,
+            format: format,
+            effort: effort,
+            difficulty: difficulty,
+            // More guesses take much longer and hardly play better.
+            thinking: const PlanningEffort(guesses: 1),
+            wishes: wishes,
+            seed: _newSeed(),
+          ).run(start, player: player);
+        },
+        (step, timeLeft) => emit(
+          step is ImproverDone
+              ? state.copyWith(
+                  advice: () => HelperAdvice(
+                    start: start,
+                    deck: step.deck,
+                    wasFilledUp: wasFilledUp,
+                    result: step,
+                    bot: difficulty,
+                    opponents: opponents,
+                  ),
+                )
+              : state.copyWith(
+                  run: () => HelperRun(
+                    progress: step.gamesPlayed / effort.maxGames,
+                    timeLeft: timeLeft(step.gamesPlayed, effort.maxGames),
+                    swaps: step.swaps,
+                    isChecking: step is ImproverChecking,
+                  ),
+                ),
+        ),
+        isImportant: (step) => step is ImproverDone,
+      );
+      if (!hasEnded) {
+        return;
+      }
+    } on Object catch (error, stackTrace) {
+      // An operator's own cards can hold combinations that nobody has tried.
+      addError(error, stackTrace);
+      emit(state.copyWith(hasFailed: true));
+    }
+    emit(state.copyWith(run: () => null));
+  }
+
+  /// Ends the run without new advice.
+  void stop() {
+    if (state.isRunning) {
+      _run.stop();
+      emit(state.copyWith(run: () => null));
+    }
+  }
+
+  /// Forgets the deck, because the next one belongs to somebody else.
+  void reset() {
+    _run.stop();
+    emit(DeckHelperState(reach: state.reach, effort: state.effort));
+  }
+
+  /// Saves the deck of the advice as a new one.
+  Future<void> save() async {
+    final advice = state.advice;
+    if (advice == null ||
+        !advice.hasNewDeck ||
+        advice.saving == .now ||
+        advice.saving == .done) {
+      return;
+    }
+    void mark(ImprovementSaving saving) {
+      if (!isClosed && identical(state.advice?.result, advice.result)) {
+        emit(state.copyWith(advice: () => state.advice?.withSaving(saving)));
+      }
+    }
+
+    mark(.now);
+    try {
+      final deck = DeckList(
+        name: nameWithSuffix(advice.deck.name, ' (helped)'),
+        leaderId: advice.deck.leaderId,
+        mainDeck: advice.deck.mainDeck,
+      );
+      mark(await saveDeck(deck) == null ? .done : .failed);
+    } on Object catch (error, stackTrace) {
+      mark(.failed);
+      addError(error, stackTrace);
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _run.stop();
+    return super.close();
+  }
+}
