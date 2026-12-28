@@ -465,6 +465,7 @@ class _TacticalCtx {
     .cannotBlock: -300,
     .cannotBeRested: -2200,
     .silenced: -1500,
+    .paysToAttack: -1500,
   };
 
   /// Those that count here. It asks for them very often.
@@ -510,7 +511,9 @@ class _TacticalCtx {
     ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
     // As many as possible or none needs no look ahead.
     final ChooseOptionPrompt choice
-        when choice.howMany || bot._guess(r, choice) != null =>
+        when choice.howMany ||
+            (bot._guess(r, choice) ?? bot._keptRested(r, seat, choice)) !=
+                null =>
       bot._chooseOption(r, seat, choice),
     ChooseOptionPrompt() =>
       _pick(r, _uniq(legal, 8), _lowest, battle: false) ??
@@ -698,7 +701,7 @@ class _TacticalCtx {
       final c = hand[a.handInstanceId];
       if (c == null) continue;
       final d = catalog.require(c.cardId);
-      final op = d.abilitiesFor(.onPlay);
+      final op = bot._onPlayOf(s, seat, d);
       if ((d.type == .stage && b.stage != null) ||
           (d.type == .event &&
               (op.isEmpty ||
@@ -901,6 +904,25 @@ class _TacticalCtx {
           break;
         }
       }
+    }
+    for (final m in s.keywordModifiers) {
+      final isMine = m.targetInstanceId == self.leader.instanceId;
+      score += switch (m.keyword) {
+        .energyStaysRested => (isMine ? -1300 : 1300) * (m.count ?? 0),
+        .noOnPlay => isMine ? -2600 : 2600,
+        _ => 0,
+      };
+    }
+    // An attack that has its price is not paid yet.
+    if (s.pendingPrompt
+        case SelectTargetsPrompt(
+          abilityId: CardAbility.idOfRules,
+          :final player,
+          :final minTargets,
+          pendingEffect: MoveCardsEffect(),
+        )
+        when player == seat) {
+      score -= minTargets * 2800;
     }
     if (s.pendingPrompt is SelectFromRevealedPrompt &&
         s.pendingPrompt!.player == seat) {

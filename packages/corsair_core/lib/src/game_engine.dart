@@ -702,7 +702,7 @@ class const GameEngine(
             ? board.hand
             : const <CardInstance>[]) {
       final def = catalog.require(card.cardId);
-      final cost = state.effectiveCost(card, catalog);
+      final cost = state.playCost(actor, card, catalog);
       if (board.activeEnergy < cost ||
           !state.mayPlay(actor, card, catalog, fromHand: true)) {
         continue;

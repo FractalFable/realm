@@ -205,6 +205,7 @@ extension _Zones on GameEngine {
     int others = 0,
   }) =>
       state.mayPlay(controller, card, catalog, fromHand: fromHand) &&
+      !(fromHand && state.hasKeyword(card, .notPlayedByEffects, catalog)) &&
       switch (catalog.require(card.cardId).type) {
         .character =>
           _rules.fullBoard == .replace ||
@@ -229,7 +230,10 @@ extension _Zones on GameEngine {
     final played = card.copyWith(
       faceUp: false,
       turnPlayed: next.turnNumber,
-      rested: rested,
+      rested:
+          rested ||
+          catalog.require(card.cardId).type == .character &&
+              next.leaderHas(controller, .playsRested, catalog),
       attachedEnergy: 0,
       usedOncePerTurnAbilityIds: const {},
     );
@@ -326,7 +330,7 @@ extension _Zones on GameEngine {
       final card = trash.removeAt(idx);
       final played = card.copyWith(
         turnPlayed: next.turnNumber,
-        rested: false,
+        rested: next.leaderHas(controller, .playsRested, catalog),
         attachedEnergy: 0,
         usedOncePerTurnAbilityIds: const {},
       );

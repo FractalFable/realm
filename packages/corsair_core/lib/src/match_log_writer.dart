@@ -399,10 +399,22 @@ class const MatchLogWriter(final CardCatalog catalog) {
       final line = about(
         m.targetInstanceId,
         m.sourceSeat,
-        (name) =>
+        (name) => switch (m) {
+          KeywordModifier(keyword: .cheaperNextPlay, :final count?) =>
+            'The next play that fits costs $count '
+                '${catalog.words.energy} less because of $name'
+                '${_until(m.duration)}.',
+          KeywordModifier(keyword: .energyStaysRested, :final count?) =>
+            '$count rested ${catalog.words.energy} beside $name will not '
+                'become active in the next refresh.',
+          KeywordModifier(keyword: .paysToAttack, :final count?) =>
+            '$name can only attack if its player trashes $count cards'
+                '${_until(m.duration)}.',
+          _ =>
             '$name got [${catalog.words.keyword(m.keyword)}]'
-            '${m.against == null ? '' : ' against some cards'}'
-            '${_until(m.duration)}.',
+                '${m.against == null ? '' : ' against some cards'}'
+                '${_until(m.duration)}.',
+        },
       );
       if (line != null) yield line;
     }

@@ -1313,7 +1313,11 @@ class const _SideRail({
       power: inPlay == null
           ? null
           : view.effectivePower(inPlay.$1, card, catalog),
-      cost: definition.cost == null ? null : view.effectiveCost(card, catalog),
+      cost: definition.cost == null
+          ? null
+          : id == active.selectedHandInstanceId
+          ? view.playCost(active.bottomSeat, card, catalog)
+          : view.effectiveCost(card, catalog),
       grantedKeywords: inPlay == null
           ? const {}
           : view.grantedKeywords(card, catalog),

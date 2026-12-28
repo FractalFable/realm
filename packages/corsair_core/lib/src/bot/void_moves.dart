@@ -178,6 +178,43 @@ extension _BotVoidMoves on SoloBot {
           ];
   }
 
+  /// Whether it is worth something to [seat] now that a Leader gets the keyword
+  /// of [effect], which is about its player.
+  bool _isRuleUseful(
+    GameState state,
+    PlayerSeat seat,
+    GrantKeywordEffect effect,
+  ) {
+    final board = state.boardOf(seat);
+    final isForMe = effect.target.owner == .self;
+    return switch (effect.keyword) {
+      .cheaperNextPlay => board.hand.any((card) {
+        final cost = state.playCost(seat, card, catalog);
+        return cost > 0 &&
+            cost - effect.count! <= board.activeEnergy &&
+            catalog.require(card.cardId).type != .event &&
+            state.discountsOf(seat, card, catalog).isEmpty &&
+            state.matchesFilter(
+              seat,
+              card,
+              effect.against!,
+              catalog,
+              sourceInstanceId: board.leader.instanceId,
+            );
+      }),
+      // It costs a card each time, so once is enough, and not the last ones.
+      .noOnPlay =>
+        !isForMe &&
+            board.hand.length >= 4 &&
+            !state.leaderHas(seat.opponent, .noOnPlay, catalog),
+      .energyStaysRested => !isForMe && state.energyToKeep(seat.opponent) > 0,
+      .givenAbility => false,
+      final keyword =>
+        isForMe != keyword.hinders &&
+            !state.leaderHas(isForMe ? seat : seat.opponent, keyword, catalog),
+    };
+  }
+
   /// Whether nothing that [action] does changes anything.
   bool _isVoidAbility(
     GameState state,
@@ -228,6 +265,14 @@ extension _BotVoidMoves on SoloBot {
       ).any((card) => card.rested),
       AddEnergyEffect(owner: .self) => !returns && board.energyDeck == 0,
       AttachRestedEnergyEffect() => board.restedEnergy == 0 && !brings,
+      GrantKeywordEffect(:final keyword) when keyword.isOfLeader =>
+        !_isRuleUseful(state, seat, step),
+      GrantKeywordEffect(orEnergy: true, :final target)
+          when state.energyToKeep(
+                target.owner == .self ? seat : seat.opponent,
+              ) >
+              0 =>
+        false,
       GrantKeywordEffect(:final target, :final keyword, :final duration)
           when target.owner == .self && !keyword.hinders =>
         targetsOf(target).every(

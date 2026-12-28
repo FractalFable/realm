@@ -221,7 +221,8 @@ extension _BotPrompts on SoloBot {
       // As few as possible.
       return const ChooseOptionAction(0);
     }
-    if (_guess(state, prompt) case final index?) {
+    if (_guess(state, prompt) ?? _keptRested(state, seat, prompt)
+        case final index?) {
       return ChooseOptionAction(index);
     }
     if (prompt.howMany &&
@@ -290,6 +291,49 @@ extension _BotPrompts on SoloBot {
       }
     }
     return best;
+  }
+
+  /// If [prompt] asks how many Energy stay rested in place of cards: what keeps
+  /// the most of the opponent, or the least of [seat].
+  int? _keptRested(
+    GameState state,
+    PlayerSeat seat,
+    ChooseOptionPrompt prompt,
+  ) {
+    int? worth(List<EffectStep> effects) {
+      var sum = 0;
+      for (final step in effects) {
+        if (step is! GrantKeywordEffect) {
+          return null;
+        }
+        final isMine =
+            (step.target.owner == .self) == (prompt.controller == seat);
+        final sign = isMine ? -1 : 1;
+        switch (step.keyword) {
+          case .energyStaysRested:
+            sum += sign * 2 * (step.count ?? 0);
+          case .staysRested:
+            final there = state.findTargets(
+              prompt.controller,
+              step.target,
+              catalog,
+              sourceInstanceId: prompt.sourceInstanceId,
+            );
+            // A card is worth more than one Energy.
+            sum += sign * 3 * min(step.maxTargets, there.length);
+          case _:
+            return null;
+        }
+      }
+      return sum;
+    }
+
+    final values = [for (final effects in prompt.options) worth(effects)];
+    if (values.contains(null)) {
+      return null;
+    }
+    final best = values.nonNulls.reduce(max);
+    return values.indexOf(best);
   }
 
   /// [first], and as many of the other cards of [prompt] as fit with it, the

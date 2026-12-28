@@ -1292,6 +1292,12 @@ sealed class EffectStep {
             final String attribute => CardAttribute.fromName(attribute),
             null => null,
           },
+          count: _optInt(json, 'count'),
+          ability: switch (json['ability']) {
+            null => null,
+            final ability => CardAbility.fromJson(_asMap(ability, 'ability')),
+          },
+          orEnergy: _optBool(json, 'orEnergy'),
         ),
         'returnFromTrash' => ReturnFromTrashEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
@@ -3201,6 +3207,15 @@ final class const GrantKeywordEffect({
 
   /// What `moreAttributes` adds.
   final CardAttribute? attribute,
+
+  /// How much, for a keyword that is [CardKeyword.isCounted].
+  final int? count,
+
+  /// What `givenAbility` gives.
+  final CardAbility? ability,
+
+  /// Whether rested Energy of the same player counts as a card, too.
+  final bool orEnergy = false,
 }) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
@@ -3211,6 +3226,9 @@ final class const GrantKeywordEffect({
     ..._reach,
     if (against != null) 'against': against!.toJson(),
     'attribute': ?attribute?.name,
+    'count': ?count,
+    'ability': ?ability?.toJson(),
+    if (orEnergy) 'orEnergy': true,
   };
 }
 
@@ -3692,6 +3710,11 @@ class const CardAbility({
     );
     return CardAbility.fromJson(bound! as Map<String, Object?>);
   }
+
+  /// This ability as the card [cardId] gives it to another. The new [id] keeps
+  /// it apart from what that one has itself.
+  CardAbility givenBy(String cardId) =>
+      CardAbility.fromJson({...toJson(), 'id': '$cardId $id'});
 
   /// This ability as [orTrigger] starts it.
   CardAbility? get other => switch (orTrigger) {

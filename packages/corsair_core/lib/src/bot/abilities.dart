@@ -107,6 +107,15 @@ extension _BotAbilities on SoloBot {
     return best;
   }
 
+  /// What happens when [seat] plays [card], if no effect keeps it from that.
+  List<CardAbility> _onPlayOf(
+    GameState state,
+    PlayerSeat seat,
+    CardDefinition card,
+  ) => state.losesOnPlay(seat, card, catalog)
+      ? const []
+      : card.abilitiesFor(.onPlay);
+
   bool _hasAffordableCostKoAfter(
     GameState state,
     PlayerSeat seat,
@@ -122,10 +131,10 @@ extension _BotAbilities on SoloBot {
     final remainingEnergy = board.activeEnergy - energySpent;
     for (final card in board.hand) {
       final def = catalog.require(card.cardId);
-      if (state.effectiveCost(card, catalog) > remainingEnergy) {
+      if (state.playCost(seat, card, catalog) > remainingEnergy) {
         continue;
       }
-      for (final ability in def.abilitiesFor(.onPlay)) {
+      for (final ability in _onPlayOf(state, seat, def)) {
         for (final step in ability.effects) {
           if (step is KoTargetEffect && step.target.maxCost != null) {
             return true;
@@ -232,7 +241,7 @@ extension _BotAbilities on SoloBot {
     var returns = false;
     for (final card in board.hand) {
       final def = catalog.require(card.cardId);
-      final cost = state.effectiveCost(card, catalog);
+      final cost = state.playCost(seat, card, catalog);
       if (def.type == .character &&
           cost > board.activeEnergy &&
           cost <= board.activeEnergy + min(activeNow, board.energyDeck)) {
@@ -241,13 +250,11 @@ extension _BotAbilities on SoloBot {
       returns =
           returns ||
           playable.contains(card.instanceId) &&
-              def
-                  .abilitiesFor(.onPlay)
-                  .any(
-                    (ability) =>
-                        ability.costs.any((cost) => cost is ReturnEnergyCost) &&
-                        _isAbilityWorthActivating(state, seat, card, ability),
-                  );
+              _onPlayOf(state, seat, def).any(
+                (ability) =>
+                    ability.costs.any((cost) => cost is ReturnEnergyCost) &&
+                    _isAbilityWorthActivating(state, seat, card, ability),
+              );
     }
     return returns;
   }
@@ -344,6 +351,11 @@ extension _BotAbilities on SoloBot {
           if (oppHits > selfHits) {
             anyBeneficial = true;
           }
+        case GrantKeywordEffect(:final keyword) when keyword.isOfLeader:
+          anyBeneficial = anyBeneficial || _isRuleUseful(state, seat, step);
+        case GrantKeywordEffect(orEnergy: true)
+            when state.energyToKeep(seat.opponent) > 0:
+          anyBeneficial = true;
         case GrantKeywordEffect(:final target) ||
             ReturnFromTrashEffect(:final target):
           if (_hasMatchingTarget(

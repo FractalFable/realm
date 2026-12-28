@@ -227,8 +227,79 @@ extension MatchRules on MatchView {
         _isMeant(r.sourceSeat, r.filter, seat, card, catalog),
   );
 
+  /// The effects that make [card] of [seat] cheaper if they play it next.
+  List<KeywordModifier> discountsOf(
+    PlayerSeat seat,
+    CardInstance card,
+    CardCatalog catalog,
+  ) => [
+    for (final mod in keywordModifiers)
+      if (mod.keyword == .cheaperNextPlay &&
+          mod.targetInstanceId == boardOf(seat).leader.instanceId &&
+          catalog.require(card.cardId).type != .event &&
+          _isMeant(mod.sourceSeat, mod.against, seat, card, catalog))
+        mod,
+  ];
+
+  /// What [seat] pays to play [card] from the hand.
+  ///
+  /// The cost of the card stays as it is for effects that ask for it.
+  int playCost(PlayerSeat seat, CardInstance card, CardCatalog catalog) =>
+      switch (discountsOf(seat, card, catalog)) {
+        [] => effectiveCost(card, catalog),
+        final discounts => max(
+          0,
+          discounts.fold(
+            unlimitedCost(card, catalog),
+            (cost, mod) => cost - (mod.count ?? 0),
+          ),
+        ),
+      };
+
+  /// Whether the Leader of [seat] has [keyword], one that
+  /// [CardKeyword.isOfLeader].
+  bool leaderHas(PlayerSeat seat, CardKeyword keyword, CardCatalog catalog) =>
+      catalog.keywordsInUse.contains(keyword) &&
+      hasKeyword(boardOf(seat).leader, keyword, catalog);
+
+  /// Whether nothing happens when [seat] plays [card] and it has an ability
+  /// for that. Events are not meant.
+  bool losesOnPlay(PlayerSeat seat, CardDefinition card, CardCatalog catalog) =>
+      card.type != .event && leaderHas(seat, .noOnPlay, catalog);
+
+  /// How many rested Energy of [seat] stay so in their next refresh.
+  int energyKeptRested(PlayerSeat seat) => min(
+    boardOf(seat).restedEnergy,
+    _counted(boardOf(seat).leader, .energyStaysRested),
+  );
+
+  /// How many rested Energy of [seat] an effect can still keep from the next
+  /// refresh.
+  int energyToKeep(PlayerSeat seat) =>
+      boardOf(seat).restedEnergy - energyKeptRested(seat);
+
+  /// How many cards from their hand a player trashes to attack with [card].
+  int attackPrice(CardInstance card) => _counted(card, .paysToAttack);
+
+  int _counted(CardInstance card, CardKeyword keyword) => keywordModifiers.fold(
+    0,
+    (sum, mod) =>
+        mod.keyword == keyword && mod.targetInstanceId == card.instanceId
+        ? sum + (mod.count ?? 0)
+        : sum,
+  );
+
+  bool _canPayAttack(CardInstance card) => switch (attackPrice(card)) {
+    0 => true,
+    final price => switch (findInPlay(card.instanceId)) {
+      (final owner, _) => boardOf(owner).handCount >= price,
+      null => false,
+    },
+  };
+
   /// Whether [card], in play, could declare an attack in this turn.
   bool canAttack(CardInstance card, CardCatalog catalog) =>
+      _canPayAttack(card) &&
       turnNumber >= catalog.rules.firstAttackTurn &&
       !card.rested &&
       !hasKeyword(card, .cannotAttack, catalog) &&

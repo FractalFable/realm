@@ -372,7 +372,7 @@ final class TableLegalHints {
       playableHandIds: {
         for (final c in own.visibleHand ?? const <CardInstance>[])
           if (mayPlay &&
-              state.effectiveCost(c, catalog) <= own.activeEnergy &&
+              state.playCost(own.seat, c, catalog) <= own.activeEnergy &&
               state.mayPlay(own.seat, c, catalog, fromHand: true) &&
               switch (catalog.require(c.cardId).type) {
                 .leader => false,

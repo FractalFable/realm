@@ -636,7 +636,7 @@ class NetworkInput {
           :final trashCharacterInstanceId,
         ):
           final card = inHand(handInstanceId);
-          final cost = state.effectiveCost(card, catalog);
+          final cost = state.playCost(seat, card, catalog);
           about(.play, card.cardId);
           add(switch (catalog.require(card.cardId).type) {
             .event => .playEvent,
