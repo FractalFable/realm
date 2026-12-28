@@ -755,6 +755,10 @@ void main() {
       );
       expect(idsOf(next.p1.trash), ['t_giant']);
       expect(next.p1.deck, hasLength(20));
+      // They were only looked at there, so they have not gone anywhere.
+      final log = [for (final entry in next.log) entry.fullMessage];
+      expect(log, contains(startsWith('P1 looked at PLAIN (PLAIN)')));
+      expect(log, isNot(contains(contains('Trash'))));
     });
   });
 
