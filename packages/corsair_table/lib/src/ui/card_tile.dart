@@ -420,7 +420,14 @@ class _Marks {
   late final bool showsCounter =
       !inPlay &&
       (counter != printed.counter ||
-          _fights && pictured != null && counter != pictured!.counter);
+          _fights &&
+              pictured != null &&
+              counter > 0 &&
+              counter != pictured!.counter);
+
+  /// Whether the picture has a counter that is not that of the card.
+  late final bool coversCounter =
+      (pictured?.counter ?? 0) > 0 && definition.counter != pictured!.counter;
 
   late final bool showsLife =
       definition.type == .leader &&
@@ -442,9 +449,9 @@ class _Marks {
       ? pictured?.keywords.difference(_now) ?? const {}
       : const {};
 
-  /// Whether the card is one that fights. Nobody expects the keywords, the
-  /// trigger, or the counter of a Character from an Event that has its picture,
-  /// and what the picture says is covered.
+  /// Whether the card is one that fights. Nobody expects the keywords or
+  /// the trigger of a Character from an Event that has its picture, and what the
+  /// picture says is covered.
   late final bool _fights =
       definition.type == .leader || definition.type == .character;
 
@@ -557,7 +564,7 @@ class CardMarks extends StatelessWidget {
             height: width * 0.18,
             child: cover('power'),
           ),
-        if (!_marks._fights && (pictured?.counter ?? 0) > 0)
+        if (_marks.coversCounter)
           Positioned(
             top: BoardCardTile.heightFor(width) * 0.31,
             left: 0,
