@@ -152,8 +152,9 @@ final _special = RegExp(
 
 /// [text] as it was typed, but so that it cannot hide what comes after it. The
 /// other signs of Markdown stay, because many people type them on purpose.
-String _text(String text) =>
-    text.replaceAllMapped(_special, (match) => match[1] ?? '\\${match[0]}');
+String _text(String text) => text
+    .replaceAll(RegExp(r'\r\n?'), '\n')
+    .replaceAllMapped(_special, (match) => match[1] ?? '\\${match[0]}');
 
 String _oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 

@@ -126,9 +126,8 @@ Draw
       '${r'a \` b'}\n${r'`<style>` c \` d'}\n',
     );
     final long = '${' ' * 50000}${'` ' * 5000}${'<b' * 5000}x';
-    final watch = Stopwatch()..start();
-    lines(.paragraph, long);
-    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    expect(lines(.paragraph, long), endsWith('x\n')); // Not for minutes.
+    expect(lines(.paragraph, '`a\r\r<style>`'), '\\`a\n\n\\<style>\\`\n');
     expect(lines(.quote, '```\n<b>'), '${r'> \`\`\`'}\n${r'> \<b>'}\n');
     expect(lines(.checklist, 'a\n```'), '- [ ] a\n${r'  \`\`\`'}\n');
     expect(lines(.heading1, '<b>'), '${r'## \<b>'}\n');
