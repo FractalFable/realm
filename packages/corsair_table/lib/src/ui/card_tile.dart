@@ -164,9 +164,16 @@ class BoardCardTile extends StatelessWidget {
 
   /// One thing for screen readers: what the card is, and what a tap does.
   @override
-  Widget build(BuildContext context) => MergeSemantics(child: _card(context));
+  Widget build(BuildContext context) => MergeSemantics(
+    child: onTap == null && onInspect == null
+        ? _card(context, isPointedAt: false)
+        : _PointedAt(
+            builder: (context, isPointedAt) =>
+                _card(context, isPointedAt: isPointedAt),
+          ),
+  );
 
-  Widget _card(BuildContext context) {
+  Widget _card(BuildContext context, {required bool isPointedAt}) {
     final colors = context.colors;
     final rested = instance?.rested ?? false;
     final attachedEnergy = instance?.attachedEnergy ?? 0;
@@ -233,6 +240,8 @@ class BoardCardTile extends StatelessWidget {
                   blurRadius: borderWidth > 1 ? 10 : 2,
                   spreadRadius: borderWidth > 1 ? 1 : 0,
                 ),
+                if (isPointedAt)
+                  BoxShadow(color: colors.ink, blurRadius: 16, spreadRadius: 3),
               ],
             ),
             child: DecoratedBox(
@@ -272,6 +281,12 @@ class BoardCardTile extends StatelessWidget {
                               alpha: faded ? 0.5 : 0.25,
                             ),
                           ),
+                        // Below the numbers, which stay whole.
+                        if (isPointedAt)
+                          _PointerRing(
+                            width: width,
+                            inset: borderWidth > 1 ? borderWidth : 0,
+                          ),
                         _CustomBorder(
                           isShown: definition.changes != null,
                           width: width,
@@ -300,6 +315,59 @@ class BoardCardTile extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tells [builder] whether the mouse pointer is on what it builds.
+class const _PointedAt({
+  required final Widget Function(BuildContext context, bool isPointedAt)
+  builder,
+}) extends StatefulWidget {
+  @override
+  State<_PointedAt> createState() => _PointedAtState();
+}
+
+class _PointedAtState extends State<_PointedAt> {
+  bool _isPointedAt = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _isPointedAt = true),
+    onExit: (_) => setState(() => _isPointedAt = false),
+    child: widget.builder(context, _isPointedAt),
+  );
+}
+
+/// The ring in a card that the mouse pointer is on, in the color of a chosen
+/// one, which has a sign, too. White would be lost on the white edge that many
+/// cards have, and the line inside sets it off from a picture of its own color.
+/// It leaves room for the border that says what can be done with the card.
+class const _PointerRing({
+  /// That of the card.
+  required final double width,
+  required final double inset,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final thickness = (width * 0.028).clamp(3.0, 6.0);
+    final corner = 10 - inset;
+    return Padding(
+      key: const ValueKey('corsair_tile_pointer_ring'),
+      padding: EdgeInsets.all(inset),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(corner),
+          border: Border.all(color: colors.ground, width: thickness + 1.5),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(corner),
+            border: Border.all(color: colors.brand, width: thickness),
           ),
         ),
       ),
