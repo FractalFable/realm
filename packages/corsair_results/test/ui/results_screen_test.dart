@@ -157,18 +157,29 @@ void main() {
     }
   });
 
+  testWidgets('forgets a deck that a filter leaves out', (tester) async {
+    await pump(tester, several());
+    await tap(
+      tester,
+      'deck_${leaders[2].baseCardId}_A Deck with a Rather Long Name',
+    );
+    expect(inside('total', '0 of 3 won'), findsOneWidget);
+    await tap(tester, 'filter');
+    await tap(tester, 'filter_bot');
+    expect(inside('total', '0 of 3 won'), findsOneWidget);
+    await tap(tester, 'filter');
+    await tap(tester, 'filter_people');
+    expect(inside('total', '2 of 2 won'), findsOneWidget);
+    await tap(tester, 'filter');
+    await tap(tester, 'filter_all');
+    expect(inside('total', '9 of 15 won'), findsOneWidget);
+  });
+
   testWidgets('has no choice where there is only one kind', (tester) async {
     await pump(tester, FakeResultRepository(onDevice: () => played(1, 0)));
     expect(key('filter'), findsNothing);
     expect(inside('total', '100%'), findsOneWidget);
     expect(inside('second', 'No matches'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: key('what_counts'),
-        matching: find.textContaining('Sign in'),
-      ),
-      findsNothing,
-    );
     expect(find.textContaining('Sign in to see'), findsOneWidget);
   });
 

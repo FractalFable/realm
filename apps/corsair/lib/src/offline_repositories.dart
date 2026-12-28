@@ -190,6 +190,7 @@ final class CorsairDependencies {
         api,
         onDevice: matchLogs.results,
         isSignedIn: () => sessionStatus.isSignedIn,
+        isServerGone: () => sessionStatus.isServerGone,
       ),
       matchRepository: matchRepository,
       localMatches: LocalMatchStore(storage),

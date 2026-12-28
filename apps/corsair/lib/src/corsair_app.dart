@@ -157,11 +157,14 @@ class _CorsairAppState extends State<CorsairApp> {
           GoRoute(
             path: CorsairRoutes.results,
             builder: (_, _) =>
-                BlocSelector<PlayerAuthCubit, PlayerAuthState, String?>(
-                  selector: _accountIdOf,
+                BlocSelector<PlayerAuthCubit, PlayerAuthState, (String?, bool)>(
+                  selector: (state) => (
+                    _accountIdOf(state),
+                    widget.dependencies.sessionStatus?.isServerGone ?? false,
+                  ),
                   // The results of one account are nobody else's business.
-                  builder: (_, accountId) => BlocProvider(
-                    key: ValueKey(accountId),
+                  builder: (_, session) => BlocProvider(
+                    key: ValueKey(session),
                     create: (_) {
                       final deps = widget.dependencies;
                       final cubit = ResultsCubit(
@@ -169,6 +172,7 @@ class _CorsairAppState extends State<CorsairApp> {
                             FakeResultRepository(
                               onDevice: deps.matchLogs?.results,
                             ),
+                        reconnect: _authCubit.bootstrap,
                       );
                       unawaited(cubit.load());
                       return cubit;

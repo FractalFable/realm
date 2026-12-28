@@ -8,6 +8,9 @@ abstract interface class ResultRepository {
   /// Whether there is an account to ask about in [online].
   bool get isSignedIn;
 
+  /// Whether nobody is signed in only because the server did not answer.
+  bool get isServerGone;
+
   /// The matches against the bot on this device.
   List<PlayedResult> onDevice();
 
@@ -17,19 +20,24 @@ abstract interface class ResultRepository {
 
 /// Asks the Corsair server, and the app for what is on the device.
 final class ApiResultRepository implements ResultRepository {
-  /// Creates one that calls [onDevice] and [isSignedIn] each time.
+  /// Creates one that calls these functions each time.
   const ApiResultRepository(
     this._api, {
     required this._onDevice,
     required this._isSignedIn,
+    required this._isServerGone,
   });
 
   final ApiClient _api;
   final List<PlayedResult> Function() _onDevice;
   final bool Function() _isSignedIn;
+  final bool Function() _isServerGone;
 
   @override
   bool get isSignedIn => _isSignedIn();
+
+  @override
+  bool get isServerGone => _isServerGone();
 
   @override
   List<PlayedResult> onDevice() => _onDevice();
@@ -53,6 +61,9 @@ final class FakeResultRepository implements ResultRepository {
 
   /// What the server has, or `null` if nobody is signed in.
   List<PlayedResult>? onlineResults;
+
+  @override
+  bool isServerGone = false;
 
   /// The answer of the server instead, if it is there.
   ApiError? error;

@@ -121,7 +121,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
               identifier: 'corsair_results_retry',
               child: RealmButton.soft(
                 key: const ValueKey('corsair_results_retry'),
-                onPressed: () => unawaited(context.read<ResultsCubit>().load()),
+                onPressed: () =>
+                    unawaited(context.read<ResultsCubit>().retry()),
                 icon: const Icon(RealmIcons.arrowCounterClockwise),
                 child: const Text('Try Again'),
               ),
@@ -251,7 +252,15 @@ class _ResultsScreenState extends State<ResultsScreen> {
           child: ResultFilterChip(
             filters: filters,
             selected: filter,
-            onChanged: (filter) => setState(() => _filter = filter),
+            onChanged: (filter) => setState(() {
+              _filter = filter;
+              // Or it would come back by itself with the next filter.
+              if (!results.any(
+                (r) => filter.fits(r) && playedDeckOf(r) == _deck,
+              )) {
+                _deck = null;
+              }
+            }),
           ),
         ),
       RealmCard(

@@ -79,6 +79,29 @@ void main() {
     ],
   );
 
+  test('signs in again if the server was gone', () async {
+    final repo = repository(isSignedIn: false)..isServerGone = true;
+    var isBack = false;
+    final cubit = ResultsCubit(
+      repo,
+      reconnect: () async {
+        if (isBack) {
+          repo
+            ..isServerGone = false
+            ..onlineResults = [_result('online', 2, mode: 'room')];
+        }
+      },
+    );
+    addTearDown(cubit.close);
+    await cubit.load();
+    expect(cubit.state, _has<ResultsIncomplete>(['new', 'old']));
+    await cubit.retry();
+    expect(cubit.state, _has<ResultsIncomplete>(['new', 'old']));
+    isBack = true;
+    await cubit.retry();
+    expect(cubit.state, _has<ResultsReady>(['new', 'online', 'old']));
+  });
+
   test('drops an answer that comes late or after the end', () async {
     final repo = repository();
     final slow = Completer<void>();
