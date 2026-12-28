@@ -53,6 +53,7 @@ Future<void> showDeckCardDetails(
       key: const ValueKey('corsair_decks_card_details'),
       title: RealmSelectionArea(child: Text(card.nameWithId)),
       maxWidth: 760,
+      // Without pictures, a drawn card would only repeat the text.
       content: art == null
           ? text
           : _PictureBeside(

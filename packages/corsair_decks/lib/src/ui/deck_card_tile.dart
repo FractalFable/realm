@@ -96,8 +96,8 @@ class DeckCardTile extends StatelessWidget {
   /// that the tile can be narrower.
   final bool isSmall;
 
-  /// Whether a card that is in the deck has a frame. In the deck itself, that
-  /// would be every card.
+  /// Whether a card that is in the deck has a frame, and says how many copies
+  /// it can have. In the deck itself, that would be every card.
   final bool marksChosen;
 
   /// What the game calls its parts.
@@ -182,7 +182,7 @@ class DeckCardTile extends StatelessWidget {
                   alignment: const Alignment(1, 0.35),
                   child: _CountBadge(
                     key: ValueKey('${keyPrefix}_count_${card.id}'),
-                    count: count,
+                    label: marksChosen ? '$count/$maxCopies' : '$count×',
                     isWrong: isWrong,
                   ),
                 ),
@@ -251,9 +251,9 @@ class DeckCardTile extends StatelessWidget {
 
 /// How many copies of a card are in the deck.
 class _CountBadge extends StatelessWidget {
-  const _CountBadge({required this.count, required this.isWrong, super.key});
+  const _CountBadge({required this.label, required this.isWrong, super.key});
 
-  final int count;
+  final String label;
   final bool isWrong;
 
   @override
@@ -267,7 +267,7 @@ class _CountBadge extends StatelessWidget {
         borderRadius: .circular(6),
       ),
       child: Text(
-        '$count×',
+        label,
         style: texts.name.copyWith(
           color: isWrong ? colors.onDangerSoft : colors.onNight,
         ),

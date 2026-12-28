@@ -286,6 +286,7 @@ void main() {
       final colors = colorsFor(brightness: .light, seed: 0xFF1565C0);
       for (final (marks, count, color) in [
         (true, 2, colors.brand),
+        (true, 4, colors.brand),
         (true, 0, colors.line),
         (false, 2, colors.line),
       ]) {
@@ -306,6 +307,9 @@ void main() {
           part('count_EX-001'),
           count == 0 ? findsNothing : findsOneWidget,
         );
+        if (count > 0) {
+          expect(find.text(marks ? '$count/4' : '$count×'), findsOneWidget);
+        }
       }
     });
 
@@ -355,7 +359,7 @@ void main() {
               isSmall: isSmall,
             );
             expect(tester.takeException(), isNull);
-            expect(find.text(isSmall ? '2×' : '2/4'), findsOneWidget);
+            expect(find.text('2/4'), findsOneWidget);
             await expectLater(tester, meetsGuideline(textContrastGuideline));
             await expectLater(
               tester,
