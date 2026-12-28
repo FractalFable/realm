@@ -33,14 +33,17 @@ final class FolderCardPictureStore(final Directory folder)
   /// not taken for a new one.
   int _changes = 0;
 
-  int _writes = 0;
+  /// The change that comes last. The next one waits for it, or two for the same
+  /// card would not know about each other's file.
+  Future<void> _last = Future.value();
 
-  /// A file that is not written yet, or never was because the app was closed.
-  static final _unfinished = RegExp(r'\.\d+-\d+\.new$');
-
-  void _changed() {
-    _changes++;
-    _known = const {};
+  Future<T> _change<T>(Future<T> Function() change) {
+    final result = _last.then((_) => change()).whenComplete(() {
+      _changes++;
+      _known = const {};
+    });
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
   /// The files for each card, the newest first.
@@ -49,17 +52,13 @@ final class FolderCardPictureStore(final Directory folder)
     final files = <String, List<(File, FileStat)>>{};
     try {
       await for (final entry in folder.list()) {
-        final fileName = entry.uri.pathSegments.last;
-        if (entry is File && _unfinished.hasMatch(fileName)) {
-          final age = DateTime.now().difference(entry.statSync().modified);
-          if (age.inDays > 0) await _delete(entry);
-          continue;
-        }
-        final name = _name.firstMatch(fileName)?[1];
+        final name = _name.firstMatch(entry.uri.pathSegments.last)?[1];
         if (entry is! File || name == null) continue;
         if (!cardNumberPattern.hasMatch(name)) continue;
         // A person can write the number in small letters.
-        (files[name.toUpperCase()] ??= []).add((entry, entry.statSync()));
+        final stat = entry.statSync();
+        if (stat.type == .notFound) continue; // It is gone since then.
+        (files[name.toUpperCase()] ??= []).add((entry, stat));
       }
     } on FileSystemException {
       // There is no folder yet, or it belongs to somebody else.
@@ -95,43 +94,41 @@ final class FolderCardPictureStore(final Directory folder)
   }
 
   @override
-  Future<bool> write(String number, Uint8List bytes) async {
+  Future<bool> write(String number, Uint8List bytes) =>
+      _change(() => _write(number, bytes));
+
+  Future<bool> _write(String number, Uint8List bytes) async {
     // Anything else could be a way out of the folder.
     if (!cardNumberPattern.hasMatch(number)) return false;
-    // Another one for the same card can be on its way.
-    final next = File('${folder.path}/$number.$pid-${_writes++}.new');
+    // One that was never finished is written over the next time.
+    final next = File('${folder.path}/$number.new');
     try {
       await folder.create(recursive: true);
-      final old =
-          (await _files())[number.toUpperCase()] ?? const <(File, FileStat)>[];
+      final old = await _filesOf(number);
       final file = File('${folder.path}/$number.${_endingOf(bytes)}');
       // If the app or the power goes in the middle, the old one is still there.
       await next.writeAsBytes(bytes, flush: true);
       await next.rename(file.path);
-      for (final (other, _) in old) {
-        if (other.uri.pathSegments.last.toLowerCase() !=
-            file.uri.pathSegments.last.toLowerCase()) {
-          await _delete(other);
-        }
+      for (final other in old) {
+        // Windows takes small and large letters for the same.
+        if (_nameOf(other) != _nameOf(file)) await _delete(other);
       }
       return true;
     } on FileSystemException {
       await _delete(next);
       return false;
-    } finally {
-      _changed();
     }
   }
 
   @override
-  Future<void> remove(String number) async {
-    final files =
-        (await _files())[number.toUpperCase()] ?? const <(File, FileStat)>[];
-    for (final (file, _) in files) {
-      await _delete(file);
-    }
-    _changed();
-  }
+  Future<void> remove(String number) =>
+      _change(() async => await (await _filesOf(number)).map(_delete).wait);
+
+  Future<List<File>> _filesOf(String number) async => [
+    ...?(await _files())[number.toUpperCase()]?.map((same) => same.$1),
+  ];
+
+  static String _nameOf(File file) => file.uri.pathSegments.last.toLowerCase();
 
   static Future<void> _delete(File file) async {
     try {

@@ -103,24 +103,22 @@ void main() {
       expect(await store.read('EX01-001'), png);
     });
 
-    test('clears what was never finished', () async {
+    test('writes over what was never finished', () async {
       store.folder.createSync();
-      final yesterday = DateTime.now().subtract(const Duration(days: 2));
-      File('${store.folder.path}/EX01-001.7-0.new')
-        ..writeAsBytesSync(file)
-        ..setLastModifiedSync(yesterday);
-      File('${store.folder.path}/EX01-001.7-1.new').writeAsBytesSync(file);
+      File('${store.folder.path}/EX01-001.new').writeAsBytesSync([1]);
       expect(await store.list(), isEmpty);
-      expect(names(), {'EX01-001.7-1.new'});
+      await store.write('EX01-001', file);
+      expect(names(), {'EX01-001.jpg'});
+      expect(await store.read('EX01-001'), file);
     });
 
     test('takes two pictures for a card at once', () async {
       final results = await Future.wait([
         store.write('EX01-001', file),
-        store.write('EX01-001', Uint8List.fromList([...file, 2])),
+        store.write('EX01-001', Uint8List.fromList([0x89, 0x50])),
       ]);
       expect(results, [true, true]);
-      expect(names(), {'EX01-001.jpg'});
+      expect(names(), {'EX01-001.png'});
     });
 
     test('takes what the player puts there', () async {
