@@ -26,6 +26,12 @@ void registerMatchEndpoints(
           Ok(await matches.getMyActiveMatch(current.details.accountId)),
     )
     ..handleAs(
+      listMatchResults,
+      anyone,
+      (_, current, _) async =>
+          Ok(await matches.listResults(current.details.accountId)),
+    )
+    ..handleAs(
       listReplays,
       anyone,
       (_, current, _) async =>

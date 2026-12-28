@@ -379,6 +379,12 @@ class MatchService(
         replays: await _repository.listCompletedForPlayer(accountId),
       );
 
+  /// Lists how the finished matches of [accountId] ended for them.
+  Future<MatchResultsResponse> listResults(String accountId) async =>
+      MatchResultsResponse(
+        results: await _repository.listResultsForPlayer(accountId),
+      );
+
   /// Returns a complete deterministic replay for a finished match.
   ///
   /// Refuses active matches (403) so private deck/hand/seed data cannot leak.

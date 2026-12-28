@@ -80,6 +80,31 @@ class ReplayListResponse {
   };
 }
 
+/// The results of the player's own online matches.
+@immutable
+class MatchResultsResponse {
+  /// Creates a [MatchResultsResponse].
+  MatchResultsResponse({required List<PlayedResult> results})
+    : results = List.unmodifiable(results);
+
+  /// Decodes a [MatchResultsResponse] from JSON.
+  factory MatchResultsResponse.fromJson(Map<String, Object?> json) =>
+      MatchResultsResponse(
+        results: [
+          for (final raw in json['results']! as List<Object?>)
+            PlayedResult.fromJson(Map<String, Object?>.from(raw! as Map)),
+        ],
+      );
+
+  /// The newest first, at most [PlayedResult.maxCount].
+  final List<PlayedResult> results;
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {
+    'results': [for (final result in results) result.toJson()],
+  };
+}
+
 /// Request to fetch a complete deterministic replay record by match ID.
 @immutable
 class const GetReplayRequest({required final String matchId}) {
@@ -491,6 +516,15 @@ const listReplays = Endpoint<EmptyPayload, ReplayListResponse>.get(
   encodeResponse: _encodeReplayList,
 );
 
+/// Lists how the finished matches of the signed-in player ended for them.
+const listMatchResults = Endpoint<EmptyPayload, MatchResultsResponse>.get(
+  '/api/v1/matches/results',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: MatchResultsResponse.fromJson,
+  encodeResponse: _encodeMatchResults,
+);
+
 /// Fetches a full deterministic replay record for a finished match.
 const getReplay = Endpoint<GetReplayRequest, MatchReplayResponse>.post(
   '/api/v1/replays/get',
@@ -511,6 +545,7 @@ Map<String, Object?> _encodeEmpty(EmptyPayload v) => v.toJson();
 Map<String, Object?> _encodeLiveMatchList(LiveMatchListResponse v) =>
     v.toJson();
 Map<String, Object?> _encodeActiveMatch(ActiveMatchResponse v) => v.toJson();
+Map<String, Object?> _encodeMatchResults(MatchResultsResponse v) => v.toJson();
 Map<String, Object?> _encodeReplayList(ReplayListResponse v) => v.toJson();
 Map<String, Object?> _encodeGetReplay(GetReplayRequest v) => v.toJson();
 Map<String, Object?> _encodeMatchReplay(MatchReplayResponse v) => v.toJson();
