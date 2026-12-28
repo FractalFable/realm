@@ -909,6 +909,36 @@ void main() {
       }
     });
 
+    testWidgets(
+      'has its colors at the bottom left, however short its text is',
+      (tester) async {
+        final card = CardDefinition(
+          id: 'VOY-003',
+          name: 'Example Giant',
+          type: .leader,
+          colors: const {.yellow, .purple},
+          life: 5,
+          power: 5000,
+        ).asCustom(pictured: baseChar);
+        for (final width in [100.0, 240.0]) {
+          await _pumpTile(
+            tester,
+            LargeCard(
+              definition: card,
+              words: const GameWords(),
+              width: width,
+              artBuilder: picture,
+            ),
+          );
+          final whole = tester.getRect(find.byType(LargeCard));
+          final wheel = tester.getRect(_key('corsair_tile_colors'));
+          expect(wheel.left - whole.left, lessThan(width * 0.1));
+          expect(whole.bottom - wheel.bottom, lessThan(width * 0.1));
+        }
+        expect(find.bySemanticsLabel(RegExp('yellow and purple')), findsOne);
+      },
+    );
+
     testWidgets('says what is wrong on the picture of another card', (
       tester,
     ) async {

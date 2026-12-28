@@ -518,6 +518,9 @@ class _Marks {
   List<String> semantics(GameWords words) => [
     definition.nameWithId,
     words.cardType(definition.type).toLowerCase(),
+    // As in the hexagon.
+    if (pictured != null || isBare)
+      definition.colors.map((color) => color.name).join(' and '),
     if (cost != null)
       if (costModified) 'cost $cost (base ${printed.cost})' else 'cost $cost',
     if (power != null)

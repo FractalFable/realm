@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// The colors of a card as printed ones show them: a hexagon in which each color
@@ -65,5 +66,5 @@ class const ColorWheelPainter({required final Set<CardColor> colors})
   }
 
   @override
-  bool shouldRepaint(ColorWheelPainter old) => old.colors != colors;
+  bool shouldRepaint(ColorWheelPainter old) => !setEquals(old.colors, colors);
 }
