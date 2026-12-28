@@ -158,6 +158,40 @@ List<TableEffect> tableEffectsBetween(
       TurnPassed(after.activePlayer, another: true),
 ];
 
+/// The names of the cards that were played between [before] and [after] and
+/// whose abilities leave something out, or of the Leaders with that if there was
+/// no [before].
+Set<String> unfinishedPlayed(
+  ProjectedGameState? before,
+  ProjectedGameState after,
+  CardCatalog catalog,
+) {
+  final unfinished = catalog.manifest.cards.where((card) => card.isUnfinished);
+  if (before == null) {
+    final leaders = {
+      for (final seat in PlayerSeat.values) after.boardOf(seat).leader.cardId,
+    };
+    return {
+      for (final card in unfinished)
+        if (leaders.contains(card.id)) card.nameWithId,
+    };
+  }
+  const played = {
+    'cardPlayed', 'counterEventPlayed', 'lifeTriggerActivated', //
+  };
+  // Each names one card. That is all the opponent may know of one that has gone
+  // back to a hand or a deck since.
+  final texts = [
+    for (final entry in after.log)
+      if (entry.sequence > before.sequence && played.contains(entry.type))
+        entry.message,
+  ];
+  return {
+    for (final card in unfinished)
+      if (texts.any((text) => text.contains(card.nameWithId))) card.nameWithId,
+  };
+}
+
 AttackEnded? _blowBetween(ProjectedGameState before, ProjectedGameState after) {
   final battle = before.battle;
   if (battle == null) return null;
@@ -375,7 +409,40 @@ class _TableEffectsState extends State<TableEffects> {
     super.didChangeDependencies();
     if (_hasOpened) return;
     _hasOpened = true;
-    if (isBeforeFirstTurn(widget.active)) _showOpening();
+    if (isBeforeFirstTurn(widget.active)) {
+      _showOpening();
+      _tellUnfinished(null);
+    }
+  }
+
+  /// Cards that do less than they say and were played in the turn [_toldIn].
+  Set<String> _told = const {};
+  (String matchId, int turnNumber)? _toldIn;
+
+  /// Tells the players about each card that does less than it says.
+  void _tellUnfinished(ProjectedGameState? before) {
+    final now = widget.active.projectedState;
+    final names = unfinishedPlayed(before, now, widget.catalog);
+    if (names.isEmpty) return;
+    // The next message takes the place of the last one, maybe before anybody
+    // could read it. So it repeats those of the same turn.
+    final told = {
+      if (_toldIn == (now.matchId, now.turnNumber)) ..._told,
+      ...names,
+    };
+    if (before != null) {
+      _told = told;
+      _toldIn = (now.matchId, now.turnNumber);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      RealmToasts.of(context).show(
+        [
+          for (final name in told)
+            '$name: part of its effect does not work yet.',
+        ].join('\n'),
+      );
+    });
   }
 
   void _showOpening() {
@@ -423,10 +490,14 @@ class _TableEffectsState extends State<TableEffects> {
     final before = oldWidget.active;
     final after = widget.active;
     if (before.projectedState.matchId != after.projectedState.matchId) {
-      if (isBeforeFirstTurn(after)) _showOpening();
+      if (isBeforeFirstTurn(after)) {
+        _showOpening();
+        _tellUnfinished(null);
+      }
       return;
     }
     if (!goesOnFrom(before, after)) return;
+    _tellUnfinished(before.projectedState);
     final effects = tableEffectsBetween(
       before.projectedState,
       after.projectedState,

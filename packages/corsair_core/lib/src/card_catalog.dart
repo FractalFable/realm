@@ -232,6 +232,7 @@ class CardDefinition {
     List<CardAbility> abilities = const [],
     String? imagePath,
     String setCode = '',
+    bool isUnfinished = false,
     CardChanges? changes,
   }) {
     final cleanId = id.trim().toUpperCase();
@@ -297,6 +298,7 @@ class CardDefinition {
       abilities: List.unmodifiable(abilities),
       imagePath: imagePath,
       setCode: setCode.isEmpty ? _inferSetCode(cleanId) : setCode,
+      isUnfinished: isUnfinished,
       changes: changes,
     );
   }
@@ -319,6 +321,7 @@ class CardDefinition {
     required this.abilities,
     required this.imagePath,
     required this.setCode,
+    required this.isUnfinished,
     this.changes,
   });
 
@@ -353,6 +356,7 @@ class CardDefinition {
       ],
       imagePath: json['imagePath'] as String?,
       setCode: (json['setCode'] as String?) ?? '',
+      isUnfinished: (json['unfinished'] as bool?) ?? false,
     );
   }
 
@@ -360,7 +364,7 @@ class CardDefinition {
   static const Set<String> jsonKeys = {
     'id', 'name', 'type', 'colors', 'cost', 'power', 'life', 'counter', //
     'attributes', 'traits', 'keywords', 'effectText', 'triggerText',
-    'abilities', 'imagePath', 'setCode',
+    'abilities', 'imagePath', 'setCode', 'unfinished',
   };
 
   /// Unique printing ID (e.g. `SET01-001` or `SET01-001_p1`).
@@ -414,6 +418,10 @@ class CardDefinition {
   /// Expansion/set code (e.g. `EX01`, `EX01`, `SET01`).
   final String setCode;
 
+  /// Whether the [abilities] leave out something that the card says. The table
+  /// tells the players when it is played.
+  final bool isUnfinished;
+
   /// What a voyage did to this card, or `null` if it is a normal one. Only for
   /// the screen: it is not part of [toJson].
   final CardChanges? changes;
@@ -438,6 +446,7 @@ class CardDefinition {
     abilities: abilities,
     imagePath: imagePath,
     setCode: setCode,
+    isUnfinished: isUnfinished,
     changes: CardChanges(pictured: pictured),
   );
 
@@ -1599,6 +1608,7 @@ class CardDefinition {
       'abilities': [for (final a in abilities) a.toJson()],
     if (imagePath != null) 'imagePath': imagePath,
     'setCode': setCode,
+    if (isUnfinished) 'unfinished': true,
   };
 
   static String _inferSetCode(String id) {
