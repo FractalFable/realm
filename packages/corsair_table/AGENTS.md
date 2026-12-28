@@ -11,5 +11,6 @@
   - What the device keeps of a match must survive a reload at any time: test it also before the first action, when `ReplayRecord.actions` is empty.
   - Text on the table never lies right on a playmat, which can be any picture: put a color of the theme below it. Only the large words of a new turn have a thick outline instead.
   - Dragging and other gestures also need tests for an answer of the match that is late, refused, or missing, and for one jump of the pointer. A `key` never depends on what is hovered or held: that rebuilds all below it.
+  - Before the review, test a new behavior of the table for each case that it promises: both players, none and one of what it shows, and a change of the match while it is shown. Reviews keep failing on these.
   - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.
