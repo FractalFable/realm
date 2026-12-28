@@ -112,6 +112,93 @@ void main() {
     expect(cubit.canPlayFromHere, isTrue);
   });
 
+  test('goes on with both sides, and against the bot the next time', () async {
+    final cubit = open();
+    final (record, step) = await playedMatch(cubit);
+    await cubit.openLocalReplay(initialStep: step);
+    final (red, blue) = soloSideNames(record.p1Deck, record.p2Deck);
+
+    void expectBothSides() {
+      final shown = table(cubit);
+      expect(shown.mode, TableMode.bothSides);
+      expect(shown.triedFrom, step);
+      expect(shown.ownSeat, isNull);
+      // "Ana" and "Solo Bot" would say who plays.
+      expect((shown.p1Handle, shown.p2Handle), (red, blue));
+      expect(
+        matchChecksum(stateOf(cubit.localReplayRecord!)),
+        matchChecksum(stateOf(record, step)),
+      );
+    }
+
+    cubit.playFromHere(bothSides: true);
+    expectBothSides();
+    // The other side waits for the player.
+    final seats = <PlayerSeat>{};
+    for (var i = 0; i < 25; i++) {
+      final state = stateOf(cubit.localReplayRecord!);
+      if (state.isGameOver) break;
+      final seat = table(cubit).bottomSeat;
+      expect(seat, state.waitsFor);
+      seats.add(seat);
+      final before = cubit.localReplayRecord!.actions.length;
+      await cubit.submitAction(SoloBot(catalog).chooseAction(state, seat));
+      expect(cubit.localReplayRecord!.actions.length, before + 1);
+    }
+    expect(seats, {PlayerSeat.p1, PlayerSeat.p2});
+    cubit.tryAgain();
+    expectBothSides();
+    expect(cubit.markMoment(), isTrue);
+    cubit.backToCheckpoint(cubit.checkpoints.single);
+    expectBothSides();
+
+    await cubit.backToReplay();
+    expect(table(cubit).hadBothSides, isFalse);
+    expect(table(cubit).p1Handle, 'Ana');
+    cubit.playFromHere(bothSides: false);
+    expect(table(cubit).mode, TableMode.soloBot);
+    expect(table(cubit).p2Handle, 'Solo Bot (Tactical)');
+    expect(cubit.botDifficulty, BotDifficulty.tactical);
+    // Who plays now decides, also at a checkpoint of the other try.
+    cubit.backToCheckpoint(cubit.checkpoints.single);
+    expect(table(cubit).mode, TableMode.soloBot);
+  });
+
+  test('two people keep their names when one plays both sides', () async {
+    final (record, step) = await playedMatch(open(), seat: .p2);
+    final cubit = open();
+    await cubit.loadReplay(
+      record: record,
+      p1Handle: 'Ana',
+      p2Handle: 'Bo',
+      viewer: .p2,
+      initialStep: step,
+    );
+    cubit.playFromHere(bothSides: true);
+    expect(table(cubit).mode, TableMode.bothSides);
+    expect(table(cubit).bottomHandle, 'Bo');
+    expect(table(cubit).topHandle, 'Ana');
+  });
+
+  test('goldfish only passes again, unless one plays both sides', () async {
+    final cubit = open();
+    await cubit.startGoldfish(playerDeck: red, seed: 5);
+    await play(cubit, 6);
+    await cubit.concede();
+    final log = cubit.matchLog()!;
+    await cubit.loadPlayedMatch(log);
+    expect(cubit.replayIsGoldfish, isTrue);
+    cubit
+      ..seekReplay(4)
+      ..playFromHere(bothSides: false);
+    expect(table(cubit).mode, TableMode.goldfish);
+    expect(table(cubit).p1Handle, 'You');
+    expect(table(cubit).p2Handle, 'Goldfish');
+    await cubit.backToReplay();
+    cubit.playFromHere(bothSides: true);
+    expect(table(cubit).mode, TableMode.bothSides);
+  });
+
   test('the bot keeps its style in a try, and in the next one', () async {
     final (record, step) = await playedMatch(open());
     final cubit = open();
@@ -250,7 +337,10 @@ void main() {
       expect(cubit.markMoment(), isTrue);
       final point = cubit.checkpoints.single;
       final before = table(cubit).projectedState.toJson();
-      expect(point.ownLife, table(cubit).bottomBoard.life.length);
+      expect(
+        point.lifeOf(table(cubit).bottomSeat),
+        table(cubit).bottomBoard.life.length,
+      );
 
       // Not while the match that counts goes on.
       expect(cubit.canGoBackToCheckpoint, isFalse);

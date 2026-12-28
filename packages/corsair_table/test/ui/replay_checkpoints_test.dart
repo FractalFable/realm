@@ -158,7 +158,7 @@ void main() {
       final point = cubit.replayCheckpoints().single;
       expect(point.replayStep, 12);
       expect(point.turn, at(12).turnNumber);
-      expect(point.ownLife, at(12).p2.life.length);
+      expect(point.lifeOf(.p2), at(12).p2.life.length);
 
       cubit
         ..seekReplay(12)

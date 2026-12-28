@@ -216,6 +216,24 @@ void main() {
       hadBothSides: true,
     );
     await check(later);
+    await later.backToReplay();
+
+    // Or against the bot, from the log alone, as after an import.
+    final imported = open();
+    await imported.loadPlayedMatch(log);
+    expect(table(imported).ownSeat, isNull);
+    for (final cubit in [later, imported]) {
+      cubit
+        ..seekReplay(step)
+        ..playFromHere(bothSides: false);
+      expect(table(cubit).mode, TableMode.soloBot);
+      expect(table(cubit).ownSeat, PlayerSeat.p1);
+      expect(table(cubit).p1Handle, 'Red');
+      expect(table(cubit).p2Handle, 'Blue (Bot)');
+      expect(cubit.botDifficulty, BotDifficulty.planning);
+      await cubit.backToReplay();
+      expect(table(cubit).hadBothSides, isTrue);
+    }
   });
 
   test('goes back to a checkpoint with both sides', () async {
@@ -230,8 +248,8 @@ void main() {
     await act(cubit);
     await cubit.concede();
     final checkpoint = cubit.checkpoints.single;
-    expect(checkpoint.ownLife, marked.projectedState.p1.life.length);
-    expect(checkpoint.opponentLife, marked.projectedState.p2.life.length);
+    expect(checkpoint.p1Life, marked.projectedState.p1.life.length);
+    expect(checkpoint.p2Life, marked.projectedState.p2.life.length);
 
     cubit.backToCheckpoint(checkpoint);
     expect(table(cubit).isTry, isTrue);

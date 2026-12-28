@@ -16,11 +16,13 @@ class const Checkpoint({
   /// Whose side the player was on. Another try can be from the other side.
   required final ViewerRole viewer,
 
-  /// How much Life the player and the opponent had, or the first side and the
-  /// second if the player had both.
-  required final int ownLife,
-  required final int opponentLife,
+  /// How much Life each side had.
+  required final int p1Life,
+  required final int p2Life,
 }) {
+  /// How much Life [seat] had.
+  int lifeOf(PlayerSeat seat) => seat == .p1 ? p1Life : p2Life;
+
   /// Whether [other] is the same moment, and not only as far into the match.
   bool isSameAs(Checkpoint other) {
     final (mine, theirs) = (start.actions, other.start.actions);

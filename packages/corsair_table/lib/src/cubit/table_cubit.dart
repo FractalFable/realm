@@ -135,8 +135,8 @@ class TableCubit extends Cubit<TableState> {
   _OpenReplay? _replay;
 
   /// The match up to where this one goes on, the step of [_replay] for that,
-  /// and who looked at it then.
-  ({ReplayRecord start, int step, ViewerRole viewer})? _tried;
+  /// who looked at it then, and who plays from there on.
+  ({ReplayRecord start, int step, ViewerRole viewer, TableMode mode})? _tried;
 
   /// The two bots whose match is shown, and how far they have played. Each move
   /// is only made when somebody wants to see it.
@@ -325,15 +325,13 @@ class TableCubit extends Cubit<TableState> {
     if (shown.isGameOver) {
       return;
     }
-    // With both sides, nobody is "you", and the first one comes first.
-    final own = _localMode == .bothSides ? PlayerSeat.p1 : _localSeat;
     final checkpoint = Checkpoint(
       start: _upTo(record, step),
       replayStep: _tried?.step ?? step,
       turn: shown.turnNumber,
       viewer: _tried?.viewer ?? .p1,
-      ownLife: shown.boardOf(own).life.length,
-      opponentLife: shown.boardOf(own.opponent).life.length,
+      p1Life: shown.p1.life.length,
+      p2Life: shown.p2.life.length,
     );
     if (!_checkpoints.any(checkpoint.isSameAs)) {
       _checkpoints = List.unmodifiable([..._checkpoints, checkpoint]);
@@ -400,7 +398,6 @@ class TableCubit extends Cubit<TableState> {
       return const [];
     }
     final record = table.replayRecord!;
-    final seat = table.bottomSeat;
     return [
       for (final step in record.checkpoints)
         if (replayToStep(_catalog, record, step).valueOrNull case final at?)
@@ -409,8 +406,8 @@ class TableCubit extends Cubit<TableState> {
             replayStep: step,
             turn: at.turnNumber,
             viewer: table.projectedState.viewer,
-            ownLife: at.boardOf(seat).life.length,
-            opponentLife: at.boardOf(seat.opponent).life.length,
+            p1Life: at.p1.life.length,
+            p2Life: at.p2.life.length,
           ),
     ];
   }
@@ -441,7 +438,7 @@ class TableCubit extends Cubit<TableState> {
       TableActive(mode: final mode && (.goldfish || .bothSides)) => mode,
       _ => .soloBot,
     },
-    difficulty: _bot.difficulty,
+    difficulty: _localMode == .bothSides ? null : _bot.difficulty,
     style: _bot.style,
     bots: null,
   );
@@ -452,14 +449,19 @@ class TableCubit extends Cubit<TableState> {
     null => false,
   };
 
-  /// Leaves the replay at the step that is shown, and lets the player at the
-  /// bottom of the table play on from there against the bot.
+  /// Whether the opponent only passed in the match of the replay, and does so
+  /// again after [playFromHere].
+  bool get replayIsGoldfish => _replay?.mode == .goldfish;
+
+  /// Leaves the replay at the step that is shown, and lets the player go on from
+  /// there: with [bothSides], or as the one at the bottom of the table against
+  /// the bot. Without a choice, it is as in the match.
   ///
   /// The decks stay in the order they were in. This is a try: the device keeps
   /// neither the match nor its log, so it counts nowhere, and an unfinished
   /// match that the device keeps stays there. See [tryAgain] and
   /// [backToReplay].
-  void playFromHere() {
+  void playFromHere({bool? bothSides}) {
     final shown = state;
     final replay = _replay;
     if (shown is TableActive &&
@@ -471,21 +473,29 @@ class TableCubit extends Cubit<TableState> {
         start: _upTo(replay.record, step),
         step: step,
         viewer: shown.projectedState.viewer,
+        mode: switch (bothSides) {
+          null => replay.mode,
+          true => .bothSides,
+          false => replay.mode == .goldfish ? .goldfish : .soloBot,
+        },
       ));
     }
   }
 
   /// Lets the player try something else from [checkpoint] on, see
-  /// [canGoBackToCheckpoint]. The match that counts keeps its result.
+  /// [canGoBackToCheckpoint], with the same opponent as now. The match that
+  /// counts keeps its result.
   void backToCheckpoint(Checkpoint checkpoint) {
     final record = localReplayRecord;
-    if (!canGoBackToCheckpoint || record == null) {
+    final mode = _localMode;
+    if (!canGoBackToCheckpoint || record == null || mode == null) {
       return;
     }
     _try(_replay ?? _localReplay(record), (
       start: checkpoint.start,
       step: checkpoint.replayStep,
       viewer: checkpoint.viewer,
+      mode: mode,
     ));
   }
 
@@ -511,7 +521,7 @@ class TableCubit extends Cubit<TableState> {
 
   void _try(
     _OpenReplay replay,
-    ({ReplayRecord start, int step, ViewerRole viewer}) tried,
+    ({ReplayRecord start, int step, ViewerRole viewer, TableMode mode}) tried,
   ) {
     final ReplayRecord(:p1Deck, :p2Deck, :seed, :terms, :actions) = tried.start;
     final from = replayToStep(
@@ -539,9 +549,12 @@ class TableCubit extends Cubit<TableState> {
       style: bot?.style ?? replay.style,
     );
     var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
-    if (replay.mode == .bothSides) {
-      // Nobody changes places.
-    } else if (replay.difficulty == null) {
+    if (tried.mode == .bothSides) {
+      if (replay.mode == .goldfish || replay.difficulty != null) {
+        // The player is "You" there, and the other side the bot.
+        (p1Handle, p2Handle) = soloSideNames(p1Deck, p2Deck);
+      }
+    } else if (replay.difficulty == null && replay.mode != .goldfish) {
       // The bot takes the place of a person, or it is one of two.
       _localSeat == .p1 ? p2Handle += ' (Bot)' : p1Handle += ' (Bot)';
     } else if (_localSeat == .p2) {
@@ -550,7 +563,7 @@ class TableCubit extends Cubit<TableState> {
     }
     _enterLocalMatch(
       from,
-      mode: replay.mode,
+      mode: tried.mode,
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       seed: seed,
@@ -815,8 +828,7 @@ class TableCubit extends Cubit<TableState> {
   ///
   /// For [playFromHere], [difficulty] and [style] are those of the bot in this
   /// match, without a difficulty if people played it, and [isGoldfish] says that
-  /// the opponent only passed. With [hadBothSides], one player had both, and
-  /// gets both again. The [checkpoints] are still there after a try
+  /// the opponent only passed. With [hadBothSides], one player had both. The [checkpoints] are still there after a try
   /// from this replay.
   Future<void> loadReplay({
     required ReplayRecord record,
@@ -846,6 +858,26 @@ class TableCubit extends Cubit<TableState> {
     viewer: viewer,
     initialStep: initialStep,
     checkpoints: checkpoints,
+  );
+
+  /// Opens the replay of a match that was [played] on a device, as it has it in
+  /// its private log. That of a try does not say who played there
+  /// ([MatchRecord.tryMode]), so it opens like a match against a bot.
+  Future<void> loadPlayedMatch(MatchRecord played) => loadReplay(
+    record: played.replay,
+    p1Handle: played.p1Handle,
+    p2Handle: played.p2Handle,
+    viewer: .p1,
+    hadBothSides: played.mode == TableMode.bothSides.name,
+    isGoldfish: played.mode == TableMode.goldfish.name,
+    difficulty: BotDifficulty.values
+        .where((level) => level.name == played.difficulty)
+        .firstOrNull,
+    style:
+        BotStyle.values
+            .where((style) => style.name == played.style)
+            .firstOrNull ??
+        .balanced,
   );
 
   /// Lets two bots play each other, for somebody who only watches.

@@ -64,9 +64,7 @@ Future<void> showReplayCheckpoints(
             checkpoints: checkpoints,
             isNewestFirst: false,
             words: cubit.catalog.words,
-            // They count the Life from the bottom of the table.
-            own: table.hadBothSides ? table.bottomHandle : 'you',
-            opponent: table.hadBothSides ? table.topHandle : 'opponent',
+            sides: _sidesOf(table),
           ),
         );
   // Another replay can be open by now.
@@ -84,13 +82,8 @@ Future<void> showReplayCheckpoints(
 Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
   final toasts = RealmToasts.of(context);
   final checkpoints = cubit.checkpoints;
-  final (own, opponent) = switch (cubit.state) {
-    TableActive(mode: .bothSides, :final p1Handle, :final p2Handle) => (
-      p1Handle,
-      p2Handle,
-    ),
-    _ => ('you', 'opponent'),
-  };
+  final table = cubit.state;
+  if (table is! TableActive) return;
   final chosen = checkpoints.length == 1
       ? checkpoints.single
       : await showRealmDialog<Checkpoint>(
@@ -98,8 +91,7 @@ Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
           builder: (_) => _CheckpointDialog(
             checkpoints: checkpoints.reversed.toList(),
             words: cubit.catalog.words,
-            own: own,
-            opponent: opponent,
+            sides: _sidesOf(table),
           ),
         );
   if (chosen == null || cubit.isClosed || !cubit.canGoBackToCheckpoint) {
@@ -112,13 +104,19 @@ Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
   );
 }
 
+/// The sides of [table] and what they are called next to their Life, with the
+/// player first.
+List<(PlayerSeat, String)> _sidesOf(TableActive table) =>
+    switch (table.ownSeat) {
+      final own? => [(own, 'you'), (own.opponent, 'opponent')],
+      null => [(.p1, table.p1Handle), (.p2, table.p2Handle)],
+    };
+
 class const _CheckpointDialog({
   required final List<Checkpoint> checkpoints,
   required final GameWords words,
 
-  /// Whose Life the checkpoints name.
-  required final String own,
-  required final String opponent,
+  required final List<(PlayerSeat, String)> sides,
   final String title = 'Back to which checkpoint?',
   final bool isNewestFirst = true,
 }) extends StatelessWidget {
@@ -145,8 +143,7 @@ class const _CheckpointDialog({
                   '${checkpoint.turn == 0 ? 'before the first turn' : 'turn ${checkpoint.turn}'}',
                 ),
                 subtitle: Text(
-                  '${words.life}: $own ${checkpoint.ownLife}, $opponent '
-                  '${checkpoint.opponentLife}',
+                  '${words.life}: ${[for (final (seat, name) in sides) '$name ${checkpoint.lifeOf(seat)}'].join(', ')}',
                 ),
                 onPressed: () => Navigator.of(context).pop(checkpoint),
               ),
