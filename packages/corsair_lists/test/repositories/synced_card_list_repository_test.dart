@@ -73,6 +73,37 @@ void main() {
     expect(server.lists['A'], _two);
   });
 
+  test('adds what is on no list, and only if it knows the lists', () async {
+    final backup = CardLists(const {
+      'A': CardCounts(owned: 3),
+      'B': _one,
+      'not a card': _one,
+    });
+    await open().change([_buy('A')]);
+    expect((await open().addMissing(backup)).valueOrNull, 1);
+    expect((await load(open())).lists, CardLists(const {'A': _one, 'B': _one}));
+
+    storage = MemoryAppStorage();
+    server.lists = CardLists(const {'A': CardCounts(owned: 3)});
+    account = 'ana';
+    final lists = open();
+    server.error = _offline;
+    // The account may well have these cards, so they must not go on top.
+    expect((await lists.addMissing(backup)).isErr, isTrue);
+    server.error = null;
+    await lists.load();
+    expect(server.lists.counts, hasLength(1));
+    expect((await lists.addMissing(backup)).valueOrNull, 1);
+    expect(
+      server.lists,
+      CardLists(const {'A': CardCounts(owned: 3), 'B': _one}),
+    );
+    server.error = _offline;
+    expect((await lists.addMissing(backup)).isErr, isTrue);
+    server.error = null;
+    expect((await lists.addMissing(backup)).valueOrNull, 0);
+  });
+
   test('a step whose answer got lost counts once', () async {
     account = 'ana';
     final lists = open();

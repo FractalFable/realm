@@ -123,7 +123,8 @@ class BackupCubit extends Cubit<BackupState> {
 
   /// Shows what is in [file].
   Future<void> open(TextFile file) async {
-    if (state is! BackupReady) {
+    // The dialog can be gone before a file is chosen or read.
+    if (isClosed || state is! BackupReady) {
       return;
     }
     switch (BackupFile.decode(file.text)) {

@@ -61,12 +61,14 @@ class const BackupFile({
   /// How the names of all these files end.
   static const String nameEnd = '.json';
 
-  /// What to call the file. Sorts by time.
+  /// What to call the file. Sorts by time, so two never share a name: with
+  /// `(1)` at its end, the newer one would come after the older one.
   String get name {
-    final DateTime(:year, :month, :day, :hour, :minute) = savedAt.toLocal();
+    final DateTime(:year, :month, :day, :hour, :minute, :second) = savedAt
+        .toLocal();
     String two(int number) => '$number'.padLeft(2, '0');
     return '$nameStart$year-${two(month)}-${two(day)}-'
-        '${two(hour)}${two(minute)}$nameEnd';
+        '${two(hour)}${two(minute)}${two(second)}$nameEnd';
   }
 
   /// The text of the file.

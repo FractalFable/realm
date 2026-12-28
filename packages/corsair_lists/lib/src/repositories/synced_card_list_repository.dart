@@ -32,6 +32,9 @@ final class SyncedCardListRepository({
   /// Why the account did not take the cards from before the sign-in.
   String? _moveProblem;
 
+  /// Whether the server has said during the last [load] what the account has.
+  bool _isFresh = false;
+
   Future<void> _last = Future.value();
 
   /// Forgets the lists of the account on this device, but not what the server
@@ -57,6 +60,7 @@ final class SyncedCardListRepository({
 
   @override
   Future<ApiResult<CardListsCopy>> load() => _oneAtATime(() async {
+    _isFresh = false;
     final account = _owner == null ? null : accountId();
     return account == null ? Ok(_current()) : await _sync(account, _generation);
   });
@@ -71,6 +75,7 @@ final class SyncedCardListRepository({
       case _ when _isStale(account, generation):
         return Ok(_current());
       case Ok(:final value):
+        _isFresh = true;
         _writeCopy(account, value);
         return await _moveFromDevice(account, generation) ?? Ok(_current());
       case Err(:final error):
@@ -110,6 +115,30 @@ final class SyncedCardListRepository({
           ? await _sendAll(owner, generation) ?? Ok(_current())
           : await _sync(owner, generation);
     });
+  }
+
+  @override
+  Future<ApiResult<int>> addMissing(CardLists lists) async {
+    final loaded = await load();
+    if (loaded case Err(:final error)) {
+      return Err(error);
+    }
+    // A step on top of numbers that nobody knows would change them.
+    if (_owner != null && !_isFresh) {
+      return Err(
+        ApiError(
+          code: .serviceUnavailable,
+          message:
+              'The server did not say which cards your account has. Try again '
+              'when you are signed in and connected.',
+        ),
+      );
+    }
+    final steps = missingSteps(_current().lists, lists);
+    if (steps.isEmpty) {
+      return const Ok(0);
+    }
+    return (await change(steps)).map((_) => steps.length);
   }
 
   static const _noRoom = 'This device has no room for it.';

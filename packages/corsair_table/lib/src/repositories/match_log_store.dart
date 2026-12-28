@@ -144,11 +144,10 @@ class const MatchLogStore(
   }
 
   /// Adds those of [logs] that are not here, the newest first, for as long as
-  /// there is room. Unlike [save], it lets nothing go for them, and leaves the
-  /// [results] to [restoreResults].
+  /// there is room. Unlike [save], it lets nothing go for them, also no log that
+  /// this version cannot read, and leaves the [results] to [restoreResults].
   ({int added, int known, int noRoom}) restore(Iterable<MatchRecord> logs) {
     final lengths = _lengths();
-    // One that cannot be read counts as the oldest, and can be replaced.
     final began = {for (final id in lengths.keys) id: load(id)?.startedAt};
     final added = <String>[];
     var known = 0;
@@ -157,7 +156,7 @@ class const MatchLogStore(
     for (final log in [
       ...logs,
     ]..sort((a, b) => b.startedAt.compareTo(a.startedAt))) {
-      if (began[log.id] != null) {
+      if (_storage.read(_name(log.id)) != null) {
         known++;
         continue;
       }

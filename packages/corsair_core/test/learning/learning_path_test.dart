@@ -594,7 +594,12 @@ void main() {
       final here = LearningProgress(
         pathId: 'red',
         paths: {
-          'red': PathProgress(stepsWon: 2, losses: 1, matches: 9),
+          'red': PathProgress(
+            stepsWon: 2,
+            losses: 1,
+            matches: 9,
+            declined: {'C+-D'},
+          ),
           'blue': PathProgress(stepsWon: 1, matches: 1),
         },
       );
@@ -613,7 +618,7 @@ void main() {
         (both['red'].stepsWon, both['red'].losses, both['red'].matches),
         (4, 0, 9),
       );
-      expect(both['red'].declined, {'A+-B'});
+      expect(both['red'].declined, {'A+-B', 'C+-D'});
       expect((both['blue'].stepsWon, both['blue'].matches), (1, 3));
       expect(both.joined(there).toJson(), both.toJson());
       expect(LearningProgress().joined(there).toJson(), there.toJson());

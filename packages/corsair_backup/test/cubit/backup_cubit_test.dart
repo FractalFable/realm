@@ -24,7 +24,7 @@ void main() {
       parts: [one, two],
       files: files,
       onRestored: () => restored++,
-      clock: () => DateTime(2026, 3, 4, 5, 6),
+      clock: () => DateTime(2026, 3, 4, 5, 6, 7),
     );
     addTearDown(cubit.close);
     await cubit.load();
@@ -40,7 +40,7 @@ void main() {
     final cubit = await open();
     expect((cubit.state as BackupReady).contents, ['2 words of one']);
     await cubit.save();
-    const name = 'corsair-backup-2026-03-04-0506.json';
+    const name = 'corsair-backup-2026-03-04-050607.json';
     expect((cubit.state as BackupReady).savedAs, name);
     expect(files.files.single.name, name);
 
@@ -49,7 +49,7 @@ void main() {
     await cubit.pick();
     final chosen = cubit.state as BackupChosen;
     expect(chosen.contents, ['2 words of one']);
-    expect(chosen.file.savedAt.toLocal(), DateTime(2026, 3, 4, 5, 6));
+    expect(chosen.file.savedAt.toLocal(), DateTime(2026, 3, 4, 5, 6, 7));
     expect(one.words, {'c'});
     expect(restored, 0);
 
@@ -151,6 +151,15 @@ void main() {
     await restoring;
     expect(two.words, {'z'});
     expect(restored, 1);
+  });
+
+  test('forgets a file that comes after the dialog has closed', () async {
+    final cubit = await open();
+    files.picked = const TextFile(name: 'x', text: '{}');
+    final picking = cubit.pick();
+    await cubit.close();
+    await picking;
+    expect(cubit.state, isA<BackupReady>());
   });
 
   test('offers the files in the downloads where none can be chosen', () async {

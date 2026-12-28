@@ -62,12 +62,15 @@ class PathProgress {
     'declined': declined.toList(),
   };
 
-  /// The one of this and [other] that is further along, with a number of
-  /// matches that neither has used for a match.
-  PathProgress joined(PathProgress other) =>
-      (other.stepsWon > stepsWon ? other : this).copyWith(
-        matches: max(matches, other.matches),
-      );
+  /// The one of this and [other] that is further along, or this one, with a
+  /// number of matches that neither has used for a match. If it is [other], the
+  /// upgrades that were declined here stay declined.
+  PathProgress joined(PathProgress other) => other.stepsWon > stepsWon
+      ? other.copyWith(
+          matches: max(matches, other.matches),
+          declined: {...declined, ...other.declined},
+        )
+      : copyWith(matches: max(matches, other.matches));
 
   /// A copy with other values.
   PathProgress copyWith({
@@ -118,7 +121,8 @@ class LearningProgress {
   /// Steps that are done, on all paths together.
   int get stepsWon => _paths.values.fold(0, (sum, path) => sum + path.stepsWon);
 
-  /// All that is in this or in [other], on the path of this one.
+  /// The paths of this and of [other], each with [PathProgress.joined], on the
+  /// path of this one.
   LearningProgress joined(LearningProgress other) => LearningProgress(
     pathId: pathId ?? other.pathId,
     paths: {

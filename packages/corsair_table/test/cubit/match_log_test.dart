@@ -463,13 +463,16 @@ void main() {
       expect(storage.texts, before);
     });
 
-    test('takes a log from elsewhere for one that is damaged here', () {
+    test('replaces only a log that is gone, not one it cannot read', () {
       logs()
         ..save(begun('a', 1))
         ..save(begun('b', 2));
-      storage.texts['match_log.b'] = '{';
-      final result = logs().restore([begun('b', 2)]);
-      expect(result, (added: 1, known: 0, noRoom: 0));
+      storage.texts['match_log.b'] = 'newer';
+      final again = [begun('b', 2)];
+      expect(logs().restore(again), (added: 0, known: 1, noRoom: 0));
+      expect(storage.texts['match_log.b'], 'newer');
+      storage.remove('match_log.b');
+      expect(logs().restore(again), (added: 1, known: 0, noRoom: 0));
       expect(logs().ids, ['a', 'b']);
       expect(logs().load('b'), isNotNull);
     });
@@ -624,10 +627,10 @@ void main() {
       store.restoreResults([
         for (var i = 4; i < PlayedResult.maxCount - 1; i++) ended('$i', i),
       ]);
-      expect(
-        store.restoreResults([ended('old', 0), ended('new', 5000)]),
-        (added: 1, noRoom: 1),
-      );
+      expect(store.restoreResults([ended('old', 0), ended('new', 5000)]), (
+        added: 1,
+        noRoom: 1,
+      ));
       final all = kept(store);
       expect((all.length, all.first, all.last), (1000, 'a', 'new'));
     });
