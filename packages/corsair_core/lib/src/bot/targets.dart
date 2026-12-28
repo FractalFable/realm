@@ -15,6 +15,30 @@ extension _BotTargets on SoloBot {
       PayOrMoreEffect(:final cost) => cost.step,
       final step => step,
     };
+    if (effect is ReturnEnergyEffect && effect.detaches) {
+      // From a card that cannot use it any more in this turn, if there is one.
+      return legal.firstWhere(
+        (action) =>
+            action is SelectTargetsAction &&
+            action.targetInstanceIds.every((id) {
+              final card = state.findInPlay(id)?.$2;
+              return card != null &&
+                  (card.rested || state.waitsToAttack(card, catalog));
+            }),
+        orElse: () => legal.first,
+      );
+    }
+    if (effect is UseLifeTriggerEffect) {
+      final best = _bestLifeTrigger(
+        state,
+        seat,
+        effect,
+        prompt.sourceInstanceId,
+      );
+      return prompt.minTargets > 0 && !legal.contains(best)
+          ? legal.first
+          : best;
+    }
     if (effect is ReturnEnergyEffect) {
       // The first is a rested one, if there is any.
       return legal.first;
@@ -142,7 +166,9 @@ extension _BotTargets on SoloBot {
       TurnLifeEffect() ||
       ChooseOneEffect() ||
       MayDoEffect() ||
-      AtEndOfTurnEffect() ||
+      PutOffEffect() ||
+      OpponentDoesEffect() ||
+      UseLifeTriggerEffect() ||
       ExtraTurnEffect() ||
       DealDamageEffect() ||
       RevealHandEffect() ||

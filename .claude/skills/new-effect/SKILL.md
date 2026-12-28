@@ -20,6 +20,7 @@ Open `lib/src/ability.dart` and write down, before you build, each part that:
 | Question | What went wrong before |
 | :--- | :--- |
 | **Costs**: can the player pay all of them together, in the order in which the engine takes them? | Two costs were checked one by one, and together took more than there was. A cost that the player chooses last was checked before the others had changed the board |
+| **Two with one name**: can a card get an ability, or an option, beside its own with the same ID? | After the player declined its own, the given one was never offered |
 | **"The" cost, "the" card**: if the effect speaks of one, what if the ability has several, or has done it before? | "The card that paid" was bound to the wrong one of two costs, and still known after the card had come back as a new one |
 | **Same option**: if an older check is about one effect, does it have to cover this one? | A check knew one effect with "any number", and a second one got that option |
 | **Forbidden**: does everything that forbids or prevents this also stop it here, as a cost too? | "Cannot add Life to the hand" stopped the effect, but not the cost that did the same |

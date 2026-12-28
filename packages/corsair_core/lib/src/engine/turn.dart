@@ -267,8 +267,18 @@ extension _Turn on GameEngine {
       );
     }
     final phase = _rules.turn.phases[id]!;
+    bool isDue(PendingTrigger t) =>
+        phase.actions.isNotEmpty && t.controller == state.activePlayer.opponent;
     return state.copyWith(
       turnPoint: point,
+      pendingTriggers: [
+        ...state.pendingTriggers,
+        ...state.atOpponentsMain.where(isDue),
+      ],
+      atOpponentsMain: [
+        for (final t in state.atOpponentsMain)
+          if (!isDue(t)) t,
+      ],
       phase: phase.actions.isNotEmpty
           ? .main
           : switch (phase.auto.firstOrNull) {

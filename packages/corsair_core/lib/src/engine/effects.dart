@@ -200,10 +200,23 @@ extension _Effects on GameEngine {
         case SearchTopDeckEffect(:final lookCount, :final filter, :final play):
           final b = next.boardOf(controller);
           final actual = min(lookCount ?? b.deck.length, b.deck.length);
-          if (actual == 0) {
+          final revealed = [
+            ...b.deck.take(actual),
+            // They stay there until they are taken.
+            if (step.orTrash)
+              for (final card in b.trash)
+                if (next.matchesFilter(
+                  controller,
+                  card,
+                  filter,
+                  catalog,
+                  sourceInstanceId: sourceInstanceId,
+                ))
+                  card,
+          ];
+          if (revealed.isEmpty) {
             continue;
           }
-          final revealed = b.deck.sublist(0, actual);
           final remDeck = b.deck.sublist(actual);
           if (step.reveal) {
             next = _logRevealed(next, controller, sourceInstanceId, revealed);
@@ -232,6 +245,7 @@ extension _Effects on GameEngine {
                 pendingPrompt: SelectFromRevealedPrompt(
                   player: controller,
                   sourceInstanceId: sourceInstanceId,
+                  abilityId: abilityId,
                   revealedCards: revealed,
                   eligibleInstanceIds: eligible,
                   picksLeft: step.maxPicks,
@@ -676,9 +690,17 @@ extension _Effects on GameEngine {
           :final returned,
         ):
           final seat = owner == .self ? controller : controller.opponent;
-          final sources = _energySources(next, seat, activeOnly: activeOnly);
+          final detaches = step.detaches;
+          final sources = _energySources(
+            next,
+            seat,
+            activeOnly: activeOnly,
+            attachedOnly: detaches,
+          );
           if (amount <= 0 || sources.isEmpty) {
-            next = _reactToEnergy(next, seat, returned, effectOf: controller);
+            if (!detaches) {
+              next = _reactToEnergy(next, seat, returned, effectOf: controller);
+            }
             continue;
           }
           final rest = ReturnEnergyEffect(
@@ -686,11 +708,15 @@ extension _Effects on GameEngine {
             owner: owner,
             activeOnly: activeOnly,
             returned: returned + 1,
+            detaches: detaches,
           );
           final b = next.boardOf(seat);
+          final there = detaches
+              ? _attachedOn(b)
+              : b.totalEnergy - b.energyDeck;
           // All of it goes, or it is all the same.
-          if (sources.length == 1 || amount >= b.totalEnergy - b.energyDeck) {
-            next = _returnEnergy(next, seat, sources.first);
+          if (sources.length == 1 || amount >= there) {
+            next = _returnEnergy(next, seat, sources.first, detaches: detaches);
             return resolve([rest, ...remaining]);
           }
           return next.copyWith(
@@ -892,6 +918,23 @@ extension _Effects on GameEngine {
           break;
         case DealDamageEffect(:final owner, :final count):
           final seat = owner == .self ? controller : controller.opponent;
+          if (!step.isCertain) {
+            final waiting = _offerInstead(
+              next,
+              _damage(
+                next,
+                seat,
+                controller: controller,
+                sourceInstanceId: sourceInstanceId,
+                abilityId: abilityId,
+                effect: step,
+                remaining: remaining,
+              ),
+            );
+            if (waiting != null) {
+              return waiting;
+            }
+          }
           final board = next.boardOf(seat);
           final top = board.life.firstOrNull;
           if (top == null) {
@@ -932,14 +975,12 @@ extension _Effects on GameEngine {
             explained: {top.instanceId},
           );
           next = _reactToLifeLost(before, next, [top], effectOf: controller);
-          final more = [
-            if (count > 1) DealDamageEffect(owner: owner, count: count - 1),
-            ...remaining,
-          ];
+          final more = [if (count > 1) step.certain(count - 1), ...remaining];
           if (!hasTrigger) {
             if (to == .hand) {
               next = _reactToLifeInHand(next, seat, effectOf: controller);
             }
+            next = _reactToDamage(next, seat, effectOf: controller);
             return resolve(more);
           }
           return next.copyWith(
@@ -952,7 +993,11 @@ extension _Effects on GameEngine {
             pendingTriggers: [
               if (more.isNotEmpty)
                 _later(next, controller, sourceInstanceId, abilityId, more),
-              ...next.pendingTriggers,
+              ..._reactToDamage(
+                next,
+                seat,
+                effectOf: controller,
+              ).pendingTriggers,
             ],
           );
         case RevealHandEffect(
@@ -999,11 +1044,54 @@ extension _Effects on GameEngine {
                   'this one.',
             );
           }
-        case AtEndOfTurnEffect(:final effects):
-          next = next.copyWith(
-            atEndOfTurn: [
-              ...next.atEndOfTurn,
-              _later(next, controller, sourceInstanceId, abilityId, effects),
+        case PutOffEffect(:final effects, :final at):
+          final later = _later(
+            next,
+            controller,
+            sourceInstanceId,
+            abilityId,
+            effects,
+            trigger: switch (at) {
+              .atEndOfTurn => .endOfTurn,
+              .atEndOfBattle => .onBattleEnd,
+              .atOpponentsMain => .yourTurnAura,
+            },
+          );
+          next = switch (at) {
+            .atEndOfTurn => next.copyWith(
+              atEndOfTurn: [...next.atEndOfTurn, later],
+            ),
+            .atOpponentsMain => next.copyWith(
+              atOpponentsMain: [...next.atOpponentsMain, later],
+            ),
+            .atEndOfBattle => switch (next.battle) {
+              final battle? => next.copyWith(
+                battle: battle.copyWith(atEnd: [...battle.atEnd, later]),
+              ),
+              null => next,
+            },
+          };
+        case OpponentDoesEffect(:final effects):
+          return next.copyWith(
+            pendingTriggers: [
+              _later(
+                next,
+                controller.opponent,
+                sourceInstanceId,
+                abilityId,
+                effects,
+                trigger: _triggerOf(next, sourceInstanceId, abilityId),
+              ),
+              if (remaining.isNotEmpty)
+                _later(
+                  next,
+                  controller,
+                  sourceInstanceId,
+                  abilityId,
+                  remaining,
+                  trigger: _triggerOf(next, sourceInstanceId, abilityId),
+                ),
+              ...next.pendingTriggers,
             ],
           );
         case ChooseOneEffect(:final options, :final byOpponent):
@@ -1182,6 +1270,7 @@ extension _Effects on GameEngine {
             card,
             rested: rested,
             from: from,
+            characterOf: _characterBehind(next, sourceInstanceId, abilityId),
           );
         case TargetedEffect(:final maxTargets):
           var candidates = _candidates(
@@ -1429,7 +1518,12 @@ extension _Effects on GameEngine {
       return _returnCardsFromTrashToHand(state, targetIds);
     }
     if (effect is PlayFromTrashEffect) {
-      return _playCharactersFromTrash(state, controller, targetIds);
+      return _playCharactersFromTrash(
+        state,
+        controller,
+        targetIds,
+        characterOf: _characterBehind(state, sourceInstanceId, abilityId),
+      );
     }
     if (effect is DrawThenTrashEffect) {
       return trashed(_trashCardsFromHand(state, controller, targetIds));
@@ -1441,6 +1535,7 @@ extension _Effects on GameEngine {
           next,
           effect.owner == .self ? controller : controller.opponent,
           id,
+          detaches: effect.detaches,
         ),
       );
     }
@@ -1449,6 +1544,9 @@ extension _Effects on GameEngine {
         for (final id in targetIds)
           if (_findCard(state, id) case (_, final card)?) card,
       ]);
+    }
+    if (effect is UseLifeTriggerEffect) {
+      return targetIds.fold(state, _useLifeTrigger);
     }
     if (effect is MoveCardsEffect) {
       final next = _moveCards(
@@ -1627,7 +1725,13 @@ extension _Effects on GameEngine {
             toBottomDeck: true,
           );
         case RestTargetEffect():
-          next = _rest(next, owner, targetId, effectOf: controller);
+          next = _rest(
+            next,
+            owner,
+            targetId,
+            effectOf: controller,
+            characterOf: _characterBehind(next, sourceInstanceId, abilityId),
+          );
         case SetActiveEffect():
           next = _updateInPlayCard(
             next,
@@ -1668,7 +1772,9 @@ extension _Effects on GameEngine {
         case MayDoEffect():
         case RevealTopDeckEffect():
         case ArrangeCardsEffect():
-        case AtEndOfTurnEffect():
+        case PutOffEffect():
+        case OpponentDoesEffect():
+        case UseLifeTriggerEffect():
         case ExtraTurnEffect():
         case DealDamageEffect():
         case RevealHandEffect():
@@ -1688,16 +1794,31 @@ extension _Effects on GameEngine {
     PlayerSeat controller,
     String sourceInstanceId,
     String abilityId,
-    List<EffectStep> effects,
-  ) => PendingTrigger(
+    List<EffectStep> effects, {
+    AbilityTrigger trigger = .endOfTurn,
+  }) => PendingTrigger(
     controller: controller,
     sourceInstanceId: sourceInstanceId,
     sourceCardId: _cardIdOf(state, sourceInstanceId),
     abilityId: abilityId,
-    trigger: .endOfTurn,
+    trigger: trigger,
     effects: effects,
     delayed: true,
   );
+
+  /// What has started the ability [abilityId], for the log.
+  AbilityTrigger _triggerOf(
+    GameState state,
+    String sourceInstanceId,
+    String abilityId,
+  ) =>
+      catalog
+          .require(_cardIdOf(state, sourceInstanceId))
+          .abilities
+          .where((ability) => ability.id == abilityId)
+          .firstOrNull
+          ?.trigger ??
+      .endOfTurn;
 
   /// Tells both players which cards [seat] shows them.
   GameState _logRevealed(
@@ -1940,6 +2061,8 @@ extension _Effects on GameEngine {
         all ? own.life.length : count,
       ),
       RevealTopDeckEffect(life: true) => own.life.isNotEmpty,
+      SearchTopDeckEffect(orTrash: true) =>
+        own.deck.isNotEmpty || own.trash.isNotEmpty,
       RevealTopDeckEffect() ||
       SearchTopDeckEffect() ||
       ArrangeCardsEffect(life: false, owner: .self) => own.deck.isNotEmpty,
@@ -1956,6 +2079,45 @@ extension _Effects on GameEngine {
                 state.boardOf(controller.opponent).life.isNotEmpty,
       _ => true,
     };
+  }
+
+  /// Shows the card [id] in a hand and uses its life trigger from there.
+  GameState _useLifeTrigger(GameState state, String id) {
+    final found = _findCard(state, id);
+    if (found == null) {
+      return state;
+    }
+    final (seat, card) = found;
+    final next = _appendLog(
+      state,
+      actor: seat,
+      type: 'lifeTriggerActivated',
+      kind: 'ability',
+      message:
+          '${seat.name.toUpperCase()} showed '
+          '${catalog.require(card.cardId).nameWithId} and used its '
+          '[${catalog.words.trigger}].',
+    );
+    return _react(
+      next.copyWith(
+        pendingTriggers: [
+          for (final trigger in _collectCardTriggers(
+            next,
+            seat,
+            card,
+            .lifeTrigger,
+          ))
+            trigger.fromHand,
+          ...next.pendingTriggers,
+        ],
+      ),
+      .onLifeTriggerUsed,
+      _Happening(
+        // As if it lay where such a card is otherwise.
+        seen: _moveCards(next, [id], .trash),
+        cards: {id},
+      ),
+    );
   }
 
   /// Uses the Event [id] in the hand of [controller] without its cost.

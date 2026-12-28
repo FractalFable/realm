@@ -821,6 +821,9 @@ class const _Happening({
 
   /// Whose effect or cost does it, or `null` if none does.
   final PlayerSeat? effectOf,
+
+  /// The player of the Character whose effect does it, if one does.
+  final PlayerSeat? characterOf,
   final bool inBattle = false,
   final bool isKo = false,
 

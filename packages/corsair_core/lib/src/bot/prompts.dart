@@ -98,6 +98,14 @@ extension _BotPrompts on SoloBot {
     if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
       return const ConfirmAbilityAction(use: false);
     }
+    if (trigger.trigger == .insteadOfDamage) {
+      return ConfirmAbilityAction(use: _isWorthTheDamage(state, seat, trigger));
+    }
+    if (trigger.trigger == .insteadOfRest) {
+      return ConfirmAbilityAction(
+        use: _isWorthStanding(state, seat, trigger.saves!, trigger),
+      );
+    }
     if (trigger.saves case final saved?) {
       return ConfirmAbilityAction(
         use: _isWorthSaving(state, seat, saved, trigger),
@@ -370,17 +378,90 @@ extension _BotPrompts on SoloBot {
     String saved,
     PendingTrigger trigger,
   ) {
-    int worth(CardInstance card) =>
-        state.effectivePower(seat, card, catalog) +
-        (catalog.require(card.cardId).cost ?? 0) * 1200;
     final found = state.findInPlay(saved);
-    if (found == null || found.$1 != seat) {
-      return false;
+    return found != null &&
+        found.$1 == seat &&
+        _worthOf(state, seat, found.$2) > _priceOf(state, seat, saved, trigger);
+  }
+
+  /// Whether taking the damage is worse than what [trigger] costs. The last
+  /// damage always is.
+  bool _isWorthTheDamage(
+    GameState state,
+    PlayerSeat seat,
+    PendingTrigger trigger,
+  ) {
+    final life = state.boardOf(seat).life.length;
+    final battle = state.battle;
+    final attacker = battle?.attackerSeat == seat.opponent
+        ? state.findInPlay(battle!.attackerInstanceId)?.$2
+        : null;
+    final damage =
+        attacker != null && state.hasKeyword(attacker, .doubleAttack, catalog)
+        ? 2
+        : 1;
+    // A Life card is a card in hand, too, unless it goes to the trash.
+    if (life == 0) {
+      return true;
     }
+    final loss =
+        damage *
+        switch (life) {
+          1 => 9000,
+          2 => 5000,
+          _ => 3000,
+        };
+    return loss > _priceOf(state, seat, trigger.saves!, trigger);
+  }
+
+  /// Whether [seat] would rather pay for [trigger] than have [saved] rested.
+  bool _isWorthStanding(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    const rest = RestTargetEffect(
+      target: TargetFilter(owner: .self, zone: .character),
+    );
+    final hindrance = Hindrance(state, catalog, seat);
+    int lossOf(String id) => switch (state.findInPlay(id)) {
+      (_, final card) => hindrance.lossOf(card, rest) ?? 0,
+      null => 0,
+    };
+    final rested = [
+      for (final cost in trigger.costs)
+        if (cost case CardsCost(kind: .restCards, :final target))
+          for (final id in state.findTargets(
+            seat,
+            target,
+            catalog,
+            sourceInstanceId: trigger.sourceInstanceId,
+          ))
+            if (id != saved) lossOf(id),
+    ];
+    return rested.isEmpty
+        ? _priceOf(state, seat, saved, trigger) < lossOf(saved)
+        : rested.reduce(min) < lossOf(saved);
+  }
+
+  int _worthOf(GameState state, PlayerSeat seat, CardInstance card) =>
+      state.effectivePower(seat, card, catalog) +
+      (catalog.require(card.cardId).cost ?? 0) * 1200;
+
+  /// What [seat] loses to pay for [trigger], which keeps [saved].
+  int _priceOf(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    int worth(CardInstance card) => _worthOf(state, seat, card);
     var price = 0;
     for (final cost in trigger.costs) {
       price += switch (cost) {
         RestEnergyCost(:final amount) => amount * 500,
+        ReturnEnergyCost(detaches: true) => 500,
         ReturnEnergyCost(:final amount) => amount * 2500,
         TrashFromHandCost(:final count) => count * 2500,
         TakeLifeCost(:final all, :final count) => (all ? 4 : count) * 3500,
@@ -414,7 +495,72 @@ extension _BotPrompts on SoloBot {
                 ]..sort()).take(count).fold(0, (sum, value) => sum + value),
       };
     }
-    return worth(found.$2) > price;
+    return price;
+  }
+
+  /// The card in hand with the life trigger that helps most now, or none.
+  GameAction _bestLifeTrigger(
+    GameState state,
+    PlayerSeat seat,
+    UseLifeTriggerEffect effect,
+    String sourceInstanceId,
+  ) {
+    String? best;
+    var most = 0;
+    for (final id in state.findTargets(
+      seat,
+      effect.target,
+      catalog,
+      sourceInstanceId: sourceInstanceId,
+    )) {
+      final card = state
+          .boardOf(seat)
+          .hand
+          .where((card) => card.instanceId == id)
+          .firstOrNull;
+      if (card == null) {
+        continue;
+      }
+      final def = catalog.require(card.cardId);
+      for (final ability in def.abilitiesFor(.lifeTrigger)) {
+        if (!state.conditionsMet(
+              seat,
+              ability.conditions,
+              catalog,
+              sourceInstanceId: id,
+            ) ||
+            !_isEffectListBeneficial(
+              state,
+              seat,
+              [
+                for (final step in _stepsNow(
+                  state,
+                  seat,
+                  id,
+                  def,
+                  asFromHand(ability.effects),
+                ))
+                  // Two could lead to each other.
+                  if (step is! UseLifeTriggerEffect) step,
+              ],
+              sourceInstanceId: id,
+              allowInBattle: state.battle != null,
+            )) {
+          continue;
+        }
+        // To play itself is worth what it costs.
+        final value =
+            asFromHand(ability.effects)
+                .any((step) => step is PlayCardEffect && step.target.onlySelf)
+            ? 2 + (def.cost ?? 0)
+            : 1 + (def.cost ?? 0) ~/ 2;
+        if (value > most) {
+          best = id;
+          most = value;
+        }
+      }
+    }
+    return SelectTargetsAction(targetInstanceIds: [?best]);
   }
 
   /// Whether [effects] can turn an attack on [seat] that would hit, if power
@@ -592,7 +738,7 @@ extension _BotPrompts on SoloBot {
           def,
           options.first.effects,
         ),
-        AtEndOfTurnEffect(:final effects) => _stepsNow(
+        PutOffEffect(:final effects) => _stepsNow(
           state,
           seat,
           sourceInstanceId,

@@ -561,11 +561,10 @@ class CardDefinition {
 
   /// Returns all abilities on this card matching [trigger].
   List<CardAbility> abilitiesFor(AbilityTrigger trigger) => [
-    for (final ability in abilities)
-      if (ability.trigger == trigger)
-        ability
-      else if (ability.orTrigger == trigger)
-        ?ability.other,
+    for (final ability in abilities) ...[
+      if (ability.trigger == trigger) ability,
+      if (ability.orTrigger == trigger) ?ability.other,
+    ],
   ];
 
   /// [conditions] and those within them.
@@ -692,6 +691,22 @@ class CardDefinition {
         (c) => c is ReturnEnergyCost && c.orMore && c.activeOnly,
       )) {
         refuse('cannot have "orMore" together with "activeOnly".');
+      }
+      if (ability.costs.any((c) => c is ReturnEnergyCost && c.detaches) &&
+          ability.costs.any(
+            (c) =>
+                c is TrashSelfCost ||
+                c is CardsCost &&
+                    c.kind != .restCards &&
+                    c.kind != .modifyPower &&
+                    c.target.zones.any((z) => z.isInPlay),
+          )) {
+        refuse('takes Energy from cards that could leave play to pay, too.');
+      }
+      if (ability.costs.any(
+        (c) => c is ReturnEnergyCost && c.detaches && c.amount < 1,
+      )) {
+        refuse('takes no Energy from cards.');
       }
       final orEnergy = ability.costs.where((c) => c is CardsCost && c.orEnergy);
       if (orEnergy.length > 1 ||
@@ -854,7 +869,8 @@ class CardDefinition {
       if (e is RevealTopDeckEffect) ..._allSteps(e.effects),
       if (e is GuessTopDeckEffect) ..._allSteps(e.effects),
       if (e is RevealHandEffect) ..._allSteps(e.effects),
-      if (e is AtEndOfTurnEffect) ..._allSteps(e.effects),
+      if (e is PutOffEffect) ..._allSteps(e.effects),
+      if (e is OpponentDoesEffect) ..._allSteps(e.effects),
       if (e is WithTargetEffect) ..._allSteps(e.effects),
       if (e is PlayCardEffect) ..._allSteps(e.then),
       if (e is MayDoEffect) ...[
@@ -937,10 +953,46 @@ class CardDefinition {
       ) => 'can only use "attachedToTarget" to change power for a while.',
       ReturnEnergyEffect(downToOpponent: true, :final orMore) when orMore =>
         'cannot have "orMore" together with "downTo".',
-      AtEndOfTurnEffect(:final effects)
-          when _allSteps(effects)
-              .any((e) => e is AtEndOfTurnEffect || e is UseAbilityEffect) =>
-        'cannot put that off until the end of the turn.',
+      PutOffEffect(:final effects)
+          when effects.isEmpty ||
+              _allSteps(effects)
+                  .any((e) => e is PutOffEffect || e is UseAbilityEffect) =>
+        'cannot put that off.',
+      PutOffEffect(at: .atEndOfBattle)
+          when !_eachStart([ability]).every(
+            (a) => const {
+              AbilityTrigger.whenAttacking,
+              AbilityTrigger.onOpponentAttack,
+              AbilityTrigger.onAttacked,
+              AbilityTrigger.onBlock,
+              AbilityTrigger.onBattle,
+              AbilityTrigger.counter,
+            }.contains(a.trigger),
+          ) =>
+        'puts something off until the end of a battle that there is not.',
+      OpponentDoesEffect(:final effects)
+          when effects.isEmpty ||
+              _allSteps(effects).any(
+                (e) =>
+                    e is PutOffEffect ||
+                    e is OpponentDoesEffect ||
+                    e is UseAbilityEffect ||
+                    e is TargetedEffect && e.target.onlySelf,
+              ) =>
+        'lets the opponent do what only its own player can.',
+      UseLifeTriggerEffect(:final target)
+          when target.owner != .self || !only(target, const {.hand}) =>
+        "can only use the life trigger of a card in its player's own hand.",
+      SearchTopDeckEffect(orTrash: true, :final lookCount, :final play)
+          when lookCount != null || !play =>
+        'can only have "orTrash" to play cards of the whole deck.',
+      SearchTopDeckEffect(:final filter, :final play)
+          when filter.differentNames && !play =>
+        'can only ask for different names of cards that it plays.',
+      ReturnEnergyEffect(detaches: true) =>
+        'can take Energy from cards only as a cost.',
+      DealDamageEffect(isCertain: true) =>
+        'has "isCertain", which only the engine sets.',
       AlsoNamedEffect(:final names) when names.isEmpty => 'has no names.',
       GuessTopDeckEffect(:final owner, :final effects, :final cost)
           when owner == .any || effects.isEmpty || cost != null =>
@@ -1363,7 +1415,7 @@ class CardDefinition {
   static String? _reactionProblem(CardType type, CardAbility ability) {
     final trigger = ability.trigger;
     if (ability.orTrigger case final or?
-        when or == trigger ||
+        when or == trigger && ability.orBy.isEmpty ||
             !or.canBeOneOfTwo ||
             !trigger.canBeOneOfTwo ||
             _overlapping.any((o) => o.contains(or) && o.contains(trigger))) {
@@ -1371,6 +1423,9 @@ class CardDefinition {
     }
     if (ability.orWatch != null && ability.orTrigger == null) {
       return 'has "orWatch" without "orTrigger".';
+    }
+    if (ability.orBy.isNotEmpty && ability.orTrigger == null) {
+      return 'has "orBy" without "orTrigger".';
     }
     if (trigger == .onGameStart &&
         (type != .leader ||
@@ -1440,6 +1495,12 @@ class CardDefinition {
     }
     if (ability.by.isNotEmpty && !trigger.canAskCause) {
       return 'cannot have "by" with that trigger.';
+    }
+    if (ability.by.contains(AbilityCause.opponentCharacter) &&
+        !trigger.replaces &&
+        trigger != .onRested &&
+        trigger != .onCharacterPlayed) {
+      return 'cannot ask for a Character of the opponent with that trigger.';
     }
     if (ability.toHand &&
         trigger != .onLifeLost &&

@@ -796,6 +796,7 @@ class _TacticalCtx {
               pendingEffect is MoveCardsEffect ||
               pendingEffect is ReturnEnergyEffect ||
               pendingEffect is RevealFromHandEffect ||
+              pendingEffect is UseLifeTriggerEffect ||
               pendingEffect is AttachEnergyEffect ||
               pendingEffect is ActivateEventEffect ||
               pendingEffect is PlayCardEffect;

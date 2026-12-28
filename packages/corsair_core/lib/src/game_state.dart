@@ -401,6 +401,9 @@ class const ActiveBattle({
 
   /// Whether only those abilities are left.
   final bool isOver = false,
+
+  /// What abilities have put off until the end of this battle.
+  final List<PendingTrigger> atEnd = const [],
 }) {
   /// Decodes an [ActiveBattle] from JSON.
   factory ActiveBattle.fromJson(Map<String, Object?> json) => ActiveBattle(
@@ -445,6 +448,7 @@ class const ActiveBattle({
     Set<String>? metTargets,
     GameState? beforeDamage,
     bool? isOver,
+    List<PendingTrigger>? atEnd,
   }) => ActiveBattle(
     attackerSeat: attackerSeat,
     attackerInstanceId: attackerInstanceId,
@@ -458,6 +462,7 @@ class const ActiveBattle({
     metTargets: metTargets ?? this.metTargets,
     beforeDamage: beforeDamage ?? this.beforeDamage,
     isOver: isOver ?? this.isOver,
+    atEnd: atEnd ?? this.atEnd,
   );
 
   /// Encodes this battle to JSON.
@@ -629,6 +634,7 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     required this.sourceInstanceId,
     required List<CardInstance> revealedCards,
     required List<String> eligibleInstanceIds,
+    this.abilityId = 'search',
     this.picksLeft = 1,
     this.search,
     List<EffectStep> remainingEffects = const [],
@@ -641,6 +647,9 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
 
   /// Card instance that initiated the search.
   final String sourceInstanceId;
+
+  /// The ability that searches. Clients do not get it.
+  final String abilityId;
 
   /// Cards revealed from the top of [player]'s deck (hidden from opponent!).
   final List<CardInstance> revealedCards;
@@ -1019,6 +1028,23 @@ class PendingTrigger {
   /// even without its source.
   final bool delayed;
 
+  /// This life trigger if its card is in the hand of its player.
+  PendingTrigger get fromHand => PendingTrigger(
+    controller: controller,
+    sourceInstanceId: sourceInstanceId,
+    sourceCardId: sourceCardId,
+    abilityId: abilityId,
+    trigger: trigger,
+    effects: asFromHand(effects),
+    costs: costs,
+    conditions: conditions,
+    energyRequired: energyRequired,
+    oncePerTurn: oncePerTurn,
+    optional: optional,
+    saves: saves,
+    delayed: delayed,
+  );
+
   /// This without a card that it could be about.
   PendingTrigger withoutCard(String id) => PendingTrigger(
     controller: controller,
@@ -1074,9 +1100,24 @@ class const PendingRemoval({
 
   /// What [GameState.moved] was before any replacement was used.
   final int moved = 0,
+
+  /// Whether no card is removed, but the Leader in [targetIds] takes damage.
+  final bool isDamage = false,
 }) {
   /// Whether they are K.O.'d, and do not just leave.
-  bool get isKo => effect == null || effect is KoTargetEffect;
+  bool get isKo => !isDamage && (effect == null || effect is KoTargetEffect);
+
+  /// What can replace this.
+  List<AbilityTrigger> get replacements => [
+    if (isDamage)
+      .insteadOfDamage
+    else if (effect is RestTargetEffect)
+      .insteadOfRest
+    else ...[
+      if (isKo) .insteadOfKo,
+      .insteadOfLeaving,
+    ],
+  ];
 
   /// This removal after the replacement [key] was offered.
   PendingRemoval offering(String key) => _with(offered: {...offered, key});
@@ -1100,6 +1141,7 @@ class const PendingRemoval({
         offered: offered ?? this.offered,
         remainingEffects: remainingEffects,
         moved: moved,
+        isDamage: isDamage,
       );
 }
 
@@ -1297,6 +1339,7 @@ class GameState implements MatchView {
     List<PendingTrigger> pendingTriggers = const [],
     List<PendingRemoval> pendingRemovals = const [],
     List<PendingTrigger> atEndOfTurn = const [],
+    List<PendingTrigger> atOpponentsMain = const [],
     this.turnEnding = false,
     this.nextTurnOf,
     this.handsTrashed = const {},
@@ -1313,6 +1356,7 @@ class GameState implements MatchView {
        pendingTriggers = List.unmodifiable(pendingTriggers),
        pendingRemovals = List.unmodifiable(pendingRemovals),
        atEndOfTurn = List.unmodifiable(atEndOfTurn),
+       atOpponentsMain = List.unmodifiable(atOpponentsMain),
        log = List.unmodifiable(log);
 
   /// Takes the lists as they are, because nobody can change them.
@@ -1334,6 +1378,7 @@ class GameState implements MatchView {
     required this.pendingTriggers,
     required this.pendingRemovals,
     required this.atEndOfTurn,
+    required this.atOpponentsMain,
     required this.turnEnding,
     required this.nextTurnOf,
     required this.handsTrashed,
@@ -1407,6 +1452,10 @@ class GameState implements MatchView {
   /// What abilities have put off until the end of this turn.
   final List<PendingTrigger> atEndOfTurn;
 
+  /// What abilities have put off until the opponent of their controller can act
+  /// in their own turn.
+  final List<PendingTrigger> atOpponentsMain;
+
   /// Whether the last phase of the turn is over, and only those are left.
   final bool turnEnding;
 
@@ -1473,6 +1522,7 @@ class GameState implements MatchView {
     List<PendingTrigger>? pendingTriggers,
     List<PendingRemoval>? pendingRemovals,
     List<PendingTrigger>? atEndOfTurn,
+    List<PendingTrigger>? atOpponentsMain,
     bool? turnEnding,
     PlayerSeat? nextTurnOf,
     bool clearNextTurnOf = false,
@@ -1504,6 +1554,7 @@ class GameState implements MatchView {
     pendingTriggers: _frozenOr(pendingTriggers, this.pendingTriggers),
     pendingRemovals: _frozenOr(pendingRemovals, this.pendingRemovals),
     atEndOfTurn: _frozenOr(atEndOfTurn, this.atEndOfTurn),
+    atOpponentsMain: _frozenOr(atOpponentsMain, this.atOpponentsMain),
     turnEnding: turnEnding ?? this.turnEnding,
     nextTurnOf: clearNextTurnOf ? null : (nextTurnOf ?? this.nextTurnOf),
     handsTrashed: handsTrashed ?? this.handsTrashed,

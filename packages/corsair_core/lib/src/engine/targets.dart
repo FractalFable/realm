@@ -191,6 +191,20 @@ extension _Targets on GameEngine {
     ],
   ].where((card) => card.instanceId == id).firstOrNull;
 
+  /// The player of the Character that has the ability [abilityId], or `null` if
+  /// it is of another card or the life trigger of one.
+  PlayerSeat? _characterBehind(
+    GameState state,
+    String sourceInstanceId,
+    String abilityId,
+  ) => switch (_findCard(state, sourceInstanceId)) {
+    (final owner, final card)
+        when catalog.require(card.cardId).type == .character &&
+            !_isLifeTrigger(card, sourceInstanceId, abilityId) =>
+      owner,
+    _ => null,
+  };
+
   /// [steps] once the cards [ids] are chosen for them.
   List<EffectStep> _withChosen(
     GameState state,
