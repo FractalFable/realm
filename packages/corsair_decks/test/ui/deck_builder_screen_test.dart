@@ -20,6 +20,7 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF1565C0,
     Size size = const Size(1280, 800),
+    DeckArtBuilder? art,
     void Function(DeckList deck)? onPlaySolo,
     void Function(SavedDeckDto deck)? onSelectForOnline,
     void Function(DeckList deck, GameFormat? format)? onGetHelp,
@@ -45,6 +46,7 @@ void main() {
             value: cubit,
             child: DeckBuilderScreen(
               catalog: catalog,
+              art: art,
               onPlaySolo: onPlaySolo,
               onSelectForOnline: onSelectForOnline,
               onGetHelp: onGetHelp,
@@ -64,7 +66,7 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_expanded_layout')),
       findsOneWidget,
     );
-    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('corsair_decks_cost_curve')),
       findsOneWidget,
@@ -175,7 +177,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('corsair_decks_tab_deck')));
     await tester.pumpAndSettle();
-    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('corsair_decks_cost_curve')),
       findsOneWidget,
@@ -200,9 +202,12 @@ void main() {
     expect(soloDeck?.leaderId, 'EX01-001');
     expect(soloDeck?.mainDeckCount, 50);
 
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_more_button')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('corsair_decks_select_online_button')),
     );
+    await tester.pumpAndSettle();
     expect(onlineDeck?.id, 'starter-red');
 
     // Removing one copy makes deck 49/50 illegal and disables Play Solo.
@@ -211,7 +216,9 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_pool_remove_EX01-002')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('49/50 — 1 issue(s)'), findsOneWidget);
+    final issues = find.byKey(const ValueKey('corsair_decks_legality_banner'));
+    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+    expect(issues, findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('corsair_decks_play_solo_button')),
@@ -223,7 +230,42 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_pool_add_EX01-002')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
+    expect(issues, findsNothing);
+  });
+
+  testWidgets('shows the pictures of all cards, and the statistics on demand', (
+    tester,
+  ) async {
+    final asked = <String>{};
+    final cubit = await pumpBuilder(
+      tester,
+      art: (_, card, _, _) {
+        asked.add(card.id);
+        return const SizedBox.expand();
+      },
+    );
+    final deck = cubit.state as DeckBuilderReady;
+    expect(asked, containsAll([for (final e in deck.entries) e.cardId]));
+    expect(asked, contains(deck.leaderId));
+
+    final stats = find.byKey(const ValueKey('corsair_decks_stats_panel'));
+    expect(stats, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_stats_button')));
+    await tester.pumpAndSettle();
+    expect(stats, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_stats_close')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_decks_leader_details')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_decks_card_details')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('filters card pool by search query and type chips', (
@@ -296,7 +338,7 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_apply_import_button')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.text('50/50 Legal · Not saved'), findsOneWidget);
     expect(find.textContaining('EX01-015'), findsWidgets);
 
     // Leader Picker -> switch to Red Leader -> color mismatch issues appear
@@ -321,7 +363,7 @@ void main() {
     repo.listError = null;
     await tester.tap(find.byKey(const ValueKey('corsair_decks_retry_button')));
     await tester.pumpAndSettle();
-    expect(find.text('50/50 Legal'), findsOneWidget);
+    expect(find.text('50/50 Legal · Saved'), findsOneWidget);
   });
 
   for (final (brightness, seed, size, label) in [

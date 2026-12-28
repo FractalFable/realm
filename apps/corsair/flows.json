@@ -288,12 +288,37 @@
         "corsair_nav_decks",
         "--tap",
         "corsair_decks_tab_deck",
+        "--tap",
+        "corsair_decks_stats_button",
         "--expect",
         "Deck Stats",
         "--expect",
-        "Triggers:",
+        "Triggers:"
+      ]
+    },
+    {
+      "name": "deck_rename_and_format",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_rename_button",
+        "--type",
+        "corsair_decks_name_field=Harbor Watch",
+        "--tap",
+        "corsair_decks_rename_confirm",
+        "--tap",
+        "corsair_decks_save_button",
+        "--tap",
+        "corsair_decks_tab_deck",
         "--expect",
-        "All Packs"
+        "Harbor Watch",
+        "--expect",
+        "All Packs",
+        "--absent",
+        "Not saved"
       ]
     },
     {

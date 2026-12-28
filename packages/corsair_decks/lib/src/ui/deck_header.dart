@@ -6,6 +6,8 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
+import 'deck_card_face.dart';
+import 'deck_color_visuals.dart';
 import 'leave_deck_dialog.dart';
 
 /// Which deck is open, whether it is legal and saved, and what people can do
@@ -16,7 +18,7 @@ class DeckHeader extends StatelessWidget {
     required this.catalog,
     required this.state,
     required this.width,
-    required this.showsOnline,
+    required this.onRename,
     required this.onNewDeck,
     required this.onTestHand,
     required this.onImportExport,
@@ -24,6 +26,7 @@ class DeckHeader extends StatelessWidget {
     required this.onSelectForOnline,
     required this.onShowMissing,
     required this.onGetHelp,
+    required this.art,
     super.key,
   });
 
@@ -36,8 +39,11 @@ class DeckHeader extends StatelessWidget {
   /// The width of the page.
   final double width;
 
-  /// Whether there is room for "Use Online" beside the menu.
-  final bool showsOnline;
+  /// Asks for another name for the deck.
+  final VoidCallback onRename;
+
+  /// Draws the pictures of the Leaders.
+  final DeckArtBuilder? art;
 
   /// Starts a new deck.
   final VoidCallback onNewDeck;
@@ -119,19 +125,20 @@ class DeckHeader extends StatelessWidget {
       catalog: catalog,
       state: state,
       isDirty: isDirty,
+      art: art,
     );
-    final save = Semantics(
-      identifier: 'corsair_decks_save_button',
-      child: RealmButton.soft(
-        key: const ValueKey('corsair_decks_save_button'),
-        onPressed: state.isSaving || !isDirty ? null : cubit.saveActiveDeck,
-        icon: Icon(isDirty ? RealmIcons.save : RealmIcons.check),
-        child: Text(switch (state.isSaving) {
-          true => 'Saving...',
-          false => isDirty ? 'Save' : 'Saved',
-        }),
-      ),
-    );
+    // Only while there is something to save. Beside the deck stands `Saved`.
+    final save = !isDirty && !state.isSaving
+        ? null
+        : Semantics(
+            identifier: 'corsair_decks_save_button',
+            child: RealmButton.soft(
+              key: const ValueKey('corsair_decks_save_button'),
+              onPressed: state.isSaving ? null : cubit.saveActiveDeck,
+              icon: const Icon(RealmIcons.save),
+              child: Text(state.isSaving ? 'Saving...' : 'Save'),
+            ),
+          );
     final play = Semantics(
       identifier: 'corsair_decks_play_solo_button',
       child: RealmButton(
@@ -145,7 +152,7 @@ class DeckHeader extends StatelessWidget {
     );
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final isStacked = width - 32 < 580 * scale;
-    final showsHelp = showsOnline && width - 32 >= 1000 * scale;
+    final showsHelp = !isStacked && width - 32 >= 1000 * scale;
     final danger = context.colors.danger;
     final more = Semantics(
       identifier: 'corsair_decks_more_button',
@@ -154,6 +161,7 @@ class DeckHeader extends StatelessWidget {
         tooltip: 'More deck actions',
         onSelected: state.isSaving ? null : (action) => action(),
         options: [
+          _action('rename', 'Rename', RealmIcons.edit, onRename),
           _action('new', 'New Deck', RealmIcons.add, onNewDeck),
           _action('clone', 'Clone', RealmIcons.copy, cubit.cloneCurrentDeck),
           _action('test_hand', 'Test Hand', RealmIcons.cards, onTestHand),
@@ -163,7 +171,7 @@ class DeckHeader extends StatelessWidget {
             RealmIcons.arrowsDownUp,
             onImportExport,
           ),
-          if (getHelp != null && (isStacked || !showsHelp))
+          if (getHelp != null && !showsHelp)
             _action('helper', 'Deck Helper', RealmIcons.magicWand, getHelp),
           if (onShowMissing case final show?)
             _action(
@@ -172,7 +180,7 @@ class DeckHeader extends StatelessWidget {
               RealmIcons.listChecks,
               () => show(state.toDeckList()),
             ),
-          if (onSelectForOnline != null && (isStacked || !showsOnline))
+          if (onSelectForOnline != null)
             _action('select_online', 'Use Online', RealmIcons.globe, useOnline),
           RealmOption(
             value: () => _confirmDelete(context).ignore(),
@@ -204,7 +212,7 @@ class DeckHeader extends StatelessWidget {
                 Row(
                   spacing: 8,
                   children: [
-                    Expanded(child: save),
+                    if (save != null) Expanded(child: save),
                     Expanded(child: play),
                   ],
                 ),
@@ -232,17 +240,7 @@ class DeckHeader extends StatelessWidget {
                       child: const Text('Deck Helper'),
                     ),
                   ),
-                if (onSelectForOnline != null && showsOnline)
-                  Semantics(
-                    identifier: 'corsair_decks_select_online_button',
-                    child: RealmButton.quiet(
-                      key: const ValueKey('corsair_decks_select_online_button'),
-                      onPressed: useOnline,
-                      icon: const Icon(RealmIcons.globe),
-                      child: const Text('Use Online'),
-                    ),
-                  ),
-                save,
+                ?save,
                 play,
                 more,
               ],
@@ -270,11 +268,13 @@ class _DeckPicker extends StatelessWidget {
     required this.catalog,
     required this.state,
     required this.isDirty,
+    required this.art,
   });
 
   final CardCatalog catalog;
   final DeckBuilderReady state;
   final bool isDirty;
+  final DeckArtBuilder? art;
 
   String get _name =>
       state.draftName.trim().isEmpty ? 'Unsaved Deck' : state.draftName.trim();
@@ -296,6 +296,8 @@ class _DeckPicker extends StatelessWidget {
             identifier: 'corsair_decks_deck_chip_${deck.id}',
             child: _DeckOption(
               name: deck.name,
+              leader: catalog[deck.leaderId],
+              art: art,
               isLegal: validateDeck(
                 DeckList(
                   name: deck.name,
@@ -402,15 +404,23 @@ class _DeckPicker extends StatelessWidget {
 }
 
 class _DeckOption extends StatelessWidget {
-  const _DeckOption({required this.name, required this.isLegal});
+  const _DeckOption({
+    required this.name,
+    required this.isLegal,
+    required this.leader,
+    required this.art,
+  });
 
   final String name;
   final bool isLegal;
+  final CardDefinition? leader;
+  final DeckArtBuilder? art;
 
   @override
   Widget build(BuildContext context) => Row(
     spacing: 8,
     children: [
+      _LeaderThumbnail(leader: leader, art: art),
       Expanded(child: Text(name)),
       Icon(
         isLegal ? RealmIcons.checkCircle : RealmIcons.warningCircle,
@@ -420,4 +430,38 @@ class _DeckOption extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// The face of a Leader, or its color where there is no picture.
+class _LeaderThumbnail extends StatelessWidget {
+  const _LeaderThumbnail({required this.leader, required this.art});
+
+  final CardDefinition? leader;
+  final DeckArtBuilder? art;
+
+  @override
+  Widget build(BuildContext context) {
+    final RealmStyle(:colors, :brightness) = RealmStyle.of(context);
+    final color = ColoredBox(
+      color: switch (leader?.colors.firstOrNull) {
+        final color? => cardColorAccent(color, brightness),
+        null => colors.sunken,
+      },
+    );
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: Leaf.small,
+        child: SizedBox(
+          width: 56,
+          height: 40,
+          child: switch (leader) {
+            final leader? =>
+              art?.call(context, leader, color, const Alignment(0, -0.72)) ??
+                  color,
+            null => color,
+          },
+        ),
+      ),
+    );
+  }
 }

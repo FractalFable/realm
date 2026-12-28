@@ -149,11 +149,19 @@ class DeckCostCurveChart extends StatelessWidget {
     required this.costCounts,
     required this.totalCards,
     this.words = const GameWords(),
+    this.showsDetails = true,
+    this.action,
     super.key,
   });
 
   /// What the game calls its parts.
   final GameWords words;
+
+  /// Whether the total, the peak, and the tempo mix are there, too.
+  final bool showsDetails;
+
+  /// Beside the title, such as a button for more.
+  final Widget? action;
 
   /// Map of cost bucket (`0`..`7`, where `7` represents `7+`) to card count.
   final Map<int, int> costCounts;
@@ -210,11 +218,13 @@ class DeckCostCurveChart extends StatelessWidget {
                         tone: _profileTone(summary.profile),
                         child: Text(_profileLabel(summary.profile)),
                       ),
-                    Text(
-                      '$headerTotal $unit',
-                      key: const ValueKey('corsair_decks_cost_curve_total'),
-                      style: texts.small.copyWith(color: colors.inkSoft),
-                    ),
+                    if (showsDetails)
+                      Text(
+                        '$headerTotal $unit',
+                        key: const ValueKey('corsair_decks_cost_curve_total'),
+                        style: texts.small.copyWith(color: colors.inkSoft),
+                      ),
+                    ?action,
                   ],
                 ),
               ],
@@ -255,46 +265,48 @@ class DeckCostCurveChart extends StatelessWidget {
                   ),
                 ),
               ),
-              _TempoMixBar(
-                key: const ValueKey('corsair_decks_cost_curve_tempo_bar'),
-                earlyCount: summary.earlyCount,
-                midCount: summary.midCount,
-                lateCount: summary.lateCount,
-                colors: colors,
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 2,
-                crossAxisAlignment: .center,
-                children: [
-                  _TempoLegendItem(
-                    textKey: const ValueKey('corsair_decks_cost_tempo_early'),
-                    label: 'Early ${(summary.earlyShare * 100).round()}%',
-                    count: summary.earlyCount,
-                    dotColor: colors.leaf,
-                  ),
-                  _TempoLegendItem(
-                    textKey: const ValueKey('corsair_decks_cost_tempo_mid'),
-                    label: 'Mid ${(summary.midShare * 100).round()}%',
-                    count: summary.midCount,
-                    dotColor: colors.brand,
-                  ),
-                  _TempoLegendItem(
-                    textKey: const ValueKey('corsair_decks_cost_tempo_late'),
-                    label: 'Late ${(summary.lateShare * 100).round()}%',
-                    count: summary.lateCount,
-                    dotColor: colors.ember,
-                  ),
-                  Text(
-                    summary.peakLabel,
-                    key: const ValueKey('corsair_decks_cost_curve_peak'),
-                    style: texts.tiny.copyWith(
-                      color: colors.inkSoft,
-                      fontWeight: FontWeight.w600,
+              if (showsDetails) ...[
+                _TempoMixBar(
+                  key: const ValueKey('corsair_decks_cost_curve_tempo_bar'),
+                  earlyCount: summary.earlyCount,
+                  midCount: summary.midCount,
+                  lateCount: summary.lateCount,
+                  colors: colors,
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  crossAxisAlignment: .center,
+                  children: [
+                    _TempoLegendItem(
+                      textKey: const ValueKey('corsair_decks_cost_tempo_early'),
+                      label: 'Early ${(summary.earlyShare * 100).round()}%',
+                      count: summary.earlyCount,
+                      dotColor: colors.leaf,
                     ),
-                  ),
-                ],
-              ),
+                    _TempoLegendItem(
+                      textKey: const ValueKey('corsair_decks_cost_tempo_mid'),
+                      label: 'Mid ${(summary.midShare * 100).round()}%',
+                      count: summary.midCount,
+                      dotColor: colors.brand,
+                    ),
+                    _TempoLegendItem(
+                      textKey: const ValueKey('corsair_decks_cost_tempo_late'),
+                      label: 'Late ${(summary.lateShare * 100).round()}%',
+                      count: summary.lateCount,
+                      dotColor: colors.ember,
+                    ),
+                    Text(
+                      summary.peakLabel,
+                      key: const ValueKey('corsair_decks_cost_curve_peak'),
+                      style: texts.tiny.copyWith(
+                        color: colors.inkSoft,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ],
         ),
