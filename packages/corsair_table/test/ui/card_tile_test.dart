@@ -85,6 +85,47 @@ void main() {
     ],
   );
 
+  for (final brightness in Brightness.values) {
+    for (final seed in [0xFF6B2D5C, 0xFF1F7A4D]) {
+      testWidgets('a cost that is too high is red ($brightness, $seed)', (
+        tester,
+      ) async {
+        Future<void> show({int? cost, bool lacksEnergy = false}) => _pumpTile(
+          tester,
+          BoardCardTile(
+            definition: baseChar,
+            words: const GameWords(),
+            // A printed card has its cost on the picture already.
+            artBuilder: (_, _, _) => const SizedBox.expand(),
+            effectiveCost: cost,
+            dimmed: true,
+            lacksEnergy: lacksEnergy,
+          ),
+          brightness: brightness,
+          seed: seed,
+        );
+        await show();
+        expect(_key('corsair_tile_dimmed'), findsOneWidget);
+        expect(_key('corsair_tile_cost_pill'), findsNothing);
+        expect(
+          find.bySemanticsLabel(RegExp('not playable now')),
+          findsOneWidget,
+        );
+
+        // Also where the cost is lower than what is printed.
+        for (final (cost, text) in [(4, '4'), (3, '3')]) {
+          await show(cost: cost, lacksEnergy: true);
+          expect(find.text(text), findsOneWidget);
+          expect(find.text('↓'), cost < 4 ? findsOneWidget : findsNothing);
+          expect(
+            _statPillDecoration(tester, 'corsair_tile_cost_pill').color,
+            const Color(0xFFC62828),
+          );
+        }
+      });
+    }
+  }
+
   testWidgets(
     'shows unmodified, lowered, and raised cost pills and keeps Leader life pill',
     (tester) async {

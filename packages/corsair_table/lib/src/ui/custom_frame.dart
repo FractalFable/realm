@@ -55,14 +55,27 @@ class const CustomFrameShape({
 
 /// The frame in one color, from the edge of the card on, so that nothing of the
 /// picture is seen around it.
-class const CustomFrameBase({required final CustomFrameShape shape, super.key})
-    extends StatelessWidget {
+class const CustomFrameBase({
+  required final CustomFrameShape shape,
+
+  /// Whether the card in it is dark, so that the frame must not stand out.
+  final bool isDimmed = false,
+  super.key,
+}) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(
-      painter: _BasePainter(shape: shape, color: context.colors.rare),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final color = context.colors.rare;
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _BasePainter(
+          shape: shape,
+          color: isDimmed
+              ? Color.lerp(color, const Color(0xFF303030), 0.65)!
+              : color,
+        ),
+      ),
+    );
+  }
 }
 
 class const _BasePainter({

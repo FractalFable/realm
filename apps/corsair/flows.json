@@ -120,6 +120,19 @@
       ]
     },
     {
+      "name": "solo_cards_too_expensive",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--expect",
+        "not enough Energy"
+      ]
+    },
+    {
       "name": "match_log_of_a_player",
       "args": [
         "--path",

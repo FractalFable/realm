@@ -72,6 +72,7 @@ void main() {
     double width = 114,
     CardCue? cue,
     bool faded = false,
+    bool dimmed = false,
   }) => BoardCardTile(
     definition: card,
     words: const GameWords(),
@@ -79,6 +80,7 @@ void main() {
     cue: cue,
     highlighted: cue != null,
     faded: faded,
+    dimmed: dimmed,
     artBuilder: (_, _, _) =>
         const ColoredBox(key: _art, color: Color(0xFFFFFFFF)),
   );
@@ -97,9 +99,11 @@ void main() {
     expect(customFrameClock.value, greaterThan(before));
 
     // A card that steps back keeps its frame.
-    await pump(tester, tile(own, faded: true));
-    expect(_light, findsNothing);
-    expect(_frame, findsOneWidget);
+    for (final isDimmed in [false, true]) {
+      await pump(tester, tile(own, faded: !isDimmed, dimmed: isDimmed));
+      expect(_light, findsNothing);
+      expect(tester.widget<CustomFrameBase>(_frame).isDimmed, isDimmed);
+    }
     expect(customFrameClock.isRunning, isFalse);
 
     // Two share one clock, which runs until both are gone.
