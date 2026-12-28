@@ -53,7 +53,8 @@ Future<void> showReplayCheckpoints(
   if (checkpoints.isEmpty) {
     return;
   }
-  final record = (cubit.state as TableActive).replayRecord;
+  final table = cubit.state as TableActive;
+  final record = table.replayRecord;
   final chosen = checkpoints.length == 1
       ? checkpoints.single
       : await showRealmDialog<Checkpoint>(
@@ -63,6 +64,9 @@ Future<void> showReplayCheckpoints(
             checkpoints: checkpoints,
             isNewestFirst: false,
             words: cubit.catalog.words,
+            // They count the Life from the bottom of the table.
+            own: table.hadBothSides ? table.bottomHandle : 'you',
+            opponent: table.hadBothSides ? table.topHandle : 'opponent',
           ),
         );
   // Another replay can be open by now.
@@ -80,6 +84,13 @@ Future<void> showReplayCheckpoints(
 Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
   final toasts = RealmToasts.of(context);
   final checkpoints = cubit.checkpoints;
+  final (own, opponent) = switch (cubit.state) {
+    TableActive(mode: .bothSides, :final p1Handle, :final p2Handle) => (
+      p1Handle,
+      p2Handle,
+    ),
+    _ => ('you', 'opponent'),
+  };
   final chosen = checkpoints.length == 1
       ? checkpoints.single
       : await showRealmDialog<Checkpoint>(
@@ -87,6 +98,8 @@ Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
           builder: (_) => _CheckpointDialog(
             checkpoints: checkpoints.reversed.toList(),
             words: cubit.catalog.words,
+            own: own,
+            opponent: opponent,
           ),
         );
   if (chosen == null || cubit.isClosed || !cubit.canGoBackToCheckpoint) {
@@ -102,6 +115,10 @@ Future<void> goBackToCheckpoint(BuildContext context, TableCubit cubit) async {
 class const _CheckpointDialog({
   required final List<Checkpoint> checkpoints,
   required final GameWords words,
+
+  /// Whose Life the checkpoints name.
+  required final String own,
+  required final String opponent,
   final String title = 'Back to which checkpoint?',
   final bool isNewestFirst = true,
 }) extends StatelessWidget {
@@ -128,7 +145,7 @@ class const _CheckpointDialog({
                   '${checkpoint.turn == 0 ? 'before the first turn' : 'turn ${checkpoint.turn}'}',
                 ),
                 subtitle: Text(
-                  '${words.life}: you ${checkpoint.ownLife}, opponent '
+                  '${words.life}: $own ${checkpoint.ownLife}, $opponent '
                   '${checkpoint.opponentLife}',
                 ),
                 onPressed: () => Navigator.of(context).pop(checkpoint),

@@ -1186,6 +1186,49 @@ void main() {
       },
     );
 
+    testWidgets('plays both sides with the two chosen decks', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final catalog = buildDefaultCorsairCatalog();
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: _testDependencies(
+            catalogRepository: FakeCatalogRepository(initialCatalog: catalog),
+          ),
+          brightness: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mode = find.byKey(const ValueKey('corsair_mode_both_sides_button'));
+      await tester.ensureVisible(mode);
+      await tester.tap(mode);
+      await tester.pumpAndSettle();
+      final green = buildStarterDeck(.green);
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_both_setup_second_deck')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('${green.name} (${green.leaderId})').last);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_both_setup_start_button')),
+      );
+      await tester.pumpAndSettle();
+      final page = tester.element(find.byType(GameTableScreen));
+      final table = page.read<TableCubit>();
+      final shown = table.state as TableActive;
+      expect(shown.mode, TableMode.bothSides);
+      expect(shown.p2Handle, '${green.name} (${green.leaderId})');
+      final record = table.localReplayRecord!;
+      expect(record.p2Deck.leaderId, green.leaderId);
+
+      // A page that is built again does not begin another match.
+      tester.platformDispatcher.platformBrightnessTestValue = .dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pumpAndSettle();
+      expect(table.localReplayRecord!.seed, record.seed);
+    });
+
     testWidgets('watches two bots, and leaves them alone when it goes', (
       tester,
     ) async {

@@ -607,6 +607,29 @@
       ]
     },
     {
+      "name": "play_both_sides",
+      "args": [
+        "--tap",
+        "corsair_mode_both_sides_button",
+        "--tap",
+        "corsair_both_setup_start_button",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_end_turn",
+        "--tap",
+        "corsair_end_turn",
+        "--expect",
+        "Sapphire Guild Starter (EX01-029)",
+        "--absent",
+        "mistake in the app"
+      ]
+    },
+    {
       "name": "watch_two_bots",
       "args": [
         "--tap",

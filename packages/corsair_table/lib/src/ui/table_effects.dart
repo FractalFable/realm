@@ -518,6 +518,11 @@ class _TableEffectsState extends State<TableEffects> {
       }
       return;
     }
+    if (before.bottomSeat != after.bottomSeat) {
+      // The table has turned, and what still flies has lost its way.
+      _running.removeWhere((widget) => widget is! _TurnBanner);
+      _arriving = const {};
+    }
     if (!goesOnFrom(before, after)) return;
     _tellUnfinished(before.projectedState);
     final effects = tableEffectsBetween(
@@ -714,7 +719,7 @@ class _TableEffectsState extends State<TableEffects> {
             _TurnBanner(
               key: UniqueKey(),
               text:
-                  '${own ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
+                  '${own && widget.active.ownSeat != null ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
                   '${another ? 'extra ' : ''}turn',
               own: own,
               boards: boards,

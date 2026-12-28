@@ -37,7 +37,8 @@ typedef _OpenReplay = ({
   String p1Handle,
   String p2Handle,
 
-  /// `goldfish` if the opponent only passed, and otherwise `soloBot`.
+  /// `goldfish` if the opponent only passed, `bothSides` if one player had both,
+  /// and otherwise `soloBot`.
   TableMode mode,
 
   /// How well the bot played, or `null` if it was a person.
@@ -50,7 +51,7 @@ typedef _OpenReplay = ({
   ({BotPlayer p1, BotPlayer p2})? bots,
 });
 
-/// Coordinates solo bot, goldfish, online WebSocket, and deterministic replay
+/// Coordinates solo bot, goldfish, both sides, online WebSocket, and deterministic replay
 /// match sessions for `GameTableScreen`.
 class TableCubit extends Cubit<TableState> {
   /// Creates a [TableCubit] backed by [catalog] and an optional
@@ -150,9 +151,12 @@ class TableCubit extends Cubit<TableState> {
   /// See [checkpoints].
   List<Checkpoint> _checkpoints = const [];
 
-  /// Where the player sits in a solo or goldfish match.
+  /// Where the player sits in a match on this device. With both sides, it is the
+  /// one at the bottom of the table.
   PlayerSeat _localSeat = .p1;
-  ViewerRole get _localViewer => _localSeat == .p1 ? .p1 : .p2;
+  ViewerRole get _localViewer => _viewerAt(_localSeat);
+  static ViewerRole _viewerAt(PlayerSeat seat) => seat == .p1 ? .p1 : .p2;
+  TableMode? _localMode;
   DeckList? _localP1Deck;
   DeckList? _localP2Deck;
   int? _localSeed;
@@ -285,7 +289,7 @@ class TableCubit extends Cubit<TableState> {
   /// first, but a try can be left at any time.
   bool get canGoBackToCheckpoint => switch (state) {
     TableActive(
-      mode: .soloBot || .goldfish,
+      mode: .soloBot || .goldfish || .bothSides,
       :final isTry,
       :final projectedState,
     ) =>
@@ -321,13 +325,15 @@ class TableCubit extends Cubit<TableState> {
     if (shown.isGameOver) {
       return;
     }
+    // With both sides, nobody is "you", and the first one comes first.
+    final own = _localMode == .bothSides ? PlayerSeat.p1 : _localSeat;
     final checkpoint = Checkpoint(
       start: _upTo(record, step),
       replayStep: _tried?.step ?? step,
       turn: shown.turnNumber,
       viewer: _tried?.viewer ?? .p1,
-      ownLife: shown.boardOf(_localSeat).life.length,
-      opponentLife: shown.boardOf(_localSeat.opponent).life.length,
+      ownLife: shown.boardOf(own).life.length,
+      opponentLife: shown.boardOf(own.opponent).life.length,
     );
     if (!_checkpoints.any(checkpoint.isSameAs)) {
       _checkpoints = List.unmodifiable([..._checkpoints, checkpoint]);
@@ -432,7 +438,7 @@ class TableCubit extends Cubit<TableState> {
     p1Handle: _localP1Handle,
     p2Handle: _localP2Handle,
     mode: switch (state) {
-      TableActive(mode: .goldfish) => .goldfish,
+      TableActive(mode: final mode && (.goldfish || .bothSides)) => mode,
       _ => .soloBot,
     },
     difficulty: _bot.difficulty,
@@ -533,7 +539,9 @@ class TableCubit extends Cubit<TableState> {
       style: bot?.style ?? replay.style,
     );
     var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
-    if (replay.difficulty == null) {
+    if (replay.mode == .bothSides) {
+      // Nobody changes places.
+    } else if (replay.difficulty == null) {
       // The bot takes the place of a person, or it is one of two.
       _localSeat == .p1 ? p2Handle += ' (Bot)' : p1Handle += ' (Bot)';
     } else if (_localSeat == .p2) {
@@ -611,12 +619,40 @@ class TableCubit extends Cubit<TableState> {
     );
   }
 
-  /// Whether [playAgain] works now: a solo or goldfish match is over, and it was
+  /// Starts a match in which one player has both sides: [firstDeck] is that of
+  /// `p1`, and [secondDeck] that of `p2`. See [TableMode.bothSides] and
+  /// [startSoloBot].
+  Future<void> startBothSides({
+    required DeckList firstDeck,
+    required DeckList secondDeck,
+    required String firstHandle,
+    required String secondHandle,
+    int seed = 42,
+    bool replacesKept = true,
+  }) async {
+    _stopSessionTimers();
+    final generation = _reconnectGeneration;
+    await _disconnectOnline();
+    // Another match can have begun while the connection closed.
+    if (generation != _reconnectGeneration || isClosed) return;
+    _startLocalMatch(
+      mode: .bothSides,
+      matchId: 'both_$seed',
+      playerDeck: firstDeck,
+      opponentDeck: secondDeck,
+      seed: seed,
+      p1Handle: firstHandle,
+      p2Handle: secondHandle,
+      replacesKept: replacesKept,
+    );
+  }
+
+  /// Whether [playAgain] works now: a match on this device is over, and it was
   /// a normal one, no try. A mode with matches of its own decides itself what is next.
   bool get canPlayAgain {
     final table = state;
     return table is TableActive &&
-        (table.mode == .soloBot || table.mode == .goldfish) &&
+        table.mode.isLocal &&
         table.projectedState.isGameOver &&
         _localP1Deck != null &&
         _localP2Deck != null &&
@@ -641,7 +677,16 @@ class TableCubit extends Cubit<TableState> {
     final opponentHandle = _localP2Handle;
     // Gone at once, so that a second tap does not start a third match.
     _clearLocalMatch();
-    if (table.mode == .goldfish) {
+    if (table.mode == .bothSides) {
+      await startBothSides(
+        firstDeck: playerDeck,
+        secondDeck: opponentDeck,
+        firstHandle: playerHandle,
+        secondHandle: opponentHandle,
+        seed: newMatchSeed(),
+        replacesKept: false,
+      );
+    } else if (table.mode == .goldfish) {
       await startGoldfish(
         playerDeck: playerDeck,
         seed: newMatchSeed(),
@@ -684,7 +729,8 @@ class TableCubit extends Cubit<TableState> {
     return isWhole && !state.isGameOver ? (saved: saved, state: state) : null;
   }
 
-  /// Continues the match of [mode], solo or goldfish, that this device kept.
+  /// Continues the match of [mode], which [TableMode.isLocal], that this device
+  /// kept.
   ///
   /// Returns `false`, and changes nothing, if there is none, if it cannot go on
   /// with the current cards, or if it is another one than [matchId].
@@ -769,7 +815,8 @@ class TableCubit extends Cubit<TableState> {
   ///
   /// For [playFromHere], [difficulty] and [style] are those of the bot in this
   /// match, without a difficulty if people played it, and [isGoldfish] says that
-  /// the opponent only passed. The [checkpoints] are still there after a try
+  /// the opponent only passed. With [hadBothSides], one player had both, and
+  /// gets both again. The [checkpoints] are still there after a try
   /// from this replay.
   Future<void> loadReplay({
     required ReplayRecord record,
@@ -780,13 +827,18 @@ class TableCubit extends Cubit<TableState> {
     BotDifficulty? difficulty,
     BotStyle style = .balanced,
     bool isGoldfish = false,
+    bool hadBothSides = false,
     List<Checkpoint> checkpoints = const [],
   }) => _openReplay(
     (
       record: record,
       p1Handle: p1Handle,
       p2Handle: p2Handle,
-      mode: isGoldfish ? .goldfish : .soloBot,
+      mode: hadBothSides
+          ? .bothSides
+          : isGoldfish
+          ? .goldfish
+          : .soloBot,
       difficulty: difficulty,
       style: style,
       bots: null,
@@ -883,6 +935,7 @@ class TableCubit extends Cubit<TableState> {
             replayStep: clamped,
             replayTotalSteps: total,
             replayRecord: record,
+            hadBothSides: replay.mode == .bothSides,
             replayGoesOn: !(_watched?.head.isGameOver ?? true),
           ),
         );
@@ -1213,7 +1266,7 @@ class TableCubit extends Cubit<TableState> {
     }
 
     switch (current.mode) {
-      case .soloBot || .goldfish:
+      case .soloBot || .goldfish || .bothSides:
         _applyLocalPlayerAction(current, action);
       case .online:
         final repository = _onlineRepository;
@@ -1255,7 +1308,8 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Shows the outcome of the bot's steps without showing the rest of them.
+  /// Shows the outcome of the bot's steps without showing the rest of them, or
+  /// turns the table to the other side at once.
   void skipOpponentSteps() {
     _stopOpponentTimer();
     if (state case final TableActive table when table.opponentActing) {
@@ -1697,6 +1751,7 @@ class TableCubit extends Cubit<TableState> {
     bool keep = true,
     bool resumes = false,
   }) {
+    _localMode = mode;
     _localP1Deck = p1Deck;
     _localP2Deck = p2Deck;
     _localSeed = seed;
@@ -1827,7 +1882,9 @@ class TableCubit extends Cubit<TableState> {
           attachingEnergy: false,
           clearErrorBanner: true,
         );
-        shown.removeWhere((state) => identical(state, next));
+        // What the action did is seen from this side, before the table turns.
+        final turns = _seatIn(next, current.mode) != _localSeat;
+        if (!turns) shown.removeWhere((state) => identical(state, next));
         if (opponentStepInterval == Duration.zero || shown.isEmpty) {
           _showLocalOutcome(cleared);
           return;
@@ -1856,7 +1913,12 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// The solo or goldfish match as it is now, also while steps of the bot are
+  /// Who plays in a match of [mode] that has come to [state]: with both sides,
+  /// whoever has to decide. Once it is over, the table stays as it is.
+  PlayerSeat _seatIn(GameState state, TableMode mode) =>
+      mode == .bothSides ? state.waitsFor ?? _localSeat : _localSeat;
+
+  /// The match on this device as it is now, also while steps of the bot are
   /// still shown. `null` without such a match.
   TableActive? get localOutcome => switch (state) {
     final TableActive table => _outcomeOn(table),
@@ -1866,9 +1928,10 @@ class TableCubit extends Cubit<TableState> {
   TableActive? _outcomeOn(TableActive table) {
     final local = _localState;
     if (local == null) return null;
-    final options = _engine.legalActions(local, _localSeat);
+    final seat = _seatIn(local, table.mode);
+    final options = _engine.legalActions(local, seat);
     return table.copyWith(
-      projectedState: projectGameState(local, _localViewer),
+      projectedState: projectGameState(local, _viewerAt(seat)),
       opponentActing: false,
       legalHints: TableLegalHints.fromLegalActions(options),
       errorBanner: options.isEmpty && !local.isGameOver
@@ -1880,7 +1943,10 @@ class TableCubit extends Cubit<TableState> {
 
   /// Shows the local match as it is now, and lets the player go on.
   void _showLocalOutcome(TableActive table) {
-    if (_outcomeOn(table) case final outcome?) emit(outcome);
+    if (_outcomeOn(table) case final outcome?) {
+      _localSeat = outcome.bottomSeat;
+      emit(outcome);
+    }
   }
 
   GameState _advanceAutomatedOpponent(
@@ -1904,7 +1970,7 @@ class TableCubit extends Cubit<TableState> {
       final action = switch (mode) {
         .soloBot => planned?.action,
         .goldfish => _chooseGoldfishAction(current, legal),
-        .online || .replay => null,
+        .bothSides || .online || .replay => null,
       };
       if (action == null) {
         break;
@@ -2176,6 +2242,7 @@ class TableCubit extends Cubit<TableState> {
     _tried = null;
     _checkpoints = const [];
     _localSeat = .p1;
+    _localMode = null;
     _localP1Deck = null;
     _localP2Deck = null;
     _localSeed = null;

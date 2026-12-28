@@ -94,21 +94,21 @@ bool _isEndOf(TableState state, String matchId) =>
 
 /// Who has won, in a few words to the player.
 String matchEndTitle(TableActive end) {
-  final ProjectedGameState(:winner, :viewer) = end.projectedState;
+  final winner = end.projectedState.winner;
   return switch (winner) {
     null => "It's a draw",
-    _ when viewer.seat == null => '${end.handleOf(winner)} won',
-    _ when viewer.seat == winner => 'You won!',
+    _ when end.ownSeat == null => '${end.handleOf(winner)} won',
+    _ when end.ownSeat == winner => 'You won!',
     _ => 'You lost',
   };
 }
 
 /// Why the match is over, as a sentence to the player, or `null` if nobody said.
 String? matchEndReason(TableActive end, GameWords words) {
-  final ProjectedGameState(:winner, :viewer, :endReason) = end.projectedState;
+  final ProjectedGameState(:winner, :endReason) = end.projectedState;
   if (winner == null) return null;
   final loser = winner.opponent;
-  final isYou = viewer.seat == loser;
+  final isYou = end.ownSeat == loser;
   final who = isYou ? 'You' : end.handleOf(loser);
   return switch (endReason) {
     .zeroLifeDamage => '$who took damage with no ${words.life} left.',
@@ -213,8 +213,8 @@ class const _MatchEndDialog({
   Widget _build(BuildContext context, TableActive active, Size room) {
     final cubit = context.read<TableCubit>();
     final texts = context.texts;
-    final ProjectedGameState(:winner, :viewer) = active.projectedState;
-    final hasWon = winner != null && (viewer.seat ?? winner) == winner;
+    final winner = active.projectedState.winner;
+    final hasWon = winner != null && (active.ownSeat ?? winner) == winner;
     final note = active.isTry
         ? 'This was a try, so it does not count.'
         : rematchNote(active);

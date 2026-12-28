@@ -161,9 +161,13 @@ class const MatchLogReview(final CardCatalog catalog) {
   /// The mode in which the opponent only passes.
   static const _practice = 'goldfish';
 
+  /// The mode in which one person played both sides.
+  static const _bothSides = 'bothSides';
+
   /// Numbers about [logs] in lines: how matches end, and how often Leaders and
   /// cards win. Cards only count where the match still goes the same way. Counts
-  /// each match once, and none where the opponent only passed or that was a try.
+  /// each match once, and none where the opponent only passed, one person had
+  /// both sides, or that was a try.
   List<String> statistics(Iterable<MatchRecord> logs) {
     final ends = <String, int>{};
     final leaders = <String, _Tally>{};
@@ -173,7 +177,12 @@ class const MatchLogReview(final CardCatalog catalog) {
     var (turns, withTurns, unread) = (0, 0, 0);
     final counted = [
       for (final log in logs)
-        if (log.mode != _practice && log.mode != MatchRecord.tryMode) log,
+        if (!const {
+          _practice,
+          _bothSides,
+          MatchRecord.tryMode,
+        }.contains(log.mode))
+          log,
     ];
     final all = {for (final log in counted) log.id}.length;
     // A match can be in several files, saved before and after its end.
