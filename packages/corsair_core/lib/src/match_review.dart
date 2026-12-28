@@ -1,0 +1,253 @@
+import 'dart:math' as math;
+
+import 'package:meta/meta.dart';
+
+import 'bot_thoughts.dart';
+import 'card_catalog.dart';
+import 'game_engine.dart';
+import 'game_state.dart';
+import 'planning_bot.dart';
+import 'projector.dart';
+
+/// What a [PlanningBot] thinks of one decision of a player.
+///
+/// It is an estimate: the bot plays only this turn through, guesses the hidden
+/// cards, and misjudges some cards.
+@immutable
+class const ReviewedMove({
+  /// How many actions there were before it. The table at that step is what the
+  /// player saw.
+  required final int step,
+  required final int turn,
+
+  /// What the player did, in words for players.
+  required final String played,
+
+  /// How likely the player still won after it, from 0 to 1.
+  required final double chance,
+
+  /// What the bot would have done, or `null` if that is no better, as far as it
+  /// can tell.
+  final String? better,
+
+  /// How likely the player would have won after [better].
+  final double? betterChance,
+
+  /// How likely the attacks of this turn would have won the match, if [played]
+  /// gave that up.
+  final double? winMissed,
+}) {
+  /// Decodes what [toJson] wrote.
+  factory ReviewedMove.fromJson(Map<String, Object?> json) => ReviewedMove(
+    step: json['step']! as int,
+    turn: json['turn']! as int,
+    played: json['played']! as String,
+    chance: (json['chance']! as num).toDouble(),
+    better: json['better'] as String?,
+    betterChance: (json['betterChance'] as num?)?.toDouble(),
+    winMissed: (json['winMissed'] as num?)?.toDouble(),
+  );
+
+  /// How much of the chance to win the player gave away, from 0 to 1.
+  double get loss => switch (betterChance) {
+    final better? => math.max(0, better - chance),
+    null => 0,
+  };
+
+  /// Encodes this move to JSON.
+  Map<String, Object?> toJson() => {
+    'step': step,
+    'turn': turn,
+    'played': played,
+    'chance': chance,
+    'better': ?better,
+    'betterChance': ?betterChance,
+    'winMissed': ?winMissed,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewedMove &&
+      other.step == step &&
+      other.turn == turn &&
+      other.played == played &&
+      other.chance == chance &&
+      other.better == better &&
+      other.betterChance == betterChance &&
+      other.winMissed == winMissed;
+
+  @override
+  int get hashCode =>
+      Object.hash(step, turn, played, chance, better, betterChance, winMissed);
+}
+
+/// Compares what the player at [seat] did in a finished match with what a
+/// [PlanningBot] would have done with the same knowledge.
+///
+/// No decision needs the result of another, so several of these can share the
+/// [decisions] of one match.
+class MatchReviewer {
+  /// Plays the match in [record] again. Stops where an action is refused today.
+  MatchReviewer(this.catalog, ReplayRecord record, this.seat)
+    : _actions = record.actions,
+      _engine = GameEngine(catalog, writesLog: false),
+      _bot = PlanningBot(
+        catalog,
+        // Nobody waits for a move here, so it can think longer than in a match.
+        effort: const PlanningEffort(guesses: 9, moves: 12),
+        weights: catalog.manifest.bot ?? const PlanningWeights(),
+      ) {
+    var state = _engine
+        .createMatch(
+          matchId: record.matchId,
+          p1Deck: record.p1Deck,
+          p2Deck: record.p2Deck,
+          seed: record.seed,
+          terms: record.terms,
+        )
+        .valueOrNull;
+    for (final ReplayActionEntry(:actor, :action) in record.actions) {
+      if (state == null) {
+        break;
+      }
+      _states.add(state);
+      state = _engine.applyAction(state, actor, action).valueOrNull;
+    }
+    if (state != null) {
+      _states.add(state);
+    }
+  }
+
+  final CardCatalog catalog;
+
+  /// Whose decisions these are.
+  final PlayerSeat seat;
+  final List<ReplayActionEntry> _actions;
+  final GameEngine _engine;
+  final PlanningBot _bot;
+
+  /// The match before each action, and at its end.
+  final List<GameState> _states = [];
+
+  /// A difference that is smaller says nothing.
+  static const _least = 0.04;
+
+  /// Whoever gives up is only told so if the match was still open.
+  static const _leastToGiveUp = 0.25;
+
+  /// Guesses of the hidden cards for each decision. After [_firstGuesses], only
+  /// those go on in which there may be a difference.
+  static const _guesses = 36;
+  static const _firstGuesses = 12;
+
+  /// The [ReviewedMove.step] of each decision in which [seat] had a choice.
+  late final List<int> decisions = [
+    for (var i = 0; i + 1 < _states.length; i++)
+      if (_actions[i].actor == seat &&
+          _states[i].pendingPrompt is! ChooseTurnOrderPrompt &&
+          _engine.legalActions(_states[i], seat).length > 1)
+        i,
+  ];
+
+  /// What the bot thinks of the decision at [step], one of [decisions].
+  ReviewedMove review(int step) {
+    final state = _states[step];
+    final played = _actions[step].action;
+    final planned = _bot.decide(state, seat);
+    final best = planned.action;
+    final isSame =
+        PlanningBot.distinctMoves(state, seat, [played], best).length == 1 &&
+        played is! ConcedeAction;
+    final results = <List<double>>[];
+    for (final result in _bot.tryOut(state, seat, [
+      played,
+      if (!isSame) best,
+    ])) {
+      results.add(result);
+      if (results.length >= _guesses ||
+          results.length == _firstGuesses && (isSame || !_mayDiffer(results))) {
+        break;
+      }
+    }
+    double mean(int move) =>
+        results.fold<double>(0, (sum, result) => sum + result[move]) /
+        results.length;
+    final chance = mean(0);
+    final winMissed = isSame ? null : _winMissed(step);
+    // The attacks of a whole turn are worked out more exactly than played.
+    final bestChance = isSame ? chance : math.max(mean(1), winMissed ?? 0);
+    final isWorse =
+        winMissed != null && bestChance - chance >= _least ||
+        !isSame &&
+            bestChance - chance >=
+                (played is ConcedeAction ? _leastToGiveUp : _least) &&
+            _isSure(results);
+    String told(GameAction action) =>
+        moveInWords(catalog, state, action, forPlayers: true);
+    return ReviewedMove(
+      step: step,
+      turn: state.turnNumber,
+      played: told(played),
+      chance: chance,
+      better: isWorse ? told(best) : null,
+      betterChance: isWorse ? bestChance : null,
+      winMissed: isWorse ? winMissed : null,
+    );
+  }
+
+  /// How likely the attacks of this turn won before the action at [step], if it
+  /// gave that up. An attack on the Leader never does: what the opponent then
+  /// had was luck.
+  double? _winMissed(int step) {
+    final before = _bot.winNowOf(_states[step], seat) ?? 0;
+    if (before < 0.5) {
+      return null;
+    }
+    final turn = _states[step].turnNumber;
+    final leader = _states[step].boardOf(seat.opponent).leader.instanceId;
+    if (_actions[step].action case DeclareAttackAction(:final targetInstanceId)
+        when targetInstanceId == leader) {
+      return null;
+    }
+    for (final state in _states.skip(step + 1)) {
+      if (state.isGameOver && state.winner == seat) {
+        return null;
+      }
+      if (state.isGameOver || state.turnNumber != turn) {
+        break;
+      }
+      if (state.pendingPrompt == null && state.battle == null) {
+        final after = _bot.winNowOf(state, seat) ?? 0;
+        return before - after >= 0.2 ? before : null;
+      }
+    }
+    return before;
+  }
+
+  /// Whether more guesses could still show that the second move is better.
+  static bool _mayDiffer(List<List<double>> results) {
+    final (:mean, :error) = _leadOf(results);
+    return mean + 2 * error >= _least;
+  }
+
+  /// Whether the second move is better by more than chance.
+  static bool _isSure(List<List<double>> results) {
+    final (:mean, :error) = _leadOf(results);
+    return mean > 2 * error;
+  }
+
+  /// How far the second move is ahead of the first, and how far that can be off.
+  static ({double mean, double error}) _leadOf(List<List<double>> results) {
+    final leads = [for (final result in results) result[1] - result[0]];
+    final mean =
+        leads.fold<double>(0, (sum, lead) => sum + lead) / leads.length;
+    final spread = leads.fold<double>(
+      0,
+      (sum, lead) => sum + (lead - mean) * (lead - mean),
+    );
+    return (
+      mean: mean,
+      error: math.sqrt(spread / (leads.length - 1) / leads.length),
+    );
+  }
+}

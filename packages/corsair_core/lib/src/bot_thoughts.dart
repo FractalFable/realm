@@ -117,8 +117,14 @@ class const BotThoughts({
 }
 
 /// What [action] does in [state], in a few words and with hidden cards. Each
-/// card has its instance in brackets, because there can be several copies.
-String moveInWords(CardCatalog catalog, GameState state, GameAction action) {
+/// card has its instance in brackets, because there can be several copies,
+/// unless this is [forPlayers].
+String moveInWords(
+  CardCatalog catalog,
+  GameState state,
+  GameAction action, {
+  bool forPlayers = false,
+}) {
   String card(String id) {
     final found = [
       for (final board in [state.p1, state.p2]) ...[
@@ -137,9 +143,10 @@ String moveInWords(CardCatalog catalog, GameState state, GameAction action) {
         _ => const <CardInstance>[],
       },
     ].where((card) => card.instanceId == id).firstOrNull;
-    return found == null
-        ? '[$id]'
-        : '${catalog.require(found.cardId).nameWithId} [$id]';
+    final name = found == null
+        ? null
+        : catalog.require(found.cardId).nameWithId;
+    return forPlayers ? name ?? 'a card' : [?name, '[$id]'].join(' ');
   }
 
   String cards(Iterable<String> ids) =>
@@ -156,6 +163,8 @@ String moveInWords(CardCatalog catalog, GameState state, GameAction action) {
       if (trashCharacterInstanceId != null)
         'in place of ${card(trashCharacterInstanceId)}',
     ].join(' '),
+    ActivateAbilityAction(:final sourceInstanceId) when forPlayers =>
+      'use the ability of ${card(sourceInstanceId)}',
     ActivateAbilityAction(:final sourceInstanceId, :final abilityId) =>
       'use $abilityId of ${card(sourceInstanceId)}',
     DeclareAttackAction(:final attackerInstanceId, :final targetInstanceId) =>
