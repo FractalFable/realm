@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:realm_client/realm_client.dart';
 
 import 'card_picture_store.dart';
 import 'picture_files.dart';
@@ -19,11 +21,27 @@ class CardPictures extends ChangeNotifier {
     this._store, {
     this.files = const DevicePictureFiles(),
     this.nameOf = _noName,
-  }) {
+    AppStorage? storage,
+  }) : _storage = storage ?? MemoryAppStorage() {
+    _marked = _readMarked();
     unawaited(refresh());
   }
 
   final CardPictureStore _store;
+
+  /// Keeps which pictures are marked, because a picture is only a file.
+  final AppStorage _storage;
+  static const _markedName = 'cardPictures.marked';
+  Set<String> _marked = const {};
+
+  Set<String> _readMarked() {
+    try {
+      final json = jsonDecode(_storage.read(_markedName) ?? '[]');
+      return json is List<Object?> ? {...json.whereType<String>()} : const {};
+    } on FormatException {
+      return const {};
+    }
+  }
 
   /// Where new pictures come from.
   final PictureFiles files;
@@ -77,6 +95,28 @@ class CardPictures extends ChangeNotifier {
     null => null,
   };
 
+  /// Whether the table writes the name and the numbers of the card [number] on
+  /// its own picture, because that has none.
+  bool isMarked(String number) =>
+      _marked.contains(number) && _versions.containsKey(number);
+
+  /// Changes [isMarked].
+  void mark(String number, {required bool isMarked}) {
+    if (isMarked == _marked.contains(number)) return;
+    _marked = isMarked ? {..._marked, number} : _marked.difference({number});
+    // Without room for it on the device, it is only for now.
+    _storage.write(_markedName, jsonEncode([..._marked]));
+    notifyListeners();
+  }
+
+  /// The file for the card [number], small enough for a backup. Gives `null` if
+  /// it is gone or damaged.
+  Future<Uint8List?> smallFileOf(String number) async =>
+      switch (await _store.read(number)) {
+        final bytes? => await files.cutCard(bytes, const PictureCrop()),
+        null => null,
+      };
+
   /// Shows the part [crop] of the picture in [bytes] on the card [number].
   Future<AddedPicture> add(
     String number,
@@ -95,6 +135,8 @@ class CardPictures extends ChangeNotifier {
   Future<void> remove(String number) async {
     await _store.remove(number);
     await refresh();
+    if (_isClosed || _versions.containsKey(number)) return;
+    mark(number, isMarked: false);
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
@@ -806,6 +808,45 @@ void main() {
       // An effect that takes the upgrade back makes the picture right.
       await _pumpTile(tester, inHand(better, cost: 4));
       expect(_key('corsair_tile_cost_pill'), findsNothing);
+    });
+
+    testWidgets('has its name and numbers on a drawing of the player', (
+      tester,
+    ) async {
+      final pictures = CardPictures(
+        MemoryCardPictureStore(),
+        files: FakePictureFiles(),
+      );
+      addTearDown(pictures.dispose);
+      Future<void> pump(Widget tile) =>
+          _pumpTile(tester, CardPicturesScope(pictures: pictures, child: tile));
+      final number = CardPictures.numberOf(baseChar);
+      await pictures.add(number, Uint8List(1));
+      await pump(inHand(baseChar));
+      expect(_key('corsair_tile_cost_pill'), findsNothing);
+      expect(_key('corsair_tile_true_text'), findsNothing);
+
+      pictures.mark(number, isMarked: true);
+      await tester.pumpAndSettle();
+      for (final (name, text) in [
+        ('cost_pill', '4'),
+        ('changed_counter_pill', '+1k'),
+        ('true_text', baseChar.nameWithId),
+      ]) {
+        expect(
+          find.descendant(
+            of: _key('corsair_tile_$name'),
+            matching: find.text(text),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('5000'), findsOneWidget);
+
+      await pictures.add(CardPictures.numberOf(leader), Uint8List(1));
+      pictures.mark(CardPictures.numberOf(leader), isMarked: true);
+      await pump(inHand(leader));
+      expect(_key('corsair_tile_changed_life_pill'), findsOneWidget);
     });
 
     testWidgets('covers a counter that is not its own', (tester) async {

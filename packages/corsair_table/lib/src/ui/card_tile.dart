@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/card_pictures.dart';
 import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'ability_labels.dart';
@@ -186,6 +187,7 @@ class BoardCardTile extends StatelessWidget {
       grantedKeywords: grantedKeywords,
       attachedEnergy: attachedEnergy,
       inPlay: inPlay,
+      isBare: _Marks._isBare(context, definition),
     );
     final hasTrigger = definition.hasLifeTrigger;
     final width = this.width ?? (compact ? 92.0 : 114.0);
@@ -386,6 +388,7 @@ class _Marks {
     required this.grantedKeywords,
     required this.inPlay,
     this.attachedEnergy = 0,
+    this.isBare = false,
   }) : cost = cost ?? definition.cost,
        power = definition.type == .stage ? null : power ?? definition.power;
 
@@ -396,6 +399,14 @@ class _Marks {
   final Set<CardKeyword> grantedKeywords;
   final int attachedEnergy;
   final bool inPlay;
+
+  /// Whether the picture is the player's own, and says nothing about the card.
+  final bool isBare;
+
+  static bool _isBare(BuildContext context, CardDefinition card) =>
+      CardPicturesScope.maybeOf(context)
+          ?.isMarked(CardPictures.numberOf(card)) ??
+      false;
 
   /// The card without its upgrades.
   late final CardDefinition printed = definition.changes?.before ?? definition;
@@ -411,12 +422,12 @@ class _Marks {
   late final bool showsCost =
       definition.type != .leader &&
       cost != null &&
-      (costModified || pictured != null);
+      (costModified || pictured != null || isBare);
 
   // In play, the number that counts is always in the same corner. A card in the
   // hand has only what differs from the printed one.
   late final bool showsPower =
-      power != null && (inPlay || powerModified || pictured != null);
+      power != null && (inPlay || powerModified || pictured != null || isBare);
 
   late final bool showsCounter =
       !inPlay &&
@@ -424,7 +435,8 @@ class _Marks {
           _fights &&
               pictured != null &&
               counter > 0 &&
-              counter != pictured!.counter);
+              counter != pictured!.counter ||
+          isBare && counter > 0);
 
   /// Whether the picture has a counter that is not that of the card.
   late final bool coversCounter =
@@ -432,7 +444,7 @@ class _Marks {
 
   late final bool showsLife =
       definition.type == .leader &&
-      (definition.life != printed.life || pictured != null);
+      (definition.life != printed.life || pictured != null || isBare);
 
   late final Set<CardKeyword> _now = {
     ...definition.keywords,
@@ -663,7 +675,7 @@ class CardMarks extends StatelessWidget {
             top: BoardCardTile.heightFor(width) * 0.44,
             child: _Shield(size: math.max(18, width * 0.24)),
           ),
-        if (pictured != null)
+        if (pictured != null || _marks.isBare)
           Align(
             alignment: .bottomCenter,
             child: _TrueText(
@@ -671,7 +683,9 @@ class CardMarks extends StatelessWidget {
               words: words,
               isReadable: width >= _readableWidth,
               // Down from where the text of a printed card begins.
-              height: BoardCardTile.heightFor(width) * 0.4,
+              height: pictured == null
+                  ? 0
+                  : BoardCardTile.heightFor(width) * 0.4,
             ),
           ),
       ],
@@ -883,6 +897,7 @@ class const LargeCard({
       counter: definition.counter,
       grantedKeywords: grantedKeywords,
       inPlay: false,
+      isBare: _Marks._isBare(context, definition),
     );
     final scale = (width / 110).clamp(1.0, 2.6);
     return Semantics(
