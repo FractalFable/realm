@@ -66,6 +66,28 @@ void main() {
     expect((await use(1, const Duration(minutes: 117)))?.idleMinutes, 60);
   });
 
+  test('an app can set an idle time that the admin cannot change', () async {
+    repository = AuthRepository(database(), idleLimit: const Duration(days: 9));
+    await sql('INSERT INTO auth_settings (idle_minutes) VALUES (60)');
+    await repository.createSession(
+      await addAccount(database()),
+      idHash: _hash(1),
+      deviceHash: _hash(101),
+      now: start,
+      expiresAt: start.add(const Duration(days: 30)),
+      deviceExpiresAt: start.add(const Duration(days: 30)),
+    );
+    for (final inBackground in [true, false]) {
+      final session = await use(
+        1,
+        const Duration(days: 8),
+        inBackground: inBackground,
+      );
+      expect(session?.idleMinutes, 9 * 24 * 60);
+    }
+    expect(await use(1, const Duration(days: 17)), isNull);
+  });
+
   test('a session ends after 12 hours, however much it is used', () async {
     await begin(await addAccount(database()), 1);
     for (var minutes = 0; minutes < 12 * 60; minutes += 20) {
