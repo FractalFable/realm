@@ -1,10 +1,11 @@
 # apps/tavern_guest
 
 - **Purpose**: Responsive Flutter web shell for Tavern guest ordering and discovery.
-- **Allowed deps**: `flutter_bloc`, `realm_client`, `realm_core`, `realm_ui`, `tavern_core`, `tavern_events`, `tavern_guest_order`, `tavern_menu`, `tavern_protocol`, `tavern_reservations`, `tavern_songs`, `tavern_trivia`, `tavern_venue` (zero `dart:io`, zero `grimoire_*`).
+- **Allowed deps**: `flutter_bloc`, `realm_client`, `realm_core`, `realm_ui`, `tavern_core`, `tavern_events`, `tavern_guest_order`, `tavern_menu`, `tavern_protocol`, `tavern_push_device`, `tavern_reservations`, `tavern_songs`, `tavern_trivia`, `tavern_venue` (zero `dart:io`, zero `grimoire_*`).
 - **Public API**: `lib/src/app.dart` and `lib/main.dart`.
 - **Commands**: `(cd apps/tavern_guest && flutter test --reporter=failures-only)` and `./scripts/check.sh --quiet`; start `tavern_server` with the example menu, then `node scripts/preview_app.mjs tavern_guest --api http://localhost:8080`.
 - **Ordering and calling the staff**: with a scanned code (`/t/<code>`) and the capability `onlineOrderingEnabled`; preview it with `--page /t/<code>`. With `venueCodeEnabled`, the cart of a guest at a table also asks for the code on display in the venue. Without a code, guests can order to take away if the venue also has `takeawayEnabled`, while the server says that the venue is open and staff have not paused it.
+- **Notifications**: a guest who takes away can hear that the order is ready or cancelled, if the server has `REALM_MASTER_KEY` and `PUBLIC_URL`. `web/push_worker.js` has their texts in every `GuestLanguage`, and shows one for every message. `web/flutter_bootstrap.js` keeps out Flutter's own service worker, which would end them. iPhones have none, because a page there would have to be on the Home Screen first.
 - **Songs**: with a scanned code and the capability `songRequestsEnabled`, also if guests cannot order.
 - **Reservations**: with the capability `reservationsEnabled`, with or without a scanned code. The browser keeps only the secret tokens of the guest's reservations.
 - **Events and photos**: only with the capability `eventsEnabled`, which needs a server with a database.

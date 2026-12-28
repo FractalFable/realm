@@ -4,6 +4,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/my_orders_cubit.dart';
+import 'order_notices_card.dart';
 import 'order_strings.dart';
 
 /// Says how the guest's newest order is doing, and opens all of them. Takes no
@@ -47,8 +48,8 @@ class MyOrdersBar extends StatelessWidget {
   }
 }
 
-/// Everything the guest ordered, newest first. Needs a [MyOrdersCubit] above
-/// it.
+/// Everything the guest ordered, newest first. Needs a [MyOrdersCubit] and an
+/// `OrderNoticesCubit` above it.
 class MyOrdersPage extends StatelessWidget {
   /// Creates the page in the language [languageCode].
   const MyOrdersPage({required this.languageCode, super.key});
@@ -69,6 +70,7 @@ class MyOrdersPage extends StatelessWidget {
               key: const ValueKey('tavern_order_mine_list'),
               padding: const EdgeInsets.all(16),
               children: [
+                OrderNoticesCard(languageCode: languageCode),
                 for (final order in orders)
                   _OrderCard(
                     key: ValueKey('tavern_order_${order.id}'),

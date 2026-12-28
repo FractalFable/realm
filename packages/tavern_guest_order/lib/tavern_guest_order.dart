@@ -5,6 +5,7 @@ library;
 export 'src/cubit/bill_cubit.dart';
 export 'src/cubit/cart_cubit.dart';
 export 'src/cubit/my_orders_cubit.dart';
+export 'src/cubit/order_notices_cubit.dart';
 export 'src/cubit/table_calls_cubit.dart';
 export 'src/cubit/table_cubit.dart';
 export 'src/payment/no_payment_page.dart'
@@ -18,6 +19,7 @@ export 'src/ui/bill_page.dart';
 export 'src/ui/cart_page.dart';
 export 'src/ui/my_orders_page.dart';
 export 'src/ui/options_button.dart';
+export 'src/ui/order_notices_card.dart';
 export 'src/ui/quantity_buttons.dart';
 export 'src/ui/table_call_buttons.dart';
 export 'src/ui/table_notice.dart';
