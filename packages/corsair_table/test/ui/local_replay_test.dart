@@ -60,6 +60,33 @@ void main() {
   }
 
   group('local replay recording', () {
+    testWidgets('a replay dims no card of the hand', (tester) async {
+      final cubit = TableCubit(catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.startSoloBot(
+        playerDeck: redDeck,
+        botDeck: blueDeck,
+        seed: 77,
+      );
+      await finishSetupToMain(cubit);
+      final step = cubit.buildLocalReplay()!.actions.length;
+      await cubit.concede();
+      await cubit.openLocalReplay();
+      cubit.seekReplay(step);
+      await pumpTable(tester, cubit);
+      final active = cubit.state as TableActive;
+      expect(active.projectedState.activePlayer, active.bottomSeat);
+      expect(active.projectedState.phase, TurnPhase.main);
+      final hand = tester.widgetList<BoardCardTile>(
+        find.descendant(
+          of: _key('corsair_replay_bar'),
+          matching: find.byType(BoardCardTile),
+        ),
+      );
+      expect(hand, isNotEmpty);
+      expect(hand.where((tile) => tile.dimmed || tile.lacksEnergy), isEmpty);
+    });
+
     test('records solo bot match and opens deterministic replay', () async {
       final cubit = TableCubit(catalog: catalog);
       addTearDown(cubit.close);
