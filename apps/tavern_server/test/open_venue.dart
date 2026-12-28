@@ -42,6 +42,7 @@ Future<OpenVenue> openVenue(
   Map<String, String> environment = const {},
   Uri? publicUrl,
   HttpClient? http,
+  Duration notificationRetryAfter = PushService.defaultRetryAfter,
   Uri? besteron,
   Uri? messages,
   WeatherService? weather,
@@ -56,6 +57,7 @@ Future<OpenVenue> openVenue(
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
     publicUrl: publicUrl,
     http: http,
+    notificationRetryAfter: notificationRetryAfter,
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
   final onlinePayments = database.onlinePayments(besteronStandIn: besteron);
