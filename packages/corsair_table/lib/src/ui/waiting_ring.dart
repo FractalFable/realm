@@ -18,6 +18,10 @@ class const WaitingRing({
 
   /// The corners of the [child].
   final BorderRadius corners = .zero,
+
+  /// How far it also shines around the [child], which finds one card among many.
+  /// Leave it at 0 where something cuts off what is outside of the [child].
+  final double reach = 0,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -76,17 +80,23 @@ class _WaitingRingState extends State<WaitingRing>
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: widget.isOn
+  Widget build(BuildContext context) {
+    _RingPainter? painter({required bool isBehind}) => widget.isOn
         ? _RingPainter(
             pulse: _pulse,
             isStill: !_isBeating,
             color: widget.color ?? context.colors.ember,
             corners: widget.corners,
+            reach: widget.reach,
+            isBehind: isBehind,
           )
-        : null,
-    child: widget.child,
-  );
+        : null;
+    return CustomPaint(
+      painter: widget.reach > 0 ? painter(isBehind: true) : null,
+      foregroundPainter: painter(isBehind: false),
+      child: widget.child,
+    );
+  }
 }
 
 class _RingPainter({
@@ -94,6 +104,10 @@ class _RingPainter({
   required final bool isStill,
   required final Color color,
   required final BorderRadius corners,
+  required final double reach,
+
+  /// Whether this is the shine around the child, and not the border on it.
+  required final bool isBehind,
 }) extends CustomPainter {
   this : super(repaint: pulse);
 
@@ -101,7 +115,16 @@ class _RingPainter({
   void paint(Canvas canvas, Size size) {
     final strength = isStill ? 1.0 : math.sin(math.pi * pulse.value);
     final edge = corners.toRRect(Offset.zero & size);
-    final width = 2 + 3 * strength;
+    if (isBehind) {
+      canvas.drawRRect(
+        edge.inflate(reach / 2 * strength),
+        Paint()
+          ..color = color.withValues(alpha: 0.9 * strength)
+          ..maskFilter = .blur(.normal, reach / 3),
+      );
+      return;
+    }
+    final width = 2 + (reach > 0 ? 5 : 3) * strength;
     Paint line(double width, double alpha) => Paint()
       ..style = .stroke
       ..strokeWidth = width
@@ -120,5 +143,8 @@ class _RingPainter({
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.isStill != isStill || old.color != color || old.corners != corners;
+      old.isStill != isStill ||
+      old.color != color ||
+      old.corners != corners ||
+      old.reach != reach;
 }

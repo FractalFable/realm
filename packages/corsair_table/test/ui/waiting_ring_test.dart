@@ -197,6 +197,74 @@ void main() {
     });
   }
 
+  for (final (size, brightness, color) in const [
+    (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
+    (Size(390, 844), Brightness.light, 0xFF6B2D5C),
+  ]) {
+    testWidgets('only cards that can block pulse at $size', (tester) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      final blocker = catalog.manifest.cards
+          .firstWhere(
+            (card) =>
+                card.type == .character &&
+                card.keywords.contains(CardKeyword.blocker),
+          )
+          .id;
+      final other = catalog.manifest.cards
+          .firstWhere(
+            (card) =>
+                card.type == .character &&
+                !card.keywords.contains(CardKeyword.blocker),
+          )
+          .id;
+      GameState at(BattleStep step) {
+        final state = attack(step: step);
+        return state.copyWith(
+          p1: state.p1.copyWith(
+            characters: [
+              CardInstance(instanceId: 'p1_ready', cardId: blocker),
+              CardInstance(
+                instanceId: 'p1_rested',
+                cardId: blocker,
+                rested: true,
+              ),
+              CardInstance(instanceId: 'p1_other', cardId: other),
+            ],
+          ),
+        );
+      }
+
+      bool pulses(String id) => tester
+          .widgetList<WaitingRing>(
+            find.descendant(
+              of: find.byKey(ValueKey('corsair_card_$id')),
+              matching: find.byType(WaitingRing),
+            ),
+          )
+          .single
+          .isOn;
+
+      await show(at(.block));
+      expect(pulses('p1_ready'), isTrue);
+      expect(pulses('p1_rested'), isFalse);
+      expect(pulses('p1_other'), isFalse);
+      expect(pulses(start.p1.leader.instanceId), isFalse);
+      // The attacker cannot answer for them.
+      await show(at(.block), viewer: .p2);
+      // The sides change places, and the card that leaves fades out.
+      await tester.pumpAndSettle();
+      expect(pulses('p1_ready'), isFalse);
+      await show(at(.counter));
+      await tester.pumpAndSettle();
+      expect(pulses('p1_ready'), isFalse);
+    });
+  }
+
   testWidgets('the ring pulses, rests, and stands still on demand', (
     tester,
   ) async {
@@ -240,5 +308,13 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(moves(), isFalse);
     }
+  });
+
+  testWidgets('a ring that was never on goes away quietly', (tester) async {
+    await tester.pumpWidget(
+      const WaitingRing(isOn: false, child: SizedBox.expand()),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
   });
 }

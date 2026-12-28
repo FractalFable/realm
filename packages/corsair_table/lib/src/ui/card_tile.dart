@@ -10,6 +10,7 @@ import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 import 'effect_text.dart';
+import 'waiting_ring.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
 Color cardColorAccent(CardColor color, Brightness brightness) {
@@ -233,86 +234,98 @@ class BoardCardTile extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: height,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.raised,
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [
-                BoxShadow(
-                  color: borderColor,
-                  blurRadius: borderWidth > 1 ? 10 : 2,
-                  spreadRadius: borderWidth > 1 ? 1 : 0,
-                ),
-                if (isPointedAt)
-                  BoxShadow(color: colors.ink, blurRadius: 16, spreadRadius: 3),
-              ],
-            ),
+          child: WaitingRing(
+            // The attack waits for these, and they are all over the table.
+            isOn: cue == .block,
+            reach: width * 0.16,
+            corners: .circular(10),
             child: DecoratedBox(
-              position: .foreground,
               decoration: BoxDecoration(
+                color: colors.raised,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: borderColor, width: borderWidth),
+                boxShadow: [
+                  BoxShadow(
+                    color: borderColor,
+                    blurRadius: borderWidth > 1 ? 10 : 2,
+                    spreadRadius: borderWidth > 1 ? 1 : 0,
+                  ),
+                  if (isPointedAt)
+                    BoxShadow(
+                      color: colors.ink,
+                      blurRadius: 16,
+                      spreadRadius: 3,
+                    ),
+                ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: _pressable(
-                  MediaQuery(
-                    data: MediaQuery.of(context)
-                        .copyWith(textScaler: .linear(scale)),
-                    child: Stack(
-                      fit: .expand,
-                      children: [
-                        CardArt(
-                          card: definition,
-                          builder: artBuilder,
-                          fallback: DrawnCard(
-                            definition: definition,
-                            words: words,
-                            counter: inPlay || marks.showsCounter ? 0 : counter,
-                            hasTrigger: !inPlay && hasTrigger,
-                            showsCost: !marks.showsCost,
-                            showsPower: !marks.showsPower,
-                            showsLife: !marks.showsLife,
-                          ),
-                        ),
-                        if (faded || rested)
-                          ColoredBox(
-                            key: ValueKey(
-                              'corsair_tile_${faded ? 'faded' : 'rested'}',
+              child: DecoratedBox(
+                position: .foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor, width: borderWidth),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: _pressable(
+                    MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: .linear(scale)),
+                      child: Stack(
+                        fit: .expand,
+                        children: [
+                          CardArt(
+                            card: definition,
+                            builder: artBuilder,
+                            fallback: DrawnCard(
+                              definition: definition,
+                              words: words,
+                              counter: inPlay || marks.showsCounter
+                                  ? 0
+                                  : counter,
+                              hasTrigger: !inPlay && hasTrigger,
+                              showsCost: !marks.showsCost,
+                              showsPower: !marks.showsPower,
+                              showsLife: !marks.showsLife,
                             ),
-                            color: colors.ground.withValues(
-                              alpha: faded ? 0.5 : 0.25,
-                            ),
                           ),
-                        // Below the numbers, which stay whole.
-                        if (isPointedAt)
-                          _PointerRing(
+                          if (faded || rested)
+                            ColoredBox(
+                              key: ValueKey(
+                                'corsair_tile_${faded ? 'faded' : 'rested'}',
+                              ),
+                              color: colors.ground.withValues(
+                                alpha: faded ? 0.5 : 0.25,
+                              ),
+                            ),
+                          // Below the numbers, which stay whole.
+                          if (isPointedAt)
+                            _PointerRing(
+                              width: width,
+                              inset: borderWidth > 1 ? borderWidth : 0,
+                            ),
+                          _CustomBorder(
+                            isShown: definition.changes != null,
                             width: width,
+                            // Inside the one that says what can be done with it.
                             inset: borderWidth > 1 ? borderWidth : 0,
-                          ),
-                        _CustomBorder(
-                          isShown: definition.changes != null,
-                          width: width,
-                          // Inside the one that says what can be done with it.
-                          inset: borderWidth > 1 ? borderWidth : 0,
-                          child: CardMarks._(
-                            marks,
-                            words: words,
-                            width: width,
-                            scale: scale,
-                            showsShield: showsShield,
-                          ),
-                        ),
-                        if (cue != null && cue.isAsked)
-                          Align(
-                            alignment: const Alignment(0, 0.1),
-                            child: _CueSign(
-                              cue: cue,
-                              size: width * 0.34,
-                              place: place,
+                            child: CardMarks._(
+                              marks,
+                              words: words,
+                              width: width,
+                              scale: scale,
+                              showsShield: showsShield,
                             ),
                           ),
-                      ],
+                          if (cue != null && cue.isAsked)
+                            Align(
+                              alignment: const Alignment(0, 0.1),
+                              child: _CueSign(
+                                cue: cue,
+                                size: width * 0.34,
+                                place: place,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
