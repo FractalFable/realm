@@ -1,0 +1,35 @@
+import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+/// Keeps the review of the match on the table below it.
+class MatchReviewScope extends StatelessWidget {
+  /// Creates a [MatchReviewScope].
+  const MatchReviewScope({required this.child, super.key});
+
+  /// Has a table with [buildMatchReview].
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocProvider(create: (_) => MatchReviewCubit(), child: child);
+}
+
+/// The review of the player at the bottom of the table.
+Widget buildMatchReview(
+  BuildContext context,
+  TableActive replay, {
+  required bool isCompact,
+}) {
+  final table = context.read<TableCubit>();
+  return MatchReviewPanel(
+    catalog: table.catalog,
+    record: replay.replayRecord!,
+    seat: replay.bottomSeat,
+    name: replay.bottomHandle,
+    step: replay.replayStep ?? 0,
+    onSeek: table.seekReplay,
+    isCompact: isCompact,
+  );
+}

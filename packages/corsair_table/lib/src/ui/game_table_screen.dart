@@ -140,6 +140,14 @@ Widget _draggableCard({
   child: child,
 );
 
+/// Builds the review of the match that [replay] shows, in a column beside the
+/// table, or with [isCompact] in a few lines above the buttons of the replay.
+typedef ReplayReviewBuilder = Widget Function(
+  BuildContext context,
+  TableActive replay, {
+  required bool isCompact,
+});
+
 /// Responsive interactive playmat for solo bot, goldfish, online, and replay
 /// matches.
 ///
@@ -151,8 +159,12 @@ class GameTableScreen extends StatelessWidget {
     this.nowMs,
     this.cardArtBuilder,
     this.storage,
+    this.reviewBuilder,
     super.key,
   });
+
+  /// Shows what there is to learn from the match while its replay is open.
+  final ReplayReviewBuilder? reviewBuilder;
 
   /// Draws the artwork of a card, for an app that has some.
   final CardArtBuilder? cardArtBuilder;
@@ -209,6 +221,7 @@ class GameTableScreen extends StatelessWidget {
           onBack: onBack,
           nowMs: nowMs,
           storage: storage,
+          reviewBuilder: reviewBuilder,
         ),
       ),
     },
@@ -300,9 +313,11 @@ class _ActivePlaymat extends StatefulWidget {
     this.onBack,
     this.nowMs,
     this.storage,
+    this.reviewBuilder,
   });
 
   final TableActive active;
+  final ReplayReviewBuilder? reviewBuilder;
   final CardCatalog catalog;
   final VoidCallback? onBack;
   final int Function()? nowMs;
@@ -443,10 +458,16 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   /// Whether that column is high enough to show a card, or the log.
   static bool _hasRoomyRail(Size page) => _hasRail(page) && page.height >= 600;
 
+  /// Whether there is room for a column between the table and the other one.
   static bool _canDockLog(Size page) =>
       _hasRail(page) && page.width >= 1180 && page.height >= 560;
 
   static const _dockedLogWidth = 320.0;
+
+  Widget? _review({required bool isCompact}) =>
+      widget.active.mode == .replay && widget.active.replayRecord != null
+      ? widget.reviewBuilder?.call(context, widget.active, isCompact: isCompact)
+      : null;
 
   Widget _buildScaffold(BuildContext context) => RealmPage(
     child: SafeArea(
@@ -490,7 +511,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     final catalog = widget.catalog;
     final hasRail = _hasRail(page);
     final isRoomy = _hasRoomyRail(page);
-    final docksLog = _actionLogDocked && _canDockLog(page);
+    final canDock = _canDockLog(page);
+    final docksLog = _actionLogDocked && canDock;
+    // There is only room for one of the two, and the log can be closed.
+    final review = canDock && !docksLog ? _review(isCompact: false) : null;
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final panel = _panel(isRoomy: isRoomy, isTall: page.height >= 760);
     final icons = _TableIcons(
@@ -519,7 +543,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         ? Size(
             page.width -
                 _SideRail.widthFor(page.width) -
-                (docksLog ? _dockedLogWidth : 0),
+                (docksLog || review != null ? _dockedLogWidth : 0),
             page.height,
           )
         : Size(
@@ -536,6 +560,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       metrics: metrics,
       isCompact: !hasRail,
       hasTray: !isRoomy,
+      review: canDock ? null : _review(isCompact: true),
     );
     if (hasRail) {
       return CardPreviewHost(
@@ -560,6 +585,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 ],
               ),
             ),
+            if (review != null) SizedBox(width: _dockedLogWidth, child: review),
             if (docksLog)
               SizedBox(
                 width: _dockedLogWidth,
@@ -650,6 +676,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     required TableMetrics metrics,
     required bool isCompact,
     required bool hasTray,
+    required Widget? review,
   }) {
     final active = widget.active;
     final catalog = widget.catalog;
@@ -684,6 +711,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 active: active,
                 catalog: catalog,
                 compact: isCompact,
+                review: review,
               ),
             ),
           )
@@ -2445,7 +2473,11 @@ class _ReplayDock extends StatelessWidget {
     required this.active,
     required this.catalog,
     required this.compact,
+    this.review,
   });
+
+  /// Above everything else.
+  final Widget? review;
 
   final TableActive active;
   final CardCatalog catalog;
@@ -2477,6 +2509,7 @@ class _ReplayDock extends StatelessWidget {
             mainAxisSize: .min,
             spacing: 8,
             children: [
+              ?review,
               if (visibleHand != null && visibleHand.isNotEmpty)
                 SizedBox(
                   height: compact ? 116 : 144,
@@ -2726,7 +2759,8 @@ Future<void> _openImportReplayDialog(
     return;
   }
   RealmToasts.of(context).clear();
-  await cubit.loadReplay(record: record);
+  // A match that was copied on a device is one of its player, who is the first.
+  await cubit.loadReplay(record: record, viewer: .p1);
 }
 
 class _ImportReplayDialog extends StatefulWidget {

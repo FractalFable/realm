@@ -199,12 +199,62 @@ void main() {
   });
 
   group('local replay & auto-play UI', () {
+    for (final (size, isCompact) in const [
+      (Size(1920, 1080), false),
+      (Size(390, 844), true),
+    ]) {
+      testWidgets('has room for a review at $size', (tester) async {
+        final cubit = TableCubit(catalog: catalog);
+        addTearDown(cubit.close);
+        await cubit.startGoldfish(playerDeck: redDeck, seed: 31);
+        await finishSetupToMain(cubit);
+        await cubit.concede();
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF6B2D5C,
+            ),
+            home: BlocProvider.value(
+              value: cubit,
+              child: GameTableScreen(
+                reviewBuilder: (_, replay, {required isCompact}) =>
+                    Text('Review $isCompact ${replay.replayStep}'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Review '), findsOneWidget); // The button.
+
+        await cubit.openLocalReplay();
+        await tester.pumpAndSettle();
+        expect(find.text('Review $isCompact 0'), findsOneWidget);
+        cubit.stepReplay(1);
+        await tester.pumpAndSettle();
+        expect(find.text('Review $isCompact 1'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        if (!isCompact) {
+          // The log takes its place until it is closed.
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+          await tester.pumpAndSettle();
+          expect(find.text('Review false 1'), findsNothing);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+          await tester.pumpAndSettle();
+          expect(find.text('Review false 1'), findsOneWidget);
+        }
+      });
+    }
+
     for (final (brightness, seed, size, label) in const [
       (Brightness.light, 0xFF6B2D5C, Size(1280, 800), 'desktop light plum'),
       (Brightness.dark, 0xFF0B6E4F, Size(360, 800), 'mobile dark teal'),
     ]) {
       testWidgets(
-        'game-over shows Watch Replay & Copy Replay JSON and opens replay '
+        'game-over shows Review Match & Copy Replay JSON and opens replay '
         'controls ($label)',
         (tester) async {
           String? copiedText;

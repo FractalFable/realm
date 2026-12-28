@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_client/realm_client.dart';
 
 import 'app_version.dart';
+import 'match_review.dart';
 
 /// A match against the bot that belongs to a solo mode with matches of its own.
 @immutable
@@ -184,13 +185,16 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     value: _table,
     child: BlocListener<TableCubit, TableState>(
       listener: _onTable,
-      child: GameTableScreen(
-        onBack: widget.onLeave,
-        storage: widget.storage,
-        cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-          card: card,
-          catalog: _match.catalog,
-          fallback: fallback,
+      child: MatchReviewScope(
+        child: GameTableScreen(
+          onBack: widget.onLeave,
+          storage: widget.storage,
+          reviewBuilder: buildMatchReview,
+          cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+            card: card,
+            catalog: _match.catalog,
+            fallback: fallback,
+          ),
         ),
       ),
     ),

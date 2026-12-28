@@ -31,6 +31,9 @@ class MatchReviewState {
   /// The decisions that were reviewed, in the order of the match.
   final List<ReviewedMove> moves;
 
+  /// Whether the player had nothing to decide at all.
+  bool get isEmpty => progress == .done && moves.isEmpty;
+
   /// The most moments, so that they stay few enough to learn from.
   static const maxMoments = 8;
 
