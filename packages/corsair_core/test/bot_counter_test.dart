@@ -35,18 +35,22 @@ void main() {
         'keywords': ['blocker'],
       },
     ),
-    card(
-      'ALARM',
-      ability: {'trigger': 'onOpponentAttack'},
-      effects: [
-        {
-          'kind': 'modifyPower',
-          'target': at('leaderOrCharacter'),
-          'delta': 1000,
-          'duration': 'thisBattle',
-        },
-      ],
-    ),
+    for (final (id, trigger) in [
+      ('ALARM', 'onOpponentAttack'),
+      ('HORN', 'whenAttacking'),
+    ])
+      card(
+        id,
+        ability: {'trigger': trigger},
+        effects: [
+          {
+            'kind': 'modifyPower',
+            'target': at('leaderOrCharacter'),
+            'delta': 1000,
+            'duration': 'thisBattle',
+          },
+        ],
+      ),
     card('BIG', more: {'power': 7000}),
   ]);
   final bot = SoloBot(match.catalog, difficulty: .planning);
@@ -136,5 +140,20 @@ void main() {
         .expand((action) => action.targetInstanceIds);
     expect(kept, containsAll(['p2_leader', 'wall']));
     expect(kept, isNot(contains('plain')));
+
+    // The attacker's own Blocker has nothing to block.
+    final own = match.attack(
+      match.state(mine: ['HORN', 'WALL']),
+      'horn',
+      'p2_leader',
+    );
+    expect(match.choices(own), containsAll(['horn', 'wall']));
+    expect(
+      bot
+          .withoutWaste(match.engine.legalActions(own, .p1), own, .p1)
+          .whereType<SelectTargetsAction>()
+          .expand((action) => action.targetInstanceIds),
+      ['horn'],
+    );
   });
 }
