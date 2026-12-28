@@ -152,8 +152,8 @@ class _CorsairAppState extends State<CorsairApp> {
               isServerGone: () =>
                   widget.dependencies.sessionStatus?.isServerGone ?? false,
               onReconnect: () {
-                unawaited(_authCubit.bootstrap());
                 unawaited(_lobbyCubit.load());
+                return _authCubit.bootstrap();
               },
               onOpenMatch: (matchId) =>
                   _router.go(CorsairRoutes.match(matchId)),
@@ -1158,7 +1158,7 @@ class _LobbyTabView extends StatefulWidget {
   final VoidCallback onContinueSolo;
   final VoidCallback onContinueGoldfish;
   final bool Function() isServerGone;
-  final VoidCallback onReconnect;
+  final Future<void> Function() onReconnect;
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final void Function(MatchRecord match) onReviewMatch;
