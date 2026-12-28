@@ -9,4 +9,6 @@
   - `LobbyCubit` cancels its `liveSignals()` subscription in `close()` and guards every `emit()` after async boundaries with `isClosed`.
   - Only server-validated decks (`SavedDeckDto.isValid == true`) may be selected for matchmaking or room creation/joining; when none are valid, actions stay disabled and the deck builder shortcut is offered.
   - Zero copyrighted/trademarked names or hardcoded `http(s)://` URLs in `lib/`.
+  - After a dialog closes, look at the state of the cubit again before changing anything: a search or a request may have started meanwhile. Test that case.
+  - A change of the look is tested from 320 px with text twice as large to full HD, in light and dark. Heights are measured at phone width with the letters of the app (`loadRealmFonts`).
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.
