@@ -75,6 +75,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
 
+    // Some programs that bring the window to the front give the keyboard to the
+    // window itself, and then the app would get no keys.
+    case WM_SETFOCUS:
+      if (flutter_controller_ && flutter_controller_->view()) {
+        ::SetFocus(flutter_controller_->view()->GetNativeWindow());
+        return 0;
+      }
+      break;
+
     case WM_DISPLAYCHANGE:
       if (window_controls_) {
         window_controls_->Refill();
