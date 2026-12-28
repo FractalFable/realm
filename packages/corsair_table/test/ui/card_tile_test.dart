@@ -119,7 +119,11 @@ void main() {
           expect(find.text('↓'), cost < 4 ? findsOneWidget : findsNothing);
           expect(
             _statPillDecoration(tester, 'corsair_tile_cost_pill').color,
-            const Color(0xFFC62828),
+            const Color(0xFF2B2224),
+          );
+          expect(
+            tester.widget<Text>(find.text(text)).style!.color,
+            const Color(0xFFFF9D94),
           );
         }
       });

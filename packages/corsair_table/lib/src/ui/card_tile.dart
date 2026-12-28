@@ -414,17 +414,17 @@ class BoardCardTile extends StatelessWidget {
   }
 }
 
-/// Takes most of the color and light from what is below it. In both themes it
+/// Takes some of the color and light from what is below it. In both themes it
 /// gets darker, because a lighter card would look like a chosen one.
 class const _Dimmed() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const DecoratedBox(
     key: ValueKey('corsair_tile_dimmed'),
     decoration: BoxDecoration(
-      color: Color(0xD9808080),
+      color: Color(0x59808080),
       backgroundBlendMode: .saturation,
     ),
-    child: ColoredBox(color: Color(0x8C000000)),
+    child: ColoredBox(color: Color(0x4D000000)),
   );
 }
 
@@ -1388,7 +1388,7 @@ class _StatPill extends StatelessWidget {
   });
 
   /// The number [value], with an arrow and a color if it is not the [printed]
-  /// one. One that [isRefused] is red, whatever is printed.
+  /// one. One that [isRefused] has a red number, whatever is printed.
   factory _StatPill.number(
     BuildContext context, {
     required int value,
@@ -1427,9 +1427,9 @@ class _StatPill extends StatelessWidget {
     );
   }
 
-  // A real red in both themes: the one for text is pink in the dark theme.
-  static const _refused = Color(0xFFC62828);
-  static const _onRefused = Color(0xFFFFFFFF);
+  // A quiet hint on a dark card, the same in both themes: only the number is red.
+  static const _refused = Color(0xFF2B2224);
+  static const _onRefused = Color(0xFFFF9D94);
 
   final String? prefix;
   final IconData? icon;
