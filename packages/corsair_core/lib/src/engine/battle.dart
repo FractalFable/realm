@@ -318,6 +318,8 @@ extension _Battle on GameEngine {
           explained: {card.instanceId},
           explainsEnergy: true,
         );
+        // Its own effects come before the reactions to it, and can ask.
+        next = _remember(next, .eventPlayed, actor, card);
         if (next.conditionsMet(
               actor,
               ability.conditions,
@@ -325,7 +327,13 @@ extension _Battle on GameEngine {
               sourceInstanceId: card.instanceId,
             ) &&
             _canPayCosts(next, actor, card, ability.costs) == null) {
-          final chosen = _chosenCosts(next, actor, card, ability.costs);
+          final chosen = _chosenCosts(
+            next,
+            actor,
+            card,
+            ability.costs,
+            effects: ability.effects,
+          );
           next = _payCosts(next, actor, card, ability.costs);
           next = _executeEffectQueue(
             next,
@@ -335,7 +343,7 @@ extension _Battle on GameEngine {
             effects: [...chosen, ...ability.effects],
           );
         }
-        return EngineOk(_reactToEvent(next, card));
+        return EngineOk(_reactToEvent(next, actor, card));
       }
 
       return EngineErr(
@@ -404,6 +412,12 @@ extension _Battle on GameEngine {
         targetInstanceIds: [battle.targetInstanceId],
         message: 'The attack hit ($attackerPower against $defenderPower).',
       );
+    }
+    if (targetDef.type == .character) {
+      next = _remember(next, .battledCharacter, battle.attackerSeat, attacker);
+    }
+    if (catalog.require(attacker.cardId).type == .character) {
+      next = _remember(next, .battledCharacter, battle.defenderSeat, target);
     }
     if (!hits || targetDef.type == .character) {
       final fallen = [

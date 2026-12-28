@@ -314,12 +314,12 @@ extension _Prompts on GameEngine {
     final toPlay = switch (effect) {
       PlayCardEffect(chosenId: null) => effect.eachOf(
         chosenIds,
-        costOf: (ids) => _costOf(state, ids),
+        bind: (steps, ids) => _withChosen(state, steps, ids),
       ),
-      WithTargetEffect(:final effects) => withChosen(
+      WithTargetEffect(:final effects) => _withChosen(
+        state,
         effects,
         chosenIds,
-        cost: _costOf(state, chosenIds),
       ),
       PayOrMoreEffect(:final cost) => [cost.paidWith(chosenIds)],
       MoveCardsEffect(:final to) when to.ends != null => effect.eachOf(
@@ -378,7 +378,7 @@ extension _Prompts on GameEngine {
       effects: [
         ...toPlay,
         ...effect is PayOrMoreEffect
-            ? withPaid(prompt.remainingEffects, chosenIds.length)
+            ? _withPaid(state, prompt.remainingEffects, chosenIds)
             : prompt.remainingEffects,
       ],
     );
@@ -442,6 +442,9 @@ extension _Prompts on GameEngine {
         ),
       );
     }
+    if (prompt.firstToDeck) {
+      return done(_firstToDeck(state, prompt, order));
+    }
     final pile = [
       ...order,
       ...(prompt.life ? board.life : board.deck).skip(prompt.cards.length),
@@ -474,6 +477,44 @@ extension _Prompts on GameEngine {
       hiddenFor: prompt.player,
     );
     return done(next);
+  }
+
+  /// Puts the first of [order], all Life cards of a player, on their deck, and
+  /// the others back.
+  GameState _firstToDeck(
+    GameState state,
+    ArrangeCardsPrompt prompt,
+    List<CardInstance> order,
+  ) {
+    final before = _bumpSeq(state).copyWith(clearPrompt: true);
+    final board = before.boardOf(prompt.owner);
+    final who = prompt.player.name.toUpperCase();
+    final after = _appendLog(
+      before.withBoard(
+        prompt.owner,
+        board.copyWith(
+          life: order.sublist(1),
+          deck: [
+            ..._faceDown([order.first]),
+            ...board.deck,
+          ],
+        ),
+      ),
+      actor: prompt.player,
+      type: 'cardsArranged',
+      kind: 'ability',
+      message:
+          '$who looked at all ${catalog.words.life} cards and put one on top '
+          'of the deck.',
+      hidden:
+          '$who put ${_namesOf([order.first])} from ${catalog.words.life} on '
+          'top of the deck'
+          '${order.length < 2 ? '' : '. From the top of ${catalog.words.life}: ${_namesOf(order.sublist(1))}'}.',
+      hiddenFor: prompt.player,
+    );
+    return _reactToLifeLost(before, after, [
+      order.first,
+    ], effectOf: prompt.controller ?? prompt.player);
   }
 
   EngineResult<GameState> _resolveSelectRevealed(

@@ -301,6 +301,7 @@ sealed class ProjectedPrompt {
           ],
           toBottom: json['toBottom']! as bool,
           atBottom: json['atBottom'] as bool? ?? false,
+          firstToDeck: json['firstToDeck'] as bool? ?? false,
         ),
       ),
       'selectFromRevealed' => VisiblePrompt(
@@ -418,6 +419,7 @@ class ProjectedGameState implements MatchView {
     List<KeywordModifier> keywordModifiers = const [],
     List<Restriction> restrictions = const [],
     this.handsTrashed = const {},
+    this.remembered = const {},
     this.nextTurnOf,
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
@@ -468,6 +470,10 @@ class ProjectedGameState implements MatchView {
       for (final seat in (json['handsTrashed'] as List<Object?>?) ?? const [])
         PlayerSeat.fromName(seat! as String),
     },
+    remembered: {
+      for (final raw in (json['remembered'] as List<Object?>?) ?? const [])
+        turnMemoryFromJson(_castMap(raw)),
+    },
     nextTurnOf: json['nextTurnOf'] == null
         ? null
         : PlayerSeat.fromName(json['nextTurnOf']! as String),
@@ -493,6 +499,8 @@ class ProjectedGameState implements MatchView {
 
   @override
   final Set<PlayerSeat> handsTrashed;
+  @override
+  final Set<TurnMemory> remembered;
 
   /// Who takes the turn after this one, if an effect says so.
   final PlayerSeat? nextTurnOf;
@@ -590,6 +598,7 @@ class ProjectedGameState implements MatchView {
         keywordModifiers: keywordModifiers,
         restrictions: restrictions,
         handsTrashed: handsTrashed,
+        remembered: remembered,
         nextTurnOf: nextTurnOf,
         pendingPrompt: pendingPrompt,
         pendingTriggers: pendingTriggers,
@@ -631,6 +640,8 @@ class ProjectedGameState implements MatchView {
       'restrictions': [for (final r in restrictions) r.toJson()],
     if (handsTrashed.isNotEmpty)
       'handsTrashed': [for (final seat in handsTrashed) seat.name],
+    if (remembered.isNotEmpty)
+      'remembered': [for (final m in remembered) turnMemoryToJson(m)],
     if (nextTurnOf != null) 'nextTurnOf': nextTurnOf!.name,
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
@@ -661,6 +672,7 @@ ProjectedGameState projectGameState(GameState state, ViewerRole viewer) =>
       keywordModifiers: state.keywordModifiers,
       restrictions: state.restrictions,
       handsTrashed: state.handsTrashed,
+      remembered: state.remembered,
       nextTurnOf: state.nextTurnOf,
       pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
       pendingTriggers: _projectPendingTriggers(state),

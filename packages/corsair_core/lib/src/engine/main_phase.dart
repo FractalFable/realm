@@ -286,7 +286,13 @@ extension _MainPhase on GameEngine {
         ),
       );
     }
-    final chosen = _chosenCosts(next, actor, card, ability.costs);
+    final chosen = _chosenCosts(
+      next,
+      actor,
+      card,
+      ability.costs,
+      effects: ability.effects,
+    );
     next = _payCosts(next, actor, card, ability.costs);
     next = _appendLog(
       next,

@@ -180,26 +180,46 @@ extension _Targets on GameEngine {
     return null;
   }
 
-  /// What the cards [ids] cost together, also those in a deck or in Life.
-  int _costOf(GameState state, List<String> ids) {
-    var sum = 0;
-    for (final seat in PlayerSeat.values) {
-      final board = state.boardOf(seat);
-      for (final card in [
-        ...board.hand,
-        ...board.trash,
-        ...board.life,
-        ...board.deck,
-        ...board.characters,
-        ?board.stage,
-      ]) {
-        if (ids.contains(card.instanceId)) {
-          sum += state.effectiveCost(card, catalog);
-        }
-      }
-    }
-    return sum;
+  /// The cards [ids], wherever they are.
+  Iterable<CardInstance> _cardsOf(GameState state, List<String> ids) =>
+      ids.map((id) => _findCard(state, id)?.$2 ?? _inPile(state, id)).nonNulls;
+
+  CardInstance? _inPile(GameState state, String id) => [
+    for (final seat in PlayerSeat.values) ...[
+      ...state.boardOf(seat).life,
+      ...state.boardOf(seat).deck,
+    ],
+  ].where((card) => card.instanceId == id).firstOrNull;
+
+  /// [steps] once the cards [ids] are chosen for them.
+  List<EffectStep> _withChosen(
+    GameState state,
+    List<EffectStep> steps,
+    List<String> ids,
+  ) {
+    final cards = _cardsOf(state, ids).toList();
+    return withChosen(
+      steps,
+      ids,
+      cost: cards.fold(0, (sum, c) => sum + state.effectiveCost(c, catalog)),
+      colors: {for (final c in cards) ...catalog.require(c.cardId).colors},
+    );
   }
+
+  /// [steps] once the cards [ids] have paid for them.
+  List<EffectStep> _withPaid(
+    GameState state,
+    List<EffectStep> steps,
+    List<String> ids,
+  ) => withPaid(
+    steps,
+    ids.length,
+    ids: ids,
+    names: {
+      for (final card in _cardsOf(state, ids))
+        ...catalog.require(card.cardId).names,
+    },
+  );
 
   /// The card [id] that [effect] could play. Only one that says so looks at the
   /// Life of [controller].
@@ -291,6 +311,7 @@ bool _startsToMove(EffectStep step) => switch (step) {
   ReturnFromTrashEffect() ||
   TrashDownToEffect() ||
   TrashTopLifeEffect() ||
+  TrashFaceUpLifeEffect() ||
   DrawCardsEffect() ||
   DrawThenTrashEffect() => true,
   _ => false,

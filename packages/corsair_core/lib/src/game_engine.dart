@@ -832,5 +832,8 @@ class const _Happening({
 
   /// Where a card came from that was played.
   final TargetZone? from,
+
+  /// Whether a card that left play is in the hand of its player now.
+  final bool isInHand = false,
   final int count = 1,
 });

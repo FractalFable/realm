@@ -317,6 +317,30 @@ void main() {
     expect(_key('corsair_arrange_end_bottom'), findsNothing);
 
     await show(
+      ArrangeCardsPrompt(
+        player: .p1,
+        sourceInstanceId: initial.p1.leader.instanceId,
+        abilityId: 'a',
+        owner: .p1,
+        life: true,
+        cards: [first, second],
+        toBottom: false,
+        firstToDeck: true,
+      ),
+    );
+    expect(find.text('Your Life'), findsOneWidget);
+    expect(find.text('The first card goes on top of the deck'), findsOneWidget);
+    expect(
+      find.text('First to the deck, then Life from the top'),
+      findsOneWidget,
+    );
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_arrange_done').hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await tester.pumpAndSettle();
+
+    await show(
       SelectTargetsPrompt(
         player: .p1,
         sourceInstanceId: initial.p1.leader.instanceId,

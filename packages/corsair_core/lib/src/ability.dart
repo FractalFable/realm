@@ -335,6 +335,21 @@ class const TargetFilter({
   final bool chosen = false,
   final Set<String>? chosenIds,
 
+  /// Only cards other than those, or only cards that share no color with them.
+  /// The engine puts them into [excludedIds] and [withoutColors].
+  final bool notChosen = false,
+  final Set<String> excludedIds = const {},
+  final bool otherColorThanChosen = false,
+  final Set<CardColor> withoutColors = const {},
+
+  /// Only the cards that paid the cost of the ability, or only cards with a
+  /// name of those. The engine puts them into [chosenIds] and [names].
+  final bool paid = false,
+  final bool namedAsPaid = false,
+
+  /// Only cards that cost as much as they have Energy attached.
+  final bool costIsAttachedEnergy = false,
+
   /// Only cards that have no Counter printed on them.
   final bool withoutCounter = false,
 
@@ -366,7 +381,8 @@ class const TargetFilter({
   /// Decodes a [TargetFilter] from JSON.
   factory TargetFilter.fromJson(Map<String, Object?> json) =>
       TargetFilter._read(
-        json,
+        // The later of the two would say which cards, without the other.
+        _notBoth(_notBoth(json, 'paid', 'chosen'), 'namedAsPaid', 'names'),
         owner: TargetOwner.fromName(_reqString(json, 'owner')),
         zone: TargetZone.fromName(_reqString(json, 'zone')),
       );
@@ -453,6 +469,16 @@ class const TargetFilter({
     chosenIds: json['chosenIds'] == null
         ? null
         : _optStringList(json, 'chosenIds').toSet(),
+    notChosen: _optBool(json, 'notChosen'),
+    excludedIds: _optStringList(json, 'excludedIds').toSet(),
+    otherColorThanChosen: _optBool(json, 'otherColorThanChosen'),
+    withoutColors: {
+      for (final color in _optStringList(json, 'withoutColors'))
+        CardColor.fromName(color),
+    },
+    paid: _optBool(json, 'paid'),
+    namedAsPaid: _optBool(json, 'namedAsPaid'),
+    costIsAttachedEnergy: _optBool(json, 'costIsAttachedEnergy'),
     minAttachedEnergy: switch (_optInt(json, 'minAttachedEnergy')) {
       null => 0,
       _ when !zone.isInPlay && json['orZone'] == null =>
@@ -546,6 +572,14 @@ class const TargetFilter({
     if (maxTotalPower != null) 'maxTotalPower': maxTotalPower,
     if (chosen) 'chosen': true,
     if (chosenIds != null) 'chosenIds': chosenIds!.toList(),
+    if (notChosen) 'notChosen': true,
+    if (excludedIds.isNotEmpty) 'excludedIds': excludedIds.toList(),
+    if (otherColorThanChosen) 'otherColorThanChosen': true,
+    if (withoutColors.isNotEmpty)
+      'withoutColors': [for (final color in withoutColors) color.name],
+    if (paid) 'paid': true,
+    if (namedAsPaid) 'namedAsPaid': true,
+    if (costIsAttachedEnergy) 'costIsAttachedEnergy': true,
   };
 }
 
@@ -966,14 +1000,16 @@ sealed class EffectStep {
         ),
         'setBasePower' => SetBasePowerEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
-          power: switch (json['sameAs']) {
+          power: switch (_notBoth(json, 'sameAs', 'sameBaseAs')['sameAs'] ??
+              json['sameBaseAs']) {
             null => _reqInt(json, 'power'),
             _ => 0,
           },
-          sameAs: switch (json['sameAs']) {
+          sameAs: switch (json['sameAs'] ?? json['sameBaseAs']) {
             null => null,
             final filter => TargetFilter.fromJson(_asMap(filter, 'sameAs')),
           },
+          ofBase: json['sameBaseAs'] != null,
           duration: ModifierDuration._of(json),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
@@ -1198,14 +1234,28 @@ sealed class EffectStep {
           life: true,
           owner: _optOwner(json),
         ),
-        'arrangeLife' => ArrangeCardsEffect(life: true, owner: _optOwner(json)),
+        'arrangeLife' => ArrangeCardsEffect(
+          life: true,
+          owner: _optOwner(json),
+          firstToDeck: _optBool(json, 'firstToDeck'),
+        ),
+        'trashFaceUpLife' => const TrashFaceUpLifeEffect(),
         'revealFromHand' => RevealFromHandEffect(
           target: TargetFilter.fromJson(_reqMap(json, 'target')),
           maxTargets: _optInt(json, 'maxTargets') ?? 1,
           minTargets: _optInt(json, 'minTargets') ?? 0,
         ),
         'returnEnergy' => ReturnEnergyEffect(
-          _reqInt(json, 'amount'),
+          _optIntWith(json, 'amount', other: 'downTo') ?? 0,
+          downToOpponent: switch (_optString(json, 'downTo')) {
+            null => false,
+            'opponent' => true,
+            final other => throw ArgumentError.value(
+              other,
+              'downTo',
+              'Can only be "opponent".',
+            ),
+          },
           owner: _optOwner(json),
           activeOnly: _optBool(json, 'activeOnly'),
           orMore: _optBool(json, 'orMore'),
@@ -1237,6 +1287,10 @@ sealed class EffectStep {
           against: switch (json['against']) {
             null => null,
             final filter => TargetFilter.fromJson(_asMap(filter, 'against')),
+          },
+          attribute: switch (_optString(json, 'attribute')) {
+            final String attribute => CardAttribute.fromName(attribute),
+            null => null,
           },
         ),
         'returnFromTrash' => ReturnFromTrashEffect(
@@ -1618,11 +1672,12 @@ final class const PlayCardEffect({
   /// This effect, one time for each of the cards that were chosen.
   List<EffectStep> eachOf(
     List<String> ids, {
-    required int Function(List<String> ids) costOf,
+    required List<EffectStep> Function(List<EffectStep> steps, List<String> ids)
+    bind,
   }) => [
     for (final id in ids) ...[
       PlayCardEffect(target: target, rested: rested, chosenId: id),
-      ...withChosen(then, [id], cost: costOf([id])),
+      ...bind(then, [id]),
     ],
   ];
 
@@ -1699,6 +1754,16 @@ String? bindingProblem(Map<String, Object?> json) {
       counts && (paying.isEmpty || paying.single == 'returnEnergy')) {
     return 'needs one cost with "orMore" that "paid" can count, and no other.';
   }
+  final costs = [
+    for (final cost in (json['costs'] as List<Object?>?) ?? const [])
+      cost! as Map<String, Object?>,
+  ];
+  if (_mentionsPaidCards(costs) ||
+      _mentionsPaidCards(json['conditions']) ||
+      _mentionsPaidCards(json['effects']) && !_hasOneCostOfCards(costs)) {
+    return 'can say "paid" and "namedAsPaid" only in its effects, and needs '
+        'one cost of cards for that, which is also what "per" counts.';
+  }
   if (_countsMovedTooEarly(json)) {
     return 'has no step before that could have "moved" cards.';
   }
@@ -1716,6 +1781,48 @@ String? bindingProblem(Map<String, Object?> json) {
             '"revealTopDeck".'
       : null;
 }
+
+/// Whether the player pays one of [costs] with cards, and chooses neither
+/// cards nor how much for any other one: the engine binds the effects to the
+/// first such choice.
+bool _hasOneCostOfCards(List<Map<String, Object?>> costs) {
+  final chosen = costs
+      .where(
+        (c) => _paysWithCards(c) || _choosesCards(c) || c['orMore'] == true,
+      )
+      .toList();
+  return chosen.length == 1 && _paysWithCards(chosen.single);
+}
+
+/// Whether the player chooses cards for [cost] with which nothing is paid that
+/// an effect could be about.
+bool _choosesCards(Map<String, Object?> cost) =>
+    cost['kind'] == 'modifyPower' || cost['orEnergy'] == true;
+
+bool _paysWithCards(Map<String, Object?> cost) =>
+    const {
+      'trashFromHand', 'revealFromHand', 'moveCards', 'restCards', 'koCards', //
+    }.contains(cost['kind']) &&
+    cost['orEnergy'] != true &&
+    switch (cost['target']) {
+      {'zone': 'life' || 'deckTop'} => false,
+      _ => true,
+    };
+
+/// Whether [json] has a filter with [TargetFilter.paid] or
+/// [TargetFilter.namedAsPaid].
+bool _mentionsPaidCards(Object? json) => switch (json) {
+  final Map<String, Object?> map =>
+    map['paid'] == true ||
+        map['namedAsPaid'] == true ||
+        map.values.any(_mentionsPaidCards),
+  final List<Object?> list => list.any(_mentionsPaidCards),
+  _ => false,
+};
+
+/// Whether [steps] are about the cards with which a cost was paid.
+bool areAboutPaidCards(List<EffectStep> steps) =>
+    steps.any((step) => _mentionsPaidCards(step.toJson()));
 
 /// Whether [ability] asks for what was moved before anything can have been.
 bool _countsMovedTooEarly(Map<String, Object?> ability) {
@@ -1839,6 +1946,8 @@ bool _isAboutAllElsewhere(Object? json, {required bool isOneChoice}) {
 bool mentionsChosen(Object? json) => switch (json) {
   final Map<String, Object?> map =>
     map['chosen'] == true ||
+        map['notChosen'] == true ||
+        map['otherColorThanChosen'] == true ||
         map['of'] == Known.chosenCost.name ||
         map.entries.any(
           (e) => !_choosesAgain(map, e.key) && mentionsChosen(e.value),
@@ -1847,26 +1956,43 @@ bool mentionsChosen(Object? json) => switch (json) {
   _ => false,
 };
 
-/// [steps] with the cards [ids] wherever a filter says [TargetFilter.chosen],
-/// and what they [cost] together where that counts.
+/// [steps] with the cards [ids] wherever a filter says [TargetFilter.chosen] or
+/// the opposite, and what they [cost] together or which [colors] they have where
+/// that counts.
 List<EffectStep> withChosen(
   List<EffectStep> steps,
   List<String> ids, {
   required int cost,
-}) => ids.isEmpty
-    ? const []
-    : [
-        for (final step in steps)
-          _rewritten(
-            step,
-            (json) => json['chosen'] == true
-                ? ({...json, 'chosenIds': ids}..remove('chosen'))
-                : json['of'] == Known.chosenCost.name
-                ? _times(json, cost)
-                : json,
-            isInner: _choosesAgain,
-          ),
-      ];
+  required Set<CardColor> colors,
+}) {
+  if (ids.isEmpty) {
+    return const [];
+  }
+  Map<String, Object?> bound(Map<String, Object?> json) => {
+    for (final MapEntry(:key, :value) in json.entries)
+      if (value != true)
+        key: value
+      else
+        ...switch (key) {
+          'chosen' => {'chosenIds': ids},
+          'notChosen' => {'excludedIds': ids},
+          'otherColorThanChosen' => {
+            'withoutColors': [for (final color in colors) color.name],
+          },
+          _ => {key: value},
+        },
+  };
+  return [
+    for (final step in steps)
+      _rewritten(
+        step,
+        (json) => json['of'] == Known.chosenCost.name
+            ? _times(json, cost)
+            : bound(json),
+        isInner: _choosesAgain,
+      ),
+  ];
+}
 
 /// [steps] without the card [id], which is no longer the one that was chosen.
 List<EffectStep> withoutChosen(List<EffectStep> steps, String id) => [
@@ -1897,14 +2023,33 @@ bool _hasChosen(Object? json, String id) => switch (json) {
   _ => false,
 };
 
-/// [steps] once a cost was paid with [count] cards.
-List<EffectStep> withPaid(List<EffectStep> steps, int count) => [
+/// [steps] once a cost was paid with [count] cards: those with [ids] and
+/// [names], if they are cards at all.
+List<EffectStep> withPaid(
+  List<EffectStep> steps,
+  int count, {
+  List<String> ids = const [],
+  Iterable<String> names = const [],
+}) => [
   for (final step in steps)
     // The engine's own steps have parts that are not in their JSON.
-    if (_mentions(step.toJson(), .paid))
+    if (_mentions(step.toJson(), .paid) || _mentionsPaidCards(step.toJson()))
       _rewritten(
         step,
-        (json) => json['of'] == Known.paid.name ? _times(json, count) : json,
+        (json) => json['of'] == Known.paid.name
+            ? _times(json, count)
+            : {
+                for (final MapEntry(:key, :value) in json.entries)
+                  if (key == 'paid' && value == true)
+                    'chosenIds': ids
+                  else if (key == 'namedAsPaid' && value == true)
+                    // Without names, any name would fit.
+                    ...names.isEmpty
+                        ? {'chosenIds': const <String>[]}
+                        : {'names': names.toList()}
+                  else
+                    key: value,
+              },
       )
     else
       step,
@@ -2131,6 +2276,10 @@ enum Known {
 
   /// How many cards the step before has moved, K.O.'d, or drawn.
   moved,
+
+  /// How much Energy is attached to the card that an effect changes. Each card
+  /// has its own number.
+  attachedToTarget,
 }
 
 /// Gives up to [maxTargets] cards matching [target] another printed power.
@@ -2147,6 +2296,9 @@ final class const SetBasePowerEffect({
   /// If there is one, [power] is what the card that fits has at that moment,
   /// or the strongest of those that fit.
   final TargetFilter? sameAs,
+
+  /// Whether that is its base power, before anything adds to it.
+  final bool ofBase = false,
 }) extends TargetedEffect {
   /// This effect with that [power].
   SetBasePowerEffect at(int power) => SetBasePowerEffect(
@@ -2165,7 +2317,7 @@ final class const SetBasePowerEffect({
     if (sameAs == null) 'power': power,
     'duration': duration.name,
     ..._reach,
-    if (sameAs != null) 'sameAs': sameAs!.toJson(),
+    if (sameAs != null) ofBase ? 'sameBaseAs' : 'sameAs': sameAs!.toJson(),
   };
 }
 
@@ -2445,6 +2597,9 @@ final class const ModifyPowerEffect({
   /// does. [delta] is how far away that is, once a card is chosen.
   final int? value,
 }) extends TargetedEffect {
+  /// Whether each card has its own [per].
+  bool get isPerTarget => per?.known == .attachedToTarget;
+
   /// This effect with [times] times [delta].
   ModifyPowerEffect counted(int times) => ModifyPowerEffect(
     target: target,
@@ -2892,6 +3047,10 @@ final class const ArrangeCardsEffect({
   /// Set by the engine after an effect has put [count] cards at the bottom of
   /// the deck: only their order is left, and [owner] says it.
   final bool atBottom = false,
+
+  /// Whether the first card goes on top of the deck, and only the others stay
+  /// Life cards.
+  final bool firstToDeck = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
@@ -2903,8 +3062,16 @@ final class const ArrangeCardsEffect({
     if (count != null) 'count': count,
     if (staysOnTop) 'to': 'deckTop',
     if (atBottom) 'atBottom': true,
+    if (firstToDeck) 'firstToDeck': true,
     if (owner != .self) 'owner': owner.name,
   };
+}
+
+/// Trashes all Life cards of the controller that both players see.
+@immutable
+final class const TrashFaceUpLifeEffect() extends EffectStep {
+  @override
+  Map<String, Object?> toJson() => {'kind': 'trashFaceUpLife'};
 }
 
 /// Shows cards from the controller's hand to the opponent.
@@ -2938,6 +3105,10 @@ final class const ReturnEnergyEffect(
 
   /// How many the same effect has returned already. Counted by the engine.
   final int returned = 0,
+
+  /// Whether it is so many that [owner] has no more than their opponent then,
+  /// whatever [amount] says.
+  final bool downToOpponent = false,
 }) extends EffectStep {
   static const active = 'energy_active';
   static const rested = 'energy_rested';
@@ -2945,7 +3116,7 @@ final class const ReturnEnergyEffect(
   @override
   Map<String, Object?> toJson() => {
     'kind': 'returnEnergy',
-    'amount': amount,
+    if (downToOpponent) 'downTo': 'opponent' else 'amount': amount,
     if (owner != .self) 'owner': owner.name,
     if (activeOnly) 'activeOnly': true,
     if (orMore) 'orMore': true,
@@ -3027,6 +3198,9 @@ final class const GrantKeywordEffect({
   /// Against which cards `battleProof` helps, against effects of which cards
   /// `koProof` does, or which ones `cannotAttack` is about, if not all.
   final TargetFilter? against,
+
+  /// What `moreAttributes` adds.
+  final CardAttribute? attribute,
 }) extends TargetedEffect {
   @override
   Map<String, Object?> toJson() => {
@@ -3036,6 +3210,7 @@ final class const GrantKeywordEffect({
     'duration': duration.name,
     ..._reach,
     if (against != null) 'against': against!.toJson(),
+    'attribute': ?attribute?.name,
   };
 }
 
@@ -3153,6 +3328,11 @@ sealed class AbilityCondition {
         'opponentTurn' => const OpponentTurnCondition(),
         'playedThisTurn' => const PlayedThisTurnCondition(),
         'handTrashedThisTurn' => const HandTrashedThisTurnCondition(),
+        'happenedThisTurn' => HappenedThisTurnCondition(
+          TurnEvent.fromName(_reqString(json, 'what')),
+          owner: _optOwner(json),
+          minBaseCost: _optInt(json, 'minBaseCost') ?? 0,
+        ),
         'turn' => TurnCondition(
           min: _optInt(json, 'min'),
           max: _optIntWith(json, 'max', other: 'min'),
@@ -3263,6 +3443,43 @@ final class const PlayedThisTurnCondition() extends AbilityCondition {
 final class const HandTrashedThisTurnCondition() extends AbilityCondition {
   @override
   Map<String, Object?> toJson() => {'kind': 'handTrashedThisTurn'};
+}
+
+/// Something that a match remembers until the turn is over, if a card asks.
+enum TurnEvent {
+  /// A Character was K.O.'d, in battle or by an effect.
+  characterKo,
+
+  /// A player has used an Event from the hand or by an effect. Its life trigger
+  /// does not count.
+  eventPlayed,
+
+  /// The card has battled a Character of the opponent until one of them won.
+  battledCharacter;
+
+  /// Parses a [TurnEvent] from its wire [name].
+  static TurnEvent fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(name, 'what', 'Unknown TurnEvent.'));
+}
+
+/// Holds if [what] has happened in this turn to a card of [owner], or to the
+/// card with the ability for [TurnEvent.battledCharacter].
+@immutable
+final class const HappenedThisTurnCondition(
+  final TurnEvent what, {
+  final TargetOwner owner = .self,
+
+  /// Only cards on which this cost or more is printed.
+  final int minBaseCost = 0,
+}) extends AbilityCondition {
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'happenedThisTurn',
+    'what': what.name,
+    if (owner != .self) 'owner': owner.name,
+    if (minBaseCost > 0) 'minBaseCost': minBaseCost,
+  };
 }
 
 /// Holds from turn [min] to turn [max] of the match, counting both players'
@@ -3567,6 +3784,19 @@ int? _optIntWith(
   }
   return value;
 }
+
+/// [json], in which only one of [first] and [second] can stand.
+Map<String, Object?> _notBoth(
+  Map<String, Object?> json,
+  String first,
+  String second,
+) => json[first] == null || json[second] == null
+    ? json
+    : throw ArgumentError.value(
+        json[first],
+        first,
+        'Cannot stand beside "$second".',
+      );
 
 /// Whether the opponent makes the choice, from "chosenBy".
 /// Whether nobody chooses. A player who takes a card from the other one's hand

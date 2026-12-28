@@ -121,7 +121,8 @@ LearningIdea? _ideaOfKeyword(CardKeyword keyword) => switch (keyword) {
   .cannotBlock ||
   .cannotBeRested ||
   .staysRested ||
-  .silenced => null,
+  .silenced ||
+  .moreAttributes => null,
 };
 
 /// The ideas of [effect] and of what it can lead to.

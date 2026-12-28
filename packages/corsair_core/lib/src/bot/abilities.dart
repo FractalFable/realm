@@ -479,6 +479,7 @@ extension _BotAbilities on SoloBot {
             anyBeneficial = true;
           }
         case ConditionalEffect() ||
+            TrashFaceUpLifeEffect() ||
             UseAbilityEffect() ||
             RevealFromHandEffect() ||
             TurnLifeEffect() ||
