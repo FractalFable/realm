@@ -22,6 +22,8 @@ void main() {
       ('Energy x2', EffectSign.energy),
       ('Example Giant', null),
       ('Mainland', null),
+      ('On the Run', null),
+      ('Overturn', null),
     ]) {
       expect(EffectSign.of(label, words), sign, reason: label);
     }
