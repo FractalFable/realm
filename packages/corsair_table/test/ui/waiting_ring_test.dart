@@ -1,0 +1,244 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/table_effects.dart';
+import 'package:corsair_table/src/ui/waiting_ring.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+void main() {
+  final catalog = buildStarterCatalog();
+  final start = GameEngine(catalog)
+      .createMatch(
+        matchId: 'ring',
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+        seed: 1,
+      )
+      .valueOrNull!;
+  final asked = start.copyWith(
+    pendingPrompt: const MulliganPrompt(player: .p1),
+  );
+
+  /// The leader of player 2 attacks that of player 1, who has [counter] more.
+  GameState attack({int counter = 0, BattleStep step = .counter}) =>
+      start.copyWith(
+        activePlayer: .p2,
+        phase: .main,
+        clearPrompt: true,
+        battle: ActiveBattle(
+          attackerSeat: .p2,
+          attackerInstanceId: start.p2.leader.instanceId,
+          defenderSeat: .p1,
+          targetInstanceId: start.p1.leader.instanceId,
+          step: step,
+          counterPowerBonus: counter,
+        ),
+      );
+
+  Future<void> Function(GameState state, {ViewerRole viewer}) open(
+    WidgetTester tester, {
+    required Size size,
+    Brightness brightness = .light,
+    int color = 0xFF6B2D5C,
+  }) {
+    final repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    var isOpen = false;
+    return (state, {viewer = .p1}) async {
+      if (!isOpen) {
+        isOpen = true;
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await cubit.joinOnlineMatch(matchId: 'ring');
+        await tester.pumpWidget(
+          RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: color,
+            ),
+            brightness: brightness,
+            home: BlocProvider.value(
+              value: cubit,
+              child: const GameTableScreen(),
+            ),
+          ),
+        );
+      }
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(state, viewer),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    };
+  }
+
+  /// The color of the only ring that is on, or `null` if none is.
+  Color? ringOf(WidgetTester tester) {
+    final rings = tester
+        .widgetList<WaitingRing>(find.byType(WaitingRing))
+        .where((ring) => ring.isOn)
+        .toList();
+    expect(rings.length, lessThan(2));
+    return rings.firstOrNull?.color;
+  }
+
+  RealmColors colorsOf(WidgetTester tester) =>
+      tester.element(find.byType(GameTableScreen)).colors;
+
+  for (final (size, brightness, color) in const [
+    (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
+    (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(390, 844), Brightness.dark, 0xFF6B2D5C),
+  ]) {
+    testWidgets('what waits for the player has a ring at $size', (
+      tester,
+    ) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      await show(asked);
+      final colors = colorsOf(tester);
+      expect(ringOf(tester), colors.ember);
+
+      // The other player is asked, and then nobody.
+      await show(asked, viewer: .p2);
+      expect(ringOf(tester), isNull);
+      await show(start.copyWith(clearPrompt: true, phase: .main));
+      expect(ringOf(tester), isNull);
+    });
+
+    testWidgets('what is asked elsewhere has the only ring at $size', (
+      tester,
+    ) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      Finder onlyRing() => find.byWidgetPredicate(
+        (widget) => widget is WaitingRing && widget.isOn,
+      );
+      Finder inRing(String key) =>
+          find.descendant(of: onlyRing(), matching: find.byKey(ValueKey(key)));
+      await show(
+        start.copyWith(
+          pendingPrompt: SelectFromRevealedPrompt(
+            player: .p1,
+            sourceInstanceId: start.p1.leader.instanceId,
+            revealedCards: start.p1.deck.take(3).toList(),
+            eligibleInstanceIds: [start.p1.deck.first.instanceId],
+          ),
+        ),
+      );
+      expect(onlyRing(), findsOneWidget);
+      expect(inRing('corsair_card_panel'), findsOneWidget);
+      // Put aside, its button is what brings the player back.
+      await tester.tap(find.byKey(const ValueKey('corsair_panel_toggle')));
+      await tester.pump();
+      expect(onlyRing(), findsOneWidget);
+      expect(inRing('corsair_panel_toggle'), findsOneWidget);
+
+      // On a card, on a panel, or in the column, but always where the answer is.
+      await show(
+        start.copyWith(
+          pendingPrompt: ChooseOptionPrompt(
+            player: .p1,
+            controller: .p1,
+            sourceInstanceId: start.p1.leader.instanceId,
+            abilityId: 'any',
+            labels: const ['One', 'Two'],
+          ),
+        ),
+      );
+      expect(onlyRing(), findsOneWidget);
+      expect(inRing('corsair_option_0'), findsOneWidget);
+      expect(
+        inRing('corsair_card_buttons'),
+        size.width > 1000 ? findsOneWidget : findsNothing,
+      );
+    });
+
+    testWidgets('a battle is red until it is safe at $size', (tester) async {
+      final show = open(
+        tester,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      await show(attack(step: .block));
+      final colors = colorsOf(tester);
+      expect(ringOf(tester), attackColor);
+      // As much power as the attacker is not enough.
+      await show(attack());
+      expect(find.text('Need +1000 to defend'), findsOneWidget);
+      expect(ringOf(tester), attackColor);
+      await show(attack(counter: 1000));
+      expect(find.text('Defending (+1000)'), findsOneWidget);
+      expect(ringOf(tester), colors.leaf);
+
+      // The attacker has nothing to do, and it is not good news for them.
+      await show(attack(counter: 1000), viewer: .p2);
+      expect(ringOf(tester), isNull);
+    });
+  }
+
+  testWidgets('the ring pulses, rests, and stands still on demand', (
+    tester,
+  ) async {
+    Future<void> show({bool isOn = true, bool still = false, Color? color}) =>
+        tester.pumpWidget(
+          RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF6B2D5C,
+            ),
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: still),
+              child: WaitingRing(
+                isOn: isOn,
+                color: color,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+    bool moves() => tester.binding.hasScheduledFrame;
+
+    await show();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(moves(), isTrue);
+    await tester.pumpAndSettle();
+    expect(moves(), isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(moves(), isTrue);
+
+    // Another color starts at once, also during a rest.
+    await tester.pumpAndSettle();
+    await show(color: const Color(0xFF00FF00));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(moves(), isTrue);
+
+    for (final (isOn, still) in [(false, false), (true, true)]) {
+      await show(isOn: isOn, still: still);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      expect(moves(), isFalse);
+    }
+  });
+}
