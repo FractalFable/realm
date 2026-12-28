@@ -130,7 +130,7 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
   // Also at the end of a replay, which sounds like the match did. Only the popup
   // stays away there.
   if (now.isGameOver && !was.isGameOver) {
-    final seat = now.viewer.seat;
+    final seat = after.ownSeat;
     yield (
       sound: seat != null && now.winner != seat ? .lose : .win,
       after: matchEndDelay,

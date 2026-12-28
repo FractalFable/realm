@@ -656,7 +656,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                       entries: active.projectedState.log,
                       p1Handle: active.p1Handle,
                       p2Handle: active.p2Handle,
-                      viewerSeat: active.projectedState.viewer.seat,
+                      viewerSeat: active.ownSeat,
                       words: catalog.words,
                       onClose: () => setState(() => _actionLogDocked = false),
                     ),
@@ -991,7 +991,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         entries: active.projectedState.log,
         p1Handle: active.p1Handle,
         p2Handle: active.p2Handle,
-        viewerSeat: active.projectedState.viewer.seat,
+        viewerSeat: active.ownSeat,
         words: widget.catalog.words,
         updates: context
             .read<TableCubit>()

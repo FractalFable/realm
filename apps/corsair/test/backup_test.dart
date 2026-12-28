@@ -348,6 +348,31 @@ void main() {
     expect(device.storage.texts, before);
   });
 
+  test('has one unfinished match of each mode', () async {
+    final device = _Device();
+    await device.play('open');
+    final cubit = TableCubit(
+      catalog: buildDefaultCorsairCatalog(),
+      localMatches: LocalMatchStore(device.storage),
+    );
+    await cubit.startBothSides(
+      firstDeck: buildStarterDeck(.red),
+      secondDeck: buildStarterDeck(.blue),
+      firstHandle: 'Red',
+      secondHandle: 'Blue',
+    );
+    await cubit.close();
+    final json = await device.backUp();
+    expect(device.describe(json), contains('2 unfinished matches'));
+    final fresh = _Device();
+    expect(
+      await fresh.restore(json),
+      contains('2 unfinished matches are back.'),
+    );
+    final kept = LocalMatchStore(fresh.storage).load(.bothSides)!;
+    expect(kept.p2Handle, 'Blue');
+  });
+
   test('has the paths of the built-in cards and of others', () async {
     final storage = MemoryAppStorage();
     final progress = LearningProgress(

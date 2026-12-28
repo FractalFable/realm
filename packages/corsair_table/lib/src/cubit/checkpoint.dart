@@ -16,7 +16,8 @@ class const Checkpoint({
   /// Whose side the player was on. Another try can be from the other side.
   required final ViewerRole viewer,
 
-  /// How much Life the player and the opponent had.
+  /// How much Life the player and the opponent had, or the first side and the
+  /// second if the player had both.
   required final int ownLife,
   required final int opponentLife,
 }) {

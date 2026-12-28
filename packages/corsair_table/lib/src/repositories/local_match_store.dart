@@ -6,14 +6,14 @@ import 'package:realm_client/realm_client.dart';
 
 import '../cubit/table_state.dart';
 
-/// A solo or goldfish match that is still going on, as its first deal and every
+/// A match on this device that is still going on, as its first deal and every
 /// action since.
 @immutable
 class const SavedLocalMatch({
-  /// [TableMode.soloBot] or [TableMode.goldfish].
+  /// One that [TableMode.isLocal].
   required final TableMode mode,
 
-  /// How well the bot plays.
+  /// How well the bot plays, if there is one.
   required final BotDifficulty difficulty,
 
   /// What the bot likes.
@@ -34,6 +34,7 @@ class const SavedLocalMatch({
         mode: switch (json['mode']) {
           'soloBot' => .soloBot,
           'goldfish' => .goldfish,
+          'bothSides' => .bothSides,
           final other => throw FormatException('Not a local match: $other'),
         },
         difficulty: BotDifficulty.fromName(json['difficulty']! as String),

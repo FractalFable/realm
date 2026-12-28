@@ -810,6 +810,10 @@ void main() {
       for (final (path, name) in [
         ('/play/solo', 'corsair_continue_solo_button'),
         ('/play/goldfish', 'corsair_continue_goldfish_button'),
+        (
+          CorsairRoutes.playBothSides,
+          'corsair_mode_continue_both_sides_button',
+        ),
       ]) {
         final button = find.byKey(ValueKey(name));
         final seed = (await open(tester, path)).localReplayRecord!.seed;
@@ -840,7 +844,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await open(tester, '/play/solo');
-      for (final path in ['/play/solo', '/play/goldfish']) {
+      for (final path in [
+        '/play/solo',
+        '/play/goldfish',
+        CorsairRoutes.playBothSides,
+      ]) {
         final table = await open(tester, '$path?seed=42');
         expect(table.localReplayRecord?.seed, 42);
       }

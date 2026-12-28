@@ -10,15 +10,8 @@ class const WatchSetupDraft({
   required final BotPlayer first,
   required final BotPlayer second,
 }) {
-  /// What the bots are called at the table: by their decks, with a number where
-  /// those look the same.
-  (String, String) get names {
-    final (a, b) = (
-      soloDeckLabel(first.deck, const []),
-      soloDeckLabel(second.deck, const []),
-    );
-    return a == b ? ('$a #1', '$b #2') : (a, b);
-  }
+  /// What the bots are called at the table.
+  (String, String) get names => soloSideNames(first.deck, second.deck);
 }
 
 /// Lets the player choose two bots that play each other. Both can have any deck
@@ -57,15 +50,13 @@ class _WatchSetupDialogState extends State<_WatchSetupDialog> {
   late final List<BotPlayer> _bots = _initialBots();
 
   List<BotPlayer> _initialBots() {
-    DeckList? known(DeckList? deck) => deck == null
-        ? null
-        : _decks.where((other) => isSameDeck(other, deck)).firstOrNull;
-    final first = known(widget.initialDeck) ?? _decks.firstOrNull;
-    if (first == null) return const [];
-    final second =
-        known(widget.catalog.opponentDeck(against: first)) ??
-        _decks.where((deck) => deck != first).firstOrNull ??
-        first;
+    final pair = soloDeckPair(
+      _decks,
+      catalog: widget.catalog,
+      preferred: widget.initialDeck,
+    );
+    if (pair == null) return const [];
+    final (first, second) = pair;
     // The strongest play makes the match worth watching.
     return [
       for (final deck in [first, second])

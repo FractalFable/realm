@@ -398,14 +398,19 @@ String _trashTypeSummary(List<CardInstance> cards, CardCatalog catalog) {
   return parts.join(' · ');
 }
 
-/// Confirms match concession before dispatching [ConcedeAction].
-Future<bool> confirmConcedeDialog(BuildContext context) async {
+/// Confirms match concession before dispatching [ConcedeAction]. [who] says which
+/// side it is for, if the player has both.
+Future<bool> confirmConcedeDialog(BuildContext context, {String? who}) async {
   final result = await showRealmDialog<bool>(
     context: context,
     builder: (dialogContext) => RealmDialog(
       key: const ValueKey('corsair_concede_dialog'),
       title: const Text('Concede Match?'),
-      content: const Text('Are you sure you want to concede this match?'),
+      content: Text(
+        who == null
+            ? 'Are you sure you want to concede this match?'
+            : '$who concedes, and the other side wins.',
+      ),
       actions: [
         RealmButton.quiet(
           key: const ValueKey('corsair_concede_cancel'),
