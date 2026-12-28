@@ -8,7 +8,7 @@
   - `TableMode`, `TableState`, `TableIdle`, `TableConnecting`, `TableActive`, `TableError`, `ProjectedGameStateMetrics`
   - `TableCubit`
   - `GameSounds`, `SoundOutput`, `SoundScope`, `TableSound`, `showSoundDialog`
-  - `GameTableScreen`, `BoardCardTile`, `CardBackTile`, `cardWidthFor`, `cardColorAccent`, `cardKeywordLabel`
+  - `GameTableScreen`, `ReplayReviewBuilder`, `BoardCardTile`, `CardBackTile`, `cardWidthFor`, `cardColorAccent`, `cardKeywordLabel`
   - `showCardInspectorDialog`, `showActionLogSheet`, `ActionLogSheet`, `ActionLogFilter`, `showReportProblemDialog`, `markMoment`, `showTrashViewerDialog`, `confirmConcedeDialog`
 - **Commands**: `dart format packages/corsair_table`, `dart analyze --fatal-infos packages/corsair_table`, `(cd packages/corsair_table && flutter test --reporter=failures-only)`.
 - **Invariants**:

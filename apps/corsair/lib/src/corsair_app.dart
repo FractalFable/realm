@@ -21,6 +21,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
+import 'match_review.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
@@ -1308,6 +1309,12 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
               record: replay.record,
               p1Handle: replay.summary.p1Handle,
               p2Handle: replay.summary.p2Handle,
+              // Players see their own match from their side.
+              viewer: handle == replay.summary.p1Handle
+                  ? .p1
+                  : handle == replay.summary.p2Handle
+                  ? .p2
+                  : .spectator,
             ),
           );
         } else if (table.localReplayRecord case final local?) {
@@ -1317,13 +1324,16 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => GameTableScreen(
-    onBack: widget.onBack,
-    storage: widget.storage,
-    cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-      card: card,
-      catalog: context.read<TableCubit>().catalog,
-      fallback: fallback,
+  Widget build(BuildContext context) => MatchReviewScope(
+    child: GameTableScreen(
+      onBack: widget.onBack,
+      storage: widget.storage,
+      reviewBuilder: buildMatchReview,
+      cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+        card: card,
+        catalog: context.read<TableCubit>().catalog,
+        fallback: fallback,
+      ),
     ),
   );
 }
