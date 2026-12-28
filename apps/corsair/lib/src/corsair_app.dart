@@ -573,17 +573,36 @@ class _CorsairAppState extends State<CorsairApp> {
     ),
   ];
 
+  /// The whole picture of [card], or a drawn one with its text.
   Widget _modeCard(CardDefinition card, {bool isLarge = false}) => Builder(
-    builder: (context) => CorsairCardFrame(
-      card: card,
-      catalog: _activeCatalog,
-      compact: !isLarge,
-      showsAllText: isLarge,
-      onTap: () => unawaited(
+    builder: (context) {
+      void open() => unawaited(
         CardDetailSheet.show(context, card: card, catalog: _activeCatalog),
-      ),
-    ),
+      );
+      return _hasPicture(context, card)
+          ? AspectRatio(
+              aspectRatio: cardAspectRatio,
+              child: CorsairCardTile(
+                card: card,
+                catalog: _activeCatalog,
+                onTap: open,
+              ),
+            )
+          : CorsairCardFrame(
+              card: card,
+              catalog: _activeCatalog,
+              compact: !isLarge,
+              showsAllText: isLarge,
+              onTap: open,
+            );
+    },
   );
+
+  bool _hasPicture(BuildContext context, CardDefinition card) =>
+      _activeCatalog.imageUriFor(card) != null ||
+      CardPicturesScope.maybeOf(context)
+              ?.imageOf(CardPictures.numberOf(card)) !=
+          null;
 
   /// The whole picture of [card], with what its upgrades change on top of it.
   Widget _voyageCard(CardDefinition card) {
@@ -592,10 +611,8 @@ class _CorsairAppState extends State<CorsairApp> {
         CorsairCardArt(card: card, catalog: _activeCatalog, fallback: fallback);
     return Builder(
       builder: (context) {
-        final own = CardPicturesScope.maybeOf(context);
         // The drawn frame has all numbers and more text than a drawn picture.
-        if (_activeCatalog.imageUriFor(card) == null &&
-            own?.imageOf(CardPictures.numberOf(card)) == null) {
+        if (!_hasPicture(context, card)) {
           return _modeCard(card, isLarge: true);
         }
         return MergeSemantics(

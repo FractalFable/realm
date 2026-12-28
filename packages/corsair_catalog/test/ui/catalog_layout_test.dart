@@ -113,7 +113,7 @@ void main() {
       await tester.tap(key('clear_filters'));
       await tester.pumpAndSettle();
       expect(find.text('Filters'), findsOneWidget);
-      expect(find.textContaining('124 of 124 cards'), findsOneWidget);
+      expect(find.text('124 cards'), findsOneWidget);
     });
 
     for (final size in const [
@@ -145,6 +145,62 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('keeps the search and the filters in sight on a computer', (
+      tester,
+    ) async {
+      const window = Size(1920, 1080);
+      tester.view
+        ..physicalSize = window
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpPhone(tester, size: window);
+      final cards = tester.getRect(key('card_EX01-001'));
+      expect(cards.width / cards.height, closeTo(cardAspectRatio, 0.001));
+      expect(tester.getRect(key('filter_trait')).bottom, lessThan(cards.top));
+      expect(
+        tester.getRect(key('filter_trait')).center.dy,
+        closeTo(tester.getRect(key('search_field')).center.dy, 1),
+      );
+      await tester.drag(key('scroll'), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(key('card_EX01-001'), findsNothing);
+      expect(key('search_field').hitTestable(), findsOneWidget);
+
+      // The chip of a filter says what is chosen, and its menu takes it away.
+      await tester.tap(key('filter_cost'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('cost_2'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: key('filter_cost'), matching: find.text('Cost 2')),
+        findsOneWidget,
+      );
+      expect(find.text('124 cards'), findsNothing);
+      await tester.tap(key('filter_cost'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('any_cost'));
+      await tester.pumpAndSettle();
+      expect(find.text('124 cards'), findsOneWidget);
+      expect(key('clear_filters'), findsNothing);
+    });
+
+    testWidgets('chooses a trait in the sheet of a phone', (tester) async {
+      await pumpPhone(tester);
+      await tester.tap(key('filters_button'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('filter_trait'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('filter_trait'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('trait_crimson_fleet'));
+      await tester.tap(key('trait_crimson_fleet'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('filters_done'));
+      await tester.pumpAndSettle();
+      expect(key('active_trait'), findsOneWidget);
+      expect(find.text('Filters (1)'), findsOneWidget);
+    });
 
     testWidgets('no card is too long for its place in the grid', (
       tester,

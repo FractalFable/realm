@@ -62,6 +62,9 @@ String formatCardColorLabel(CardColor color) => _paletteFor(color).label;
 /// The color that stands for [color] on a card.
 Color cardColorAccent(CardColor color) => _paletteFor(color).accent;
 
+/// The color of what is written on [cardColorAccent].
+Color cardColorOnAccent(CardColor color) => _paletteFor(color).onAccent;
+
 /// Human-readable display label for a [CardAttribute].
 String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
   .strike => 'Strike',
@@ -89,6 +92,7 @@ class CorsairCardFrame extends StatelessWidget {
     this.rested = false,
     this.compact = false,
     this.showsAllText = false,
+    this.fillsHeight = false,
     this.selected = false,
     this.onTap,
   });
@@ -113,6 +117,10 @@ class CorsairCardFrame extends StatelessWidget {
 
   /// Whether its texts have all the lines that they need.
   final bool showsAllText;
+
+  /// Whether the picture and the effect share all of the height that there is,
+  /// as on a printed card. The height must be bounded then.
+  final bool fillsHeight;
 
   /// Whether this card is visually highlighted as selected.
   final bool selected;
@@ -162,18 +170,23 @@ class CorsairCardFrame extends StatelessWidget {
       compact: compact,
     );
 
-    final artworkBand = SizedBox(
-      height: compact ? 80 : 84,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: CorsairCardArt(
-          card: card,
-          catalog: catalog,
-          fallback: emblem,
-          alignment: .center,
-        ),
+    final artwork = ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: CorsairCardArt(
+        card: card,
+        catalog: catalog,
+        fallback: emblem,
+        alignment: .center,
       ),
     );
+    final effectStyle = (compact ? texts.tiny : texts.small).copyWith(
+      color: colors.ink,
+    );
+    Widget padded(Widget child) => fillsHeight
+        ? Expanded(
+            child: Padding(padding: padding, child: child),
+          )
+        : Padding(padding: padding, child: child);
 
     final content = Column(
       mainAxisSize: .min,
@@ -187,10 +200,9 @@ class CorsairCardFrame extends StatelessWidget {
             ),
           ),
         ),
-        Padding(
-          padding: padding,
-          child: Column(
-            mainAxisSize: .min,
+        padded(
+          Column(
+            mainAxisSize: fillsHeight ? .max : .min,
             crossAxisAlignment: .stretch,
             spacing: compact ? 4 : 6,
             children: [
@@ -204,7 +216,10 @@ class CorsairCardFrame extends StatelessWidget {
                 rested: rested,
                 compact: compact,
               ),
-              artworkBand,
+              if (fillsHeight)
+                Expanded(flex: 3, child: artwork)
+              else
+                SizedBox(height: compact ? 80 : 84, child: artwork),
               Row(
                 spacing: 6,
                 children: [
@@ -260,7 +275,12 @@ class CorsairCardFrame extends StatelessWidget {
                       ),
                   ],
                 ),
-              if (card.effectText.isNotEmpty &&
+              if (fillsHeight && card.effectText.isNotEmpty)
+                Expanded(
+                  flex: 2,
+                  child: _TextThatFits(card.effectText, style: effectStyle),
+                )
+              else if (card.effectText.isNotEmpty &&
                   (!compact || card.keywords.isEmpty))
                 Text(
                   card.effectText,
@@ -270,9 +290,7 @@ class CorsairCardFrame extends StatelessWidget {
                       ? 2
                       : 3,
                   overflow: showsAllText ? null : TextOverflow.ellipsis,
-                  style: (compact ? texts.tiny : texts.small).copyWith(
-                    color: colors.ink,
-                  ),
+                  style: effectStyle,
                 ),
               if (!compact && card.triggerText.isNotEmpty)
                 Text(
@@ -317,6 +335,26 @@ class CorsairCardFrame extends StatelessWidget {
       child: MergeSemantics(child: cardBox),
     );
   }
+}
+
+/// As many whole lines of [text] as there is room for, maybe none.
+class const _TextThatFits(final String text, {required final TextStyle style})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(text: ' ', style: style),
+        textDirection: .ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final lines = constraints.maxHeight ~/ painter.height;
+      painter.dispose();
+      return lines == 0
+          ? const SizedBox.shrink()
+          : Text(text, maxLines: lines, overflow: .ellipsis, style: style);
+    },
+  );
 }
 
 class _StatBadgeRow extends StatelessWidget {

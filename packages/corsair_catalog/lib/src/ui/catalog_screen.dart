@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,7 +7,9 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/catalog_cubit.dart';
 import '../cubit/catalog_state.dart';
+import 'card_art.dart';
 import 'card_frame.dart';
+import 'card_tile.dart';
 import 'catalog_filters.dart';
 
 /// Responsive searchable card library screen with runtime JSON pack import.
@@ -111,180 +115,175 @@ class _CatalogReadyView extends StatelessWidget {
       builder: (context, constraints) {
         final isCompactWidth = constraints.maxWidth < 600;
         final horizontalPadding = isCompactWidth ? 12.0 : 20.0;
-        final hasPanel = constraints.maxWidth >= 900;
+        final isWide = constraints.maxWidth >= 900;
         final textScale = MediaQuery.textScalerOf(context).scale(1);
         // Large letters leave no room for it beside the name.
         final isActionBelow = constraints.maxWidth < 320 * textScale;
 
+        final search = Semantics(
+          identifier: 'corsair_catalog_search_field',
+          child: RealmTextField(
+            key: const ValueKey('corsair_catalog_search_field'),
+            controller: searchController,
+            onChanged: cubit.setSearchQuery,
+            label: 'Search cards',
+            hint: 'Name, card ID, or trait',
+            prefix: const Icon(RealmIcons.search),
+            suffix: state.query.isNotEmpty
+                ? Semantics(
+                    identifier: 'corsair_catalog_search_clear',
+                    child: RealmIconButton(
+                      key: const ValueKey('corsair_catalog_search_clear'),
+                      tooltip: 'Clear search query',
+                      onPressed: () => cubit.setSearchQuery(''),
+                      icon: const Icon(RealmIcons.close),
+                    ),
+                  )
+                : null,
+          ),
+        );
+        final header = Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            16,
+            horizontalPadding,
+            12,
+          ),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 12,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            manifest.name,
+                            key: const ValueKey('corsair_catalog_pack_name'),
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                            style: isCompactWidth ? texts.name : texts.heading,
+                          ),
+                        ),
+                        Text(
+                          visibleCount == totalCount
+                              ? '$totalCount cards'
+                              : '$visibleCount of $totalCount cards',
+                          key: const ValueKey('corsair_catalog_pack_meta'),
+                          style: texts.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!isActionBelow) ?headerAction,
+                  _buildPackMenu(cubit),
+                ],
+              ),
+              if (isActionBelow) ?headerAction,
+              if (state.isImported)
+                Semantics(
+                  identifier: 'corsair_catalog_custom_pack_banner',
+                  child: DecoratedBox(
+                    key: const ValueKey('corsair_catalog_custom_pack_banner'),
+                    decoration: BoxDecoration(
+                      color: colors.leafSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(RealmIcons.package, color: colors.onLeafSoft),
+                          Expanded(
+                            child: Text(
+                              'Viewing custom pack (${manifest.packId}). '
+                              'Reset to go back to the cards you started with.',
+                              style: texts.body.copyWith(
+                                color: colors.onLeafSoft,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (state.importError case final error?)
+                DecoratedBox(
+                  key: const ValueKey('corsair_catalog_import_error'),
+                  decoration: BoxDecoration(
+                    color: colors.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Icon(
+                          RealmIcons.warningCircle,
+                          color: colors.onDangerSoft,
+                        ),
+                        Expanded(
+                          child: Text(
+                            error,
+                            style: texts.body.copyWith(
+                              color: colors.onDangerSoft,
+                            ),
+                          ),
+                        ),
+                        Semantics(
+                          identifier: 'corsair_catalog_dismiss_error',
+                          child: RealmIconButton(
+                            key: const ValueKey(
+                              'corsair_catalog_dismiss_error',
+                            ),
+                            tooltip: 'Dismiss import error',
+                            onPressed: cubit.clearImportError,
+                            icon: Icon(
+                              RealmIcons.close,
+                              color: colors.onDangerSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (isWide)
+                CatalogToolbar(state: state, search: search)
+              else ...[
+                search,
+                ActiveFilterRow(
+                  state: state,
+                  onOpenFilters: () => showCatalogFilters(context).ignore(),
+                ),
+              ],
+            ],
+          ),
+        );
+        // In sight while the cards scroll, where that leaves room for them.
+        // The size of the window, because a keyboard must not move the search.
+        final isPinned =
+            isWide && MediaQuery.sizeOf(context).height >= 640 * textScale;
+
         final cards = CustomScrollView(
           key: const ValueKey('corsair_catalog_scroll'),
           slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                16,
-                horizontalPadding,
-                12,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 12,
-                  children: [
-                    Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: .start,
-                            children: [
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  manifest.name,
-                                  key: const ValueKey(
-                                    'corsair_catalog_pack_name',
-                                  ),
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: isCompactWidth
-                                      ? texts.name
-                                      : texts.heading,
-                                ),
-                              ),
-                              Text(
-                                '$visibleCount of $totalCount cards • '
-                                'v${manifest.version} • '
-                                'Resource: ${manifest.resourceLabel}',
-                                key: const ValueKey(
-                                  'corsair_catalog_pack_meta',
-                                ),
-                                style: texts.small,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!isActionBelow) ?headerAction,
-                        _buildPackMenu(cubit),
-                      ],
-                    ),
-                    if (isActionBelow) ?headerAction,
-                    if (state.isImported)
-                      Semantics(
-                        identifier: 'corsair_catalog_custom_pack_banner',
-                        child: DecoratedBox(
-                          key: const ValueKey(
-                            'corsair_catalog_custom_pack_banner',
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.leafSoft,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Icon(
-                                  RealmIcons.package,
-                                  color: colors.onLeafSoft,
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    'Viewing custom pack (${manifest.packId}). '
-                                    'Reset to go back to the cards you started with.',
-                                    style: texts.body.copyWith(
-                                      color: colors.onLeafSoft,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (state.importError case final error?)
-                      DecoratedBox(
-                        key: const ValueKey('corsair_catalog_import_error'),
-                        decoration: BoxDecoration(
-                          color: colors.dangerSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              Icon(
-                                RealmIcons.warningCircle,
-                                color: colors.onDangerSoft,
-                              ),
-                              Expanded(
-                                child: Text(
-                                  error,
-                                  style: texts.body.copyWith(
-                                    color: colors.onDangerSoft,
-                                  ),
-                                ),
-                              ),
-                              Semantics(
-                                identifier: 'corsair_catalog_dismiss_error',
-                                child: RealmIconButton(
-                                  key: const ValueKey(
-                                    'corsair_catalog_dismiss_error',
-                                  ),
-                                  tooltip: 'Dismiss import error',
-                                  onPressed: cubit.clearImportError,
-                                  icon: Icon(
-                                    RealmIcons.close,
-                                    color: colors.onDangerSoft,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    Semantics(
-                      identifier: 'corsair_catalog_search_field',
-                      child: RealmTextField(
-                        key: const ValueKey('corsair_catalog_search_field'),
-                        controller: searchController,
-                        onChanged: cubit.setSearchQuery,
-                        label: 'Search cards',
-                        hint: 'Name, card ID, or trait',
-                        prefix: const Icon(RealmIcons.search),
-                        suffix: state.query.isNotEmpty
-                            ? Semantics(
-                                identifier: 'corsair_catalog_search_clear',
-                                child: RealmIconButton(
-                                  key: const ValueKey(
-                                    'corsair_catalog_search_clear',
-                                  ),
-                                  tooltip: 'Clear search query',
-                                  onPressed: () => cubit.setSearchQuery(''),
-                                  icon: const Icon(RealmIcons.close),
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                    ActiveFilterRow(
-                      state: state,
-                      onOpenFilters: hasPanel
-                          ? null
-                          : () => showCatalogFilters(
-                              context,
-                              filters: (state) => _FilterBar(state: state),
-                            ).ignore(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            if (isPinned)
+              // For a card that grows under the pointer.
+              const SliverToBoxAdapter(child: SizedBox(height: 6))
+            else
+              SliverToBoxAdapter(child: header),
             if (state.filteredCards.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -329,11 +328,10 @@ class _CatalogReadyView extends StatelessWidget {
                   key: const ValueKey('corsair_catalog_grid'),
                   delegate: SliverChildBuilderDelegate((context, index) {
                     final card = state.filteredCards[index];
-                    return CorsairCardFrame(
+                    return CorsairCardTile(
                       key: ValueKey('corsair_catalog_card_${card.id}'),
                       card: card,
                       catalog: state.catalog,
-                      compact: isCompactWidth,
                       onTap: () {
                         if (onCardSelected case final handler?) {
                           handler(card);
@@ -352,9 +350,11 @@ class _CatalogReadyView extends StatelessWidget {
                   }, childCount: state.filteredCards.length),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     // Larger letters need cards that grow with them.
-                    maxCrossAxisExtent:
-                        (isCompactWidth ? 220 : 250) * textScale,
-                    mainAxisExtent: (isCompactWidth ? 248 : 332) * textScale,
+                    maxCrossAxisExtent: math.min(
+                      (isCompactWidth ? 220 : 260) * textScale,
+                      480,
+                    ),
+                    childAspectRatio: cardAspectRatio,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
@@ -362,24 +362,15 @@ class _CatalogReadyView extends StatelessWidget {
               ),
           ],
         );
-        if (!hasPanel) {
-          return cards;
-        }
-        return Row(
-          crossAxisAlignment: .stretch,
-          children: [
-            SizedBox(
-              width: 296,
-              child: SingleChildScrollView(
-                key: const ValueKey('corsair_catalog_filter_panel'),
-                padding: const EdgeInsets.fromLTRB(20, 12, 12, 20),
-                child: _FilterBar(state: state),
-              ),
-            ),
-            const RealmDivider.vertical(),
-            Expanded(child: cards),
-          ],
-        );
+        return isPinned
+            ? Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  header,
+                  Expanded(child: cards),
+                ],
+              )
+            : cards;
       },
     );
   }
@@ -410,182 +401,6 @@ class _CatalogReadyView extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _FilterBar extends StatelessWidget {
-  const _FilterBar({required this.state});
-
-  final CatalogReady state;
-
-  /// On a line of its own, above the chips.
-  static Widget _label(BuildContext context, String text) => SizedBox(
-    width: double.infinity,
-    child: Text(text, style: context.texts.label),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final cubit = context.read<CatalogCubit>();
-
-    return Column(
-      crossAxisAlignment: .start,
-      spacing: 8,
-      children: [
-        if (state.availablePackIds.length > 1)
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: .center,
-            children: [
-              _label(context, 'Pack'),
-              for (final packId in state.availablePackIds)
-                Semantics(
-                  identifier: 'corsair_catalog_pack_$packId',
-                  child: RealmChip(
-                    key: ValueKey('corsair_catalog_pack_$packId'),
-                    selected: state.selectedPackId == packId,
-                    onSelected: (selected) =>
-                        cubit.setPackFilter(selected ? packId : null),
-                    child: Text(_packLabel(state.catalog, packId)),
-                  ),
-                ),
-            ],
-          ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: .center,
-          children: [
-            _label(context, 'Color'),
-            for (final color in CardColor.values)
-              Semantics(
-                identifier: 'corsair_catalog_color_${color.name}',
-                child: RealmChip(
-                  key: ValueKey('corsair_catalog_color_${color.name}'),
-                  selected: state.selectedColor == color,
-                  onSelected: (selected) =>
-                      cubit.setColorFilter(selected ? color : null),
-                  child: Text(formatCardColorLabel(color)),
-                ),
-              ),
-          ],
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: .center,
-          children: [
-            _label(context, 'Type'),
-            for (final type in CardType.values)
-              Semantics(
-                identifier: 'corsair_catalog_type_${type.name}',
-                child: RealmChip(
-                  key: ValueKey('corsair_catalog_type_${type.name}'),
-                  selected: state.selectedType == type,
-                  onSelected: (selected) =>
-                      cubit.setTypeFilter(selected ? type : null),
-                  child: Text(state.catalog.words.cardType(type)),
-                ),
-              ),
-          ],
-        ),
-        if (state.availableCosts.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: .center,
-            children: [
-              _label(context, 'Cost'),
-              for (final cost in state.availableCosts)
-                Semantics(
-                  identifier: 'corsair_catalog_cost_$cost',
-                  child: RealmChip(
-                    key: ValueKey('corsair_catalog_cost_$cost'),
-                    selected: state.selectedCost == cost,
-                    onSelected: (selected) =>
-                        cubit.setCostFilter(selected ? cost : null),
-                    child: Text('$cost'),
-                  ),
-                ),
-            ],
-          ),
-        if (state.availableKeywords.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: .center,
-            children: [
-              _label(context, 'Keyword'),
-              for (final keyword in state.availableKeywords)
-                Semantics(
-                  identifier: 'corsair_catalog_keyword_${keyword.name}',
-                  child: RealmChip(
-                    key: ValueKey('corsair_catalog_keyword_${keyword.name}'),
-                    selected: state.selectedKeyword == keyword,
-                    onSelected: (selected) =>
-                        cubit.setKeywordFilter(selected ? keyword : null),
-                    child: Text(state.catalog.words.keyword(keyword)),
-                  ),
-                ),
-            ],
-          ),
-        if (state.availableTraits.isNotEmpty)
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                _label(context, 'Trait'),
-                for (final (trait, chipId) in _traitChipEntries(
-                  state.availableTraits,
-                ))
-                  Semantics(
-                    identifier: chipId,
-                    child: RealmChip(
-                      key: ValueKey(chipId),
-                      selected:
-                          state.selectedTrait != null &&
-                          state.selectedTrait!.trim().toLowerCase() ==
-                              trait.trim().toLowerCase(),
-                      onSelected: (selected) =>
-                          cubit.setTraitFilter(selected ? trait : null),
-                      child: Text(trait),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-String _packLabel(CardCatalog catalog, String packId) {
-  for (final pack in catalog.packs) {
-    if (pack.packId == packId) {
-      return pack.name;
-    }
-  }
-  return packId;
-}
-
-List<(String, String)> _traitChipEntries(List<String> traits) {
-  final seen = <String, int>{};
-  final entries = <(String, String)>[];
-  for (final trait in traits) {
-    final slug = trait
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp('[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    final base = slug.isEmpty ? 'trait' : slug;
-    final count = (seen[base] ?? 0) + 1;
-    seen[base] = count;
-    final unique = (slug.isEmpty || count > 1) ? '${base}_$count' : base;
-    entries.add((trait, 'corsair_catalog_trait_$unique'));
-  }
-  return entries;
 }
 
 class _ImportPackDialog extends StatefulWidget {
