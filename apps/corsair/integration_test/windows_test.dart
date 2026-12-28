@@ -87,6 +87,31 @@ void main() {
     expect(kept, isNotNull);
   }, skip: skip);
 
+  testWidgets('fills the screen and goes back', (tester) async {
+    await app.main();
+    final settings = find.byKey(const ValueKey('corsair_settings_button'));
+    await _waitFor(tester, settings);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(settings);
+    final fullscreen = find.byKey(
+      const ValueKey('corsair_settings_fullscreen'),
+    );
+    await _waitFor(tester, fullscreen);
+    await tester.pump(const Duration(seconds: 1));
+    await _takePicture(tester, 'windows-settings');
+
+    final screen = tester.view.display.size;
+    final window = tester.view.physicalSize;
+    expect(window, isNot(screen));
+    for (final size in [screen, window]) {
+      await tester.tap(fullscreen);
+      for (var i = 0; i < 50 && tester.view.physicalSize != size; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.view.physicalSize, size);
+    }
+  }, skip: skip);
+
   testWidgets('is still signed in at the next start', (tester) async {
     // Where the app looks for a server if nobody names one.
     final server = await HttpServer.bind('localhost', 8080);

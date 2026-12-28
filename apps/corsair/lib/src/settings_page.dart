@@ -1,0 +1,201 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'app_version.dart';
+import 'app_window.dart';
+
+/// Opens everything that the player can set for this device. Each change counts
+/// at once. [catalog] has the words for the keyboard shortcuts.
+///
+/// Without [onOpenBackup], such as during a match, there is no backup.
+Future<void> showSettingsPage(
+  BuildContext context, {
+  required CardCatalog catalog,
+  void Function(BuildContext context)? onOpenBackup,
+}) => showRealmPage(
+  context: context,
+  canDismiss: true,
+  builder: (_) => _SettingsPage(catalog: catalog, onOpenBackup: onOpenBackup),
+);
+
+class const _SettingsPage({
+  required final CardCatalog catalog,
+  required final void Function(BuildContext context)? onOpenBackup,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final looks = LookScope.maybeOf(context);
+    final sounds = SoundScope.maybeOf(context);
+    final window = AppWindowScope.maybeOf(context);
+    final first = [
+      if (window != null)
+        _Section(
+          title: 'Window',
+          children: [
+            _marked(
+              'corsair_settings_fullscreen',
+              (key) => RealmSwitchTile(
+                key: key,
+                padding: .zero,
+                title: const Text('Fullscreen'),
+                subtitle: const Text('F11 does the same on every page.'),
+                value: window.isFullscreen,
+                onChanged: (value) => unawaited(window.setFullscreen(value)),
+              ),
+            ),
+            _Link(
+              id: 'corsair_settings_quit',
+              title: 'Close the app',
+              icon: RealmIcons.close,
+              opensPage: false,
+              onPressed: () => unawaited(window.close()),
+            ),
+          ],
+        ),
+      if (looks != null)
+        _Section(
+          title: 'Appearance',
+          children: [
+            AppLookOptions(looks: looks),
+            _Link(
+              id: 'corsair_settings_looks',
+              title: 'Playmats and sleeves',
+              subtitle: 'For both sides of the table',
+              icon: RealmIcons.palette,
+              onPressed: () => unawaited(showLooksPage(context, looks)),
+            ),
+          ],
+        ),
+    ];
+    final second = [
+      if (sounds != null)
+        _Section(
+          title: 'Sound',
+          children: [SoundOptions(sounds: sounds)],
+        ),
+      _Section(
+        title: 'More',
+        children: [
+          if (onOpenBackup case final onOpen?)
+            _Link(
+              id: 'corsair_settings_backup',
+              title: 'Back up and restore',
+              subtitle: 'Decks, matches, and progress on this device',
+              icon: RealmIcons.save,
+              onPressed: () => onOpen(context),
+            ),
+          // A phone has no keyboard.
+          if (MediaQuery.sizeOf(context).width >= 600)
+            _Link(
+              id: 'corsair_settings_shortcuts',
+              title: 'Keyboard shortcuts',
+              subtitle: 'For the table',
+              icon: RealmIcons.keyboard,
+              onPressed: () =>
+                  unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
+            ),
+          if (appVersion case final version?)
+            RealmTile(
+              key: const ValueKey('corsair_settings_version'),
+              padding: .zero,
+              leading: const Icon(RealmIcons.info),
+              title: const Text('Version'),
+              subtitle: Text(version),
+            ),
+        ],
+      ),
+    ];
+    return RealmPage(
+      key: const ValueKey('corsair_settings_page'),
+      topBar: RealmTopBar(
+        leading: _marked(
+          'corsair_settings_back',
+          (key) => RealmBackButton(key: key),
+        ),
+        title: const Text('Settings'),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final isWide =
+              box.maxWidth >=
+              840 * MediaQuery.textScalerOf(context).scale(10) / 10;
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(isWide ? 24 : 16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: isWide ? 1200 : 640),
+                child: isWide
+                    ? Row(
+                        crossAxisAlignment: .start,
+                        spacing: 24,
+                        children: [
+                          Expanded(child: _column(first)),
+                          Expanded(child: _column(second)),
+                        ],
+                      )
+                    : _column([...first, ...second]),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  static Widget _column(List<Widget> sections) =>
+      Column(crossAxisAlignment: .stretch, spacing: 16, children: sections);
+}
+
+/// What belongs together, below its [title].
+class const _Section({
+  required final String title,
+  required final List<Widget> children,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => RealmCard(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Semantics(header: true, child: Text(title, style: context.texts.title)),
+        ...children,
+      ],
+    ),
+  );
+}
+
+/// A row that does something, mostly opening a page or a dialog.
+class const _Link({
+  required final String id,
+  required final String title,
+  required final IconData icon,
+  required final VoidCallback onPressed,
+  final String? subtitle,
+  final bool opensPage = true,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _marked(
+    id,
+    (key) => RealmTile(
+      key: key,
+      padding: .zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: switch (subtitle) {
+        final text? => Text(text),
+        null => null,
+      },
+      trailing: opensPage ? const Icon(RealmIcons.chevronRight) : null,
+      onPressed: onPressed,
+    ),
+  );
+}
+
+/// A control that tests find by [id], in Flutter and in a browser.
+Widget _marked(String id, Widget Function(Key key) build) =>
+    Semantics(identifier: id, child: build(ValueKey(id)));

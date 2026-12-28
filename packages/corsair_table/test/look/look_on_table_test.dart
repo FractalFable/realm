@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -84,7 +86,10 @@ void main() {
           brightness: brightness,
           home: BlocProvider.value(
             value: cubit,
-            child: const GameTableScreen(),
+            child: GameTableScreen(
+              onOpenSettings: (context) =>
+                  unawaited(showLooksPage(context, looks)),
+            ),
           ),
         ),
       ),
@@ -207,11 +212,11 @@ void main() {
     });
   }
 
-  testWidgets('the menu of the table opens the page', (tester) async {
+  testWidgets('the table follows a change during a match', (tester) async {
     await pump(tester);
     await tester.tap(_key('corsair_table_menu'));
     await tester.pumpAndSettle();
-    await tester.tap(_key('corsair_table_look'));
+    await tester.tap(_key('corsair_table_settings'));
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_look_mat_default'));
     await tester.pumpAndSettle();

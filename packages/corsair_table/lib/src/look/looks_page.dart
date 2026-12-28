@@ -5,12 +5,13 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/card_tile.dart';
+import 'app_look_options.dart';
 import 'crop_dialog.dart';
 import 'design_paint.dart';
 import 'player_look.dart';
 import 'player_looks.dart';
 
-/// Lets the player choose how the table and the app look.
+/// Lets the player choose how the table looks.
 Future<void> showLooksPage(BuildContext context, PlayerLooks looks) =>
     showRealmPage(
       context: context,
@@ -143,7 +144,7 @@ class _LooksPageState extends State<_LooksPage> {
       key: const ValueKey('corsair_looks_page'),
       topBar: const RealmTopBar(
         backKey: ValueKey('corsair_looks_back'),
-        title: Text('Playmats, sleeves, and colors'),
+        title: Text('Playmats and sleeves'),
       ),
       child: LayoutBuilder(
         builder: (context, box) {
@@ -267,36 +268,6 @@ class _LooksPageState extends State<_LooksPage> {
         ),
         _heading(context, 'Sleeves'),
         ..._designs(context, .sleeve),
-        _heading(context, 'Color of buttons and links'),
-        _colors(
-          'app',
-          chosen: _look.appColor,
-          hasDefault: true,
-          onChosen: (color) =>
-              _looks.look = _look.copyWith(appColor: () => color),
-        ),
-        _heading(context, 'Light or dark'),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (name, label, brightness) in const [
-              ('device', 'Like my device', null),
-              ('light', 'Light', Brightness.light),
-              ('dark', 'Dark', Brightness.dark),
-            ])
-              _marked(
-                'corsair_look_$name',
-                (key) => RealmChip(
-                  key: key,
-                  selected: _look.brightness == brightness,
-                  onSelected: (_) => _looks.look = _look.copyWith(
-                    brightness: () => brightness,
-                  ),
-                  child: Text(label),
-                ),
-              ),
-          ],
-        ),
       ],
     );
   }
@@ -427,8 +398,8 @@ class _LooksPageState extends State<_LooksPage> {
           ),
         ),
       if (design case DrawnDesign(:final pattern, :final color))
-        _colors(
-          kind.name,
+        LookColors(
+          name: kind.name,
           chosen: color,
           onChosen: (color) => _choose(kind, DrawnDesign(pattern, color!)),
         ),
@@ -459,32 +430,6 @@ class _LooksPageState extends State<_LooksPage> {
         ),
     ];
   }
-
-  Widget _colors(
-    String name, {
-    required LookColor? chosen,
-    required ValueChanged<LookColor?> onChosen,
-    bool hasDefault = false,
-  }) => Wrap(
-    children: [
-      if (hasDefault)
-        _Swatch(
-          id: 'corsair_look_${name}_color_default',
-          label: 'Standard color',
-          color: null,
-          isChosen: chosen == null,
-          onPressed: () => onChosen(null),
-        ),
-      for (final color in LookColor.values)
-        _Swatch(
-          id: 'corsair_look_${name}_color_${color.name}',
-          label: color.label,
-          color: color,
-          isChosen: chosen == color,
-          onPressed: () => onChosen(color),
-        ),
-    ],
-  );
 }
 
 /// A control that tests find by [id], in Flutter and in a browser.
@@ -547,68 +492,6 @@ class const _Tile({
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One color to choose. Without a [color], it is that of the operator.
-class const _Swatch({
-  required final String id,
-  required final String label,
-  required final LookColor? color,
-  required final bool isChosen,
-  required final VoidCallback onPressed,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    // The name belongs to the control.
-    return MergeSemantics(
-      child: Semantics(
-        identifier: id,
-        label: label,
-        child: RealmTooltip(
-          message: label,
-          child: RealmPressable(
-            key: ValueKey(id),
-            onPressed: onPressed,
-            selected: isChosen,
-            corners: BorderRadius.circular(24),
-            child: SizedBox.square(
-              dimension: 48,
-              child: Center(
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: .circle,
-                    color: color?.base ?? colors.sunken,
-                    border: Border.all(
-                      color: isChosen ? colors.ink : colors.lineStrong,
-                      width: isChosen ? 3 : 1,
-                    ),
-                  ),
-                  child: isChosen
-                      ? Icon(
-                          RealmIcons.check,
-                          size: 18,
-                          color: color == null
-                              ? colors.ink
-                              : const Color(0xFFFFFFFF),
-                        )
-                      : color == null
-                      ? Icon(
-                          RealmIcons.prohibit,
-                          size: 18,
-                          color: colors.inkSoft,
-                        )
-                      : null,
-                ),
               ),
             ),
           ),

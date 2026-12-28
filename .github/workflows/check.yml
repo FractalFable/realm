@@ -225,6 +225,60 @@ jobs:
           $picture.Save("$env:RUNNER_TEMP/windows-app.png")
           [void]$app.CloseMainWindow()
           if (-not $app.WaitForExit(15000)) { throw "It does not close." }
+      - name: Fill the screen with F11, and again at the next start
+        shell: pwsh
+        working-directory: apps/corsair/build/windows/x64/runner/Release
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Native -Name User32 -MemberDefinition @'
+            public struct Rect { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+            [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+          '@
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Open-App {
+            $script:app = Start-Process ./corsair.exe -PassThru
+            Start-Sleep -Seconds 15
+            $app.Refresh()
+          }
+          function Close-App {
+            [void]$app.CloseMainWindow()
+            if (-not $app.WaitForExit(15000)) { throw "It does not close." }
+          }
+          function Send-F11 {
+            if (-not (New-Object -ComObject WScript.Shell).AppActivate($app.Id)) { throw "It gets no keys." }
+            Start-Sleep -Seconds 1
+            [System.Windows.Forms.SendKeys]::SendWait('{F11}')
+            Start-Sleep -Seconds 3
+          }
+          function Assert-Fullscreen([bool]$expected, [string]$when) {
+            $rect = New-Object Native.User32+Rect
+            [void][Native.User32]::GetWindowRect($app.MainWindowHandle, [ref]$rect)
+            $now = "$($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)"
+            $all = "$($screen.Left),$($screen.Top),$($screen.Right),$($screen.Bottom)"
+            Write-Output "${when}: $now on a screen of $all"
+            if (($now -eq $all) -ne $expected) { throw "Wrong size $when." }
+          }
+          Open-App
+          Assert-Fullscreen $false 'at first'
+          [void][Native.User32]::ShowWindow($app.MainWindowHandle, 3)
+          Start-Sleep -Seconds 2
+          Send-F11
+          Assert-Fullscreen $true 'after F11'
+          $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$env:RUNNER_TEMP/windows-fullscreen.png")
+          Send-F11
+          Assert-Fullscreen $false 'after F11 again'
+          if (-not [Native.User32]::IsZoomed($app.MainWindowHandle)) { throw "It is not maximized any more." }
+          Send-F11
+          Close-App
+          Open-App
+          Assert-Fullscreen $true 'at the next start'
+          Send-F11
+          Assert-Fullscreen $false 'after the last F11'
+          Close-App
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -251,7 +305,7 @@ jobs:
           echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
           files="$(git diff --name-only origin/develop...HEAD)"
           windows=false
-          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/main\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
+          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/(main|src/app_window)\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
             windows=true
           fi
           echo "windows=$windows" | tee -a "$GITHUB_OUTPUT"

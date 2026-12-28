@@ -4,6 +4,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 
 import 'src/app_version.dart';
+import 'src/app_window.dart';
 import 'src/corsair_start.dart';
 
 /// Where the server is: at `API_BASE_URL`, or where the page came from. An app
@@ -34,13 +35,18 @@ Future<void> main() async {
     CorsairOpening.load(openApi(), storage),
     loadAppVersion(rootBundle),
   ).wait;
+  final window = AppWindow.open(storage);
+  await window?.restore();
   runApp(
-    CorsairStart(
-      config: config,
-      storage: storage,
-      session: session,
-      opening: opening,
-      openApi: openApi,
+    AppWindowScope(
+      window: window,
+      child: CorsairStart(
+        config: config,
+        storage: storage,
+        session: session,
+        opening: opening,
+        openApi: openApi,
+      ),
     ),
   );
 }

@@ -9,6 +9,7 @@ import 'package:realm_client/realm_client.dart';
 
 import 'app_version.dart';
 import 'match_review.dart';
+import 'settings_page.dart';
 
 /// A match against the bot that belongs to a solo mode with matches of its own.
 @immutable
@@ -190,6 +191,8 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
           onBack: widget.onLeave,
           storage: widget.storage,
           reviewBuilder: buildMatchReview,
+          onOpenSettings: (context) =>
+              unawaited(showSettingsPage(context, catalog: _match.catalog)),
           cardArtBuilder: (context, card, fallback) => CorsairCardArt(
             card: card,
             catalog: _match.catalog,
