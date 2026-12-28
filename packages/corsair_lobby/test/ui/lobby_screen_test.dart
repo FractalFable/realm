@@ -404,15 +404,20 @@ void main() {
       );
 
       // Spectate active room from preview seed.
-      await tester.tap(
-        find.byKey(
-          const ValueKey('corsair_lobby_spectate_room_room-preview-2'),
-        ),
+      final spectate = find.byKey(
+        const ValueKey('corsair_lobby_spectate_room_room-preview-2'),
       );
+      await tester.ensureVisible(spectate);
+      await tester.pumpAndSettle();
+      await tester.tap(spectate);
       await tester.pumpAndSettle();
       expect(openedMatches, ['match-live-2']);
 
       // Join waiting room by 6-char code.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('corsair_lobby_code_field')),
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('corsair_lobby_code_field')),
         'harbor',
@@ -836,6 +841,30 @@ void main() {
         ]);
       });
     }
+
+    testWidgets('an empty lobby fits a small phone with large text', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealmFonts);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final empty = FakeLobbyRepository();
+      final emptyCubit = LobbyCubit(empty);
+      addTearDown(() async {
+        await emptyCubit.close();
+        await empty.dispose();
+      });
+      await emptyCubit.load();
+      await pumpLobby(
+        tester,
+        cubit: emptyCubit,
+        decks: sampleDecks(),
+        viewport: const Size(320, 568),
+      );
+      expect(find.text('No completed matches yet.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+    });
 
     testWidgets('closing the choice of decks keeps the deck', (tester) async {
       await cubit.load();

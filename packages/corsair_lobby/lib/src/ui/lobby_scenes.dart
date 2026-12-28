@@ -19,6 +19,15 @@ enum LobbyScene {
 
   /// Two ships that meet.
   duel,
+
+  /// Ships at a pier.
+  harbor,
+
+  /// A light that searches the sea.
+  lighthouse,
+
+  /// A flag on the highest mountain.
+  summit,
 }
 
 /// A drawn picture of a [scene] in the colors of the theme.
@@ -44,9 +53,9 @@ class const LobbyScenePicture({
             colors,
             tint ??
                 switch (scene) {
-                  .voyage || .duel => colors.brand,
-                  .route => colors.leaf,
-                  .goldfish => colors.ember,
+                  .voyage || .duel || .lighthouse => colors.brand,
+                  .route || .harbor => colors.leaf,
+                  .goldfish || .summit => colors.ember,
                   .replay => colors.rare,
                 },
             isNight: brightness == .dark,
@@ -97,6 +106,12 @@ class const _ScenePainter(
         _paintReplay(canvas, size);
       case .duel:
         _paintDuel(canvas, size);
+      case .harbor:
+        _paintHarbor(canvas, size);
+      case .lighthouse:
+        _paintLighthouse(canvas, size);
+      case .summit:
+        _paintSummit(canvas, size);
     }
     canvas.restore();
   }
@@ -122,6 +137,134 @@ class const _ScenePainter(
     _paintShip(canvas, Offset(width / 2 + gap, foot), ship, looksLeft: true);
     _paintWaves(canvas, size, y: 0.77, strength: 0.42, phase: 3);
     _paintWaves(canvas, size, y: 0.89, strength: 0.56, phase: 5);
+  }
+
+  /// What stands dark in front of the light.
+  Color get _dark =>
+      isNight ? Color.lerp(colors.ground, tint, 0.08)! : _tone(0.92);
+
+  void _paintHarbor(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    _paintLight(canvas, Offset(width * 0.24, height * 0.36), height * 0.15);
+    _paintWaves(canvas, size, y: 0.66, strength: 0.3, phase: 2);
+    _paintShip(canvas, Offset(width * 0.52, height * 0.78), height * 0.62);
+    _paintShip(canvas, Offset(width * 0.72, height * 0.8), height * 0.48);
+    _paintWaves(canvas, size, y: 0.78, strength: 0.44, phase: 0.6);
+    final wood = Paint()..color = _dark;
+    final deck = height * 0.7;
+    final start = width * 0.82;
+    canvas.drawRect(
+      Rect.fromLTRB(start, deck, width, deck + height * 0.05),
+      wood,
+    );
+    for (var x = start + height * 0.05; x < width; x += height * 0.22) {
+      canvas.drawRect(
+        Rect.fromLTWH(x, deck - height * 0.06, height * 0.05, height),
+        wood,
+      );
+    }
+  }
+
+  void _paintLighthouse(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    final foot = Offset(width * 0.76, height * 0.8);
+    final lamp = foot - Offset(0, height * 0.6);
+    for (final (spread, strength) in const [(0.2, 0.16), (0.1, 0.24)]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(lamp.dx, lamp.dy)
+          ..lineTo(0, lamp.dy - height * (spread - 0.12))
+          ..lineTo(0, lamp.dy + height * (spread + 0.22))
+          ..close(),
+        Paint()..color = _pale.withValues(alpha: strength),
+      );
+    }
+    _paintWaves(canvas, size, y: 0.7, strength: 0.3, phase: 1.4);
+    _paintShip(canvas, Offset(width * 0.3, height * 0.8), height * 0.44);
+    final dark = Paint()..color = _dark;
+    canvas
+      ..save()
+      ..translate(foot.dx, foot.dy)
+      ..scale(height)
+      ..drawOval(const Rect.fromLTRB(-0.34, -0.09, 0.34, 0.2), dark)
+      ..drawPath(
+        Path()
+          ..moveTo(-0.055, -0.54)
+          ..lineTo(0.055, -0.54)
+          ..lineTo(0.09, 0)
+          ..lineTo(-0.09, 0)
+          ..close(),
+        Paint()..color = _pale,
+      )
+      ..drawRect(const Rect.fromLTRB(-0.071, -0.32, 0.071, -0.2), dark)
+      ..drawRect(const Rect.fromLTRB(-0.085, -0.56, 0.085, -0.53), dark)
+      ..drawRect(
+        const Rect.fromLTRB(-0.045, -0.65, 0.045, -0.56),
+        Paint()..color = colors.ember,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(-0.07, -0.65)
+          ..lineTo(0, -0.74)
+          ..lineTo(0.07, -0.65)
+          ..close(),
+        dark,
+      )
+      ..restore();
+    _paintWaves(canvas, size, y: 0.84, strength: 0.46, phase: 3.4);
+  }
+
+  void _paintSummit(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    _paintLight(canvas, Offset(width * 0.22, height * 0.34), height * 0.15);
+    // From far to near; the middle one is the highest.
+    for (final (x, top, wide, strength) in const [
+      (0.3, 0.52, 1.1, 0.42),
+      (0.84, 0.44, 1.2, 0.5),
+      (0.6, 0.28, 1.25, 0.64),
+    ]) {
+      final peak = Offset(width * x, height * top);
+      final half = height * wide;
+      canvas
+        ..drawPath(
+          Path()
+            ..moveTo(peak.dx, peak.dy)
+            ..lineTo(peak.dx + half, height)
+            ..lineTo(peak.dx - half, height)
+            ..close(),
+          Paint()..color = _tone(strength),
+        )
+        ..drawPath(
+          // The snow.
+          Path()
+            ..moveTo(peak.dx, peak.dy)
+            ..lineTo(peak.dx + half * 0.24, peak.dy + (height - peak.dy) * 0.24)
+            ..lineTo(peak.dx + half * 0.08, peak.dy + (height - peak.dy) * 0.19)
+            ..lineTo(peak.dx - half * 0.03, peak.dy + (height - peak.dy) * 0.3)
+            ..lineTo(peak.dx - half * 0.1, peak.dy + (height - peak.dy) * 0.19)
+            ..lineTo(peak.dx - half * 0.2, peak.dy + (height - peak.dy) * 0.2)
+            ..close(),
+          Paint()..color = _pale,
+        );
+    }
+    final top = Offset(width * 0.6, height * 0.28);
+    final pole = height * 0.22;
+    canvas
+      ..drawLine(
+        top,
+        top - Offset(0, pole),
+        Paint()
+          ..color = _dark
+          ..strokeWidth = height * 0.02,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(top.dx, top.dy - pole)
+          ..lineTo(top.dx + pole * 0.8, top.dy - pole * 0.74)
+          ..lineTo(top.dx, top.dy - pole * 0.46)
+          ..close(),
+        Paint()..color = colors.brand,
+      );
   }
 
   void _paintLight(Canvas canvas, Offset center, double radius) {
@@ -166,8 +309,7 @@ class const _ScenePainter(
     double height, {
     bool looksLeft = false,
   }) {
-    final wood = Paint()
-      ..color = isNight ? Color.lerp(colors.ground, tint, 0.08)! : _tone(0.92);
+    final wood = Paint()..color = _dark;
     final rope = Paint()
       ..color = wood.color
       ..style = .stroke
