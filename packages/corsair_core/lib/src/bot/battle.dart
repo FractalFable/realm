@@ -210,7 +210,10 @@ extension _BotBattle on SoloBot {
       if (counter > 0) {
         charCounters.add((action, counter));
       } else if (def.type == .event) {
-        final bonus = _counterEventPowerBonus(def);
+        final bonus = _counterEventPowerBonus(
+          def,
+          battle: (state, battle, card.instanceId),
+        );
         if (bonus > 0) {
           eventCounters.add((
             action,
@@ -291,7 +294,14 @@ extension _BotBattle on SoloBot {
     return null;
   }
 
-  int _counterEventPowerBonus(CardDefinition def) {
+  /// The power that the Event [def] can give as a Counter.
+  ///
+  /// With [battle], only what its attacked card can get. Many Events help some
+  /// cards only, such as those with one name.
+  int _counterEventPowerBonus(
+    CardDefinition def, {
+    (GameState, ActiveBattle, String sourceInstanceId)? battle,
+  }) {
     final abilities = def.abilitiesFor(.counter);
     if (abilities.isEmpty) {
       return 0;
@@ -300,7 +310,14 @@ extension _BotBattle on SoloBot {
     for (final step in abilities.first.effects) {
       if (step is ModifyPowerEffect &&
           step.delta > 0 &&
-          step.target.owner != .opponent) {
+          step.target.owner != .opponent &&
+          (battle == null ||
+              battle.$1.isChoosable(
+                battle.$2.targetInstanceId,
+                step.target,
+                catalog,
+                sourceInstanceId: battle.$3,
+              ))) {
         bonus += step.delta;
       }
     }
@@ -377,6 +394,7 @@ extension _BotBattle on SoloBot {
     var most = 0;
     final events = <(PlayCounterCardAction, int, int)>[];
     final onlyPower = <GameAction>{};
+    final useless = <GameAction>{};
     for (final action in legal) {
       if (action is! PlayCounterCardAction) {
         continue;
@@ -388,17 +406,30 @@ extension _BotBattle on SoloBot {
         most += counter;
         onlyPower.add(action);
       } else {
-        events.add((
-          action,
-          _counterEventPowerBonus(def),
-          state.effectiveCost(card, catalog),
-        ));
-        if (def
-            .abilitiesFor(.counter)
-            .every(
-              (ability) =>
-                  ability.effects.every((step) => step is ModifyPowerEffect),
+        final bonus = _counterEventPowerBonus(
+          def,
+          battle: (state, battle, card.instanceId),
+        );
+        final steps = [
+          for (final ability in def.abilitiesFor(.counter)) ...ability.effects,
+        ];
+        if (bonus == 0 &&
+            steps.every(
+              (step) => switch (step) {
+                ModifyPowerEffect(
+                  :final delta,
+                  :final target,
+                  duration: .thisBattle,
+                ) =>
+                  delta > 0 && target.owner != .opponent,
+                _ => false,
+              },
             )) {
+          useless.add(action);
+          continue;
+        }
+        events.add((action, bonus, state.effectiveCost(card, catalog)));
+        if (steps.every((step) => step is ModifyPowerEffect)) {
           onlyPower.add(action);
         }
       }
@@ -426,7 +457,9 @@ extension _BotBattle on SoloBot {
               when _countering(state.boardOf(seat), action) != null &&
                   _givesAbility(_countering(state.boardOf(seat), action)!) =>
             needed > 0 && _savesTarget(state, seat, battle, action),
-          _ => needed > 0 && canStop || !onlyPower.contains(action),
+          _ =>
+            !useless.contains(action) &&
+                (needed > 0 && canStop || !onlyPower.contains(action)),
         })
           action,
     ];

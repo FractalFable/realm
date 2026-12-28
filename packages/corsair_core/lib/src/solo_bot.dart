@@ -606,7 +606,7 @@ class _TacticalCtx {
       final counter = s.counterOf(card, catalog);
       final bonus = counter > 0 || d.type != .event
           ? counter
-          : bot._counterEventPowerBonus(d);
+          : bot._counterEventPowerBonus(d, battle: (s, b, card.instanceId));
       if (bonus >= need) singles.add((a, -bonus));
     }
     if (singles.isEmpty) return bot._chooseCounter(s, seat, b, legal);

@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:test/test.dart';
 
+import 'small_match.dart';
+
 void main() {
   final catalog = buildDefaultCorsairCatalog();
   final decks = [buildStarterDeck(.red), buildStarterDeck(.blue)];
@@ -125,6 +127,202 @@ void main() {
     ]) {
       expect(() => BotNetwork.fromJson(broken), throwsArgumentError);
     }
+  });
+
+  test('reads a bot from before it had all of its inputs', () {
+    final ids = [...cards]..sort();
+    final layout = NetworkLayout(ids.length);
+    const before = (zones: 15, situations: 18, moves: 68, roles: 15);
+    final parts = layout.partsOf(before);
+    // Each number says where it was.
+    final values = Int16List(parts.last.$2);
+    for (var i = 0; i < values.length; i++) {
+      values[i] = i % 30011 + 1;
+    }
+    final read = BotNetwork.fromJson({
+      'version': 1,
+      'cards': ids,
+      'sizes': [for (final _ in parts) 1],
+      'values': base64Encode(Uint8List.sublistView(values)),
+    });
+    void same(int at, int old, int count, String what) => expect(
+      read.values.sublist(at, at + count),
+      [for (var i = 0; i < count; i++) (old + i) % 30011 + 1],
+      reason: what,
+    );
+    const first = NetworkLayout.first;
+    const second = NetworkLayout.second;
+    final last = ids.length - 1;
+    final row = layout.cardRow(.attacked, last);
+    same(row, row, first, 'a card in a zone');
+    same(
+      layout.cardRow(.waiting, last),
+      layout.cardRow(.play, last),
+      first,
+      'one that cannot attack yet starts as any other in play',
+    );
+    final [_, (denseAt, _), (hiddenAt, _), (valueAt, _), (moveAt, _)] = parts;
+    final inputs = (hiddenAt - denseAt) ~/ first;
+    same(layout.denseAt, denseAt, inputs * first, 'inputs');
+    same(layout.hiddenAt, hiddenAt, valueAt - hiddenAt, 'the second layer');
+    same(layout.valueAt, valueAt, second + inputs, 'the value');
+    same(layout.moveAt, moveAt, before.moves * (second + 1), 'moves');
+    same(
+      layout.moveRow(NetworkLayout.moveCard(.bottom, last)),
+      parts.last.$2 - (second + 1),
+      second + 1,
+      'what a move does with a card',
+    );
+    final more = NetworkLayout.dense - inputs;
+    for (final (at, count) in [
+      (layout.denseAt + inputs * first, more * first),
+      (layout.valueAt + second + inputs, more),
+      (
+        layout.moveRow(before.moves),
+        (MoveFeature.values.length - before.moves) * (second + 1),
+      ),
+    ]) {
+      expect(read.values.sublist(at, at + count), everyElement(0));
+      expect(count, greaterThan(0));
+    }
+  });
+
+  group('sees', () {
+    final match = SmallMatch([
+      card(
+        'KING',
+        ability: {'trigger': 'activateMain', 'oncePerTurn': true},
+        effects: drawOne,
+        more: {'type': 'leader', 'life': 4, 'cost': null},
+      ),
+      card(
+        'SHIELD',
+        ability: {'trigger': 'counter'},
+        effects: [
+          {
+            'kind': 'modifyPower',
+            'target': at('leaderOrCharacter'),
+            'delta': 2000,
+            'duration': 'thisBattle',
+          },
+        ],
+        more: {'type': 'event', 'cost': 0, 'power': null},
+      ),
+      card(
+        'CREST',
+        ability: {'trigger': 'counter'},
+        effects: [
+          {
+            'kind': 'modifyPower',
+            'target': at('leaderOrCharacter', 'self', {
+              'names': ['PLAIN'],
+            }),
+            'delta': 2000,
+            'duration': 'thisBattle',
+          },
+        ],
+        more: {'type': 'event', 'cost': 0, 'power': null},
+      ),
+      card(
+        'GIVER',
+        effects: [
+          {'kind': 'attachRestedEnergy', 'target': at('character'), 'count': 1},
+        ],
+      ),
+    ]);
+    final network = BotNetwork.untrained(['KING', 'PLAIN', 'SHIELD', 'GIVER']);
+    NetworkInput read(GameState state, [PlayerSeat seat = .p1]) =>
+        NetworkInput(network, match.catalog)
+          ..readState(state, seat, seesAll: false);
+    double situation(NetworkInput input, SituationFeature feature) =>
+        input.dense[2 * PositionFeature.values.length + feature.index];
+    Map<MoveFeature, double> move(
+      GameState state,
+      GameAction action, [
+      PlayerSeat seat = .p1,
+    ]) {
+      final input = read(state, seat)
+        ..readMoves(state, seat, [action], const EndMainPhaseAction());
+      return {
+        for (final (i, feature) in input.moveFeatures.indexed)
+          if (feature < MoveFeature.values.length)
+            MoveFeature.values[feature]: input.moveAmounts[i],
+      };
+    }
+
+    test('whether the ability of the Leader is used up', () {
+      final ready = match.state(leader: 'KING');
+      expect(situation(read(ready), .leaderAbility), 1);
+      expect(situation(read(ready), .energyDeck), 1);
+      expect(situation(read(ready), .restedEnergy), closeTo(.4, 1e-9));
+      final used = match.use(ready, 'p1_leader');
+      expect(situation(read(used), .leaderAbility), 0);
+      expect(
+        move(
+          ready,
+          const ActivateAbilityAction(
+            sourceInstanceId: 'p1_leader',
+            abilityId: 'a',
+          ),
+        ),
+        allOf(
+          containsPair(MoveFeature.activateLeader, 1),
+          containsPair(MoveFeature.activateWithEnergyDeck, 1),
+        ),
+      );
+    });
+
+    test('which Characters cannot attack yet', () {
+      final state = match.changed(
+        match.state(mine: ['GIVER', 'PLAIN', 'PLAIN']),
+        'plain2',
+        (card) => card.copyWith(turnPlayed: 5),
+      );
+      final input = read(state);
+      final rows = input.rows.sublist(0, input.rowCount);
+      final place = network.placeOf('PLAIN')!;
+      expect(rows, contains(network.layout.cardRow(.play, place)));
+      expect(rows, contains(network.layout.cardRow(.waiting, place)));
+
+      final asked = match.use(state, 'giver');
+      Map<MoveFeature, double> give(String id) =>
+          move(asked, SelectTargetsAction(targetInstanceIds: [id]));
+      expect(give('plain'), contains(MoveFeature.chosenFights));
+      expect(give('plain'), isNot(contains(MoveFeature.chosenIdle)));
+      expect(give('plain2'), contains(MoveFeature.chosenIdle));
+      expect(give('plain2'), isNot(contains(MoveFeature.chosenFights)));
+    });
+
+    test('whether a Counter Event stops the attack', () {
+      GameState attacked(GameState state) {
+        final next = match.attack(state, 'p1_leader', 'p2_leader');
+        return next.battle!.step == .block
+            ? match.act(next, const DeclareBlockerAction())
+            : next;
+      }
+
+      final state = match.state(theirHand: ['SHIELD']);
+      const shield = PlayCounterCardAction(handInstanceId: 'h_shield');
+      final weak = move(attacked(state), shield, .p2);
+      expect(weak[MoveFeature.eventAmount], 2);
+      expect(weak, contains(MoveFeature.eventStops));
+      final other = move(
+        attacked(match.state(theirHand: ['CREST'])),
+        const PlayCounterCardAction(handInstanceId: 'h_crest'),
+        .p2,
+      );
+      expect(other[MoveFeature.eventAmount], 0);
+      expect(other, isNot(contains(MoveFeature.eventStops)));
+      final strong = match.changed(
+        state,
+        'p1_leader',
+        (card) => card.copyWith(attachedEnergy: 2),
+      );
+      expect(
+        move(attacked(strong), shield, .p2),
+        isNot(contains(MoveFeature.eventStops)),
+      );
+    });
   });
 
   test('is not written if a number got lost', () {

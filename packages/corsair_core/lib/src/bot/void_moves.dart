@@ -138,6 +138,16 @@ extension _BotVoidMoves on SoloBot {
       final hindrance = Hindrance(state, catalog, owner);
       bool? does(EffectStep step) => switch (step) {
         SetActiveEffect() when owner == seat => card.rested,
+        // More power for one battle helps only a card that fights in it, or
+        // that may still block.
+        ModifyPowerEffect(:final delta, duration: .thisBattle)
+            when owner == seat && delta > 0 =>
+          id == state.battle?.attackerInstanceId ||
+              id == state.battle?.targetInstanceId ||
+              state.battle?.defenderSeat == seat &&
+                  (state.battle!.step == .attack ||
+                      state.battle!.step == .block) &&
+                  state.isBlocker(card, catalog),
         AttachRestedEnergyEffect() when owner == seat =>
           id == state.battle?.attackerInstanceId ||
               _canAttackThisTurn(state, card),
