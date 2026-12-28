@@ -144,6 +144,8 @@ class _CorsairAppState extends State<CorsairApp> {
                   _router.go(CorsairRoutes.match(matchId)),
               onOpenReplay: (replay) =>
                   _router.go(CorsairRoutes.replay, extra: replay),
+              onReviewMatch: (match) =>
+                  _router.go(CorsairRoutes.replay, extra: match),
               onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
               onOpenSignIn: () => _router.go(CorsairRoutes.auth),
               soloModes: _soloModes,
@@ -307,6 +309,9 @@ class _CorsairAppState extends State<CorsairApp> {
           launch: _ReplayLaunch(
             replay: state.extra is MatchReplayResponse
                 ? state.extra! as MatchReplayResponse
+                : null,
+            played: state.extra is MatchRecord
+                ? state.extra! as MatchRecord
                 : null,
           ),
           resolveDefaultDeck: _resolveActiveDeck,
@@ -921,6 +926,7 @@ class _LobbyTabView extends StatefulWidget {
     required this.onReconnect,
     required this.onOpenMatch,
     required this.onOpenReplay,
+    required this.onReviewMatch,
     required this.onOpenDeckBuilder,
     required this.onOpenSignIn,
     required this.soloModes,
@@ -941,6 +947,7 @@ class _LobbyTabView extends StatefulWidget {
   final VoidCallback onReconnect;
   final void Function(String matchId) onOpenMatch;
   final void Function(MatchReplayResponse replay) onOpenReplay;
+  final void Function(MatchRecord match) onReviewMatch;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
 
@@ -951,6 +958,7 @@ class _LobbyTabView extends StatefulWidget {
 class _LobbyTabViewState extends State<_LobbyTabView> {
   bool _hasSolo = false;
   bool _hasGoldfish = false;
+  bool _hasPlayed = false;
 
   /// Runs again when the cards change, a table closes, or somebody signs out,
   /// which can all take the kept matches away.
@@ -961,6 +969,17 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
     final table = context.watch<TableCubit>();
     _hasSolo = table.canResumeLocalMatch(.soloBot);
     _hasGoldfish = table.canResumeLocalMatch(.goldfish);
+    _hasPlayed = table.matchLogIds.isNotEmpty;
+  }
+
+  Future<void> _reviewMatches() async {
+    final match = await showPlayedMatchesDialog(
+      context,
+      cubit: context.read<TableCubit>(),
+    );
+    if (match != null && mounted) {
+      widget.onReviewMatch(match);
+    }
   }
 
   Future<void> _openSoloSetup(DeckList? deck) async {
@@ -1022,6 +1041,7 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
       onPlayGoldfish: (deck) => widget.onPlayGoldfish(deck: _cardsOf(deck)),
       onContinueSolo: _hasSolo ? widget.onContinueSolo : null,
       onContinueGoldfish: _hasGoldfish ? widget.onContinueGoldfish : null,
+      onReviewMatches: _hasPlayed ? () => unawaited(_reviewMatches()) : null,
       soloModes: widget.soloModes,
     );
   }
@@ -1147,9 +1167,12 @@ final class _OnlineMatchLaunch extends _TableLaunch {
 }
 
 final class _ReplayLaunch extends _TableLaunch {
-  const _ReplayLaunch({this.replay});
+  const _ReplayLaunch({this.replay, this.played});
 
   final MatchReplayResponse? replay;
+
+  /// A match from this device instead.
+  final MatchRecord? played;
 }
 
 class _TableRouteScreen extends StatefulWidget {
@@ -1215,8 +1238,11 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
       _OnlineMatchLaunch(matchId: final b),
     ) =>
       a != b,
-    (_ReplayLaunch(replay: final a), _ReplayLaunch(replay: final b)) =>
-      a?.summary.matchId != b?.summary.matchId,
+    (
+      _ReplayLaunch(replay: final a, played: final playedA),
+      _ReplayLaunch(replay: final b, played: final playedB),
+    ) =>
+      a?.summary.matchId != b?.summary.matchId || playedA?.id != playedB?.id,
     _ => true,
   };
 
@@ -1302,7 +1328,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         if (matchId.trim().isNotEmpty) {
           unawaited(table.joinOnlineMatch(matchId: matchId));
         }
-      case _ReplayLaunch(:final replay):
+      case _ReplayLaunch(:final replay, :final played):
         if (replay != null) {
           unawaited(
             table.loadReplay(
@@ -1315,6 +1341,15 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
                   : handle == replay.summary.p2Handle
                   ? .p2
                   : .spectator,
+            ),
+          );
+        } else if (played != null) {
+          unawaited(
+            table.loadReplay(
+              record: played.record,
+              p1Handle: played.p1Handle,
+              p2Handle: played.p2Handle,
+              viewer: .p1,
             ),
           );
         } else if (table.localReplayRecord case final local?) {

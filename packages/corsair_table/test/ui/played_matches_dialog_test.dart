@@ -1,0 +1,131 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+void main() {
+  final catalog = buildDefaultCorsairCatalog();
+
+  /// A match that the player gave up at once.
+  Future<void> play(MatchLogStore logs, {CardColor color = .red}) async {
+    final cubit = TableCubit(catalog: catalog, matchLogs: logs);
+    await cubit.startSoloBot(
+      playerDeck: buildStarterDeck(color),
+      matchId: 'match-${color.name}',
+    );
+    await cubit.concede();
+    await cubit.close();
+  }
+
+  Future<List<MatchRecord?>> open(
+    WidgetTester tester,
+    MatchLogStore logs, {
+    CardCatalog? cards,
+    Size size = const Size(1280, 800),
+    Brightness brightness = .light,
+    int color = 0xFF6B2D5C,
+  }) async {
+    final cubit = TableCubit(catalog: cards ?? catalog, matchLogs: logs);
+    addTearDown(cubit.close);
+    final chosen = <MatchRecord?>[];
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: color),
+        brightness: brightness,
+        home: Builder(
+          builder: (context) => Center(
+            child: RealmButton(
+              onPressed: () async => chosen.add(
+                await showPlayedMatchesDialog(context, cubit: cubit),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    return chosen;
+  }
+
+  for (final (size, brightness, color) in const [
+    (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(360, 640), Brightness.dark, 0xFF1D4ED8),
+  ]) {
+    testWidgets('gives the chosen match, the newest first ($size)', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final logs = MatchLogStore(MemoryAppStorage());
+      await play(logs);
+      await play(logs, color: .blue);
+      final chosen = await open(
+        tester,
+        logs,
+        size: size,
+        brightness: brightness,
+        color: color,
+      );
+      expect(tester.takeException(), isNull);
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+
+      String leader(CardColor color) =>
+          catalog.require(buildStarterDeck(color).leaderId).nameWithId;
+      final (red, blue) = (
+        find.text('Lost with ${leader(.red)}'),
+        find.text('Lost with ${leader(.blue)}'),
+      );
+      expect(tester.getTopLeft(blue).dy, lessThan(tester.getTopLeft(red).dy));
+      expect(_key('corsair_played_matches_changed'), findsNothing);
+
+      await tester.tap(red);
+      await tester.pumpAndSettle();
+      expect(chosen.single!.record.matchId, 'match-red');
+      handle.dispose();
+    });
+  }
+
+  testWidgets('leaves out what cannot be reviewed', (tester) async {
+    final logs = MatchLogStore(MemoryAppStorage());
+    // The bot's deck has cards that the other catalog lacks.
+    final cubit = TableCubit(catalog: catalog, matchLogs: logs);
+    await cubit.startSoloBot(
+      playerDeck: buildStarterDeck(.red),
+      botDeck: buildEx02StarterDeck(),
+      matchId: 'gone',
+    );
+    await cubit.concede();
+    // Not finished, and without an opponent.
+    await cubit.startSoloBot(
+      playerDeck: buildStarterDeck(.red),
+      matchId: 'open',
+    );
+    expect(cubit.markMoment(), isTrue);
+    await cubit.startGoldfish(playerDeck: buildStarterDeck(.red));
+    await cubit.concede();
+    await cubit.close();
+    expect(logs.ids, hasLength(3));
+
+    final chosen = await open(tester, logs, cards: buildStarterCatalog());
+    expect(_key('corsair_played_matches_empty'), findsOneWidget);
+    expect(find.textContaining('1 other match is not here'), findsOneWidget);
+    await tester.tap(_key('corsair_played_matches_close'));
+    await tester.pumpAndSettle();
+    expect(chosen, [null]);
+  });
+
+  testWidgets('says so when nothing was played', (tester) async {
+    await open(tester, MatchLogStore(MemoryAppStorage()));
+    expect(_key('corsair_played_matches_empty'), findsOneWidget);
+  });
+}

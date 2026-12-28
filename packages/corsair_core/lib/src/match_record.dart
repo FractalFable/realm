@@ -332,6 +332,36 @@ class const MatchRecord({
   /// The version of [toJson].
   static const int version = 1;
 
+  /// Whether this match still goes the way it went, action for action, with
+  /// [catalog]. If not, a replay of it would show something else.
+  bool goesTheSameWith(CardCatalog catalog) {
+    final ReplayRecord(:p1Deck, :p2Deck, :actions) = record;
+    if (steps.length != actions.length + 1 ||
+        cards != cardsChecksum(catalog, [p1Deck, p2Deck])) {
+      return false;
+    }
+    final engine = GameEngine(catalog, writesLog: false);
+    var state = engine
+        .createMatch(
+          matchId: record.matchId,
+          p1Deck: p1Deck,
+          p2Deck: p2Deck,
+          seed: record.seed,
+          terms: record.terms,
+        )
+        .valueOrNull;
+    for (final (i, step) in steps.indexed) {
+      if (state == null || matchChecksum(state) != step.check) {
+        return false;
+      }
+      if (i < actions.length) {
+        final ReplayActionEntry(:actor, :action) = actions[i];
+        state = engine.applyAction(state, actor, action).valueOrNull;
+      }
+    }
+    return true;
+  }
+
   /// This log with what the player wrote about it, and the [table] then.
   MatchRecord withNote(String? note, Map<String, Object?>? table) =>
       MatchRecord(

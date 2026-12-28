@@ -34,6 +34,7 @@ class SoloPlayCard extends StatelessWidget {
     this.onPlayGoldfish,
     this.onContinueSolo,
     this.onContinueGoldfish,
+    this.onReviewMatches,
     this.modes = const [],
   });
 
@@ -46,6 +47,9 @@ class SoloPlayCard extends StatelessWidget {
 
   /// Goes on with the unfinished table without an opponent, if there is one.
   final VoidCallback? onContinueGoldfish;
+
+  /// Shows the matches that were played, if there are any.
+  final VoidCallback? onReviewMatches;
 
   /// Starts a match against the bot at once.
   final VoidCallback onPlaySolo;
@@ -102,6 +106,16 @@ class SoloPlayCard extends StatelessWidget {
             onPressed: onSoloSetup,
             icon: const Icon(RealmIcons.sliders),
             child: const Text('Solo Setup'),
+          ),
+        ),
+      if (onReviewMatches != null)
+        Semantics(
+          identifier: 'corsair_review_matches_button',
+          child: RealmButton.quiet(
+            key: const ValueKey('corsair_review_matches_button'),
+            onPressed: onReviewMatches,
+            icon: const Icon(RealmIcons.arrowCounterClockwise),
+            child: const Text('Review a Match'),
           ),
         ),
       if (onContinueGoldfish != null)
