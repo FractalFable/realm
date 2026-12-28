@@ -18,6 +18,7 @@ dependencies:
   realm_core: ^0.1.0
   realm_protocol: ^0.1.0
   realm_ui: ^0.1.0
+  tavern_core:
   tavern_protocol: ^0.1.0
 
 dev_dependencies:

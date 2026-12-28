@@ -11,8 +11,9 @@ enum IntegrationsStrings {
         'encrypts them, and nobody can read them here again. Guests '
         'can pay on the website once there is a key for online payments and '
         'the server has its public address. Staff can ask the assistant once '
-        'there is a key for it, and they open Tavern again. Tavern uses the '
-        'other keys once their feature is ready.',
+        'there is a key for it, and they open Tavern again. With a key for '
+        'email or text messages, guests get your answer to their reservation '
+        'that way.',
     loading: 'Loading',
     retry: 'Try again',
     aiLlm: 'AI assistant',
@@ -43,6 +44,18 @@ enum IntegrationsStrings {
     model: 'Model',
     compatible:
         'Other services with the same API work too. Enter their address.',
+    senderAddress: 'Email address that sends',
+    knownSender:
+        'First tell the service that this address or its domain is yours. '
+        'Until then, it does not deliver anything.',
+    smsSender: 'Name or number that sends',
+    smsCost: 'Each text message costs money.',
+    countryCode: 'Your country code, such as 386',
+    invalidEmail: 'Enter an email address.',
+    invalidSmsSender:
+        'Enter up to 11 letters and digits, or a phone number without spaces.',
+    invalidCountryCode: 'Enter up to three digits, such as 386.',
+    invalidAccount: 'Enter the 34 characters that start with AC.',
     invalidText: 'Enter this without spaces or special characters.',
     invalidAddress: 'Enter an address such as api.example.com/v1.',
     missing: 'This is missing.',
@@ -64,8 +77,9 @@ enum IntegrationsStrings {
         'tukaj jih nihče ne more več prebrati. Gostje '
         'lahko plačujejo na spletu, ko imate ključ za spletna plačila in ima '
         'strežnik nastavljen javni naslov. Ko imate ključ za pomočnika, '
-        'ga osebje lahko sprašuje, potem ko znova odpre Tavern. Druge ključe '
-        'Tavern uporabi, ko so njihove funkcije pripravljene.',
+        'ga osebje lahko sprašuje, potem ko znova odpre Tavern. S ključem za '
+        'e-pošto ali sporočila SMS gostje tako dobijo vaš odgovor na '
+        'rezervacijo.',
     loading: 'Nalaganje',
     retry: 'Poskusi znova',
     aiLlm: 'Pomočnik UI',
@@ -96,6 +110,18 @@ enum IntegrationsStrings {
     model: 'Model',
     compatible:
         'Delujejo tudi druge storitve z enakim API-jem. Vnesite njihov naslov.',
+    senderAddress: 'E-poštni naslov pošiljatelja',
+    knownSender:
+        'Najprej pri storitvi potrdite, da je ta naslov ali njegova domena '
+        'vaša. Do takrat ne dostavi ničesar.',
+    smsSender: 'Ime ali številka pošiljatelja',
+    smsCost: 'Vsako sporočilo SMS stane.',
+    countryCode: 'Vaša klicna koda države, na primer 386',
+    invalidEmail: 'Vnesite e-poštni naslov.',
+    invalidSmsSender:
+        'Vnesite do 11 črk in števk ali telefonsko številko brez presledkov.',
+    invalidCountryCode: 'Vnesite do tri števke, na primer 386.',
+    invalidAccount: 'Vnesite 34 znakov, ki se začnejo z AC.',
     invalidText: 'Vnesite to brez presledkov in posebnih znakov.',
     invalidAddress: 'Vnesite naslov, na primer api.example.com/v1.',
     missing: 'To manjka.',
@@ -142,6 +168,15 @@ enum IntegrationsStrings {
     required this.from,
     required this.model,
     required this.compatible,
+    required this.senderAddress,
+    required this.knownSender,
+    required this.smsSender,
+    required this.smsCost,
+    required this.countryCode,
+    required this.invalidEmail,
+    required this.invalidSmsSender,
+    required this.invalidCountryCode,
+    required this.invalidAccount,
     required this.invalidText,
     required this.invalidAddress,
     required this.missing,
@@ -186,6 +221,15 @@ enum IntegrationsStrings {
   final String from;
   final String model;
   final String compatible;
+  final String senderAddress;
+  final String knownSender;
+  final String smsSender;
+  final String smsCost;
+  final String countryCode;
+  final String invalidEmail;
+  final String invalidSmsSender;
+  final String invalidCountryCode;
+  final String invalidAccount;
   final String invalidText;
   final String invalidAddress;
   final String missing;

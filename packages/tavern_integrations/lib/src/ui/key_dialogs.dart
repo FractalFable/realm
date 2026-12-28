@@ -216,9 +216,11 @@ class _KeyDialogState extends State<_KeyDialog> {
           autofocus: index == 0,
           validator: (text) => (text ?? '').trim().isEmpty
               ? strings.missing
+              : field.check != null
+              ? field.check!(strings, text!)
               : normalizeApiKey(text!) == null
               ? (field.isSecret ? strings.invalidKey : strings.invalidText)
-              : field.check?.call(strings, text),
+              : null,
           // One button for all of them.
           trailing: field == form.fields.lastWhere((field) => field.isSecret)
               ? _showButton(strings)

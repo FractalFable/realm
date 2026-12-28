@@ -57,6 +57,9 @@ class FakeStaffReservationRepository implements StaffReservationRepository {
   /// The tables of the venue.
   final List<ReservationTableDto> tables;
 
+  /// How the venue sends guests the answer, and how that goes.
+  ReservationMessageDto? nextMessage;
+
   /// The errors for the next calls, whatever they are.
   final List<ApiError> errors = [];
 
@@ -120,8 +123,17 @@ class FakeStaffReservationRepository implements StaffReservationRepository {
       );
       return _answer(null);
     }
-    final ReservationDto(:id, :at, :guests, :name, :phone, :note) =
-        reservations[index];
+    final ReservationDto(
+      :id,
+      :at,
+      :guests,
+      :name,
+      :phone,
+      :note,
+      :email,
+      status: old,
+      message: oldMessage,
+    ) = reservations[index];
     reservations[index] = ReservationDto(
       id: id,
       at: at,
@@ -132,6 +144,12 @@ class FakeStaffReservationRepository implements StaffReservationRepository {
       status: request.status,
       // Like the server, which keeps no table for guests who do not come.
       tableId: request.status == .declined ? null : request.tableId,
+      email: email,
+      message: request.status == old
+          ? oldMessage
+          : request.status == .arrived || old == .arrived
+          ? null
+          : nextMessage,
     );
     return _answer(null);
   }

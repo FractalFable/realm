@@ -26,6 +26,8 @@ ReservationDto sample(
   String? tableId,
   String? note,
   int guests = 4,
+  String? email,
+  ReservationMessageDto? message,
 }) => ReservationDto(
   id: 'id of $name',
   at: now.add(after),
@@ -35,4 +37,6 @@ ReservationDto sample(
   note: note,
   status: status,
   tableId: tableId,
+  email: email,
+  message: message,
 );

@@ -16,7 +16,13 @@ void main() {
       now: now,
       reservations: [
         sample('Ana', note: 'By the window'),
-        sample('Bor', status: .accepted, tableId: 't1'),
+        sample(
+          'Bor',
+          status: .accepted,
+          tableId: 't1',
+          email: 'bor@example.com',
+          message: const .new(channel: .email, state: .failed),
+        ),
         sample('Cene', after: const Duration(days: 1)),
         sample('Dora', status: .cancelled, after: const Duration(days: 3)),
       ],
@@ -82,6 +88,40 @@ void main() {
     await tap(tester, 'accept_id of Ana');
     await tap(tester, 'save_button');
     expect(status(0), ReservationStatus.accepted);
+  });
+
+  testWidgets('staff see whether the guest was told', (tester) async {
+    Finder told(String name) =>
+        find.byKey(ValueKey('tavern_reservations_admin_told_id of $name'));
+    repository.reservations.clear();
+    repository.reservations.add(sample('Ana', email: 'ana@example.com'));
+    await pump(tester);
+    expect(find.text('ana@example.com'), findsOneWidget);
+    expect(told('Ana'), findsNothing);
+    repository.nextMessage = const .new(channel: .email, state: .waiting);
+    await tap(tester, 'accept_id of Ana');
+    await tap(tester, 'save_button');
+    expect(find.textContaining('email to the guest is on'), findsOneWidget);
+    for (final (channel, state, text)
+        in <(MessageChannel, MessageState, String)>[
+          (.email, .sent, 'Email sent'),
+          (.email, .failed, 'email to the guest may not have arrived'),
+          (.sms, .waiting, 'text message to the guest is on'),
+          (.sms, .sent, 'Text message sent'),
+          (.sms, .failed, 'text message to the guest may not have arrived'),
+        ]) {
+      repository.reservations[0] = sample(
+        'Ana',
+        status: .accepted,
+        message: .new(channel: channel, state: state),
+      );
+      final screen = tester.element(find.byType(StaffReservationsScreen));
+      await screen.read<StaffReservationsCubit>().refresh();
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    await tap(tester, 'arrived_id of Ana');
+    expect(told('Ana'), findsNothing);
   });
 
   testWidgets('an answer counts also if its card is out of sight by then', (

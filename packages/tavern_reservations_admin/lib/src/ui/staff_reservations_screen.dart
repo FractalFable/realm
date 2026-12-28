@@ -239,6 +239,7 @@ class _Card extends StatelessWidget {
               style: texts.name,
             ),
             RealmSelectableText(reservation.phone),
+            if (reservation.email case final email?) RealmSelectableText(email),
             if (note != null) Text(note),
             Text(
               [
@@ -251,6 +252,14 @@ class _Card extends StatelessWidget {
               ].join(' · '),
               style: texts.small,
             ),
+            if (reservation.message case final message?)
+              Text(
+                strings.told(message),
+                key: ValueKey('tavern_reservations_admin_told_$id'),
+                style: message.state == .failed
+                    ? texts.small.copyWith(color: context.colors.danger)
+                    : texts.small,
+              ),
             if (status != .cancelled)
               Wrap(
                 alignment: .end,

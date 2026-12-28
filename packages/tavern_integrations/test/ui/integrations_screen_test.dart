@@ -101,9 +101,13 @@ void main() {
     await tap(tester, 'cancel_button');
     await tap(tester, 'edit_sms');
     expect(find.textContaining('is lost'), findsNothing);
-    await tester.enterText(_key('key_field'), 'new-key');
+    await tap(tester, 'service_brevo');
+    await tester.enterText(_key('sender_field'), 'Example');
+    await tester.enterText(_key('country_code_field'), '386');
+    await tester.enterText(_key('api_key_field'), 'new-key');
     await tap(tester, 'confirm_button');
     expect(find.textContaining('Enter it again.'), findsNothing);
+    expect(repository.lastKey, 'brevo:Example:386:new-key');
   });
 
   testWidgets('keeps the key in the dialog if saving fails', (tester) async {
@@ -214,6 +218,62 @@ void main() {
       repository.lastKey,
       'openai:api.example.com%2Fv1:example%2Fmodel:new-key',
     );
+  });
+
+  testWidgets('asks who sends emails', (tester) async {
+    repository = FakeIntegrationRepository([]);
+    await pump(tester);
+    await tap(tester, 'edit_email');
+    expect(find.textContaining('domain is yours'), findsOneWidget);
+    await tester.enterText(_key('sender_field'), 'Example Venue');
+    await tester.enterText(_key('api_key_field'), 'new-key');
+    await tap(tester, 'confirm_button');
+    expect(find.text('Enter an email address.'), findsOneWidget);
+    await tester.enterText(_key('sender_field'), 'example.com');
+    await tap(tester, 'confirm_button');
+    expect(find.text('Enter an email address.'), findsOneWidget);
+    await tester.enterText(_key('sender_field'), 'venue@example.com');
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'resend:venue%40example.com:new-key');
+
+    await tap(tester, 'edit_email');
+    await tap(tester, 'service_brevo');
+    await tester.enterText(_key('sender_field'), 'venue@example.com');
+    await tester.enterText(_key('api_key_field'), 'other-key');
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'brevo:venue%40example.com:other-key');
+  });
+
+  testWidgets('asks who sends text messages', (tester) async {
+    repository = FakeIntegrationRepository([]);
+    await pump(tester);
+    await tap(tester, 'edit_sms');
+    expect(find.textContaining('costs money'), findsOneWidget);
+    await tester.enterText(_key('sender_field'), 'TwelveLetter');
+    await tester.enterText(_key('country_code_field'), 'SI');
+    await tester.enterText(_key('account_sid_field'), 'SK${'a' * 32}');
+    await tester.enterText(_key('auth_token_field'), 'secret');
+    await tap(tester, 'confirm_button');
+    expect(find.textContaining('Enter up to 11 letters'), findsOneWidget);
+    expect(find.textContaining('up to three digits'), findsOneWidget);
+    expect(find.textContaining('start with AC'), findsOneWidget);
+    expect(repository.lastKey, isNull);
+    await tester.enterText(_key('sender_field'), '+15550100123');
+    await tester.enterText(_key('country_code_field'), '+386');
+    await tester.enterText(_key('account_sid_field'), 'AC${'a' * 32}');
+    await tap(tester, 'confirm_button');
+    expect(
+      repository.lastKey,
+      'twilio:%2B15550100123:%2B386:AC${'a' * 32}:secret',
+    );
+
+    await tap(tester, 'edit_sms');
+    await tap(tester, 'service_brevo');
+    await tester.enterText(_key('sender_field'), 'My Pub');
+    await tester.enterText(_key('country_code_field'), '386');
+    await tester.enterText(_key('api_key_field'), 'new-key');
+    await tap(tester, 'confirm_button');
+    expect(repository.lastKey, 'brevo:My%20Pub:386:new-key');
   });
 
   testWidgets('sends once, and stays open meanwhile', (tester) async {
