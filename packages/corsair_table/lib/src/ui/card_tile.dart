@@ -76,6 +76,7 @@ class BoardCardTile extends StatelessWidget {
     this.highlighted = false,
     this.faded = false,
     this.inBattle = false,
+    this.isWaiting = false,
     this.isBlocker = false,
     this.onTap,
     this.onInspect,
@@ -147,6 +148,10 @@ class BoardCardTile extends StatelessWidget {
   /// Whether this card is currently participating in an active battle.
   final bool inBattle;
 
+  /// Whether the match waits for an answer about this card, which makes it glow
+  /// again and again.
+  final bool isWaiting;
+
   /// Whether it can block as things stand, which gets a shield.
   final bool isBlocker;
 
@@ -210,6 +215,8 @@ class BoardCardTile extends StatelessWidget {
 
     final borderColor = selected
         ? colors.brand
+        : isWaiting
+        ? colors.ember
         : inBattle
         ? colors.danger
         : !highlighted
@@ -217,7 +224,9 @@ class BoardCardTile extends StatelessWidget {
         : (cue?.isAsked ?? false)
         ? colors.ember
         : colors.leaf;
-    final borderWidth = (selected || inBattle || highlighted) ? 3.0 : 1.0;
+    final borderWidth = (selected || isWaiting || inBattle || highlighted)
+        ? 3.0
+        : 1.0;
 
     final frame = definition.changes == null
         ? null
@@ -238,6 +247,7 @@ class BoardCardTile extends StatelessWidget {
       if (rested) 'rested',
       if (showsShield) 'can block',
       if (inBattle) 'in battle',
+      if (isWaiting) 'waits for your answer',
       if (place != null) 'chosen as number $place',
       ?cue?.semantics,
     ];
@@ -245,14 +255,14 @@ class BoardCardTile extends StatelessWidget {
     return Semantics(
       label: semanticsParts.join(', '),
       selected: selected ? true : null,
-      child: _InSlot(
+      child: CardTilt(
         rested: rested,
         child: SizedBox(
           width: width,
           height: height,
           child: WaitingRing(
-            // The attack waits for these, and they are all over the table.
-            isOn: cue == .block,
+            // The match waits for these, and they are all over the table.
+            isOn: isWaiting || cue == .block,
             reach: width * 0.16,
             corners: .circular(10),
             child: CustomFrameLight(
@@ -1024,8 +1034,13 @@ class const LargeCard({
 
 /// Leans a rested card to the side, and makes it a little smaller, so that it
 /// stays inside its place. Lying on its side, nobody could read it.
-class const _InSlot({required final bool rested, required final Widget child})
-    extends StatelessWidget {
+/// Leans [child] to the side while its card is rested. What lies on the card
+/// leans with it.
+class const CardTilt({
+  required final bool rested,
+  required final Widget child,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = MediaQuery.disableAnimationsOf(context)

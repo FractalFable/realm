@@ -166,11 +166,18 @@ void main() {
         ),
       );
       expect(onlyRing(), findsOneWidget);
-      expect(inRing('corsair_option_0'), findsOneWidget);
-      expect(
-        inRing('corsair_card_buttons'),
-        size.width > 1000 ? findsOneWidget : findsNothing,
-      );
+      // The options lie above the arrow of an attack, so the card has the ring.
+      if (size.width > 1000) {
+        final leader = find.byKey(
+          ValueKey('corsair_card_${start.p1.leader.instanceId}'),
+        );
+        expect(
+          find.descendant(of: leader, matching: onlyRing()),
+          findsOneWidget,
+        );
+      } else {
+        expect(inRing('corsair_option_0'), findsOneWidget);
+      }
     });
 
     testWidgets('a battle is red until it is safe at $size', (tester) async {

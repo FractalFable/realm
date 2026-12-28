@@ -9,6 +9,13 @@ import 'package:realm_ui/realm_ui.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
+/// What takes the taps, on a card as well as in the column beside the table.
+Finder _pressable(Finder button) => find.descendant(
+  of: button,
+  matching: find.byType(RealmPressable),
+  matchRoot: true,
+);
+
 void main() {
   late CardCatalog catalog;
   late DeckList redDeck;
@@ -946,7 +953,9 @@ void main() {
         matching: find.textContaining(text),
       );
       VoidCallback? press() => tester
-          .widget<RealmButton>(_key('corsair_board_activate_give'))
+          .widget<RealmPressable>(
+            _pressable(_key('corsair_board_activate_give')),
+          )
           .onPressed;
 
       show(restedEnergy: 1);
@@ -1053,7 +1062,9 @@ void main() {
         );
         expect(
           tester
-              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .widget<RealmPressable>(
+                _pressable(_key('corsair_board_activate_ex01_001_main')),
+              )
               .onPressed,
           isNull,
         );
@@ -1071,7 +1082,9 @@ void main() {
 
         expect(
           tester
-              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .widget<RealmPressable>(
+                _pressable(_key('corsair_board_activate_ex01_001_main')),
+              )
               .onPressed,
           isNotNull,
         );
@@ -1110,7 +1123,9 @@ void main() {
         );
         expect(
           tester
-              .widget<RealmButton>(_key('corsair_board_activate_ex01_001_main'))
+              .widget<RealmPressable>(
+                _pressable(_key('corsair_board_activate_ex01_001_main')),
+              )
               .onPressed,
           isNull,
         );
@@ -1162,7 +1177,9 @@ void main() {
         );
         expect(
           tester
-              .widget<RealmButton>(_key('corsair_board_activate_ex01_071_main'))
+              .widget<RealmPressable>(
+                _pressable(_key('corsair_board_activate_ex01_071_main')),
+              )
               .onPressed,
           isNull,
         );
@@ -1184,7 +1201,9 @@ void main() {
 
         expect(
           tester
-              .widget<RealmButton>(_key('corsair_board_activate_ex01_071_main'))
+              .widget<RealmPressable>(
+                _pressable(_key('corsair_board_activate_ex01_071_main')),
+              )
               .onPressed,
           isNotNull,
         );
