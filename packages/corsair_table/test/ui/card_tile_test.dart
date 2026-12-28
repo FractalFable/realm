@@ -650,6 +650,57 @@ void main() {
     expect(_key('corsair_tile_counter_pill'), findsNothing);
   });
 
+  testWidgets('has a shield while it can block, at every size', (tester) async {
+    BoardCardTile tile({
+      required double width,
+      bool isBlocker = true,
+      bool isAsked = false,
+    }) => BoardCardTile(
+      definition: baseChar,
+      words: const GameWords(),
+      width: width,
+      inPlay: true,
+      // As much as there can be on a card.
+      instance: CardInstance(
+        instanceId: 'i',
+        cardId: 'TEST-001',
+        attachedEnergy: 12,
+      ),
+      effectivePower: 17000,
+      grantedKeywords: const {.rush, .banish, .doubleAttack},
+      isBlocker: isBlocker,
+      highlighted: isAsked,
+      cue: .block,
+      onTap: () {},
+    );
+    for (final width in [48.0, 66.0, 100.0, 194.0]) {
+      await _pumpTile(tester, tile(width: width));
+      expect(tester.takeException(), isNull);
+      final shield = tester.getRect(_key('corsair_tile_shield'));
+      final card = tester.getRect(find.byType(BoardCardTile));
+      expect(shield.width, greaterThanOrEqualTo(18));
+      for (final sign in [
+        'corsair_tile_energy_pill',
+        'corsair_tile_power_pill',
+        for (final name in ['rush', 'banish', 'doubleAttack'])
+          'corsair_granted_keyword_$name',
+      ]) {
+        expect(tester.getRect(_key(sign)).deflate(1).overlaps(shield), isFalse);
+      }
+      expect(card.expandToInclude(shield), card);
+      expect(find.bySemanticsLabel(RegExp('can block')), findsOneWidget);
+    }
+    // What is printed is no reason for one.
+    await _pumpTile(tester, tile(width: 100, isBlocker: false));
+    expect(_key('corsair_tile_shield'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('can block')), findsNothing);
+    // The large sign of the question says the same.
+    await _pumpTile(tester, tile(width: 100, isAsked: true));
+    expect(_key('corsair_tile_shield'), findsNothing);
+    expect(_key('corsair_tile_cue'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('can block')), findsOneWidget);
+  });
+
   group('a card of a voyage', () {
     Widget picture(BuildContext _, CardDefinition _, Widget _) =>
         const SizedBox.expand();
