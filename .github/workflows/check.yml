@@ -235,6 +235,11 @@ jobs:
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
             [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+            public struct Gui { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, MoveSize, Caret; public Rect CaretRect; }
+            [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref Gui gui);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
           '@
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           function Open-App {
@@ -249,7 +254,16 @@ jobs:
           function Send-F11 {
             if (-not (New-Object -ComObject WScript.Shell).AppActivate($app.Id)) { throw "It gets no keys." }
             Start-Sleep -Seconds 1
-            [System.Windows.Forms.SendKeys]::SendWait('{F11}')
+            $gui = New-Object Native.User32+Gui
+            $gui.Size = [System.Runtime.InteropServices.Marshal]::SizeOf($gui)
+            [void][Native.User32]::GetGUIThreadInfo(0, [ref]$gui)
+            $name = [System.Text.StringBuilder]::new(200)
+            [void][Native.User32]::GetClassName($gui.Focus, $name, 200)
+            Write-Output "Window $($app.MainWindowHandle), in front $([Native.User32]::GetForegroundWindow()), keys go to $($gui.Focus) $name"
+            # With its scan code, as from a real keyboard.
+            [Native.User32]::keybd_event(0x7A, 0x57, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 100
+            [Native.User32]::keybd_event(0x7A, 0x57, 2, [UIntPtr]::Zero)
             Start-Sleep -Seconds 3
           }
           function Assert-Fullscreen([bool]$expected, [string]$when) {
