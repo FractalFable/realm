@@ -3,6 +3,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
 import 'table_effects.dart';
+import 'waiting_ring.dart';
 
 /// How many buttons, and how long ones, fit on a card in play.
 @immutable
@@ -37,6 +38,9 @@ class const CardButtonsRoom._({
 /// attack. Its name and most of its picture stay free.
 class const CardButtons({
   required final List<Widget> buttons,
+
+  /// Whether the match waits for one of them.
+  required final bool isAsking,
   required final Widget child,
   super.key,
 }) extends StatelessWidget {
@@ -53,7 +57,14 @@ class const CardButtons({
                 alignment: .bottomCenter,
                 child: FittedBox(
                   fit: .scaleDown,
-                  child: SizedBox(width: card.maxWidth, child: _panel(context)),
+                  child: SizedBox(
+                    width: card.maxWidth,
+                    child: WaitingRing(
+                      isOn: isAsking,
+                      corners: .circular(10),
+                      child: _panel(context),
+                    ),
+                  ),
                 ),
               ),
             ),

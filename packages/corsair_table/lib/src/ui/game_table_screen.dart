@@ -32,6 +32,7 @@ import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_zones.dart';
+import 'waiting_ring.dart';
 
 part 'energy_giving.dart';
 part 'table_bars.dart';
@@ -1579,6 +1580,7 @@ class _BoardZoneSection extends StatelessWidget {
   Widget _buildPlayCardTile(BuildContext context, CardInstance card) =>
       CardButtons(
         buttons: _buttonsOn(context, card),
+        isAsking: answersOn == card.instanceId,
         child: _playCardTile(context, card),
       );
 

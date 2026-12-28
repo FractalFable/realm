@@ -1191,6 +1191,10 @@ class _AttackLineState extends State<_AttackLine>
   );
 }
 
+/// The red of an attack. The same in every theme: it is seen on top of pictures,
+/// and the soft red of a dark theme would not be noticed.
+const attackColor = Color(0xFFFF2A2A);
+
 /// The way of an attack [from] one card [to] another, and how thick it is. It
 /// is bent, so that it is no edge of a card and no line of the table.
 @visibleForTesting
@@ -1223,8 +1227,6 @@ class _AttackLinePainter({
   // Where the cards are is only asked while painting, when they have a place.
   this : super(repaint: Listenable.merge([progress, table._scrolled]));
 
-  // The same in every theme: it is seen on top of pictures.
-  static const _color = Color(0xFFFF2A2A);
   static const _light = Color(0xFFFFFFFF);
   static const _dark = Color(0xFF101010);
 
@@ -1255,7 +1257,7 @@ class _AttackLinePainter({
     for (final (color, around) in [
       (_dark, width * 0.95),
       (_light, width * 0.5),
-      (_color, 0.0),
+      (attackColor, 0.0),
     ]) {
       final paint = Paint()
         ..color = color
