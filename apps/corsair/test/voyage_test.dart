@@ -120,8 +120,14 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
     await tester.pumpAndSettle();
-    expect(byName('corsair_match_end_title'), findsOneWidget);
-    expect(find.text('You won!'), findsWidgets);
+    // Once as the outline, and once as the letters.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('corsair_match_end_title')),
+        matching: find.text('You won!'),
+      ),
+      findsNWidgets(2),
+    );
     expect(find.text('Return to Voyage'), findsOneWidget);
     await tap(tester, 'corsair_match_end_exit');
     expect(find.text('You have won!'), findsOneWidget);
