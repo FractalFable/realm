@@ -402,6 +402,7 @@ class const SoloBot(
     return legal.whereType<EndMainPhaseAction>().firstOrNull ?? legal.last;
   }
 
+  /// A bounded look ahead, without a look at hidden cards.
   GameAction _chooseTacticalAction(
     GameState s,
     PlayerSeat seat,
