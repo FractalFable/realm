@@ -94,6 +94,7 @@ class ModeMatchScreen extends StatefulWidget {
     required this.playerHandle,
     required this.onEnded,
     required this.onLeave,
+    required this.leaveLabel,
     super.key,
     this.onlyContinues = false,
   });
@@ -115,6 +116,9 @@ class ModeMatchScreen extends StatefulWidget {
 
   /// Goes back to the mode.
   final VoidCallback onLeave;
+
+  /// What the button for [onLeave] says at the end of the match.
+  final String leaveLabel;
 
   /// Whether to leave at once if [match] has not begun, as when the page was
   /// loaded again after its end.
@@ -189,6 +193,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
       child: MatchReviewScope(
         child: GameTableScreen(
           onBack: widget.onLeave,
+          exitLabel: widget.leaveLabel,
           storage: widget.storage,
           reviewBuilder: buildMatchReview,
           onOpenSettings: (context) =>

@@ -599,6 +599,7 @@ class _CorsairAppState extends State<CorsairApp> {
         }
       },
       onLeave: () => _router.go(CorsairRoutes.learn),
+      leaveLabel: 'Return to Learning Path',
     );
   }
 
@@ -643,6 +644,7 @@ class _CorsairAppState extends State<CorsairApp> {
         }
       },
       onLeave: () => _router.go(CorsairRoutes.voyage),
+      leaveLabel: 'Return to Voyage',
     );
   }
 

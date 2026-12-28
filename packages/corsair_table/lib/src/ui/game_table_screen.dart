@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -25,6 +24,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'match_end_dialog.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
@@ -165,11 +165,15 @@ class GameTableScreen extends StatelessWidget {
     this.storage,
     this.reviewBuilder,
     this.onOpenSettings,
+    this.exitLabel = 'Return to Lobby',
     super.key,
   });
 
   /// Opens the settings of the app from the menu of the table, if there are any.
   final ValueChanged<BuildContext>? onOpenSettings;
+
+  /// What the button that calls [onBack] says at the end of a match.
+  final String exitLabel;
 
   /// Shows what there is to learn from the match while its replay is open.
   final ReplayReviewBuilder? reviewBuilder;
@@ -227,6 +231,7 @@ class GameTableScreen extends StatelessWidget {
           active: active,
           catalog: context.read<TableCubit>().catalog,
           onBack: onBack,
+          exitLabel: exitLabel,
           nowMs: nowMs,
           storage: storage,
           reviewBuilder: reviewBuilder,
@@ -319,6 +324,7 @@ class _ActivePlaymat extends StatefulWidget {
   const _ActivePlaymat({
     required this.active,
     required this.catalog,
+    required this.exitLabel,
     this.onBack,
     this.nowMs,
     this.storage,
@@ -330,6 +336,7 @@ class _ActivePlaymat extends StatefulWidget {
   final ReplayReviewBuilder? reviewBuilder;
   final ValueChanged<BuildContext>? onOpenSettings;
   final CardCatalog catalog;
+  final String exitLabel;
   final VoidCallback? onBack;
   final int Function()? nowMs;
   final AppStorage? storage;
@@ -461,7 +468,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             active: widget.active,
             catalog: widget.catalog,
             onDraw: () => SoundScope.play(context, .draw),
-            child: _buildScaffold(context),
+            child: MatchEndNotice(
+              active: widget.active,
+              exitLabel: widget.exitLabel,
+              onExit: widget.onBack,
+              child: _buildScaffold(context),
+            ),
           ),
         ),
       ),

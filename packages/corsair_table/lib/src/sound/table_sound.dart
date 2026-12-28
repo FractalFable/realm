@@ -34,12 +34,16 @@ enum TableSound(
 
   /// The player tried what is not possible.
   refused(0.5),
-  win(0.7),
-  lose(0.7);
+  win(1),
+  lose(1);
 
   /// Where the file is in the app.
   String get asset => 'packages/corsair_table/sounds/$name.mp3';
 }
+
+/// How long the last blow of a match is seen and heard before the player is told
+/// who has won.
+const Duration matchEndDelay = Duration(milliseconds: 900);
 
 /// A sound, and how long after the change it is played.
 typedef TimedSound = ({TableSound sound, Duration after});
@@ -123,9 +127,14 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
   for (final sound in others) {
     yield _at(sound, wait);
   }
+  // Also at the end of a replay, which sounds like the match did. Only the popup
+  // stays away there.
   if (now.isGameOver && !was.isGameOver) {
     final seat = now.viewer.seat;
-    yield _at(seat != null && now.winner != seat ? .lose : .win, 500);
+    yield (
+      sound: seat != null && now.winner != seat ? .lose : .win,
+      after: matchEndDelay,
+    );
   }
 }
 
