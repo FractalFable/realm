@@ -100,8 +100,7 @@ void main() {
         .evaluate()
         .map((tile) => tester.getRect(find.byWidget(tile.widget)))
         .where((tile) => tile.top >= 0 && tile.bottom <= _phone.height);
-    // The font of tests is wider: with the real one, there are three.
-    expect(wholeTiles.length, greaterThanOrEqualTo(2));
+    expect(wholeTiles.length, greaterThanOrEqualTo(3));
   });
 
   testWidgets('scrolls the pool on a sideways phone, also with large text', (
