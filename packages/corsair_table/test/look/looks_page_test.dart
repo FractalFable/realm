@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
+import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
@@ -34,10 +35,6 @@ void main() {
       ..picked = PictureFile(name: 'sea.png', bytes: _png);
     looks = PlayerLooks(MemoryAppStorage(), files: files);
     addTearDown(looks.dispose);
-    // The arrow of the preview never stops moving.
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -106,8 +103,11 @@ void main() {
   });
 
   testWidgets('the arrow is chosen for both sides', (tester) async {
+    expect(customFrameClock.isRunning, isFalse);
     await open(tester);
     expect(looks.look.arrow, ArrowStyle.map);
+    // That of the preview moves.
+    expect(customFrameClock.isRunning, isTrue);
     for (final style in [...ArrowStyle.values.skip(1), ArrowStyle.map]) {
       await tap(tester, 'arrow_${style.name}');
       expect(looks.look, PlayerLook(arrow: style));

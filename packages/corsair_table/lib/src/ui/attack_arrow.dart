@@ -70,7 +70,7 @@ class const AttackArrow({
     // Nothing else is painted again while it moves.
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _ArrowPainter(
+        painter: AttackArrowPainter(
           from: from,
           to: to,
           progress: progress,
@@ -84,7 +84,9 @@ class const AttackArrow({
   }
 }
 
-class _ArrowPainter({
+/// Paints an [AttackArrow].
+@visibleForTesting
+class AttackArrowPainter({
   required final ValueGetter<Rect?> from,
   required final ValueGetter<Rect?> to,
   required final Animation<double> progress,
@@ -118,5 +120,5 @@ class _ArrowPainter({
   }
 
   @override
-  bool shouldRepaint(_ArrowPainter oldDelegate) => true;
+  bool shouldRepaint(AttackArrowPainter oldDelegate) => true;
 }

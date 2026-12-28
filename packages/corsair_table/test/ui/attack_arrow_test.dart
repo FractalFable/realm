@@ -1,10 +1,15 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 const _size = Size(300, 400);
 const _from = Rect.fromLTWH(100, 290, 72, 100);
@@ -63,9 +68,9 @@ void main() {
         return data!.buffer.asUint8List();
       }))!;
 
-  /// How much of the way is covered by the arrow, from 0 to 1. A point counts
-  /// if something solid is right beside it.
-  double covered(List<int> pixels, Rect to) {
+  /// How much of the way is covered by the arrow after the part [start] of it,
+  /// from 0 to 1.
+  double covered(List<int> pixels, Rect to, {double start = 0}) {
     final line = attackLineBetween(_from, to).line.computeMetrics().single;
     bool isSolid(Offset place) =>
         pixels[(place.dy.round() * _size.width.toInt() + place.dx.round()) * 4 +
@@ -75,7 +80,7 @@ void main() {
     const steps = 100;
     for (var i = 0; i < steps; i++) {
       final place = line
-          .getTangentForOffset(line.length * (i + 0.5) / steps)!
+          .getTangentForOffset(line.length * (start + (1 - start) * i / steps))!
           .position;
       if (isSolid(place)) hits++;
     }
@@ -98,13 +103,18 @@ void main() {
                   : (PlayerLooks(MemoryAppStorage())
                       ..look = PlayerLook(arrow: style)),
             );
-            final part = covered(await pixels(tester), to);
-            printOnFailure('$name, sure: $isSure, still: $isStill: $part');
+            final image = await pixels(tester);
             // There are gaps between dashes and chevrons.
             expect(
-              part,
+              covered(image, to),
               greaterThan(style == .map || style == .chevrons ? 0.5 : 0.95),
               reason: '$name, sure: $isSure, still: $isStill',
+            );
+            // The cross or the tip.
+            expect(
+              covered(image, to, start: 0.98),
+              greaterThan(0.9),
+              reason: 'end, $name, sure: $isSure, still: $isStill',
             );
           }
         }
@@ -128,6 +138,77 @@ void main() {
     looks.look = const PlayerLook(arrow: .fire);
     await tester.pump();
     expect(await pixels(tester), isNot(map));
+  });
+
+  testWidgets('a battle has the chosen arrow', (tester) async {
+    final catalog = buildStarterCatalog();
+    final start = GameEngine(catalog)
+        .createMatch(
+          matchId: 'arrow',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 1,
+        )
+        .valueOrNull!;
+    final repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    final looks = PlayerLooks(MemoryAppStorage())
+      ..look = const PlayerLook(arrow: .brush);
+    addTearDown(looks.dispose);
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await cubit.joinOnlineMatch(matchId: 'arrow');
+    await tester.pumpWidget(
+      LookScope(
+        looks: looks,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
+          ),
+          home: BlocProvider.value(
+            value: cubit,
+            child: const GameTableScreen(),
+          ),
+        ),
+      ),
+    );
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(
+          start.copyWith(
+            activePlayer: .p2,
+            phase: .main,
+            clearPrompt: true,
+            battle: ActiveBattle(
+              attackerSeat: .p2,
+              attackerInstanceId: start.p2.leader.instanceId,
+              defenderSeat: .p1,
+              targetInstanceId: start.p1.leader.instanceId,
+              step: .counter,
+            ),
+          ),
+          .p1,
+        ),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    ArrowStyle style() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<AttackArrowPainter>()
+        .single
+        .style;
+    expect(style(), ArrowStyle.brush);
+    looks.look = const PlayerLook();
+    await tester.pump();
+    expect(style(), ArrowStyle.map);
   });
 
   testWidgets('a sample stands still', (tester) async {

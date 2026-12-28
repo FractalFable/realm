@@ -1,12 +1,14 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -30,6 +32,7 @@ void main() {
     Size size = const Size(1920, 1000),
     Brightness brightness = .dark,
     int seed = 0xFF6B2D5C,
+    PlayerLook look = const PlayerLook(),
   }) async {
     final cubit = TableCubit(catalog: catalog);
     addTearDown(cubit.close);
@@ -39,15 +42,20 @@ void main() {
     await cubit.endTurn();
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final looks = PlayerLooks(MemoryAppStorage())..look = look;
+    addTearDown(looks.dispose);
     await tester.pumpWidget(
-      RealmApp(
-        title: 'Example Realm',
-        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-        home: BlocProvider.value(
-          value: cubit,
-          child: GameTableScreen(
-            cardArtBuilder: (_, card, _) => Text('picture of ${card.id}'),
+      LookScope(
+        looks: looks,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+          home: BlocProvider.value(
+            value: cubit,
+            child: GameTableScreen(
+              cardArtBuilder: (_, card, _) => Text('picture of ${card.id}'),
+            ),
           ),
         ),
       ),
@@ -225,6 +233,28 @@ void main() {
       expect(customFrameClock.isRunning, isFalse);
     });
   }
+
+  testWidgets('an attack is aimed with the chosen arrow', (tester) async {
+    final cubit = await pumpTurn3(tester, look: const PlayerLook(arrow: .fire));
+    ArrowStyle style() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<AttackArrowPainter>()
+        .single
+        .style;
+    final own = now(cubit).bottomBoard.leader.instanceId;
+    final other = now(cubit).topBoard.leader.instanceId;
+    final drag = await tester.startGesture(
+      tester.getCenter(_key('corsair_card_$own')),
+      kind: .mouse,
+    );
+    await drag.moveTo(tester.getCenter(_key('corsair_card_$other')));
+    await tester.pump();
+    expect(_aim, findsOneWidget);
+    expect(style(), ArrowStyle.fire);
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('a mouse that shakes a little still clicks', (tester) async {
     final cubit = await pumpTurn3(tester);
