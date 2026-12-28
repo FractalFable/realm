@@ -122,6 +122,50 @@ void main() {
     );
   });
 
+  final trigger = start.copyWith(
+    pendingPrompt: LifeTriggerPrompt(
+      player: .p1,
+      lifeCard: CardInstance(
+        instanceId: 'life',
+        cardId: catalog
+            .search()
+            .firstWhere((card) => card.triggerText.isNotEmpty)
+            .id,
+      ),
+    ),
+  );
+  for (final (name, state) in [('cards', search), ('a question', trigger)]) {
+    for (final size in const [
+      Size(1366, 650),
+      Size(844, 390),
+      Size(390, 780),
+      Size(320, 640),
+    ]) {
+      testWidgets('the button that puts $name aside stays in its place at '
+          '$size', (tester) async {
+        await show(tester, state, size: size);
+        final place = tester.getRect(_key('corsair_panel_toggle'));
+        // A second tap on the same spot brings the panel back.
+        await tester.tapAt(place.center);
+        await tester.pumpAndSettle();
+        expect(_key('corsair_card_panel'), findsNothing);
+        expect(tester.getRect(_key('corsair_panel_toggle')), place);
+        // The other buttons are gone and take no taps.
+        for (final key in [
+          'corsair_take_none',
+          'corsair_pick_confirm',
+          'corsair_activate_trigger',
+        ]) {
+          expect(_key(key).hitTestable(), findsNothing);
+        }
+        await tester.tapAt(place.center);
+        await tester.pumpAndSettle();
+        expect(_key('corsair_card_panel'), findsOneWidget);
+        expect(tester.getRect(_key('corsair_panel_toggle')), place);
+      });
+    }
+  }
+
   testWidgets('cards of the trash are chosen from a panel', (tester) async {
     final trash = start.p1.deck.take(3).toList();
     await show(
