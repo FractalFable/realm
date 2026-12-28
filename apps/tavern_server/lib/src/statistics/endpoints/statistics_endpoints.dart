@@ -15,11 +15,17 @@ void registerStatisticsEndpoints(
   AuthService auth,
 ) {
   final admin = SessionAuthenticator.admin(auth);
-  app.handleAs(
-    getSalesStatistics,
-    admin,
-    (_, _, body) async => Ok(await statistics.sales(body)),
-  );
+  app
+    ..handleAs(
+      getSalesStatistics,
+      admin,
+      (_, _, body) async => Ok(await statistics.sales(body)),
+    )
+    ..handleAs(
+      getSalesExport,
+      admin,
+      (_, _, body) async => Ok(await statistics.export(body)),
+    );
   if (till != null) {
     app.handleAs(
       getTillStatistics,

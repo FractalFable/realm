@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair/src/corsair_start.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -127,6 +128,20 @@ class _Server {
   }
 }
 
+/// Remembers which connections the app opens through it.
+class _Session extends ServerSession {
+  final sockets = <Uri>[];
+
+  @override
+  Future<Never> connect(Uri url) {
+    sockets.add(url);
+    return Future.error(StateError('No connection.'));
+  }
+
+  @override
+  Map<String, String>? headersFor(Uri url) => {'cookie': 'for ${url.path}'};
+}
+
 void main() {
   late MemoryAppStorage storage;
   late _Server server;
@@ -141,7 +156,11 @@ void main() {
     }
   }
 
-  Future<void> start(WidgetTester tester, {String address = '/'}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    String address = '/',
+    ServerSession session = const ServerSession(),
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.platformDispatcher.defaultRouteNameTestValue = address;
@@ -154,6 +173,7 @@ void main() {
           webOrigin: Uri.parse('http://localhost'),
         ),
         storage: storage,
+        session: session,
         opening: opening,
         openApi: server.connect,
       ),
@@ -198,6 +218,36 @@ void main() {
       findsOneWidget,
       reason: 'the page that the address asks for',
     );
+  });
+
+  testWidgets('every connection belongs to the player', (tester) async {
+    server.isSignedIn = true;
+    final session = _Session();
+    await start(tester, session: session);
+    expect(session.sockets.toSet(), {
+      Uri.parse('ws://localhost$lobbyLiveUpdatesPath'),
+    });
+
+    final CorsairApp(:dependencies) = tester.widget(app);
+    session.sockets.clear();
+    await expectLater(
+      dependencies.matchRepository!.connect('m1'),
+      throwsStateError,
+    );
+    expect(
+      session.sockets,
+      contains(Uri.parse('ws://localhost${matchWebSocketPath('m1')}')),
+    );
+
+    final url = Uri.parse('http://localhost/a.png');
+    expect(
+      CardPictureHeaders.of(
+        tester.element(find.byType(CorsairLobbyScreen)),
+        url,
+      ),
+      {'cookie': 'for /a.png'},
+    );
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('players do not see the sign-in page', (tester) async {
@@ -337,6 +387,7 @@ void main() {
     final app = CorsairDependencies.live(
       ClientEndpointConfig.resolve(webOrigin: Uri.parse('http://localhost')),
       api: api,
+      session: const ServerSession(),
       cards: (await ServerCards.load(api, storage))!,
       storage: storage,
     );

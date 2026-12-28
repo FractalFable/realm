@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -34,6 +35,7 @@ final class CorsairOpening._(
 class const CorsairStart({
   required final ClientEndpointConfig config,
   required final AppStorage storage,
+  required final ServerSession session,
 
   /// The answers for the first time.
   required final CorsairOpening opening,
@@ -116,6 +118,7 @@ class _CorsairStartState extends State<CorsairStart>
   CorsairDependencies _open(ServerCards cards) => CorsairDependencies.live(
     widget.config,
     api: _api,
+    session: widget.session,
     cards: cards,
     storage: widget.storage,
     branding: _branding,
@@ -171,10 +174,13 @@ class _CorsairStartState extends State<CorsairStart>
 
   @override
   Widget build(BuildContext context) => switch (_app) {
-    final app? => CorsairApp(
-      key: ObjectKey(app),
-      dependencies: app,
-      initialLocation: _location,
+    final app? => CardPictureHeaders(
+      headersFor: widget.session.headersFor,
+      child: CorsairApp(
+        key: ObjectKey(app),
+        dependencies: app,
+        initialLocation: _location,
+      ),
     ),
     null => _SignInFirst(
       key: ObjectKey(_api),

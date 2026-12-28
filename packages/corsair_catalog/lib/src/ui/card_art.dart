@@ -1,6 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 
+import 'card_picture_headers.dart';
+
 /// Only the artwork of [card], for cards that another package draws.
 ///
 /// Asks for a picture only where [CardCatalog.imageUriFor] allows one, and
@@ -29,6 +31,7 @@ class CorsairCardArt extends StatelessWidget {
     if (uri == null) return fallback;
     return Image.network(
       uri.toString(),
+      headers: CardPictureHeaders.of(context, uri),
       fit: .cover,
       alignment: .topCenter,
       excludeFromSemantics: true,

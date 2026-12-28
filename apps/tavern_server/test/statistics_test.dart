@@ -115,6 +115,9 @@ FROM payment_events WHERE amount_minor_units = @of:int8'''),
     _request,
   )).valueOrNull!.currencies;
 
+  Future<List<CurrencySalesExportDto>> exported() async =>
+      (await venue.boss.call(getSalesExport, _request)).valueOrNull!.currencies;
+
   test('adds up days, hours, items and payments', () async {
     final first = await bill();
     // Just before the first day, and just as the last one is over.
@@ -174,6 +177,51 @@ FROM payment_events WHERE amount_minor_units = @of:int8'''),
     );
     expect(sales.payments, {PaymentMethod.cash: 1200, PaymentMethod.card: 700});
     expect(sales.refunds, {PaymentMethod.cash: 51, PaymentMethod.card: 30});
+
+    // The export says the same, day by day.
+    final export = (await exported()).single;
+    expect(export.currencyCode, 'EUR');
+    expect(export.days, [
+      DaySalesDto(
+        sales: _sold(1660, 2),
+        payments: const {.cash: 1000},
+        refunds: const {},
+      ),
+      DaySalesDto(
+        sales: _sold(0),
+        payments: const {},
+        refunds: const {.cash: 1},
+      ),
+      DaySalesDto(
+        sales: _sold(500),
+        payments: const {.cash: 200, .card: 700},
+        refunds: const {.cash: 50, .card: 30},
+      ),
+    ]);
+    expect(export.items, sales.items);
+  });
+
+  test('an undone payment is in neither, and a discount in both', () async {
+    final id = await bill();
+    await order(id, '2030-10-25T18:00:00Z', {'beer': (2, 380)});
+    await pay(id, '2030-10-25T19:00:00Z', 'cash', 760);
+    await pool.execute('''
+INSERT INTO payment_events (key, bill_id, method, amount_minor_units,
+  account_id, recorded_at, kind, payment_id)
+SELECT repeat('u', 22), bill_id, method, -amount_minor_units, account_id,
+  '2030-10-26T19:00:00Z', 'undo', id FROM payment_events''');
+    await pool.execute('''
+UPDATE order_lines SET percent_off = 50, ordered_price_minor_units = 380,
+  unit_price_minor_units = 190''');
+    final sales = (await load()).single;
+    final export = (await exported()).single;
+    expect(sales.days.first, _sold(380));
+    expect(export.days.first.sales, _sold(380));
+    expect(export.items.single.amount, 380);
+    expect(sales.payments, isEmpty);
+    for (final day in export.days) {
+      expect((day.payments.length, day.refunds.length), (0, 0));
+    }
   });
 
   test('keeps currencies apart, and lists only the best items', () async {
@@ -189,10 +237,22 @@ FROM payment_events WHERE amount_minor_units = @of:int8'''),
     expect(dollars.payments, isEmpty);
     expect(dollars.items, hasLength(StatisticsRepository.maxItems));
     expect(dollars.items.first.itemId, 'item25');
+
+    final [exportedEuros, exportedDollars] = await exported();
+    expect(exportedEuros.days[1].payments, {PaymentMethod.card: 5});
+    expect(exportedEuros.items, isEmpty);
+    expect(exportedDollars.days[1].payments, isEmpty);
+    // An accountant needs every item.
+    expect(exportedDollars.items, hasLength(StatisticsRepository.maxItems + 5));
+    expect(
+      exportedDollars.items.fold(0, (sum, item) => sum + item.amount),
+      exportedDollars.days[1].sales.amount,
+    );
   });
 
   test('a new venue has no statistics', () async {
     expect(await load(), isEmpty);
+    expect(await exported(), isEmpty);
   });
 
   test('only admins see them, and the days have to make sense', () async {
@@ -202,6 +262,8 @@ FROM payment_events WHERE amount_minor_units = @of:int8'''),
     ]) {
       final result = await browser.call(getSalesStatistics, _request);
       expect(result.errorOrNull?.code, code);
+      final export = await browser.call(getSalesExport, _request);
+      expect(export.errorOrNull?.code, code);
     }
     final broken = Endpoint<Map<String, Object?>, SalesStatisticsDto>.post(
       getSalesStatistics.path,

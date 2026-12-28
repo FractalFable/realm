@@ -45,6 +45,10 @@ class CashReportService(final CashReportRepository _reports) {
     accountId: isAdmin ? null : accountId,
     before: request.before,
   );
+
+  /// Every report that was handed in during the days of [request].
+  Future<CashReportsDto> export(SalesStatisticsRequest request) => _reports
+      .handedIn(first: request.dayStarts.first, end: request.dayStarts.last);
 }
 
 final _invalidNote = ApiError(

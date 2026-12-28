@@ -1,9 +1,11 @@
 import 'package:realm_protocol/realm_protocol.dart';
 
 import 'cash_reports.dart';
+import 'statistics.dart';
 
 /// `GET /api/v1/cash-reports/open`: the payments that no report covers yet.
-/// This and all below are for everyone who is signed in.
+/// Everyone who is signed in can call this and those below, unless they say
+/// otherwise.
 const getOpenTakings = Endpoint<EmptyPayload, OpenTakingsDto>.get(
   '/api/v1/cash-reports/open',
   decodeRequest: EmptyPayload.fromJson,
@@ -35,6 +37,21 @@ const getCashReports = Endpoint<CashReportsRequest, CashReportsDto>.post(
   decodeResponse: CashReportsDto.fromJson,
   encodeResponse: _encodeReports,
 );
+
+/// `POST /api/v1/cash-reports/export`: every report that was handed in during
+/// some days, the newest first, to save as a spreadsheet. Never says that there
+/// are more. Only admins can call this.
+const getCashReportExport =
+    Endpoint<SalesStatisticsRequest, CashReportsDto>.post(
+      '/api/v1/cash-reports/export',
+      decodeRequest: SalesStatisticsRequest.fromJson,
+      encodeRequest: _encodeDays,
+      decodeResponse: CashReportsDto.fromJson,
+      encodeResponse: _encodeReports,
+    );
+
+Map<String, Object?> _encodeDays(SalesStatisticsRequest value) =>
+    value.toJson();
 
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 
