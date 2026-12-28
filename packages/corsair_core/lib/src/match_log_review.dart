@@ -152,9 +152,11 @@ class const MatchLogReview(final CardCatalog catalog) {
   }
 
   /// Whether only Player 1 is a person. Each match against a bot has its
-  /// difficulty, while its mode can be the name of a part of the app.
+  /// difficulty, while its mode can be the name of a part of the app. In a try,
+  /// the person can be either of them.
   static bool _isLocal(MatchRecord log) =>
-      log.difficulty != null || log.mode == _practice;
+      log.mode != MatchRecord.tryMode &&
+      (log.difficulty != null || log.mode == _practice);
 
   /// The mode in which the opponent only passes.
   static const _practice = 'goldfish';

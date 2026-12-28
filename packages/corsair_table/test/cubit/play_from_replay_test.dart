@@ -185,6 +185,18 @@ void main() {
     expect(table(cubit).projectedState.viewer, ViewerRole.p2);
   });
 
+  test('whoever takes the side of the bot changes places with it', () async {
+    final cubit = open();
+    final (_, step) = await playedMatch(cubit, seat: .p2);
+    await cubit.openLocalReplay(viewer: .p2, initialStep: step);
+    cubit.playFromHere();
+    expect(table(cubit).bottomSeat, PlayerSeat.p2);
+    expect(table(cubit).bottomHandle, 'Ana');
+    expect(table(cubit).topHandle, 'Solo Bot (Tactical)');
+    await cubit.backToReplay();
+    expect(table(cubit).p1Handle, 'Ana');
+  });
+
   test('from a step of the opponent, the bot goes on first', () async {
     final cubit = open();
     final (record, _) = await playedMatch(cubit);

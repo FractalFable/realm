@@ -340,19 +340,22 @@ class TableCubit extends Cubit<TableState> {
     _localSeat = viewer.seat ?? .p1;
     _localActions.addAll(actions.take(step));
     _bot = SoloBot(_catalog, difficulty: replay.difficulty ?? .planning);
-    // The bot takes the place of a person.
-    String handleOf(PlayerSeat seat, String handle) =>
-        replay.difficulty == null && seat != _localSeat
-        ? '$handle (Bot)'
-        : handle;
+    var (p1Handle, p2Handle) = (replay.p1Handle, replay.p2Handle);
+    if (replay.difficulty == null) {
+      // The bot takes the place of a person.
+      _localSeat == .p1 ? p2Handle += ' (Bot)' : p1Handle += ' (Bot)';
+    } else if (_localSeat == .p2) {
+      // The player and the bot change places.
+      (p1Handle, p2Handle) = (p2Handle, p1Handle);
+    }
     _enterLocalMatch(
       from,
       mode: replay.mode,
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       seed: seed,
-      p1Handle: handleOf(.p1, replay.p1Handle),
-      p2Handle: handleOf(.p2, replay.p2Handle),
+      p1Handle: p1Handle,
+      p2Handle: p2Handle,
       terms: terms,
     );
   }
