@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
+import 'package:corsair_backup/corsair_backup.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
@@ -22,6 +23,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
+import 'backup_parts.dart';
 import 'match_review.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
@@ -124,6 +126,7 @@ class _CorsairAppState extends State<CorsairApp> {
           location: state.uri.path,
           onSelectTab: _onSelectTab,
           onToggleTheme: _toggleTheme,
+          onOpenBackup: _openBackup,
           child: child,
         ),
         routes: [
@@ -163,23 +166,26 @@ class _CorsairAppState extends State<CorsairApp> {
                     widget.dependencies.sessionStatus?.isServerGone ?? false,
                   ),
                   // The results of one account are nobody else's business.
-                  builder: (_, session) => BlocProvider(
-                    key: ValueKey(session),
-                    create: (_) {
-                      final deps = widget.dependencies;
-                      final cubit = ResultsCubit(
-                        deps.resultRepository ??
-                            FakeResultRepository(
-                              onDevice: deps.matchLogs?.results,
-                            ),
-                        reconnect: _authCubit.bootstrap,
-                      );
-                      unawaited(cubit.load());
-                      return cubit;
-                    },
-                    child: ResultsScreen(
-                      catalog: _activeCatalog,
-                      onBack: () => _router.go(CorsairRoutes.lobby),
+                  builder: (_, session) => ValueListenableBuilder(
+                    valueListenable: _restores,
+                    builder: (_, restores, _) => BlocProvider(
+                      key: ValueKey((session, restores)),
+                      create: (_) {
+                        final deps = widget.dependencies;
+                        final cubit = ResultsCubit(
+                          deps.resultRepository ??
+                              FakeResultRepository(
+                                onDevice: deps.matchLogs?.results,
+                              ),
+                          reconnect: _authCubit.bootstrap,
+                        );
+                        unawaited(cubit.load());
+                        return cubit;
+                      },
+                      child: ResultsScreen(
+                        catalog: _activeCatalog,
+                        onBack: () => _router.go(CorsairRoutes.lobby),
+                      ),
                     ),
                   ),
                 ),
@@ -674,6 +680,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _stopAskingBeforeExit();
     _router.dispose();
     _sounds.dispose();
+    _restores.dispose();
     unawaited(_catalogCubit.close());
     unawaited(_authCubit.close());
     unawaited(_lobbyCubit.close());
@@ -804,6 +811,43 @@ class _CorsairAppState extends State<CorsairApp> {
     });
   }
 
+  void _openBackup(BuildContext context) {
+    final deps = widget.dependencies;
+    unawaited(
+      showBackupDialog(
+        context,
+        parts: corsairBackupParts(
+          storage: _modeStorage,
+          catalog: _activeCatalog,
+          decks: deps.deckRepository,
+          cardLists: deps.cardListRepository,
+        ),
+        onRestored: _onRestored,
+      ),
+    );
+  }
+
+  /// How often a backup came back. The win rates are read again then.
+  final _restores = ValueNotifier(0);
+
+  /// Shows what a backup has put into the storage.
+  void _onRestored() {
+    if (!mounted) {
+      return;
+    }
+    final oldLearning = _learningCubit;
+    final oldVoyage = _voyageCubit;
+    setState(() {
+      _learningCubit = _newLearningCubit(_activeCatalog);
+      _voyageCubit = _newVoyageCubit(_activeCatalog);
+    });
+    _restores.value++;
+    unawaited(oldLearning.close());
+    unawaited(oldVoyage.close());
+    unawaited(_deckBuilderCubit.load());
+    unawaited(_cardListsCubit.load());
+  }
+
   void _openSoloPlay({
     DeckList? deck,
     DeckList? opponentDeck,
@@ -915,6 +959,7 @@ class _CorsairShell extends StatelessWidget {
     required this.location,
     required this.onSelectTab,
     required this.onToggleTheme,
+    required this.onOpenBackup,
     required this.child,
   });
 
@@ -922,6 +967,7 @@ class _CorsairShell extends StatelessWidget {
   final String location;
   final void Function(CorsairTab tab) onSelectTab;
   final void Function(Brightness currentBrightness) onToggleTheme;
+  final void Function(BuildContext context) onOpenBackup;
   final Widget child;
 
   static final List<RealmDestination> _destinations = [
@@ -967,6 +1013,15 @@ class _CorsairShell extends StatelessWidget {
                     ),
                   ),
                 ),
+              Semantics(
+                identifier: 'corsair_backup_button',
+                child: RealmIconButton(
+                  key: const ValueKey('corsair_backup_button'),
+                  tooltip: 'Back up and restore',
+                  onPressed: () => onOpenBackup(context),
+                  icon: const Icon(RealmIcons.save),
+                ),
+              ),
               if (sounds != null)
                 Semantics(
                   identifier: 'corsair_sound_button',

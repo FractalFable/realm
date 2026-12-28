@@ -1,0 +1,557 @@
+import 'dart:convert';
+
+import 'package:corsair_backup/corsair_backup.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_learning/corsair_learning.dart';
+import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_protocol/realm_protocol.dart';
+
+import 'mode_match.dart';
+
+/// Everything of the player that is on this device. What only this device
+/// cares about, such as its sounds, and copies of what a server has, such as
+/// its cards, are not in it.
+///
+/// Whoever keeps something new in [storage] that a player would miss adds a part
+/// for it here.
+List<BackupPart> corsairBackupParts({
+  required AppStorage storage,
+  required CardCatalog catalog,
+  required DeckRepository decks,
+  required CardListRepository cardLists,
+}) => [
+  VoyageBackup(storage),
+  LearningBackup(storage, packId: learningPackOf(catalog)),
+  MatchesBackup(MatchLogStore(storage)),
+  UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
+  DecksBackup(decks, catalog),
+  CardListsBackup(cardLists),
+];
+
+typedef _Json = Map<String, Object?>;
+
+/// Such as `1 deck` or `3 decks`.
+String _count(int count, String one, [String? many]) =>
+    '$count ${count == 1 ? one : many ?? '${one}s'}';
+
+/// The word after [_count] things.
+String _are(int count) => count == 1 ? 'is' : 'are';
+
+/// What [read] makes of [json]. One thing that is damaged, or from another
+/// version, does not take the others along.
+({T? value, bool isDamaged}) _tryRead<T>(
+  Object? json,
+  T Function(_Json json) read,
+) {
+  if (json == null) {
+    return (value: null, isDamaged: false);
+  }
+  try {
+    return (value: read(json as _Json), isDamaged: false);
+    // Whatever is wrong with it.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    return (value: null, isDamaged: true);
+  }
+}
+
+/// How it went with a match that was left in the middle.
+enum _Unfinished { added, known, occupied, noRoom }
+
+/// Puts [match] into [matches], unless there is one of its mode, or this device
+/// has seen its end. Playing that one again would replace its log.
+_Unfinished _restoreMatch(
+  SavedLocalMatch match,
+  LocalMatchStore matches,
+  MatchLogStore logs,
+) {
+  final id = match.record.matchId;
+  if (matches.load(match.mode) case final here?) {
+    return here.record.matchId == id ? .known : .occupied;
+  }
+  if (logs.loadAll().any(
+    (log) => log.record.matchId == id && log.result != null,
+  )) {
+    return .known;
+  }
+  matches.save(match);
+  return matches.load(match.mode) == null ? .noRoom : .added;
+}
+
+/// The voyage that goes on, its unfinished fight, and what earlier ones have
+/// opened.
+final class VoyageBackup(final AppStorage _storage) implements BackupPart {
+  static const _otherVoyage =
+      'The voyage in the backup was left out, because you are on another one '
+      'now. Finish that first, and restore again.';
+
+  late final _store = VoyageStore(_storage);
+  late final _fights = LocalMatchStore(_storage, slot: voyageSlot);
+
+  @override
+  String get name => 'voyage';
+
+  @override
+  String get label => 'Voyage';
+
+  static VoyageRun? _going(VoyageRun? run) =>
+      run?.stop is VoyageOver ? null : run;
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final progress = _store.loadProgress();
+    final run = _going(_store.load());
+    if (run == null && VoyageProgress().covers(progress)) {
+      return const Ok(null);
+    }
+    return Ok({
+      'progress': progress.toJson(),
+      'run': ?run?.toJson(),
+      if (run != null) 'fight': ?_fights.load(.soloBot)?.toJson(),
+    });
+  }
+
+  @override
+  String? describe(Object json) {
+    final {'progress': kept, 'run': going} = {'run': null, ...json as _Json};
+    final progress = _tryRead(kept, VoyageProgress.fromJson);
+    final run = _tryRead(going, VoyageRun.fromJson);
+    final parts = [
+      if (progress.value case final progress?) ...[
+        if (progress.won > 0) 'won on level ${progress.won}',
+        if (progress.leaders.isNotEmpty)
+          '${_count(progress.leaders.length, 'special Leader')} beaten',
+      ],
+      if (_going(run.value) case final run?)
+        'one under way in sea ${run.sea}, with ${_count(run.wins, 'win')}',
+      if (progress.isDamaged || run.isDamaged) 'partly damaged',
+    ];
+    return parts.isEmpty ? null : 'Voyage: ${parts.join(', ')}';
+  }
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final parts = json as _Json;
+    final progress = _tryRead(parts['progress'], VoyageProgress.fromJson);
+    final run = _tryRead(parts['run'], VoyageRun.fromJson);
+    final fight = _tryRead(parts['fight'], SavedLocalMatch.fromJson);
+    final news = [
+      ?_restoreProgress(progress.value),
+      ?_restoreRun(_going(run.value), fight.value),
+      if (progress.isDamaged || run.isDamaged || fight.isDamaged)
+        'Voyage: a part of it is damaged in the backup.',
+    ];
+    return news.isEmpty ? const ['Voyage: all of it was here.'] : news;
+  }
+
+  String? _restoreProgress(VoyageProgress? progress) {
+    final here = _store.loadProgress();
+    return progress == null || here.covers(progress)
+        ? null
+        : _store.saveProgress(here.joined(progress))
+        ? 'What you reached on your voyages is back.'
+        : 'This device has no room for what you reached on your voyages.';
+  }
+
+  String? _restoreRun(VoyageRun? run, SavedLocalMatch? fight) {
+    if (run == null) {
+      return null;
+    }
+    final here = _going(_store.load());
+    final isSame = jsonEncode(here) == jsonEncode(run);
+    if (here != null && !isSame) {
+      return here.seed == run.seed && here.leaderId == run.leaderId
+          ? null // It has gone on since.
+          : _otherVoyage;
+    }
+    if (here == null) {
+      if (!_store.save(run)) {
+        return 'This device has no room for the voyage that was under way.';
+      }
+      // A fight that is still here belongs to a voyage that is gone.
+      _fights.forgetAll();
+    }
+    final result = fight == null
+        ? null
+        : _restoreMatch(fight, _fights, MatchLogStore(_storage));
+    return switch (result) {
+      .noRoom =>
+        'This device has no room for the unfinished fight of your voyage. It '
+            'starts again.',
+      .added when isSame => 'The unfinished fight of your voyage is back.',
+      _ when isSame => null,
+      _ => 'The voyage that was under way is back.',
+    };
+  }
+}
+
+/// How far the player is on the learning paths of the built-in cards and of
+/// those in [packId], and the match that goes on there.
+final class LearningBackup(
+  final AppStorage _storage, {
+  required final String? packId,
+}) implements BackupPart {
+  late final _matches = LocalMatchStore(_storage, slot: learningSlot);
+
+  @override
+  String get name => 'learning';
+
+  @override
+  String get label => 'Learning Path';
+
+  static List<({String? packId, LearningProgress? progress})> _read(
+    Object json,
+  ) => [
+    for (final pack in (json as _Json)['packs']! as List<Object?>)
+      if (pack case {'progress': final progress})
+        (
+          packId: pack['pack'] as String?,
+          progress: _tryRead(progress, LearningProgress.fromJson).value,
+        ),
+  ];
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final packs = [
+      for (final id in {null, packId})
+        if (LearningStore(_storage, packId: id).load() case final progress
+            when !progress.isEmpty)
+          {'pack': ?id, 'progress': progress.toJson()},
+    ];
+    return Ok(
+      packs.isEmpty
+          ? null
+          : {'packs': packs, 'match': ?_matches.load(.soloBot)?.toJson()},
+    );
+  }
+
+  @override
+  String? describe(Object json) {
+    final steps = _read(json)
+        .fold(0, (sum, pack) => sum + (pack.progress?.stepsWon ?? 0));
+    return steps == 0
+        ? 'Learning Path: started'
+        : 'Learning Path: ${_count(steps, 'step')} done';
+  }
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    var isBack = false;
+    var hasRoom = true;
+    var isDamaged = false;
+    // Those of other cards wait until the player has these cards again.
+    for (final (:packId, :progress) in _read(json)) {
+      if (progress == null) {
+        isDamaged = true;
+        continue;
+      }
+      final store = LearningStore(_storage, packId: packId);
+      final here = store.load();
+      final both = here.joined(progress);
+      if (jsonEncode(both) != jsonEncode(here)) {
+        store.save(both) ? isBack = true : hasRoom = false;
+      }
+    }
+    final match = _tryRead((json as _Json)['match'], SavedLocalMatch.fromJson);
+    final result = switch (match.value) {
+      final match? => _restoreMatch(match, _matches, MatchLogStore(_storage)),
+      null => null,
+    };
+    final news = [
+      if (isBack) 'Your progress on the Learning Path is back.',
+      if (result == .added) 'Your unfinished match there is back.',
+      if (!hasRoom || result == .noRoom)
+        'Learning Path: this device has no room for all of it.',
+      if (isDamaged || match.isDamaged)
+        'Learning Path: a part of it is damaged in the backup.',
+    ];
+    return news.isEmpty ? const ['Learning Path: all of it was here.'] : news;
+  }
+}
+
+/// The finished and unfinished matches that can be reviewed, and how those that
+/// count in the win rates ended.
+final class MatchesBackup(final MatchLogStore _logs) implements BackupPart {
+  @override
+  String get name => 'matches';
+
+  @override
+  String get label => 'Past matches';
+
+  static ({List<Object?> logs, List<Object?> results}) _read(Object json) {
+    final {'logs': logs, 'results': results} = json as _Json;
+    return (logs: logs! as List<Object?>, results: results! as List<Object?>);
+  }
+
+  static String _matches(int count) =>
+      _count(count, 'past match', 'past matches');
+
+  static String _results(int count) =>
+      '${_count(count, 'result')} for your win rates';
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final logs = _logs.loadAll();
+    final results = _logs.results();
+    return Ok(
+      logs.isEmpty && results.isEmpty
+          ? null
+          : {
+              'logs': [for (final log in logs) log.toJson()],
+              'results': [for (final result in results) result.toJson()],
+            },
+    );
+  }
+
+  @override
+  String? describe(Object json) {
+    final (:logs, :results) = _read(json);
+    final parts = [
+      if (logs.isNotEmpty) _matches(logs.length),
+      if (results.isNotEmpty) _results(results.length),
+    ];
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final parts = _read(json);
+    final logs = [
+      for (final log in parts.logs) _tryRead(log, MatchRecord.fromJson).value,
+    ];
+    final results = [
+      for (final result in parts.results)
+        _tryRead(result, PlayedResult.fromJson).value,
+    ];
+    // First, because they are small, and stay for longer than the logs.
+    final counted = _logs.restoreResults([
+      ...results.nonNulls,
+      for (final log in logs.nonNulls) ?PlayedResult.of(log),
+    ]);
+    final (:added, :known, :noRoom) = _logs.restore(logs.nonNulls);
+    final unreadable = logs.where((log) => log == null).length;
+    final lostResults = results.where((result) => result == null).length;
+    return [
+      if (added > 0) '${_matches(added)} ${_are(added)} back.',
+      if (known > 0)
+        '${_matches(known)} ${known == 1 ? 'was' : 'were'} still here.',
+      if (noRoom > 0)
+        '${_matches(noRoom)} too many. At most ${_logs.maxLogs} are kept.',
+      if (unreadable > 0)
+        '${_matches(unreadable)} cannot be read by this version of the app.',
+      if (counted.added > 0)
+        '${_results(counted.added)} ${_are(counted.added)} back.',
+      if (counted.noRoom > 0)
+        'This device has no room for ${_results(counted.noRoom)}.',
+      if (lostResults > 0)
+        '${_results(lostResults)} cannot be read by this version of the app.',
+    ];
+  }
+}
+
+/// The normal solo match and the one without an opponent that go on.
+final class UnfinishedBackup(
+  final LocalMatchStore _matches,
+  final MatchLogStore _logs,
+) implements BackupPart {
+  static const _modes = [TableMode.soloBot, TableMode.goldfish];
+
+  @override
+  String get name => 'unfinished';
+
+  @override
+  String get label => 'Unfinished matches';
+
+  static List<({SavedLocalMatch? value, bool isDamaged})> _read(Object json) =>
+      [
+        for (final mode in _modes)
+          if ((json as _Json)[mode.name] case final match?)
+            _tryRead(match, SavedLocalMatch.fromJson),
+      ];
+
+  static String _some(int count) =>
+      _count(count, 'unfinished match', 'unfinished matches');
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final json = {
+      for (final mode in _modes) mode.name: ?_matches.load(mode)?.toJson(),
+    };
+    return Ok(json.isEmpty ? null : json);
+  }
+
+  @override
+  String? describe(Object json) => switch (_read(json).length) {
+    0 => null,
+    final count => _some(count),
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final results = <_Unfinished>[];
+    var damaged = 0;
+    for (final (:value, isDamaged: _) in _read(json)) {
+      value == null
+          ? damaged++
+          : results.add(_restoreMatch(value, _matches, _logs));
+    }
+    int count(_Unfinished what) => results.where((r) => r == what).length;
+    final added = count(.added);
+    final occupied = count(.occupied);
+    final noRoom = count(.noRoom);
+    return [
+      if (added > 0) '${_some(added)} ${_are(added)} back.',
+      if (occupied > 0) '${_some(occupied)} left out, for another one here.',
+      if (noRoom > 0) '${_some(noRoom)} found no room on this device.',
+      if (damaged > 0) '${_some(damaged)} ${_are(damaged)} damaged.',
+    ];
+  }
+}
+
+/// The decks that the player has made or changed, here or in the account.
+final class DecksBackup(final DeckRepository _decks, final CardCatalog _catalog)
+    implements BackupPart {
+  @override
+  String get name => 'decks';
+
+  @override
+  String get label => 'Decks';
+
+  /// The same for two decks with the same name and cards.
+  static String _textOf(DeckList deck) => [
+    deck.name,
+    deck.leaderId,
+    ...[for (final entry in deck.mainDeck) '${entry.count}x${entry.cardId}']
+      ..sort(),
+  ].join('\n');
+
+  static List<Object?> _read(Object json) => json as List<Object?>;
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final starters = {
+      for (final StarterDeck(:deck) in _catalog.starterDecks) _textOf(deck),
+    };
+    return switch (await _decks.listDecks()) {
+      Ok(:final value) => Ok(switch ([
+        for (final deck in value)
+          if (!starters.contains(_textOf(deck.toDeckList()))) deck.toJson(),
+      ]) {
+        [] => null,
+        final decks => decks,
+      }),
+      Err(:final error) => Err(
+        'Your decks could not be read. ${error.message}',
+      ),
+    };
+  }
+
+  @override
+  String? describe(Object json) => switch (_read(json).length) {
+    0 => null,
+    final count => _count(count, 'deck'),
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final List<SavedDeckDto> present;
+    switch (await _decks.listDecks()) {
+      case Ok(:final value):
+        present = value;
+      case Err(:final error):
+        return ['Your decks are not back. ${error.message}'];
+    }
+    final here = {for (final deck in present) _textOf(deck.toDeckList())};
+    var added = 0;
+    var known = 0;
+    var failed = 0;
+    String? problem;
+    for (final json in _read(json)) {
+      final DeckList deck;
+      try {
+        deck = SavedDeckDto.fromJson(json! as _Json).toDeckList();
+        // Damaged. The others still count.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (_) {
+        failed++;
+        problem ??= 'The backup is damaged there.';
+        continue;
+      }
+      if (here.contains(_textOf(deck))) {
+        known++;
+        continue;
+      }
+      // As a new deck, because one with the same ID can have changed since.
+      final result = await _decks.saveDeck(
+        SaveDeckRequest(
+          name: deck.name,
+          leaderId: deck.leaderId,
+          mainDeck: deck.mainDeck,
+        ),
+      );
+      switch (result) {
+        case Ok():
+          added++;
+          here.add(_textOf(deck));
+        case Err(:final error):
+          failed++;
+          problem ??= error.message;
+      }
+    }
+    return [
+      if (added > 0) '${_count(added, 'deck')} ${_are(added)} back.',
+      if (known > 0)
+        '${_count(known, 'deck')} ${known == 1 ? 'was' : 'were'} still here.',
+      if (failed > 0)
+        '${_count(failed, 'deck')} ${_are(failed)} not back. $problem',
+    ];
+  }
+}
+
+/// The cards that the player owns, wants, and plans to buy.
+final class CardListsBackup(final CardListRepository _lists)
+    implements BackupPart {
+  @override
+  String get name => 'cardLists';
+
+  @override
+  String get label => 'Card lists';
+
+  static CardLists _read(Object json) =>
+      CardListsDto.fromJson(json as _Json).lists;
+
+  @override
+  Future<Result<Object?, String>> backUp() async =>
+      switch (await _lists.load()) {
+        Ok(:final value) => Ok(
+          value.lists.counts.isEmpty
+              ? null
+              : CardListsDto(lists: value.lists).toJson(),
+        ),
+        Err(:final error) => Err(
+          'Your card lists could not be read. ${error.message}',
+        ),
+      };
+
+  @override
+  String? describe(Object json) => switch (_read(json).counts.length) {
+    0 => null,
+    final count => '${_count(count, 'card')} on your lists',
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    return switch (await _lists.addMissing(_read(json))) {
+      Ok(value: 0) => const ['Card lists: all of it was here.'],
+      Ok(:final value) => [
+        '${_count(value, 'card')} ${_are(value)} back on your lists.',
+      ],
+      Err(:final error) => ['Your card lists are not back. ${error.message}'],
+    };
+  }
+}
