@@ -29,6 +29,7 @@ import 'energy_gauge.dart';
 import 'hand_row.dart';
 import 'life_area.dart';
 import 'match_end_dialog.dart';
+import 'open_hand.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
@@ -489,11 +490,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   static const _dockedLogWidth = 320.0;
 
-  /// A match that two bots still play has nothing to review yet.
+  /// A match that two bots still play has nothing to review yet, and somebody
+  /// who sees no hand must not read about one.
   Widget? _review({required bool isCompact}) =>
       widget.active.mode == .replay &&
           widget.active.replayRecord != null &&
-          !widget.active.replayGoesOn
+          !widget.active.replayGoesOn &&
+          (widget.active.topBoard.visibleHand != null ||
+              widget.active.bottomBoard.visibleHand != null ||
+              !context.read<TableCubit>().isWatchingBots)
       ? widget.reviewBuilder?.call(context, widget.active, isCompact: isCompact)
       : null;
 
@@ -609,7 +614,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       isPhone: !hasRail,
     );
     final table = _buildTable(
-      metrics: metrics,
+      pageMetrics: metrics,
       hasCardButtons: cardButtons != null,
       answersOn: answersOn,
       isCompact: !hasRail,
@@ -735,7 +740,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   /// Both boards and the hand, and nothing else.
   Widget _buildTable({
-    required TableMetrics metrics,
+    required TableMetrics pageMetrics,
     required bool hasCardButtons,
     required String? answersOn,
     required bool isCompact,
@@ -744,7 +749,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   }) {
     final active = widget.active;
     final catalog = widget.catalog;
-    _BoardZoneSection board({required bool isBottom}) => _BoardZoneSection(
+    final isReplay = active.mode == .replay;
+    _BoardZoneSection board({
+      required TableMetrics metrics,
+      required bool isBottom,
+    }) => _BoardZoneSection(
       active: active,
       board: isBottom ? active.bottomBoard : active.topBoard,
       handle: isBottom ? active.bottomHandle : active.topHandle,
@@ -768,7 +777,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         sort.keep(widget.storage, 'trash');
       },
     );
-    final hand = active.mode == .replay
+    final hand = isReplay
         // On a phone on its side, half of the room is for the table.
         ? ConstrainedBox(
             constraints: BoxConstraints(
@@ -777,7 +786,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             child: SingleChildScrollView(
               child: _ReplayDock(
                 active: active,
-                catalog: catalog,
                 compact: isCompact,
                 review: review,
               ),
@@ -790,7 +798,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             child: _HandCards(
               active: active,
               catalog: catalog,
-              metrics: metrics,
+              metrics: pageMetrics,
               sort: _handSort,
               chosen: _pendingMultiTargets,
               waiting: _roomFor,
@@ -810,7 +818,41 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
             place: const .boards(),
             child: LayoutBuilder(
               builder: (context, box) {
-                final height = math.max(box.maxHeight / 2, metrics.boardHeight);
+                // In a replay, each hand that is seen lies on its side of the
+                // table, and the cards fit into what the buttons and the review
+                // leave.
+                final open = {
+                  if (isReplay)
+                    for (final board in [active.topBoard, active.bottomBoard])
+                      if (board.visibleHand != null) board.seat,
+                };
+                final metrics = isReplay
+                    ? TableMetrics.fit(
+                        box.biggest,
+                        hands: open.length,
+                        textScale:
+                            MediaQuery.textScalerOf(context).scale(10) / 10,
+                        isPhone: isCompact,
+                        places: TableMetrics.placesFor(
+                          allowed: catalog.rules.maxCharacters,
+                        ),
+                      )
+                    : pageMetrics;
+                Widget? hand(PlayerSeat seat) => !open.contains(seat)
+                    ? null
+                    : OpenHand(
+                        key: ValueKey('corsair_open_hand_${seat.name}'),
+                        state: active.projectedState,
+                        seat: seat,
+                        handle: active.handleOf(seat),
+                        catalog: catalog,
+                        metrics: metrics,
+                      );
+                final hands = open.length * OpenHand.heightFor(metrics);
+                final height = math.max(
+                  (box.maxHeight - hands) / 2,
+                  metrics.boardHeight,
+                );
                 final look = LookScope.of(context);
                 return SingleChildScrollView(
                   child: OnMat(
@@ -818,11 +860,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                     child: Column(
                       crossAxisAlignment: .stretch,
                       children: [
+                        ?hand(active.topSeat),
                         for (final isBottom in const [false, true])
                           SizedBox(
                             height: height,
-                            child: board(isBottom: isBottom),
+                            child: board(metrics: metrics, isBottom: isBottom),
                           ),
+                        ?hand(active.bottomSeat),
                       ],
                     ),
                   ),
@@ -855,7 +899,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
         Positioned(
           left: 6,
           right: 6,
-          bottom: 6 + (hasHandCard ? metrics.handCardHeight + 12 : 0),
+          bottom: 6 + (hasHandCard ? pageMetrics.handCardHeight + 12 : 0),
           child: Align(
             alignment: .bottomRight,
             child: ConstrainedBox(
@@ -1513,6 +1557,7 @@ class _BoardZoneSection extends StatelessWidget {
       isShown: name == landing,
       isOver: drag.isOverTable,
       child: _ZoneSlotSwitcher(
+        size: Size(metrics.cardWidth, metrics.cardHeight),
         child: card == null
             ? EmptySlot(
                 key: ValueKey('zone_empty_$name'),
@@ -1943,27 +1988,46 @@ class const _LandingMark({
 }
 
 class _ZoneSlotSwitcher extends StatelessWidget {
-  const _ZoneSlotSwitcher({required this.child});
+  const _ZoneSlotSwitcher({required this.size, required this.child});
+
+  /// How large [child] is. What it replaces can have another size, if the room
+  /// for the table changed at the same time, and must not push the rest away.
+  final Size size;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return AnimatedSwitcher(
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.88, end: 1).animate(anim),
-          child: child,
+    return SizedBox.fromSize(
+      size: size,
+      child: AnimatedSwitcher(
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1).animate(anim),
+            child: child,
+          ),
         ),
+        layoutBuilder: (current, previous) => Stack(
+          clipBehavior: .none,
+          children: [
+            for (final child in [...previous, ?current])
+              OverflowBox(
+                key: child.key,
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: child,
+              ),
+          ],
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }
@@ -2725,18 +2789,12 @@ class const _SelectionActions({
 }
 
 class _ReplayDock extends StatelessWidget {
-  const _ReplayDock({
-    required this.active,
-    required this.catalog,
-    required this.compact,
-    this.review,
-  });
+  const _ReplayDock({required this.active, required this.compact, this.review});
 
   /// Above everything else, or below the buttons where they would not fit.
   final Widget? review;
 
   final TableActive active;
-  final CardCatalog catalog;
   final bool compact;
 
   @override
@@ -2746,37 +2804,9 @@ class _ReplayDock extends StatelessWidget {
     final step = active.replayStep ?? 0;
     final total = active.replayTotalSteps ?? 0;
     final goesOn = active.replayGoesOn;
+    final side = cubit.isWatchingBots ? 'Bot' : 'Player';
     final viewer = active.projectedState.viewer;
-    final visibleHand = active.bottomBoard.visibleHand;
     final isShort = review != null && MediaQuery.sizeOf(context).height < 500;
-    final hand = visibleHand == null || visibleHand.isEmpty
-        ? null
-        : SizedBox(
-            height: compact ? 116 : 144,
-            child: ListView.separated(
-              scrollDirection: .horizontal,
-              itemCount: visibleHand.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
-              itemBuilder: (context, index) {
-                final card = visibleHand[index];
-                final def = catalog.require(card.cardId);
-                return BoardCardTile(
-                  definition: def,
-                  words: catalog.words,
-                  instance: card,
-                  compact: compact,
-                  onInspect: () => unawaited(
-                    showCardInspectorDialog(
-                      context,
-                      definition: def,
-                      words: catalog.words,
-                      instance: card,
-                    ),
-                  ),
-                );
-              },
-            ),
-          );
 
     return ColoredBox(
       key: const ValueKey('corsair_replay_bar'),
@@ -2795,7 +2825,7 @@ class _ReplayDock extends StatelessWidget {
             mainAxisSize: .min,
             spacing: 8,
             children: [
-              if (!isShort) ...[?review, ?hand],
+              if (!isShort) ?review,
               if (total > 0)
                 Semantics(
                   identifier: 'corsair_replay_slider',
@@ -2944,23 +2974,30 @@ class _ReplayDock extends StatelessWidget {
                   ),
                   Wrap(
                     spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      for (final (role, label) in const [
-                        (ViewerRole.p1, 'P1'),
-                        (ViewerRole.p2, 'P2'),
-                        (ViewerRole.spectator, 'Spectator'),
+                      for (final (name, label, role, isOpen) in [
+                        ('p1', '$side 1', ViewerRole.p1, false),
+                        ('p2', '$side 2', ViewerRole.p2, false),
+                        ('spectator', 'Spectator', ViewerRole.spectator, false),
+                        ('both', 'Both Hands', ViewerRole.spectator, true),
                       ])
-                        RealmChip(
-                          key: ValueKey('corsair_replay_viewer_${role.name}'),
-                          selected: viewer == role,
-                          onSelected: (_) => cubit.setReplayViewer(role),
-                          child: Text(label),
+                        Semantics(
+                          identifier: 'corsair_replay_viewer_$name',
+                          child: RealmChip(
+                            key: ValueKey('corsair_replay_viewer_$name'),
+                            selected:
+                                viewer == role && active.hasOpenHands == isOpen,
+                            onSelected: (_) =>
+                                cubit.setReplayViewer(role, openHands: isOpen),
+                            child: Text(label),
+                          ),
                         ),
                     ],
                   ),
                 ],
               ),
-              if (isShort) ...[?review, ?hand],
+              if (isShort) ?review,
             ],
           ),
         ),

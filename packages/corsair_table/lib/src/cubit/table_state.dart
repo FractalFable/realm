@@ -102,6 +102,10 @@ final class const TableActive({
   /// Board rendered at the top of the playmat.
   ProjectedPlayerBoard get topBoard => projectedState.boardOf(topSeat);
 
+  /// Whether both hands are seen, as when two bots play each other.
+  bool get hasOpenHands =>
+      bottomBoard.visibleHand != null && topBoard.visibleHand != null;
+
   /// Display handle for [bottomSeat].
   String get bottomHandle => handleOf(bottomSeat);
 

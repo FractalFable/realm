@@ -462,6 +462,45 @@ void main() {
       expect(wire, isNot(contains('rngState')));
     });
 
+    test('open hands show both hands and their log lines, and no more', () {
+      final state = _buildSyntheticState().copyWith(
+        log: const [
+          GameLogEntry(
+            sequence: 1,
+            turnNumber: 1,
+            actor: .p1,
+            type: 'draw',
+            message: 'P1 draws a card.',
+            hidden: 'P1 draws SECRET-DRAW-1.',
+            hiddenFor: .p1,
+          ),
+          GameLogEntry(
+            sequence: 2,
+            turnNumber: 1,
+            actor: .p2,
+            type: 'draw',
+            message: 'P2 draws a card.',
+            hidden: 'P2 draws SECRET-DRAW-2.',
+            hiddenFor: .p2,
+          ),
+        ],
+      );
+      final open = projectGameState(state, .spectator, openHands: true);
+      expect(open.viewer, ViewerRole.spectator);
+      expect(open.p1.visibleHand, state.p1.hand);
+      expect(open.p2.visibleHand, state.p2.hand);
+      final wire = jsonEncode(open.toJson());
+      expect(wire, contains('SECRET-DRAW-1'));
+      expect(wire, contains('SECRET-DRAW-2'));
+      expect(wire, isNot(contains('SECRET-P1-DECK')));
+      expect(wire, isNot(contains('SECRET-P2-DECK')));
+      expect(wire, isNot(contains('SECRET-P1-LIFE-DOWN')));
+      expect(wire, isNot(contains('SECRET-P2-LIFE-DOWN')));
+
+      final closed = jsonEncode(projectGameState(state, .spectator).toJson());
+      expect(closed, isNot(contains('SECRET-DRAW')));
+    });
+
     test('SelectFromRevealedPrompt visible to owner, redacted for opponent & spectator', () {
       final prompt = SelectFromRevealedPrompt(
         player: .p1,

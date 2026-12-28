@@ -141,6 +141,9 @@ class TableCubit extends Cubit<TableState> {
   /// is only made when somebody wants to see it.
   ({SoloBot p1, SoloBot p2, GameState head})? _watched;
 
+  /// Whether the viewer of the replay sees both hands, also after a try.
+  bool _openHands = false;
+
   /// The turn at each step of the replay, once somebody goes from turn to turn.
   List<int>? _replayTurns;
 
@@ -494,6 +497,7 @@ class TableCubit extends Cubit<TableState> {
         replay,
         viewer: tried.viewer,
         initialStep: tried.step,
+        openHands: _openHands && tried.viewer == .spectator,
         checkpoints: _checkpoints,
       );
     }
@@ -513,8 +517,10 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     final checkpoints = _checkpoints;
+    final openHands = _openHands;
     _stopSessionTimers();
     _clearLocalMatch();
+    _openHands = openHands;
     _checkpoints = checkpoints;
     _replay = replay;
     _tried = tried;
@@ -812,15 +818,19 @@ class TableCubit extends Cubit<TableState> {
       p2Deck: p2.deck,
       actions: const [],
     );
-    await _openReplay((
-      record: record,
-      p1Handle: p1Handle,
-      p2Handle: p2Handle,
-      mode: .soloBot,
-      difficulty: null,
-      style: .balanced,
-      bots: (p1: p1, p2: p2),
-    ), viewer: .spectator);
+    await _openReplay(
+      (
+        record: record,
+        p1Handle: p1Handle,
+        p2Handle: p2Handle,
+        mode: .soloBot,
+        difficulty: null,
+        style: .balanced,
+        bots: (p1: p1, p2: p2),
+      ),
+      viewer: .spectator,
+      openHands: true,
+    );
     // Something else can have begun while a connection closed.
     if (state case TableActive(:final replayRecord)
         when identical(replayRecord, record)) {
@@ -832,6 +842,7 @@ class TableCubit extends Cubit<TableState> {
     _OpenReplay replay, {
     required ViewerRole viewer,
     int initialStep = 0,
+    bool openHands = false,
     List<Checkpoint> checkpoints = const [],
   }) async {
     _stopSessionTimers();
@@ -848,6 +859,7 @@ class TableCubit extends Cubit<TableState> {
       case EngineOk(:final value):
         _replayGameState = value;
         _replay = replay;
+        _openHands = openHands;
         if (replay.bots case (:final p1, :final p2)) {
           SoloBot bot(BotPlayer player) => SoloBot(
             _catalog,
@@ -865,7 +877,7 @@ class TableCubit extends Cubit<TableState> {
         emit(
           TableActive(
             mode: .replay,
-            projectedState: projectGameState(value, viewer),
+            projectedState: _projectReplay(value, viewer),
             p1Handle: replay.p1Handle,
             p2Handle: replay.p2Handle,
             replayStep: clamped,
@@ -878,6 +890,12 @@ class TableCubit extends Cubit<TableState> {
         emit(TableError('Failed to load replay: ${error.message}'));
     }
   }
+
+  /// Whether the replay is a match between two bots, see [watchBots].
+  bool get isWatchingBots => _replay?.bots != null && _tried == null;
+
+  ProjectedGameState _projectReplay(GameState state, ViewerRole viewer) =>
+      projectGameState(state, viewer, openHands: _openHands);
 
   /// Lets the bots go on in [table] until [isEnough] or the match is over.
   /// Returns the table with the longer replay, still at the step it showed.
@@ -1106,7 +1124,7 @@ class TableCubit extends Cubit<TableState> {
         _replayGameState = value;
         emit(
           current.copyWith(
-            projectedState: projectGameState(
+            projectedState: _projectReplay(
               value,
               current.projectedState.viewer,
             ),
@@ -1158,8 +1176,8 @@ class TableCubit extends Cubit<TableState> {
     });
   }
 
-  /// Switches the projection perspective of an active replay.
-  void setReplayViewer(ViewerRole viewer) {
+  /// Shows an active replay as [viewer] sees it, or with both hands open.
+  void setReplayViewer(ViewerRole viewer, {bool openHands = false}) {
     final current = state;
     final replayState = _replayGameState;
     if (current is! TableActive ||
@@ -1167,9 +1185,10 @@ class TableCubit extends Cubit<TableState> {
         replayState == null) {
       return;
     }
+    _openHands = openHands;
     emit(
       current.copyWith(
-        projectedState: projectGameState(replayState, viewer),
+        projectedState: _projectReplay(replayState, viewer),
         clearSelectedHand: true,
         clearSelectedAttacker: true,
         attachingEnergy: false,
@@ -2152,6 +2171,7 @@ class TableCubit extends Cubit<TableState> {
     _replayGameState = null;
     _replay = null;
     _watched = null;
+    _openHands = false;
     _replayTurns = null;
     _tried = null;
     _checkpoints = const [];

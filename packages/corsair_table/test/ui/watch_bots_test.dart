@@ -82,6 +82,112 @@ void main() {
     expect(table(cubit).replayGoesOn, isTrue);
   });
 
+  testWidgets('each hand lies next to its own board', (tester) async {
+    final cubit = await watch(tester);
+    final p1 = _key('corsair_open_hand_p1');
+    final p2 = _key('corsair_open_hand_p2');
+    int cards(Finder hand) => tester
+        .widgetList(
+          find.descendant(of: hand, matching: find.byType(BoardCardTile)),
+        )
+        .length;
+
+    for (var i = 0; i < 6; i++) {
+      final ProjectedGameState(p1: red, p2: blue) = table(cubit).projectedState;
+      expect(cards(p1), red.handCount);
+      expect(cards(p2), blue.handCount);
+      cubit.stepReplayTurn();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.getTopLeft(p2).dy, lessThan(tester.getTopLeft(p1).dy));
+
+    for (final (view, hands) in const [
+      ('p1', (1, 0)),
+      ('p2', (0, 1)),
+      ('spectator', (0, 0)),
+      ('both', (1, 1)),
+    ]) {
+      await tap(tester, 'corsair_replay_viewer_$view');
+      expect((p1.evaluate().length, p2.evaluate().length), hands);
+      for (final other in const ['p1', 'p2', 'spectator', 'both']) {
+        expect(
+          tester
+              .widget<RealmChip>(_key('corsair_replay_viewer_$other'))
+              .selected,
+          other == view,
+        );
+      }
+    }
+
+    final card = table(cubit).projectedState.p2.visibleHand!.first;
+    await tap(tester, 'corsair_open_hand_${card.instanceId}');
+    expect(_key('corsair_card_inspector_dialog'), findsOneWidget);
+  });
+
+  for (final size in const [
+    Size(1920, 1080),
+    Size(1920, 940),
+    Size(1280, 800),
+    Size(1366, 768),
+  ]) {
+    testWidgets('no part of the table is cut off at $size', (tester) async {
+      final cubit = await watch(tester, size: size);
+      void expectWhole(String when) {
+        final scroll = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: _key('corsair_drop_zone'),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(scroll.position.maxScrollExtent, 0, reason: when);
+      }
+
+      Future<void> expectAllViewsWhole(String when) async {
+        for (final view in const ['p1', 'p2', 'spectator', 'both']) {
+          await tap(tester, 'corsair_replay_viewer_$view');
+          expectWhole('$when, $view');
+        }
+      }
+
+      await expectAllViewsWhole('at the start');
+      while (table(cubit).replayGoesOn) {
+        cubit.stepReplayTurn();
+      }
+      await tester.pumpAndSettle();
+      // The review takes some of the width.
+      expect(find.text('The review'), findsOneWidget);
+      await expectAllViewsWhole('at the end');
+      // So it is in a replay of any other match.
+      final record = table(cubit).replayRecord!;
+      await tester.runAsync(
+        () => cubit.loadReplay(
+          record: record,
+          viewer: .p1,
+          initialStep: record.actions.length,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('The review'), findsOneWidget);
+      await expectAllViewsWhole('in another replay');
+    });
+  }
+
+  testWidgets('an empty hand says so', (tester) async {
+    final cubit = await watch(tester);
+    while (table(cubit).replayGoesOn &&
+        table(cubit).projectedState.p1.handCount > 0 &&
+        table(cubit).projectedState.p2.handCount > 0) {
+      cubit.stepReplay(1);
+    }
+    final ProjectedGameState(:p1, :p2) = table(cubit).projectedState;
+    expect(p1.handCount * p2.handCount, 0);
+    await tester.pumpAndSettle();
+    expect(find.text('Hand is empty'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('play and pause', (tester) async {
     final cubit = await watch(tester);
     await tester.tap(_key('corsair_replay_play_pause'));
@@ -138,6 +244,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('The review'), findsOneWidget);
+    // It tells what was in a hand.
+    cubit.setReplayViewer(.spectator);
+    await tester.pumpAndSettle();
+    expect(find.text('The review'), findsNothing);
+    cubit.setReplayViewer(.p2);
+    await tester.pumpAndSettle();
+    expect(find.text('The review'), findsOneWidget);
     expect(
       tester.widget<RealmButton>(_key('corsair_replay_next_turn')).onPressed,
       isNull,
@@ -164,15 +277,21 @@ void main() {
       for (var i = 0; i < 5; i++) {
         cubit.stepReplayTurn();
       }
-      cubit.setReplayViewer(.p1);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      expect(
-        (await controlsOutOfReach(tester.pumpAndSettle))
-            .where((name) => name.contains('replay')),
-        isEmpty,
-      );
+      for (final (viewer, isOpen) in const [
+        (ViewerRole.spectator, true),
+        (ViewerRole.p1, false),
+        (ViewerRole.spectator, false),
+      ]) {
+        cubit.setReplayViewer(viewer, openHands: isOpen);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        expect(
+          (await controlsOutOfReach(tester.pumpAndSettle))
+              .where((name) => name.contains('replay')),
+          isEmpty,
+        );
+      }
       handle.dispose();
     });
   }

@@ -207,7 +207,10 @@ _Status _statusOf(
       }
     }
   }
-  final mine = projected.viewer.seat == projected.activePlayer;
+  // Nobody who watches a bot is that bot.
+  final mine =
+      projected.viewer.seat == projected.activePlayer &&
+      !context.read<TableCubit>().isWatchingBots;
   return _Status(
     key: const ValueKey('corsair_turn_status'),
     title: mine
