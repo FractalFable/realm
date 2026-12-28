@@ -102,7 +102,8 @@ enum EffectSign {
     "^(?:on (?:play|ko|k[.]o[.]|block|(?:your )?opponent's attack)"
     '|when attack(?:ing|ed)|activate:? main|main'
     "|(?:start|end) of (?:game|(?:(?:your|(?:your )?opponent's) )?turn)"
-    "|(?:your|(?:your )?opponent's) turn)\$",
+    "|(?:your|(?:your )?opponent's) turn)"
+    r'$',
   );
 
   /// The kind of [label], or null if it is none of them.
