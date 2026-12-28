@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/voyage_cubit.dart';
 import 'voyage_card_picker.dart';
+import 'voyage_encounter_view.dart';
 import 'voyage_parts.dart';
 import 'voyage_texts.dart';
 
@@ -319,74 +320,6 @@ class VoyageHarborView extends _StopView {
   }
 }
 
-/// Something that happens on the way, with a choice.
-class VoyageEncounterView extends _StopView {
-  /// Creates a [VoyageEncounterView].
-  const VoyageEncounterView({
-    required super.cubit,
-    required super.run,
-    required super.cardBuilder,
-    required this.encounter,
-    super.key,
-  });
-
-  /// What happens.
-  final VoyageEncounter encounter;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .stretch,
-    spacing: 16,
-    children: [
-      Semantics(
-        header: true,
-        child: Text(encounter.title, style: context.texts.title),
-      ),
-      Text(encounter.text),
-      for (final (index, choice) in encounter.choices.indexed)
-        _Choice(
-          name: 'corsair_voyage_choice_$index',
-          choice: choice,
-          onPressed: engine.canChoose(run, choice)
-              ? () => cubit.act((run) => engine.choose(run, index))
-              : null,
-        ),
-    ],
-  );
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.name,
-    required this.choice,
-    required this.onPressed,
-  });
-
-  final String name;
-  final EncounterChoice choice;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: name,
-    child: RealmCard(
-      key: ValueKey(name),
-      child: RealmTile(
-        padding: const .symmetric(horizontal: 16, vertical: 8),
-        title: Text(choice.label),
-        subtitle: Text(
-          onPressed == null
-              ? '${choiceText(choice)}. Not possible now.'
-              : choiceText(choice),
-        ),
-        trailing: const Icon(RealmIcons.chevronRight),
-        isEnabled: onPressed != null,
-        onPressed: onPressed,
-      ),
-    ),
-  );
-}
-
 /// What an encounter has changed.
 class VoyageNewsView extends _StopView {
   /// Creates a [VoyageNewsView].
@@ -406,12 +339,12 @@ class VoyageNewsView extends _StopView {
     crossAxisAlignment: .stretch,
     spacing: 16,
     children: [
-      Semantics(
-        header: true,
-        child: Text('What happened', style: context.texts.title),
+      EncounterStory(
+        run: run,
+        title: 'What happened',
+        arrives: false,
+        children: [for (final line in stop.news) Text(line)],
       ),
-      for (final line in stop.news)
-        Align(alignment: .centerLeft, child: Text(line)),
       if (stop.cards.isNotEmpty)
         VoyageGrid(
           children: [

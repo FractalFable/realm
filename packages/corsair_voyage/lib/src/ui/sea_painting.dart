@@ -211,6 +211,11 @@ class SeaPainter extends CustomPainter {
       old.rose != rose;
 }
 
+/// Decides the shape of an island, so that it looks the same on the map of [run]
+/// and from close by.
+int islandSeed(VoyageRun run, int row, int column) =>
+    run.seed + run.sea * 100 + row * 10 + column;
+
 /// Paints an island with what waits there: a village, a fort, a market. Two
 /// with another [seed] never look the same.
 class IslandPainter extends CustomPainter {
@@ -221,6 +226,7 @@ class IslandPainter extends CustomPainter {
     required this.light,
     this.isOpen = false,
     this.isFaded = false,
+    this.isClose = false,
   });
 
   /// What is there.
@@ -237,6 +243,9 @@ class IslandPainter extends CustomPainter {
 
   /// Whether the player has passed it.
   final bool isFaded;
+
+  /// Whether it is seen from the water, not from above: its land is flatter.
+  final bool isClose;
 
   static const _foam = Color(0x88FFFFFF);
   static const _lagoon = Color(0xFF7FDBDA);
@@ -270,7 +279,7 @@ class IslandPainter extends CustomPainter {
       for (var i = 0; i < 9; i++) 0.86 + random.nextDouble() * 0.2,
     ];
     Path land(double rx, double ry, [double y = 0.34]) =>
-        _blob(bumps, rx, ry, y);
+        _blob(bumps, rx, isClose ? ry * 0.5 : ry, y);
     if (isOpen) {
       canvas.drawPath(
         land(1.06, 0.68),
@@ -669,7 +678,8 @@ class IslandPainter extends CustomPainter {
       old.seed != seed ||
       old.light != light ||
       old.isOpen != isOpen ||
-      old.isFaded != isFaded;
+      old.isFaded != isFaded ||
+      old.isClose != isClose;
 }
 
 /// Paints the ship of the player, with its bow to the right.

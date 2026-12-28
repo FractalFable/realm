@@ -8,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/voyage_cubit.dart';
 import '../cubit/voyage_state.dart';
 import 'voyage_card_picker.dart';
+import 'voyage_encounter_view.dart';
 import 'voyage_fight_view.dart';
 import 'voyage_map_view.dart';
 import 'voyage_parts.dart';
@@ -80,7 +81,10 @@ class VoyageScreen extends StatelessWidget {
                 name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
                 maxWidth: switch (run.stop) {
                   OnMap() => _mapWidth,
-                  AtReward() || AtMarket() || AfterEncounter() => cardPageWidth,
+                  AtReward() ||
+                  AtMarket() ||
+                  AtEncounter() ||
+                  AfterEncounter() => cardPageWidth,
                   _ => _textWidth,
                 },
                 child: _stop(cubit, run),
@@ -128,7 +132,6 @@ class VoyageScreen extends StatelessWidget {
     AtEncounter(:final id) => VoyageEncounterView(
       cubit: cubit,
       run: run,
-      cardBuilder: cardBuilder,
       encounter: cubit.engine.encounter(id),
     ),
     final AfterEncounter stop => VoyageNewsView(

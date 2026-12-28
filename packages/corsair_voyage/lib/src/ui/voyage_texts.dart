@@ -27,38 +27,80 @@ String colorText(CardColor color) =>
   .treasure => (label: 'Treasure', icon: RealmIcons.package),
 };
 
-/// What a [choice] costs and brings, as in `-50 gold, upgrades 2 cards`, or
-/// `60%: +50 gold. Otherwise: costs 1 life`.
-String choiceText(EncounterChoice choice) {
-  final text = _outcomeText(choice);
-  return switch (choice.otherwise) {
-    null => text,
-    final otherwise =>
-      '${choice.chance}% chance: ${_small(text)}. '
-          'Otherwise: ${_small(_outcomeText(otherwise))}',
-  };
+/// Whether an [OutcomePart] is good for the player.
+enum OutcomeKind {
+  /// The player pays or loses it.
+  loss,
+
+  /// More gold.
+  gold,
+
+  /// Anything else that helps.
+  gain,
+
+  /// Neither.
+  nothing,
 }
 
-String _small(String text) => '${text[0].toLowerCase()}${text.substring(1)}';
+/// One thing that a choice costs or brings, as in `-50 gold`.
+typedef OutcomePart = ({String text, IconData icon, OutcomeKind kind});
 
-String _outcomeText(EncounterChoice choice) {
-  final parts = [
-    if (choice.gold != 0) '${choice.gold > 0 ? '+' : ''}${choice.gold} gold',
-    if (choice.lives < 0) 'costs ${counted(-choice.lives, 'life', 'lives')}',
-    if (choice.lives > 0) '+${counted(choice.lives, 'life', 'lives')}',
-    if (choice.lostCards > 0)
-      'you lose ${counted(choice.lostCards, 'random card')} with all copies',
-    if (choice.treasures > 0) counted(choice.treasures, 'treasure'),
-    if (choice.customCards > 0) counted(choice.customCards, 'rare card'),
-    if (choice.cards > 0) counted(choice.cards, 'new card'),
+/// What a [choice] costs and brings if luck is on its side, the costs first.
+List<OutcomePart> outcomeParts(EncounterChoice choice) {
+  final EncounterChoice(:gold, :lives, :lostCards) = choice;
+  final parts = <OutcomePart>[
+    if (gold < 0) (text: '$gold gold', icon: RealmIcons.coins, kind: .loss),
+    if (lives < 0)
+      (
+        text: 'Costs ${counted(-lives, 'life', 'lives')}',
+        icon: RealmIcons.heartBreak,
+        kind: .loss,
+      ),
+    if (lostCards > 0)
+      (
+        text:
+            'You lose ${counted(lostCards, 'random card')} with all '
+            'copies',
+        icon: RealmIcons.minusCircle,
+        kind: .loss,
+      ),
+    if (gold > 0) (text: '+$gold gold', icon: RealmIcons.coins, kind: .gold),
+    if (lives > 0)
+      (
+        text: '+${counted(lives, 'life', 'lives')}',
+        icon: RealmIcons.heart,
+        kind: .gain,
+      ),
+    if (choice.treasures > 0)
+      (
+        text: counted(choice.treasures, 'treasure'),
+        icon: RealmIcons.package,
+        kind: .gain,
+      ),
+    if (choice.customCards > 0)
+      (
+        text: counted(choice.customCards, 'rare card'),
+        icon: RealmIcons.sparkle,
+        kind: .gain,
+      ),
+    if (choice.cards > 0)
+      (
+        text: counted(choice.cards, 'new card'),
+        icon: RealmIcons.cards,
+        kind: .gain,
+      ),
     if (choice.upgrades > 0)
-      'upgrades ${counted(choice.upgrades, 'random card')}',
+      (
+        text: 'Upgrades ${counted(choice.upgrades, 'random card')}',
+        icon: RealmIcons.arrowUp,
+        kind: .gain,
+      ),
   ];
-  if (parts.isEmpty) {
-    return 'Nothing happens';
-  }
-  final text = parts.join(', ');
-  return '${text[0].toUpperCase()}${text.substring(1)}';
+  return parts.isEmpty
+      ? const [
+          (text: 'Nothing happens', icon: RealmIcons.sailboat, kind: .nothing),
+        ]
+      : parts;
 }
 
 /// What makes the opponent of [fight] stronger than its deck.
