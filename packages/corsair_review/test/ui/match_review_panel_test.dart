@@ -137,6 +137,27 @@ void main() {
     });
   }
 
+  for (final isCompact in const [false, true]) {
+    testWidgets('does not look on after an early failure ($isCompact)', (
+      tester,
+    ) async {
+      await pumpPanel(
+        tester,
+        moves: [],
+        error: StateError('broken'),
+        isCompact: isCompact,
+      );
+      expect(_key('corsair_review_failed'), findsOneWidget);
+      expect(find.text('Looking for better moves'), findsNothing);
+      expect(_key('corsair_review_chart'), findsNothing);
+    });
+  }
+
+  testWidgets('counts one decision as one', (tester) async {
+    await pumpPanel(tester, moves: [decision(5)]);
+    expect(find.textContaining('better in 1 decision.'), findsOneWidget);
+  });
+
   testWidgets('says when the review failed', (tester) async {
     await pumpPanel(tester, moves: moves, error: StateError('broken'));
     expect(_key('corsair_review_failed'), findsOneWidget);

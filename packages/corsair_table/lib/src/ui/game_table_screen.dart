@@ -361,6 +361,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       _pendingMultiTargets.clear();
       _roomFor = null;
     }
+    // The log of the match would hide the review that was asked for.
+    if (widget.active.mode == .replay &&
+        oldWidget.active.mode != .replay &&
+        widget.reviewBuilder != null) {
+      _actionLogDocked = false;
+    }
     // Whoever chooses something else no longer makes room.
     final TableActive(
       :selectedHandInstanceId,
@@ -2476,7 +2482,7 @@ class _ReplayDock extends StatelessWidget {
     this.review,
   });
 
-  /// Above everything else.
+  /// Above everything else, or below the buttons where they would not fit.
   final Widget? review;
 
   final TableActive active;
@@ -2491,6 +2497,35 @@ class _ReplayDock extends StatelessWidget {
     final total = active.replayTotalSteps ?? 0;
     final viewer = active.projectedState.viewer;
     final visibleHand = active.bottomBoard.visibleHand;
+    final isShort = review != null && MediaQuery.sizeOf(context).height < 500;
+    final hand = visibleHand == null || visibleHand.isEmpty
+        ? null
+        : SizedBox(
+            height: compact ? 116 : 144,
+            child: ListView.separated(
+              scrollDirection: .horizontal,
+              itemCount: visibleHand.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, index) {
+                final card = visibleHand[index];
+                final def = catalog.require(card.cardId);
+                return BoardCardTile(
+                  definition: def,
+                  words: catalog.words,
+                  instance: card,
+                  compact: compact,
+                  onInspect: () => unawaited(
+                    showCardInspectorDialog(
+                      context,
+                      definition: def,
+                      words: catalog.words,
+                      instance: card,
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
 
     return ColoredBox(
       key: const ValueKey('corsair_replay_bar'),
@@ -2509,34 +2544,7 @@ class _ReplayDock extends StatelessWidget {
             mainAxisSize: .min,
             spacing: 8,
             children: [
-              ?review,
-              if (visibleHand != null && visibleHand.isNotEmpty)
-                SizedBox(
-                  height: compact ? 116 : 144,
-                  child: ListView.separated(
-                    scrollDirection: .horizontal,
-                    itemCount: visibleHand.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 6),
-                    itemBuilder: (context, index) {
-                      final card = visibleHand[index];
-                      final def = catalog.require(card.cardId);
-                      return BoardCardTile(
-                        definition: def,
-                        words: catalog.words,
-                        instance: card,
-                        compact: compact,
-                        onInspect: () => unawaited(
-                          showCardInspectorDialog(
-                            context,
-                            definition: def,
-                            words: catalog.words,
-                            instance: card,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+              if (!isShort) ...[?review, ?hand],
               if (total > 0)
                 Semantics(
                   identifier: 'corsair_replay_slider',
@@ -2662,6 +2670,7 @@ class _ReplayDock extends StatelessWidget {
                   ),
                 ],
               ),
+              if (isShort) ...[?review, ?hand],
             ],
           ),
         ),

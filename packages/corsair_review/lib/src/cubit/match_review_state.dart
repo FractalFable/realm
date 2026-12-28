@@ -34,6 +34,9 @@ class MatchReviewState {
   /// Whether the player had nothing to decide at all.
   bool get isEmpty => progress == .done && moves.isEmpty;
 
+  /// Whether there are decisions to show, or there may be some soon.
+  bool get hasMoves => moves.isNotEmpty || progress == .working;
+
   /// The most moments, so that they stay few enough to learn from.
   static const maxMoments = 8;
 

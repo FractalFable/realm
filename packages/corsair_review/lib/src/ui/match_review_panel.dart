@@ -105,7 +105,7 @@ class const _WideReview({
           Text(_about, style: texts.small),
           const SizedBox(height: 12),
           _Progress(review: review, panel: panel),
-          if (!review.isEmpty)
+          if (review.hasMoves)
             ChanceChart(
               moves: review.moves,
               moments: moments,
@@ -144,8 +144,8 @@ class const _WideReview({
             Text(
               moments.isEmpty
                   ? 'The bot found nothing clearly better in '
-                        '${review.moves.length} decisions. Well played!'
-                  : 'In ${review.agreed} of ${review.moves.length} decisions '
+                        '${decisions(review.moves.length)}. Well played!'
+                  : 'In ${review.agreed} of ${decisions(review.moves.length)} '
                         'the bot found nothing clearly better.',
               key: const ValueKey('corsair_review_summary'),
               style: texts.small,
@@ -179,13 +179,15 @@ class const _CompactReview({
         spacing: 4,
         children: [
           _Progress(review: review, panel: panel),
-          if (!review.isEmpty)
+          if (review.hasMoves)
             Row(
               children: [
                 Expanded(
                   child: Text(switch (moments.length) {
-                    0 when review.progress != .done =>
+                    0 when review.progress == .working =>
                       'Looking for better moves',
+                    0 when review.progress == .failed =>
+                      'Nothing clearly better so far',
                     0 => 'The bot found nothing clearly better',
                     1 => '1 moment to look at',
                     final count => '$count moments to look at',
@@ -270,7 +272,7 @@ class const _Progress({
             Text(
               total == null
                   ? 'Getting ready'
-                  : '${moves.length} of $total decisions reviewed',
+                  : '${moves.length} of ${decisions(total)} reviewed',
               style: context.texts.tiny,
             ),
             RealmProgressBar(

@@ -202,6 +202,7 @@ void main() {
     for (final (size, isCompact) in const [
       (Size(1920, 1080), false),
       (Size(390, 844), true),
+      (Size(844, 390), true),
     ]) {
       testWidgets('has room for a review at $size', (tester) async {
         final cubit = TableCubit(catalog: catalog);
@@ -229,10 +230,22 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('Review '), findsOneWidget); // The button.
+        if (!isCompact) {
+          // Whoever read the log of the match still finds the review.
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('corsair_action_log_close')),
+            findsOneWidget,
+          );
+        }
 
         await cubit.openLocalReplay();
         await tester.pumpAndSettle();
         expect(find.text('Review $isCompact 0'), findsOneWidget);
+        // On a phone on its side too, the buttons are in view.
+        final next = find.byKey(const ValueKey('corsair_replay_next'));
+        expect(next.hitTestable(), findsOneWidget);
         cubit.stepReplay(1);
         await tester.pumpAndSettle();
         expect(find.text('Review $isCompact 1'), findsOneWidget);

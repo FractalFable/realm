@@ -73,10 +73,8 @@ class _ChanceChartState extends State<ChanceChart> {
             Text(
               shown == null
                   ? 'Chance to win after each decision'
-                  : 'Turn ${shown.turn}: ${percent(shown.chance)}, '
-                        '${shown.played}',
-              maxLines: 1,
-              overflow: .ellipsis,
+                  : 'Turn ${shown.turn}: ${percent(shown.chance)}. '
+                        'Click to go there',
               style: texts.tiny,
             ),
             Semantics(
