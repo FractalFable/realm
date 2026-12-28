@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'card_picture_headers.dart';
+
 /// Visual palette pair for a [CardColor] with WCAG-compliant foreground contrast.
 @immutable
 final class _CardColorPalette {
@@ -167,6 +169,7 @@ class CorsairCardFrame extends StatelessWidget {
         child: imageUri != null
             ? Image.network(
                 imageUri.toString(),
+                headers: CardPictureHeaders.of(context, imageUri),
                 fit: BoxFit.cover,
                 errorBuilder: (context, _, _) => emblem,
                 loadingBuilder: (context, child, progress) =>
@@ -829,6 +832,10 @@ class CardDetailSheet extends StatelessWidget {
                           child: imageUri != null
                               ? Image.network(
                                   imageUri.toString(),
+                                  headers: CardPictureHeaders.of(
+                                    context,
+                                    imageUri,
+                                  ),
                                   fit: BoxFit.cover,
                                   errorBuilder: (context, _, _) => emblem,
                                   loadingBuilder: (context, child, progress) =>

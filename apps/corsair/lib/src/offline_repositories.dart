@@ -123,21 +123,27 @@ final class CorsairDependencies {
   /// offline fallback to local starter decks and solo play when signed out or
   /// when the backend is unreachable.
   ///
-  /// Closes [api] at the end. Decks
-  /// and the match that is going on stay in [storage].
+  /// Closes [api] at the end. The WebSockets come from [session]. Decks and
+  /// the match that is going on stay in [storage].
   factory CorsairDependencies.live(
     ClientEndpointConfig config, {
     required ApiClient api,
+    required ServerSession session,
     required ServerCards cards,
     required AppStorage storage,
     AppBranding? branding,
     VoidCallback? onSignedOut,
   }) {
-    final live = LiveConnection(config: config, path: lobbyLiveUpdatesPath);
+    final live = LiveConnection(
+      config: config,
+      path: lobbyLiveUpdatesPath,
+      connect: session.connect,
+    );
     final catalog = cards.catalog;
     final matchRepository = WebSocketMatchRepository(
       config,
       beforeConnect: cards.check,
+      connectSocket: session.connect,
     );
     final sessionStatus = CorsairSessionStatus();
     final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);

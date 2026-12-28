@@ -26,8 +26,10 @@ ClientEndpointConfig _resolveEndpointConfig() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = _resolveEndpointConfig();
-  ApiClient openApi() => ApiClient(config: config);
   final storage = openAppStorage('corsair');
+  final session = openServerSession(config, storage);
+  ApiClient openApi() =>
+      ApiClient(config: config, httpClient: session.openHttp());
   final (opening, _) = await (
     CorsairOpening.load(openApi(), storage),
     loadAppVersion(rootBundle),
@@ -36,6 +38,7 @@ Future<void> main() async {
     CorsairStart(
       config: config,
       storage: storage,
+      session: session,
       opening: opening,
       openApi: openApi,
     ),
