@@ -1414,6 +1414,7 @@ class _BoardZoneSection extends StatelessWidget {
       String label,
       IconData icon,
     ) => _LandingMark(
+      name: '${seat.name}_$name',
       isShown: name == landing,
       isOver: drag.isOverTable,
       child: _ZoneSlotSwitcher(
@@ -1528,6 +1529,7 @@ class _BoardZoneSection extends StatelessWidget {
     // An Event has no place of its own, and neither has a Character that needs
     // another one to make room.
     return _LandingMark(
+      name: '${seat.name}_board',
       isShown: played != null && landing == null && drag.isOverTable,
       isOver: true,
       child: zoneBox,
@@ -1733,6 +1735,7 @@ class _BoardZoneSection extends StatelessWidget {
 /// Lights up the place where a card comes to lie that is being dragged, and
 /// more so if letting go would play it.
 class const _LandingMark({
+  required final String name,
   required final bool isShown,
   required final bool isOver,
   required final Widget child,
@@ -1742,7 +1745,7 @@ class const _LandingMark({
     final colors = context.colors;
     // Always the same widgets, so that the ones below stay what they are.
     return DecoratedBox(
-      key: isShown ? const ValueKey('corsair_landing') : null,
+      key: ValueKey('corsair_landing_$name'),
       position: .foreground,
       decoration: !isShown
           ? const BoxDecoration()

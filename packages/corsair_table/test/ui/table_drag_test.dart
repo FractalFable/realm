@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +13,13 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 
 final _carried = _key('corsair_carried_card');
 final _aim = _key('corsair_attack_aim');
-final _landing = _key('corsair_landing');
+
+/// Whether the place [name] of the player lights up.
+bool _lightsUp(WidgetTester tester, String name) =>
+    (tester.widget<DecoratedBox>(_key('corsair_landing_p1_$name')).decoration
+            as BoxDecoration)
+        .border !=
+    null;
 
 void main() {
   final catalog = buildStarterCatalog();
@@ -92,10 +99,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(of: _landing, matching: _key('zone_empty_char_0')),
-        findsOneWidget,
-      );
+      expect(_lightsUp(tester, 'char_0'), isTrue);
+      expect(_lightsUp(tester, 'char_1'), isFalse);
 
       // Let go beside the table, it goes back.
       await drag.up();
@@ -103,7 +108,7 @@ void main() {
       expect(_carried, findsOneWidget);
       await tester.pumpAndSettle();
       expect(_carried, findsNothing);
-      expect(_landing, findsNothing);
+      expect(_lightsUp(tester, 'char_0'), isFalse);
       expect(isInHand(cubit, card), isTrue);
 
       // Anywhere on the table is good enough.
@@ -221,8 +226,175 @@ void main() {
     await cubit.concede();
     await tester.pumpAndSettle();
     expect(_carried, findsNothing);
+    expect(isInHand(cubit, card), isTrue);
     await drag.up();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a second pointer does not take over a drag', (tester) async {
+    final cubit = await pumpTurn3(tester);
+    final card = playable(cubit);
+    final own = now(cubit).bottomBoard.leader.instanceId;
+    final drag = await tester.startGesture(
+      tester.getCenter(_key('corsair_hand_${card.instanceId}')),
+    );
+    await drag.moveBy(const Offset(0, -40));
+    final second = await tester.startGesture(
+      tester.getCenter(_key('corsair_card_$own')),
+      pointer: 7,
+    );
+    await second.moveBy(const Offset(0, -40));
+    await tester.pumpAndSettle();
+    expect(_carried, findsOneWidget);
+    expect(_aim, findsNothing);
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(_carried, findsOneWidget);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(_carried, findsNothing);
+  });
+
+  group('online', () {
+    final start = GameEngine(catalog)
+        .createMatch(
+          matchId: 'drag',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 5,
+        )
+        .valueOrNull!;
+    final characters = [
+      for (final card in start.p1.deck)
+        if (catalog.require(card.cardId).type == .character) card,
+    ];
+    final card = characters[5];
+    GameState withBoard(int inPlay, {bool isPlayed = false}) => start
+        .withBoard(
+          .p1,
+          start.p1.copyWith(
+            characters: [...characters.take(inPlay), if (isPlayed) card],
+            hand: [if (!isPlayed) card],
+            activeEnergy: 10,
+            energyDeck: 0,
+          ),
+        )
+        .copyWith(
+          clearPrompt: true,
+          phase: .main,
+          activePlayer: .p1,
+          turnNumber: 5,
+          sequence: isPlayed ? 21 : 20,
+        );
+
+    late FakeMatchSessionRepository repo;
+
+    void emit(GameState state) => repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(state, .p1),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+
+    Iterable<GameAction> sent() => repo.sentMessages
+        .whereType<SubmitMatchActionMessage>()
+        .map((message) => message.action);
+
+    /// Drops the card on the table, and waits a little.
+    Future<void> drop(
+      WidgetTester tester,
+      GameState state, {
+      bool isStill = false,
+    }) async {
+      repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'drag');
+      emit(state);
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
+          ),
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(1280, 800),
+              disableAnimations: isStill,
+            ),
+            child: BlocProvider.value(
+              value: cubit,
+              child: const GameTableScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final drag = await tester.startGesture(
+        tester.getCenter(_key('corsair_hand_${card.instanceId}')),
+        kind: .mouse,
+      );
+      await drag.moveTo(tester.getCenter(_key('corsair_drop_zone')));
+      await tester.pump();
+      expect(_carried, findsOneWidget);
+      await drag.up();
+      await tester.pumpAndSettle();
+    }
+
+    for (final isStill in [false, true]) {
+      testWidgets('a dropped card waits for the answer, still: $isStill', (
+        tester,
+      ) async {
+        await drop(tester, withBoard(0), isStill: isStill);
+        expect(sent().single, isA<PlayCardAction>());
+        expect(_carried, findsOneWidget);
+        emit(withBoard(0, isPlayed: true));
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(_carried, findsNothing);
+        expect(_key('corsair_card_${card.instanceId}'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a refused card goes back', (tester) async {
+      await drop(tester, withBoard(0));
+      repo.emit(
+        const MatchActionRejectedMessage(
+          code: .invalidDeck,
+          message: 'Not now',
+          currentSequence: 20,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_carried, findsNothing);
+      expect(_key('corsair_hand_${card.instanceId}'), findsOneWidget);
+    });
+
+    testWidgets('without an answer it goes back, and one still counts', (
+      tester,
+    ) async {
+      await drop(tester, withBoard(0));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(_carried, findsNothing);
+      emit(withBoard(0, isPlayed: true));
+      await tester.pumpAndSettle();
+      expect(_key('corsair_card_${card.instanceId}'), findsOneWidget);
+    });
+
+    testWidgets('on a full board it goes back until there is room', (
+      tester,
+    ) async {
+      await drop(tester, withBoard(5));
+      expect(sent(), isEmpty);
+      expect(_carried, findsNothing);
+      expect(_key('corsair_room_banner'), findsOneWidget);
+    });
   });
 }

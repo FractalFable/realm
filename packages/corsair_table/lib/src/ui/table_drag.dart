@@ -101,7 +101,9 @@ class TableDrag extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Leaves the card where it is until the match has answered.
+  /// Leaves the card where it is until the match has answered. One that is
+  /// dragged again before that does no harm: the match takes an action only in
+  /// the state in which it was chosen.
   void drop() {
     if (!isHeld) return;
     _phase = .dropped;
@@ -137,9 +139,10 @@ class TableDrag extends ChangeNotifier {
   }
 
   Offset _local(Offset position) =>
-      (_table!.context.findRenderObject()! as RenderBox).globalToLocal(
-        position,
-      );
+      switch (_table?.context.findRenderObject()) {
+        final RenderBox box => box.globalToLocal(position),
+        _ => position,
+      };
 
   /// The closest target, also if the pointer is a little beside it.
   String? _targetAt(Offset pointer, HeldCard held) {
@@ -199,6 +202,11 @@ class _DragSourceState extends State<DragSource> implements Drag {
   bool _isDragging = false;
   bool _isTouch = false;
 
+  /// Which pointer drags or is about to, and where it is. The first update of
+  /// a drag only tells where it began, which a quick one never corrects.
+  int? _pointer;
+  Offset _at = Offset.zero;
+
   Drag? _start(Offset position) {
     if (widget.drag.isHeld) return null;
     final box = context.findRenderObject()! as RenderBox;
@@ -217,7 +225,7 @@ class _DragSourceState extends State<DragSource> implements Drag {
 
   @override
   void update(DragUpdateDetails details) {
-    if (_isDragging) widget.drag.moveTo(details.globalPosition);
+    if (_isDragging) widget.drag.moveTo(_at);
   }
 
   @override
@@ -249,7 +257,15 @@ class _DragSourceState extends State<DragSource> implements Drag {
 
   @override
   Widget build(BuildContext context) => Listener(
-    onPointerDown: (event) => _isTouch = event.kind != .mouse,
+    onPointerDown: (event) {
+      if (_isDragging) return;
+      _pointer = event.pointer;
+      _at = event.position;
+      _isTouch = event.kind != .mouse;
+    },
+    onPointerMove: (event) {
+      if (event.pointer == _pointer) _at = event.position;
+    },
     child: RawGestureDetector(
       excludeFromSemantics: true,
       gestures: {
@@ -407,7 +423,7 @@ class _DragLayerState extends State<_DragLayer> with TickerProviderStateMixin {
           from: () => drag._rectOf(held.id),
           to: drag._goal,
           progress: ReverseAnimation(_return),
-          moves: Listenable.merge([drag._pointer, drag._table!._scrolled]),
+          moves: Listenable.merge([drag._pointer, drag._table?._scrolled]),
           isSure: drag.aimedAt != null,
         ),
       );

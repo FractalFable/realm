@@ -473,6 +473,9 @@ class _TableEffectsState extends State<TableEffects> {
 
   @override
   void dispose() {
+    if (widget.drag case final drag? when drag._table == this) {
+      drag._table = null;
+    }
     _scrolled.dispose();
     super.dispose();
   }
