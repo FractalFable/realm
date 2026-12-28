@@ -17,6 +17,7 @@ import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
 import 'arrange_cards.dart';
+import 'attack_arrow.dart';
 import 'card_art.dart';
 import 'card_buttons.dart';
 import 'card_picker.dart';

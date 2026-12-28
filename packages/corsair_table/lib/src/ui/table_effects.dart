@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
+import 'attack_arrow.dart';
 import 'card_tile.dart';
 import 'table_zones.dart';
 
@@ -1278,102 +1279,10 @@ class _AttackLineState extends State<_AttackLine>
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _AttackLinePainter(
-      from: () => widget.table._rectOf(.card(widget.battle.attackerInstanceId)),
-      to: () => widget.table._rectOf(.card(widget.battle.targetInstanceId)),
-      progress: _controller,
-      moves: widget.table._scrolled,
-    ),
+  Widget build(BuildContext context) => AttackArrow(
+    from: () => widget.table._rectOf(.card(widget.battle.attackerInstanceId)),
+    to: () => widget.table._rectOf(.card(widget.battle.targetInstanceId)),
+    progress: _controller,
+    moves: widget.table._scrolled,
   );
-}
-
-/// The red of an attack. The same in every theme: it is seen on top of pictures,
-/// and the soft red of a dark theme would not be noticed.
-const attackColor = Color(0xFFFF2A2A);
-
-/// The way of an attack [from] one card [to] another, and how thick it is. It
-/// is bent, so that it is no edge of a card and no line of the table.
-@visibleForTesting
-({Path line, double width}) attackLineBetween(Rect from, Rect to) {
-  final way = to.center - from.center;
-  final size = math.min(from.width, to.width);
-  if (way.distance < 1) return (line: Path(), width: 0);
-  final along = way / way.distance;
-  // To the left of the cards: the power is on the right.
-  final across = Offset(-along.dy, along.dx) * (along.dy < 0 ? -1 : 1);
-  // From picture to picture: names, costs, and powers are further out.
-  final start = from.center + along * from.height * 0.08;
-  final goal = to.center - along * to.height * 0.08;
-  final bend = across * (way.distance * 0.3).clamp(size * 0.3, size * 0.75);
-  final third = (goal - start) / 3;
-  final (a, b) = (start + third + bend, goal - third + bend);
-  return (
-    line: Path()
-      ..moveTo(start.dx, start.dy)
-      ..cubicTo(a.dx, a.dy, b.dx, b.dy, goal.dx, goal.dy),
-    width: (size * 0.05).clamp(4.5, 10),
-  );
-}
-
-class _AttackLinePainter({
-  // Where the cards are is only asked while painting, when they have a place.
-  required final ValueGetter<Rect?> from,
-  required final ValueGetter<Rect?> to,
-  required final Animation<double> progress,
-
-  /// Tells when one of the ends has moved.
-  required final Listenable moves,
-
-  /// Whether it points at a card that can be attacked.
-  final bool isSure = true,
-}) extends CustomPainter {
-  this : super(repaint: Listenable.merge([progress, moves]));
-
-  static const _unsure = Color(0xFFB9BEC6);
-  static const _light = Color(0xFFFFFFFF);
-  static const _dark = Color(0xFF101010);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final (from, to) = (this.from(), this.to());
-    if (from == null || to == null) return;
-    final (:line, :width) = attackLineBetween(from, to);
-    final metric = line.computeMetrics().firstOrNull;
-    if (metric == null) return;
-    final head = width * 3.2;
-    final reached =
-        metric.length * Curves.easeOutCubic.transform(progress.value);
-    final tip = metric.getTangentForOffset(reached)!.position;
-    final shaft = metric.extractPath(0, math.max(0, reached - head * 0.8));
-    // Along the last part of the way, which bends less than the very end.
-    final neck = metric
-        .getTangentForOffset(math.max(0, reached - head))!
-        .position;
-    final way = tip - neck;
-    if (way.distance < 1) return;
-    final along = way / way.distance;
-    final across = Offset(-along.dy, along.dx) * head * 0.68;
-    final foot = tip - along * head;
-    final arrow = Path()..addPolygon([tip, foot + across, foot - across], true);
-    // A dark and a light line around it, so that it stands out from any card.
-    for (final (color, around) in [
-      (_dark, width * 0.95),
-      (_light, width * 0.5),
-      (isSure ? attackColor : _unsure, 0.0),
-    ]) {
-      final paint = Paint()
-        ..color = color
-        ..strokeCap = .round
-        ..strokeJoin = .round
-        ..style = .stroke;
-      canvas
-        ..drawPath(shaft, paint..strokeWidth = width + around)
-        ..drawPath(arrow, paint..strokeWidth = width * 0.3 + around)
-        ..drawPath(arrow, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_AttackLinePainter oldDelegate) => true;
 }

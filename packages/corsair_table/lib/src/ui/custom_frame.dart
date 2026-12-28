@@ -134,10 +134,9 @@ class const CustomFrameLight({
   }
 }
 
-/// The time for all frames. One timer moves them together, 30 times a second,
+/// The time for all frames, and for the arrow of an attack. One timer moves them together, 30 times a second,
 /// and only while there are any. A ticker would draw the whole table twice as
 /// often.
-@visibleForTesting
 final customFrameClock = CustomFrameClock();
 
 /// See [customFrameClock].
@@ -250,7 +249,7 @@ class const CustomLightPainter({
           card.deflate(middle),
         );
         final strength = math.sin(age * math.pi);
-        _star(
+        paintStar(
           canvas,
           at,
           math.max(5, width * 0.045) * strength,
@@ -270,7 +269,7 @@ class const CustomLightPainter({
       final place = at + out * way - Offset(0, rise);
       final paint = i.isEven ? light : color;
       if (isStar) {
-        _star(canvas, place, reach, paint.withValues(alpha: strength));
+        paintStar(canvas, place, reach, paint.withValues(alpha: strength));
       } else {
         canvas
           ..drawCircle(
@@ -294,10 +293,13 @@ class const CustomLightPainter({
     double time,
     Rect box,
   ) {
-    final life = 1.8 + 1.6 * _chance(index, 0);
-    final lives = time / life + _chance(index, 1);
+    final life = 1.8 + 1.6 * sparkChance(index, 0, seed: seed);
+    final lives = time / life + sparkChance(index, 1, seed: seed);
     final count = lives.floor();
-    final along = _chance(index, count + 2) * 2 * (box.width + box.height);
+    final along =
+        sparkChance(index, count + 2, seed: seed) *
+        2 *
+        (box.width + box.height);
     final (at, out) = switch (along) {
       final x when x < box.width => (
         box.topLeft + Offset(x, 0),
@@ -320,29 +322,8 @@ class const CustomLightPainter({
       at: at,
       out: out,
       age: lives - count,
-      chance: _chance(index, count + 3),
+      chance: sparkChance(index, count + 3, seed: seed),
     );
-  }
-
-  /// From 0 to 1, and always the same for the same numbers.
-  double _chance(int index, int count) {
-    final wave =
-        math.sin(index * 127.1 + count * 311.7 + seed % 997 * 0.73) * 43758.55;
-    return wave - wave.floorToDouble();
-  }
-
-  static void _star(Canvas canvas, Offset at, double radius, Color color) {
-    final waist = radius * 0.2;
-    final path = Path()..moveTo(at.dx, at.dy - radius);
-    for (var i = 1; i < 8; i++) {
-      final angle = i * math.pi / 4;
-      final reach = i.isEven ? radius : waist;
-      path.lineTo(
-        at.dx + math.sin(angle) * reach,
-        at.dy - math.cos(angle) * reach,
-      );
-    }
-    canvas.drawPath(path..close(), Paint()..color = color);
   }
 
   @override
@@ -353,4 +334,27 @@ class const CustomLightPainter({
       old.seed != seed ||
       old.isFrameFree != isFrameFree ||
       old.glows != glows;
+}
+
+/// From 0 to 1, and always the same for the same numbers: what one of many
+/// sparks does in one of its lives.
+double sparkChance(int index, int count, {int seed = 0}) {
+  final wave =
+      math.sin(index * 127.1 + count * 311.7 + seed % 997 * 0.73) * 43758.55;
+  return wave - wave.floorToDouble();
+}
+
+/// A star with four long rays.
+void paintStar(Canvas canvas, Offset at, double radius, Color color) {
+  final waist = radius * 0.2;
+  final path = Path()..moveTo(at.dx, at.dy - radius);
+  for (var i = 1; i < 8; i++) {
+    final angle = i * math.pi / 4;
+    final reach = i.isEven ? radius : waist;
+    path.lineTo(
+      at.dx + math.sin(angle) * reach,
+      at.dy - math.cos(angle) * reach,
+    );
+  }
+  canvas.drawPath(path..close(), Paint()..color = color);
 }
