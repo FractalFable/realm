@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -9,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
 import 'copies_stepper.dart';
+import 'copy_cards.dart';
 import 'lists_notice.dart';
 import 'price_texts.dart';
 
@@ -134,7 +134,7 @@ class _CardListsScreenState extends State<CardListsScreen> {
         entries: entries,
         total: total,
         state: state,
-        prices: widget.catalog.manifest.prices,
+        catalog: widget.catalog,
         onOpenCatalog: widget.onOpenCatalog,
       ),
     );
@@ -175,7 +175,7 @@ class _CardList extends StatelessWidget {
     required this.entries,
     required this.total,
     required this.state,
-    required this.prices,
+    required this.catalog,
     required this.onOpenCatalog,
   });
 
@@ -183,22 +183,19 @@ class _CardList extends StatelessWidget {
   final List<_Entry> entries;
   final int total;
   final CardListsReady state;
-  final CardPrices? prices;
+  final CardCatalog catalog;
   final VoidCallback onOpenCatalog;
 
-  Future<void> _copy(BuildContext context) async {
-    final toasts = RealmToasts.of(context);
-    final text = [
-      for (final (:cardId, :card, :copies) in entries)
-        '${copies}x $cardId${card == null ? '' : ' ${card.name}'}',
-    ].join('\n');
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-      toasts.show('Copied your ${kind.name}.');
-    } on PlatformException {
-      toasts.show('This device did not allow copying.');
-    }
-  }
+  Map<String, int> get _copies => {
+    for (final entry in entries) entry.cardId: entry.copies,
+  };
+
+  Future<void> _copy(BuildContext context) => copyCards(
+    context,
+    catalog,
+    _copies,
+    done: kind == .owned ? 'Copied your ${kind.name}.' : pasteIntoCardmarket,
+  );
 
   Future<void> _clear(BuildContext context) async {
     final cubit = context.read<CardListsCubit>();
@@ -241,6 +238,7 @@ class _CardList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasClear = kind != .owned;
+    final prices = catalog.manifest.prices;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 880),
@@ -275,10 +273,7 @@ class _CardList extends StatelessWidget {
                               else
                                 '$total copies of ${_cards(entries.length)}',
                               if (prices case final prices?)
-                                priceTotalText(prices, {
-                                  for (final entry in entries)
-                                    entry.cardId: entry.copies,
-                                }),
+                                priceTotalText(prices, _copies),
                             ].join(' • '),
                             key: ValueKey('corsair_lists_total_${kind.key}'),
                             style: context.texts.body,
@@ -295,7 +290,11 @@ class _CardList extends StatelessWidget {
                               key: ValueKey('corsair_lists_copy_${kind.key}'),
                               onPressed: () => unawaited(_copy(context)),
                               icon: const Icon(RealmIcons.copy),
-                              child: const Text('Copy as Text'),
+                              child: Text(
+                                kind == .owned
+                                    ? 'Copy as Text'
+                                    : 'Copy for Cardmarket',
+                              ),
                             ),
                           ),
                           if (hasClear)
