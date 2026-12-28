@@ -29,6 +29,8 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger());
   picture_picker_ = std::make_unique<PicturePicker>(
       flutter_controller_->engine()->messenger(), GetHandle());
+  window_controls_ = std::make_unique<WindowControls>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -44,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_controls_ = nullptr;
   picture_picker_ = nullptr;
   sound_player_ = nullptr;
   if (flutter_controller_) {
@@ -70,6 +73,36 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+
+    // Some programs that bring the window to the front give the keyboard to the
+    // window itself, and then the app would get no keys.
+    case WM_SETFOCUS:
+      if (flutter_controller_ && flutter_controller_->view()) {
+        ::SetFocus(flutter_controller_->view()->GetNativeWindow());
+        return 0;
+      }
+      break;
+
+    case WM_DISPLAYCHANGE:
+      if (window_controls_) {
+        window_controls_->Refill();
+      }
+      break;
+    case WM_SIZE:
+      // The screen can have changed while the window was minimized.
+      if (window_controls_ && wparam == SIZE_RESTORED) {
+        window_controls_->Refill();
+      }
+      break;
+    // The window went to another screen, for example.
+    case WM_DPICHANGED:
+      if (window_controls_ && window_controls_->is_fullscreen()) {
+        window_controls_->Fill(
+            ::MonitorFromRect(reinterpret_cast<const RECT*>(lparam),
+                              MONITOR_DEFAULTTONEAREST));
+        return 0;
+      }
       break;
   }
 

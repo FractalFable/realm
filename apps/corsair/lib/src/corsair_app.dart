@@ -30,6 +30,7 @@ import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
     if (dart.library.js_interop) 'page_exit/ask_before_page_exit_web.dart';
 import 'routes.dart';
+import 'settings_page.dart';
 
 export 'offline_repositories.dart'
     show
@@ -129,8 +130,13 @@ class _CorsairAppState extends State<CorsairApp> {
           branding: _branding,
           location: state.uri.path,
           onSelectTab: _onSelectTab,
-          onToggleTheme: _toggleTheme,
-          onOpenBackup: _openBackup,
+          onOpenSettings: (context) => unawaited(
+            showSettingsPage(
+              context,
+              catalog: _activeCatalog,
+              onOpenBackup: _openBackup,
+            ),
+          ),
           child: child,
         ),
         routes: [
@@ -819,12 +825,6 @@ class _CorsairAppState extends State<CorsairApp> {
     }
   }
 
-  void _toggleTheme(Brightness currentBrightness) {
-    _looks.look = _looks.look.copyWith(
-      brightness: () => currentBrightness == .dark ? .light : .dark,
-    );
-  }
-
   void _openBackup(BuildContext context) {
     final deps = widget.dependencies;
     unawaited(
@@ -1001,16 +1001,14 @@ class _CorsairShell extends StatelessWidget {
     required this.branding,
     required this.location,
     required this.onSelectTab,
-    required this.onToggleTheme,
-    required this.onOpenBackup,
+    required this.onOpenSettings,
     required this.child,
   });
 
   final AppBranding branding;
   final String location;
   final void Function(CorsairTab tab) onSelectTab;
-  final void Function(Brightness currentBrightness) onToggleTheme;
-  final void Function(BuildContext context) onOpenBackup;
+  final void Function(BuildContext context) onOpenSettings;
   final Widget child;
 
   static final List<RealmDestination> _destinations = [
@@ -1028,10 +1026,6 @@ class _CorsairShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final activeTab = CorsairTab.fromLocation(location);
     final selectedIndex = CorsairTab.values.indexOf(activeTab);
-    final brightness = RealmStyle.of(context).brightness;
-    final authState = context.watch<PlayerAuthCubit>().state;
-    final sounds = SoundScope.maybeOf(context);
-    final looks = LookScope.maybeOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1044,64 +1038,13 @@ class _CorsairShell extends StatelessWidget {
               key: const ValueKey('corsair_app_title'),
             ),
             actions: [
-              if (useRail && authState is PlayerAuthSignedIn)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Semantics(
-                    identifier: 'corsair_appbar_profile_button',
-                    child: RealmButton.quiet(
-                      key: const ValueKey('corsair_appbar_profile_button'),
-                      onPressed: () => onSelectTab(.account),
-                      icon: const Icon(RealmIcons.user, size: 18),
-                      child: Text(authState.profile.handle),
-                    ),
-                  ),
-                ),
               Semantics(
-                identifier: 'corsair_backup_button',
+                identifier: 'corsair_settings_button',
                 child: RealmIconButton(
-                  key: const ValueKey('corsair_backup_button'),
-                  tooltip: 'Back up and restore',
-                  onPressed: () => onOpenBackup(context),
-                  icon: const Icon(RealmIcons.save),
-                ),
-              ),
-              if (sounds != null)
-                Semantics(
-                  identifier: 'corsair_sound_button',
-                  child: RealmIconButton(
-                    key: const ValueKey('corsair_sound_button'),
-                    tooltip: sounds.isOn ? 'Sound' : 'Sound (off)',
-                    onPressed: () =>
-                        unawaited(showSoundDialog(context, sounds)),
-                    icon: Icon(
-                      sounds.isOn
-                          ? RealmIcons.speaker
-                          : RealmIcons.speakerSlash,
-                    ),
-                  ),
-                ),
-              if (looks != null)
-                Semantics(
-                  identifier: 'corsair_look_button',
-                  child: RealmIconButton(
-                    key: const ValueKey('corsair_look_button'),
-                    tooltip: 'Playmats, sleeves, and colors',
-                    onPressed: () => unawaited(showLooksPage(context, looks)),
-                    icon: const Icon(RealmIcons.palette),
-                  ),
-                ),
-              Semantics(
-                identifier: 'corsair_theme_toggle_button',
-                child: RealmIconButton(
-                  key: const ValueKey('corsair_theme_toggle_button'),
-                  tooltip: brightness == .dark
-                      ? 'Switch to light theme'
-                      : 'Switch to dark theme',
-                  onPressed: () => onToggleTheme(brightness),
-                  icon: Icon(
-                    brightness == .dark ? RealmIcons.sun : RealmIcons.moon,
-                  ),
+                  key: const ValueKey('corsair_settings_button'),
+                  tooltip: 'Settings',
+                  onPressed: () => onOpenSettings(context),
+                  icon: const Icon(RealmIcons.settings),
                 ),
               ),
             ],
@@ -1681,6 +1624,12 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         onBack: widget.onBack,
         storage: widget.storage,
         reviewBuilder: buildMatchReview,
+        onOpenSettings: (context) => unawaited(
+          showSettingsPage(
+            context,
+            catalog: context.read<TableCubit>().catalog,
+          ),
+        ),
         cardArtBuilder: (context, card, fallback) => CorsairCardArt(
           card: card,
           catalog: context.read<TableCubit>().catalog,

@@ -841,6 +841,7 @@ class const _TableIcons({
 
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
+  final ValueChanged<BuildContext>? onOpenSettings,
 }) {
   List<Widget> build(BuildContext context) {
     final cubit = context.read<TableCubit>();
@@ -914,19 +915,12 @@ class const _TableIcons({
           active.emotesMuted ? 'Show reactions' : 'Hide reactions',
           cubit.toggleMuteEmotes,
         ),
-      if (SoundScope.maybeOf(context) case final sounds?)
+      if (onOpenSettings case final onOpen?)
         option(
-          'corsair_table_sound',
-          'Sound',
-          () => unawaited(showSoundDialog(context, sounds)),
-          icon: sounds.isOn ? RealmIcons.speaker : RealmIcons.speakerSlash,
-        ),
-      if (LookScope.maybeOf(context) case final looks?)
-        option(
-          'corsair_table_look',
-          'Playmats and sleeves',
-          () => unawaited(showLooksPage(context, looks)),
-          icon: RealmIcons.palette,
+          'corsair_table_settings',
+          'Settings',
+          () => onOpen(context),
+          icon: RealmIcons.settings,
         ),
       if (hasShortcuts)
         option(

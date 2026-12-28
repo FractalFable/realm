@@ -70,10 +70,10 @@ void main() {
       );
       expect(lightStyle.brightness, Brightness.light);
 
-      // Toggle to dark theme interactively from the AppBar.
-      await tester.tap(
-        find.byKey(const ValueKey('corsair_theme_toggle_button')),
-      );
+      // Change to dark in the settings.
+      await tester.tap(find.byKey(const ValueKey('corsair_settings_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('corsair_look_dark')));
       await tester.pumpAndSettle();
 
       final darkStyle = RealmStyle.of(
@@ -81,10 +81,8 @@ void main() {
       );
       expect(darkStyle.brightness, Brightness.dark);
 
-      // Toggle back to light theme.
-      await tester.tap(
-        find.byKey(const ValueKey('corsair_theme_toggle_button')),
-      );
+      // Back to light.
+      await tester.tap(find.byKey(const ValueKey('corsair_look_light')));
       await tester.pumpAndSettle();
 
       final restoredStyle = RealmStyle.of(
@@ -117,29 +115,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // The bar with all its buttons fits on the smallest phone.
+    // Everything fits on the smallest phone.
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await open();
     expect(tester.takeException(), isNull);
     final standard = style().colors.brand;
-    await tap('look_button');
+    await tap('settings_button');
     await tap('look_app_color_crimson');
     await tap('look_dark');
-    await tap('looks_back');
+    await tap('settings_back');
     final chosen = style();
     expect(chosen.brightness, Brightness.dark);
 
     await open();
     expect(style().brightness, Brightness.dark);
     expect(style().colors.brand, chosen.colors.brand);
-    await tap('theme_toggle_button');
+    await tap('settings_button');
+    await tap('look_light');
     await open();
     expect(style().brightness, Brightness.light);
     expect(style().colors.brand, isNot(standard));
-    await tap('look_button');
+    await tap('settings_button');
     await tap('look_app_color_default');
-    await tap('looks_back');
+    await tap('settings_back');
     expect(style().colors.brand, standard);
   });
 

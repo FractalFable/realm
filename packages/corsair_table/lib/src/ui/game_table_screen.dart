@@ -12,7 +12,6 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../look/design_paint.dart';
-import '../look/looks_page.dart';
 import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
@@ -107,9 +106,13 @@ class GameTableScreen extends StatelessWidget {
     this.cardArtBuilder,
     this.storage,
     this.reviewBuilder,
+    this.onOpenSettings,
     this.exitLabel = 'Return to Lobby',
     super.key,
   });
+
+  /// Opens the settings of the app from the menu of the table, if there are any.
+  final ValueChanged<BuildContext>? onOpenSettings;
 
   /// What the button that calls [onBack] says at the end of a match.
   final String exitLabel;
@@ -174,6 +177,7 @@ class GameTableScreen extends StatelessWidget {
           nowMs: nowMs,
           storage: storage,
           reviewBuilder: reviewBuilder,
+          onOpenSettings: onOpenSettings,
         ),
       ),
     },
@@ -267,10 +271,12 @@ class _ActivePlaymat extends StatefulWidget {
     this.nowMs,
     this.storage,
     this.reviewBuilder,
+    this.onOpenSettings,
   });
 
   final TableActive active;
   final ReplayReviewBuilder? reviewBuilder;
+  final ValueChanged<BuildContext>? onOpenSettings;
   final CardCatalog catalog;
   final String exitLabel;
   final VoidCallback? onBack;
@@ -527,6 +533,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       onToggleActionLog: () => unawaited(_toggleActionLog()),
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
+      onOpenSettings: widget.onOpenSettings,
       hasShortcuts: hasRail,
       hasMarkButton: hasRail && _SideRail.hasRoomToMark(page.width),
     );

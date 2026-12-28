@@ -108,20 +108,14 @@ class _TableSoundsState extends State<TableSounds> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Lets the player choose how loud [sounds] are.
-Future<void> showSoundDialog(BuildContext context, GameSounds sounds) =>
-    showRealmDialog(
-      context: context,
-      builder: (_) => _SoundDialog(sounds: sounds),
-    );
-
-class const _SoundDialog({required final GameSounds sounds})
+/// Lets the player choose whether [sounds] are heard, and how loud.
+class const SoundOptions({required final GameSounds sounds, super.key})
     extends StatefulWidget {
   @override
-  State<_SoundDialog> createState() => _SoundDialogState();
+  State<SoundOptions> createState() => _SoundOptionsState();
 }
 
-class _SoundDialogState extends State<_SoundDialog> {
+class _SoundOptionsState extends State<SoundOptions> {
   Timer? _sample;
 
   @override
@@ -145,46 +139,30 @@ class _SoundDialogState extends State<_SoundDialog> {
     listenable: widget.sounds,
     builder: (context, _) {
       final GameSounds(:isOn, :volume) = widget.sounds;
-      return RealmDialog(
-        key: const ValueKey('corsair_sound_dialog'),
-        maxWidth: 400,
-        fillsWidth: true,
-        title: const Text('Sound'),
-        content: Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: .stretch,
-          spacing: 8,
-          children: [
-            Semantics(
-              identifier: 'corsair_sound_switch',
-              child: RealmSwitchTile(
-                key: const ValueKey('corsair_sound_switch'),
-                padding: .zero,
-                title: const Text('Play sounds'),
-                value: isOn,
-                onChanged: (value) => widget.sounds.isOn = value,
-              ),
-            ),
-            const Text('Volume'),
-            Semantics(
-              identifier: 'corsair_sound_volume',
-              child: RealmSlider(
-                key: const ValueKey('corsair_sound_volume'),
-                label: 'Volume',
-                value: volume,
-                max: GameSounds.maxVolume,
-                onChanged: isOn ? _setVolume : null,
-              ),
-            ),
-          ],
-        ),
-        actions: [
+      return Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [
           Semantics(
-            identifier: 'corsair_sound_close',
-            child: RealmButton(
-              key: const ValueKey('corsair_sound_close'),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
+            identifier: 'corsair_sound_switch',
+            child: RealmSwitchTile(
+              key: const ValueKey('corsair_sound_switch'),
+              padding: .zero,
+              title: const Text('Play sounds'),
+              value: isOn,
+              onChanged: (value) => widget.sounds.isOn = value,
+            ),
+          ),
+          const Text('Volume'),
+          Semantics(
+            identifier: 'corsair_sound_volume',
+            child: RealmSlider(
+              key: const ValueKey('corsair_sound_volume'),
+              label: 'Volume',
+              value: volume,
+              max: GameSounds.maxVolume,
+              onChanged: isOn ? _setVolume : null,
             ),
           ),
         ],

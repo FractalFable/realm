@@ -195,20 +195,24 @@
       ]
     },
     {
-      "name": "sound_settings",
+      "name": "settings",
       "args": [
         "--tap",
-        "corsair_sound_button",
+        "corsair_settings_button",
         "--tap",
         "corsair_sound_switch",
         "--tap",
-        "corsair_sound_close",
+        "corsair_look_dark",
+        "--tap",
+        "corsair_look_app_color_teal",
+        "--tap",
+        "corsair_settings_back",
         "--tap",
         "corsair_quick_solo_button",
         "--tap",
         "corsair_table_menu",
         "--tap",
-        "corsair_table_sound",
+        "corsair_table_settings",
         "--expect",
         "Play sounds"
       ]
@@ -217,7 +221,9 @@
       "name": "playmats_and_sleeves",
       "args": [
         "--tap",
-        "corsair_look_button",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_settings_looks",
         "--tap",
         "corsair_look_mat_waves",
         "--tap",
@@ -228,10 +234,8 @@
         "corsair_look_theirs",
         "--tap",
         "corsair_look_mat_planks",
-        "--tap",
-        "corsair_look_app_color_teal",
         "--expect",
-        "Playmats, sleeves, and colors",
+        "Playmats and sleeves",
         "--expect",
         "Opponent's side"
       ]
@@ -754,7 +758,9 @@
         "--tap",
         "corsair_back",
         "--tap",
-        "corsair_backup_button",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_settings_backup",
         "--expect",
         "1 unfinished match",
         "--tap",

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -584,7 +585,25 @@ void main() {
               brightness: brightness,
               home: BlocProvider.value(
                 value: cubit,
-                child: const GameTableScreen(),
+                child: GameTableScreen(
+                  onOpenSettings: (context) => unawaited(
+                    showRealmDialog<void>(
+                      context: context,
+                      builder: (context) => RealmDialog(
+                        title: const Text('Sound'),
+                        fillsWidth: true,
+                        content: SoundOptions(sounds: sounds),
+                        actions: [
+                          RealmButton(
+                            key: const ValueKey('close'),
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Done'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -595,7 +614,7 @@ void main() {
         output.all.clear();
         await tester.tap(_key('corsair_table_menu'));
         await tester.pumpAndSettle();
-        await tester.tap(_key('corsair_table_sound'));
+        await tester.tap(_key('corsair_table_settings'));
         await tester.pumpAndSettle();
         expect(output.sounds, [TableSound.tap, TableSound.tap]);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
@@ -616,7 +635,7 @@ void main() {
         await tester.tap(_key('corsair_sound_switch'));
         await tester.pumpAndSettle();
         output.all.clear();
-        await tester.tap(_key('corsair_sound_close'));
+        await tester.tap(_key('close'));
         await tester.pumpAndSettle();
         expect(sounds.isOn, isFalse);
         expect(output.all, isEmpty);
