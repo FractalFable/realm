@@ -26,6 +26,7 @@ void main() {
       .valueOrNull!;
   final leader = start.p1.leader.instanceId;
   final character = CardInstance(instanceId: 'a1', cardId: 'EX01-002');
+  final hand = start.p1.deck.sublist(1, 8);
 
   // The font of tests is twice as wide as ours.
   setUpAll(() async {
@@ -62,6 +63,7 @@ void main() {
           start.p1.copyWith(
             leader: start.p1.leader.copyWith(attachedEnergy: energyOnLeader),
             characters: [character],
+            hand: hand,
           ),
         )
         .copyWith(
@@ -97,16 +99,18 @@ void main() {
     return repo;
   }
 
-  ConfirmAbilityPrompt mayUse(CardInstance card) => ConfirmAbilityPrompt(
-    PendingTrigger(
-      controller: .p1,
-      sourceInstanceId: card.instanceId,
-      sourceCardId: card.cardId,
-      abilityId: 'a',
-      trigger: .whenAttacking,
-      effects: const [DrawCardsEffect(1)],
-    ),
-  );
+  ConfirmAbilityPrompt mayUse(CardInstance card, {String? saves}) =>
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          saves: saves,
+          controller: .p1,
+          sourceInstanceId: card.instanceId,
+          sourceCardId: card.cardId,
+          abilityId: 'a',
+          trigger: .whenAttacking,
+          effects: const [DrawCardsEffect(1)],
+        ),
+      );
 
   ChooseOptionPrompt choose(List<String> labels, {String? on}) =>
       ChooseOptionPrompt(
@@ -203,6 +207,104 @@ void main() {
     await pump(tester, prompt: choose(['Top', 'Bottom'], on: opposing));
     expectOn(tester, opposing, 'corsair_option_0');
     expectOn(tester, opposing, 'corsair_option_1');
+  });
+
+  for (final (brightness, seed, size) in const [
+    (Brightness.light, 0xFF6B2D5C, _large),
+    (Brightness.dark, 0xFF1B5E20, Size(1366, 768)),
+  ]) {
+    testWidgets('the card of the hand that a question is about is marked at '
+        '$size', (tester) async {
+      BoardCardTile tile(CardInstance card) =>
+          tester.widget(_key('corsair_hand_${card.instanceId}'));
+      Finder sign(CardInstance card) => find.descendant(
+        of: _key('corsair_hand_${card.instanceId}'),
+        matching: _key('corsair_tile_cue'),
+      );
+      double top(CardInstance card) =>
+          tester.getRect(_key('corsair_hand_${card.instanceId}')).top;
+
+      for (final about in [hand.first, hand.last]) {
+        final repo = await pump(
+          tester,
+          prompt: choose([
+            'Top of the Deck',
+            'Bottom of the Deck',
+          ], on: about.instanceId),
+          brightness: brightness,
+          seed: seed,
+          size: size,
+        );
+        for (final card in hand) {
+          expect(tile(card).isAbout, card == about);
+          expect(sign(card), card == about ? findsOneWidget : findsNothing);
+          if (card != about) expect(top(about), lessThan(top(card)));
+        }
+        // Not even a corner of it is below its neighbor.
+        final place = tester.getRect(_key('corsair_hand_${about.instanceId}'));
+        await tester.tapAt(place.centerRight - const Offset(4, 0));
+        await tester.pumpAndSettle();
+        expect(tile(about).isAbout, isTrue);
+        expect(tile(about).selected, isTrue);
+        expect(
+          repo.sentMessages.whereType<SubmitMatchActionMessage>(),
+          isEmpty,
+        );
+        // The answers are beside the table, and only the question names it.
+        expect(_key('corsair_card_buttons'), findsNothing);
+        final name = catalog.require(about.cardId).nameWithId;
+        expect(find.text('$name: Choose One'), findsOneWidget);
+        expect(find.text('Top of the Deck'), findsOneWidget);
+        await tester.tap(_key('corsair_option_1'));
+        await tester.pumpAndSettle();
+        expect(
+          lastSent(repo),
+          isA<ChooseOptionAction>().having((a) => a.index, 'index', 1),
+        );
+      }
+      await pump(tester, brightness: brightness, seed: seed, size: size);
+      expect(hand.any((card) => tile(card).isAbout), isFalse);
+    });
+  }
+
+  testWidgets('a card in play that a question is about is marked, unless the '
+      'answers are on it', (tester) async {
+    BoardCardTile tile(String id) => tester.widget(_key('corsair_card_$id'));
+    await pump(
+      tester,
+      prompt: choose([for (var n = 9; n >= 0; n--) 'Give $n'], on: leader),
+    );
+    expect(tile(leader).isAbout, isTrue);
+    expect(tile('a1').isAbout, isFalse);
+    await pump(
+      tester,
+      prompt: choose(['Top of the Deck', 'Bottom of the Deck'], on: leader),
+    );
+    expect(tile(leader).isAbout, isFalse);
+    expect(tile(leader).isWaiting, isTrue);
+    expectOn(tester, leader, 'corsair_option_0');
+    // One card can save another.
+    await pump(tester, prompt: mayUse(character, saves: leader));
+    expect(tile(leader).isAbout, isTrue);
+    expect(tile('a1').isWaiting, isTrue);
+    expect(tile('a1').isAbout, isFalse);
+  });
+
+  testWidgets('a panel over the hand names the card that it is about', (
+    tester,
+  ) async {
+    final about = hand.first;
+    await pump(
+      tester,
+      prompt: choose([
+        'Top of the Deck',
+        'Bottom of the Deck',
+      ], on: about.instanceId),
+      size: const Size(390, 844),
+    );
+    final name = catalog.require(about.cardId).nameWithId;
+    expect(find.text('$name: Choose One').hitTestable(), findsOneWidget);
+    expect(_key('corsair_option_1').hitTestable(), findsOneWidget);
   });
 
   testWidgets('what does not fit on a card stays beside the table', (

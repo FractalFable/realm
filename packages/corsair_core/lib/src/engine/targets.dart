@@ -180,6 +180,13 @@ extension _Targets on GameEngine {
     return null;
   }
 
+  /// The end of a sentence that says which card it is about, if [id] is one.
+  String _forCard(GameState state, String? id) =>
+      switch (id == null ? null : _findCard(state, id)) {
+        (_, final card) => ' for ${catalog.require(card.cardId).nameWithId}',
+        null => '',
+      };
+
   /// The cards [ids], wherever they are.
   Iterable<CardInstance> _cardsOf(GameState state, List<String> ids) =>
       ids.map((id) => _findCard(state, id)?.$2 ?? _inPile(state, id)).nonNulls;

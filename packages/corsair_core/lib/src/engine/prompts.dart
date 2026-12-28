@@ -63,6 +63,7 @@ extension _Prompts on GameEngine {
           :final abilityId,
           :final options,
           :final remainingEffects,
+          :final targetId,
         ),
         ChooseOptionAction(:final index),
       )
@@ -76,7 +77,9 @@ extension _Prompts on GameEngine {
               kind: 'ability',
               // It can name a card that the other player does not see.
               message: '',
-              hidden: '${actor.name.toUpperCase()} chose "${labels[index]}".',
+              hidden:
+                  '${actor.name.toUpperCase()} chose "${labels[index]}"'
+                  '${_forCard(state, targetId)}.',
               hiddenFor: actor,
             ),
             controller: controller,

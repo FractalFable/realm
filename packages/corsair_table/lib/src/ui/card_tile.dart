@@ -42,7 +42,10 @@ enum CardCue {
   target(RealmIcons.crosshair, 'legal target'),
   block(RealmIcons.shield, 'can block'),
   charge(RealmIcons.lightning, 'can take a token'),
-  chosen(RealmIcons.check);
+  chosen(RealmIcons.check),
+
+  /// A question is about it, that something else answers.
+  about(RealmIcons.crosshair, 'the card that the question is about');
 
   const CardCue(this.icon, [this.semantics]);
 
@@ -77,6 +80,7 @@ class BoardCardTile extends StatelessWidget {
     this.faded = false,
     this.inBattle = false,
     this.isWaiting = false,
+    this.isAbout = false,
     this.isBlocker = false,
     this.onTap,
     this.onInspect,
@@ -152,6 +156,10 @@ class BoardCardTile extends StatelessWidget {
   /// again and again.
   final bool isWaiting;
 
+  /// Whether a question is about this card, but its answers are elsewhere. It
+  /// glows like one that [isWaiting], and has a sign that says why.
+  final bool isAbout;
+
   /// Whether it can block as things stand, which gets a shield.
   final bool isBlocker;
 
@@ -204,7 +212,9 @@ class BoardCardTile extends StatelessWidget {
     final scale = width < 70
         ? (width / 70).clamp(0.85, 1.0)
         : (width / 92).clamp(1.0, 2.4);
-    final cue = selected
+    final cue = isAbout
+        ? CardCue.about
+        : selected
         ? CardCue.chosen
         : highlighted
         ? this.cue
@@ -213,7 +223,10 @@ class BoardCardTile extends StatelessWidget {
     // Where a player is asked who blocks, the larger sign says it already.
     final showsShield = isBlocker && cue != .block;
 
-    final borderColor = selected
+    final glows = isWaiting || isAbout;
+    final borderColor = isAbout
+        ? colors.ember
+        : selected
         ? colors.brand
         : isWaiting
         ? colors.ember
@@ -224,7 +237,7 @@ class BoardCardTile extends StatelessWidget {
         : (cue?.isAsked ?? false)
         ? colors.ember
         : colors.leaf;
-    final borderWidth = (selected || isWaiting || inBattle || highlighted)
+    final borderWidth = (selected || glows || inBattle || highlighted)
         ? 3.0
         : 1.0;
 
@@ -262,7 +275,7 @@ class BoardCardTile extends StatelessWidget {
           height: height,
           child: WaitingRing(
             // The match waits for these, and they are all over the table.
-            isOn: isWaiting || cue == .block,
+            isOn: glows || cue == .block,
             reach: width * 0.16,
             corners: .circular(10),
             child: CustomFrameLight(
