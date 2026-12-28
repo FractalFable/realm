@@ -82,7 +82,10 @@ void main() {
       final confirm = find.byKey(const ValueKey('grimoire_export_confirm'));
       await tap(export);
       expect(find.textContaining('not encrypted'), findsOneWidget);
-      expect(find.textContaining('2 notes cannot be read'), findsOneWidget);
+      expect(
+        find.textContaining('2 notes cannot be read here, and will'),
+        findsOneWidget,
+      );
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
       for (final guideline in [
         textContrastGuideline,
