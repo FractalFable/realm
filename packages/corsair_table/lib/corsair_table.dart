@@ -15,6 +15,7 @@ export 'src/look/player_look.dart';
 export 'src/look/player_looks.dart';
 export 'src/repositories/local_match_store.dart';
 export 'src/repositories/match_log_store.dart';
+export 'src/repositories/match_picture_repository.dart';
 export 'src/repositories/match_replay_repository.dart';
 export 'src/repositories/match_repository.dart';
 export 'src/sound/game_sounds.dart';

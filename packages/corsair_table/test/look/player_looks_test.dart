@@ -21,7 +21,11 @@ final class _SlowFiles implements PictureFiles {
   Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) async => bytes;
 
   @override
-  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async {
+  Future<Uint8List?> prepare(
+    Uint8List bytes,
+    LookKind kind, {
+    int? maxBytes,
+  }) async {
     await ready.future;
     return bytes;
   }
@@ -74,6 +78,7 @@ void main() {
         sleeve: OwnPicture('b'),
       ),
       isOneMat: true,
+      showsOthersPictures: false,
       matStrength: 3,
       showsPlaces: false,
       arrow: .fire,
@@ -316,6 +321,9 @@ void main() {
       final less = await preparePicture(Uint8List.sublistView(full!), .sleeve);
       expect(less!.length, lessThanOrEqualTo(LookKind.sleeve.maxBytes * 10));
       expect((await sizeOf(less)).$1, lessThan(640));
+      // For others, it is smaller still.
+      final shared = await preparePicture(less, .sleeve, maxBytes: 300 * 1024);
+      expect(shared!.length, lessThanOrEqualTo(300 * 1024));
     });
 
     test('are cut to the shape of a card', () async {

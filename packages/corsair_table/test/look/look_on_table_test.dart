@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -35,6 +37,7 @@ void main() {
   late PlayerLooks looks;
   late FakeMatchSessionRepository repo;
   late TableCubit cubit;
+  final pictures = FakeMatchPictureRepository();
 
   /// A table in the first main phase, seen by [viewer].
   Future<void> pump(
@@ -65,7 +68,11 @@ void main() {
     }
     repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
-    cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    cubit = TableCubit(
+      catalog: catalog,
+      onlineRepository: repo,
+      matchPictures: pictures,
+    );
     addTearDown(cubit.close);
     if (online == null) {
       // Against the bot, this has the look that the player chose for it.
@@ -196,6 +203,52 @@ void main() {
     expect(_paint(_myMat), findsOneWidget);
     expect(_paint(_theirMat), findsNothing);
     expect(_paint(_theirSleeve), findsNothing);
+  });
+
+  testWidgets('the opponent has a picture of their own, unless it is hidden', (
+    tester,
+  ) async {
+    late final Uint8List file;
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder)
+          .drawPaint(ui.Paint()..color = const Color(0xFFFF0000));
+      final image = await recorder.endRecording().toImage(40, 20);
+      file = Uint8List.sublistView(
+        (await image.toByteData(format: ui.ImageByteFormat.png))!,
+      );
+      image.dispose();
+    });
+    pictures.onFetch = (_) async => file;
+    await pump(
+      tester,
+      online: const {
+        .p2: MatchLook(
+          matPicture: MatchPicture(id: 'm', zoom: 2),
+          sleevePicture: MatchPicture(id: 's'),
+        ),
+      },
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final mat = _paint(SharedPicture(file, const PictureCrop(zoom: 2)));
+    final sleeve = _paint(SharedPicture(file, const PictureCrop()));
+    expect(tester.getRect(mat).bottom, tester.getRect(_paint(_myMat)).top);
+    expect(
+      _paint(
+        SharedPicture(file, const PictureCrop()),
+        inside: find.byType(CardPile).at(0),
+      ),
+      findsOneWidget,
+    );
+    looks.look = _look.copyWith(showsOthersPictures: false);
+    await tester.pumpAndSettle();
+    expect(mat, findsNothing);
+    expect(sleeve, findsNothing);
+    expect(_paint(_myMat), findsOneWidget);
   });
 
   testWidgets('who only watches sees the looks of both players', (

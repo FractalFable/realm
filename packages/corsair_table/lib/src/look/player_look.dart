@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -178,6 +179,23 @@ final class const OwnPicture(final String id) extends LookDesign {
   int get hashCode => id.hashCode;
 }
 
+/// A picture of another player, which came with an online match. The device does
+/// not keep it.
+final class const SharedPicture(final Uint8List file, final PictureCrop crop)
+    extends LookDesign {
+  @override
+  _Json _toJson() => const {};
+
+  @override
+  bool operator ==(Object other) =>
+      other is SharedPicture &&
+      identical(other.file, file) &&
+      other.crop == crop;
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(file), crop);
+}
+
 /// Which part of an own picture shows. The picture always fills its place,
 /// whose shape is another one on each screen, so this says only what is in the
 /// middle and how close it is.
@@ -328,6 +346,9 @@ class const PlayerLook({
   /// Whether places without a card can be seen.
   final bool showsPlaces = true,
 
+  /// Whether the own pictures of other players can be seen in online matches.
+  final bool showsOthersPictures = true,
+
   /// The arrow of the attacks from the side of [mine].
   final ArrowStyle arrow = .map,
 
@@ -366,6 +387,7 @@ class const PlayerLook({
       _ => 7,
     },
     showsPlaces: json['places'] != false,
+    showsOthersPictures: json['othersPictures'] != false,
     arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
     arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
     // There was one arrow for both sides before.
@@ -393,6 +415,7 @@ class const PlayerLook({
     'oneMat': isOneMat,
     'matStrength': matStrength,
     'places': showsPlaces,
+    'othersPictures': showsOthersPictures,
     'arrow': arrow.name,
     'arrowColor': arrowColor.name,
     'theirArrow': theirArrow.name,
@@ -447,6 +470,7 @@ class const PlayerLook({
     bool? isOneMat,
     int? matStrength,
     bool? showsPlaces,
+    bool? showsOthersPictures,
     ArrowStyle? arrow,
     ArrowColor? arrowColor,
     ArrowStyle? theirArrow,
@@ -463,6 +487,7 @@ class const PlayerLook({
     isOneMat: isOneMat ?? this.isOneMat,
     matStrength: matStrength ?? this.matStrength,
     showsPlaces: showsPlaces ?? this.showsPlaces,
+    showsOthersPictures: showsOthersPictures ?? this.showsOthersPictures,
     arrow: arrow ?? this.arrow,
     arrowColor: arrowColor ?? this.arrowColor,
     theirArrow: theirArrow ?? this.theirArrow,
@@ -483,6 +508,7 @@ class const PlayerLook({
       other.isOneMat == isOneMat &&
       other.matStrength == matStrength &&
       other.showsPlaces == showsPlaces &&
+      other.showsOthersPictures == showsOthersPictures &&
       other.arrow == arrow &&
       other.arrowColor == arrowColor &&
       other.theirArrow == theirArrow &&
@@ -501,6 +527,7 @@ class const PlayerLook({
     isOneMat,
     matStrength,
     showsPlaces,
+    showsOthersPictures,
     arrow,
     arrowColor,
     theirArrow,

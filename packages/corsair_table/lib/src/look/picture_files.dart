@@ -21,8 +21,9 @@ abstract interface class PictureFiles {
   Future<PictureFile?> pick();
 
   /// Makes [bytes] small enough for [kind], without anything in the file but
-  /// the picture. Gives `null` for what is no picture.
-  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind);
+  /// the picture. Gives `null` for what is no picture. [maxBytes] is for one that
+  /// has to be smaller than on this device.
+  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind, {int? maxBytes});
 
   /// The part [crop] of the picture in [bytes], in the shape of a card and not
   /// larger than any is shown. Gives `null` for what is no picture.
@@ -38,8 +39,8 @@ final class const DevicePictureFiles() implements PictureFiles {
   Future<PictureFile?> pick() => pickPicture();
 
   @override
-  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) =>
-      preparePicture(bytes, kind);
+  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind, {int? maxBytes}) =>
+      preparePicture(bytes, kind, maxBytes: maxBytes);
 
   @override
   Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) =>
@@ -58,8 +59,15 @@ final class FakePictureFiles implements PictureFiles {
   Future<PictureFile?> pick() async => picked;
 
   @override
-  Future<Uint8List?> prepare(Uint8List bytes, LookKind kind) async =>
-      isReadable ? bytes : null;
+  Future<Uint8List?> prepare(
+    Uint8List bytes,
+    LookKind kind, {
+    int? maxBytes,
+  }) async => !isReadable
+      ? null
+      : maxBytes != null && bytes.length > maxBytes
+      ? Uint8List.sublistView(bytes, 0, maxBytes)
+      : bytes;
 
   @override
   Future<Uint8List?> cutCard(Uint8List bytes, PictureCrop crop) async =>

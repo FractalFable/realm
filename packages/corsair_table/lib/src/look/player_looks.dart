@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:corsair_protocol/corsair_protocol.dart'
+    show MatchLook, MatchPictureKind;
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
@@ -16,8 +18,7 @@ typedef LookPicture = ({String id, LookKind kind, PictureCrop crop});
 enum AddedPicture { added, known, tooMany, unreadable, noRoom }
 
 /// How the app looks for this player. It stays on the device, also when they
-/// sign out. Of all this, others see only `SharedLook.shownToOthers`, in an
-/// online match.
+/// sign out. Of all this, others see only [shownToOthers], in an online match.
 class PlayerLooks extends ChangeNotifier {
   /// Reads from [_storage] what the player chose.
   PlayerLooks(this._storage, {this.files = const DevicePictureFiles()}) {
@@ -112,6 +113,21 @@ class PlayerLooks extends ChangeNotifier {
       null => null,
     },
   );
+
+  /// What the others at the table of an online match get to see.
+  MatchLook get shownToOthers => _look.shownToOthers(cropOf);
+
+  /// The file of the picture [id], not larger than one can be that others see.
+  Future<Uint8List?> fileForOthers(String id, MatchPictureKind kind) async {
+    final bytes = bytesOf(id);
+    return bytes == null || bytes.length <= kind.maxBytes
+        ? bytes
+        : await files.prepare(
+            bytes,
+            LookKind.values.byName(kind.name),
+            maxBytes: kind.maxBytes,
+          );
+  }
 
   /// Which part of the picture [id] shows.
   PictureCrop cropOf(String id) =>

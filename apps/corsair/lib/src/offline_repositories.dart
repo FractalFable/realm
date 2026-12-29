@@ -65,6 +65,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.matchReplays,
+    this.matchPictures,
     this.localMatches,
     this.matchLogs,
     this.openBot,
@@ -202,6 +203,7 @@ final class CorsairDependencies {
       ),
       matchRepository: matchRepository,
       matchReplays: ApiMatchReplayRepository(api),
+      matchPictures: ApiMatchPictureRepository(api),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
       openBot: openBotThinker,
@@ -245,6 +247,10 @@ final class CorsairDependencies {
 
   /// The checkpoints and replays of online matches, or `null` without a server.
   final MatchReplayRepository? matchReplays;
+
+  /// The own pictures of the players in online matches, or `null` without a
+  /// server.
+  final MatchPictureRepository? matchPictures;
 
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.

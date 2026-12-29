@@ -267,10 +267,17 @@ class _LooksPageState extends State<_LooksPage> {
         ),
         Text(
           _isMine
-              ? 'Opponents online see this side, too, but not your own '
-                    'pictures.'
+              ? 'Opponents online see this side, too, with your own pictures.'
               : 'For the other side when no other person plays it. Opponents '
                     'online have their own look.',
+        ),
+        _switch(
+          'corsair_look_others_pictures',
+          'Show pictures of other players',
+          note: 'Those that they use online as a playmat or sleeves.',
+          value: _look.showsOthersPictures,
+          onChanged: (value) =>
+              _looks.look = _look.copyWith(showsOthersPictures: value),
         ),
         _heading(context, 'Playmat'),
         if (!_isMine && _look.isOneMat)

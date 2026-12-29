@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -8,33 +10,68 @@ import 'player_look.dart';
 /// What the players of an online match see of each other's looks.
 extension SharedLook on PlayerLook {
   /// What the others at the table get to see: the side of [mine] and its arrow.
-  /// Own pictures stay on the device.
-  MatchLook get shownToOthers => MatchLook(
-    mat: _shared(mine.mat),
-    sleeve: _shared(mine.sleeve),
-    arrow: arrow.name,
-    arrowColor: arrowColor.name,
-  );
+  MatchLook shownToOthers(PictureCrop Function(String id) cropOf) {
+    MatchPicture? picture(LookDesign? design) => switch (design) {
+      OwnPicture(:final id) => switch (cropOf(id)) {
+        PictureCrop(:final x, :final y, :final zoom) => MatchPicture(
+          id: id,
+          x: x,
+          y: y,
+          zoom: zoom,
+        ),
+      },
+      DrawnDesign() || SharedPicture() || null => null,
+    };
+    return MatchLook(
+      mat: _drawn(mine.mat),
+      sleeve: _drawn(mine.sleeve),
+      matPicture: picture(mine.mat),
+      sleevePicture: picture(mine.sleeve),
+      arrow: arrow.name,
+      arrowColor: arrowColor.name,
+    );
+  }
 
-  static MatchDesign? _shared(LookDesign? design) => switch (design) {
+  static MatchDesign? _drawn(LookDesign? design) => switch (design) {
     DrawnDesign(:final pattern, :final color) => MatchDesign(
       pattern: pattern.name,
       color: color.name,
     ),
-    OwnPicture() || null => null,
+    OwnPicture() || SharedPicture() || null => null,
   };
 
-  /// The same with [look] of another player on one side. What this version does
-  /// not know looks as the app comes.
-  PlayerLook withOther(MatchLook look, {required bool isMine}) =>
-      withSide(
-        SideLook(mat: _read(look.mat), sleeve: _read(look.sleeve)),
-        isMine: isMine,
-      ).withArrow(
-        isMine: isMine,
-        style: ArrowStyle.values.asNameMap()[look.arrow] ?? .map,
-        color: ArrowColor.values.asNameMap()[look.arrowColor] ?? .red,
-      );
+  /// The same with [look] of another player on one side, whose own pictures come
+  /// from [fileOf]. What this version does not know, and a picture that is not
+  /// there, looks as the app comes.
+  PlayerLook withOther(
+    MatchLook look, {
+    required bool isMine,
+    required Uint8List? Function(String id) fileOf,
+  }) {
+    LookDesign? read(MatchPicture? picture, MatchDesign? design) {
+      final file = picture == null || !showsOthersPictures
+          ? null
+          : fileOf(picture.id);
+      return picture != null && file != null
+          ? SharedPicture(
+              file,
+              PictureCrop(x: picture.x, y: picture.y, zoom: picture.zoom),
+            )
+          : _read(design);
+    }
+
+    return withSide(
+      SideLook(
+        mat: read(look.matPicture, look.mat),
+        sleeve: read(look.sleevePicture, look.sleeve),
+      ),
+      isMine: isMine,
+    ).withArrow(
+      isMine: isMine,
+      style: ArrowStyle.values.asNameMap()[look.arrow] ?? .map,
+      color: ArrowColor.values.asNameMap()[look.arrowColor] ?? .red,
+    );
+  }
 
   static LookDesign? _read(MatchDesign? design) => switch ((
     LookPattern.values.asNameMap()[design?.pattern],
@@ -69,7 +106,11 @@ class const TableLookScope({
                 style: chosen.arrow,
                 color: chosen.arrowColor,
               )
-        : look.withOther(looks[seat] ?? const MatchLook(), isMine: isMine);
+        : look.withOther(
+            looks[seat] ?? const MatchLook(),
+            isMine: isMine,
+            fileOf: (id) => table.lookPictures[lookPictureKey(seat, id)],
+          );
     final bottom = give(chosen, table.bottomSeat, isMine: true);
     return give(
       bottom,
@@ -81,6 +122,7 @@ class const TableLookScope({
   @override
   bool updateShouldNotify(TableLookScope old) =>
       old.table.looks != table.looks ||
+      old.table.lookPictures != table.lookPictures ||
       old.table.ownSeat != table.ownSeat ||
       old.table.bottomSeat != table.bottomSeat;
 
