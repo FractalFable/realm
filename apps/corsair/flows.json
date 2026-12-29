@@ -53,6 +53,25 @@
       ]
     },
     {
+      "name": "start_empty_deck",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_empty",
+        "--tap",
+        "corsair_decks_leader_option_EX01-001",
+        "--tap",
+        "corsair_decks_pool_add_EX01-002",
+        "--expect",
+        "1/50"
+      ]
+    },
+    {
       "name": "import_decklist",
       "args": [
         "--tap",

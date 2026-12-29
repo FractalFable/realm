@@ -160,12 +160,15 @@ sealed class const NewDeckChoice();
 final class const NewDeckFromStarter(final StarterDeck starter)
     extends NewDeckChoice;
 
+/// With no cards, for a Leader that the player picks next.
+final class const NewEmptyDeck() extends NewDeckChoice;
+
 /// The bot builds it for a Leader: any, or one that the player picks next.
 final class const NewDeckFromBot({required final bool picksLeader})
     extends NewDeckChoice;
 
-/// Asks which of the [newDeckChoices] of [catalog] a new deck starts as, or, if
-/// [hasBot], whether the bot builds it.
+/// Asks whether a new deck starts empty or as one of the [newDeckChoices] of
+/// [catalog], or, if [hasBot], whether the bot builds it.
 Future<NewDeckChoice?> showNewDeckDialog(
   BuildContext context,
   CardCatalog catalog, {
@@ -196,6 +199,19 @@ class _NewDeckDialog extends StatelessWidget {
         crossAxisAlignment: .stretch,
         spacing: 10,
         children: [
+          Text(
+            'Choose every card yourself:',
+            style: texts.small.copyWith(color: colors.inkSoft),
+          ),
+          Semantics(
+            identifier: 'corsair_decks_new_empty',
+            child: RealmButton(
+              key: const ValueKey('corsair_decks_new_empty'),
+              onPressed: () => Navigator.of(context).pop(const NewEmptyDeck()),
+              icon: const Icon(RealmIcons.add),
+              child: Text('Pick a $leader and start empty'),
+            ),
+          ),
           if (hasBot) ...[
             Text(
               'Let the bot build one. It plays thousands of matches to find '
