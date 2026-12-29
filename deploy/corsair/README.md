@@ -140,7 +140,7 @@ docker compose up --detach --build --wait
 
 Then go on with step 2 under [Install](#install).
 
-**Settings → More** in the app shows the commit that it was built from, such as `1a2b3c4d5e6f_2026-12-27`, with `+changed` for code of your own that is not committed. It needs a clone: a downloaded archive of the code or a Git worktree has no version, unless you add `--build-arg CORSAIR_BUILD=<version>` to `docker compose build`.
+**Settings → More** in the app shows the commit that it was built from, such as `1a2b3c4d5e6f_2026-12-27`, with `+changed` if you changed files of the app and did not commit that. It needs a clone: a downloaded archive of the code or a Git worktree has no version, unless you add `--build-arg CORSAIR_BUILD=<version>` to `docker compose build`.
 
 To update:
 
