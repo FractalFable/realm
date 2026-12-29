@@ -10,8 +10,12 @@ abstract final class BannerColors {
   /// All other news.
   static const other = Color(0xFFFFFFFF);
 
-  /// The outline, and what is behind the words.
+  /// The outline of the words.
   static const dark = Color(0xFF101010);
+
+  /// What is behind the words: [dark], through which the cards can only just be
+  /// seen, so that they do not compete with the words.
+  static const sheet = Color(0xE6101010);
 }
 
 /// [text] in one line of large letters with a dark outline, which can be read on

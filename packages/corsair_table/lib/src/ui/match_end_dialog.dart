@@ -398,7 +398,8 @@ class const _Landing({required final Widget child}) extends StatelessWidget {
   );
 }
 
-/// The dark sheet behind the news, through which the table can still be seen.
+/// The dark sheet behind the news, through which the table can only just be
+/// seen.
 class const _Panel({
   required final double width,
 
@@ -459,10 +460,7 @@ class const _PanelPainter({
 }) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = BannerColors.dark.withValues(alpha: 0.8),
-    );
+    canvas.drawRect(Offset.zero & size, Paint()..color = BannerColors.sheet);
     final center = Offset(size.width / 2, math.min(size.height * 0.25, 90));
     final reach = size.longestSide * 0.62;
     final light = Paint()
