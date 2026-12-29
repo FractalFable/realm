@@ -57,7 +57,10 @@ sealed class GlowPaint {
   bool get _isInside => _reach <= 0;
 
   /// How far the light reaches. Below zero, that is into the edge.
-  double get _far => _isInside ? -13 : _reach * 1.35;
+  /// Words are close to the edge of a low panel.
+  double get _far => _isInside
+      ? -math.min<double>(13, _edge.shortestSide * 0.18)
+      : _reach * 1.35;
 
   /// Adds everything at [time] of the beat, from 0 to 1.
   void _addTo(Mesh mesh, double time);
@@ -203,6 +206,11 @@ class _RunningLights extends GlowPaint {
   static const _run = 0.84;
   static const _sparks = 7;
 
+  /// How bright it is so far [behind] a light. Right before one, it is nearly
+  /// around.
+  static double _heat(double behind) =>
+      math.max(math.exp(-behind * 5.5), math.exp((behind - 1) * 60));
+
   static double _headAt(double time, double from) => (from + _run * time) % 1.0;
 
   @override
@@ -215,15 +223,10 @@ class _RunningLights extends GlowPaint {
     final heats = [
       for (final spot in _spots)
         strength *
-            heads
-                .map((head) {
-                  final behind = (head - spot.way) % 1.0;
-                  return math.max(
-                    math.exp(-behind * 5.5),
-                    math.exp((behind - 1) * 60),
-                  );
-                })
-                .reduce(math.max),
+            math.max(
+              _heat((heads.first - spot.way) % 1.0),
+              _heat((heads.last - spot.way) % 1.0),
+            ),
     ];
     _shine(
       mesh,
@@ -379,12 +382,15 @@ class _Waves extends GlowPaint {
   void _addWave(Mesh mesh, double age) {
     const rings = 6;
     final gone = 1 - math.pow(1 - age, 2.2);
-    final wide = (_isInside ? 4 : _reach * 0.36) * (0.5 + 0.5 * gone);
+    final wide = (_isInside ? 3 : _reach * 0.36) * (0.5 + 0.5 * gone);
     for (var ring = 0; ring <= rings; ring++) {
       final place = ring / rings * 2 - 1;
       final power = 0.95 * (1 - age) * math.pow(1 - place.abs(), 1.4);
       final color = Color.lerp(_hot, _color, place.abs());
-      final way = math.max<double>(0, _far.abs() * 1.35 * gone + place * wide);
+      final way = math.max<double>(
+        0,
+        _far.abs() * (_isInside ? 0.9 : 1.35) * gone + place * wide,
+      );
       if (ring > 0) mesh.join(_spots.length);
       for (final (:at, :out, way: _) in _spots) {
         mesh.add(at.dx, at.dy, out, way * _far.sign, power, color: color);

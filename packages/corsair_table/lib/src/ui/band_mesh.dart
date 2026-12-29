@@ -110,9 +110,24 @@ typedef _Ray = ({double out, double alpha, Color? color});
 class Mesh {
   /// Creates one without any triangles. They have this [_color] where no other
   /// one is given.
-  Mesh(this._color);
+  Mesh(this._color) {
+    _use(_color);
+  }
 
   final Color _color;
+
+  // Many corners in a row have the same color, and to convert it takes longer
+  // than all else.
+  late Color _used;
+  late int _rgb;
+  late double _alpha;
+
+  void _use(Color color) {
+    _used = color;
+    _rgb = color.toARGB32() & 0xFFFFFF;
+    _alpha = color.a * 255;
+  }
+
   final _places = <double>[];
   final _colors = <int>[];
   final _indices = <int>[];
@@ -126,13 +141,13 @@ class Mesh {
     double alpha, {
     Color? color,
   }) {
-    final shade = color ?? _color;
+    final wanted = color ?? _color;
+    if (!identical(wanted, _used)) _use(wanted);
     _places
       ..add(x + side.dx * out)
       ..add(y + side.dy * out);
     _colors.add(
-      (shade.a * 255 * math.min(1, math.max(0, alpha))).round() * 0x1000000 +
-          (shade.toARGB32() & 0xFFFFFF),
+      (_alpha * math.min(1, math.max(0, alpha))).round() * 0x1000000 + _rgb,
     );
   }
 

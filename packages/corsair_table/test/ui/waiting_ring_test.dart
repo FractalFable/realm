@@ -492,9 +492,10 @@ void main() {
         expect(late(50 - beside, 115), greaterThan(early(50 - beside, 115)));
         expect(early(110, 50 - beside), greaterThan(late(110, 50 - beside)));
       }
-      // The middle stays free, but for the gleam over a card. What is cut off
+      // The middle stays free, but for a pale gleam over a card. What is cut off
       // stays empty.
-      if (style != .waves || reach == 0) expect(late(100, 120), 0);
+      final gleam = style == .waves && reach > 0 ? 110 : 0;
+      expect(late(100, 120), lessThanOrEqualTo(gleam));
       if (reach > 0) {
         expect(outsideEarly, greaterThan(0));
         expect(outsideLate, greaterThan(0));
