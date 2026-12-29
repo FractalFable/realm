@@ -286,11 +286,15 @@ class const EnergyToken({
   }
 }
 
-/// One side of a small card: the picture of [card], or a card back.
+/// One side of a small card: the picture of [card], or a card back. A card with
+/// something that its picture does not say looks as it does in play.
 class const CardFace({
   /// Whether it belongs to the side at the bottom of the table. Each side has
   /// its own sleeves.
   required final bool isMine,
+
+  /// What the game calls its parts.
+  required final GameWords words,
 
   /// The card that lies face up. A card back if null.
   final CardDefinition? card,
@@ -299,10 +303,38 @@ class const CardFace({
   final bool isMarked = false,
   super.key,
 }) extends StatelessWidget {
+  /// As wide as a card in play. A smaller one is that card from further away, so
+  /// that its words fit.
+  static const _wholeWidth = 114.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final corners = BorderRadius.circular(8);
+    if (card case final card? when LargeCard.saysMore(context, card)) {
+      // Its frame is its edge, and shines beyond it.
+      return Container(
+        foregroundDecoration: isMarked
+            ? BoxDecoration(
+                borderRadius: corners,
+                border: Border.all(color: colors.brand, width: 2),
+              )
+            : null,
+        // The pile or the Life says what it is.
+        child: ExcludeSemantics(
+          child: LayoutBuilder(
+            builder: (_, box) => FittedBox(
+              fit: .fill,
+              child: LargeCard(
+                definition: card,
+                words: words,
+                width: math.max(_wholeWidth, box.maxWidth),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
     final plainBack = Icon(RealmIcons.sailboat, size: 20, color: colors.leaf);
     return Container(
@@ -333,6 +365,9 @@ class const CardPile({
   required final String label,
   required final int count,
 
+  /// What the game calls its parts.
+  required final GameWords words,
+
   /// The room for it. It takes as much of it as a whole card can fill.
   required final double width,
   required final double height,
@@ -362,7 +397,7 @@ class const CardPile({
               border: Border.all(color: colors.line),
             ),
           )
-        : CardFace(card: top, isMine: isMine);
+        : CardFace(card: top, isMine: isMine, words: words);
     // The picture of a card is never cut off to fill the room.
     final faceWidth = math.min(
       width - _below,

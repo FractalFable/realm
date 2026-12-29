@@ -1508,6 +1508,7 @@ class _BoardZoneSection extends StatelessWidget {
     final trash = CardPile(
       key: ValueKey('corsair_trash_${board.seat.name}'),
       label: words.trash,
+      words: words,
       count: board.trash.length,
       width: sideWidth,
       height: pileHeight,
@@ -1529,6 +1530,7 @@ class _BoardZoneSection extends StatelessWidget {
         place: .deck(seat),
         child: CardPile(
           label: 'Deck',
+          words: words,
           isMine: isBottom,
           count: board.deckCount,
           width: sideWidth,

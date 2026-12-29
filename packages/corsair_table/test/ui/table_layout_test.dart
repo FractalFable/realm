@@ -31,6 +31,7 @@ ProjectedGameState midGame(
   List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
   VisiblePrompt? prompt,
   int inHand = 4,
+  List<String> trash = const ['EX01-004'],
 }) {
   final start = projectGameState(
     GameEngine(catalog)
@@ -67,7 +68,13 @@ ProjectedGameState midGame(
     activeEnergy: 3,
     restedEnergy: 2,
     energyDeck: 2,
-    trash: [card('${base.seat.name}_trash', 4)],
+    trash: [
+      for (final (i, id) in trash.indexed)
+        CardInstance(
+          instanceId: '${base.seat.name}_trash${i == 0 ? '' : i}',
+          cardId: id,
+        ),
+    ],
     deckCount: 31,
     handCount: hand?.length ?? 4,
     life:
@@ -139,10 +146,12 @@ void main() {
     List<ProjectedLifeSlot> Function(PlayerSeat seat)? life,
     int inHand = 4,
     VisiblePrompt? prompt,
+    CardCatalog? cards,
+    List<String> trash = const ['EX01-004'],
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
-    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    final cubit = TableCubit(catalog: cards ?? catalog, onlineRepository: repo);
     addTearDown(cubit.close);
     await cubit.joinOnlineMatch(matchId: matchId);
     repo.emit(
@@ -153,6 +162,7 @@ void main() {
           life: life,
           inHand: inHand,
           prompt: prompt,
+          trash: trash,
         ),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
@@ -785,6 +795,116 @@ void main() {
       }
     });
   }
+
+  // Reported on 2026-12-29: only the picture of the card was in the trash.
+  group('a card of a voyage has its frame and its text', () {
+    final printed = catalog.require('EX01-004');
+    final own = CardDefinition(
+      id: 'VOY-001',
+      name: 'Example Giant',
+      type: .character,
+      colors: const {.red},
+      cost: 7,
+      power: 11000,
+    ).asCustom(pictured: printed);
+    final better = upgradedCard(printed, const [
+      CardUpgrade(
+        id: 'clever',
+        name: 'Clever',
+        text: 'Draw 1 card.',
+        replacedText: 'Draw 1 card.',
+      ),
+    ]);
+    final cards = CardCatalog.merge([
+      ...catalog.packs,
+      CardPackManifest(
+        packId: 'voyage',
+        name: 'Voyage',
+        version: '1',
+        cards: [own, better],
+      ),
+    ]);
+
+    Finder inside(Finder place, String key) =>
+        find.descendant(of: place, matching: _key(key));
+
+    for (final size in const [
+      Size(280, 653),
+      Size(390, 844),
+      Size(667, 375),
+      Size(1920, 1080),
+    ]) {
+      for (final brightness in Brightness.values) {
+        testWidgets('in the trash at $size in ${brightness.name}', (
+          tester,
+        ) async {
+          Future<void> show(List<String> trash) => pump(
+            tester,
+            size,
+            brightness: brightness,
+            cards: cards,
+            trash: trash,
+          );
+          await show(['EX01-004']);
+          final plain = {
+            for (final seat in PlayerSeat.values)
+              seat: rectOf(tester, 'corsair_trash_${seat.name}'),
+          };
+          expect(_key('corsair_custom_border'), findsNothing);
+
+          for (final (card, mark) in [
+            (own, find.text(own.nameWithId)),
+            (better, find.text('Clever')),
+          ]) {
+            await tester.pumpWidget(const SizedBox());
+            await show(['EX01-009', card.id]);
+            for (final seat in PlayerSeat.values) {
+              final pile = _key('corsair_trash_${seat.name}');
+              expect(tester.getRect(pile), plain[seat]);
+              final frame = tester.getRect(
+                inside(pile, 'corsair_custom_border'),
+              );
+              final face = tester.getRect(
+                find.descendant(of: pile, matching: find.byType(CardFace)),
+              );
+              expect(frame.width, moreOrLessEquals(face.width, epsilon: 0.1));
+              expect(frame.height, moreOrLessEquals(face.height, epsilon: 0.1));
+              expect(find.descendant(of: pile, matching: mark), findsOneWidget);
+            }
+          }
+
+          // Only the top one counts.
+          await tester.pumpWidget(const SizedBox());
+          await show([own.id, 'EX01-009']);
+          expect(_key('corsair_custom_border'), findsNothing);
+        });
+      }
+    }
+
+    testWidgets('also in Life that is face up, and only there', (tester) async {
+      await pump(
+        tester,
+        const Size(1920, 1080),
+        cards: cards,
+        life: (_) => [
+          for (final (i, id) in [null, own.id, 'EX01-002', null].indexed)
+            ProjectedLifeSlot(
+              instanceId: 'life_$i',
+              faceUp: id != null,
+              cardId: id,
+            ),
+        ],
+      );
+      for (final i in [0, 1]) {
+        final life = _key('corsair_life_column').at(i);
+        expect(inside(life, 'corsair_custom_border'), findsOneWidget);
+        expect(
+          find.descendant(of: life, matching: find.text(own.nameWithId)),
+          findsOneWidget,
+        );
+      }
+    });
+  });
 
   String shownName(WidgetTester tester) => tester
       .widget<CardPreview>(_key('corsair_card_preview'))

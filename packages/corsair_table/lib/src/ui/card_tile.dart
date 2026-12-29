@@ -1113,6 +1113,10 @@ class const LargeCard({
   final Set<CardKeyword> grantedKeywords = const {},
   super.key,
 }) extends StatelessWidget {
+  /// Whether [card] has a frame or marks, so that its picture is not enough.
+  static bool saysMore(BuildContext context, CardDefinition card) =>
+      card.changes != null || _Marks._isBare(context, card);
+
   @override
   Widget build(BuildContext context) {
     final marks = _Marks(
