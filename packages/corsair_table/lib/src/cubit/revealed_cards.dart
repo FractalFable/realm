@@ -1,25 +1,64 @@
 import 'package:corsair_core/corsair_core.dart';
 
-/// Cards that the player in `seat` showed to both players at once. A card goes
-/// `toHand` if it was looked for and taken.
-typedef RevealedCards = ({PlayerSeat seat, List<String> cardIds, bool toHand});
+/// Why a player shows cards to both players.
+enum RevealReason {
+  /// An effect only wants them to be seen.
+  shown,
+
+  /// It was looked for and taken into the hand.
+  taken,
+
+  /// Its trigger is used.
+  trigger,
+}
+
+/// Cards that the player in `seat` showed to both players at once.
+/// `lifeCardId` is the one that was a Life card until its trigger was used.
+typedef RevealedCards = ({
+  PlayerSeat seat,
+  List<String> cardIds,
+  RevealReason reason,
+  String? lifeCardId,
+});
 
 /// What was revealed between [before] and [after], one after the other, without
 /// what the viewer has in front of them anyway: a card that they have searched,
-/// and those from which they choose now.
+/// those from which they choose now, and a Life card whose trigger they have
+/// just decided to use. Who only watches has [isWatched] a match, and has not
+/// been asked about that one.
 List<RevealedCards> cardsRevealedBetween(
   ProjectedGameState before,
-  ProjectedGameState after,
-) => [
+  ProjectedGameState after, {
+  bool isWatched = false,
+}) => [
   for (final entry in after.log.skip(before.log.length))
     if (entry.actor case final seat? when entry.revealedCardIds.isNotEmpty)
-      if (!_inView(after, seat, entry).containsAll(entry.revealedCardIds))
+      if (!_inView(after, seat, entry).containsAll(entry.revealedCardIds) &&
+          (isWatched || !_hasDecided(before, seat, entry)))
         (
           seat: seat,
           cardIds: entry.revealedCardIds,
-          toHand: entry.type == 'searchResolved',
+          reason: switch (entry.type) {
+            'searchResolved' => .taken,
+            'lifeTriggerActivated' => .trigger,
+            _ => .shown,
+          },
+          lifeCardId: entry.type == 'lifeTriggerActivated'
+              ? entry.sourceInstanceId
+              : null,
         ),
 ];
+
+/// Whether the viewer was asked about the trigger that [entry] is about.
+bool _hasDecided(
+  ProjectedGameState before,
+  PlayerSeat seat,
+  GameLogEntry entry,
+) => switch (before.pendingPrompt) {
+  VisiblePrompt(prompt: LifeTriggerPrompt(:final player, :final lifeCard)) =>
+    player == seat && lifeCard.instanceId == entry.sourceInstanceId,
+  _ => false,
+};
 
 Set<String> _inView(
   ProjectedGameState state,
@@ -31,14 +70,19 @@ Set<String> _inView(
     for (final card
         in state.boardOf(seat).visibleHand ?? const <CardInstance>[])
       card.cardId,
-  if (state.pendingPrompt
-      case VisiblePrompt(
-        prompt: SelectFromRevealedPrompt(:final player, :final revealedCards),
-      )
-      when player == seat)
-    for (final card in revealedCards) card.cardId,
+  // A trigger can ask about a second copy of its own card.
+  if (entry.type != 'lifeTriggerActivated')
+    if (state.pendingPrompt
+        case VisiblePrompt(
+          prompt: SelectFromRevealedPrompt(:final player, :final revealedCards),
+        )
+        when player == seat)
+      for (final card in revealedCards) card.cardId,
 };
 
-/// How long [count] revealed cards can be seen: enough to read them.
-Duration revealTime(int count) =>
-    Duration(milliseconds: (2200 + 400 * count).clamp(0, 5000));
+/// How long [cards] can be seen: enough to read them, and what a trigger does.
+Duration revealTime(RevealedCards cards) => cards.reason == .trigger
+    ? const Duration(milliseconds: 3200)
+    : Duration(
+        milliseconds: (2200 + 400 * cards.cardIds.length).clamp(0, 5000),
+      );

@@ -54,6 +54,9 @@ void main() {
     ),
   );
 
+  /// How long one card can be read.
+  const oneTime = Duration(milliseconds: 2600);
+
   Future<void> show(
     WidgetTester tester,
     TableActive active, {
@@ -208,7 +211,7 @@ void main() {
     const half = Duration(milliseconds: 1300);
     expect(
       timeToRead(before.projectedState, after.projectedState),
-      turn + revealTime(1) * 2,
+      turn + oneTime * 2,
     );
     await show(tester, before);
     await tester.pumpAndSettle();
@@ -218,11 +221,11 @@ void main() {
     expect(tester.widget<Text>(caption).data, contains('EX01-003'));
     // An animation is over in the first frame after its time.
     const frame = Duration(milliseconds: 20);
-    await tester.pump(revealTime(1) - half + frame);
+    await tester.pump(oneTime - half + frame);
     await tester.pump();
     await tester.pump(half);
     expect(tester.widget<Text>(caption).data, contains('EX01-004'));
-    await tester.pump(revealTime(1) - half + frame);
+    await tester.pump(oneTime - half + frame);
     await tester.pump();
     expect(caption, findsNothing);
   });
