@@ -123,6 +123,13 @@ void main() {
           list.overlaps(tester.getRect(_key('corsair_end_turn'))),
           isFalse,
         );
+        // Neither do the icons reach it, nor the list the icons.
+        final icons = tester.getRect(_key('corsair_table_menu'));
+        expect(
+          icons.bottom,
+          lessThan(tester.getRect(_key('corsair_end_turn')).top),
+        );
+        expect(list.overlaps(icons), isFalse);
         for (final tile in find.byType(BoardCardTile).evaluate()) {
           final card = tester.getRect(find.byWidget(tile.widget));
           expect(card.overlaps(list), isFalse);

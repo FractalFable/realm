@@ -1119,7 +1119,9 @@ void main() {
     );
   });
 
-  testWidgets('the size of the other hand is written out', (tester) async {
+  testWidgets('the size of the other hand is a number everywhere', (
+    tester,
+  ) async {
     for (final size in const [
       Size(1920, 945),
       Size(1366, 650),
@@ -1430,6 +1432,7 @@ void main() {
       bool isChosen(String key) =>
           tester.widget<BoardCardTile>(_key(key)).selected;
       final ground = rectOf(tester, 'corsair_table_ground');
+      // Not at the top, where the way back reaches into the corner of the page.
       final ways = <String, Future<void> Function(String card)>{
         'beside the cards': (_) =>
             tester.tapAt(ground.bottomLeft + const Offset(1, -1)),

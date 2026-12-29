@@ -104,7 +104,8 @@ void main() {
     return plates.firstOrNull?.accent;
   }
 
-  /// The colors around what is asked. On a wide page, those of ink.
+  /// The colors around what is asked. On a wide page, those of ink, also for
+  /// the round button: ink is dark in every theme.
   RealmColors colorsOf(WidgetTester tester) {
     final ink = find.byType(InkPlate);
     return tester
@@ -117,6 +118,7 @@ void main() {
   for (final (size, brightness, color) in const [
     (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
     (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(1280, 600), Brightness.light, 0xFF6B2D5C),
     (Size(390, 844), Brightness.dark, 0xFF6B2D5C),
   ]) {
     testWidgets('what waits for the player has a ring at $size', (

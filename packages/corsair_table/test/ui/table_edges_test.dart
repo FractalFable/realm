@@ -459,6 +459,39 @@ void main() {
       }
     });
 
+    testWidgets('all that counts in a battle can still be read at $size', (
+      tester,
+    ) async {
+      final leader = start.p2.leader;
+      await show(
+        tester,
+        attack().copyWith(
+          p1: main.p1.copyWith(life: const []),
+          p2: main.p2.copyWith(leader: leader),
+          battle: attack().battle!.copyWith(counterPowerBonus: 2000),
+        ),
+        size: size,
+      );
+      expect(_key('corsair_battle_lethal_badge'), findsOneWidget);
+      expect(_key('corsair_battle_counter_badge'), findsOneWidget);
+      final plate = find.byType(BattlePlate);
+      final scale = tester.getRect(plate).height / tester.getSize(plate).height;
+      expect(scale, greaterThan(0.85));
+    });
+
+    testWidgets('the column of the opponent ends above the own one at $size', (
+      tester,
+    ) async {
+      await show(tester, main, size: size);
+      final theirs = tester.getRect(_key('corsair_energy_p2'));
+      final mine = tester.getRect(find.text('Alpha'));
+      expect(theirs.bottom, lessThan(mine.top));
+      expect(
+        tester.getRect(_key('corsair_table_menu')).bottom,
+        lessThan(tester.getRect(_key('corsair_end_turn')).top),
+      );
+    });
+
     testWidgets('a hand of any size fits beside the cards at $size', (
       tester,
     ) async {
