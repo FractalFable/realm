@@ -198,6 +198,9 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(_key('end_bottom'), findsNothing);
+    // Both say where they are in the deck of 9.
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('Bottom'), findsOneWidget);
     await tester.tap(_key(ids[0]));
     await tester.pump();
     await tester.tap(_key('end_top'));

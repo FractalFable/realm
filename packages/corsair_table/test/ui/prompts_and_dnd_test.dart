@@ -320,7 +320,7 @@ void main() {
       ),
     );
     expect(find.text('Bottom of Your Deck'), findsOneWidget);
-    expect(find.text('Last'), findsOneWidget);
+    expect(find.text('Bottom'), findsOneWidget);
     expect(_key('corsair_arrange_end_bottom'), findsNothing);
 
     await show(

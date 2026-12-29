@@ -651,6 +651,21 @@ void main() {
       );
       final only = _pick(_use(_state('SEER', life: 1)), 'Your Life');
       expect(told(only, down), 'leave PLAIN (PLAIN) where it is');
+      final whole = _use(_state('SCOUT', onDeck: ['GEM'], deck: 1));
+      expect(
+        told(
+          whole,
+          const ArrangeCardsAction(top: [], bottom: ['p1_gem', 'p1_d0']),
+        ),
+        'leave GEM (GEM), PLAIN (PLAIN) where they are',
+      );
+      expect(
+        told(
+          whole,
+          const ArrangeCardsAction(top: ['p1_d0'], bottom: ['p1_gem']),
+        ),
+        'put in order, from the top: PLAIN (PLAIN), GEM (GEM)',
+      );
       expect(
         told(
           _use(_state('SCOUT', onDeck: ['GEM'])),

@@ -109,8 +109,9 @@ class _ArrangeCardsState extends State<ArrangeCards> {
     if (prompt.firstToDeck) {
       return index == 0 ? 'Deck' : '${widget.catalog.words.life} $index';
     }
-    if (identical(pile, _bottom)) return isLast ? 'Last' : '';
-    if (prompt.atBottom) return isLast ? 'Last' : '${index + 1}';
+    if (prompt.atBottom || identical(pile, _bottom)) {
+      return isLast ? 'Bottom' : '${widget.pileSize - pile.length + index + 1}';
+    }
     if (index == 0) return 'Top';
     return isLast && widget.pileSize == pile.length ? 'Bottom' : '${index + 1}';
   }

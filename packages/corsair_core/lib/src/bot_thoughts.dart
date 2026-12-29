@@ -234,12 +234,14 @@ String _arrangedInWords(
       final rest = all.skip(1);
       return 'put ${cards(all.take(1))} on top of the deck'
           '${rest.isEmpty ? '' : ', and back from the top: ${cards(rest)}'}';
-    case ArrangeCardsPrompt(:final owner, :final life)
-        when all.length == 1 &&
+    // The whole pile: its top and its bottom are only an order.
+    case ArrangeCardsPrompt(:final owner, :final life, cards: final before)
+        when all.length ==
             (life ? state.boardOf(owner).life : state.boardOf(owner).deck)
-                    .length ==
-                1:
-      return 'leave ${cards(all)} where it is';
+                .length:
+      final isSame = before.indexed.every((c) => c.$2.instanceId == all[c.$1]);
+      if (!isSame) return 'put in order, from the top: ${cards(all)}';
+      return 'leave ${cards(all)} where ${all.length == 1 ? 'it is' : 'they are'}';
     default:
       return [
         if (top.isNotEmpty) 'put on top: ${cards(top)}',
