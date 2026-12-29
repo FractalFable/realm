@@ -20,6 +20,7 @@ export 'src/decks/deck_repository.dart';
 export 'src/decks/deck_service.dart';
 export 'src/http/corsair_app.dart';
 export 'src/live/match_socket_hub.dart';
+export 'src/live/shared_match_hub.dart';
 export 'src/matches/match_endpoints.dart';
 export 'src/matches/match_repository.dart';
 export 'src/matches/match_service.dart';

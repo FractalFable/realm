@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/voyage_cubit.dart';
 import '../cubit/voyage_state.dart';
+import 'encounter_scene.dart';
 import 'voyage_card_picker.dart';
 import 'voyage_encounter_view.dart';
 import 'voyage_fight_view.dart';
@@ -78,18 +80,36 @@ class VoyageScreen extends StatelessWidget {
               ),
             Expanded(
               child: LayoutBuilder(
-                builder: (context, constraints) => _Scroll(
-                  name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
-                  maxWidth: switch (run.stop) {
-                    OnMap() => .infinity,
-                    AtReward() ||
-                    AtMarket() ||
-                    AtEncounter() ||
-                    AfterEncounter() => cardPageWidth,
-                    _ => _textWidth,
-                  },
-                  child: _stop(cubit, run, constraints.maxHeight - 2 * _margin),
-                ),
+                builder: (context, constraints) {
+                  final room = constraints.maxHeight - 2 * _margin;
+                  final page = _Scroll(
+                    name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
+                    maxWidth: switch (run.stop) {
+                      OnMap() => .infinity,
+                      AtMarket() ||
+                      AtHarbor() ||
+                      AtEncounter() ||
+                      AfterEncounter() => cardPageWidth,
+                      AtReward() => _rewardWidth,
+                      _ => _textWidth,
+                    },
+                    child: switch (_stop(cubit, run, room)) {
+                      final map when run.stop is OnMap => map,
+                      final stop => _onScene(
+                        run.stop,
+                        room,
+                        constraints.biggest,
+                        stop,
+                      ),
+                    },
+                  );
+                  return run.stop is OnMap
+                      ? page
+                      : Stack(
+                          fit: .expand,
+                          children: [_scene(cubit.engine, run), page],
+                        );
+                },
               ),
             ),
           ],
@@ -97,6 +117,55 @@ class VoyageScreen extends StatelessWidget {
       };
     },
   );
+
+  /// The island where the player is, behind everything that happens there.
+  static Widget _scene(VoyageEngine engine, VoyageRun run) {
+    final VoyageRun(:sea, :row, :column) = run;
+    return EncounterScene(
+      // The same as long as the player stays.
+      key: ValueKey('corsair_voyage_scene_$sea/$row'),
+      run: run,
+      place: row < 0 || column == null
+          ? .encounter
+          : engine.mapOf(run).rows[row][column],
+      picture: engine.pictureAt(run),
+      arrives: switch (run.stop) {
+        AtReward(:final gold) => gold == 0,
+        AfterEncounter() || VoyageOver() => false,
+        _ => true,
+      },
+    );
+  }
+
+  /// Puts [child] where it leaves the island in sight if there is something to
+  /// choose there, or in the middle.
+  static Widget _onScene(
+    VoyageStop stop,
+    double room,
+    Size size,
+    Widget child,
+  ) {
+    final part = switch (stop) {
+      AtEncounter() || AtHarbor() => 0.86,
+      AfterEncounter() => 0.4,
+      _ => 0.0,
+    };
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: math.max(room, 0)),
+      child: Align(
+        alignment: part > 0 ? .bottomCenter : .center,
+        child: Padding(
+          padding: .only(
+            top: math.min(
+              EncounterScene.depthOf(size) * part,
+              math.max(room * 0.5, 0),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 
   Widget _stop(VoyageCubit cubit, VoyageRun run, double room) =>
       switch (run.stop) {
@@ -160,6 +229,9 @@ const double _margin = 16;
 
 /// How wide pages without cards are.
 const double _textWidth = 760;
+
+/// How wide the page with the loot is: three cards.
+const double _rewardWidth = 980;
 
 /// Starts at the top again for every stop.
 class _Scroll extends StatelessWidget {

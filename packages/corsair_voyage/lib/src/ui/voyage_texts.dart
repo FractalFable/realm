@@ -2,6 +2,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'voyage_parts.dart';
+
 /// `2 cards`, or `1 card`.
 String counted(int count, String one, [String? many]) =>
     '$count ${count == 1 ? one : many ?? '${one}s'}';
@@ -102,6 +104,28 @@ List<OutcomePart> outcomeParts(EncounterChoice choice) {
         ]
       : parts;
 }
+
+/// What a [choice] is mostly about: the best that it can bring, or else what it
+/// costs.
+({IconData icon, VoyageTone tone}) mainOutcome(EncounterChoice choice) =>
+    switch (choice) {
+      EncounterChoice(treasures: > 0) => (
+        icon: RealmIcons.package,
+        tone: .treasure,
+      ),
+      EncounterChoice(customCards: > 0) => (
+        icon: RealmIcons.sparkle,
+        tone: .treasure,
+      ),
+      EncounterChoice(lives: > 0) => (icon: RealmIcons.heart, tone: .life),
+      EncounterChoice(upgrades: > 0) => (
+        icon: RealmIcons.arrowUp,
+        tone: .upgrade,
+      ),
+      EncounterChoice(cards: > 0) => (icon: RealmIcons.cards, tone: .card),
+      EncounterChoice(gold: > 0) => (icon: RealmIcons.coins, tone: .gold),
+      _ => (icon: outcomeParts(choice).first.icon, tone: .calm),
+    };
 
 /// What makes the opponent of [fight] stronger than its deck.
 List<String> strengthsOf(VoyageFight fight) => [

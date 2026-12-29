@@ -607,6 +607,40 @@ class ProjectedGameState implements MatchView {
         log: log,
       );
 
+  /// What somebody sees who looks over the shoulder of this viewer: the same
+  /// cards, but no choice that only the viewer has. They know the match as
+  /// [matchId], because the ID of a match on a device can tell its seed, and
+  /// with that everything that is hidden.
+  ProjectedGameState overTheShoulder({required String matchId}) =>
+      ProjectedGameState(
+        matchId: matchId,
+        turnNumber: turnNumber,
+        firstPlayer: firstPlayer,
+        activePlayer: activePlayer,
+        phase: phase,
+        viewer: .spectator,
+        p1: p1,
+        p2: p2,
+        sequence: sequence,
+        turnPhaseId: turnPhaseId,
+        battle: battle,
+        powerModifiers: powerModifiers,
+        costModifiers: costModifiers,
+        keywordModifiers: keywordModifiers,
+        restrictions: restrictions,
+        handsTrashed: handsTrashed,
+        remembered: remembered,
+        nextTurnOf: nextTurnOf,
+        pendingPrompt: switch (pendingPrompt) {
+          VisiblePrompt(:final prompt) => _projectPrompt(prompt, .spectator),
+          final other => other,
+        },
+        pendingTriggers: pendingTriggers,
+        winner: winner,
+        endReason: endReason,
+        log: log,
+      );
+
   /// The phase in [rules] that the turn is in, or `null` if that is unknown.
   RulesPhase? turnPhase(GameRules rules) =>
       rules.turn.phases[turnPhaseId] ??
