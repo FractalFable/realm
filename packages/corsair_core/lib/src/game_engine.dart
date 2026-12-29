@@ -138,7 +138,11 @@ sealed class GameAction {
         'selectRevealed' => SelectRevealedCardAction(
           chosenInstanceId: json['chosenInstanceId'] as String?,
         ),
-        'confirmAbility' => ConfirmAbilityAction(use: json['use']! as bool),
+        'confirmAbility' => ConfirmAbilityAction(
+          use: json['use']! as bool,
+          index: json['index'] as int?,
+          all: json['all'] as bool? ?? false,
+        ),
         'chooseOption' => ChooseOptionAction(json['index']! as int),
         'arrangeCards' => ArrangeCardsAction(
           top: _idsOf(json['top']),
@@ -305,12 +309,27 @@ final class const SelectRevealedCardAction({final String? chosenInstanceId})
   };
 }
 
-/// Uses an optional ability that waits for an answer, or not.
+/// Answers a [ConfirmAbilityPrompt]: uses an ability that waits, or not.
 @immutable
-final class const ConfirmAbilityAction({required final bool use})
-    extends GameAction {
+final class const ConfirmAbilityAction({
+  required final bool use,
+
+  /// Which of [ConfirmAbilityPrompt.all] to [use] first. Without one, the answer
+  /// is only about whether to use the first one, as in matches from before
+  /// players chose the order.
+  final int? index,
+
+  /// Whether to say no to all of them that are optional, and not only to the
+  /// first one.
+  final bool all = false,
+}) extends GameAction {
   @override
-  Map<String, Object?> toJson() => {'kind': 'confirmAbility', 'use': use};
+  Map<String, Object?> toJson() => {
+    'kind': 'confirmAbility',
+    'use': use,
+    if (index != null) 'index': index,
+    if (all) 'all': true,
+  };
 }
 
 /// Picks one of the labels of a [ChooseOptionPrompt].
@@ -517,6 +536,37 @@ class const GameEngine(
     };
   }
 
+  /// Like [applyAction], for an action of a match that is played again. One from
+  /// before players chose the order of their abilities does not answer that, so
+  /// those that had to happen do so in the order of then.
+  EngineResult<GameState> replayAction(
+    GameState state,
+    PlayerSeat actor,
+    GameAction action,
+  ) {
+    final result = applyAction(state, actor, action);
+    var next = state;
+    var tried = result;
+    while (!tried.isOk) {
+      final prompt = next.pendingPrompt;
+      if (prompt is! ConfirmAbilityPrompt || prompt.canRefuse) {
+        return result;
+      }
+      final value = applyAction(
+        next,
+        prompt.player,
+        const ConfirmAbilityAction(use: true, index: 0),
+      ).valueOrNull;
+      if (value == null) {
+        return result;
+      }
+      // It was no action of its own.
+      next = value.copyWith(sequence: state.sequence);
+      tried = applyAction(next, actor, action);
+    }
+    return tried;
+  }
+
   EngineResult<GameState> _apply(
     GameState state,
     PlayerSeat actor,
@@ -620,9 +670,13 @@ class const GameEngine(
           ResolveLifeTriggerAction(activateTrigger: true),
           ResolveLifeTriggerAction(activateTrigger: false),
         ],
-        ConfirmAbilityPrompt() => const [
-          ConfirmAbilityAction(use: true),
-          ConfirmAbilityAction(use: false),
+        ConfirmAbilityPrompt(:final others, :final canRefuse) => [
+          if (others.isEmpty)
+            const ConfirmAbilityAction(use: true)
+          else
+            for (var i = 0; i <= others.length; i++)
+              ConfirmAbilityAction(use: true, index: i),
+          if (canRefuse) const ConfirmAbilityAction(use: false),
         ],
         ChooseOptionPrompt(:final labels) => [
           for (var i = 0; i < labels.length; i++) ChooseOptionAction(i),

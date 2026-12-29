@@ -254,6 +254,10 @@ sealed class ProjectedPrompt {
       'confirmAbility' => VisiblePrompt(
         ConfirmAbilityPrompt(
           PendingTrigger.fromJson(_castMap(json['trigger'])),
+          others: [
+            for (final raw in (json['others'] as List<Object?>?) ?? const [])
+              PendingTrigger.fromJson(_castMap(raw)),
+          ],
         ),
       ),
       'selectTargets' => VisiblePrompt(
@@ -1005,7 +1009,7 @@ EngineResult<GameState> replayToStep(
 
   for (var i = 0; i < stepCount; i++) {
     final entry = record.actions[i];
-    final next = engine.applyAction(state, entry.actor, entry.action);
+    final next = engine.replayAction(state, entry.actor, entry.action);
     switch (next) {
       case EngineOk(:final value):
         state = value;

@@ -518,12 +518,26 @@ final class const MulliganPrompt({@override required final PlayerSeat player})
   Map<String, Object?> toJson() => {'kind': 'mulligan', 'player': player.name};
 }
 
-/// Player decides whether an optional ability resolves, before paying for it.
+/// Player decides whether an optional ability resolves, before paying for it, or
+/// which one of several comes first.
 @immutable
 final class const ConfirmAbilityPrompt(
-  /// The ability that waits for the answer.
-  final PendingTrigger trigger,
-) extends PendingPrompt {
+  /// The ability that waits for the answer. It is the first one of [all].
+  final PendingTrigger trigger, {
+
+  /// What else the player could let happen first, because it waits at the same
+  /// time. All of them are still among the `pendingTriggers`.
+  final List<PendingTrigger> others = const [],
+}) extends PendingPrompt {
+  /// Those that the player chooses from, in the order of the board.
+  List<PendingTrigger> get all => [trigger, ...others];
+
+  /// Whether the player can say no to [trigger].
+  bool get canRefuse => others.isEmpty || trigger.optional;
+
+  /// Whether the player can say no to one of [all].
+  bool get canRefuseAny => canRefuse || others.any((t) => t.optional);
+
   @override
   PlayerSeat get player => trigger.controller;
 
@@ -532,6 +546,7 @@ final class const ConfirmAbilityPrompt(
     'kind': 'confirmAbility',
     'player': player.name,
     'trigger': trigger.toJson(),
+    if (others.isNotEmpty) 'others': [for (final t in others) t.toJson()],
   };
 }
 
@@ -966,6 +981,7 @@ class PendingTrigger {
     this.optional = false,
     this.saves,
     this.delayed = false,
+    this.isNext = false,
   }) : effects = List.unmodifiable(effects),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
@@ -994,6 +1010,7 @@ class PendingTrigger {
     optional: (json['optional'] as bool?) ?? false,
     saves: json['saves'] as String?,
     delayed: json['delayed'] as bool? ?? false,
+    isNext: json['isNext'] as bool? ?? false,
   );
 
   /// Seat controlling the triggered ability.
@@ -1037,22 +1054,33 @@ class PendingTrigger {
   /// even without its source.
   final bool delayed;
 
+  /// Whether it goes on with what has begun already, such as the rest of an
+  /// ability. Then no player can put another one before it.
+  final bool isNext;
+
+  /// This, before all that a player could put into another order.
+  PendingTrigger get asNext => _with(isNext: true);
+
   /// This life trigger if its card is in the hand of its player.
-  PendingTrigger get fromHand => PendingTrigger(
-    controller: controller,
-    sourceInstanceId: sourceInstanceId,
-    sourceCardId: sourceCardId,
-    abilityId: abilityId,
-    trigger: trigger,
-    effects: asFromHand(effects),
-    costs: costs,
-    conditions: conditions,
-    energyRequired: energyRequired,
-    oncePerTurn: oncePerTurn,
-    optional: optional,
-    saves: saves,
-    delayed: delayed,
-  );
+  PendingTrigger get fromHand => _with(effects: asFromHand(effects));
+
+  PendingTrigger _with({List<EffectStep>? effects, bool? isNext}) =>
+      PendingTrigger(
+        controller: controller,
+        sourceInstanceId: sourceInstanceId,
+        sourceCardId: sourceCardId,
+        abilityId: abilityId,
+        trigger: trigger,
+        effects: effects ?? this.effects,
+        costs: costs,
+        conditions: conditions,
+        energyRequired: energyRequired,
+        oncePerTurn: oncePerTurn,
+        optional: optional,
+        saves: saves,
+        delayed: delayed,
+        isNext: isNext ?? this.isNext,
+      );
 
   /// This without a card that it could be about.
   PendingTrigger withoutCard(String id) => PendingTrigger(
@@ -1063,6 +1091,7 @@ class PendingTrigger {
     trigger: trigger,
     effects: withoutChosen(effects, id),
     delayed: delayed,
+    isNext: isNext,
   );
 
   /// Encodes this trigger to JSON for authoritative snapshots.
@@ -1081,6 +1110,7 @@ class PendingTrigger {
     if (optional) 'optional': true,
     if (saves != null) 'saves': saves,
     if (delayed) 'delayed': true,
+    if (isNext) 'isNext': true,
   };
 }
 
@@ -1393,6 +1423,7 @@ class GameState implements MatchView {
     this.handsTrashed = const {},
     this.remembered = const {},
     this.moved = 0,
+    this.abilitySteps = 0,
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -1432,6 +1463,7 @@ class GameState implements MatchView {
     required this.handsTrashed,
     required this.remembered,
     required this.moved,
+    required this.abilitySteps,
     required this.rngState,
     required this.sequence,
     required this.winner,
@@ -1519,6 +1551,11 @@ class GameState implements MatchView {
   /// See [Known.moved].
   final int moved;
 
+  /// How many abilities have happened without a choice but that of their order.
+  /// Those that start each other forever have to stop even if a player is asked
+  /// for that each time.
+  final int abilitySteps;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1582,6 +1619,7 @@ class GameState implements MatchView {
     Set<PlayerSeat>? handsTrashed,
     Set<TurnMemory>? remembered,
     int? moved,
+    int? abilitySteps,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1613,6 +1651,7 @@ class GameState implements MatchView {
     handsTrashed: handsTrashed ?? this.handsTrashed,
     remembered: remembered ?? this.remembered,
     moved: moved ?? this.moved,
+    abilitySteps: abilitySteps ?? this.abilitySteps,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,

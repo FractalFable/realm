@@ -992,7 +992,13 @@ extension _Effects on GameEngine {
             // The rest waits until its player has answered.
             pendingTriggers: [
               if (more.isNotEmpty)
-                _later(next, controller, sourceInstanceId, abilityId, more),
+                _later(
+                  next,
+                  controller,
+                  sourceInstanceId,
+                  abilityId,
+                  more,
+                ).asNext,
               ..._reactToDamage(
                 next,
                 seat,
@@ -1093,7 +1099,7 @@ extension _Effects on GameEngine {
                 abilityId,
                 effects,
                 trigger: _triggerOf(next, sourceInstanceId, abilityId),
-              ),
+              ).asNext,
               if (remaining.isNotEmpty)
                 _later(
                   next,
@@ -1102,7 +1108,7 @@ extension _Effects on GameEngine {
                   abilityId,
                   remaining,
                   trigger: _triggerOf(next, sourceInstanceId, abilityId),
-                ),
+                ).asNext,
               ...next.pendingTriggers,
             ],
           );
@@ -2121,7 +2127,7 @@ extension _Effects on GameEngine {
             card,
             .lifeTrigger,
           ))
-            trigger.fromHand,
+            trigger.fromHand.asNext,
           ...next.pendingTriggers,
         ],
       ),

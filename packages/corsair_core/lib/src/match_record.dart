@@ -372,7 +372,7 @@ class const MatchRecord({
       }
       if (i < actions.length) {
         final ReplayActionEntry(:actor, :action) = actions[i];
-        state = engine.applyAction(state, actor, action).valueOrNull;
+        state = engine.replayAction(state, actor, action).valueOrNull;
       }
     }
     return true;
@@ -482,7 +482,7 @@ class MatchRecorder {
     }
     final recorder = MatchRecorder(catalog, state);
     for (final ReplayActionEntry(:actor, :action) in record.actions) {
-      final result = engine.applyAction(recorder.state, actor, action);
+      final result = engine.replayAction(recorder.state, actor, action);
       if (result.valueOrNull case final next?) {
         recorder.acted(next, 0);
       } else {

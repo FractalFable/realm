@@ -102,7 +102,7 @@ extension _Turn on GameEngine {
   /// Goes on until a player has to choose something or the match is over.
   GameState _advance(GameState state) {
     var next = state;
-    var steps = 0;
+    var steps = state.abilitySteps;
     while (!next.isGameOver) {
       if (_withoutLife(next) case final loser?) {
         return _finishMatch(
@@ -114,8 +114,10 @@ extension _Turn on GameEngine {
               '${loser.name.toUpperCase()} ran out of ${catalog.words.life}!',
         );
       }
-      if (next.pendingPrompt != null) {
-        return next;
+      if (next.pendingPrompt case final prompt?) {
+        final isOnlyOrder =
+            prompt is ConfirmAbilityPrompt && prompt.others.isNotEmpty;
+        return next.copyWith(abilitySteps: isOnlyOrder ? steps : 0);
       }
       next = _writer.catchUp(next);
       if (next.pendingRemovals.isNotEmpty) {
@@ -147,7 +149,7 @@ extension _Turn on GameEngine {
           final point = PhasePoint(phase.id, stepsDone: done + 1);
           next = _runStep(_withPoint(next, point), phase.auto[done]);
         } else if (_waitsForPlayer(next, phase)) {
-          return next;
+          return next.copyWith(abilitySteps: 0);
         } else {
           next = _leavePhase(next);
         }

@@ -389,8 +389,17 @@ void main() {
         ],
       );
 
-      final paused = engine
+      final asked = engine
           .applyAction(s, .p1, const PlayCardAction(handInstanceId: 'w1'))
+          .valueOrNull!;
+      final order = asked.pendingPrompt! as ConfirmAbilityPrompt;
+      expect(order.all.map((t) => t.sourceInstanceId), ['p1_c0', 'p1_c1']);
+      final paused = engine
+          .applyAction(
+            asked,
+            .p1,
+            const ConfirmAbilityAction(use: true, index: 0),
+          )
           .valueOrNull!;
       // steadfast survives koAll on both boards!
       expect(paused.p1.characters.map((c) => c.instanceId), ['p1_sf']);

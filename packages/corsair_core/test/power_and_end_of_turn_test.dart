@@ -582,6 +582,8 @@ void main() {
         next.p1.copyWith(hand: const [], trash: next.p1.hand),
       );
       next = _end(next);
+      expect(next.pendingPrompt, isA<ConfirmAbilityPrompt>());
+      next = _do(next, const ConfirmAbilityAction(use: true, index: 0));
       if (next.pendingPrompt != null) {
         next = _choose(next, 'boomerang');
       }

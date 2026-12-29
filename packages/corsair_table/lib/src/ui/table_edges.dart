@@ -27,10 +27,10 @@ _MainAction _mainActionOf(
   final cubit = context.read<TableCubit>();
   final state = active.projectedState;
   final question = switch (_askedOf(active)) {
-    ConfirmAbilityPrompt(:final trigger) => (
+    ConfirmAbilityPrompt(:final trigger, :final others) => (
       trigger.sourceInstanceId,
       trigger.abilityId,
-      0,
+      others.length,
     ),
     final SelectTargetsPrompt asked => (
       asked.sourceInstanceId,
@@ -58,12 +58,15 @@ _MainAction _mainActionOf(
         SelectTargetsAction(targetInstanceIds: const []),
       );
     }
-    if (asked is ConfirmAbilityPrompt) {
+    if (asked is ConfirmAbilityPrompt && asked.canRefuseAny) {
+      final isOne = asked.others.isEmpty;
       return pass(
         'corsair_skip_ability',
-        'Skip',
+        isOne ? 'Skip' : 'Skip All',
         RealmIcons.skipForward,
-        const ConfirmAbilityAction(use: false),
+        isOne
+            ? const ConfirmAbilityAction(use: false)
+            : const ConfirmAbilityAction(use: false, all: true),
       );
     }
     if (active.isViewerDefending) {

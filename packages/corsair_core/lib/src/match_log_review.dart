@@ -91,7 +91,7 @@ class const MatchLogReview(final CardCatalog catalog) {
       if (state == null) {
         break;
       }
-      state = engine.applyAction(state, actor, action).valueOrNull;
+      state = engine.replayAction(state, actor, action).valueOrNull;
       if (state != null) {
         states.add(state);
       }

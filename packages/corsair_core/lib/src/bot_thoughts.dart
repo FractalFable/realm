@@ -199,8 +199,14 @@ String moveInWords(
       'choose ${cards(targetInstanceIds)}',
     SelectRevealedCardAction(:final chosenInstanceId) =>
       'take ${cards([?chosenInstanceId])}',
-    ConfirmAbilityAction(:final use) =>
-      use ? 'use the ability' : 'do not use the ability',
+    ConfirmAbilityAction(:final use, :final index, :final all) =>
+      switch (state.pendingPrompt) {
+        ConfirmAbilityPrompt(others: [_, ...], all: final waiting)
+            when !all && (index ?? 0) < waiting.length =>
+          '${use ? 'first use' : 'do not use'} the ability of '
+              '${card(waiting[index ?? 0].sourceInstanceId)}',
+        _ => use ? 'use the ability' : 'do not use the ability',
+      },
     ChooseOptionAction(:final index) => switch (state.pendingPrompt) {
       ChooseOptionPrompt(:final labels, :final targetId)
           when index < labels.length =>

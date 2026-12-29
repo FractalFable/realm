@@ -400,11 +400,18 @@ void main() {
       final played = engine
           .applyAction(state, .p1, const PlayCardAction(handInstanceId: 'ev1'))
           .valueOrNull!;
-      final paused = engine
+      final asked = engine
           .applyAction(
             played,
             .p1,
             SelectTargetsAction(targetInstanceIds: const ['p1_c0', 'p1_c1']),
+          )
+          .valueOrNull!;
+      final paused = engine
+          .applyAction(
+            asked,
+            .p1,
+            const ConfirmAbilityAction(use: true, index: 0),
           )
           .valueOrNull!;
 
@@ -445,13 +452,23 @@ void main() {
       final played = engine
           .applyAction(state, .p1, const PlayCardAction(handInstanceId: 'ev1'))
           .valueOrNull!;
-      final done = engine
+      final asked = engine
           .applyAction(
             played,
             .p1,
             SelectTargetsAction(targetInstanceIds: const ['p1_c0', 'p1_c1']),
           )
           .valueOrNull!;
+      GameState first(int index) => engine
+          .applyAction(
+            asked,
+            .p1,
+            ConfirmAbilityAction(use: true, index: index),
+          )
+          .valueOrNull!;
+      // The other way around, both happen.
+      expect(first(1).p1.hand.length, 3);
+      final done = first(0);
       // After T-KO-DRAW drew 1 card, hand became 2, so T-KO-COND (handAtMost 1) skipped!
       expect(done.p1.hand.length, 2);
       expect(done.pendingTriggers, isEmpty);

@@ -530,7 +530,7 @@ class _TacticalCtx {
   ) => switch (p) {
     ChooseTurnOrderPrompt() => bot._chooseTurnOrder(raw, seat, legal),
     MulliganPrompt() => bot._chooseMulligan(raw, seat, legal),
-    ConfirmAbilityPrompt(:final trigger) => bot._chooseToUse(r, seat, trigger),
+    final ConfirmAbilityPrompt prompt => bot._chooseAbility(r, seat, prompt),
     // As many as possible or none needs no look ahead.
     final ChooseOptionPrompt choice
         when choice.howMany ||
@@ -802,8 +802,12 @@ class _TacticalCtx {
       final p = cur.pendingPrompt;
       if (p?.player != seat && p is! ConfirmAbilityPrompt) break;
       switch (p) {
-        case ConfirmAbilityPrompt(:final player, :final trigger) when _take():
-          cur = step(cur, player, bot._chooseToUse(cur, player, trigger));
+        case final ConfirmAbilityPrompt asked when _take():
+          cur = step(
+            cur,
+            asked.player,
+            bot._chooseAbility(cur, asked.player, asked),
+          );
         case final ChooseOptionPrompt choice when _take():
           cur = step(cur, seat, bot._chooseOption(cur, seat, choice));
         case final ArrangeCardsPrompt arrange when _take():

@@ -12,4 +12,5 @@
 - **Free bots** (`PlanningWeights.isFree`): `decide` hands them every legal move, also useless ones. Whatever picks among those moves for another reason than their score has to leave these out itself (`withoutVoid`, `withoutWaste`).
 - **Scores of the Planning bot**: a chance to win counts more in `PlannedMove.scores` with every guess. Whatever compares scores with a fixed number (`BotStyle`, `_quieter`) gets them on its own scale, and limits the loss of the chance itself as well.
 - **Effects together**: use the `new-effect` skill for each new effect, cost, or option, and add it to `test/random_effects_test.dart`, which combines all of them at random.
+- **A new question in a match**: matches from before it still have to replay (`GameEngine.replayAction`), and abilities that start each other forever still have to stop, though the question interrupts them (`GameState.abilitySteps`). Test both.
 - **Tier**: Tier 3 for `lib/`; run `./scripts/changes.py`. Play with the `playtest` skill after a change of the bot, an effect, or a rule.

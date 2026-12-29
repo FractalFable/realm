@@ -120,6 +120,7 @@ void main() {
     int energyOnLeader = 0,
     CardInstance? stage,
     PlayerSeat turnOf = .p1,
+    List<CardInstance>? characters,
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
@@ -131,7 +132,7 @@ void main() {
           .p1,
           start.p1.copyWith(
             leader: start.p1.leader.copyWith(attachedEnergy: energyOnLeader),
-            characters: [character],
+            characters: characters ?? [character],
             stage: stage,
             activeEnergy: 2,
             hand: hand,
@@ -265,6 +266,145 @@ void main() {
       }
     });
   }
+
+  group('several abilities that wait together', () {
+    final second = CardInstance(instanceId: 'a2', cardId: 'EX01-002');
+    PendingTrigger waits(
+      CardInstance card, {
+      bool optional = true,
+      String ability = 'a',
+      AbilityTrigger trigger = .onOpponentAttack,
+    }) => PendingTrigger(
+      controller: .p1,
+      sourceInstanceId: card.instanceId,
+      sourceCardId: card.cardId,
+      abilityId: ability,
+      trigger: trigger,
+      optional: optional,
+      effects: const [DrawCardsEffect(1)],
+    );
+    Matcher sends({required bool use, int? index, bool all = false}) =>
+        isA<ConfirmAbilityAction>()
+            .having((a) => a.use, 'use', use)
+            .having((a) => a.index, 'index', index)
+            .having((a) => a.all, 'all', all);
+
+    for (final (brightness, seed, size) in const [
+      (Brightness.light, 0xFF6B2D5C, _large),
+      (Brightness.dark, 0xFF1B5E20, Size(1366, 768)),
+    ]) {
+      testWidgets('are all on their cards at $size', (tester) async {
+        for (final (button, answer) in [
+          ('corsair_use_ability', sends(use: true, index: 0)),
+          ('corsair_use_ability_1', sends(use: true, index: 1)),
+          ('corsair_card_a2', sends(use: true, index: 1)),
+          ('corsair_skip_ability', sends(use: false, all: true)),
+        ]) {
+          final repo = await pump(
+            tester,
+            prompt: ConfirmAbilityPrompt(
+              waits(character),
+              others: [waits(second)],
+            ),
+            characters: [character, second],
+            size: size,
+            brightness: brightness,
+            seed: seed,
+          );
+          expectOn(tester, 'a1', 'corsair_use_ability');
+          expectOn(tester, 'a2', 'corsair_use_ability_1');
+          for (final id in ['a1', 'a2']) {
+            expect(
+              tester.widget<BoardCardTile>(_key('corsair_card_$id')).isWaiting,
+              isTrue,
+            );
+          }
+          expect(find.text('Which ability goes first?'), findsOneWidget);
+          expect(find.text('Skip All'), findsOneWidget);
+          if (button == 'corsair_card_a2') {
+            final card = tester.getRect(_key(button));
+            await tester.tapAt(card.topCenter + const Offset(0, 40));
+          } else {
+            await tester.tap(_key(button));
+          }
+          await tester.pumpAndSettle();
+          expect(lastSent(repo), answer);
+        }
+      });
+    }
+
+    testWidgets('cannot be skipped if all of them have to happen', (
+      tester,
+    ) async {
+      for (final size in const [_large, Size(390, 844)]) {
+        await pump(
+          tester,
+          prompt: ConfirmAbilityPrompt(
+            waits(character, optional: false),
+            others: [waits(second, optional: false)],
+          ),
+          characters: [character, second],
+          size: size,
+        );
+        expect(find.text('Which ability goes first?'), findsWidgets);
+        expect(_key('corsair_skip_ability'), findsNothing);
+      }
+    });
+
+    testWidgets('are told apart on one card', (tester) async {
+      final repo = await pump(
+        tester,
+        prompt: ConfirmAbilityPrompt(
+          waits(character, trigger: .onPlay),
+          others: [waits(character, ability: 'b', trigger: .onPlay)],
+        ),
+      );
+      expect(find.text('On Play 1'), findsOneWidget);
+      // A tap beside the buttons does not say which one.
+      final card = tester.getRect(_key('corsair_card_a1'));
+      await tester.tapAt(card.topCenter + const Offset(0, 40));
+      await tester.pumpAndSettle();
+      expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+      await tester.tap(find.text('On Play 2'));
+      await tester.pumpAndSettle();
+      expect(lastSent(repo), sends(use: true, index: 1));
+    });
+
+    testWidgets('are cards to pick from if one has left play, or is too small '
+        'for a button', (tester) async {
+      final gone = start.p1.deck.first;
+      for (final (other, characters, size, caption) in [
+        (gone, [character], _large, "On Opponent's Attack"),
+        (
+          second,
+          [character, second],
+          const Size(390, 844),
+          'Place 2 on the table',
+        ),
+      ]) {
+        final repo = await pump(
+          tester,
+          prompt: ConfirmAbilityPrompt(
+            waits(character),
+            others: [waits(other)],
+          ),
+          characters: characters,
+          size: size,
+        );
+        expect(_key('corsair_card_buttons'), findsNothing);
+        await tester.tap(_key('corsair_pick_1'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(caption, findRichText: true), findsWidgets);
+        await tester.tap(_key('corsair_pick_confirm'));
+        await tester.pumpAndSettle();
+        expect(lastSent(repo), sends(use: true, index: 1));
+
+        await tester.tap(_key('corsair_skip_ability').hitTestable());
+        await tester.pumpAndSettle();
+        expect(lastSent(repo), sends(use: false, all: true));
+      }
+    });
+  });
 
   testWidgets('a choice is on the card that it is about', (tester) async {
     final repo = await pump(tester, prompt: choose(['Top', 'Bottom']));

@@ -1132,9 +1132,14 @@ class NetworkInput {
         case SelectRevealedCardAction(:final chosenInstanceId):
           add(chosenInstanceId == null ? .takeNothing : .take);
           about(.take, open[chosenInstanceId]?.cardId);
-        case ConfirmAbilityAction(:final use):
+        case ConfirmAbilityAction(:final use, :final index):
           add(use ? .use : .refuse);
-          about(use ? .use : .refuse, asking);
+          about(use ? .use : .refuse, switch (state.pendingPrompt) {
+            ConfirmAbilityPrompt(:final others)
+                when index != null && index > 0 =>
+              others[index - 1].sourceCardId,
+            _ => asking,
+          });
         case ChooseOptionAction(:final index):
           add(
             MoveFeature.values[MoveFeature.option1.index + math.min(3, index)],

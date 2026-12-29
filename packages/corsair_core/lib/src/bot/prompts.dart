@@ -10,7 +10,7 @@ extension _BotPrompts on SoloBot {
   ) => switch (prompt) {
     ChooseTurnOrderPrompt() => _chooseTurnOrder(state, seat, legal),
     MulliganPrompt() => _chooseMulligan(state, seat, legal),
-    ConfirmAbilityPrompt(:final trigger) => _chooseToUse(state, seat, trigger),
+    final ConfirmAbilityPrompt prompt => _chooseAbility(state, seat, prompt),
     final ChooseOptionPrompt prompt => _chooseOption(state, seat, prompt),
     final ArrangeCardsPrompt prompt => _chooseArrangement(
       state,
@@ -85,7 +85,25 @@ extension _BotPrompts on SoloBot {
     return legal.first;
   }
 
-  GameAction _chooseToUse(
+  /// The first one that is worth it. If none is, the first one is refused, and
+  /// the match asks about the others again.
+  ConfirmAbilityAction _chooseAbility(
+    GameState state,
+    PlayerSeat seat,
+    ConfirmAbilityPrompt prompt,
+  ) {
+    for (final (index, trigger) in prompt.all.indexed) {
+      final isForced = prompt.others.isNotEmpty && !trigger.optional;
+      if (isForced || _chooseToUse(state, seat, trigger).use) {
+        return prompt.others.isEmpty
+            ? const ConfirmAbilityAction(use: true)
+            : ConfirmAbilityAction(use: true, index: index);
+      }
+    }
+    return const ConfirmAbilityAction(use: false);
+  }
+
+  ConfirmAbilityAction _chooseToUse(
     GameState state,
     PlayerSeat seat,
     PendingTrigger trigger,

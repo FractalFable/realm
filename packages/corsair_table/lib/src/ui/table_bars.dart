@@ -87,6 +87,15 @@ Widget _actionButton(
 InkButtonKind _kindOfOption(String label) =>
     label == 'No' || label == 'None' || label.startsWith('No ') ? .no : .go;
 
+/// Says no to every ability that waits and does not have to happen.
+Widget _skipAllButton(BuildContext context) => _actionButton(
+  context,
+  id: 'corsair_skip_ability',
+  label: 'Skip All',
+  action: const ConfirmAbilityAction(use: false, all: true),
+  kind: .no,
+);
+
 /// Puts the Energy in the hand of the player back into the pool.
 Widget _putBackButton(VoidCallback onPressed) => Semantics(
   identifier: 'corsair_put_back',
@@ -187,7 +196,10 @@ _Status _statusOf(
         tone: .asked,
         isAnsweredHere: false,
         buttons: [
-          if (isOnCard && asked is ConfirmAbilityPrompt && !hasRoundButton)
+          if (isOnCard &&
+              asked is ConfirmAbilityPrompt &&
+              asked.canRefuseAny &&
+              !hasRoundButton)
             buttons.first,
         ],
       );
@@ -364,6 +376,9 @@ _Status _statusOf(
           ),
         ],
       );
+    case ConfirmAbilityPrompt(others: [_, ...], :final canRefuseAny):
+      // The cards have the rest of the answers, on the table or on a panel.
+      return (_whichFirst, [if (canRefuseAny) _skipAllButton(context)]);
     case ConfirmAbilityPrompt(:final trigger):
       final card = catalog.require(trigger.sourceCardId).nameWithId;
       final saved = switch (trigger.saves) {
@@ -1979,7 +1994,9 @@ class const _SideRail({
     final view = active.projectedState;
     final source = switch (_askedOf(active)) {
       LifeTriggerPrompt(:final lifeCard) when isTall => lifeCard.cardId,
-      ConfirmAbilityPrompt(:final trigger) => trigger.sourceCardId,
+      ConfirmAbilityPrompt(:final trigger, :final others)
+          when others.every((t) => t.sourceCardId == trigger.sourceCardId) =>
+        trigger.sourceCardId,
       ChooseOptionPrompt(:final sourceInstanceId) ||
       SelectTargetsPrompt(
         :final sourceInstanceId,

@@ -44,17 +44,16 @@ extension _Prompts on GameEngine {
       ) =>
         _resolveSelectTargets(state, actor, p, targetInstanceIds),
       (
-        ConfirmAbilityPrompt(:final trigger),
-        ConfirmAbilityAction(:final use),
-      ) =>
-        EngineOk(
-          use
-              ? _resolveTrigger(
-                  _bumpSeq(state).copyWith(clearPrompt: true),
-                  trigger,
-                )
-              : _declined(_bumpSeq(state).copyWith(clearPrompt: true), trigger),
-        ),
+        final ConfirmAbilityPrompt p,
+        ConfirmAbilityAction(:final use, :final index, :final all),
+      )
+          when use
+              ? !all &&
+                    (index == null
+                        ? p.canRefuse
+                        : index >= 0 && index <= p.others.length)
+              : index == null && (all ? p.canRefuseAny : p.canRefuse) =>
+        EngineOk(_resolveConfirm(state, p, use ? index ?? 0 : null, all: all)),
       (
         ChooseOptionPrompt(
           :final labels,
@@ -102,6 +101,49 @@ extension _Prompts on GameEngine {
         ),
       ),
     };
+  }
+
+  /// Uses the ability [index] of [prompt], or none if it is `null`: then the
+  /// player says no to the first one, or to [all] that are optional.
+  GameState _resolveConfirm(
+    GameState state,
+    ConfirmAbilityPrompt prompt,
+    int? index, {
+    required bool all,
+  }) {
+    final next = _bumpSeq(state).copyWith(clearPrompt: true);
+    final ConfirmAbilityPrompt(:trigger, :others) = prompt;
+    if (index != null) {
+      final used = index == 0 ? trigger : others[index - 1];
+      return _resolveTrigger(
+        index == 0
+            ? next
+            : next.copyWith(
+                pendingTriggers: [
+                  trigger,
+                  for (final t in next.pendingTriggers)
+                    if (!identical(t, used)) t,
+                ],
+              ),
+        used,
+      );
+    }
+    final refused = [
+      if (prompt.canRefuse) trigger,
+      if (all)
+        for (final t in others)
+          if (t.optional) t,
+    ];
+    return refused.fold(
+      next.copyWith(
+        pendingTriggers: [
+          if (!prompt.canRefuse) trigger,
+          for (final t in next.pendingTriggers)
+            if (!refused.any((r) => identical(r, t))) t,
+        ],
+      ),
+      _declined,
+    );
   }
 
   GameState _startWith(
@@ -276,7 +318,12 @@ extension _Prompts on GameEngine {
     // It comes before what reacts to the damage.
     return EngineOk(
       _react(
-        next.copyWith(pendingTriggers: [...triggers, ...next.pendingTriggers]),
+        next.copyWith(
+          pendingTriggers: [
+            for (final trigger in triggers) trigger.asNext,
+            ...next.pendingTriggers,
+          ],
+        ),
         .onLifeTriggerUsed,
         _Happening(seen: next, cards: {lifeCard.instanceId}),
       ),
