@@ -5,10 +5,11 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/arena_store.dart';
+import 'arena_game.dart';
 import 'arena_state.dart';
 
 /// Leads the player through a run and keeps it after every step.
-class ArenaCubit extends Cubit<ArenaState> {
+class ArenaCubit extends Cubit<ArenaState> implements ArenaGame {
   /// Creates an [ArenaCubit] that goes on with the run in `store`. [newSeed]
   /// decides everything that a run leaves to chance.
   ArenaCubit({
@@ -22,7 +23,7 @@ class ArenaCubit extends Cubit<ArenaState> {
 
   static int _randomSeed() => Random().nextInt(0x7FFFFFFF);
 
-  /// The rules, for the current cards.
+  @override
   final ArenaEngine engine;
 
   final ArenaStore _store;
@@ -101,6 +102,28 @@ class ArenaCubit extends Cubit<ArenaState> {
     }
   }
 
+  @override
+  void take(ArenaStep step, {required ArenaView seen}) => act(
+    (now) => now.seed == seen.run.seed
+        ? engine.take(now, step, seen: seen.run.steps)
+        : now,
+  );
+
+  /// What the pages show of [state].
+  ArenaView viewOf(ArenaUnderway state) => _views[state] ??= ArenaView(
+    id: '${state.run.seed}',
+    run: state.run,
+    leaders: engine.stageOf(state.run) == .leader
+        ? engine.leaderOffers(state.run)
+        : const [],
+    offer: engine.offerIn(state.run),
+    best: state.best,
+    replacesRun: state.replacesRun,
+  );
+
+  // The screen asks at every frame.
+  final Expando<ArenaView> _views = Expando();
+
   void _step(ArenaRun Function(ArenaRun run) step) {
     if (_run case final run?) {
       final next = step(run);
@@ -131,6 +154,7 @@ class ArenaCubit extends Cubit<ArenaState> {
   }
 
   /// Forgets a run that is over, and begins the next one.
+  @override
   void startAgain() {
     if (_hasMoved()) {
       return;

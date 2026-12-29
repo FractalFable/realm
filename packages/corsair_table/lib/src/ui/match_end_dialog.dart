@@ -41,6 +41,25 @@ class const MatchEndNotice({
 class _MatchEndNoticeState extends State<MatchEndNotice> {
   Timer? _soon;
 
+  /// Whether the table is still there. The news fades out after it.
+  bool _isHere = true;
+  double _besides = 0;
+
+  double _besidesTable(Size page) =>
+      _isHere ? _besides = widget.besidesTable(page) : _besides;
+
+  @override
+  void activate() {
+    super.activate();
+    _isHere = true;
+  }
+
+  @override
+  void deactivate() {
+    _isHere = false;
+    super.deactivate();
+  }
+
   @override
   void didUpdateWidget(MatchEndNotice oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -74,7 +93,7 @@ class _MatchEndNoticeState extends State<MatchEndNotice> {
             table: context,
             exitLabel: widget.exitLabel,
             onExit: widget.onExit,
-            besidesTable: (page) => mounted ? widget.besidesTable(page) : 0,
+            besidesTable: _besidesTable,
           ),
         ),
       ),

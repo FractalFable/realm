@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -72,6 +74,7 @@ void main() {
     Size size = const Size(1280, 800),
     Brightness brightness = .light,
     int seed = 0xFF6B2D5C,
+    bool leaves = false,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -82,7 +85,16 @@ void main() {
         brightness: brightness,
         home: BlocProvider.value(
           value: cubit,
-          child: GameTableScreen(onBack: () => exits++),
+          child: StatefulBuilder(
+            builder: (_, setState) => leaves && exits > 0
+                ? const SizedBox()
+                : GameTableScreen(
+                    onBack: () {
+                      setState(() => exits++);
+                      if (leaves) unawaited(cubit.reset());
+                    },
+                  ),
+          ),
         ),
       ),
     );
@@ -143,6 +155,22 @@ void main() {
       expect(_key(''), findsNothing);
     });
   }
+
+  testWidgets('fades out in its place after the table is gone', (tester) async {
+    await startSolo();
+    await pumpTable(tester, size: const Size(1920, 1080), leaves: true);
+    await cubit.concede();
+    await wait(tester);
+    final before = tester.getCenter(_key(''));
+    await tester.tap(_key('_exit'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(GameTableScreen), findsNothing);
+    expect(tester.getCenter(_key('')).dx, moreOrLessEquals(before.dx));
+    await tester.pumpAndSettle();
+    expect(_key(''), findsNothing);
+  });
 
   testWidgets('is large, over the middle of the table', (tester) async {
     await startSolo();
