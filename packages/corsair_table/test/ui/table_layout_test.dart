@@ -741,9 +741,15 @@ void main() {
       expect(frame.deflate(5), rectMoreOrLessEquals(picture));
       expect((Offset.zero & size).contains(frame.topLeft), isTrue);
       expect((Offset.zero & size).contains(frame.bottomRight), isTrue);
-      final text = within(find.text(better.effectText));
-      expect(tester.widget<Text>(text).maxLines, isNull);
-      expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
+      // The upgrades are apart from it, and all of them are to be seen.
+      for (final part in [
+        long,
+        for (final (:name, :text) in better.upgradeNotes) ...[name, text],
+      ]) {
+        final text = within(find.text(part));
+        expect(tester.widget<Text>(text).maxLines, isNull);
+        expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
+      }
     });
   }
 

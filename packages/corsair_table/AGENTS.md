@@ -13,5 +13,6 @@
   - Dragging and other gestures also need tests for an answer of the match that is late, refused, or missing, and for one jump of the pointer. A `key` never depends on what is hovered or held: that rebuilds all below it.
   - Before the review, test a new behavior of the table for each case that it promises: both players, none and one of what it shows, what it leaves out on purpose (such as Leaders), and a change of the match while it is shown. Reviews keep failing on these.
   - Test a row of cards also with far more than usual (30) on the narrowest phone (280 px): hit-test the edges of the card that matters, because a neighbor may cover it.
+  - Test what is new on the picture of a card together with all other marks at once (cost, Counter, keywords, upgrades): they share its height, and the printed text stays free.
   - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.

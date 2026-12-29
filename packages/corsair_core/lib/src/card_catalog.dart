@@ -197,6 +197,9 @@ String normalizeBaseCardId(String cardId) {
   return underscore == -1 ? trimmed : trimmed.substring(0, underscore);
 }
 
+/// What one upgrade of a card says.
+typedef UpgradeNote = ({String name, String text});
+
 /// What is special about an upgraded card, or one that only voyages have. Its
 /// picture stays the same.
 @immutable
@@ -206,6 +209,12 @@ class const CardChanges({
 
   /// The names of the upgrades that no number and no keyword shows.
   final List<String> names = const [],
+
+  /// What the card does without [notes], or `null` if that is all of its text.
+  final String? ownText,
+
+  /// What each upgrade says, with its name.
+  final List<UpgradeNote> notes = const [],
 
   /// The card on the picture if that is another one, so that nothing printed
   /// there is true.
@@ -426,6 +435,13 @@ class CardDefinition {
   /// What a voyage did to this card, or `null` if it is a normal one. Only for
   /// the screen: it is not part of [toJson].
   final CardChanges? changes;
+
+  /// The part of [effectText] that is not from an upgrade.
+  String get ownText => changes?.ownText ?? effectText;
+
+  /// The part of [effectText] that is from upgrades. A text that took the place
+  /// of the printed one is here, too.
+  List<UpgradeNote> get upgradeNotes => changes?.notes ?? const [];
 
   /// This card as one that only voyages have, with the picture of [pictured] if
   /// it borrows one.

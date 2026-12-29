@@ -11,6 +11,7 @@ import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
+import 'upgrade_notes.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,
 /// with optional buttons to activate `[Activate: Main]` abilities.
@@ -153,8 +154,8 @@ Future<void> showCardInspectorDialog(
                       ),
                   ],
                 ),
-              if (definition.effectText.isNotEmpty)
-                Text(definition.effectText, style: texts.body),
+              if (definition.ownText.isNotEmpty)
+                Text(definition.ownText, style: texts.body),
               if (definition.triggerText.isNotEmpty)
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -169,6 +170,8 @@ Future<void> showCardInspectorDialog(
                     ),
                   ),
                 ),
+              if (definition.upgradeNotes.isNotEmpty)
+                UpgradeNotes(card: definition, style: texts.body),
               // Buttons, whose words nobody wants to copy.
               SelectionContainer.disabled(
                 child: CardPictureActions(card: definition),

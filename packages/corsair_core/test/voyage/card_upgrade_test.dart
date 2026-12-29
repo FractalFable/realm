@@ -107,6 +107,28 @@ void main() {
     ]);
     expect(other.effectText, startsWith('Nothing.\n'));
     expect(other.abilities, hasLength(1));
+    // The new text is that of the upgrade, and nothing is left of the old one.
+    expect(other.ownText, isEmpty);
+    expect(other.upgradeNotes, [
+      (name: 'New', text: 'Nothing.'),
+      (name: standard('draw').name, text: standard('draw').text),
+    ]);
+  });
+
+  test('what upgrades say is apart from the text of the card', () {
+    expect(lookout.ownText, lookout.effectText);
+    expect(lookout.upgradeNotes, isEmpty);
+    final better = upgradedCard(lookout, [standard('cost'), standard('cost')]);
+    expect(better.ownText, lookout.effectText);
+    final note = (name: standard('cost').name, text: standard('cost').text);
+    expect(better.upgradeNotes, [note, note]);
+    // One that only voyages have has a text of its own.
+    final custom = lookout.asCustom();
+    expect(custom.ownText, lookout.effectText);
+    expect(
+      upgradedCard(custom, [standard('cost')]).ownText,
+      lookout.effectText,
+    );
   });
 
   test('the same ability twice works twice in a match', () {

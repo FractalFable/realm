@@ -116,6 +116,8 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
   var counter = card.counter;
   var life = card.life;
   var text = card.effectText;
+  var ownText = text;
+  var notes = <UpgradeNote>[];
   final keywords = {...card.keywords};
   var abilities = [...card.abilities];
   for (final (index, upgrade) in upgrades.indexed) {
@@ -148,12 +150,17 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
           'id': '${ability.id}.$index',
         }),
     ]);
-    text =
-        upgrade.replacedText ??
-        [
-          if (text.isNotEmpty) text,
-          '${upgrade.name}: ${upgrade.text}',
-        ].join('\n');
+    if (upgrade.replacedText case final replaced?) {
+      text = replaced;
+      ownText = '';
+      notes = [(name: upgrade.name, text: replaced)];
+    } else {
+      text = [
+        if (text.isNotEmpty) text,
+        '${upgrade.name}: ${upgrade.text}',
+      ].join('\n');
+      notes.add((name: upgrade.name, text: upgrade.text));
+    }
   }
   return CardDefinition(
     id: [card.id, for (final upgrade in upgrades) upgrade.id].join('+'),
@@ -182,6 +189,8 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
               upgrade.replacedText != null)
             upgrade.name,
       ],
+      ownText: ownText,
+      notes: List.unmodifiable(notes),
       pictured: card.changes?.pictured,
     ),
   );

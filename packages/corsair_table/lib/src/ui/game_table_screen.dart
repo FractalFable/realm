@@ -36,6 +36,7 @@ import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_treasures.dart';
 import 'table_zones.dart';
+import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
 part 'energy_giving.dart';
@@ -1165,7 +1166,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       title: title,
       card: card,
       words: widget.catalog.words,
-      text: isTrigger ? card.triggerText : card.effectText,
+      isTrigger: isTrigger,
       note: prompt is LifeTriggerPrompt ? card.nameWithId : null,
       actions: buttons,
     );
@@ -2213,8 +2214,8 @@ class const _CardQuestionPanel({
   required final CardDefinition card,
   required final GameWords words,
 
-  /// The part of its text that this is about.
-  required final String text,
+  /// Whether this is about its trigger, and not about the rest of its text.
+  required final bool isTrigger,
   required final String? note,
   required final List<Widget> actions,
   super.key,
@@ -2248,7 +2249,9 @@ class const _CardQuestionPanel({
               maxHeight: BoardCardTile.heightFor(cardWidth),
             ),
             child: SingleChildScrollView(
-              child: Text(text, style: context.texts.body),
+              child: isTrigger
+                  ? Text(card.triggerText, style: context.texts.body)
+                  : BriefCardText(card: card, style: context.texts.body),
             ),
           ),
         ),

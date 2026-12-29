@@ -82,6 +82,23 @@ void main() {
     expect(find.byType(RawImage), findsOneWidget);
   });
 
+  testWidgets('the details have what each upgrade does on its own', (
+    tester,
+  ) async {
+    final upgrades = standardUpgrades.take(2).toList();
+    final better = upgradedCard(card, upgrades);
+    await open(tester, _png, CardDetailSheet(card: better, catalog: catalog));
+    for (final text in [
+      if (card.effectText.isNotEmpty) card.effectText,
+      for (final upgrade in upgrades) ...[
+        'Upgrade: ${upgrade.name}',
+        upgrade.text,
+      ],
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+  });
+
   testWidgets('the details show the whole picture, beside the text if there is '
       'room', (tester) async {
     addTearDown(tester.view.reset);
