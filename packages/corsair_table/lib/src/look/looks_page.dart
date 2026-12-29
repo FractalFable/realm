@@ -42,6 +42,13 @@ class _LooksPageState extends State<_LooksPage> {
   PlayerLooks get _looks => widget.looks;
   PlayerLook get _look => _looks.look;
 
+  /// An attack of the side that is being changed. Only the player aims.
+  Widget get _preview => _Preview(
+    look: _look,
+    isAiming: _isAiming,
+    isMyAttack: _isMine || _isAiming,
+  );
+
   void _choose(LookKind kind, LookDesign? design) {
     setState(() => _problem = null);
     _looks.look = _look.withSide(
@@ -181,9 +188,7 @@ class _LooksPageState extends State<_LooksPage> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: _Preview(look: _look, isAiming: _isAiming),
-                    ),
+                    child: Center(child: _preview),
                   ),
                 ),
                 SizedBox(
@@ -204,7 +209,7 @@ class _LooksPageState extends State<_LooksPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
-                child: _Preview(look: _look, isAiming: _isAiming),
+                child: _preview,
               ),
             ),
           );
@@ -253,6 +258,7 @@ class _LooksPageState extends State<_LooksPage> {
                   selected: _isMine == isMine,
                   onSelected: (_) => setState(() {
                     _isMine = isMine;
+                    _isAiming = false;
                     _problem = null;
                   }),
                   child: Text(isMine ? 'My side' : "Opponent's side"),
@@ -597,6 +603,9 @@ class const _Preview({
 
   /// Whether the attack has no target yet.
   required final bool isAiming,
+
+  /// Whether the player attacks, and not the opponent.
+  required final bool isMyAttack,
 }) extends StatefulWidget {
   @override
   State<_Preview> createState() => _PreviewState();
@@ -671,6 +680,7 @@ class _PreviewState extends State<_Preview> {
 
   Widget _half(BuildContext context, double height, bool isMine) {
     final colors = context.colors;
+    final isAttacking = isMine == widget.isMyAttack;
     final own = look.side(isMine: isMine).mat;
     final hasMat = (look.isOneMat ? look.mine.mat : own) != null;
     final cardHeight = height * 0.74;
@@ -709,8 +719,8 @@ class _PreviewState extends State<_Preview> {
           mainAxisAlignment: .spaceEvenly,
           children: [
             back(width * 0.8),
-            card(RealmIcons.shieldStar, key: isMine ? null : _target),
-            card(RealmIcons.sword, key: isMine ? _attacker : null),
+            card(RealmIcons.shieldStar, key: isAttacking ? null : _target),
+            card(RealmIcons.sword, key: isAttacking ? _attacker : null),
             card(RealmIcons.sword),
             card(null),
             card(null),
