@@ -207,6 +207,7 @@ class LobbyCubit extends Cubit<LobbyState> {
     required String title,
     required RoomVisibility visibility,
     bool allowSpectators = true,
+    bool allowCoach = true,
   }) async {
     final ready = _readyOrNull();
     if (ready == null) {
@@ -230,6 +231,7 @@ class LobbyCubit extends Cubit<LobbyState> {
         visibility: visibility,
         deckId: deckId,
         allowSpectators: allowSpectators,
+        allowCoach: allowCoach,
       ),
     );
     if (isClosed) {

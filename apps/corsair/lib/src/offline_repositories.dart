@@ -993,6 +993,7 @@ final class OfflineFallbackLobbyRepository({
             title: request.title,
             visibility: request.visibility,
             allowSpectators: request.allowSpectators,
+            allowCoach: request.allowCoach,
             deckId: deckId,
           ),
         ),

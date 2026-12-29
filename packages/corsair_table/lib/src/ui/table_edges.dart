@@ -370,13 +370,17 @@ class const _TableEdges({
           crossAxisAlignment: isBottom ? .center : .start,
           spacing: 6,
           children: [
-            Text(
-              handle,
-              maxLines: 2,
-              overflow: .ellipsis,
-              textAlign: isBottom ? .center : null,
-              style: context.texts.name.copyWith(
-                color: hasTurn ? context.colors.brand : null,
+            NameWithCoach(
+              active: active,
+              seat: board.seat,
+              name: Text(
+                handle,
+                maxLines: 2,
+                overflow: .ellipsis,
+                textAlign: isBottom ? .center : null,
+                style: context.texts.name.copyWith(
+                  color: hasTurn ? context.colors.brand : null,
+                ),
               ),
             ),
             if (board.visibleHand == null)

@@ -123,12 +123,18 @@ class TableCubit extends Cubit<TableState> {
   /// How long the viewer has to wait between two reactions.
   final Duration emoteCooldown;
 
+  /// How long the coach of an online match may take.
+  static const coachPatience = Duration(seconds: 20);
+
   /// How long each step of the bot is shown before the next. With zero, only the
   /// outcome of all of them is shown.
   final Duration opponentStepInterval;
 
   StreamSubscription<MatchServerMessage>? _onlineSubscription;
   StreamSubscription<void>? _disconnectSubscription;
+
+  /// What the coach of an online match has not answered yet.
+  ({int sequence, Completer<CoachAdvice?> answer})? _coachQuestion;
   Timer? _replayTimer;
   final Map<PlayerSeat, Timer> _emoteTimers = {};
   Timer? _emoteCooldownTimer;
@@ -1656,6 +1662,35 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Asks the server what the viewer of an online match could do now, after
+  /// action [sequence]. Everybody at the table sees that they did.
+  ///
+  /// `null` if they have nothing to choose. Fails if there is no advice, and also
+  /// for an older question that is still open.
+  Future<CoachAdvice?> askOnlineCoach(int sequence) async {
+    final repository = _onlineRepository;
+    if (repository == null) {
+      throw StateError('There is no server to ask.');
+    }
+    _dropCoachQuestion();
+    final answer = Completer<CoachAdvice?>();
+    final question = _coachQuestion = (sequence: sequence, answer: answer);
+    try {
+      // It fails while nobody listens if the connection is lost meanwhile.
+      answer.future.ignore();
+      await repository.send(AskCoachMessage(sequence: sequence));
+      return await answer.future.timeout(coachPatience);
+    } finally {
+      if (_coachQuestion == question) _coachQuestion = null;
+    }
+  }
+
+  void _dropCoachQuestion() {
+    final question = _coachQuestion;
+    _coachQuestion = null;
+    question?.answer.completeError(StateError('The question is off.'));
+  }
+
   static MatchEmote? _botAnswerTo(MatchEmote emote) => switch (emote) {
     .hello || .goodLuck || .gg => emote,
     .nicePlay || .wellPlayed => .thanks,
@@ -2112,6 +2147,8 @@ class TableCubit extends Cubit<TableState> {
         :final p1Connected,
         :final p2Connected,
         :final turnClock,
+        :final allowsCoach,
+        :final coachedSeats,
       ):
         // The table cannot show a card that is missing here.
         if (projected.unknownCards(_catalog).isNotEmpty) {
@@ -2132,6 +2169,11 @@ class TableCubit extends Cubit<TableState> {
         final prev = state;
         final before = prev is TableActive && prev.mode == .online
             ? prev
+            : null;
+        final same =
+            before?.projectedState.sequence == projected.sequence &&
+                before?.projectedState.matchId == projected.matchId
+            ? before
             : null;
         emit(
           TableActive(
@@ -2155,8 +2197,23 @@ class TableCubit extends Cubit<TableState> {
             emoteCoolingDown: before?.emoteCoolingDown ?? false,
             rematch: before?.rematch,
             legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
+            allowsCoach: allowsCoach,
+            coachedSeats: coachedSeats,
+            // The match has not gone on, for example when the opponent asks the
+            // coach, so the player goes on with what they do.
+            selectedHandInstanceId: same?.selectedHandInstanceId,
+            selectedAttackerInstanceId: same?.selectedAttackerInstanceId,
+            attachingEnergy: same?.attachingEnergy ?? false,
           ),
         );
+      case CoachAnswerMessage(:final sequence, :final advice, :final failed):
+        if (_coachQuestion case (sequence: final asked, :final answer)?
+            when asked == sequence) {
+          _coachQuestion = null;
+          failed
+              ? answer.completeError(StateError('The server has no advice.'))
+              : answer.complete(advice);
+        }
       case MatchActionRejectedMessage(:final message):
         final current = state;
         if (current is TableActive) {
@@ -2199,8 +2256,6 @@ class TableCubit extends Cubit<TableState> {
             ),
           );
         }
-      // Nothing here asks the coach yet.
-      case CoachAnswerMessage():
       case MatchPongMessage():
         break;
       case MatchRematchMessage():
@@ -2231,6 +2286,7 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     _reconnecting = true;
+    _dropCoachQuestion();
     final current = state;
     if (current is TableActive && !current.reconnecting) {
       emit(current.copyWith(reconnecting: true));
@@ -2345,6 +2401,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   Future<void> _disconnectOnline() async {
+    _dropCoachQuestion();
     await _onlineSubscription?.cancel();
     _onlineSubscription = null;
     await _disconnectSubscription?.cancel();

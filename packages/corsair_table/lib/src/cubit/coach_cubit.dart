@@ -41,28 +41,49 @@ final class const CoachFailed() extends CoachState;
 /// A decision of a player: after which match so far, and what tells it from the
 /// others.
 typedef _Decision = ({
-  ReplayRecord record,
+  /// `null` online, where only the server has all of it.
+  ReplayRecord? record,
   PlayerSeat seat,
   (String matchId, int seed, int sequence, PlayerSeat, ReplayActionEntry?) id,
 });
 
 /// Asks a [Coach] about each decision of the player at the table, while they
 /// want that. It only says what they could do.
+///
+/// In an online match, the server asks its own coach, and the others at the table
+/// see it. So a player turns it on for online matches separately.
 class CoachCubit extends Cubit<CoachState> {
   /// Creates a [CoachCubit] for the matches of [table]. Without a way to open a
-  /// coach, there is none. The choice of the player stays in the storage.
+  /// coach, there is none on this device. The choice of the player stays in the
+  /// storage.
   CoachCubit({required TableCubit table, this._open, this._storage})
     : _table = table,
-      super(
-        _open != null && _storage?.read(_name) == 'on'
-            ? const CoachWaits()
-            : const CoachOff(),
-      ) {
+      super(const CoachOff()) {
     _changes = table.stream.listen(_look);
+    _isOnline = _isAtOnline(table.state);
+    if (_isWanted) emit(const CoachWaits());
     _look(table.state);
   }
 
-  static const _name = 'coach';
+  /// The match at the table is an online one.
+  late bool _isOnline;
+
+  /// What the player chose, for online matches and others.
+  final Map<bool, bool> _wanted = {};
+
+  static String _nameOf({required bool isOnline}) =>
+      isOnline ? 'coach_online' : 'coach';
+
+  bool get _isWanted =>
+      (_isOnline || _open != null) &&
+      (_wanted[_isOnline] ??=
+          _storage?.read(_nameOf(isOnline: _isOnline)) == 'on');
+
+  static bool _isAtOnline(TableState table) => switch (table) {
+    TableActive(:final mode) => mode == .online,
+    TableConnecting() => true,
+    _ => false,
+  };
 
   final TableCubit _table;
   final OpenCoach? _open;
@@ -79,18 +100,19 @@ class CoachCubit extends Cubit<CoachState> {
 
   bool get isOn => state is! CoachOff;
 
-  /// Whether the player can have a coach at [table]: they play, and the match is
-  /// on this device.
+  /// Whether the player can have a coach at [table]: they play, and there is one
+  /// on this device, or the server lets them ask its own.
   bool canCoach(TableActive table) =>
-      _open != null &&
-      table.mode.isLocal &&
-      table.projectedState.viewer.seat != null;
+      table.projectedState.viewer.seat != null &&
+      (table.mode == .online
+          ? table.allowsCoach
+          : _open != null && table.mode.isLocal);
 
   /// Turns the coach on or off, also for the next matches.
   void toggle() {
-    if (_open == null) return;
-    final isOn = !this.isOn;
-    _storage?.write(_name, isOn ? 'on' : 'off');
+    if (!_isOnline && _open == null) return;
+    final isOn = _wanted[_isOnline] = !this.isOn;
+    _storage?.write(_nameOf(isOnline: _isOnline), isOn ? 'on' : 'off');
     _decision = null;
     if (isOn) {
       emit(const CoachWaits());
@@ -102,6 +124,12 @@ class CoachCubit extends Cubit<CoachState> {
   }
 
   void _look(TableState table) {
+    if (_isAtOnline(table) != _isOnline) {
+      _isOnline = !_isOnline;
+      _decision = null;
+      _stop();
+      emit(_isWanted ? const CoachWaits() : const CoachOff());
+    }
     if (!isOn) return;
     final decision = _decisionAt(table);
     if (decision?.id == _decision?.id) return;
@@ -120,7 +148,24 @@ class CoachCubit extends Cubit<CoachState> {
     }
     final record = _table.localReplayRecord;
     final seat = table.projectedState.viewer.seat;
-    if (record == null || seat == null) return null;
+    if (seat == null) return null;
+    if (_isOnline) {
+      // It is asked again after the connection was lost.
+      return table.reconnecting || _seatToMove(table.projectedState) != seat
+          ? null
+          : (
+              record: null,
+              seat: seat,
+              id: (
+                table.projectedState.matchId,
+                0,
+                table.projectedState.sequence,
+                seat,
+                null,
+              ),
+            );
+    }
+    if (record == null) return null;
     return (
       record: record,
       seat: seat,
@@ -135,21 +180,31 @@ class CoachCubit extends Cubit<CoachState> {
     );
   }
 
+  /// Whose choice the match waits for.
+  static PlayerSeat _seatToMove(ProjectedGameState state) =>
+      state.pendingPrompt?.player ??
+      state.battle?.defenderSeat ??
+      state.activePlayer;
+
   Future<void> _ask() async {
     final decision = _decision;
     if (_question != null || decision == null) return;
     final question = _question = Object();
     CoachState answer;
     try {
-      final coach = _coach ??= _open!(_table.catalog);
-      final advice = await coach.advise(decision.record, decision.seat);
+      final advice = await switch (decision.record) {
+        final record? => (_coach ??= _open!(
+          _table.catalog,
+        )).advise(record, decision.seat),
+        null => _table.askOnlineCoach(decision.id.$3),
+      };
       answer = advice == null
           ? const CoachWaits()
           : CoachSays(advice, decision.id.$3);
       // Whatever it is, the match goes on without the coach.
       // ignore: avoid_catches_without_on_clauses
     } catch (error, trace) {
-      if (!isClosed) addError(error, trace);
+      if (!isClosed && identical(question, _question)) addError(error, trace);
       answer = const CoachFailed();
     }
     // Turned off meanwhile, and maybe on again.

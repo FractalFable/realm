@@ -235,6 +235,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
       title: draft.title,
       visibility: draft.visibility,
       allowSpectators: draft.allowSpectators,
+      allowCoach: draft.allowCoach,
     );
   }
 
@@ -957,6 +958,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                         ? 'Public'
                         : 'Private',
                   ),
+                  if (!room.allowCoach) const _StatusChip(label: 'No coach'),
                   _StatusChip(label: _roomStatusLabel(room.status)),
                 ],
               ),

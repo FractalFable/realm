@@ -41,6 +41,9 @@ class const CreateRoomDraft({
   required final String title,
   required final RoomVisibility visibility,
   required final bool allowSpectators,
+
+  /// Whether both players may ask the bot for advice.
+  final bool allowCoach = true,
 });
 
 /// Opens the modal dialog for configuring a new multiplayer room.
@@ -80,6 +83,7 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   );
   late RoomVisibility _visibility = widget.initialVisibility;
   late bool _allowSpectators = widget.initialAllowSpectators;
+  bool _allowCoach = true;
   bool _hasSubmittedOnce = false;
 
   @override
@@ -116,6 +120,7 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
         title: _titleController.text.trim(),
         visibility: _visibility,
         allowSpectators: _allowSpectators,
+        allowCoach: _allowCoach,
       ),
     );
   }
@@ -230,10 +235,28 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
                 onChanged: (value) => setState(() => _allowSpectators = value),
               ),
             ),
+            Semantics(
+              identifier: 'corsair_lobby_allow_coach_switch',
+              label: 'Allow the coach',
+              child: RealmSwitchTile(
+                key: const ValueKey('corsair_lobby_allow_coach_switch'),
+                padding: EdgeInsets.zero,
+                title: const Text('Allow the Coach'),
+                subtitle: Text(
+                  _allowCoach
+                      ? 'Both players may ask the bot for advice. The other '
+                            'one sees it.'
+                      : 'Nobody gets advice from the bot.',
+                ),
+                value: _allowCoach,
+                onChanged: (value) => setState(() => _allowCoach = value),
+              ),
+            ),
             _CreateRoomPreview(
               title: trimmedTitle,
               visibility: _visibility,
               allowSpectators: _allowSpectators,
+              allowCoach: _allowCoach,
             ),
           ],
         ),
@@ -265,11 +288,13 @@ class _CreateRoomPreview extends StatelessWidget {
     required this.title,
     required this.visibility,
     required this.allowSpectators,
+    required this.allowCoach,
   });
 
   final String title;
   final RoomVisibility visibility;
   final bool allowSpectators;
+  final bool allowCoach;
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +356,12 @@ class _CreateRoomPreview extends StatelessWidget {
                     key: ValueKey('corsair_lobby_create_preview_spectators'),
                     icon: Icon(RealmIcons.eyeSlash),
                     child: Text('Spectators off'),
+                  ),
+                if (!allowCoach)
+                  const RealmTag(
+                    key: ValueKey('corsair_lobby_create_preview_no_coach'),
+                    icon: Icon(RealmIcons.robot),
+                    child: Text('No coach'),
                   ),
               ],
             ),

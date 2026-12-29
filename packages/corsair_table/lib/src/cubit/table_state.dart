@@ -112,6 +112,13 @@ final class const TableActive({
   /// Whether there will be another match after this one, which was online. `null`
   /// until it is over, and where the server knows no rematch.
   final MatchRematchMessage? rematch,
+
+  /// Whether the server of this online match lets players ask the bot for
+  /// advice.
+  final bool allowsCoach = false,
+
+  /// Who has asked it so far in this online match.
+  final Set<PlayerSeat> coachedSeats = const {},
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -255,6 +262,8 @@ final class const TableActive({
     replayOwnSeat: replayOwnSeat,
     triedFrom: triedFrom,
     rematch: clearRematch ? null : (rematch ?? this.rematch),
+    allowsCoach: allowsCoach,
+    coachedSeats: coachedSeats,
   );
 
   @override
@@ -286,7 +295,9 @@ final class const TableActive({
           other.opponentActing == opponentActing &&
           other.replayOwnSeat == replayOwnSeat &&
           other.triedFrom == triedFrom &&
-          other.rematch == rematch);
+          other.rematch == rematch &&
+          other.allowsCoach == allowsCoach &&
+          setEquals(other.coachedSeats, coachedSeats));
 
   @override
   int get hashCode => Object.hash(

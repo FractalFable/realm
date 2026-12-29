@@ -966,6 +966,12 @@ class const _TableIcons({
   /// Shows the treasures of both players, if nothing else on the page does.
   final VoidCallback? onOpenTreasures,
 }) {
+  String get _coachLabel => isCoached
+      ? 'Turn off the coach'
+      : active.mode == .online
+      ? 'Ask the coach (the others see it)'
+      : 'Ask the coach';
+
   List<Widget> build(BuildContext context) {
     final cubit = context.read<TableCubit>();
     return [
@@ -990,7 +996,7 @@ class const _TableIcons({
           toggled: isCoached,
           child: RealmIconButton(
             key: const ValueKey('corsair_coach'),
-            tooltip: isCoached ? 'Turn off the coach' : 'Ask the coach',
+            tooltip: _coachLabel,
             icon: const Icon(RealmIcons.robot),
             color: isCoached ? context.colors.rare : null,
             onPressed: onToggle,
@@ -1037,12 +1043,7 @@ class const _TableIcons({
     );
     return [
       if (onToggleCoach case final onToggle? when !hasCoachButton)
-        option(
-          'corsair_coach',
-          isCoached ? 'Turn off the coach' : 'Ask the coach',
-          onToggle,
-          icon: RealmIcons.robot,
-        ),
+        option('corsair_coach', _coachLabel, onToggle, icon: RealmIcons.robot),
       if (onOpenTreasures case final onOpen?)
         option(
           'corsair_treasures',
@@ -1278,12 +1279,16 @@ class const _PlayerStrip({
     // Large text needs the line for what there is to do.
     final hasHandLine =
         isLarge && MediaQuery.textScalerOf(context).scale(10) <= 13;
-    final name = Text(
-      handle,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: context.texts.name.copyWith(
-        color: hasTurn ? context.colors.brand : null,
+    final name = NameWithCoach(
+      active: active,
+      seat: board.seat,
+      name: Text(
+        handle,
+        maxLines: 1,
+        overflow: .ellipsis,
+        style: context.texts.name.copyWith(
+          color: hasTurn ? context.colors.brand : null,
+        ),
       ),
     );
     final hand = board.visibleHand != null && active.mode != .replay

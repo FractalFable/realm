@@ -199,6 +199,7 @@ bool _roomEqual(RoomSummaryDto a, RoomSummaryDto b) =>
     a.hostHandle == b.hostHandle &&
     a.guestHandle == b.guestHandle &&
     a.allowSpectators == b.allowSpectators &&
+    a.allowCoach == b.allowCoach &&
     a.matchId == b.matchId &&
     a.createdAt == b.createdAt;
 
@@ -211,6 +212,7 @@ int _roomHash(RoomSummaryDto r) => Object.hash(
   r.hostHandle,
   r.guestHandle,
   r.allowSpectators,
+  r.allowCoach,
   r.matchId,
   r.createdAt,
 );
