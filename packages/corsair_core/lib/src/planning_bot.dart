@@ -20,6 +20,9 @@ class const PlanningEffort({
 
   /// Different moves that it compares.
   final int moves = 8,
+
+  /// Turns that it plays through after this one.
+  final int turns = 0,
 }) {
   this : assert(guesses > 0 && moves > 0, 'It needs something to compare.');
 }
@@ -981,11 +984,13 @@ class PlanningBot {
     var state = start;
     for (
       var i = 0;
-      i < 200 &&
+      i < 200 * (1 + effort.turns) &&
           !state.isGameOver &&
-          (state.turnNumber <= turn ||
+          (state.turnNumber <= turn + effort.turns ||
               // An extra turn belongs to the plan.
-              state.turnNumber == turn + 1 && state.activePlayer == mover);
+              effort.turns == 0 &&
+                  state.turnNumber == turn + 1 &&
+                  state.activePlayer == mover);
       i++
     ) {
       final actor =
