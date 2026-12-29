@@ -376,7 +376,7 @@ void main() {
       }
     }
     expect(offlinePresence?.seat, PlayerSeat.p2);
-    expect(offlinePresence?.reconnectDeadlineMs, isNotNull);
+    expect(offlinePresence?.reconnectRemainingMs, isNotNull);
     expect(forfeitSnap?.state.winner, PlayerSeat.p1);
     expect(forfeitSnap?.state.endReason, EndReason.disconnectForfeit);
   });

@@ -6,6 +6,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:web_socket/web_socket.dart';
@@ -160,6 +161,71 @@ void main() {
         expect(socket.closed, isTrue);
       },
     );
+  });
+
+  group('a silent connection', () {
+    const quiet = Duration(seconds: 10);
+    final config = ClientEndpointConfig(
+      apiBaseUrl: Uri.parse('https://example.com'),
+    );
+
+    test('is asked for a word, and lost without one', () {
+      fakeAsync((time) {
+        final socket = _FakeWebSocket();
+        final repository = WebSocketMatchRepository(
+          config,
+          connectSocket: (_) async => socket,
+        );
+        var losses = 0;
+        repository.disconnects.listen((_) => losses++);
+        unawaited(repository.connect('m1'));
+        time.elapse(quiet - const Duration(seconds: 1));
+        expect(socket.sentTexts, isEmpty);
+        time.elapse(const Duration(seconds: 1));
+        expect(socket.sentTexts, [
+          jsonEncode(const PingMatchMessage().toJson()),
+        ]);
+
+        // The answer counts, and then it starts again.
+        socket.controller.add(
+          TextDataReceived(jsonEncode(const MatchPongMessage().toJson())),
+        );
+        time.elapse(quiet * 2 - const Duration(seconds: 1));
+        expect(socket.sentTexts, hasLength(2));
+        expect((losses, socket.closed), (0, false));
+        time.elapse(const Duration(seconds: 1));
+        expect((losses, socket.closed), (1, true));
+        time.elapse(quiet * 5);
+        expect(losses, 1);
+        unawaited(repository.dispose());
+        time.flushMicrotasks();
+        expect(time.pendingTimers, isEmpty);
+      });
+    });
+
+    test('that does not even open is given up, also when it opens later', () {
+      fakeAsync((time) {
+        final late = Completer<WebSocket>();
+        final repository = WebSocketMatchRepository(
+          config,
+          connectSocket: (_) => late.future,
+        );
+        Object? error;
+        unawaited(
+          repository
+              .connect('m1')
+              .then((_) {}, onError: (Object e) => error = e),
+        );
+        time.elapse(quiet);
+        expect(error, isA<TimeoutException>());
+        final socket = _FakeWebSocket();
+        late.complete(socket);
+        time.flushMicrotasks();
+        expect(socket.closed, isTrue);
+        unawaited(repository.dispose());
+        time.flushMicrotasks();
+      });
+    });
   });
 
   test('a match does not open if the check before it fails', () async {
@@ -439,6 +505,38 @@ void main() {
         ),
       ],
     );
+
+    test('goes on after a card that the match remembers', () async {
+      final repository = FakeMatchSessionRepository();
+      addTearDown(repository.dispose);
+      final cubit = TableCubit(catalog: catalog, onlineRepository: repository);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'm1');
+      final state = GameEngine(catalog)
+          .createMatch(matchId: 'm1', seed: 1, p1Deck: redDeck, p2Deck: redDeck)
+          .valueOrNull!;
+      repository.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            state.copyWith(
+              remembered: {
+                (
+                  what: TurnEvent.values.first,
+                  seat: .p2,
+                  cardId: state.p2.leader.instanceId,
+                  cost: 1,
+                ),
+              },
+            ),
+            .p1,
+          ),
+          p1Handle: 'A',
+          p2Handle: 'B',
+        ),
+      );
+      await pumpEventQueue();
+      expect(cubit.state, isA<TableActive>());
+    });
 
     test('asks for a reload when the server has other cards', () async {
       final own = CardDefinition(

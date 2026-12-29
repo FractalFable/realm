@@ -17,14 +17,17 @@ import 'table_state.dart';
 /// Maximum automated opponent actions stepped in a single turn sequence.
 const int _maxBotStepsPerTurn = 512;
 
-/// Exponential backoff delays across the 5 auto-reconnect attempts (capped at 4s).
-const List<Duration> _reconnectBackoffDelays = [
-  Duration(milliseconds: 500),
-  Duration(seconds: 1),
-  Duration(seconds: 2),
-  Duration(seconds: 4),
-  Duration(seconds: 4),
-];
+/// How long to wait before each try to get a lost connection back.
+Iterable<Duration> get _reconnectDelays sync* {
+  yield const Duration(milliseconds: 500);
+  yield const Duration(seconds: 1);
+  yield const Duration(seconds: 2);
+  // For at least 10 minutes. The server says how the match ended if it did not
+  // wait that long.
+  for (var tries = 0; tries < 150; tries++) {
+    yield const Duration(seconds: 4);
+  }
+}
 
 /// A random seed for `TableCubit.startSoloBot` and `TableCubit.startGoldfish`,
 /// so that each match has other cards.
@@ -1312,6 +1315,12 @@ class TableCubit extends Cubit<TableState> {
       case .soloBot || .goldfish || .bothSides:
         _applyLocalPlayerAction(current, action);
       case .online:
+        if (current.reconnecting) {
+          emit(
+            current.copyWith(errorBanner: 'Wait until the connection is back.'),
+          );
+          return;
+        }
         final repository = _onlineRepository;
         if (repository == null) {
           emit(
@@ -2162,14 +2171,17 @@ class TableCubit extends Cubit<TableState> {
       case MatchPresenceMessage(
         :final seat,
         :final connected,
-        :final reconnectDeadlineMs,
+        :final reconnectRemainingMs,
       ):
+        final deadlineMs = connected || reconnectRemainingMs == null
+            ? null
+            : _nowMs() + reconnectRemainingMs;
         if (seat == .p1) {
           _p1Connected = connected;
-          _p1ReconnectDeadlineMs = connected ? null : reconnectDeadlineMs;
+          _p1ReconnectDeadlineMs = deadlineMs;
         } else {
           _p2Connected = connected;
-          _p2ReconnectDeadlineMs = connected ? null : reconnectDeadlineMs;
+          _p2ReconnectDeadlineMs = deadlineMs;
         }
         final current = state;
         if (current is TableActive) {
@@ -2220,7 +2232,7 @@ class TableCubit extends Cubit<TableState> {
     if (current is TableActive && !current.reconnecting) {
       emit(current.copyWith(reconnecting: true));
     }
-    for (final delay in _reconnectBackoffDelays) {
+    for (final delay in _reconnectDelays) {
       await _reconnectDelay(delay);
       if (isClosed || generation != _reconnectGeneration) return;
       try {
@@ -2245,7 +2257,8 @@ class TableCubit extends Cubit<TableState> {
     await _disconnectOnline();
     if (isClosed || _reconnectGeneration != afterCancel) return;
     final suffix = error == null ? '' : ' ($error)';
-    final message = 'Connection lost. Unable to reconnect.$suffix';
+    final message =
+        'The connection is lost. Go back to the lobby to try again.$suffix';
     final latest = state;
     emit(
       latest is TableActive
@@ -2334,6 +2347,8 @@ class TableCubit extends Cubit<TableState> {
     final Map<String, Object?> map => map.entries.any(
       (entry) => switch (entry) {
         MapEntry(key: 'cardId', value: final String id) => _catalog[id] == null,
+        // These name a card by its place in the match ([TurnMemory]).
+        MapEntry(key: 'remembered') => false,
         MapEntry(:final value) => _hasUnknownCard(value),
       },
     ),

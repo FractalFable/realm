@@ -32,7 +32,13 @@ class WebSocketMatchRepository implements MatchSessionRepository {
     this._config, {
     this._beforeConnect,
     Future<WebSocket> Function(Uri url)? connectSocket,
+    this.silence = const Duration(seconds: 10),
   }) : _connectSocket = connectSocket ?? WebSocket.connect;
+
+  /// After so long without a word, the server is asked for one, and after as long
+  /// again, the connection counts as lost. A browser does not notice by itself
+  /// when the Wi-Fi is gone. Opening a connection may take this long, too.
+  final Duration silence;
 
   final ClientEndpointConfig _config;
   final Future<void> Function()? _beforeConnect;
@@ -44,6 +50,7 @@ class WebSocketMatchRepository implements MatchSessionRepository {
 
   WebSocket? _socket;
   StreamSubscription<WebSocketEvent>? _events;
+  Timer? _silenceTimer;
   int _sessionId = 0;
   bool _disconnectNotified = true;
   bool _disposed = false;
@@ -71,7 +78,15 @@ class WebSocketMatchRepository implements MatchSessionRepository {
     if (_disposed || sessionId != _sessionId) {
       return;
     }
-    final socket = await _connectSocket(socketUriFor(matchId));
+    final opening = _connectSocket(socketUriFor(matchId));
+    final WebSocket socket;
+    try {
+      socket = await opening.timeout(silence);
+    } on TimeoutException {
+      // Nobody waits for it any more.
+      unawaited(opening.then(_safeClose, onError: (Object _) {}));
+      rethrow;
+    }
     if (_disposed || sessionId != _sessionId) {
       await _safeClose(socket);
       return;
@@ -87,6 +102,7 @@ class WebSocketMatchRepository implements MatchSessionRepository {
       },
       onDone: () => _notifyDisconnect(sessionId),
     );
+    _listenForSilence(sessionId, socket);
   }
 
   @override
@@ -102,6 +118,7 @@ class WebSocketMatchRepository implements MatchSessionRepository {
   Future<void> disconnect() async {
     _sessionId++;
     _disconnectNotified = true;
+    _silenceTimer?.cancel();
     await _events?.cancel();
     _events = null;
     final socket = _socket;
@@ -123,9 +140,30 @@ class WebSocketMatchRepository implements MatchSessionRepository {
     }
   }
 
+  /// Starts to wait for the next word of the server.
+  void _listenForSilence(int sessionId, WebSocket socket) {
+    _silenceTimer?.cancel();
+    _silenceTimer = Timer(silence, () {
+      _silenceTimer = Timer(silence, () {
+        _notifyDisconnect(sessionId);
+        unawaited(_safeClose(socket));
+      });
+      try {
+        socket.sendText(jsonEncode(const PingMatchMessage().toJson()));
+        // The browser and the server's own library throw different things.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (_) {
+        // It is closed, which arrives as an event of its own.
+      }
+    });
+  }
+
   void _onEvent(int sessionId, WebSocketEvent event) {
     if (sessionId != _sessionId) {
       return;
+    }
+    if (_socket case final socket?) {
+      _listenForSilence(sessionId, socket);
     }
     switch (event) {
       case TextDataReceived(:final text):
@@ -145,6 +183,7 @@ class WebSocketMatchRepository implements MatchSessionRepository {
       return;
     }
     _socket = null;
+    _silenceTimer?.cancel();
     if (_disposed || _disconnectNotified) {
       return;
     }

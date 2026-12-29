@@ -254,4 +254,31 @@ void main() {
     ws1.add(jsonEncode(const PingMatchMessage().toJson()));
     await in1.nextOfType<MatchPongMessage>();
   });
+
+  test('who comes back learns that the other one is away', () async {
+    var now = DateTime.utc(2026, 12, 29, 9);
+    final server = await openCorsairServer(postgres, clock: () => now);
+    final (matchId, p1, p2, _) = await _setupMatch(server, 'Away');
+    final ws2 = await p2.connectMatch(matchId);
+    final in2 = _WsInbox(ws2);
+    await in2.nextOfType<MatchSnapshotMessage>();
+    final before = await p1.connectMatch(matchId);
+    await before.close();
+    while ((await in2.nextOfType<MatchPresenceMessage>()).connected) {}
+
+    now = now.add(const Duration(seconds: 30));
+    await in2.close();
+    await ws2.close();
+    final ws = await p2.connectMatch(matchId);
+    final inbox = _WsInbox(ws);
+    addTearDown(() async {
+      await inbox.close();
+      await ws.close();
+    });
+    final snapshot = await inbox.nextOfType<MatchSnapshotMessage>();
+    expect(snapshot.p1Connected, isFalse);
+    final away = await inbox.nextOfType<MatchPresenceMessage>();
+    expect((away.seat, away.connected), (PlayerSeat.p1, false));
+    expect(away.reconnectRemainingMs, 60000);
+  });
 }

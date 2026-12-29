@@ -34,6 +34,16 @@ final class _Player(final PlayerSeat? seat, final WebSocket _socket) {
     fail('The connection closed.');
   }
 
+  /// Until the server offers another match.
+  Future<MatchRematchMessage> rematch() async {
+    while (await _messages.moveNext().timeout(const Duration(seconds: 12))) {
+      if (_messages.current case final MatchRematchMessage message) {
+        return message;
+      }
+    }
+    fail('The connection closed.');
+  }
+
   Future<MatchSnapshotMessage> end() =>
       snapshot(where: (message) => message.state.isGameOver);
 
@@ -188,6 +198,7 @@ void main() {
         expect(end.state.endReason, EndReason.timeLimit);
         expect(end.turnClock, isNull);
         expect(end.state.log.last.message, contains('ran out of time'));
+        expect((await player.rematch()).opponentHere, isTrue);
       }
       final replays = (await match.p1.call(
         listReplays,

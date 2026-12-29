@@ -184,7 +184,7 @@ void main() {
       },
     );
 
-    test('stops after 5 failed attempts and emits error banner', () async {
+    test('tries for longer than the server waits, then says so', () async {
       final repo = _FlakyMatchSessionRepository();
       addTearDown(repo.dispose);
       final recordedDelays = <Duration>[];
@@ -206,20 +206,23 @@ void main() {
       await pumpEventQueue();
 
       repo
-        ..failNextConnects = 10
+        ..failNextConnects = 1000
         ..emitDisconnect();
       await pumpEventQueue();
 
-      expect(recordedDelays, [
-        const Duration(milliseconds: 500),
-        const Duration(seconds: 1),
-        const Duration(seconds: 2),
-        const Duration(seconds: 4),
-        const Duration(seconds: 4),
+      expect(recordedDelays.take(4), const [
+        Duration(milliseconds: 500),
+        Duration(seconds: 1),
+        Duration(seconds: 2),
+        Duration(seconds: 4),
       ]);
+      expect(
+        recordedDelays.fold(Duration.zero, (sum, delay) => sum + delay),
+        greaterThan(const Duration(minutes: 10)),
+      );
       final latest = cubit.state as TableActive;
       expect(latest.reconnecting, isFalse);
-      expect(latest.errorBanner, contains('Unable to reconnect'));
+      expect(latest.errorBanner, contains('The connection is lost'));
     });
 
     test('cancels in-flight reconnect on reset and startSoloBot', () async {
@@ -276,7 +279,11 @@ void main() {
       () async {
         final repo = FakeMatchSessionRepository();
         addTearDown(repo.dispose);
-        final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+        final cubit = TableCubit(
+          catalog: catalog,
+          onlineRepository: repo,
+          nowMs: () => 100000,
+        );
         addTearDown(cubit.close);
 
         await cubit.joinOnlineMatch(matchId: 'online-rc');
@@ -292,7 +299,7 @@ void main() {
           const MatchPresenceMessage(
             seat: .p2,
             connected: false,
-            reconnectDeadlineMs: 120000,
+            reconnectRemainingMs: 20000,
           ),
         );
         await pumpEventQueue();
@@ -330,7 +337,7 @@ void main() {
             const MatchPresenceMessage(
               seat: .p1,
               connected: false,
-              reconnectDeadlineMs: 110000,
+              reconnectRemainingMs: 10000,
             ),
           );
         await pumpEventQueue();
@@ -423,13 +430,20 @@ void main() {
       await pumpEventQueue();
       expect((cubit.state as TableActive).reconnecting, isTrue);
 
+      await cubit.submitAction(const ConcedeAction());
+      expect(
+        (cubit.state as TableActive).errorBanner,
+        'Wait until the connection is back.',
+      );
+      expect(repo.sentMessages, isEmpty);
+
       repo.sendError = Exception('Resync write failed');
       backoffGate.complete();
       await pumpEventQueue();
 
       final latest = cubit.state as TableActive;
       expect(latest.reconnecting, isFalse);
-      expect(latest.errorBanner, contains('Unable to reconnect'));
+      expect(latest.errorBanner, contains('The connection is lost'));
       expect(repo.isConnected, isFalse);
     });
 
@@ -478,6 +492,7 @@ void main() {
           catalog: catalog,
           onlineRepository: repo,
           reconnectDelay: (_) => pending.future,
+          nowMs: () => clockMs,
         );
         addTearDown(cubit.close);
 
@@ -513,7 +528,7 @@ void main() {
           const MatchPresenceMessage(
             seat: .p2,
             connected: false,
-            reconnectDeadlineMs: 130000,
+            reconnectRemainingMs: 30000,
           ),
         );
         await tester.pump();
@@ -571,10 +586,10 @@ void main() {
 
         // Updating deadline mid-countdown recalculates remaining seconds.
         repo.emit(
-          MatchPresenceMessage(
+          const MatchPresenceMessage(
             seat: .p2,
             connected: false,
-            reconnectDeadlineMs: clockMs + 10000,
+            reconnectRemainingMs: 10000,
           ),
         );
         await tester.pump();
@@ -583,10 +598,10 @@ void main() {
 
         // Past deadline clamps cleanly to 0s.
         repo.emit(
-          MatchPresenceMessage(
+          const MatchPresenceMessage(
             seat: .p2,
             connected: false,
-            reconnectDeadlineMs: clockMs - 5000,
+            reconnectRemainingMs: -5000,
           ),
         );
         await tester.pump();
