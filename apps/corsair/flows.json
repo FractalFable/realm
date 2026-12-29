@@ -177,7 +177,7 @@
         "--expect",
         "Action Log",
         "--expect",
-        "Turn 2 started"
+        "Turn 3 started"
       ]
     },
     {

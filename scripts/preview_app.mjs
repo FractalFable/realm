@@ -26,6 +26,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const runnable = () =>
@@ -188,11 +189,25 @@ try {
         await target.waitFor({ state: 'attached', timeout: 5000 }).catch(() => {
           throw new Error(`identifier not found: ${id} (see --list)`);
         });
-        // One behind a bar at the edge counts as visible, so nothing scrolls to it.
-        await target.click({ timeout: 2500 }).catch(async () => {
-          await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-          await target.click({ timeout: 5000 });
+        // A button is a child of the node with its identifier, so Playwright does not see that it is
+        // still off, such as while a bot thinks. A tap would do nothing, and nobody would know.
+        await page.waitForFunction(
+          (name) => {
+            // Looked up each time, because Flutter can put a new node in its place.
+            const element = document.querySelector(`[flt-semantics-identifier="${CSS.escape(name)}"]`);
+            return element && !element.matches('[aria-disabled=true]') && !element.querySelector(':scope > [aria-disabled=true]');
+          },
+          id,
+          { timeout: 15000 },
+        ).catch(() => {
+          throw new Error(`cannot be used: ${id}`);
         });
+        // One behind a bar at the edge counts as visible, so nothing scrolls to it. This only looks
+        // if a click would work: a click that is late can have worked, and a second one undoes it.
+        await target.click({ trial: true, timeout: 2500 }).catch(() =>
+          target.evaluate((element) => element.scrollIntoView({ block: 'center' })),
+        );
+        await target.click({ timeout: 15000 });
         if (text !== undefined) {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
@@ -221,7 +236,7 @@ try {
         });
       let tree = await readTree();
       // A result may take a moment, such as an answer of the server.
-      for (let i = 0; i < 10 && !opts.expect.every((text) => tree.text.includes(text)); i++) {
+      for (let i = 0; i < 30 && !opts.expect.every((text) => tree.text.includes(text)); i++) {
         await page.waitForTimeout(300);
         tree = await readTree();
       }
@@ -233,7 +248,8 @@ try {
       }
       if (opts.list) console.log(`${label} identifiers: ${[...new Set(tree.ids)].join(', ') || '(none)'}`);
     } catch (e) {
-      problems.push(`${label}: ${e.message.split('\n')[0]}`);
+      // All of it: the log of a click says what was in its way.
+      problems.push(`${label}: ${stripVTControlCharacters(e.message)}`);
     }
     const file = join(outDir, `${label}.png`);
     await page.screenshot({ path: file });
