@@ -172,6 +172,7 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
     abilities: abilities,
     imagePath: card.imagePath,
     setCode: card.setCode,
+    rarity: card.rarity,
     isUnfinished: card.isUnfinished,
     changes: CardChanges(
       before: card,

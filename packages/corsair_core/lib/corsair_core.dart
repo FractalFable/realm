@@ -4,6 +4,8 @@
 library;
 
 export 'src/ability.dart';
+export 'src/arena/arena_engine.dart';
+export 'src/arena/arena_run.dart';
 export 'src/bot_network.dart';
 export 'src/bot_player.dart';
 export 'src/bot_style.dart';

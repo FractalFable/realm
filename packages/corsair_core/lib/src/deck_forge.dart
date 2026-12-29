@@ -395,7 +395,6 @@ class DeckForge {
   }
 
   /// A guess at how good [card] is with [leader].
-  @visibleForTesting
   static double worth(CardDefinition card, CardDefinition leader) =>
       (card.power ?? 0) / 1000 -
       (card.cost ?? 0) +
