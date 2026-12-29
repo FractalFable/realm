@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'band_mesh.dart';
 import 'card_tile.dart';
 import 'table_effects.dart';
 import 'waiting_ring.dart';
@@ -306,6 +307,7 @@ class _SparksPainter({
   @override
   void paint(Canvas canvas, Size size) {
     final unit = size.width / 200;
+    final mesh = Mesh(look.glows.first);
     for (var spark = 0; spark < _count; spark++) {
       // All of them are out before the beat ends.
       final start = _any(spark, 1) * 0.4;
@@ -320,25 +322,9 @@ class _SparksPainter({
       final glow = look.glows[(across * look.glows.length).floor()];
       final strength = math.sin(math.pi * age);
       final radius = (1.2 + 1.8 * _any(spark, 5)) * unit;
-      canvas
-        ..drawCircle(
-          at,
-          radius * 3,
-          Paint()
-            ..color = glow.withValues(alpha: 0.7 * strength)
-            ..maskFilter = .blur(.normal, radius * 1.5),
-        )
-        ..drawCircle(
-          at,
-          radius,
-          Paint()
-            ..color = Color.lerp(
-              glow,
-              const Color(0xFFFFFFFF),
-              0.7,
-            )!.withValues(alpha: strength),
-        );
+      mesh.addStar(at, radius * 4, alpha: strength, color: glow);
     }
+    mesh.drawOn(canvas);
   }
 
   @override

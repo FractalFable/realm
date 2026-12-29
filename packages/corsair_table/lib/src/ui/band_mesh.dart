@@ -103,26 +103,36 @@ extension Meshes on Canvas {
 /// The part of a bell curve that is below [x], closely enough for light.
 double bellBelow(double x) => 1 / (1 + math.exp(-1.7 * x));
 
-/// Triangles in one color, which can be weaker at each corner.
-class Mesh {
-  /// Creates one without any triangles.
-  Mesh(Color color)
-    : _rgb = color.toARGB32() & 0xFFFFFF,
-      _alpha = color.a * 255;
+/// The end of one ray of a star.
+typedef _Ray = ({double out, double alpha, Color? color});
 
-  final int _rgb;
-  final double _alpha;
+/// Triangles that can have another color, and be weaker, at each corner.
+class Mesh {
+  /// Creates one without any triangles. They have this [_color] where no other
+  /// one is given.
+  Mesh(this._color);
+
+  final Color _color;
   final _places = <double>[];
   final _colors = <int>[];
   final _indices = <int>[];
 
   /// Adds a corner that is [out] from a place in the direction of [side].
-  void add(double x, double y, Offset side, double out, double alpha) {
+  void add(
+    double x,
+    double y,
+    Offset side,
+    double out,
+    double alpha, {
+    Color? color,
+  }) {
+    final shade = color ?? _color;
     _places
       ..add(x + side.dx * out)
       ..add(y + side.dy * out);
     _colors.add(
-      (_alpha * math.min(1, math.max(0, alpha))).round() * 0x1000000 + _rgb,
+      (shade.a * 255 * math.min(1, math.max(0, alpha))).round() * 0x1000000 +
+          (shade.toARGB32() & 0xFFFFFF),
     );
   }
 
@@ -140,6 +150,47 @@ class Mesh {
         ..add(below + i + 1)
         ..add(below + i);
     }
+  }
+
+  /// Adds a white star with four long rays that fade, and light around it.
+  void addStar(
+    Offset at,
+    double radius, {
+    required double alpha,
+    Color? color,
+  }) {
+    const white = Color(0xFFFFFFFF);
+    void fan(
+      int corners,
+      double strength,
+      Color? middle,
+      _Ray Function(int) ray,
+    ) {
+      final start = _colors.length;
+      add(at.dx, at.dy, Offset.zero, 0, strength, color: middle);
+      for (var i = 0; i <= corners; i++) {
+        final angle = i * 2 * math.pi / corners;
+        final (:out, :alpha, :color) = ray(i);
+        final side = Offset(math.sin(angle), math.cos(angle));
+        add(at.dx, at.dy, side, out, alpha, color: color);
+        if (i > 0) _indices.addAll([start, start + i, start + i + 1]);
+      }
+    }
+
+    fan(
+      10,
+      0.55 * alpha,
+      color,
+      (_) => (out: radius * 0.6, alpha: 0, color: color),
+    );
+    fan(
+      8,
+      alpha,
+      white,
+      (i) => i.isEven
+          ? (out: radius, alpha: 0, color: color)
+          : (out: radius * 0.16, alpha: 0.8 * alpha, color: white),
+    );
   }
 
   /// Draws all of it.

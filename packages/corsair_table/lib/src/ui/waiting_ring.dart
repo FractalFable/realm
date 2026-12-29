@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'band_mesh.dart';
+import 'running_lights.dart';
 
-/// A border around the [child] that the match waits for. It swells and fades
+/// A border around the [child] that the match waits for. Lights run around it
 /// again and again, so that it is noticed from the other end of the table. For
-/// people who want less motion, it stands still at its strongest.
+/// people who want less motion, it shines evenly and stands still.
 class const WaitingRing({
   required final Widget child,
 
@@ -34,9 +34,19 @@ class const WaitingRing({
       // A new color is news, so it does not wait for the next pulse.
       news: this.color,
       builder: (context, pulse) {
+        if (isOn && pulse != null) {
+          return CustomPaint(
+            foregroundPainter: _LightsPainter(
+              pulse: pulse,
+              color: color,
+              corners: corners,
+              reach: reach,
+            ),
+            child: child,
+          );
+        }
         _RingPainter? painter({required bool isBehind}) => isOn
             ? _RingPainter(
-                pulse: pulse,
                 color: color,
                 corners: corners,
                 reach: reach,
@@ -78,7 +88,7 @@ class _WaitingPulseState extends State<WaitingPulse>
   late final AnimationController _pulse =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1100),
+        duration: const Duration(milliseconds: 1800),
       )..addStatusListener((status) {
         if (!status.isCompleted) return;
         _timer?.cancel();
@@ -144,9 +154,42 @@ class _WaitingPulseState extends State<WaitingPulse>
       widget.builder(context, _isBeating ? _pulse : null);
 }
 
+class _LightsPainter({
+  required final Animation<double> pulse,
+  required final Color color,
+  required final BorderRadius corners,
+  required final double reach,
+}) extends CustomPainter {
+  this : super(repaint: pulse);
+
+  // The places around the edge stay the same from frame to frame.
+  RunningLights? _lights;
+  Size? _size;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    if (_size != size) {
+      _size = size;
+      _lights = RunningLights(
+        edge: corners.toRRect(Offset.zero & size),
+        color: color,
+        reach: reach,
+      );
+    }
+    _lights!.paint(canvas, pulse.value);
+  }
+
+  @override
+  bool shouldRepaint(_LightsPainter old) =>
+      old.pulse != pulse ||
+      old.color != color ||
+      old.corners != corners ||
+      old.reach != reach;
+}
+
+/// The border while it stands still.
 class _RingPainter({
-  /// `null` if it stands still.
-  required final Animation<double>? pulse,
   required final Color color,
   required final BorderRadius corners,
   required final double reach,
@@ -154,31 +197,25 @@ class _RingPainter({
   /// Whether this is the shine around the child, and not the border on it.
   required final bool isBehind,
 }) extends CustomPainter {
-  this : super(repaint: pulse);
-
   @override
   void paint(Canvas canvas, Size size) {
-    final strength = switch (pulse) {
-      final pulse? => math.sin(math.pi * pulse.value),
-      null => 1.0,
-    };
     final edge = corners.toRRect(Offset.zero & size);
     if (isBehind) {
-      final (middle, blur) = (reach / 2 * strength, reach / 3);
+      final (middle, blur) = (reach / 2, reach / 3);
       canvas.drawShine(
         edge,
         color,
         from: -1, // The child covers the rest.
         to: middle + blur * 2.2,
-        alphaAt: (out) => 0.9 * strength * bellBelow((middle - out) / blur),
+        alphaAt: (out) => 0.9 * bellBelow((middle - out) / blur),
       );
       return;
     }
-    final width = 2 + (reach > 0 ? 5 : 3) * strength;
-    Paint line(double width, double alpha) => Paint()
+    final width = reach > 0 ? 7.0 : 5.0;
+    final line = Paint()
       ..style = .stroke
       ..strokeWidth = width
-      ..color = color.withValues(alpha: alpha);
+      ..color = color;
     canvas
       ..save()
       // All of it is inside: what is around it may be cut off.
@@ -190,18 +227,13 @@ class _RingPainter({
         from: 0,
         to: -25,
         alphaAt: (out) =>
-            0.55 *
-            strength *
-            (bellBelow((10 + out) / 7) - bellBelow((out - 10) / 7)),
+            0.55 * (bellBelow((10 + out) / 7) - bellBelow((out - 10) / 7)),
       )
-      ..drawRRect(edge.deflate(width / 2), line(width, 0.4 + 0.6 * strength))
+      ..drawRRect(edge.deflate(width / 2), line)
       ..restore();
   }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.pulse != pulse ||
-      old.color != color ||
-      old.corners != corners ||
-      old.reach != reach;
+      old.color != color || old.corners != corners || old.reach != reach;
 }

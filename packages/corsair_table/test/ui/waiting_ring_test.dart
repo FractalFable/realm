@@ -421,6 +421,78 @@ void main() {
     expect(redAt(100, 120), 255);
   });
 
+  for (final reach in [20.0, 0.0]) {
+    testWidgets('lights run around the edge with a reach of $reach', (
+      tester,
+    ) async {
+      final picture = GlobalKey();
+      await tester.pumpWidget(
+        Center(
+          child: RepaintBoundary(
+            key: picture,
+            child: Padding(
+              padding: const EdgeInsets.all(50),
+              child: WaitingRing(
+                color: const Color(0xFF00FF00),
+                corners: const .all(.circular(10)),
+                reach: reach,
+                child: const SizedBox(width: 100, height: 140),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      /// How strong the light is at each place, and how much is outside.
+      Future<(int Function(int x, int y), int)> look() async {
+        final bytes = (await tester.runAsync(() async {
+          final image =
+              await (picture.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final data = await image.toByteData();
+          image.dispose();
+          return data!.buffer.asUint8List();
+        }))!;
+        int alphaAt(int x, int y) => bytes[(y * 200 + x) * 4 + 3];
+        var outside = 0;
+        for (var y = 0; y < 240; y++) {
+          for (var x = 0; x < 200; x++) {
+            if (x < 50 || x > 149 || y < 50 || y > 189) {
+              outside += alphaAt(x, y);
+            }
+          }
+        }
+        return (alphaAt, outside);
+      }
+
+      // A quarter of the beat, and then half of it: from the upper right to the
+      // right, and across from there.
+      await tester.pump(const Duration(milliseconds: 450));
+      final (early, outsideEarly) = await look();
+      await tester.pump(const Duration(milliseconds: 450));
+      final (late, outsideLate) = await look();
+      final beside = reach > 0 ? 4 : -4;
+      expect(late(149 + beside, 125), greaterThan(early(149 + beside, 125)));
+      expect(late(50 - beside, 115), greaterThan(early(50 - beside, 115)));
+      expect(early(110, 50 - beside), greaterThan(late(110, 50 - beside)));
+      // The middle of the card stays free, and what is cut off stays empty.
+      expect(late(100, 120), 0);
+      if (reach > 0) {
+        expect(outsideEarly, greaterThan(0));
+        expect(outsideLate, greaterThan(0));
+      } else {
+        expect((outsideEarly, outsideLate), (0, 0));
+      }
+
+      // Between the beats, only a thin border is left.
+      await tester.pumpAndSettle();
+      final (rest, outsideRest) = await look();
+      expect(rest(148, 120), greaterThan(80));
+      expect(outsideRest, 0);
+    });
+  }
+
   testWidgets('rings that start one after the other beat together', (
     tester,
   ) async {
@@ -440,7 +512,7 @@ void main() {
       ),
     );
     await show(both: false);
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 1500));
     await show(both: true);
     // The new one joins the beat, and does not start it again.
     await tester.pump(const Duration(milliseconds: 100));
