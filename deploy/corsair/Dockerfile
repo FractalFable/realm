@@ -22,7 +22,13 @@ RUN for file in /realm/LICENSE /flutter/bin/cache/dart-sdk/LICENSE /root/.pub-ca
   done > /out/LICENSES
 # Everything comes from this server, as the Caddyfile demands: no CDN. The list of
 # hashes tells web/offline_worker.js what to keep on a device.
-# CORSAIR_BUILD says in the logs of matches which version they were played with.
+# The app shows which version it is, and the logs of matches say it. The build looks
+# that up in Git (packages/realm_build_version), so nobody has to pass it along.
+# CORSAIR_BUILD replaces it. The pattern also fits a folder without Git, where the
+# app has no version. Git's list of files is made here, because it changes too often.
+RUN git config --global core.autocrlf input && git config --global core.fileMode false
+COPY .gi[t] .git
+RUN git read-tree HEAD || { echo "No version: Git does not know this folder."; rm -rf .git; }
 ARG CORSAIR_BUILD=""
 RUN (cd apps/corsair && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --web-content-hash --base-href / "--dart-define=CORSAIR_BUILD=$CORSAIR_BUILD") \
   && find apps/corsair/build/web \( -name '*.symbols' -o -name '*.map' \) -delete

@@ -1,4 +1,10 @@
-.git
+# Only the commits, for the version of the app. Never .git/config: it can hold a password.
+.git/*
+!.git/HEAD
+!.git/objects
+!.git/packed-refs
+!.git/refs
+!.git/shallow
 .claude
 **/.dart_tool
 **/build

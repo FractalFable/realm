@@ -73,6 +73,16 @@ player=(node "$root/scripts/play_corsair_match.mjs")
 played="$("${player[@]}" play https://localhost)"
 "${player[@]}" offline https://localhost || fail "the app needs a connection"
 
+# Nobody told the build which version it is, except for a release.
+wanted="$(git -C "$root" log -1 --abbrev=12 --format=%h_%cs)"
+if [[ "${1:-}" == --release ]]; then
+  wanted="$(cat VERSION) (${wanted:0:12})"
+elif [[ -n "$(git -C "$root" status --porcelain --untracked-files=no -- apps/corsair packages pubspec.lock)" ]]; then
+  wanted+="+changed"
+fi
+version="$("${player[@]}" version https://localhost)" || fail "the settings show no version"
+[[ "$version" == "$wanted" ]] || fail "the settings show the version $version, not $wanted"
+
 # The owner's cards and files are only for players.
 session="$kept/session"
 answer() { curl -ksS --location --cookie "$session" --output "$kept/answer" --write-out '%{http_code}' "https://localhost/$1"; }
