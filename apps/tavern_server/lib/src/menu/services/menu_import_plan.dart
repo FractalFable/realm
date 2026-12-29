@@ -116,6 +116,7 @@ class _Category(final String id, final MenuCategoryDto? old) {
     name: LocalizedText(texts),
     station: station ?? old?.station ?? .bar,
     items: items,
+    hours: old?.hours ?? const [],
   );
 }
 

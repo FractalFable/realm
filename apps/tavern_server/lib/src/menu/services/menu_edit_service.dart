@@ -50,13 +50,25 @@ class MenuEditService(final MenuEditRepository _menu) {
   Future<ApiResult<void>> deleteItem(String id, {required String by}) =>
       _ifId(id, () => _menu.deleteItem(id, by: by));
 
-  /// Adds or changes a category.
+  /// Adds or changes a category. It can have hours only if the venue
+  /// [hasClock], because nobody else could say when they are.
   Future<ApiResult<void>> saveCategory(
     SaveMenuCategoryRequest request, {
     required String by,
-  }) async => isMenuName(request.name)
-      ? await _ifId(request.id, () => _menu.saveCategory(request, by: by))
-      : Err(_invalid(const {'name': 'invalid'}));
+    required bool hasClock,
+  }) async {
+    final hours = request.hours ?? const [];
+    final errors = {
+      if (!isMenuName(request.name)) 'name': 'invalid',
+      if (hours.length > maxServingHours)
+        'hours': 'tooMany'
+      else if (hours.isNotEmpty && !hasClock)
+        'hours': 'timeZone',
+    };
+    return errors.isEmpty
+        ? await _ifId(request.id, () => _menu.saveCategory(request, by: by))
+        : Err(_invalid(errors));
+  }
 
   /// Moves a category.
   Future<ApiResult<void>> moveCategory(MoveMenuEntryRequest request) => _ifId(

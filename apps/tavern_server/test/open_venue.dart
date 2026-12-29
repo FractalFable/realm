@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:relic/relic.dart' hide Result, SameSite;
 import 'package:tavern_core/tavern_core.dart';
@@ -36,6 +37,7 @@ Future<OpenVenue> openVenue(
   bool takeaway = true,
   bool venueCode = false,
   bool Function() isHappyHourOn = _always,
+  bool Function() hasTimeZone = _always,
   DateTime Function() clock = DateTime.now,
   bool songRequests = true,
   bool reservations = true,
@@ -60,6 +62,13 @@ Future<OpenVenue> openVenue(
     notificationRetryAfter: notificationRetryAfter,
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
+  final pool = openDatabase(databaseUrl);
+  addTearDown(pool.close);
+  final wall = await VenueClock.open(
+    pool,
+    timeZone: 'Europe/London',
+    clock: clock,
+  );
   final onlinePayments = database.onlinePayments(besteronStandIn: besteron);
   final reservationService = await database.reservations(
     'Europe/London',
@@ -107,6 +116,7 @@ Future<OpenVenue> openVenue(
     reservations: reservationService,
     health: database.health,
     features: await features?.call(database),
+    localTime: () async => hasTimeZone() ? (await wall.now()).local : null,
     capabilities:
         capabilities ??
         () => VenueCapabilities(

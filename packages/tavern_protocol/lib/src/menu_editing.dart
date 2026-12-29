@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
+import 'weekly_hours.dart';
 
 /// Adds an item to the menu, or changes everything about one but whether it is
 /// sold out. That has its own request, so that saving a form that was open for
@@ -94,6 +95,10 @@ class const SaveMenuCategoryRequest({
   /// Who makes the items in it. With `null` it stays as it is, and a new
   /// category is the bar's.
   final PrepStation? station,
+
+  /// When guests can order what is in it, or empty for always. With `null` it
+  /// stays as it is.
+  final List<WeeklyHoursDto>? hours,
 }) {
   /// Decodes a [SaveMenuCategoryRequest] from JSON.
   factory SaveMenuCategoryRequest.fromJson(Map<String, Object?> json) =>
@@ -101,6 +106,9 @@ class const SaveMenuCategoryRequest({
         id: field(json, 'id'),
         name: LocalizedText.fromJson(field(json, 'name')),
         station: stationField(json),
+        hours: json['hours'] == null
+            ? null
+            : listField(json, 'hours', WeeklyHoursDto.fromJson),
       );
 
   /// Serializes this request to JSON.
@@ -108,6 +116,8 @@ class const SaveMenuCategoryRequest({
     'id': ?id,
     'name': name.toJson(),
     'station': ?station?.name,
+    if (hours case final hours?)
+      'hours': [for (final some in hours) some.toJson()],
   };
 }
 

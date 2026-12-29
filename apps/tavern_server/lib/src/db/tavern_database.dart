@@ -275,6 +275,13 @@ final class TavernDatabase._(
       // said.
       VenueClock(_pool, timeZone: () => features.now.timeZone ?? 'UTC');
 
+  /// What the venue's clock shows, as if that were UTC, or `null` as long as
+  /// nobody has said in [features] where it is.
+  Future<DateTime?> localTimeOf(FeatureService features) async =>
+      features.now.timeZone == null
+      ? null
+      : (await clockOf(features).now()).local;
+
   /// When things on the menu cost less by the clock of [timeZone], as for
   /// [takeaway], while it [isOn].
   Future<HappyHourService> happyHours(

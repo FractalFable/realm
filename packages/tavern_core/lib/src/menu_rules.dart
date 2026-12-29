@@ -1,5 +1,9 @@
 import 'localized_text.dart';
 
+/// How many stretches of hours a category can have, such as one for weekdays and
+/// one for weekends.
+const maxServingHours = 7;
+
 /// The most characters that the name of an item or a category can have, in each
 /// language.
 const maxMenuNameLength = 120;

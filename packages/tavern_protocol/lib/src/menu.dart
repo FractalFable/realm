@@ -4,6 +4,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'happy_hours.dart';
 import 'json_fields.dart';
 import 'menu_options.dart';
+import 'weekly_hours.dart';
 
 /// One product a guest can order.
 @immutable
@@ -156,6 +157,14 @@ class const MenuCategoryDto._({
   /// Who makes the items in it.
   required final PrepStation station,
   required final List<MenuItemDto> items,
+
+  /// When guests can order what is in it, by the venue's clock. If empty, that
+  /// is always.
+  required final List<WeeklyHoursDto> hours,
+
+  /// Whether it is within [hours] now. The server says so, because only it knows
+  /// the venue's clock.
+  required final bool isServedNow,
 }) {
   /// Creates a validated [MenuCategoryDto].
   factory MenuCategoryDto({
@@ -163,11 +172,15 @@ class const MenuCategoryDto._({
     required LocalizedText name,
     required List<MenuItemDto> items,
     PrepStation station = .bar,
+    List<WeeklyHoursDto> hours = const [],
+    bool isServedNow = true,
   }) => MenuCategoryDto._(
     id: _requireId(id),
     name: name,
     station: station,
     items: List.unmodifiable(items),
+    hours: List.unmodifiable(hours),
+    isServedNow: isServedNow,
   );
 
   /// Decodes and validates a [MenuCategoryDto] from JSON. Without a station,
@@ -178,6 +191,8 @@ class const MenuCategoryDto._({
         name: LocalizedText.fromJson(field(json, 'name')),
         station: stationField(json) ?? .bar,
         items: listField(json, 'items', MenuItemDto.fromJson),
+        hours: listFieldOrEmpty(json, 'hours', WeeklyHoursDto.fromJson),
+        isServedNow: field<bool?>(json, 'isServedNow') ?? true,
       );
 
   /// Serializes this category to JSON.
@@ -186,6 +201,8 @@ class const MenuCategoryDto._({
     'name': name.toJson(),
     'station': station.name,
     'items': [for (final item in items) item.toJson()],
+    if (hours.isNotEmpty) 'hours': [for (final some in hours) some.toJson()],
+    if (!isServedNow) 'isServedNow': false,
   };
 
   /// Returns a copy with the given fields replaced.
@@ -194,11 +211,15 @@ class const MenuCategoryDto._({
     LocalizedText? name,
     PrepStation? station,
     List<MenuItemDto>? items,
+    List<WeeklyHoursDto>? hours,
+    bool? isServedNow,
   }) => MenuCategoryDto(
     id: id ?? this.id,
     name: name ?? this.name,
     station: station ?? this.station,
     items: items ?? this.items,
+    hours: hours ?? this.hours,
+    isServedNow: isServedNow ?? this.isServedNow,
   );
 
   @override
@@ -208,10 +229,19 @@ class const MenuCategoryDto._({
           other.id == id &&
           other.name == name &&
           other.station == station &&
-          listEquals(other.items, items);
+          listEquals(other.items, items) &&
+          listEquals(other.hours, hours) &&
+          other.isServedNow == isServedNow;
 
   @override
-  int get hashCode => Object.hash(id, name, station, Object.hashAll(items));
+  int get hashCode => Object.hash(
+    id,
+    name,
+    station,
+    Object.hashAll(items),
+    Object.hashAll(hours),
+    isServedNow,
+  );
 
   @override
   String toString() => 'MenuCategoryDto($id, ${items.length} items)';
@@ -290,10 +320,20 @@ class const MenuDto._({
       ...optionGroups.where((group) => group.id == id),
   ];
 
-  /// Whether guests can have [item]: it is not sold out, and neither is
-  /// everything that they would have to choose from.
-  bool canOrder(MenuItemDto item) =>
-      item.isAvailable && groupsOf(item).every((group) => group.isAnswerable);
+  /// Whether guests can have [item]: it is served now and not sold out, and
+  /// neither is everything that they would have to choose from. With [atAnyTime],
+  /// as for staff, it does not have to be served now.
+  bool canOrder(MenuItemDto item, {bool atAnyTime = false}) =>
+      item.isAvailable &&
+      (atAnyTime || isServedNow(item)) &&
+      groupsOf(item).every((group) => group.isAnswerable);
+
+  /// Whether the category of [item] is served now.
+  bool isServedNow(MenuItemDto item) => !categories.any(
+    (category) =>
+        !category.isServedNow &&
+        category.items.any((other) => other.id == item.id),
+  );
 
   /// This menu while [happyHours] are on, and no others.
   MenuDto during(Iterable<HappyHourDto> happyHours) => MenuDto(
@@ -309,6 +349,17 @@ class const MenuDto._({
         ),
     ],
     optionGroups: optionGroups,
+  );
+
+  /// This menu when the venue's own clock shows [local], as if that were UTC.
+  /// Without a clock, everything is served.
+  MenuDto servedAt(DateTime? local) => copyWith(
+    categories: [
+      for (final category in categories)
+        category.copyWith(
+          isServedNow: local == null || category.hours.areOnAt(local),
+        ),
+    ],
   );
 
   /// This menu for a venue that does not use options.

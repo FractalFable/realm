@@ -5,6 +5,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../activity/staff_changes.dart';
 import '../../stock/repositories/stock_ledger.dart';
+import 'category_hours.dart';
 import 'menu_changes.dart';
 import 'option_groups.dart';
 import 'postgres_menu_repository.dart';
@@ -123,13 +124,13 @@ WHERE id = @id RETURNING id::text''',
   Future<ApiResult<void>> saveCategory(
     SaveMenuCategoryRequest category, {
     required String by,
-  }) => _editOne(.category, category.id, by: by, (tx) {
+  }) => _editOne(.category, category.id, by: by, (tx) async {
     final values = {
       'name': category.name.toJson(),
       'station': category.station?.name,
     };
-    return switch (category.id) {
-      final id? => _changeOne(
+    final saved = switch (category.id) {
+      final id? => await _changeOne(
         tx,
         '''
 UPDATE menu_categories SET name = @name:jsonb,
@@ -137,12 +138,16 @@ UPDATE menu_categories SET name = @name:jsonb,
 WHERE id = @id RETURNING id::text''',
         {...values, 'id': id},
       ),
-      null => _changeOne(tx, '''
+      null => await _changeOne(tx, '''
 INSERT INTO menu_categories (id, position, name, station)
 SELECT gen_random_uuid()::text, coalesce(max(position) + 1, 0), @name:jsonb,
   coalesce(@station:text, 'bar')
 FROM menu_categories RETURNING id::text''', values),
     };
+    if ((saved.valueOrNull, category.hours) case (final id?, final hours?)) {
+      await saveCategoryHours(tx, id, hours);
+    }
+    return saved;
   });
 
   /// Moves a category by one place.

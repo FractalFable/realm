@@ -81,3 +81,4 @@ export 'src/venue_code_endpoints.dart';
 export 'src/venue_endpoints.dart';
 export 'src/weather.dart';
 export 'src/weather_endpoints.dart';
+export 'src/weekly_hours.dart';

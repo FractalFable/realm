@@ -22,6 +22,9 @@ enum ChangedPart {
   /// Who makes what is in a category.
   station,
 
+  /// When guests can order what is in a category.
+  hours,
+
   /// How many options of a group guests have to pick, and how many they can.
   range,
 

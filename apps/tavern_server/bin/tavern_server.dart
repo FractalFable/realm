@@ -377,6 +377,9 @@ Future<void> _serve() async {
       songs: database?.songs,
       reservations: reservations,
       features: features,
+      localTime: features == null
+          ? null
+          : () async => await database?.localTimeOf(features),
       // Without a database there is nowhere to keep anything.
       capabilities: () =>
           features?.capabilities ??

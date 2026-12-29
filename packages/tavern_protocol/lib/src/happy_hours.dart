@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 import 'package:tavern_core/tavern_core.dart';
 
 import 'json_fields.dart';
+import 'weekly_hours.dart';
 
 /// Some hours of the week in which things on the menu cost less, in the venue's
 /// local time.
@@ -35,24 +36,18 @@ class HappyHourDto({
   }
 
   /// Decodes a [HappyHourDto] from JSON.
-  factory HappyHourDto.fromJson(Map<String, Object?> json) => HappyHourDto(
-    id: field(json, 'id'),
-    days: listField<String, Weekday>(
-      json,
-      'days',
-      (name) =>
-          Weekday.values.asNameMap()[name] ??
-          (throw ArgumentError.value(name, 'days', 'Unknown weekday.')),
-    ).toSet(),
-    hours: OpeningPeriod(
-      opensAt: OpeningPeriod.parseTime(field(json, 'starts'), 'starts'),
-      closesAt: OpeningPeriod.parseTime(field(json, 'ends'), 'ends'),
-    ),
-    percentOff: field(json, 'percentOff'),
-    categoryIds: json['categoryIds'] == null
-        ? null
-        : listField<String, String>(json, 'categoryIds', (id) => id).toSet(),
-  );
+  factory HappyHourDto.fromJson(Map<String, Object?> json) {
+    final WeeklyHoursDto(:days, :hours) = .fromJson(json);
+    return HappyHourDto(
+      id: field(json, 'id'),
+      days: days,
+      hours: hours,
+      percentOff: field(json, 'percentOff'),
+      categoryIds: json['categoryIds'] == null
+          ? null
+          : listField<String, String>(json, 'categoryIds', (id) => id).toSet(),
+    );
+  }
 
   /// The days on which it starts, in the order of the week.
   final Set<Weekday> days = Set.unmodifiable(
@@ -64,28 +59,17 @@ class HappyHourDto({
       ? null
       : Set.unmodifiable(categoryIds);
 
+  /// When it is on.
+  late final WeeklyHoursDto _when = WeeklyHoursDto(days: days, hours: hours);
+
   /// Whether it is on when the venue's own clock shows [local], as if that were
   /// UTC.
-  bool isOnAt(DateTime local) {
-    final today = DateTime.utc(local.year, local.month, local.day);
-    final minute = local.hour * 60 + local.minute;
-    // One that began yesterday can still be on.
-    return [0, 1].any((daysAgo) {
-      final sinceMidnight = minute + daysAgo * OpeningPeriod.minutesPerDay;
-      return days.contains(
-            Weekday.of(today.subtract(Duration(days: daysAgo))),
-          ) &&
-          sinceMidnight >= hours.opensAt &&
-          sinceMidnight < hours.opensAt + hours.length;
-    });
-  }
+  bool isOnAt(DateTime local) => _when.isOnAt(local);
 
   /// Serializes this to JSON.
   Map<String, Object?> toJson() => {
     'id': id,
-    'days': [for (final day in days) day.name],
-    'starts': hours.opens,
-    'ends': hours.closes,
+    ..._when.toJson(),
     'percentOff': percentOff,
     'categoryIds': categoryIds?.toList(),
   };
