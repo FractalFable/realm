@@ -23,8 +23,12 @@ void main() {
   setUpAll(() async => postgres = await TestPostgres.start());
   tearDownAll(() => postgres.stop());
 
-  Future<OpenVenue> open([Map<String, String>? environment]) => openVenue(
+  Future<OpenVenue> open([
+    Map<String, String>? environment,
+    bool isCopy = true,
+  ]) => openVenue(
     postgres,
+    isCopy: isCopy,
     environment: environment ?? {'REALM_MASTER_KEY': _masterKey(1)},
   );
   Pool<void> connect(OpenVenue venue) {
@@ -234,8 +238,9 @@ FROM integration_credentials c''');
   });
 
   test('a key moved to another provider or venue does not open', () async {
-    final venue = await open();
-    final other = await open();
+    // Their ids must differ by what the migrations do.
+    final venue = await open(null, false);
+    final other = await open(null, false);
     await save(venue.boss);
     final pool = connect(venue);
     await pool.execute("UPDATE integration_credentials SET provider = 'email'");

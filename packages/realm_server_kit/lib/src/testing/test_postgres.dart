@@ -55,11 +55,16 @@ class TestPostgres._(
   String url(String name) =>
       'postgres://postgres@127.0.0.1:$_port/$name?sslmode=disable';
 
-  /// Creates an empty database and returns its name for [url] and [dumpSchema].
-  Future<String> createDatabase() async {
+  /// Creates a database and returns its name for [url] and [dumpSchema].
+  ///
+  /// It is empty, or a copy of the database [copyOf], to which nobody may be
+  /// connected.
+  Future<String> createDatabase({String? copyOf}) async {
     final name = 'test_${++_databases}';
     final admin = await Connection.openFromUrl(url('postgres'));
-    await admin.execute('CREATE DATABASE $name');
+    await admin.execute(
+      'CREATE DATABASE $name${copyOf == null ? '' : ' TEMPLATE $copyOf'}',
+    );
     await admin.close();
     return name;
   }
