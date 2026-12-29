@@ -70,8 +70,9 @@ GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_op
 # For `--shard`: seconds on a CI machine that tests three packages at once. The `tests`
 # jobs print the time of each package; correct these when the shares drift apart. What
 # has the machine for itself, as corsair_core and the static checks, counts three times.
+# So does most of tavern_server, whose tests use every core and wait for the others.
 SLOW_TESTS = {
-    "packages/corsair_core": 450, "apps/tavern_server": 360, "packages/corsair_table": 330,
+    "apps/tavern_server": 700, "packages/corsair_core": 400, "packages/corsair_table": 300,
     "apps/corsair_server": 160, "apps/corsair": 150, "packages/corsair_meta": 105,
     "packages/corsair_voyage": 85, "apps/realm_gallery": 80, "packages/corsair_decks": 80,
     "packages/corsair_lobby": 75, "apps/tavern_staff": 70, "apps/grimoire": 65,
