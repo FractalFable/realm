@@ -1,10 +1,5 @@
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:realm_core/realm_core.dart';
-
-/// Minimum trimmed character length of a Corsair player handle.
-const minHandleLength = 3;
-
-/// Maximum trimmed character length of a Corsair player handle.
-const maxHandleLength = 24;
 
 /// Validates an account email address using `realm_core` normalization.
 String? validatePlayerEmail(String? value) {
@@ -15,15 +10,13 @@ String? validatePlayerEmail(String? value) {
   return null;
 }
 
-/// Validates a player handle (3–24 trimmed characters).
-String? validatePlayerHandle(String? value) {
-  final trimmed = (value ?? '').trim();
-  final length = trimmed.runes.length;
-  if (length < minHandleLength || length > maxHandleLength) {
-    return 'Handle must be $minHandleLength–$maxHandleLength characters.';
-  }
-  return null;
-}
+/// Validates a player handle as the server does.
+String? validatePlayerHandle(String? value) =>
+    switch (checkHandle(value ?? '')) {
+      null => null,
+      .length => 'Handle must be $minHandleLength–$maxHandleLength characters.',
+      .characters => 'Use only letters, digits, spaces, _ and -.',
+    };
 
 /// Validates that a player who needs an invite has entered its code.
 String? validateInviteCode(String? value) =>

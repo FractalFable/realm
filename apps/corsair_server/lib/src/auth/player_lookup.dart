@@ -30,7 +30,8 @@ Future<ApiResult<FoundPlayer>> findPlayer(
 SELECT a.email, p.handle, a.role, a.disabled_at IS NOT NULL,
   a.password_hash IS NOT NULL
 FROM accounts a LEFT JOIN player_profiles p ON p.account_id = a.id
-WHERE a.email = @email:text OR lower(p.handle) = lower(@handle:text)'''),
+WHERE a.email = @email:text
+  OR ${handleKey('p.handle')} = ${handleKey('@handle:text')}'''),
     parameters: {
       // No handle has an @, so at most one of them can match.
       'email': normalizeEmail(emailOrHandle),

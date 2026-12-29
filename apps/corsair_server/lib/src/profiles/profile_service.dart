@@ -35,13 +35,7 @@ class ProfileService(final ProfileRepository _repository) {
   }) async {
     final handle = normalizeHandle(request.handle);
     if (handle == null) {
-      return Err(
-        ApiError(
-          code: .validationFailed,
-          message: 'Handle must be 3 to 24 letters, digits, spaces, _ or -.',
-          fieldErrors: const {'handle': 'invalid'},
-        ),
-      );
+      return Err(invalidHandle);
     }
     if (request.avatarSeed < 0) {
       return Err(

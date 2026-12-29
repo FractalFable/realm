@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_server/corsair_server.dart';
+import 'package:corsair_server/src/auth/player_lookup.dart';
 import 'package:postgres/postgres.dart' hide Endpoint;
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
@@ -154,6 +155,44 @@ SELECT '$mode', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
     await expectLater(insert('other'), throwsA(isA<ServerException>()));
     final rows = await pool.execute('SELECT count(*) FROM matches');
     expect(rows.single.single, 5);
+  });
+
+  test('players from before keep their handles, which are found', () async {
+    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+    addTearDown(() => before.deleteSync(recursive: true));
+    for (final file in _migrations.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0013') < 0) {
+        file.copySync('${before.path}/$name');
+      }
+    }
+    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+    addTearDown(pool.close);
+    Future<void> migrateTo(Directory directory) => migrate(pool, [
+      authMigrations(_authMigrations),
+      MigrationSource.fromDirectory('corsair', directory),
+    ]);
+
+    await migrateTo(before);
+    await pool.execute(
+      "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+    );
+    await pool.execute('''
+INSERT INTO player_profiles (account_id, handle)
+SELECT id, 'Ana_1' FROM accounts''');
+    await migrateTo(_migrations);
+    final found = await findPlayer(pool, 'ANA_1');
+    expect(found.valueOrNull?.handle, 'Ana_1');
+
+    // The index holds just what the server compares.
+    final plan = await pool.runTx((tx) async {
+      await tx.execute('SET LOCAL enable_seqscan = off');
+      return await tx.execute(
+        'EXPLAIN SELECT 1 FROM player_profiles '
+        "WHERE ${handleKey('handle')} = ${handleKey("'x'")}",
+      );
+    });
+    expect('$plan', contains('player_profiles_handle_key_idx'));
   });
 
   test('CorsairServerConfig parses defaults and validates values', () {
