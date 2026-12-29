@@ -704,6 +704,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('lunch that is over leaves a cart only with a word', (
+    tester,
+  ) async {
+    final over = _menu.copyWith(
+      categories: [
+        _menu.categories.single.copyWith(
+          hours: [
+            WeeklyHoursDto(
+              days: const {.monday},
+              hours: .parse(opens: '11:00', closes: '15:00'),
+            ),
+          ],
+          isServedNow: false,
+        ),
+      ],
+    );
+    final orders = FakeGuestOrderRepository();
+    await pump(
+      tester,
+      onlineOrdering: true,
+      tableCode: 'code-of-the-table',
+      orders: orders,
+      menus: [_menu, over],
+    );
+    Future<void> tap(String id) async {
+      await tester.tap(find.byKey(ValueKey('tavern_order_$id')));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('add_lemonade');
+    await tester.pump(MenuScreen.refreshEvery);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not served now'), findsOneWidget);
+    await tap('cart_button');
+    orders.errors.add(
+      ApiError(
+        code: .conflict,
+        message: 'Too late.',
+        fieldErrors: const {'items': 'notServed'},
+      ),
+    );
+    await tap('place_button');
+    expect(find.textContaining('is not served at this time'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not served now'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('calls the waiter only from a table that takes orders', (
     tester,
   ) async {

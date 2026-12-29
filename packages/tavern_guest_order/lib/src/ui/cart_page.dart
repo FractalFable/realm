@@ -112,11 +112,14 @@ class _CartPageState extends State<CartPage> {
               bloc: _cubit,
               builder: (context, state) => state.cart.isEmpty
                   ? Center(
-                      child: Text(
-                        state is CartRefused
-                            ? strings.explain(state.error)
-                            : strings.empty,
-                        textAlign: .center,
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          state is CartRefused
+                              ? strings.explain(state.error)
+                              : strings.empty,
+                          textAlign: .center,
+                        ),
                       ),
                     )
                   : _cart(state, strings),

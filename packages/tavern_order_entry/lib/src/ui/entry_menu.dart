@@ -88,12 +88,22 @@ class _EntryMenuState extends State<EntryMenu> {
         return switch (shown.elementAtOrNull(index - 1)) {
           final MenuCategoryDto category => Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Semantics(
-              header: true,
-              child: Text(
-                category.name.resolve(strings.name),
-                style: texts.name,
-              ),
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    category.name.resolve(strings.name),
+                    style: texts.name,
+                  ),
+                ),
+                if (!category.isServedNow)
+                  Text(
+                    strings.notServedNow(category),
+                    style: texts.small.copyWith(color: context.colors.inkSoft),
+                  ),
+              ],
             ),
           ),
           final MenuItemDto item => _item(

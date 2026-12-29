@@ -181,6 +181,88 @@ void main() {
     });
   }
 
+  group('hours of a category', () {
+    final menu = sampleMenu.copyWith(
+      categories: [
+        sampleMenu.categories.first.copyWith(
+          hours: [
+            WeeklyHoursDto(
+              days: const {.monday, .tuesday, .wednesday},
+              hours: .parse(opens: '11:00', closes: '15:00'),
+            ),
+            WeeklyHoursDto(
+              days: const {.sunday},
+              hours: .parse(opens: '10:00', closes: '14:00'),
+            ),
+          ],
+        ),
+        sampleMenu.categories.last,
+      ],
+    );
+    // 18 June 2029 is a Monday.
+    MenuDto at(int hour) => menu.servedAt(DateTime.utc(2029, 6, 18, hour));
+    double top(WidgetTester tester, String text) =>
+        tester.getTopLeft(find.text(text)).dy;
+
+    testWidgets('say when it is served, and what is comes first', (
+      tester,
+    ) async {
+      const hours = 'Mon–Wed 11:00–15:00; Sun 10:00–14:00';
+      await pump(tester, [Ok(at(12))]);
+      expect(find.text(hours), findsOneWidget);
+      expect(top(tester, 'Drinks'), lessThan(top(tester, 'Kitchen')));
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, [Ok(at(16))]);
+      expect(find.text('Not served now · $hours'), findsOneWidget);
+      expect(top(tester, 'Drinks'), greaterThan(top(tester, 'Kitchen')));
+      expect(find.text('€3.80'), findsNWidgets(2));
+      expect(find.text('Sold out'), findsOneWidget); // That one really is.
+    });
+
+    testWidgets('have texts that fit a small phone in every language', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final language in MenuLanguage.values) {
+        expect(language.days, hasLength(7));
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester, [Ok(at(16))], language: language);
+        await tester.scrollUntilVisible(
+          find.textContaining(language.notServed),
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('come and go while the menu is open', (tester) async {
+      await pump(tester, [Ok(at(10)), Ok(at(11)), Ok(at(11))]);
+      expect(find.textContaining('Not served now'), findsOneWidget);
+      // What is open above it may still offer something of this menu.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator))
+        ..push(
+          PageRouteBuilder<void>(
+            opaque: false,
+            pageBuilder: (_, _, _) => const SizedBox(),
+          ),
+        );
+      await tester.pumpAndSettle();
+      await tester.pump(MenuScreen.refreshEvery);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not served now'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await tester.pump(MenuScreen.refreshEvery);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not served now'), findsNothing);
+    });
+  });
+
   testWidgets('a happy hour shows both prices', (tester) async {
     final semantics = tester.ensureSemantics();
     final now = sampleMenu.during([

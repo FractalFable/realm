@@ -221,6 +221,27 @@ void main() {
     expect(cubit.state, CartOpen(Cart({CartItem(dearer): 1})));
   });
 
+  test('a cart that a newer menu would change waits for a refusal', () async {
+    final over = sampleMenu([lager.copyWith(isAvailable: false), soup]);
+    cubit
+      ..followMenu(sampleMenu([lager]))
+      ..setQuantity(CartItem(lager), 1)
+      ..followMenu(over)
+      ..setQuantity(CartItem(soup), 1); // Only the newer menu has it.
+    final both = Cart({CartItem(lager): 1, CartItem(soup): 1});
+    expect(cubit.state, CartOpen(both));
+
+    repository.errors.add(menuChanged);
+    await cubit.send(code);
+    expect(cubit.state, CartRefused(both, menuChanged));
+    cubit.followMenu(over);
+    expect(cubit.state, CartRefused(Cart({CartItem(soup): 1}), menuChanged));
+
+    final dearer = sampleItem('Soup', 900);
+    cubit.followMenu(sampleMenu([dearer]));
+    expect(cubit.state.cart, Cart({CartItem(soup): 1}));
+  });
+
   test('keeps the token if the page closes meanwhile', () async {
     cubit.setQuantity(CartItem(lager), 1);
     final sending = cubit.send(code);

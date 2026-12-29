@@ -145,6 +145,9 @@ class CartCubit extends Cubit<CartState> {
   PlaceOrderRequest? _sent;
   MenuDto? _menu;
 
+  /// Whether the server refused the cart because of a newer menu.
+  bool _needsMenu = false;
+
   @override
   void onChange(Change<CartState> change) {
     super.onChange(change);
@@ -181,9 +184,21 @@ class CartCubit extends Cubit<CartState> {
     }
   }
 
+  /// Takes over a [menu] that came while the guest looked at the last one. If
+  /// that would change the cart, the cart stays until the server refuses it, so
+  /// that nothing goes from it without a word.
+  void followMenu(MenuDto menu) {
+    if (_needsMenu || state.cart.withMenu(menu) == state.cart) {
+      updateMenu(menu);
+    } else {
+      _menu = null; // The last one says nothing about what the guest adds now.
+    }
+  }
+
   /// Takes over what [menu] says about the items in the cart.
   void updateMenu(MenuDto menu) {
     _menu = menu;
+    _needsMenu = false;
     final waiting = _waiting;
     _waiting = const [];
     final cart = waiting.fold(
@@ -247,6 +262,7 @@ class CartCubit extends Cubit<CartState> {
     switch (result) {
       case Ok(:final value):
         _note = '';
+        _needsMenu = false;
         if (!isClosed) {
           emit(CartOpen(Cart()));
           onPlaced(value);
@@ -263,6 +279,7 @@ class CartCubit extends Cubit<CartState> {
           final menu = _menu;
           emit(CartRefused(menu == null ? cart : cart.withMenu(menu), error));
           if (error.code == .conflict) {
+            _needsMenu = true;
             onMenuChanged();
           }
         }

@@ -463,7 +463,7 @@ class _Ordering extends StatelessWidget {
         BlocListener<MenuCubit, MenuState>(
           listener: (context, state) {
             if (state case MenuReady(:final menu)) {
-              context.read<CartCubit>().updateMenu(menu);
+              context.read<CartCubit>().followMenu(menu);
             }
           },
         ),

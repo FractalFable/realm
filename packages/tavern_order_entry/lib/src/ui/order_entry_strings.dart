@@ -29,6 +29,8 @@ enum OrderEntryStrings {
     all: 'All',
     nothingFound: 'Nothing on the menu matches.',
     soldOut: 'Sold out',
+    notServed: 'Guests cannot order this now',
+    days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     contains: 'Contains',
     pickFirst: 'Pick the options first',
     add: 'Add',
@@ -77,6 +79,8 @@ enum OrderEntryStrings {
     all: 'Vse',
     nothingFound: 'Na meniju ni ničesar takega.',
     soldOut: 'Razprodano',
+    notServed: 'Gostje tega zdaj ne morejo naročiti',
+    days: ['pon.', 'tor.', 'sre.', 'čet.', 'pet.', 'sob.', 'ned.'],
     contains: 'Vsebuje',
     pickFirst: 'Najprej izberite možnosti',
     add: 'Dodaj',
@@ -125,6 +129,8 @@ enum OrderEntryStrings {
     required this.all,
     required this.nothingFound,
     required this.soldOut,
+    required this.notServed,
+    required this.days,
     required this.contains,
     required this.pickFirst,
     required this.add,
@@ -167,6 +173,10 @@ enum OrderEntryStrings {
   final String all;
   final String nothingFound;
   final String soldOut;
+  final String notServed;
+
+  /// Short names, from Monday.
+  final List<String> days;
   final String contains;
   final String pickFirst;
   final String add;
@@ -235,6 +245,13 @@ enum OrderEntryStrings {
     (en, final min, final max) => 'Pick $min to $max',
     (sl, final min, final max) => 'Izberite od $min do $max',
   };
+
+  /// Says that [category] is only for guests who asked in time, such as
+  /// `Guests cannot order this now · Mon–Fri 11:00–15:00`.
+  String notServedNow(MenuCategoryDto category) => [
+    notServed,
+    [for (final hours in category.hours) hours.describe(days)].join('; '),
+  ].join(' · ');
 
   /// Says why the server did not take the order.
   String explain(ApiError error) => switch (error) {

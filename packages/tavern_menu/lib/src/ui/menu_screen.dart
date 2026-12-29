@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -8,9 +10,13 @@ import '../cubit/menu_cubit.dart';
 import 'menu_strings.dart';
 
 /// The guest menu. Needs a [MenuCubit] above it.
-class MenuScreen extends StatelessWidget {
+class MenuScreen extends StatefulWidget {
   /// Creates the menu screen in [language].
   const MenuScreen({required this.language, super.key, this.itemAction});
+
+  /// How often it fetches the menu again while it is open, and takes it if
+  /// nothing is open above it, such as the choices for an item of this menu.
+  static const refreshEvery = Duration(minutes: 2);
 
   /// Language for the screen and the venue's own texts.
   final MenuLanguage language;
@@ -19,29 +25,55 @@ class MenuScreen extends StatelessWidget {
   final Widget Function(MenuDto menu, MenuItemDto item)? itemAction;
 
   @override
+  State<MenuScreen> createState() => _MenuScreenState();
+}
+
+class _MenuScreenState extends State<MenuScreen> {
+  late final Timer _refreshing;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshing = Timer.periodic(
+      MenuScreen.refreshEvery,
+      (_) => unawaited(
+        context.read<MenuCubit>().refresh(
+          canTake: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshing.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => BlocBuilder<MenuCubit, MenuState>(
     builder: (context, state) => switch (state) {
       MenuLoading() => Center(
-        child: RealmSpinner(semanticsLabel: language.loading),
+        child: RealmSpinner(semanticsLabel: widget.language.loading),
       ),
       MenuFailure() => _Message(
-        text: language.failed,
+        text: widget.language.failed,
         action: Semantics(
           identifier: 'tavern_menu_retry_button',
           child: RealmButton(
             key: const ValueKey('tavern_menu_retry_button'),
             onPressed: context.read<MenuCubit>().load,
-            child: Text(language.retry),
+            child: Text(widget.language.retry),
           ),
         ),
       ),
       MenuReady(:final menu)
           when menu.categories.every((category) => category.items.isEmpty) =>
-        _Message(text: language.empty),
+        _Message(text: widget.language.empty),
       MenuReady() => _MenuList(
         state: state,
-        language: language,
-        itemAction: itemAction,
+        language: widget.language,
+        itemAction: widget.itemAction,
       ),
     },
   );
@@ -110,12 +142,21 @@ class _MenuList extends StatelessWidget {
                   ),
                 ),
               ),
+              if (category.hours.isNotEmpty)
+                Text(
+                  language.served(category),
+                  key: ValueKey('tavern_menu_hours_${category.id}'),
+                  style: context.texts.body.copyWith(
+                    color: context.colors.inkSoft,
+                  ),
+                ),
               for (final item in category.items) ...[
                 _MenuItemTile(
                   key: ValueKey('tavern_menu_item_${item.id}'),
                   item: item,
                   groups: state.menu.groupsOf(item),
-                  isAvailable: state.menu.canOrder(item),
+                  isAvailable: state.menu.canOrder(item, atAnyTime: true),
+                  isServedNow: category.isServedNow,
                   language: language,
                 ),
                 if (itemAction case final build? when state.menu.canOrder(item))
@@ -173,6 +214,7 @@ class _MenuItemTile extends StatelessWidget {
     required this.item,
     required this.groups,
     required this.isAvailable,
+    required this.isServedNow,
     required this.language,
     super.key,
   });
@@ -182,13 +224,16 @@ class _MenuItemTile extends StatelessWidget {
   /// What guests can choose about it.
   final List<OptionGroupDto> groups;
   final bool isAvailable;
+  final bool isServedNow;
   final MenuLanguage language;
 
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:texts, :colors) = RealmStyle.of(context);
     final muted = colors.inkSoft;
-    final titleStyle = texts.name.copyWith(color: isAvailable ? null : muted);
+    final titleStyle = texts.name.copyWith(
+      color: isAvailable && isServedNow ? null : muted,
+    );
     final allergens = _names(item.allergens);
     return MergeSemantics(
       child: Padding(
