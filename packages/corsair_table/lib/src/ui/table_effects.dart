@@ -1183,8 +1183,8 @@ class const _Blow({
 }
 
 /// Whose turn starts, in large letters on a dark band across both boards, through
-/// which the cards can still be seen. The band opens while the letters land from
-/// close up. They stay for a moment, and fade away towards the player.
+/// which the cards can only just be seen. The band opens while the letters land
+/// from close up. They stay for a moment, and fade away towards the player.
 class const _TurnBanner({
   required final String text,
   required final bool own,
@@ -1206,7 +1206,7 @@ class const _TurnBanner({
       key: const ValueKey('corsair_turn_band'),
       height: size * 1.6,
       child: ColoredBox(
-        color: BannerColors.dark.withValues(alpha: 0.62),
+        color: BannerColors.sheet,
         child: Column(
           mainAxisAlignment: .spaceBetween,
           crossAxisAlignment: .stretch,
