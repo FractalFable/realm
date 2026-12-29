@@ -81,6 +81,28 @@ class LiveConnection {
   /// Goes up with every try, so that a late answer to an old one is dropped.
   int _turn = 0;
 
+  /// What the server should know about this screen.
+  String? _said;
+
+  /// Tells the server [text], now or as soon as there is a connection, and
+  /// again on each new one. A later text replaces it.
+  void say(String text) {
+    _said = text;
+    _tell();
+  }
+
+  void _tell() {
+    if (_said case final text?) {
+      try {
+        _socket?.sendText(text);
+        // The browser and the server's own library throw different things.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (_) {
+        // It is closed, which arrives as an event of its own.
+      }
+    }
+  }
+
   /// What happens. Only one can listen, and the connection ends when they stop.
   Stream<LiveSignal> get signals => _signals.stream;
 
@@ -100,6 +122,7 @@ class LiveConnection {
         return _close(socket);
       }
       _socket = socket;
+      _tell();
       var isConnected = false;
       _events = socket.events.listen(
         (event) {

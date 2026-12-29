@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -242,6 +243,29 @@ void main() {
     tearDown(() async {
       await cubit.close();
       await repo.dispose();
+    });
+
+    testWidgets('shows who is online only while that is known', (tester) async {
+      await cubit.load();
+      final card = find.byKey(const ValueKey('corsair_lobby_online_card'));
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+      expect(card, findsOneWidget);
+      expect(find.text('Captain (you)'), findsOneWidget);
+
+      repo.emitSignal(const LiveLost());
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+
+      repo.emitSignal(const LiveConnected());
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      await pumpLobby(
+        tester,
+        cubit: cubit,
+        decks: sampleDecks(),
+        access: .signedOut,
+      );
+      expect(card, findsNothing);
     });
 
     testWidgets('shows loading then failure and recovers on Retry', (
@@ -620,9 +644,12 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(
-        find.byKey(const ValueKey('corsair_lobby_dismiss_error_button')),
+      final dismiss = find.byKey(
+        const ValueKey('corsair_lobby_dismiss_error_button'),
       );
+      // It is at the top, and the field for the code is further down.
+      await tester.ensureVisible(dismiss);
+      await tester.tap(dismiss);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('corsair_lobby_error_banner')),

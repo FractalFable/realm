@@ -86,6 +86,21 @@ abstract final class CorsairRoutes {
   /// Signed-in player profile, ratings, and account controls.
   static const String profile = '/profile';
 
+  /// What others hear of a player who is at [path].
+  static PlayerPlace placeOf(String path) {
+    bool isIn(String base) => path == base || path.startsWith('$base/');
+    return switch (path) {
+      _ when isIn(lobby) => .lobby,
+      _ when isIn(decks) => .decks,
+      _ when isIn(catalog) => .cards,
+      _ when isIn('/match') => .table,
+      _ when isIn(voyage) => .voyage,
+      _ when isIn(arena) => .arena,
+      _ when isIn('/play') || isIn(learnMatch) => .solo,
+      _ => .other,
+    };
+  }
+
   /// Builds the concrete path for online match [matchId].
   static String match(String matchId) =>
       '/match/${Uri.encodeComponent(matchId)}';

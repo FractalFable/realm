@@ -16,6 +16,7 @@ import '../config/corsair_server_config.dart';
 import '../decks/deck_endpoints.dart';
 import '../decks/deck_service.dart';
 import '../live/match_socket_hub.dart';
+import '../live/online_players.dart';
 import '../live/shared_match_hub.dart';
 import '../matches/match_endpoints.dart';
 import '../matches/match_service.dart';
@@ -53,6 +54,7 @@ RelicApp createCorsairServerApp({
   ArenaService? arena,
   MatchService? matches,
   LiveHub? live,
+  OnlinePlayers? onlinePlayers,
   MatchSocketHub? matchSockets,
   SharedMatchHub? sharedMatches,
   bool? trustProxy,
@@ -172,11 +174,18 @@ RelicApp createCorsairServerApp({
           );
         }
         if (live != null) {
-          app.serveLive(
+          app.serveLive<CurrentSession>(
             '/api/v1/ws',
             live,
             SessionAuthenticator.inBackground(auth),
+            onScreen: onlinePlayers == null
+                ? null
+                : (session) => onlinePlayers.add(
+                    session.details.accountId,
+                    () => auth.isStillOpen(session),
+                  ),
           );
+          onlinePlayers?.register(app, auth);
         }
         matchSockets?.register(app, auth);
         sharedMatches?.register(app, auth);

@@ -354,6 +354,91 @@ void main() {
       },
     );
 
+    group('who is online', () {
+      const ana = OnlinePlayerDto(
+        accountId: 'a',
+        handle: 'Ana',
+        place: .lobby,
+        isYou: true,
+      );
+      const ben = OnlinePlayerDto(
+        accountId: 'b',
+        handle: 'Ben',
+        place: .voyage,
+      );
+      Future<LobbyCubit> open(FakeLobbyRepository repo) async {
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.load();
+        return cubit;
+      }
+
+      List<OnlinePlayerDto> shown(LobbyCubit cubit) =>
+          (cubit.state as LobbyReady).onlinePlayers;
+
+      test('follows those who come, and start or end a match', () async {
+        repo.onlinePlayers = const [ana];
+        final cubit = await open(repo);
+        expect(shown(cubit), [ana]);
+        repo
+          ..onlinePlayers = const [ana, ben]
+          ..emitLiveEvent(CorsairLiveEvents.playersChanged);
+        await pumpEventQueue();
+        expect(shown(cubit), [ana, ben]);
+        repo
+          ..onlinePlayers = const [ana]
+          ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+        await pumpEventQueue();
+        expect(shown(cubit), [ana]);
+      });
+
+      test('is not known without a connection, and comes back', () async {
+        repo.onlinePlayers = const [ana, ben];
+        final cubit = await open(repo);
+        repo.emitSignal(const LiveLost());
+        await pumpEventQueue();
+        expect(shown(cubit), isEmpty);
+        repo.emitSignal(const LiveConnected());
+        await pumpEventQueue();
+        expect(shown(cubit), [ana, ben]);
+      });
+
+      test('an old server that does not know it is no error', () async {
+        repo.listOnlinePlayersError = ApiError(
+          code: .notFound,
+          message: 'Nothing here.',
+        );
+        final cubit = await open(repo);
+        expect(shown(cubit), isEmpty);
+        expect((cubit.state as LobbyReady).errorMessage, isNull);
+      });
+
+      test('an older answer that comes late changes nothing', () async {
+        final slow = _HeldPlayersRepository();
+        addTearDown(slow.dispose);
+        final cubit = LobbyCubit(slow);
+        addTearDown(cubit.close);
+        unawaited(cubit.load());
+        await pumpEventQueue();
+        slow.emitLiveEvent(CorsairLiveEvents.playersChanged);
+        await pumpEventQueue();
+        slow.answers[1].complete(const Ok([ana]));
+        await pumpEventQueue();
+        slow.answers[0].complete(const Ok([ana, ben]));
+        await pumpEventQueue();
+        expect(shown(cubit), [ana]);
+
+        // Nor one that was asked for before the connection was lost.
+        slow
+          ..emitLiveEvent(CorsairLiveEvents.playersChanged)
+          ..emitSignal(const LiveLost());
+        await pumpEventQueue();
+        slow.answers[2].complete(const Ok([ana, ben]));
+        await pumpEventQueue();
+        expect(shown(cubit), isEmpty);
+      });
+    });
+
     test(
       'hosted room transitioning to active via roomsChanged sets activeMatchId',
       () async {
@@ -976,6 +1061,18 @@ final class _HeldActiveMatchRepository extends FakeLobbyRepository {
   @override
   Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() {
     final answer = Completer<ApiResult<ActiveMatchSummaryDto?>>();
+    answers.add(answer);
+    return answer.future;
+  }
+}
+
+/// Answers who is online only when the test says so.
+final class _HeldPlayersRepository extends FakeLobbyRepository {
+  final List<Completer<ApiResult<List<OnlinePlayerDto>>>> answers = [];
+
+  @override
+  Future<ApiResult<List<OnlinePlayerDto>>> listOnlinePlayers() {
+    final answer = Completer<ApiResult<List<OnlinePlayerDto>>>();
     answers.add(answer);
     return answer.future;
   }

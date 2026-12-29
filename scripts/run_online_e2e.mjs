@@ -5,7 +5,8 @@
 // one of them, a connection that says nothing any more, one that breaks,
 // leaving the table and coming back, the end, another match, and one in the
 // arena. Each sees the playmat and sleeves that the other one has chosen, also a
-// picture from the device of the other. Somebody else watches one of the matches,
+// picture from the device of the other, and finds the other in the list of those
+// who are online. Somebody else watches one of the matches,
 // and then the voyage of one of the two. Real app, real server, and an empty
 // Postgres that is gone afterwards.
 //
@@ -338,6 +339,8 @@ async function watchVoyage(cleo, ana) {
     await ana.tap(step);
   }
   await ana.until('the fight', isInMatch);
+  await cleo.until('Ana on the voyage', (things) =>
+    things.some(({ label }) => label.includes('Ana') && label.includes('On a Voyage')));
   await cleo.until('the voyage in the list', (things) => things.some(({ label }) => /Spectate Ana vs /.test(label)));
   await cleo.page.mouse.move(960, 540);
   await cleo.page.mouse.wheel(0, 3000);
@@ -421,6 +424,14 @@ try {
     await player.tap('corsair_look_mat_planks');
     await player.open('/lobby');
   }
+
+  // Each finds the other among those who are online, and where they are.
+  const isDoing = (name, what) => (things) => things.some(({ label }) => label.includes(name) && label.includes(what));
+  await ana.until('Ben in the lobby', isDoing('Ben', 'In the lobby'));
+  await ben.until('Ana in the lobby', isDoing('Ana', 'In the lobby'));
+  await ben.tap('corsair_nav_decks');
+  await ana.until('Ben at his decks', isDoing('Ben', 'Working on a deck'));
+  await ben.tap('corsair_nav_lobby');
 
   // A new account has made no deck yet.
   await ana.tap('Create Room');
@@ -520,6 +531,9 @@ try {
   await seesLooks();
 
   const cleo = await enter('Cleo', { viewport: { width: 1920, height: 1080 } });
+  await cleo.until('who plays whom', (things) =>
+    isDoing('Ana', 'Playing Ben')(things) && isDoing('Ben', 'Playing Ana')(things));
+  await cleo.shot('online_players');
   await cleo.tap('Spectate');
   await cleo.until('the match of both', isInMatch);
   for (const { name } of players.slice(0, 2)) await cleo.sees(name);

@@ -31,6 +31,7 @@ final class LobbyReady extends LobbyState {
     required this.queueStatus,
     required List<ReplaySummaryDto> replays,
     List<LiveMatchSummaryDto> liveMatches = const [],
+    List<OnlinePlayerDto> onlinePlayers = const [],
     List<LeaderboardEntryDto> leaderboard = const [],
     this.leaderboardMode = .ranked,
     this.leaderboardLoading = false,
@@ -42,6 +43,7 @@ final class LobbyReady extends LobbyState {
   }) : rooms = List.unmodifiable(rooms),
        replays = List.unmodifiable(replays),
        liveMatches = List.unmodifiable(liveMatches),
+       onlinePlayers = List.unmodifiable(onlinePlayers),
        leaderboard = List.unmodifiable(leaderboard);
 
   /// Open public rooms and active spectatable rooms.
@@ -55,6 +57,9 @@ final class LobbyReady extends LobbyState {
 
   /// Active matches open to spectators.
   final List<LiveMatchSummaryDto> liveMatches;
+
+  /// Who has the app open, the player first. Empty while it is not known.
+  final List<OnlinePlayerDto> onlinePlayers;
 
   /// Top players ordered by rating for [leaderboardMode].
   final List<LeaderboardEntryDto> leaderboard;
@@ -89,6 +94,7 @@ final class LobbyReady extends LobbyState {
     MatchmakingStatusDto? queueStatus,
     List<ReplaySummaryDto>? replays,
     List<LiveMatchSummaryDto>? liveMatches,
+    List<OnlinePlayerDto>? onlinePlayers,
     List<LeaderboardEntryDto>? leaderboard,
     QueueMode? leaderboardMode,
     bool? leaderboardLoading,
@@ -102,6 +108,7 @@ final class LobbyReady extends LobbyState {
     queueStatus: queueStatus ?? this.queueStatus,
     replays: replays ?? this.replays,
     liveMatches: liveMatches ?? this.liveMatches,
+    onlinePlayers: onlinePlayers ?? this.onlinePlayers,
     leaderboard: leaderboard ?? this.leaderboard,
     leaderboardMode: leaderboardMode ?? this.leaderboardMode,
     leaderboardLoading: leaderboardLoading ?? this.leaderboardLoading,
@@ -128,6 +135,7 @@ final class LobbyReady extends LobbyState {
           _queueStatusEqual(other.queueStatus, queueStatus) &&
           _replaysEqual(other.replays, replays) &&
           _listEqual(other.liveMatches, liveMatches) &&
+          _listEqual(other.onlinePlayers, onlinePlayers) &&
           _listEqual(other.leaderboard, leaderboard) &&
           other.leaderboardMode == leaderboardMode &&
           other.leaderboardLoading == leaderboardLoading &&
@@ -143,6 +151,7 @@ final class LobbyReady extends LobbyState {
     _queueStatusHash(queueStatus),
     Object.hashAll(replays.map(_replayHash)),
     Object.hashAll(liveMatches),
+    Object.hashAll(onlinePlayers),
     Object.hashAll(leaderboard),
     leaderboardMode,
     leaderboardLoading,

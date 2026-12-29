@@ -3,10 +3,22 @@ import 'dart:convert';
 
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:relic/relic.dart' hide Result;
+import 'package:web_socket/web_socket.dart' show TextDataReceived;
 
 import 'endpoint_handler.dart';
 import 'json_response.dart';
 import 'socket_route.dart';
+
+/// What a server wants to know of one screen that listens to a [LiveHub].
+///
+/// Neither function may throw: nobody is there to catch it.
+class const LiveScreen({
+  /// The screen says something. It can be anything, of any length.
+  required final void Function(String text) onText,
+
+  /// The screen is gone.
+  required final void Function() onGone,
+});
 
 /// Tells every connected screen that something has changed.
 ///
@@ -40,7 +52,7 @@ class LiveHub({
     }
   }
 
-  void _add(RelicWebSocket socket) {
+  void _add(RelicWebSocket socket, LiveScreen Function()? onScreen) {
     if (!hasRoom) {
       // Others took the last places while this one was connecting.
       unawaited(socket.tryClose(1001, 'Too many screens.'));
@@ -48,9 +60,17 @@ class LiveHub({
     }
     socket.pingInterval = heartbeatInterval; // Finds dead ones.
     _sockets.add(socket);
-    // Nobody has anything to say here, but an unread stream would pile up.
-    socket.events.listen((_) {}, onError: (_) {});
-    unawaited(socket.done.whenComplete(() => _remove(socket)));
+    final screen = onScreen?.call();
+    // Also if nobody wants to know, because an unread stream would pile up.
+    socket.events.listen((event) {
+      if (event is TextDataReceived) screen?.onText(event.text);
+    }, onError: (_) {});
+    unawaited(
+      socket.done.whenComplete(() {
+        _remove(socket);
+        screen?.onGone();
+      }),
+    );
     _send(socket, _event(LiveEvent.heartbeat));
     _heartbeat ??= Timer.periodic(
       heartbeatInterval,
@@ -89,13 +109,23 @@ class LiveHub({
 /// Lets screens listen to a [LiveHub].
 extension LiveRoute on RelicApp {
   /// Serves [hub] as a WebSocket at [path] to those that [authenticator] lets
-  /// through, as [SocketRoute.serveSocket] does.
-  void serveLive<P>(String path, LiveHub hub, Authenticator<P> authenticator) =>
-      serveSocket(
-        path,
-        authenticator,
-        (_, _) => hub.hasRoom
-            ? WebSocketUpgrade(hub._add)
-            : jsonError(503, 'serviceUnavailable', 'Too many screens.'),
-      );
+  /// through, as [SocketRoute.serveSocket] does. [onScreen] is called for each
+  /// that connects.
+  void serveLive<P>(
+    String path,
+    LiveHub hub,
+    Authenticator<P> authenticator, {
+    LiveScreen Function(P sender)? onScreen,
+  }) => serveSocket(
+    path,
+    authenticator,
+    (_, sender) => hub.hasRoom
+        ? WebSocketUpgrade(
+            (socket) => hub._add(
+              socket,
+              onScreen == null ? null : () => onScreen(sender),
+            ),
+          )
+        : jsonError(503, 'serviceUnavailable', 'Too many screens.'),
+  );
 }

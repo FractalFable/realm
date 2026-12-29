@@ -11,6 +11,7 @@ import 'package:web_socket/web_socket.dart';
 
 class _FakeSocket implements WebSocket {
   final StreamController<WebSocketEvent> server = StreamController();
+  final List<String> said = [];
   bool isClosed = false;
 
   void say(LiveEvent event) =>
@@ -34,7 +35,8 @@ class _FakeSocket implements WebSocket {
   void sendBytes(Uint8List b) => throw UnimplementedError();
 
   @override
-  void sendText(String s) => throw UnimplementedError();
+  void sendText(String s) =>
+      isClosed ? throw WebSocketConnectionClosed() : said.add(s);
 }
 
 LiveEvent _event(String type) =>
@@ -46,6 +48,7 @@ void main() {
   late List<_FakeSocket> sockets;
   late List<LiveSignal> heard;
   late bool isDown;
+  late LiveConnection connection;
   late StreamSubscription<LiveSignal> listening;
 
   void run(void Function(FakeAsync time) test) => fakeAsync((time) {
@@ -53,7 +56,7 @@ void main() {
     sockets = [];
     heard = [];
     isDown = false;
-    final connection = LiveConnection(
+    connection = LiveConnection(
       config: ClientEndpointConfig(
         apiBaseUrl: Uri.parse('https://example.com'),
       ),
@@ -112,6 +115,29 @@ void main() {
       sockets.last.say(_heartbeat);
       time.flushMicrotasks();
       expect(heard, [const LiveConnected()]);
+    });
+  });
+
+  test('says the last thing again on each new connection', () {
+    run((time) {
+      expect(sockets.single.said, isEmpty);
+      connection
+        ..say('a')
+        ..say('b');
+      expect(sockets.single.said, ['a', 'b']);
+      isDown = true;
+      sockets.single.server.add(CloseReceived(1001));
+      time.flushMicrotasks();
+      connection.say('c'); // Nobody hears it yet.
+      isDown = false;
+      time.elapse(const Duration(seconds: 5));
+      expect(sockets, hasLength(2));
+      expect(sockets.last.said, ['c']);
+
+      // It is closed, but nobody has said so yet.
+      sockets.last.isClosed = true;
+      connection.say('d');
+      expect(sockets.last.said, ['c']);
     });
   });
 

@@ -171,6 +171,7 @@ Future<RunningCorsairServer> openCorsairServer(
     arena: database.arena,
     matches: database.matches,
     live: database.live,
+    onlinePlayers: database.onlinePlayers,
     matchSockets: database.matchSockets,
     sharedMatches: sharedMatches ?? database.sharedMatches,
   );
