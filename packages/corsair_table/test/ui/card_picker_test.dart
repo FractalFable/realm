@@ -389,6 +389,52 @@ void main() {
     });
   }
 
+  for (final size in const [Size(1920, 1009), Size(1280, 560)]) {
+    testWidgets('the Life card that asks gets large below the mouse at $size', (
+      tester,
+    ) async {
+      final definition = catalog.search().firstWhere(
+        (card) => card.triggerText.isNotEmpty,
+      );
+      await show(
+        tester,
+        start.copyWith(
+          pendingPrompt: LifeTriggerPrompt(
+            player: .p1,
+            lifeCard: CardInstance(instanceId: 'life', cardId: definition.id),
+          ),
+        ),
+        size: size,
+      );
+      final preview = _key('corsair_card_preview');
+      final small = tester.getRect(_key('corsair_question_card'));
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      Future<void> hover(Offset place) async {
+        await mouse.moveTo(place);
+        await tester.pump(CardPreviewHost.delay);
+        await tester.pumpAndSettle();
+      }
+
+      await hover(small.center);
+      expect(tester.widget<CardPreview>(preview).card.definition, definition);
+      final large = tester.getRect(preview);
+      expect((Offset.zero & size).expandToInclude(large), Offset.zero & size);
+      expect(large.overlaps(small), isFalse);
+      expect(large.height, greaterThan(small.height * 2));
+
+      await hover(tester.getCenter(_key('corsair_activate_trigger')));
+      expect(preview, findsNothing);
+
+      // It goes away together with the card, also if the pointer stays.
+      await hover(small.center);
+      expect(preview, findsOneWidget);
+      await tap(tester, 'corsair_panel_toggle');
+      expect(preview, findsNothing);
+    });
+  }
+
   testWidgets('a few cards to choose from leave the table in sight', (
     tester,
   ) async {
