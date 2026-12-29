@@ -42,6 +42,9 @@ class const EnergyPool({
 
   /// The player held on, left the pool, and let go at this place on the page.
   required final ValueChanged<Offset> onLetGo,
+
+  /// Whether the number is below the picture, with how much there could be.
+  final bool isUpright = false,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -116,6 +119,7 @@ class _EnergyPoolState extends State<EnergyPool> {
       fontWeight: .w800,
       height: 1.1,
     );
+    final ofTotal = widget.isUpright ? '/${widget.total}' : '';
     void take(Intent _) => _take();
     return Semantics(
       identifier: 'corsair_energy_pool',
@@ -158,9 +162,10 @@ class _EnergyPoolState extends State<EnergyPool> {
                   ),
                 ),
               ),
-              child: Row(
+              child: Flex(
+                direction: widget.isUpright ? .vertical : .horizontal,
                 mainAxisSize: .min,
-                spacing: 8,
+                spacing: widget.isUpright ? 2 : 8,
                 children: [
                   AnimatedOpacity(
                     opacity: isEnabled ? 1 : 0.55,
@@ -182,14 +187,14 @@ class _EnergyPoolState extends State<EnergyPool> {
                   ),
                   // As wide as the longest number, so that nothing moves.
                   Stack(
-                    alignment: .centerLeft,
+                    alignment: widget.isUpright ? .center : .centerLeft,
                     children: [
                       Visibility.maintain(
                         visible: false,
-                        child: Text('${widget.total}', style: number),
+                        child: Text('${widget.total}$ofTotal', style: number),
                       ),
                       Text(
-                        '${widget.count}',
+                        '${widget.count}$ofTotal',
                         key: const ValueKey('corsair_energy_pool_count'),
                         style: number,
                       ),

@@ -1466,32 +1466,31 @@ void main() {
       tester,
     ) async {
       final repo = await pump(tester, size);
-      Rect panel() => tester.getRect(
+      // The one button beside the table.
+      Rect button() => tester.getRect(
         find.byWidgetPredicate(
           (widget) => const [
-            ValueKey('corsair_turn_status'),
-            ValueKey('corsair_selected_status'),
-            ValueKey('corsair_battle_banner'),
+            ValueKey('corsair_end_turn'),
+            ValueKey('corsair_pass_counter'),
           ].contains(widget.key),
         ),
       );
       Future<void> expectStill(List<String> cards) async {
-        final before = panel();
+        final before = button();
         for (final card in cards) {
           await tester.tap(_key(card));
           await tester.pumpAndSettle();
           final unselect = _key('corsair_unselect');
           expect(unselect.hitTestable(), findsOneWidget, reason: card);
-          expect(panel().bottom, before.bottom, reason: card);
-          expect(panel().top, lessThan(before.top + 1), reason: card);
+          expect(button(), before, reason: card);
           expect(
-            tester.getRect(unselect).bottom,
-            lessThanOrEqualTo(panel().top),
+            tester.getRect(unselect).right,
+            lessThan(before.left),
             reason: card,
           );
           await tester.tap(unselect);
           await tester.pumpAndSettle();
-          expect(panel(), before, reason: card);
+          expect(button(), before, reason: card);
         }
       }
 

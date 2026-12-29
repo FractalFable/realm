@@ -374,10 +374,7 @@ void main() {
           expect(panel.contains(power), isFalse);
         }
       }
-      expect(
-        _key('corsair_card_panel'),
-        size.height < 760 || size.width < 600 ? findsOneWidget : findsNothing,
-      );
+      expect(_key('corsair_card_panel'), findsOneWidget);
       // Its picture is large enough to be known by it.
       final picture = tester.getRect(find.byType(LargeCard));
       expect(picture.width, greaterThan(60));

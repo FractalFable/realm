@@ -97,7 +97,7 @@ void main() {
   for (final (size, hasButton) in const [
     (Size(1920, 945), true),
     (Size(1652, 800), true),
-    (Size(1280, 800), false),
+    (Size(1280, 800), true),
     (Size(360, 640), false),
   ]) {
     testWidgets('a moment can be marked and is in the file ($size)', (

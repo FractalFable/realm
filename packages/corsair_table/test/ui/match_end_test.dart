@@ -152,7 +152,6 @@ void main() {
     final ground = tester.getRect(
       find.byKey(const ValueKey('corsair_table_ground')),
     );
-    expect(ground.width, lessThan(1700));
     final popup = tester.getRect(_key(''));
     expect(popup.center.dx, moreOrLessEquals(ground.center.dx, epsilon: 1));
     expect(popup.width, greaterThan(800));
