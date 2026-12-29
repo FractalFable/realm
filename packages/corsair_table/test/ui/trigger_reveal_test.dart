@@ -118,6 +118,28 @@ void main() {
     expect(revealed(.p2, isWatched: true), hasLength(1));
   });
 
+  test('one that asks about a copy of its own card is shown too', () {
+    // As in a replay from the side of the one who chooses.
+    final asks = used(.p1).copyWith(
+      pendingPrompt: SelectFromRevealedPrompt(
+        player: .p1,
+        sourceInstanceId: 'life',
+        revealedCards: [
+          CardInstance(instanceId: 'copy', cardId: definition.id),
+        ],
+        eligibleInstanceIds: const ['copy'],
+      ),
+    );
+    expect(
+      cardsRevealedBetween(
+        table(asked(.p1)).projectedState,
+        table(asks).projectedState,
+        isWatched: true,
+      ),
+      hasLength(1),
+    );
+  });
+
   test('a Life card that goes to the hand stays secret', () {
     final kept = GameEngine(catalog)
         .applyAction(
@@ -246,6 +268,92 @@ void main() {
     expect(tester.getRect(find.byType(BoardCardTile)), place);
     await tester.pumpAndSettle();
     expect(caption, findsNothing);
+  });
+
+  group('while one is shown', () {
+    final first = used(.p2);
+    final other = catalog.manifest.cards.lastWhere(
+      (card) => card.hasLifeTrigger && card.id != definition.id,
+    );
+    final second = first.copyWith(
+      sequence: first.sequence + 1,
+      log: [
+        ...first.log,
+        GameLogEntry(
+          sequence: first.sequence + 1,
+          turnNumber: 1,
+          actor: .p2,
+          type: 'lifeTriggerActivated',
+          message: 'P2 used another.',
+          revealedCardIds: [other.id],
+        ),
+      ],
+    );
+
+    Future<void> showFirst(WidgetTester tester) async {
+      await show(tester, table(asked(.p2)));
+      await tester.pumpAndSettle();
+      await show(tester, table(first));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.widget<Text>(caption).data,
+        contains(definition.nameWithId),
+      );
+    }
+
+    testWidgets('the next one waits', (tester) async {
+      await showFirst(tester);
+      await show(tester, table(second));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.widget<Text>(caption).data,
+        contains(definition.nameWithId),
+      );
+      await tester.pump(const Duration(milliseconds: 1300));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<Text>(caption).data, contains(other.nameWithId));
+      await tester.pumpAndSettle();
+      expect(caption, findsNothing);
+    });
+
+    testWidgets('another step of the match does not end it', (tester) async {
+      await showFirst(tester);
+      await show(tester, table(first.copyWith(sequence: first.sequence + 1)));
+      await tester.pump();
+      expect(caption, findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a new match or a turned table ends all', (tester) async {
+      final next = GameEngine(catalog)
+          .createMatch(
+            matchId: 'next',
+            p1Deck: buildStarterDeck(.red),
+            p2Deck: buildStarterDeck(.blue),
+            seed: 2,
+          )
+          .valueOrNull!;
+      final turned = TableActive(
+        mode: .online,
+        p1Handle: 'Ana',
+        p2Handle: 'Ben',
+        projectedState: projectGameState(second, .p2),
+      );
+      for (final active in [table(next), turned]) {
+        await showFirst(tester);
+        await show(tester, table(second));
+        await tester.pump();
+        await show(tester, active);
+        await tester.pump();
+        expect(caption, findsNothing);
+        await tester.pumpAndSettle();
+        expect(caption, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   testWidgets('one that is used from the hand has the same look', (

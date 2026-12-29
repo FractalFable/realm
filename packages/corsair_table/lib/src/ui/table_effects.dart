@@ -559,6 +559,8 @@ class _TableEffectsState extends State<TableEffects> {
     final after = widget.active;
     _settleDrag(before, after);
     if (before.projectedState.matchId != after.projectedState.matchId) {
+      // They would cover the new match.
+      _running.removeWhere((widget) => widget is _ToRead);
       _nextReveals.clear();
       if (isBeforeFirstTurn(after)) {
         _showOpening();
@@ -849,7 +851,8 @@ class _TableEffectsState extends State<TableEffects> {
   /// Where the card is whose trigger was used, if both players may know it.
   Rect? _placeAfterTrigger(RevealedCards cards) {
     final id = cards.lifeCardId;
-    if (id == null) return _rectOf(.hand(cards.seat));
+    // One from the hand stays there or not, and nobody can tell.
+    if (id == null) return null;
     final state = widget.active.projectedState;
     return state.findInPlay(id) != null
         ? _rectOf(.card(id))

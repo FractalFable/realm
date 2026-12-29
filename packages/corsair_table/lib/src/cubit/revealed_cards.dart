@@ -70,12 +70,14 @@ Set<String> _inView(
     for (final card
         in state.boardOf(seat).visibleHand ?? const <CardInstance>[])
       card.cardId,
-  if (state.pendingPrompt
-      case VisiblePrompt(
-        prompt: SelectFromRevealedPrompt(:final player, :final revealedCards),
-      )
-      when player == seat)
-    for (final card in revealedCards) card.cardId,
+  // A trigger can ask about a second copy of its own card.
+  if (entry.type != 'lifeTriggerActivated')
+    if (state.pendingPrompt
+        case VisiblePrompt(
+          prompt: SelectFromRevealedPrompt(:final player, :final revealedCards),
+        )
+        when player == seat)
+      for (final card in revealedCards) card.cardId,
 };
 
 /// How long [cards] can be seen: enough to read them, and what a trigger does.
