@@ -366,6 +366,67 @@ void main() {
     expect(ArenaEngine(few).leaders, isEmpty);
   });
 
+  group('a step from afar', () {
+    test('does the same as here, and counts once', () {
+      ArenaStep sent(ArenaStep step) => ArenaStep.fromJson(
+        jsonDecode(jsonEncode(step.toJson())) as Map<String, Object?>,
+      );
+      final start = ArenaRun(seed: 9);
+      final leader = engine.leaderOffers(start).first.id;
+      var run = engine.take(start, sent(ChooseArenaLeader(leader)), seen: 0);
+      expect(run.leaderId, leader);
+      final card = engine.offerIn(run)!.cards.first.id;
+      final picked = engine.take(run, sent(PickArenaCard(card)), seen: 0);
+      expect(picked.deck, engine.pick(run, card).deck);
+      final next = engine.offerIn(picked)!.cards.first.id;
+      expect(engine.take(picked, PickArenaCard(next), seen: 0), same(picked));
+
+      run = finish(drafted(picked), hasWon: false);
+      final takes = engine
+          .offerIn(run)!
+          .cards
+          .firstWhere((card) => engine.copiesOf(run, card.id) > 0)
+          .id;
+      final gives = run.deck.keys.firstWhere((id) => id != takes);
+      final traded = engine.take(
+        run,
+        sent(TradeArenaCard(takes: takes, gives: gives)),
+        seen: run.steps,
+      );
+      expect(traded.deck, engine.trade(run, takes: takes, gives: gives).deck);
+      final skipped = engine.take(
+        run,
+        sent(const SkipArenaTrade()),
+        seen: run.steps,
+      );
+      expect(skipped.trades, run.trades - 1);
+      expect(skipped.deck, run.deck);
+      // Whoever wants to stop means the run, not an offer.
+      expect(
+        engine.take(run, sent(const RetireFromArena()), seen: 0).isOver,
+        isTrue,
+      );
+    });
+
+    test('that nobody knows is refused', () {
+      expect(
+        () => ArenaStep.fromJson(const {'kind': 'win'}),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  test('a drafted deck is legal in every match', () {
+    for (final leader in engine.leaders) {
+      final run = drafted(ArenaRun(seed: 3, leaderId: leader.id), index: 1);
+      expect(
+        validateDeck(engine.deckOf(run), catalog),
+        isEmpty,
+        reason: leader.id,
+      );
+    }
+  });
+
   test('cards that are too few have no arena', () {
     final few = CardCatalog.fromManifest(
       CardPackManifest(

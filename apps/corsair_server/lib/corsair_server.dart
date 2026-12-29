@@ -1,6 +1,9 @@
 /// Authoritative Relic 2 backend server for Corsair.
 library;
 
+export 'src/arena/arena_endpoints.dart';
+export 'src/arena/arena_repository.dart';
+export 'src/arena/arena_service.dart';
 export 'src/auth/password_reset_service.dart';
 export 'src/auth/player_access_service.dart';
 export 'src/auth/player_auth_endpoints.dart';

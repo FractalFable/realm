@@ -6,6 +6,8 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' hide Result;
 
+import '../arena/arena_endpoints.dart';
+import '../arena/arena_service.dart';
 import '../auth/player_auth_endpoints.dart';
 import '../auth/player_registration_service.dart';
 import '../card_lists/card_list_endpoints.dart';
@@ -47,6 +49,7 @@ RelicApp createCorsairServerApp({
   CardListService? cardLists,
   RoomService? rooms,
   MatchmakingService? matchmaking,
+  ArenaService? arena,
   MatchService? matches,
   LiveHub? live,
   MatchSocketHub? matchSockets,
@@ -154,6 +157,9 @@ RelicApp createCorsairServerApp({
         }
         if (matchmaking != null) {
           registerMatchmakingEndpoints(app, matchmaking, auth);
+        }
+        if (arena != null) {
+          registerArenaEndpoints(app, arena, auth);
         }
         if (matches != null) {
           registerMatchEndpoints(app, matches, auth);

@@ -86,6 +86,9 @@ WHERE a.role = 'member' ORDER BY a.created_at, a.email''');
 DELETE FROM matchmaking_queue WHERE matched_match_id IS NULL
   AND account_id = (SELECT id FROM accounts WHERE email = @email)''',
       '''
+UPDATE arena_runs SET waiting_since = NULL, asked_at = NULL
+WHERE account_id = (SELECT id FROM accounts WHERE email = @email)''',
+      '''
 UPDATE rooms SET status = 'finished' WHERE status = 'waiting'
   AND host_account_id = (SELECT id FROM accounts WHERE email = @email)''',
     ]) {
