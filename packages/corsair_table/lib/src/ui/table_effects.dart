@@ -16,6 +16,7 @@ import 'card_picker.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';
 import 'effect_text.dart';
+import 'life_moves.dart';
 import 'table_zones.dart';
 
 part 'card_reveal.dart';
@@ -177,8 +178,7 @@ List<TableEffect> tableEffectsBetween(
         ..._movesOf(
           before.boardOf(seat),
           after.boardOf(seat),
-          asked: before.pendingPrompt,
-          damaged: before.battle?.step == .damage,
+          lives: LifeMoves(before: before, after: after, seat: seat),
         ).where((effect) => !isRead(effect)),
     ...reveals.map(CardsRevealed.new),
     if (!after.isGameOver)
@@ -271,8 +271,7 @@ List<CardInstance> _inPlay(ProjectedPlayerBoard board) => [
 Iterable<TableEffect> _movesOf(
   ProjectedPlayerBoard before,
   ProjectedPlayerBoard after, {
-  required ProjectedPrompt? asked,
-  required bool damaged,
+  required LifeMoves lives,
 }) sync* {
   final seat = after.seat;
   final wasInPlay = {for (final card in _inPlay(before)) card.instanceId: card};
@@ -280,23 +279,16 @@ Iterable<TableEffect> _movesOf(
     for (final card in before.visibleHand ?? const <CardInstance>[])
       card.instanceId,
   };
-  final wasLife = {for (final slot in before.life) slot.instanceId};
   final wasTrash = {for (final card in before.trash) card.instanceId};
   // Cards that left a hidden hand.
   var played = 0;
   TablePlace origin(String id) {
     if (wasInPlay.containsKey(id) || wasInHand.contains(id)) return .card(id);
-    if (wasLife.contains(id)) return .life(seat);
     if (wasTrash.contains(id)) return .trash(seat);
-    // While its owner decides on its Trigger, a Life card is in no zone.
-    final wasTurnedUp = switch (asked) {
-      VisiblePrompt(prompt: LifeTriggerPrompt(:final lifeCard)) =>
-        lifeCard.instanceId == id,
-      WaitingOnOpponentPrompt(:final player) => damaged && player == seat,
-      _ => false,
-    };
-    if (wasTurnedUp) return .life(seat);
-    if (before.visibleHand == null && before.deckCount == after.deckCount) {
+    if (lives.take(id)) return .life(seat);
+    if (before.visibleHand == null &&
+        (before.deckCount == after.deckCount ||
+            before.handCount - after.handCount > played)) {
       played++;
       return .hand(seat);
     }
@@ -352,16 +344,28 @@ Iterable<TableEffect> _movesOf(
       ...?after.visibleHand,
     ])
       card.instanceId,
-    for (final slot in after.life) slot.instanceId,
   };
   for (final MapEntry(key: id, value: card) in wasInPlay.entries) {
     if (seen.contains(id)) continue;
     yield CardMoved(
       seat: seat,
       from: .card(id),
-      to: after.visibleHand == null && after.handCount > before.handCount
+      to: lives.put(id)
+          ? .life(seat)
+          : after.visibleHand == null && after.handCount > before.handCount
           ? .hand(seat)
           : .deck(seat),
+      card: card,
+    );
+  }
+
+  for (final card in [...?before.visibleHand, ...before.trash]) {
+    final id = card.instanceId;
+    if (seen.contains(id) || !lives.put(id)) continue;
+    yield CardMoved(
+      seat: seat,
+      from: wasInHand.contains(id) ? .card(id) : .trash(seat),
+      to: .life(seat),
       card: card,
     );
   }
@@ -383,9 +387,21 @@ Iterable<TableEffect> _movesOf(
   }
 
   if (after.visibleHand case final hand?) {
-    for (final card in hand) {
-      if (wasInHand.contains(card.instanceId)) continue;
-      final from = origin(card.instanceId);
+    final added = [
+      for (final card in hand)
+        if (!wasInHand.contains(card.instanceId)) card,
+    ];
+    final origins = {
+      for (final id in lives.lifeFirst([
+        for (final card in added)
+          if (!wasInPlay.containsKey(card.instanceId) &&
+              !wasTrash.contains(card.instanceId))
+            card.instanceId,
+      ]))
+        id: origin(id),
+    };
+    for (final card in added) {
+      final from = origins[card.instanceId] ?? origin(card.instanceId);
       yield from == TablePlace.deck(seat)
           ? _drawn(seat, card)
           : CardMoved(
@@ -396,20 +412,41 @@ Iterable<TableEffect> _movesOf(
               turnsUp: true,
             );
     }
-    return;
+  } else {
+    // Of a hidden hand, only how many cards it has got can be seen.
+    final gained = after.handCount - before.handCount + played;
+    final taken = lives.takeHidden(gained);
+    final drawn = before.deckCount - after.deckCount;
+    for (var i = 0; i < math.min(gained, taken + drawn); i++) {
+      yield i < taken
+          ? CardMoved(
+              seat: seat,
+              from: .life(seat),
+              to: .hand(seat),
+              card: null,
+            )
+          : _drawn(seat, null);
+    }
+    for (var i = gained; i < 0 && lives.put(); i++) {
+      yield CardMoved(
+        seat: seat,
+        from: .hand(seat),
+        to: .life(seat),
+        card: null,
+      );
+    }
   }
-  // Of a hidden hand, only how many cards it has got can be seen.
-  final gained = after.handCount - before.handCount + played;
-  final stillLife = {for (final slot in after.life) slot.instanceId};
-  final shown = {
-    for (final card in [...binned, ..._inPlay(after)]) card.instanceId,
-  };
-  final taken = wasLife.difference(stillLife).difference(shown).length;
-  final drawn = before.deckCount - after.deckCount;
-  for (var i = 0; i < math.min(gained, taken + drawn); i++) {
-    yield i < taken
-        ? CardMoved(seat: seat, from: .life(seat), to: .hand(seat), card: null)
-        : _drawn(seat, null);
+
+  // Between two piles, no card is seen.
+  for (
+    var i = lives.takeHidden(after.deckCount - before.deckCount);
+    i > 0;
+    i--
+  ) {
+    yield CardMoved(seat: seat, from: .life(seat), to: .deck(seat), card: null);
+  }
+  while (lives.put()) {
+    yield CardMoved(seat: seat, from: .deck(seat), to: .life(seat), card: null);
   }
 }
 
