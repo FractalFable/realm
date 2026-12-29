@@ -3,7 +3,8 @@
 // CI runs this on every PR for the apps it affects, so runtime proof is not
 // something an agent can only claim.
 //
-// Usage: node scripts/run_flows.mjs [--changed | <app>...]   (default: all apps)
+// Usage: node scripts/run_flows.mjs [--shard 1/2] [--changed | <app>...]   (default: all apps)
+// `--shard` runs one of equal shares of each app's flows, so that CI can use several machines.
 //
 // apps/<app>/flows.json:
 //   { "server": { "app": "tavern_server", "env": { "NAME": "value" } },   // optional
@@ -89,8 +90,20 @@ const run = (args) =>
     child.on('close', (code) => done({ ok: code === 0, log }));
   });
 
-const apps = selectApps(process.argv.slice(2));
-for (const app of apps) if (!specs.get(app).flows?.length) fail(`${app}: flows.json has no flows`);
+const args = process.argv.slice(2);
+let [share, shares] = [1, 1];
+if (args[0] === '--shard') {
+  [share, shares] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(args[1]) ?? fail('--shard needs a share such as 1/2')).slice(1).map(Number);
+  if (share > shares) fail(`there is no share ${args[1]}`);
+  args.splice(0, 2);
+}
+const selected = [...new Set(selectApps(args))];
+for (const app of selected) {
+  const spec = specs.get(app);
+  if (!spec.flows?.length) fail(`${app}: flows.json has no flows`);
+  spec.flows = spec.flows.filter((_, i) => i % shares === share - 1);
+}
+const apps = selected.filter((app) => specs.get(app).flows.length);
 const failed = [];
 let count = 0;
 

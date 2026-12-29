@@ -44,6 +44,10 @@ jobs:
   flows:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # show every failure in one run
+      matrix:
+        shard: [1, 2] # equal shares of each app's flows; to add one, add a number
     env:
       PREVIEW_CHANNEL: chrome # preinstalled on the runner
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
@@ -75,11 +79,11 @@ jobs:
         run: |
           flutter pub get
           npm install --global "playwright@$PLAYWRIGHT_VERSION"
-          NODE_PATH="$(npm root -g)" node scripts/run_flows.mjs ${{ steps.plan.outputs.scope }}
+          NODE_PATH="$(npm root -g)" node scripts/run_flows.mjs --shard ${{ matrix.shard }}/${{ strategy.job-total }} ${{ steps.plan.outputs.scope }}
       - if: always() && steps.plan.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots
+          name: screenshots-flows-${{ matrix.shard }}
           path: build/preview
           if-no-files-found: ignore
           retention-days: 14

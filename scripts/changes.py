@@ -67,9 +67,13 @@ SENSITIVE_RE = re.compile(
 )
 # A change to one of these can break any package.
 GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_options.yaml")
-# For `--shard`: packages whose tests take far longer than the usual few seconds.
-SLOW_TESTS = {"apps/tavern_server": 210}
-STATIC_SECONDS = 40
+# For `--shard`: packages whose tests take far longer than the usual few seconds. The
+# `tests` jobs in CI print the time of each package; correct these when they drift.
+SLOW_TESTS = {
+    "apps/tavern_server": 480, "packages/corsair_core": 300, "packages/corsair_table": 300,
+    "apps/corsair": 60, "apps/corsair_server": 60,
+}
+STATIC_SECONDS = 60
 # A change to one of these can break any app flow.
 FLOW_FILES = (
     "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/run_online_e2e.mjs", "scripts/preview_app.mjs",
