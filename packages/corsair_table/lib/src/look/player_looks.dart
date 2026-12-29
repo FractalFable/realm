@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
+import 'match_look.dart';
 import 'picture_files.dart';
 import 'player_look.dart';
 
@@ -15,7 +16,8 @@ typedef LookPicture = ({String id, LookKind kind, PictureCrop crop});
 enum AddedPicture { added, known, tooMany, unreadable, noRoom }
 
 /// How the app looks for this player. It stays on the device, also when they
-/// sign out, and nobody else gets to see it.
+/// sign out. Of all this, others see only `SharedLook.shownToOthers`, in an
+/// online match.
 class PlayerLooks extends ChangeNotifier {
   /// Reads from [_storage] what the player chose.
   PlayerLooks(this._storage, {this.files = const DevicePictureFiles()}) {
@@ -200,7 +202,10 @@ class const LookScope({
   static PlayerLooks? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<LookScope>()?.notifier;
 
-  /// What the player has chosen.
-  static PlayerLook of(BuildContext context) =>
-      maybeOf(context)?.look ?? const PlayerLook();
+  /// What the player has chosen. At a table with somebody else, each side has the
+  /// look of its own player.
+  static PlayerLook of(BuildContext context) => TableLookScope.lookAt(
+    context,
+    maybeOf(context)?.look ?? const PlayerLook(),
+  );
 }

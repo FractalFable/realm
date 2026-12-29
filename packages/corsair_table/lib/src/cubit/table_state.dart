@@ -119,6 +119,11 @@ final class const TableActive({
 
   /// Who has asked it so far in this online match.
   final Set<PlayerSeat> coachedSeats = const {},
+
+  /// How each side looks in a match between people, who all have their own look.
+  /// One that is missing looks as the app comes. `null` in every other match,
+  /// where the player chooses the look of both sides.
+  final Map<PlayerSeat, MatchLook>? looks,
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
   /// P1 when spectating).
@@ -229,6 +234,7 @@ final class const TableActive({
     bool? opponentActing,
     MatchRematchMessage? rematch,
     bool clearRematch = false,
+    Map<PlayerSeat, MatchLook>? looks,
   }) => TableActive(
     mode: mode ?? this.mode,
     projectedState: projectedState ?? this.projectedState,
@@ -264,6 +270,7 @@ final class const TableActive({
     rematch: clearRematch ? null : (rematch ?? this.rematch),
     allowsCoach: allowsCoach,
     coachedSeats: coachedSeats,
+    looks: looks ?? this.looks,
   );
 
   @override
@@ -297,7 +304,8 @@ final class const TableActive({
           other.triedFrom == triedFrom &&
           other.rematch == rematch &&
           other.allowsCoach == allowsCoach &&
-          setEquals(other.coachedSeats, coachedSeats));
+          setEquals(other.coachedSeats, coachedSeats) &&
+          mapEquals(other.looks, looks));
 
   @override
   int get hashCode => Object.hash(

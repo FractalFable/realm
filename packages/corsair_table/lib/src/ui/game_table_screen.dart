@@ -14,6 +14,7 @@ import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../look/design_paint.dart';
+import '../look/match_look.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
@@ -194,19 +195,22 @@ class GameTableScreen extends StatelessWidget {
       ),
       final TableActive active => CardArtScope(
         builder: cardArtBuilder,
-        child: CoachScope(
-          openCoach: openCoach,
-          storage: storage,
-          child: _ActivePlaymat(
-            active: active,
-            catalog: context.read<TableCubit>().catalog,
-            onBack: onBack,
-            exitLabel: exitLabel,
-            treasures: treasures,
-            nowMs: nowMs,
+        child: TableLookScope(
+          table: active,
+          child: CoachScope(
+            openCoach: openCoach,
             storage: storage,
-            reviewBuilder: reviewBuilder,
-            onOpenSettings: onOpenSettings,
+            child: _ActivePlaymat(
+              active: active,
+              catalog: context.read<TableCubit>().catalog,
+              onBack: onBack,
+              exitLabel: exitLabel,
+              treasures: treasures,
+              nowMs: nowMs,
+              storage: storage,
+              reviewBuilder: reviewBuilder,
+              onOpenSettings: onOpenSettings,
+            ),
           ),
         ),
       ),
