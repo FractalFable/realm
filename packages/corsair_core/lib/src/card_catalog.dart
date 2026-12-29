@@ -240,7 +240,45 @@ class const CardChanges({
   /// The card on the picture if that is another one, so that nothing printed
   /// there is true.
   final CardDefinition? pictured,
-});
+}) {
+  factory CardChanges._fromJson(Map<String, Object?> json) => CardChanges(
+    before: switch (json['before']) {
+      final Map<Object?, Object?> card => CardDefinition.fromWholeJson(
+        _castMap(card),
+      ),
+      _ => null,
+    },
+    names: [
+      for (final name in json['names'] as List<Object?>? ?? const [])
+        name! as String,
+    ],
+    ownText: json['ownText'] as String?,
+    notes: [
+      for (final raw in json['notes'] as List<Object?>? ?? const [])
+        (
+          name: (raw! as Map)['name'] as String,
+          text: (raw as Map)['text'] as String,
+        ),
+    ],
+    pictured: switch (json['pictured']) {
+      final Map<Object?, Object?> card => CardDefinition.fromJson(
+        _castMap(card),
+      ),
+      _ => null,
+    },
+  );
+
+  Map<String, Object?> _toJson() => {
+    'before': ?before?.toWholeJson(),
+    if (names.isNotEmpty) 'names': names,
+    'ownText': ?ownText,
+    if (notes.isNotEmpty)
+      'notes': [
+        for (final (:name, :text) in notes) {'name': name, 'text': text},
+      ],
+    'pictured': ?pictured?.toJson(),
+  };
+}
 
 /// Immutable metadata and scripted abilities for one card printing.
 @immutable
@@ -358,6 +396,17 @@ class CardDefinition {
     required this.isUnfinished,
     this.changes,
   });
+
+  /// Decodes what [toWholeJson] made.
+  factory CardDefinition.fromWholeJson(Map<String, Object?> json) {
+    final card = CardDefinition.fromJson(json);
+    return switch (json['changes']) {
+      final Map<Object?, Object?> changes => card._withChanges(
+        CardChanges._fromJson(_castMap(changes)),
+      ),
+      _ => card,
+    };
+  }
 
   /// Decodes a [CardDefinition] from an external card pack JSON object.
   factory CardDefinition.fromJson(Map<String, Object?> json) {
@@ -477,7 +526,10 @@ class CardDefinition {
 
   /// This card as one that only voyages have, with the picture of [pictured] if
   /// it borrows one.
-  CardDefinition asCustom({CardDefinition? pictured}) => CardDefinition._(
+  CardDefinition asCustom({CardDefinition? pictured}) =>
+      _withChanges(CardChanges(pictured: pictured));
+
+  CardDefinition _withChanges(CardChanges changes) => CardDefinition._(
     id: id,
     baseCardId: baseCardId,
     name: name,
@@ -497,7 +549,7 @@ class CardDefinition {
     setCode: setCode,
     rarity: rarity,
     isUnfinished: isUnfinished,
-    changes: CardChanges(pictured: pictured),
+    changes: changes,
   );
 
   /// The [id] without the upgrades of a voyage: `EX01-003` for
@@ -1662,6 +1714,12 @@ class CardDefinition {
     if (isUnfinished) 'unfinished': true,
   };
 
+  /// [toJson] with the [changes], for a screen on another device.
+  Map<String, Object?> toWholeJson() => {
+    ...toJson(),
+    'changes': ?changes?._toJson(),
+  };
+
   static String _inferSetCode(String id) {
     final dash = id.indexOf('-');
     return dash == -1 ? id : id.substring(0, dash);
@@ -2252,12 +2310,21 @@ class CardCatalog {
 
   /// This catalog, in which [card] can be looked up too: a stand-in for one
   /// that a player cannot see.
-  CardCatalog withHidden(CardDefinition card) => CardCatalog._(
+  CardCatalog withHidden(CardDefinition card) => _with([card]);
+
+  /// This catalog, in which those of [cards] can be looked up too that it does
+  /// not have, such as the upgraded ones of somebody else's voyage.
+  CardCatalog withMissing(Iterable<CardDefinition> cards) => _with([
+    for (final card in cards)
+      if (byId[card.id] == null) card,
+  ]);
+
+  CardCatalog _with(List<CardDefinition> cards) => CardCatalog._(
     manifest: manifest,
     rules: rules,
     packs: packs,
     formats: formats,
-    byId: Map.unmodifiable({...byId, card.id: card}),
+    byId: Map.unmodifiable({...byId, for (final card in cards) card.id: card}),
     packByCardId: _packByCardId,
   );
 

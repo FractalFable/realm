@@ -19,6 +19,7 @@ import '../decks/deck_repository.dart';
 import '../decks/deck_service.dart';
 import '../live/coach_desk.dart';
 import '../live/match_socket_hub.dart';
+import '../live/shared_match_hub.dart';
 import '../matches/match_repository.dart';
 import '../matches/match_service.dart';
 import '../matchmaking/matchmaking_repository.dart';
@@ -257,6 +258,14 @@ final class CorsairDatabase._(
     clock: _clock,
   );
 
+  /// Matches that run on the devices of players, for others to watch.
+  late final SharedMatchHub sharedMatches = SharedMatchHub(
+    findHandles: profiles.findHandles,
+    onChanged: () => live.publish(CorsairLiveEvents.roomsChanged),
+    sessionCheck: _sessionCheck,
+    clock: _clock,
+  );
+
   /// Ends what the current cards cannot continue, and returns how many matches
   /// that were.
   ///
@@ -271,6 +280,7 @@ final class CorsairDatabase._(
   /// Closes active match sockets, timers, and the Postgres connection pool.
   Future<void> close() async {
     await matchSockets.close();
+    await sharedMatches.close();
     _coach.close();
     await _pool.close();
   }

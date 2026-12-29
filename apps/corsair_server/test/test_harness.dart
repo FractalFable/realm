@@ -83,6 +83,15 @@ class TestBrowser(final int _port) {
     headers: {'sec-fetch-site': site, 'cookie': _cookieHeader},
   );
 
+  /// Connects where a device shares its match.
+  Future<WebSocket> connectShare(
+    String matchId, {
+    String site = 'same-origin',
+  }) => WebSocket.connect(
+    'ws://127.0.0.1:$_port${shareMatchPath(matchId)}',
+    headers: {'sec-fetch-site': site, 'cookie': _cookieHeader},
+  );
+
   String get _cookieHeader =>
       _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
@@ -115,6 +124,7 @@ Future<RunningCorsairServer> openCorsairServer(
   Duration rateLimitWindow = const Duration(seconds: 5),
   Duration sessionCheck = const Duration(seconds: 30),
   Duration staleRoomTtl = const Duration(minutes: 30),
+  SharedMatchHub? sharedMatches,
   DateTime Function() clock = DateTime.now,
 }) async {
   final databaseUrl = postgres.url(
@@ -159,6 +169,7 @@ Future<RunningCorsairServer> openCorsairServer(
     matches: database.matches,
     live: database.live,
     matchSockets: database.matchSockets,
+    sharedMatches: sharedMatches ?? database.sharedMatches,
   );
 
   final server = await app.serve(

@@ -4,21 +4,29 @@ import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:relic/relic.dart' show RelicApp;
 
+import '../live/shared_match_hub.dart';
 import 'match_service.dart';
 
 /// Registers `/api/v1/matches/*` and `/api/v1/replays` endpoints.
 void registerMatchEndpoints(
   RelicApp app,
   MatchService matches,
-  AuthService auth,
-) {
+  AuthService auth, {
+  SharedMatchHub? sharedMatches,
+}) {
   final anyone = SessionAuthenticator.anyone(auth);
   app
-    ..handleAs(
-      listLiveMatches,
-      anyone,
-      (_, _, _) async => Ok(await matches.listLiveMatches()),
-    )
+    ..handleAs(listLiveMatches, anyone, (_, current, _) async {
+      final online = await matches.listLiveMatches();
+      return Ok(
+        LiveMatchListResponse(
+          matches: [
+            ...online.matches,
+            ...?sharedMatches?.listFor(current.details.accountId),
+          ],
+        ),
+      );
+    })
     ..handleAs(
       getMyActiveMatch,
       anyone,
