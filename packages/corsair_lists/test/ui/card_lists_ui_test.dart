@@ -148,6 +148,106 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  Future<void> paste(WidgetTester tester, String text) async {
+    await tester.ensureVisible(_key('paste_field'));
+    await tester.enterText(_key('paste_field'), text);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a whole collection is pasted, and pasted again', (tester) async {
+    final lists = FakeCardListRepository();
+    await pump(tester, lists);
+    await tester.tap(_key('tab_owned'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('paste'));
+    await tester.pumpAndSettle();
+    // Nothing to replace yet, and nothing to add.
+    expect(_key('paste_replace'), findsNothing);
+    await tester.tap(_key('paste_save'));
+    await tester.pumpAndSettle();
+    expect(_key('paste_dialog'), findsOneWidget);
+    await paste(tester, 'My cards\n4xEX01-001\n2 EX01-002');
+    expect(find.text('Found 6 copies of 2 cards.'), findsOneWidget);
+    expect(find.text('Line 1, no card number: My cards'), findsOneWidget);
+    await tester.tap(_key('paste_save'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Your cards are on the list.'), findsOneWidget);
+    expect(find.text('Owned (6)'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_key('paste'));
+    await tester.pumpAndSettle();
+    await paste(tester, '1 EX01-001');
+    expect(find.textContaining('then own 7 copies of 2 cards'), findsOneWidget);
+    await tester.tap(_key('paste_replace'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('1 card that you own now was not found'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('correct them first'), findsNothing);
+    await paste(tester, '1 EX01-001\nEX01-002 2 2024');
+    expect(find.textContaining('correct them first'), findsOneWidget);
+    await paste(tester, '1 EX01-001');
+    expect(lists.remote.lists['EX01-002'].owned, 2);
+    await tester.tap(_key('paste_save'));
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+    expect(
+      lists.remote.lists,
+      CardLists(const {'EX01-001': CardCounts(owned: 1)}),
+    );
+  });
+
+  testWidgets('a refused paste says so, and cancel changes nothing', (
+    tester,
+  ) async {
+    final lists = FakeCardListRepository(filled);
+    await pump(tester, lists);
+    await tester.tap(_key('tab_owned'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('paste'));
+    await tester.pumpAndSettle();
+    await paste(tester, '1 EX01-001');
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(_key('paste_dialog'), findsOneWidget);
+    await tester.tap(_key('paste_cancel'));
+    await tester.pumpAndSettle();
+    expect(lists.remote.sent, isEmpty);
+
+    await tester.tap(_key('paste'));
+    await tester.pumpAndSettle();
+    await paste(tester, '1 EX01-001');
+    lists.remote.error = ApiError(code: .conflict, message: 'No room.');
+    await tester.tap(_key('paste_save'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Not everything was saved.'), findsOneWidget);
+    expect(lists.remote.lists, filled);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+  });
+
+  testWidgets('more cards than the lists can hold are not saved', (
+    tester,
+  ) async {
+    final lists = FakeCardListRepository(
+      CardLists({
+        for (var i = 0; i < maxListedCards; i++)
+          'OLD-$i': const CardCounts(wanted: 1),
+      }),
+    );
+    await pump(tester, lists);
+    await tester.tap(_key('tab_owned'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('paste'));
+    await tester.pumpAndSettle();
+    await paste(tester, '1 EX01-001');
+    expect(find.textContaining('at most $maxListedCards'), findsOneWidget);
+    await tester.tap(_key('paste_save'));
+    await tester.pumpAndSettle();
+    expect(lists.remote.sent, isEmpty);
+  });
+
   testWidgets('failed, empty, refused, and not sent look different', (
     tester,
   ) async {
@@ -359,6 +459,19 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       expect(_key('owned_EX01-002_more').hitTestable(), findsOneWidget);
+      await tester.drag(_key('scroll_owned'), const Offset(0, 3000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('paste'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('paste'));
+      await tester.pumpAndSettle();
+      await paste(tester, 'What is this\n4 EX01-001');
+      await tester.ensureVisible(_key('paste_unread'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_key('paste_save').hitTestable(), findsOneWidget);
+      await tester.tap(_key('paste_cancel'));
+      await tester.pumpAndSettle();
 
       await pump(
         tester,
@@ -385,10 +498,24 @@ void main() {
           seed: seed,
           cards: pricedCatalog,
         );
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        Future<void> check() async {
+          for (final guideline in [
+            textContrastGuideline,
+            androidTapTargetGuideline,
+            iOSTapTargetGuideline,
+            labeledTapTargetGuideline,
+          ]) {
+            await expectLater(tester, meetsGuideline(guideline));
+          }
+        }
+
+        await check();
+        await tester.tap(_key('tab_owned'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('paste'));
+        await tester.pumpAndSettle();
+        await paste(tester, 'What is this\n4 EX01-001');
+        await check();
         handle.dispose();
       });
     }

@@ -841,6 +841,25 @@
       ]
     },
     {
+      "name": "paste_owned_cards",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_lists_button",
+        "--tap",
+        "corsair_lists_tab_owned",
+        "--tap",
+        "corsair_lists_paste",
+        "--type",
+        "corsair_lists_paste_field=4 Captain EX01-001",
+        "--tap",
+        "corsair_lists_paste_save",
+        "--expect",
+        "Owned (4)"
+      ]
+    },
+    {
       "name": "own_win_rates",
       "args": [
         "--tap",
