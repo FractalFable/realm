@@ -5,10 +5,17 @@ import 'package:flutter/widgets.dart';
 @immutable
 class RealmTexts {
   /// Creates the styles in [color], and the quiet ones in [soft].
-  const RealmTexts({required this.color, required this.soft});
+  const RealmTexts({
+    required this.color,
+    required this.soft,
+    this.isInk = false,
+  });
 
   /// The family of titles. Too ornate for text below 20 pixels.
   static const hand = 'packages/realm_ui/Realm Hand';
+
+  /// The family of titles on a page of ink.
+  static const shout = 'packages/realm_ui/Realm Ink';
 
   /// The family of all other text. Its digits are all as wide.
   static const sans = 'packages/realm_ui/Realm Sans';
@@ -19,11 +26,15 @@ class RealmTexts {
   /// The color of [small] and [tiny].
   final Color soft;
 
+  /// Whether titles are shouted, as on a page of a manga.
+  final bool isInk;
+
   TextStyle _hand(double size, double height) => TextStyle(
     inherit: false,
-    fontFamily: hand,
-    fontSize: size,
-    height: height,
+    fontFamily: isInk ? shout : hand,
+    // The letters are narrow, and need no more room when they are larger.
+    fontSize: isInk ? size * 1.25 : size,
+    height: isInk ? height * 0.86 : height,
     color: color,
     textBaseline: .alphabetic,
     leadingDistribution: .even,
@@ -64,7 +75,7 @@ class RealmTexts {
   TextStyle get body => _sans(16);
 
   /// The text of a control.
-  TextStyle get label => _sans(16, weight: .w500, height: 1.25);
+  TextStyle get label => _sans(16, weight: isInk ? .w700 : .w500, height: 1.25);
 
   /// Remarks below something.
   TextStyle get small => _sans(14.5, color: soft);
@@ -74,8 +85,11 @@ class RealmTexts {
 
   @override
   bool operator ==(Object other) =>
-      other is RealmTexts && other.color == color && other.soft == soft;
+      other is RealmTexts &&
+      other.color == color &&
+      other.soft == soft &&
+      other.isInk == isInk;
 
   @override
-  int get hashCode => Object.hash(color, soft);
+  int get hashCode => Object.hash(color, soft, isInk);
 }

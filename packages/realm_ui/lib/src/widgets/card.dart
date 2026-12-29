@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/leaf.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 import 'pressable.dart';
 
@@ -38,28 +38,38 @@ class RealmCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final isSelected = selected ?? false;
     final content = Padding(padding: padding, child: child);
     return Padding(
       padding: margin,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: style.plate(
+          .card,
           color: color ?? (isSelected ? colors.brandSoft : colors.surface),
-          borderRadius: Leaf.card,
+          under: switch (color) {
+            _ when isSelected => colors.splash,
+            null => colors.line,
+            _ => null,
+          },
+          reach: isSelected ? 4 : 2,
         ),
         child: DecoratedBox(
           position: .foreground,
-          decoration: BoxDecoration(
-            borderRadius: Leaf.card,
-            border: switch (color) {
-              _ when isSelected => Border.all(color: colors.brand, width: 2),
-              null => Border.all(color: colors.line),
+          decoration: style.plate(
+            .card,
+            line: switch (color) {
+              // The paper below shows it.
+              _ when style.isInk => null,
+              _ when isSelected => colors.brand,
+              null => colors.line,
               _ => null,
             },
+            width: isSelected ? 2 : 1,
           ),
-          child: ClipRRect(
-            borderRadius: Leaf.card,
+          child: PlateClip(
+            shape: style.shapeOf(.card),
             child: onPressed == null
                 ? Semantics(
                     // Heard apart from the card next to it.
@@ -69,7 +79,7 @@ class RealmCard extends StatelessWidget {
                   )
                 : RealmPressable(
                     onPressed: onPressed,
-                    corners: Leaf.card,
+                    part: .card,
                     selected: selected,
                     child: content,
                   ),

@@ -21,6 +21,8 @@ class ForestScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = RealmStyle.of(context);
+    // Ink has its own page, and no woods.
+    if (style.isInk) return SizedBox.expand(child: child);
     return CustomPaint(
       painter: _ForestPainter(style.colors, isNight: style.brightness == .dark),
       isComplex: true,

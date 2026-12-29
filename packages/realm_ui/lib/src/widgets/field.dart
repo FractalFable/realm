@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 
 /// The frame of everything that people fill in: a leaf with the name of the
@@ -49,7 +48,8 @@ class FieldFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final style = RealmStyle.of(context);
+    final RealmStyle(:colors, :texts, :isInk) = style;
     final (line, width) = switch (error) {
       _ when !isEnabled => (colors.line, 1.0),
       null when isFocused => (colors.brand, 2.0),
@@ -64,13 +64,19 @@ class FieldFrame extends StatelessWidget {
     };
     final box = Container(
       constraints: const BoxConstraints(minHeight: 56),
-      // The text stays where it is when the line gets thicker.
-      padding: .symmetric(horizontal: 17 - width, vertical: 7 - width),
+      // The text stays where it is when the line gets thicker. Only the line of
+      // a leaf takes room, because that of ink lies below the plate.
+      padding: isInk
+          ? const .symmetric(horizontal: 17, vertical: 7)
+          : .symmetric(horizontal: 17 - width, vertical: 7 - width),
       alignment: AlignmentDirectional.centerStart,
-      decoration: BoxDecoration(
+      decoration: style.plate(
+        .control,
         color: isEnabled ? colors.surface : colors.ground,
-        borderRadius: Leaf.control,
-        border: Border.all(color: line, width: width),
+        line: isInk ? null : line,
+        width: width,
+        under: line,
+        reach: width * 1.5,
       ),
       child: IconTheme.merge(
         data: IconThemeData(color: colors.inkSoft, size: 22),

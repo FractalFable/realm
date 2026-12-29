@@ -20,6 +20,9 @@ Future<void> loadRealmFonts() async {
     );
   }
   await loader.load();
+  final shout = FontLoader(RealmTexts.shout)
+    ..addFont(rootBundle.load('packages/realm_ui/fonts/RealmInk-Regular.ttf'));
+  await shout.load();
 }
 
 /// Names each control on the page or dialog on top that people cannot fully
