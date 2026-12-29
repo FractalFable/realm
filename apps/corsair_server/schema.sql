@@ -82,6 +82,11 @@ CREATE TABLE player_profiles (
 CREATE UNIQUE INDEX player_profiles_lower_handle_idx
   ON player_profiles (lower(handle));
 
+-- The same handle, whatever its capital letters and however a device writes them.
+CREATE UNIQUE INDEX player_profiles_handle_key_idx ON player_profiles ((
+  normalize(lower(normalize(handle, NFKC) COLLATE "und-x-icu"), NFC) COLLATE "C"
+));
+
 -- Cloud-persisted player decks with server-computed legality flags.
 CREATE TABLE decks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

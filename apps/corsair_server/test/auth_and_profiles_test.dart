@@ -118,6 +118,57 @@ void main() {
     );
   });
 
+  test('handles have letters of any language, each only once', () async {
+    final server = await openCorsairServer(postgres);
+    final (browser, _) = await registerTestPlayer(
+      server,
+      email: 'spela@example.com',
+      handle: 'Špela Žižić',
+    );
+    final (other, _) = await registerTestPlayer(
+      server,
+      email: 'boris@example.com',
+      handle: 'Борис',
+    );
+    Future<ApiResult<PlayerProfileDto>> rename(
+      TestBrowser browser,
+      String handle,
+    ) => browser.call(
+      updateMyProfile,
+      UpdateProfileRequest(handle: handle, avatarSeed: 1),
+    );
+
+    // In capital letters, with accents of their own, and in wide letters.
+    for (final (index, same) in [
+      'ŠPELA ŽIŽIĆ',
+      's\u030cpela z\u030ciz\u030cic\u0301',
+      'Špela Žiｚ\u030cić',
+      'БОРИС',
+    ].indexed) {
+      final taken = await server.openBrowser().call(
+        registerPlayer,
+        RegisterPlayerRequest(
+          email: 'same$index@example.com',
+          password: testPassword,
+          handle: same,
+        ),
+      );
+      expect(taken.errorOrNull?.fieldErrors, {'handle': 'taken'}, reason: same);
+    }
+    final taken = await rename(other, 'špela žižić');
+    expect(taken.errorOrNull?.fieldErrors, {'handle': 'taken'});
+
+    // Without the accents it is another name.
+    expect((await rename(other, 'Spela Zizic')).isOk, isTrue);
+    final own = await rename(browser, 'ŠPELA ŽIŽIĆ');
+    expect(own.valueOrNull?.handle, 'ŠPELA ŽIŽIĆ');
+    final hidden = await rename(browser, 'Špela\u200b');
+    expect(hidden.errorOrNull?.fieldErrors, {'handle': 'invalid'});
+
+    final found = await server.database.access.remove('špela žižić');
+    expect(found.valueOrNull?.email, 'spela@example.com');
+  });
+
   test('open registration creates session cookies, enforces uniqueness, and validates passwords', () async {
     final server = await openCorsairServer(postgres);
     final browser = server.openBrowser();

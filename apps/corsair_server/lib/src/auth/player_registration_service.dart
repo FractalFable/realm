@@ -9,19 +9,25 @@ import 'package:realm_server_kit/realm_server_kit.dart';
 
 import 'player_invite_repository.dart';
 
-/// Validates and normalizes a player display handle (3-24 characters).
-String? normalizeHandle(String input) {
-  final trimmed = input.trim();
-  if (trimmed.length < 3 || trimmed.length > 24) {
-    return null;
-  }
-  if (!_handlePattern.hasMatch(trimmed)) {
-    return null;
-  }
-  return trimmed;
-}
+/// The [input] without the spaces around it, or `null` if it can't be a handle.
+String? normalizeHandle(String input) =>
+    checkHandle(input) == null ? input.trim() : null;
 
-final _handlePattern = RegExp(r'^[A-Za-z0-9 _-]+$');
+/// SQL for what two handles have in common that count as the same one, as in
+/// the index `player_profiles_handle_key_idx`. [handle] is SQL too, and never
+/// what somebody has typed.
+String handleKey(String handle) =>
+    'normalize(lower(normalize($handle, NFKC) COLLATE "und-x-icu"), NFC) '
+    'COLLATE "C"';
+
+/// The answer to a handle that [normalizeHandle] refuses.
+final invalidHandle = ApiError(
+  code: .validationFailed,
+  message:
+      'Handle must be $minHandleLength to $maxHandleLength letters, digits, '
+      'spaces, _ or -.',
+  fieldErrors: const {'handle': 'invalid'},
+);
 
 /// Registers new players: anyone if [registrationMode] is open, otherwise only
 /// people with an invite.
@@ -92,13 +98,7 @@ class PlayerRegistrationService(
 
     final normalizedHandle = normalizeHandle(handle);
     if (normalizedHandle == null) {
-      return Err(
-        ApiError(
-          code: .validationFailed,
-          message: 'Handle must be 3 to 24 letters, digits, spaces, _ or -.',
-          fieldErrors: const {'handle': 'invalid'},
-        ),
-      );
+      return Err(invalidHandle);
     }
 
     final passwordProblem = checkNewPassword(password, email: normalizedEmail);
@@ -140,7 +140,7 @@ RETURNING id::text'''),
           Sql.named('''
 INSERT INTO player_profiles (account_id, handle, avatar_seed)
 VALUES (@accountId:uuid, @handle, @avatarSeed)
-ON CONFLICT ((lower(handle))) DO NOTHING
+ON CONFLICT DO NOTHING
 RETURNING account_id'''),
           parameters: {
             'accountId': accountId,

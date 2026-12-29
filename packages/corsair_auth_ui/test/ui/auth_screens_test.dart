@@ -161,6 +161,13 @@ void main() {
         find.text('Password must be at most 128 characters.'),
         findsOneWidget,
       );
+
+      await tester.enterText(_byKey('corsair_auth_handle_field'), 'Ana!');
+      await _tapKey(tester, 'corsair_auth_submit_button');
+      expect(
+        find.text('Use only letters, digits, spaces, _ and -.'),
+        findsOneWidget,
+      );
       expect(repo.calls, isEmpty);
     });
 
@@ -177,7 +184,10 @@ void main() {
         _byKey('corsair_auth_email_field'),
         'sailor@example.com',
       );
-      await tester.enterText(_byKey('corsair_auth_handle_field'), 'Starboard');
+      await tester.enterText(
+        _byKey('corsair_auth_handle_field'),
+        'Špela Žižić',
+      );
       await tester.enterText(
         _byKey('corsair_auth_password_field'),
         _validPassword,
@@ -186,7 +196,7 @@ void main() {
 
       expect(cubit.state, isA<PlayerAuthSignedIn>());
       final signedIn = cubit.state as PlayerAuthSignedIn;
-      expect(signedIn.profile.handle, 'Starboard');
+      expect(signedIn.profile.handle, 'Špela Žižić');
       expect(signedIn.session.email, 'sailor@example.com');
     });
 

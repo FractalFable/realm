@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:postgres/postgres.dart';
 
+import '../auth/player_registration_service.dart';
 import '../db/uuid.dart';
 
 /// Persistence layer for `player_profiles`.
@@ -65,8 +66,8 @@ RETURNING account_id::text, handle, avatar_seed, mmr_casual, mmr_ranked, wins, l
 
   /// Updates [handle] and [avatarSeed] for [accountId].
   ///
-  /// Returns `null` if [handle] collides with another player's handle
-  /// case-insensitively.
+  /// Returns `null` if another player has the same handle, as [handleKey] sees
+  /// it.
   Future<PlayerProfileDto?> updateProfile(
     String accountId, {
     required String handle,
@@ -80,7 +81,8 @@ RETURNING account_id::text, handle, avatar_seed, mmr_casual, mmr_ranked, wins, l
         final conflict = await tx.execute(
           Sql.named('''
 SELECT 1 FROM player_profiles
-WHERE lower(handle) = lower(@handle) AND account_id <> @accountId:uuid'''),
+WHERE ${handleKey('handle')} = ${handleKey('@handle:text')}
+  AND account_id <> @accountId:uuid'''),
           parameters: {'handle': handle, 'accountId': accountId},
         );
         if (conflict.isNotEmpty) {
