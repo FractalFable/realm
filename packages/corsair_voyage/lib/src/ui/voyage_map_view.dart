@@ -624,10 +624,8 @@ class _Island extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: labelWidth),
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                decoration: RealmStyle.of(context)
+                    .plate(.small, color: background),
                 child: Padding(
                   padding: const .symmetric(horizontal: 8, vertical: 3),
                   child: Column(

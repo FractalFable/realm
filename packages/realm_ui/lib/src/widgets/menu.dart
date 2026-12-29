@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../icons/realm_icons.dart';
 import '../labels.dart';
-import '../theme/leaf.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 import 'button.dart';
 import 'pressable.dart';
@@ -144,7 +144,8 @@ class _Menu<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final chosen = options.indexWhere((option) => option.value == selected);
     final first = chosen >= 0
         ? chosen
@@ -154,13 +155,14 @@ class _Menu<T> extends StatelessWidget {
       scopesRoute: true,
       explicitChildNodes: true,
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: style.plate(
+          .control,
           color: colors.raised,
-          borderRadius: Leaf.control,
-          border: Border.all(color: colors.lineStrong),
+          line: style.isInk ? null : colors.lineStrong,
+          under: colors.splash,
         ),
-        child: ClipRRect(
-          borderRadius: Leaf.control,
+        child: PlateClip(
+          shape: style.shapeOf(.control),
           child: IntrinsicWidth(
             child: SingleChildScrollView(
               padding: const .symmetric(vertical: 6),

@@ -675,6 +675,8 @@ void main() {
       ])
         name: tester.getRect(find.byKey(ValueKey(name))),
     };
+    await tester.ensureVisible(again);
+    await tester.pumpAndSettle();
     final before = places();
     final answer = Completer<void>();
     server.delay = answer.future;

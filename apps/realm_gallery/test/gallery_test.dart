@@ -9,6 +9,7 @@ Future<void> pump(
   int brand = 0,
   Size size = const Size(390, 4800),
   double textScale = 1,
+  RealmFinish finish = .leaf,
 }) async {
   tester.view
     ..physicalSize = size
@@ -16,7 +17,14 @@ Future<void> pump(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(Gallery(brightness: brightness, brand: brand));
+  await tester.pumpWidget(
+    Gallery(
+      key: ValueKey(finish),
+      brightness: brightness,
+      brand: brand,
+      finish: finish,
+    ),
+  );
   // Not `pumpAndSettle`, because something always moves here.
   await tester.pump(const Duration(seconds: 1));
 }
@@ -30,15 +38,22 @@ Future<void> expectAccessible(WidgetTester tester) async {
 
 void main() {
   for (final brightness in Brightness.values) {
-    for (final (brand, (name, _)) in brands.indexed) {
-      testWidgets('is accessible for $name, ${brightness.name}', (
-        tester,
-      ) async {
-        final semantics = tester.ensureSemantics();
-        await pump(tester, brightness: brightness, brand: brand);
-        await expectAccessible(tester);
-        semantics.dispose();
-      });
+    for (final finish in RealmFinish.values) {
+      for (final (brand, (name, _)) in brands.indexed) {
+        testWidgets('is accessible for $name, $finish, ${brightness.name}', (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+          await pump(
+            tester,
+            brightness: brightness,
+            brand: brand,
+            finish: finish,
+          );
+          await expectAccessible(tester);
+          semantics.dispose();
+        });
+      }
     }
 
     testWidgets('is accessible on a wide screen, ${brightness.name}', (
@@ -87,10 +102,17 @@ void main() {
   }
 
   for (final width in const [320.0, 1280.0]) {
-    testWidgets('has room for large text at $width', (tester) async {
-      await pump(tester, size: Size(width, 9000), textScale: 2);
-      expect(tester.takeException(), isNull);
-    });
+    for (final finish in RealmFinish.values) {
+      testWidgets('has room for large text at $width, $finish', (tester) async {
+        await pump(
+          tester,
+          size: Size(width, 9000),
+          textScale: 2,
+          finish: finish,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   testWidgets('changes what is chosen', (tester) async {

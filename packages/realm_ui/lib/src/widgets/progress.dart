@@ -116,14 +116,15 @@ class RealmProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     // Nothing out of nothing is not a number.
     final part = switch (value) {
       null => null,
       final value when value.isNaN => 0.0,
       final value => value.clamp(0.0, 1.0),
     };
-    final own = color ?? colors.brand;
+    final own = color ?? colors.splash;
     return Semantics(
       container: true,
       label: semanticsLabel,
@@ -133,10 +134,10 @@ class RealmProgressBar extends StatelessWidget {
         clipBehavior: .antiAlias,
         decoration: BoxDecoration(
           color: colors.sunken,
-          borderRadius: Leaf.radius(height),
+          borderRadius: style.isInk ? null : Leaf.radius(height),
         ),
         child: part == null
-            ? _Drift(color: own)
+            ? _Drift(color: own, isInk: style.isInk)
             : CustomPaint(
                 // As wide as there is room.
                 size: .infinite,
@@ -144,6 +145,7 @@ class RealmProgressBar extends StatelessWidget {
                   0,
                   part,
                   color: own,
+                  isInk: style.isInk,
                   direction: Directionality.of(context),
                 ),
               ),
@@ -161,12 +163,14 @@ class _FillPainter extends CustomPainter {
     this.start,
     this.end, {
     required this.color,
+    required this.isInk,
     required this.direction,
   });
 
   final double start;
   final double end;
   final Color color;
+  final bool isInk;
   final TextDirection direction;
 
   @override
@@ -174,6 +178,23 @@ class _FillPainter extends CustomPainter {
     final (left, right) = direction == .ltr
         ? (start, end)
         : (1 - end, 1 - start);
+    if (isInk) {
+      // Its end is cut at a slant, like the plates.
+      final slant = size.height * 0.6;
+      canvas.drawPath(
+        Path()
+          ..moveTo(left * size.width, 0)
+          ..lineTo(right * size.width, 0)
+          ..lineTo(
+            math.max(left * size.width, right * size.width - slant),
+            size.height,
+          )
+          ..lineTo(left * size.width, size.height)
+          ..close(),
+        Paint()..color = color,
+      );
+      return;
+    }
     canvas.drawRRect(
       Leaf.radius(size.height).toRRect(
         .fromLTRB(left * size.width, 0, right * size.width, size.height),
@@ -184,15 +205,16 @@ class _FillPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FillPainter old) =>
-      (old.start, old.end, old.color, old.direction) !=
-      (start, end, color, direction);
+      (old.start, old.end, old.color, old.isInk, old.direction) !=
+      (start, end, color, isInk, direction);
 }
 
 /// A part of the bar that drifts from one end to the other, again and again.
 class _Drift extends StatefulWidget {
-  const _Drift({required this.color});
+  const _Drift({required this.color, required this.isInk});
 
   final Color color;
+  final bool isInk;
 
   @override
   State<_Drift> createState() => _DriftState();
@@ -236,6 +258,7 @@ class _DriftState extends State<_Drift> with SingleTickerProviderStateMixin {
                     alpha: 0.4 + 1.2 * (_controller.value - 0.5).abs(),
                   )
                 : widget.color,
+            isInk: widget.isInk,
             direction: direction,
           ),
         );
@@ -274,7 +297,7 @@ class RealmBadge extends StatelessWidget {
             alignment: .center,
             decoration: BoxDecoration(
               color: style.colors.danger,
-              borderRadius: Leaf.radius(10),
+              borderRadius: style.isInk ? null : Leaf.radius(10),
             ),
             child: Text(
               count > 99 ? '99+' : '$count',

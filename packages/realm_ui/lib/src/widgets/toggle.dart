@@ -42,7 +42,7 @@ class RealmSwitch extends StatelessWidget {
         child: Center(
           child: PressTint(
             states: states,
-            corners: Leaf.control,
+            part: .control,
             child: SwitchMark(isOn: value, isEnabled: onChanged != null),
           ),
         ),
@@ -64,7 +64,8 @@ class SwitchMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final line = switch (isOn) {
       _ when !isEnabled => colors.line,
       true => colors.brand,
@@ -77,23 +78,28 @@ class SwitchMark extends StatelessWidget {
       height: 30,
       padding: const .all(3),
       alignment: isOn ? Alignment.centerRight : Alignment.centerLeft,
-      decoration: BoxDecoration(
-        color: isFull ? colors.brand : colors.sunken,
-        borderRadius: Leaf.control,
-        border: Border.all(color: line, width: 1.5),
+      decoration: style.plate(
+        .control,
+        color: isFull ? colors.splash : colors.sunken,
+        line: line,
+        width: 1.5,
+        under: isFull ? colors.ink : null,
+        reach: 2,
       ),
       child: AnimatedContainer(
         duration: _quick,
         width: 24,
-        decoration: BoxDecoration(
-          color: isFull ? colors.onBrand : line,
-          borderRadius: Leaf.radius(14),
-        ),
+        decoration: style.isInk
+            ? style.plate(.small, color: isFull ? colors.onSplash : line)
+            : BoxDecoration(
+                color: isFull ? colors.onSplash : line,
+                borderRadius: Leaf.radius(14),
+              ),
         child: isOn
             ? Icon(
                 RealmIcons.check,
                 size: 14,
-                color: isFull ? colors.brand : colors.sunken,
+                color: isFull ? colors.splash : colors.sunken,
               )
             : null,
       ),

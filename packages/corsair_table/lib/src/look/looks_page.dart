@@ -497,11 +497,15 @@ class _LooksPageState extends State<_LooksPage> {
             child: kind == .mat
                 ? ColoredBox(color: context.colors.sunken)
                 : ColoredBox(
-                    color: context.colors.leafSoft,
+                    color: context.isInk
+                        ? context.colors.brandSoft
+                        : context.colors.leafSoft,
                     child: Icon(
                       RealmIcons.sailboat,
                       size: 20,
-                      color: context.colors.leaf,
+                      color: context.isInk
+                          ? context.colors.brand
+                          : context.colors.leaf,
                     ),
                   ),
           ),
@@ -552,7 +556,7 @@ class _LooksPageState extends State<_LooksPage> {
         LookColors(
           name: kind.name,
           chosen: color,
-          onChosen: (color) => _choose(kind, DrawnDesign(pattern, color!)),
+          onChosen: (color) => _choose(kind, DrawnDesign(pattern, color)),
         ),
       if (design case OwnPicture(:final id))
         Wrap(

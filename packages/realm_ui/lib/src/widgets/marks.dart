@@ -19,22 +19,23 @@ class CheckMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final color = isEnabled ? colors.brand : colors.lineStrong;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
+    final color = isEnabled ? colors.splash : colors.lineStrong;
     return AnimatedContainer(
       duration: _quick,
       width: 24,
       height: 24,
       decoration: BoxDecoration(
         color: isOn ? color : colors.surface,
-        borderRadius: Leaf.radius(9),
+        borderRadius: style.isInk ? null : Leaf.radius(9),
         border: Border.all(color: isOn ? color : colors.lineStrong, width: 1.5),
       ),
       child: isOn
           ? Icon(
               RealmIcons.check,
               size: 17,
-              color: isEnabled ? colors.onBrand : colors.surface,
+              color: isEnabled ? colors.onSplash : colors.surface,
             )
           : null,
     );
@@ -63,7 +64,7 @@ class RadioMark extends StatelessWidget {
         shape: .circle,
         color: isEnabled ? colors.surface : colors.sunken,
         border: Border.all(
-          color: isOn && isEnabled ? colors.brand : colors.lineStrong,
+          color: isOn && isEnabled ? colors.splash : colors.lineStrong,
           width: isOn ? 7 : 1.5,
         ),
       ),

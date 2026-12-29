@@ -2,8 +2,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../labels.dart';
-import '../theme/leaf.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
+import 'ink.dart';
 
 /// Opens [builder] in front of the page, mostly a [RealmDialog], or a
 /// `RealmPage` where a small screen needs all of its room. Returns what the
@@ -83,13 +84,25 @@ Future<T?> showRealmSheet<T>({
             explicitChildNodes: true,
             label: label,
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.colors.raised,
-                borderRadius: const .only(
-                  topLeft: .circular(6),
-                  topRight: .circular(32),
-                ),
-              ),
+              decoration: RealmStyle.of(context).isInk
+                  ? InkDecoration(
+                      cut: const InkCut(
+                        Offset(0, 10),
+                        Offset(0, -4),
+                        .zero,
+                        .zero,
+                      ),
+                      color: context.colors.raised,
+                      under: context.colors.splash,
+                      reach: 6,
+                    )
+                  : BoxDecoration(
+                      color: context.colors.raised,
+                      borderRadius: const .only(
+                        topLeft: .circular(6),
+                        topRight: .circular(32),
+                      ),
+                    ),
               child: SafeArea(
                 top: false,
                 child: SizedBox(
@@ -202,17 +215,19 @@ class RealmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = RealmStyle.of(context);
-    final padding = EdgeInsets.fromLTRB(edge, 24, edge, 8);
+    final padding = EdgeInsets.fromLTRB(edge, style.isInk ? 28 : 24, edge, 8);
     final top = Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
-      spacing: 16,
+      spacing: style.isInk ? 22 : 16,
       children: [
         Semantics(
           header: true,
           namesRoute: true,
           container: true,
-          child: DefaultTextStyle(style: style.texts.heading, child: title),
+          child: style.isInk
+              ? InkTitle(child: title)
+              : DefaultTextStyle(style: style.texts.heading, child: title),
         ),
         if (scrolls) content else Flexible(child: content),
       ],
@@ -275,7 +290,8 @@ class RealmDialogFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     return SafeArea(
       child: Center(
         child: AnimatedPadding(
@@ -292,10 +308,13 @@ class RealmDialogFrame extends StatelessWidget {
               explicitChildNodes: true,
               child: Container(
                 clipBehavior: .antiAlias,
-                decoration: BoxDecoration(
+                decoration: style.plate(
+                  .sheet,
                   color: colors.raised,
-                  borderRadius: Leaf.sheet,
-                  border: Border.all(color: colors.line),
+                  line: style.isInk ? null : colors.line,
+                  under: colors.splash,
+                  reach: 6,
+                  dots: colors.brand.withValues(alpha: 0.16),
                 ),
                 child: child,
               ),
