@@ -5,6 +5,7 @@ import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -449,24 +450,59 @@ void main() {
     await tester.tap(give);
     await tester.pumpAndSettle();
     expect(paper(), InkColors.white);
+    // The keyboard gets there, and it is seen.
+    double ring() => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: give, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((box) => box.border?.top.color.a ?? 0)
+        .reduce((a, b) => a > b ? a : b);
+    expect(ring(), 0);
+    for (var i = 0; i < 40 && ring() == 0; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(ring(), 1);
     await tester.tap(give);
     await tester.pumpAndSettle();
     expect(paper(), InkColors.yellow);
     expect(sent(), isEmpty);
   });
 
-  testWidgets('the fruit is larger where there is room', (tester) async {
-    double part() {
-      final size = tester.getSize(find.byType(EnergyPoolArt).last);
+  testWidgets('both fruits are larger where there is room', (tester) async {
+    double partOf(Finder parent) {
+      final size = tester.getSize(
+        find.descendant(of: parent, matching: find.byType(EnergyPoolArt)),
+      );
       return size.height / size.width;
     }
 
     const look = PlayerLook(energyGiving: .fruit);
-    await show(tester, main, look: look, size: const Size(1920, 1080));
-    expect(part(), closeTo(0.92, 0.01));
-    await show(tester, main, look: look, size: const Size(1366, 650));
-    expect(part(), closeTo(0.68, 0.01));
-    expect(tester.takeException(), isNull);
+    for (final (size, part) in const [
+      (Size(1920, 1080), 0.92),
+      (Size(1366, 650), 0.68),
+    ]) {
+      await show(tester, main, look: look, size: size);
+      expect(partOf(_key('corsair_energy_pool')), closeTo(part, 0.01));
+      expect(partOf(find.byType(EnergyCount)), closeTo(part, 0.01));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Energy without a picture is on ink, for both', (tester) async {
+    await show(tester, main, look: const PlayerLook(energyGiving: .button));
+    expect(find.byType(EnergyCount), findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(
+        find.ancestor(
+          of: find.byType(EnergyCount).at(i),
+          matching: find.byType(InkPlate),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   for (final size in const [Size(1920, 945), Size(1280, 600)]) {

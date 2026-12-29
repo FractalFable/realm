@@ -932,8 +932,18 @@ class const _InkButton({
           fontWeight: .w700,
         ),
       );
-      return ConstrainedBox(
+      return Container(
         constraints: const BoxConstraints(minHeight: 48, minWidth: 80),
+        // The same as around the pool, for who plays with the keyboard.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            width: 2,
+            color: context.colors.ink.withValues(
+              alpha: states.contains(WidgetState.focused) ? 1 : 0,
+            ),
+          ),
+        ),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
