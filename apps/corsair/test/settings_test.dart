@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:corsair/src/app_window.dart';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -169,6 +170,29 @@ void main() {
     expect(_key('settings_fullscreen'), findsNothing);
     expect(_key('settings_quit'), findsNothing);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('each choice has its own switch for one tap', (tester) async {
+    await open(tester);
+    await tap(tester, 'settings_button');
+    bool confirms(TapChoice choice) =>
+        tester.widget<RealmSwitchTile>(_key('confirm_${choice.name}')).value;
+    for (final choice in TapChoice.values) {
+      expect(confirms(choice), !TapChoice.oneTapAtFirst.contains(choice));
+    }
+    await tap(tester, 'confirm_counter');
+    await tap(tester, 'confirm_target');
+    expect(confirms(.counter), isFalse);
+    expect(confirms(.target), isTrue);
+    expect(confirms(.play), isTrue);
+    final kept = PlayerLooks(storage);
+    addTearDown(kept.dispose);
+    expect(kept.look.oneTap, {
+      TapChoice.counter,
+      TapChoice.attack,
+      TapChoice.block,
+      TapChoice.makeRoom,
+    });
   });
 
   testWidgets('the settings also open during a match', (tester) async {

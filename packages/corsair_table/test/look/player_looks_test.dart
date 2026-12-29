@@ -69,6 +69,36 @@ void main() {
     }
   });
 
+  test('for what one tap is enough is kept for each choice', () {
+    for (final choice in TapChoice.values) {
+      final storage = MemoryAppStorage();
+      final wasEnough = const PlayerLook().isOneTap(choice);
+      open(storage).look = const PlayerLook().withTap(
+        choice,
+        isOneTap: !wasEnough,
+      );
+      final look = open(storage).look;
+      for (final other in TapChoice.values) {
+        expect(
+          look.isOneTap(other),
+          const PlayerLook().isOneTap(other) != (other == choice),
+        );
+      }
+      expect(look, isNot(const PlayerLook()));
+      expect(look.withTap(choice, isOneTap: wasEnough), const PlayerLook());
+    }
+    // What an older or a newer app has kept.
+    for (final kept in [
+      null,
+      3,
+      ['play'],
+      {'play': 'yes', 'fly': true},
+    ]) {
+      final json = const PlayerLook().toJson()..['oneTap'] = kept;
+      expect(PlayerLook.fromJson(json), const PlayerLook());
+    }
+  });
+
   test('everything that was chosen is still there the next time', () {
     final storage = MemoryAppStorage();
     const look = PlayerLook(
@@ -81,6 +111,7 @@ void main() {
       showsOthersPictures: false,
       matStrength: 3,
       showsPlaces: false,
+      oneTap: {.counter, .search},
       arrow: .fire,
       arrowColor: .blue,
       theirArrow: .brush,

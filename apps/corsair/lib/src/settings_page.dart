@@ -73,6 +73,11 @@ class const _SettingsPage({
             ),
           ],
         ),
+      if (looks != null)
+        _Section(
+          title: 'Confirm before it counts',
+          children: [TapChoiceOptions(looks: looks, catalog: catalog)],
+        ),
     ];
     final second = [
       if (looks != null)

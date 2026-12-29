@@ -1,6 +1,6 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// What a design is for.
@@ -328,7 +328,45 @@ enum EnergyGiving(final String label) {
   bool get hasPool => this != .button;
 }
 
-/// All that the player has chosen about how the app looks.
+/// What the player does with a tap on a card, and may want to confirm.
+enum TapChoice {
+  /// Uses a card of the hand as a Counter.
+  counter,
+
+  /// Plays a card of the hand.
+  play,
+
+  /// Attacks a card, once the attacker is chosen.
+  attack,
+  block,
+
+  /// Lets a Character leave a full board.
+  makeRoom,
+
+  /// Chooses the one card on the table or in the hand that an effect asks for.
+  target,
+
+  /// Takes one of the cards that an effect shows, such as from the deck.
+  search,
+
+  /// Chooses the one card that an effect asks for from where no card can be
+  /// tapped, such as the trash.
+  elsewhere,
+
+  /// Chooses more than one card, wherever they are.
+  several;
+
+  /// Those for which one tap is enough as the app comes.
+  static const Set<TapChoice> oneTapAtFirst = {
+    .attack,
+    .block,
+    .makeRoom,
+    .target,
+  };
+}
+
+/// All that the player has chosen about how the app looks, and how a table is
+/// used.
 @immutable
 class const PlayerLook({
   /// The side at the bottom of the table.
@@ -371,6 +409,9 @@ class const PlayerLook({
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
+  /// Those for which one tap is enough. The others have to be confirmed.
+  final Set<TapChoice> oneTap = TapChoice.oneTapAtFirst,
+
   /// The color of buttons and links, or `null` for that of the operator.
   final LookColor? appColor,
 
@@ -403,6 +444,15 @@ class const PlayerLook({
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
+    oneTap: {
+      for (final choice in TapChoice.values)
+        if (switch (json['oneTap']) {
+          final Map<String, Object?> kept when kept[choice.name] is bool =>
+            kept[choice.name] == true,
+          _ => TapChoice.oneTapAtFirst.contains(choice),
+        })
+          choice,
+    },
     appColor: LookColor.values.asNameMap()[json['appColor']],
     brightness: Brightness.values.asNameMap()[json['brightness']],
   );
@@ -424,12 +474,26 @@ class const PlayerLook({
     'glow': glow.name,
     'sparks': sparks.name,
     'energyGiving': energyGiving.name,
+    'oneTap': {
+      for (final choice in TapChoice.values) choice.name: isOneTap(choice),
+    },
     'appColor': ?appColor?.name,
     'brightness': ?brightness?.name,
   };
 
   /// How much of the color of the table lies over a mat, from 0 to 1.
   double get veil => (maxStrength - matStrength) * 0.08;
+
+  /// Whether a tap for [choice] counts at once.
+  bool isOneTap(TapChoice choice) => oneTap.contains(choice);
+
+  /// The same with another answer to [isOneTap] for [choice].
+  PlayerLook withTap(TapChoice choice, {required bool isOneTap}) => copyWith(
+    oneTap: {
+      for (final other in TapChoice.values)
+        if (other == choice ? isOneTap : this.isOneTap(other)) other,
+    },
+  );
 
   SideLook side({required bool isMine}) => isMine ? mine : theirs;
 
@@ -479,6 +543,7 @@ class const PlayerLook({
     GlowStyle? glow,
     SparkStyle? sparks,
     EnergyGiving? energyGiving,
+    Set<TapChoice>? oneTap,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
   }) => PlayerLook(
@@ -496,6 +561,7 @@ class const PlayerLook({
     glow: glow ?? this.glow,
     sparks: sparks ?? this.sparks,
     energyGiving: energyGiving ?? this.energyGiving,
+    oneTap: oneTap ?? this.oneTap,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
   );
@@ -517,6 +583,7 @@ class const PlayerLook({
       other.glow == glow &&
       other.sparks == sparks &&
       other.energyGiving == energyGiving &&
+      setEquals(other.oneTap, oneTap) &&
       other.appColor == appColor &&
       other.brightness == brightness;
 
@@ -536,6 +603,7 @@ class const PlayerLook({
     glow,
     sparks,
     energyGiving,
+    Object.hashAllUnordered(oneTap),
     appColor,
     brightness,
   );
