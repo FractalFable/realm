@@ -12,6 +12,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# How many packages are tested at once. Each may use a gigabyte of memory or two.
+JOBS=3
+ALONE=packages/corsair_core # its bots compute for so long that beside others they run out of time
+CORES="$(getconf _NPROCESSORS_ONLN)" # by itself, a test run uses only half of them
 QUIET=0
 CHANGED=0
 SHARD=
@@ -38,8 +42,7 @@ run_step() {
   if [[ "$QUIET" -eq 1 ]]; then
     local out
     if ! out="$("$@" 2>&1)"; then
-      echo "FAILED: $label" >&2
-      printf '%s\n' "$out" >&2
+      printf 'FAILED: %s\n%s\n' "$label" "$out" >&2 # at once, so that two do not mix
       return 1
     fi
   else
@@ -58,34 +61,49 @@ fi
 run_tests_in() {
   local dir="${1%/}"
   [[ -f "$dir/pubspec.yaml" && -d "$dir/test" ]] || return 0
+  local start="$SECONDS"
 
   if grep -qE '^[[:space:]]*sdk:[[:space:]]*flutter([[:space:]]|$)' "$dir/pubspec.yaml"; then
-    run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --reporter=failures-only"
+    run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --concurrency=$CORES --reporter=failures-only"
   else
-    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --reporter=failures-only"
+    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --timeout=2x --reporter=failures-only"
   fi
+  # For SLOW_TESTS in changes.py.
+  [[ -z "$SHARD" ]] || echo "$((SECONDS - start)) s: $dir"
+}
+
+# Several packages at once, because one seldom keeps more than one core busy. Each
+# waits for its turn, and all run, so that one round shows every failure.
+run_tests() {
+  local dir pid slots before="" failed=0
+  local pids=()
+  for dir in "$@"; do
+    slots="$JOBS"
+    [[ "${dir%/}" != "$ALONE" && "$before" != "$ALONE" ]] || slots=1
+    while [[ "$(jobs -rp | wc -l)" -ge "$slots" ]]; do sleep 0.2; done
+    before="${dir%/}"
+    run_tests_in "$dir" &
+    pids+=("$!")
+  done
+  for pid in ${pids[@]+"${pids[@]}"}; do
+    wait "$pid" || failed=1
+  done
+  return "$failed"
 }
 
 if [[ "$CHANGED" -eq 1 ]]; then
   # Separate assignment, so a failure in changes.py stops the check.
   changed="$(./scripts/changes.py --packages)"
-  for pkg_dir in $changed; do
-    run_tests_in "$pkg_dir"
-  done
+  # shellcheck disable=SC2086 # one word per package
+  run_tests $changed
 elif [[ -n "$SHARD" ]]; then
   share="$(./scripts/changes.py --shard "$SHARD")"
-  for pkg_dir in $share; do
-    run_tests_in "$pkg_dir"
-  done
+  # shellcheck disable=SC2086
+  run_tests $share
 elif [[ "${#TARGETS[@]}" -gt 0 ]]; then
-  for pkg_dir in "${TARGETS[@]}"; do
-    run_tests_in "$pkg_dir"
-  done
+  run_tests "${TARGETS[@]}"
 else
-  for pkg_dir in packages/* apps/*; do
-    [[ -d "$pkg_dir" ]] || continue
-    run_tests_in "$pkg_dir"
-  done
+  run_tests packages/* apps/*
 fi
 
 if [[ "$QUIET" -eq 1 ]]; then

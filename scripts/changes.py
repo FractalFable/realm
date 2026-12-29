@@ -67,9 +67,16 @@ SENSITIVE_RE = re.compile(
 )
 # A change to one of these can break any package.
 GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_options.yaml")
-# For `--shard`: packages whose tests take far longer than the usual few seconds.
-SLOW_TESTS = {"apps/tavern_server": 210}
-STATIC_SECONDS = 40
+# For `--shard`: seconds on a CI machine that tests three packages at once. The `tests`
+# jobs print the time of each package; correct these when the shares drift apart. What
+# has the machine for itself, as corsair_core and the static checks, counts three times.
+SLOW_TESTS = {
+    "packages/corsair_core": 450, "apps/tavern_server": 360, "packages/corsair_table": 330,
+    "apps/corsair_server": 160, "apps/corsair": 150, "packages/corsair_meta": 105,
+    "packages/corsair_voyage": 85, "apps/realm_gallery": 80, "packages/corsair_decks": 80,
+    "packages/corsair_lobby": 75, "apps/tavern_staff": 70, "apps/grimoire": 65,
+}
+STATIC_SECONDS = 180
 # A change to one of these can break any app flow.
 FLOW_FILES = (
     "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/run_online_e2e.mjs", "scripts/preview_app.mjs",
@@ -176,7 +183,7 @@ def workspace_deps() -> dict[str, set[str]]:
 
 def test_seconds(deps: dict[str, set[str]]) -> dict[str, int]:
     """Rough time to test each package. Only the balance of the shares depends on it."""
-    return {p: SLOW_TESTS.get(p, 20 if "flutter" in names else 5) for p, names in deps.items()}
+    return {p: SLOW_TESTS.get(p, 25 if "flutter" in names else 8) for p, names in deps.items()}
 
 
 def shard(seconds: dict[str, int], index: int, count: int) -> list[str]:

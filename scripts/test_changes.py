@@ -108,9 +108,16 @@ class Shard(unittest.TestCase):
             self.assertEqual(sorted(sum(shares, [])), sorted(seconds))
 
     def test_slow_packages_are_spread_out(self):
-        seconds = {"a": 5, "b": 20, "c": 5, "d": 200, "e": 20}
+        seconds = {"a": 5, "b": 20, "c": 5, "d": 400, "e": 20}
         self.assertEqual(changes.shard(seconds, 2, 2), ["d"])
         self.assertEqual(changes.shard(seconds, 1, 2), ["b", "e", "a", "c"])
+
+    def test_the_slow_packages_exist_and_the_slowest_do_not_share(self):
+        seconds = changes.test_seconds(changes.workspace_deps())
+        self.assertLessEqual(changes.SLOW_TESTS.keys(), seconds.keys())
+        slowest = sorted(changes.SLOW_TESTS, key=changes.SLOW_TESTS.get)[-3:]
+        for i in range(3):
+            self.assertEqual(len(set(slowest) & set(changes.shard(seconds, i + 1, 3))), 1)
 
     def test_refuses_a_share_that_does_not_exist(self):
         for value in ("0/3", "4/3", "3", "1/0", "", "a/b"):
