@@ -116,6 +116,7 @@ final class TavernDatabase._(
   final Uri? _publicUrl,
   final HttpClient? _http,
   final Duration _notificationRetryAfter,
+  final PasswordHasher _hasher,
 ) {
   /// Opens the database that `DATABASE_URL_FILE` or `DATABASE_URL` in
   /// [environment] names, and applies pending migrations. Returns `null` if
@@ -128,6 +129,8 @@ final class TavernDatabase._(
   /// [publicUrl] is where people reach this server. Notifications and online
   /// payments need it. Notifications go out through [http], and once more
   /// after [notificationRetryAfter] if the first try did not work.
+  ///
+  /// Only tests replace [hasher], because a real hash is slow on purpose.
   static Future<TavernDatabase?> open(
     Map<String, String> environment, {
     required Directory defaultMigrations,
@@ -135,6 +138,7 @@ final class TavernDatabase._(
     Uri? publicUrl,
     HttpClient? http,
     Duration notificationRetryAfter = PushService.defaultRetryAfter,
+    PasswordHasher hasher = const PasswordHasher(),
   }) async {
     final url = readSecret(environment, 'DATABASE_URL');
     if (url == null) {
@@ -163,6 +167,7 @@ final class TavernDatabase._(
       publicUrl,
       http,
       notificationRetryAfter,
+      hasher,
     );
   }
 
@@ -187,6 +192,7 @@ final class TavernDatabase._(
   late final AuthService auth = AuthService(
     AuthRepository(_pool),
     OneTimeTokenRepository(_pool),
+    hasher: _hasher,
   );
 
   /// The people who work at the venue.

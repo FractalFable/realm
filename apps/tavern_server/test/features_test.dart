@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart' show Pool;
+import 'package:realm_auth/realm_auth.dart' show PasswordHasher;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
@@ -52,6 +53,7 @@ void main() {
     opened = [];
     venue = await openVenue(
       postgres,
+      hasher: const PasswordHasher(),
       capabilities: () => features.capabilities,
       forecasting: () => features.weather,
       features: (database) async => features = await database.features(

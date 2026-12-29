@@ -9,6 +9,8 @@ import 'package:realm_server_kit/testing.dart';
 import 'package:relic/relic.dart' hide Cookie, Result, SameSite;
 import 'package:test/test.dart';
 
+import 'fast_hasher.dart';
+
 /// Strong test password that satisfies `checkNewPassword` (12+ chars, non-common).
 const testPassword = 'harbor-lantern-compass-42';
 
@@ -147,6 +149,7 @@ Future<RunningCorsairServer> openCorsairServer(
     defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
     disconnectGrace: disconnectGrace,
     emoteCooldown: emoteCooldown,
+    hasher: const FastHasher(),
     maxInboundBytes: maxInboundBytes,
     maxMessagesPerWindow: maxMessagesPerWindow,
     rateLimitWindow: rateLimitWindow,

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:realm_auth/realm_auth.dart' show PasswordHasher;
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 import 'package:realm_server_kit/testing.dart';
@@ -10,6 +11,7 @@ import 'package:tavern_server/tavern_server.dart';
 import 'package:test/test.dart';
 
 import 'browser.dart';
+import 'fast_hasher.dart';
 
 bool _always() => true;
 
@@ -27,7 +29,24 @@ typedef OpenVenue = ({
   Browser waiter,
 });
 
+/// A database with every migration, which is much faster to copy than to make.
+final _migrated = Expando<Future<String>>();
+
+Future<String> _migrate(TestPostgres postgres) async {
+  final name = await postgres.createDatabase();
+  final database = (await TavernDatabase.open(
+    {'DATABASE_URL': postgres.url(name)},
+    defaultMigrations: Directory('migrations'),
+    defaultAuthMigrations: Directory('../../packages/realm_auth/migrations'),
+  ))!;
+  await database.close();
+  return name;
+}
+
 /// Starts a server on a new database. It stops after the test.
+///
+/// Give it a real [hasher] if the test signs in to another server that uses the
+/// same database. Turn [isCopy] off if it is about what the migrations insert.
 Future<OpenVenue> openVenue(
   TestPostgres postgres, {
   bool onlineOrdering = true,
@@ -51,8 +70,16 @@ Future<OpenVenue> openVenue(
   WeatherService? Function()? forecasting,
   VenueCapabilities Function()? capabilities,
   Future<FeatureService> Function(TavernDatabase database)? features,
+  PasswordHasher hasher = const FastHasher(),
+  bool isCopy = true,
 }) async {
-  final databaseUrl = postgres.url(await postgres.createDatabase());
+  final databaseUrl = postgres.url(
+    await postgres.createDatabase(
+      copyOf: isCopy
+          ? await (_migrated[postgres] ??= _migrate(postgres))
+          : null,
+    ),
+  );
   final database = (await TavernDatabase.open(
     {...environment, 'DATABASE_URL': databaseUrl},
     defaultMigrations: Directory('migrations'),
@@ -60,10 +87,17 @@ Future<OpenVenue> openVenue(
     publicUrl: publicUrl,
     http: http,
     notificationRetryAfter: notificationRetryAfter,
+    hasher: hasher,
   ))!;
   await database.menu.replace(readMenuFile(File('example/menu.json')));
   final pool = openDatabase(databaseUrl);
   addTearDown(pool.close);
+  if (isCopy) {
+    // Each venue has a random one, and this one has that of the original.
+    await pool.execute(
+      'UPDATE integration_vault SET venue_id = gen_random_uuid()',
+    );
+  }
   final wall = await VenueClock.open(
     pool,
     timeZone: 'Europe/London',
