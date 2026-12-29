@@ -1,13 +1,11 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_server/corsair_server.dart';
-import 'package:postgres/postgres.dart' show PgException;
 import 'package:realm_auth/realm_auth.dart' show AccountService;
 import 'package:realm_protocol/realm_protocol.dart';
-import 'package:relic/relic.dart' hide Result;
+import 'package:realm_server_kit/realm_server_kit.dart';
 
 const _usage = '''
 Usage:
@@ -40,60 +38,41 @@ Usage:
                                 (--moves), and everything that happened
                                 (--transcript).''';
 
-Future<void> main(List<String> args) async {
-  try {
-    await switch (args) {
-      [] => _serve(),
-      ['reset-admin'] => _resetAdmin(),
-      ['reset-password', final first, ...final others] => _resetPassword(
-        // A player name can have spaces.
-        [first, ...others].join(' '),
-      ),
-      ['invite'] => _invite('1'),
-      ['invite', 'list'] => _listInvites(),
-      ['invite', 'cancel', 'all'] => _cancelAllInvites(),
-      ['invite', 'cancel', final first, ...final others] => _cancelInvites([
-        first,
-        ...others,
-      ]),
-      ['invite', 'cancel'] => throw const FormatException(_usage),
-      ['invite', final count] => _invite(count),
-      ['players', 'list'] => _listPlayers(),
-      ['players', 'remove', final first, ...final others] => _removePlayer(
-        [first, ...others].join(' '),
-      ),
-      ['players', 'restore', final first, ...final others] => _restorePlayer(
-        [first, ...others].join(' '),
-      ),
-      ['matches', 'export', final first, ...final others] => _exportMatches([
-        first,
-        ...others,
-      ]),
-      ['matches', 'read', final first, ...final others] => _readMatches([
-        first,
-        ...others,
-      ]),
-      _ => throw const FormatException(_usage),
-    };
-  } on FormatException catch (e) {
-    _fail(e.message);
-    // Startup configuration validation reports invalid settings as StateError.
-    // ignore: avoid_catching_errors
-  } on StateError catch (e) {
-    _fail(e.message);
-  } on PgException catch (e) {
-    _fail('Database error: ${e.message}');
-  } on TimeoutException {
-    _fail('The database did not answer in time.');
-  } on IOException catch (e) {
-    _fail('$e'.replaceAll(RegExp(r'\s+'), ' '));
-  }
-}
-
-void _fail(String message) {
-  stderr.writeln(message);
-  exitCode = 1;
-}
+Future<void> main(List<String> args) => runServerProgram(
+  () => switch (args) {
+    [] => _serve(),
+    ['reset-admin'] => _resetAdmin(),
+    ['reset-password', final first, ...final others] => _resetPassword(
+      // A player name can have spaces.
+      [first, ...others].join(' '),
+    ),
+    ['invite'] => _invite('1'),
+    ['invite', 'list'] => _listInvites(),
+    ['invite', 'cancel', 'all'] => _cancelAllInvites(),
+    ['invite', 'cancel', final first, ...final others] => _cancelInvites([
+      first,
+      ...others,
+    ]),
+    ['invite', 'cancel'] => throw const FormatException(_usage),
+    ['invite', final count] => _invite(count),
+    ['players', 'list'] => _listPlayers(),
+    ['players', 'remove', final first, ...final others] => _removePlayer(
+      [first, ...others].join(' '),
+    ),
+    ['players', 'restore', final first, ...final others] => _restorePlayer(
+      [first, ...others].join(' '),
+    ),
+    ['matches', 'export', final first, ...final others] => _exportMatches([
+      first,
+      ...others,
+    ]),
+    ['matches', 'read', final first, ...final others] => _readMatches([
+      first,
+      ...others,
+    ]),
+    _ => throw const FormatException(_usage),
+  },
+);
 
 Future<CorsairDatabase?> _openDatabase(
   CorsairServerConfig config, {
@@ -152,7 +131,7 @@ Future<void> _resetPassword(String emailOrHandle) => _withDatabase((
 ) async {
   switch (await database.passwordResets.create(emailOrHandle)) {
     case Err(:final error):
-      _fail(error.message);
+      failServerProgram(error.message);
     case Ok(value: final reset):
       final path = '/#/reset/${reset.token}';
       stdout.writeln(
@@ -218,7 +197,7 @@ Future<void> _cancelInvites(List<String> idsOrLinks) =>
         if (await database.invites.cancel(idOrLink)) {
           stdout.writeln('Cancelled $idOrLink');
         } else {
-          _fail(
+          failServerProgram(
             'Nothing to cancel for $idOrLink: no such invite, or it was used, '
             'cancelled, or has expired. If it was used, that player has an '
             'account.',
@@ -256,7 +235,7 @@ Future<void> _removePlayer(String emailOrHandle) =>
     _withDatabase((config, database) async {
       switch (await database.access.remove(emailOrHandle)) {
         case Err(:final error):
-          _fail(error.message);
+          failServerProgram(error.message);
         case Ok(value: final player):
           stdout.writeln(
             '${player.handle ?? 'The player'} (${player.email}) is signed out '
@@ -273,7 +252,7 @@ Future<void> _restorePlayer(String emailOrHandle) => _withDatabase((
 ) async {
   switch (await database.access.restore(emailOrHandle)) {
     case Err(:final error):
-      _fail(error.message);
+      failServerProgram(error.message);
     case Ok(value: final player):
       stdout.writeln(
         '${player.handle ?? 'The player'} (${player.email}) can sign in '
@@ -312,7 +291,7 @@ Future<void> _exportMatches(List<String> ids) =>
             case final log?) {
           logs.add(log);
         } else {
-          _fail('There is no match $id.');
+          failServerProgram('There is no match $id.');
         }
       }
       stdout.writeln(jsonEncode(matchLogsToJson(logs)));
@@ -407,9 +386,7 @@ String _minute(DateTime time) =>
 
 Future<void> _serve() async {
   final config = CorsairServerConfig.fromEnvironment(Platform.environment);
-  final address =
-      (await InternetAddress.lookup(config.host)).firstOrNull ??
-      InternetAddress.loopbackIPv4;
+  final address = await lookUpHost(config.host);
 
   final (catalog, packVersion, cardPack) = await _loadCards(config);
   if (cardPack != null) {
@@ -465,47 +442,14 @@ Future<void> _serve() async {
       matchSockets: database?.matchSockets,
     );
     final setupToken = await database?.auth.newSetupToken();
-    await _serveUntilStopped(
+    await serveUntilStopped(
       app,
-      address,
-      config.port,
+      name: 'corsair_server',
+      address: address,
+      port: config.port,
       hints: [if (setupToken != null) _setupHint(setupToken, config.publicUrl)],
     );
   } finally {
     await database?.close();
   }
-}
-
-Future<void> _serveUntilStopped(
-  RelicApp app,
-  InternetAddress address,
-  int port, {
-  required List<String> hints,
-}) async {
-  final server = await app.serve(address: address, port: port);
-  stdout.writeln(
-    'corsair_server listening on ${address.address}:${server.port}',
-  );
-  hints.forEach(stdout.writeln);
-
-  final shutdown = Completer<void>();
-  final subs = <StreamSubscription<ProcessSignal>>[
-    ProcessSignal.sigint.watch().listen((_) {
-      if (!shutdown.isCompleted) {
-        shutdown.complete();
-      }
-    }),
-    if (!Platform.isWindows)
-      ProcessSignal.sigterm.watch().listen((_) {
-        if (!shutdown.isCompleted) {
-          shutdown.complete();
-        }
-      }),
-  ];
-
-  await shutdown.future;
-  for (final sub in subs) {
-    await sub.cancel();
-  }
-  await app.close();
 }

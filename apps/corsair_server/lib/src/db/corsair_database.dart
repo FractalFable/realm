@@ -69,27 +69,22 @@ final class CorsairDatabase._(
       return null;
     }
 
-    Directory folder(String name, Directory fallback) =>
-        switch (environment[name]?.trim()) {
-          null || '' => fallback,
-          final path => Directory(path),
-        };
+    final settings = ServerSettings(environment);
 
     final migrations = [
-      authMigrations(folder('AUTH_MIGRATIONS_DIR', defaultAuthMigrations)),
+      authMigrations(
+        settings.readFolder(
+          'AUTH_MIGRATIONS_DIR',
+          ifUnset: defaultAuthMigrations,
+        ),
+      ),
       MigrationSource.fromDirectory(
         'corsair',
-        folder('MIGRATIONS_DIR', defaultMigrations),
+        settings.readFolder('MIGRATIONS_DIR', ifUnset: defaultMigrations),
       ),
     ];
 
-    final pool = openDatabase(url);
-    try {
-      await migrate(pool, migrations);
-    } on Object {
-      await pool.close();
-      rethrow;
-    }
+    final pool = await openMigratedDatabase(url, migrations);
 
     return CorsairDatabase._(
       pool,
