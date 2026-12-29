@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'coach.dart';
 import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
@@ -125,6 +126,7 @@ class _CardPanelState extends State<CardPanel> {
                   ),
               ],
             ),
+            ?CoachOnPanel.of(context),
             if (widget.isLow) widget.child else Expanded(child: widget.child),
             _buttons([toggle, ...widget.actions]),
           ],
@@ -199,6 +201,9 @@ class const CardPicker({
 
   /// Declines to choose, where that is allowed.
   final Widget? skip,
+
+  /// The cards that the coach has an idea about.
+  final Set<String> ideaCards = const {},
   super.key,
 }) extends StatefulWidget {
   @override
@@ -252,6 +257,7 @@ class _CardPickerState extends State<CardPicker> {
         place: widget.max > 1 ? placeAmong(_chosen, id) : null,
         highlighted: canChoose,
         faded: !canChoose,
+        isIdea: widget.ideaCards.contains(id),
         onTap: () => _tap(id),
       ),
     );

@@ -14,6 +14,7 @@ import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
+import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
@@ -1944,6 +1945,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         onBack: widget.onBack,
         storage: widget.storage,
         reviewBuilder: buildMatchReview,
+        openCoach: openCoach,
         onOpenSettings: (context) => unawaited(
           showSettingsPage(
             context,

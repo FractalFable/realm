@@ -206,6 +206,27 @@
       ]
     },
     {
+      "name": "ask_the_coach",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_coach",
+        "--expect",
+        "to win",
+        "--tap",
+        "corsair_coach_line",
+        "--expect",
+        "can be wrong"
+      ]
+    },
+    {
       "name": "solo_sort_hand",
       "args": [
         "--path",

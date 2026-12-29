@@ -270,6 +270,9 @@ class const _TableEdges({
   /// Where the two boards meet, and how high the line there is.
   required final double middle,
   required final double band,
+
+  /// What the coach says, if the player has one.
+  required final Widget? coach,
   final VoidCallback? onBack,
   final int Function()? nowMs,
 }) extends StatelessWidget {
@@ -280,8 +283,9 @@ class const _TableEdges({
   /// The room between the boards for a question.
   static const bandHeight = 56.0;
 
-  /// Two rows of icons.
-  static const _iconsHeight = 96.0;
+  /// Two rows of icons, or three with the one of the coach.
+  double get _iconsHeight =>
+      icons.onToggleCoach != null && icons.active.hasReactions ? 144 : 96;
 
   /// Larger text needs the wider column.
   static bool fits(double textScale) => textScale <= 1.3;
@@ -653,7 +657,7 @@ class const _TableEdges({
             child: FittedBox(fit: .scaleDown, child: _sortButton()),
           ),
         ),
-        if (caption != null || notices.isNotEmpty)
+        if (caption != null || notices.isNotEmpty || coach != null)
           Positioned(
             left: width,
             right: width,
@@ -668,6 +672,14 @@ class const _TableEdges({
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: notice,
+                    ),
+                  ),
+                if (coach case final coach?)
+                  Flexible(
+                    flex: 2,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: coach,
                     ),
                   ),
                 if (caption != null)
