@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -218,6 +219,16 @@ class const CardPreview({
   }
 }
 
+/// What the mouse pointer can be on to see a card large.
+abstract interface class _Previewed {
+  PreviewedCard get card;
+
+  bool get mounted;
+
+  /// What the large card has to leave in sight, as [host] sees it.
+  Rect placeIn(RenderObject host);
+}
+
 /// Shows the card below the mouse pointer beside it, so large that all of it can
 /// be read, and on top of everything. Fingers have no pointer that rests: there,
 /// a long press does it.
@@ -249,9 +260,9 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
   bool _isPressed = false;
 
   /// Which one the pointer is on.
-  _PreviewOnHoverState? _from;
+  _Previewed? _from;
 
-  void _enter(_PreviewOnHoverState from) {
+  void _enter(_Previewed from) {
     _timer?.cancel();
     if (_isPressed || !widget.isEnabled) return;
     _from = from;
@@ -260,22 +271,16 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
       isNext ? CardPreviewHost.nextDelay : CardPreviewHost.delay,
       () {
         if (!mounted || !from.mounted) return;
-        _shown.value = (card: from.widget.card, place: _placeOf(from));
+        _shown.value = (card: from.card, place: _placeOf(from));
         _follow(from);
       },
     );
   }
 
-  Rect _placeOf(_PreviewOnHoverState from) {
-    final box = from.context.findRenderObject()! as RenderBox;
-    return MatrixUtils.transformRect(
-      box.getTransformTo(context.findRenderObject()),
-      Offset.zero & box.size,
-    );
-  }
+  Rect _placeOf(_Previewed from) => from.placeIn(context.findRenderObject()!);
 
   /// Stays beside a card that still moves, such as one that opens in the hand.
-  void _follow(_PreviewOnHoverState from) =>
+  void _follow(_Previewed from) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final shown = _shown.value;
         if (!mounted || !from.mounted || _from != from || shown == null) return;
@@ -287,10 +292,10 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
       });
 
   /// Another card has come to where the pointer is, such as on top of a trash.
-  void _change(_PreviewOnHoverState from) {
+  void _change(_Previewed from) {
     final shown = _shown.value;
     if (_from != from || shown == null) return;
-    _shown.value = (card: from.widget.card, place: shown.place);
+    _shown.value = (card: from.card, place: shown.place);
   }
 
   void _leave() {
@@ -484,7 +489,19 @@ class const PreviewOnHover({
   State<PreviewOnHover> createState() => _PreviewOnHoverState();
 }
 
-class _PreviewOnHoverState extends State<PreviewOnHover> {
+class _PreviewOnHoverState extends State<PreviewOnHover> implements _Previewed {
+  @override
+  PreviewedCard get card => widget.card;
+
+  @override
+  Rect placeIn(RenderObject host) {
+    final box = context.findRenderObject()! as RenderBox;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(host),
+      Offset.zero & box.size,
+    );
+  }
+
   /// The host that shows this card, while the pointer is on it.
   _CardPreviewHostState? _shownBy;
 
@@ -531,5 +548,122 @@ class _PreviewOnHoverState extends State<PreviewOnHover> {
               child: widget.child,
             ),
           );
+  }
+}
+
+/// A part of a [TextWithCards], and the card that it names, if it names one.
+typedef TextPart = ({String text, TextStyle? style, NamedCard? card});
+
+/// A card that a text names. All parts with the same one are one name.
+class const NamedCard(final PreviewedCard card);
+
+/// A text that names cards. The [CardPreviewHost] above shows the one whose name
+/// the mouse pointer is on.
+class const TextWithCards({
+  required final List<TextPart> parts,
+  required final TextStyle style,
+
+  /// How much room to the left of it has something that belongs to it, such as
+  /// an icon, and stays in sight, too.
+  final double iconRoom = 0,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<TextWithCards> createState() => _TextWithCardsState();
+}
+
+class _TextWithCardsState extends State<TextWithCards> {
+  _CardPreviewHostState? _host;
+
+  /// The name that the pointer is on.
+  _NameInText? _on;
+
+  /// The one that the host was told about last.
+  _NameInText? _told;
+
+  void _enter(PointerEnterEvent event, NamedCard name) {
+    if (event.kind != .mouse) return;
+    final box = context.findRenderObject()! as RenderBox;
+    _on = _NameInText(this, name, box.globalToLocal(event.position));
+    _tellSoon();
+  }
+
+  void _exit() {
+    _on = null;
+    _tellSoon();
+  }
+
+  /// A name can have several parts, so the pointer can leave one and be on the
+  /// next at once.
+  void _tellSoon() => scheduleMicrotask(() {
+    final host = _host;
+    if (!mounted || host == null || !host.mounted) return;
+    if (identical(_on?.name, _told?.name)) return;
+    if (_told case final told? when host._from == told) host._leave();
+    _told = _on;
+    if (_on case final on?) host._enter(on);
+  });
+
+  @override
+  void dispose() {
+    if ((_host, _told) case (final host?, final told?)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (host.mounted && host._from == told) host._leave();
+      });
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _host = context.getInheritedWidgetOfExactType<_PreviewScope>()?.state;
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (:text, :style, :card) in widget.parts)
+            if (card == null || _host == null)
+              TextSpan(text: text, style: style)
+            else
+              TextSpan(
+                text: text,
+                style: style,
+                onEnter: (event) => _enter(event, card),
+                onExit: (_) => _exit(),
+              ),
+        ],
+      ),
+      style: widget.style,
+    );
+  }
+}
+
+/// A [name] in a text, and where the pointer came onto it.
+class const _NameInText(
+  final _TextWithCardsState text,
+  final NamedCard name,
+  final Offset pointer,
+) implements _Previewed {
+  @override
+  PreviewedCard get card => name.card;
+
+  @override
+  bool get mounted => text.mounted;
+
+  /// Beside a narrow column of text, so that all of it stays in sight, and
+  /// otherwise beside the pointer.
+  @override
+  Rect placeIn(RenderObject host) {
+    final box = text.context.findRenderObject()! as RenderBox;
+    final transform = box.getTransformTo(host);
+    final all = MatrixUtils.transformRect(transform, Offset.zero & box.size);
+    final at = MatrixUtils.transformPoint(transform, pointer);
+    return all.width < (host as RenderBox).size.width / 2
+        ? Rect.fromLTRB(
+            all.left - text.widget.iconRoom,
+            at.dy,
+            all.right,
+            at.dy,
+          )
+        : Rect.fromCenter(center: at, width: 24, height: 0);
   }
 }

@@ -6,6 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
+import 'card_art.dart';
+import 'card_preview.dart';
+import 'log_text.dart';
 
 /// Filter mode for entries displayed in [ActionLogSheet].
 enum ActionLogFilter { all, mine, opponent }
@@ -144,14 +147,17 @@ String formatActionLogText({
 /// [ActionLogSheet].
 Future<void> showActionLogSheet(
   BuildContext context, {
-  required List<GameLogEntry> entries,
+  required ProjectedGameState match,
   required String p1Handle,
   required String p2Handle,
-  required GameWords words,
+  required CardCatalog catalog,
   PlayerSeat? viewerSeat,
 
-  /// The entries whenever there are new ones, so that the log goes on.
-  Stream<List<GameLogEntry>>? updates,
+  /// The match whenever it has changed, so that the log goes on.
+  Stream<ProjectedGameState>? updates,
+
+  /// Draws the cards that get large. The sheet is not below the table.
+  CardArtBuilder? artBuilder,
 }) => showRealmSheet<void>(
   context: context,
   label: 'Action log',
@@ -175,16 +181,25 @@ Future<void> showActionLogSheet(
         heightFactor: 0.72,
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: StreamBuilder(
-            stream: updates,
-            initialData: entries,
-            builder: (context, latest) => ActionLogSheet(
-              entries: latest.data ?? entries,
-              p1Handle: p1Handle,
-              p2Handle: p2Handle,
-              viewerSeat: viewerSeat,
-              words: words,
-              onClose: () => Navigator.of(sheetContext).pop(),
+          child: CardArtScope(
+            builder: artBuilder,
+            child: CardPreviewHost(
+              child: StreamBuilder(
+                stream: updates,
+                initialData: match,
+                builder: (context, latest) => ActionLogSheet(
+                  entries: (latest.data ?? match).log,
+                  p1Handle: p1Handle,
+                  p2Handle: p2Handle,
+                  viewerSeat: viewerSeat,
+                  words: catalog.words,
+                  cards: LogCards(
+                    catalog: catalog,
+                    match: latest.data ?? match,
+                  ),
+                  onClose: () => Navigator.of(sheetContext).pop(),
+                ),
+              ),
             ),
           ),
         ),
@@ -203,6 +218,7 @@ class ActionLogSheet extends StatefulWidget {
     required this.p2Handle,
     required this.words,
     this.viewerSeat,
+    this.cards,
     this.onClose,
     super.key,
   });
@@ -221,6 +237,9 @@ class ActionLogSheet extends StatefulWidget {
 
   /// What the game calls its parts.
   final GameWords words;
+
+  /// Finds the cards that the entries name. Without it, names are plain text.
+  final LogCards? cards;
 
   /// Closes the log, where it lies above the table.
   final VoidCallback? onClose;
@@ -605,10 +624,17 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     final (icon, kindLabel, tone) = _logEntryMeta(entry, widget.words);
     final (bgColor, fgColor) = _toneColors(colors, tone);
     final actor = _actorLabel(entry.actor, widget.p1Handle, widget.p2Handle);
-    final targetsSuffix = entry.targetInstanceIds.isEmpty
+    final parts = entry.partsFor(
+      p1Handle: widget.p1Handle,
+      p2Handle: widget.p2Handle,
+      you: widget.viewerSeat,
+    );
+    // Nothing that the sentence above says already.
+    final namesActor =
+        entry.actor != null && parts.any((part) => part.player == entry.actor);
+    final targetsSuffix = entry.targetInstanceIds.length < 2
         ? ''
-        : ' · ${entry.targetInstanceIds.length} target'
-              '${entry.targetInstanceIds.length == 1 ? '' : 's'}';
+        : ' · ${entry.targetInstanceIds.length} targets';
     return RealmTile(
       padding: EdgeInsets.zero,
       leading: DecoratedBox(
@@ -619,15 +645,17 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           child: Icon(icon, size: 16, color: fgColor),
         ),
       ),
-      title: Text(
-        entry.textFor(
-          p1Handle: widget.p1Handle,
-          p2Handle: widget.p2Handle,
-          you: widget.viewerSeat,
-        ),
+      title: LogText(
+        entry: entry,
+        parts: parts,
+        words: widget.words,
+        near: widget.viewerSeat ?? .p1,
+        cards: widget.cards,
+        iconRoom: 46,
       ),
       subtitle: Text(
-        '$kindLabel · $actor · #${entry.sequence}$targetsSuffix',
+        '$kindLabel${namesActor ? '' : ' · $actor'} · '
+        '#${entry.sequence}$targetsSuffix',
         style: context.texts.small.copyWith(color: colors.inkSoft),
       ),
     );
