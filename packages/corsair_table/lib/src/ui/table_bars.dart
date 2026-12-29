@@ -617,7 +617,10 @@ _Status _gameOverStatus(
           isMain: false,
         ),
       // A phone has no room for a third one beside the arrow that leaves.
-      if (onLeave != null && active.mode == .online && !isPhone)
+      if (onLeave != null &&
+          active.mode == .online &&
+          active.ownSeat != null &&
+          !isPhone)
         button(
           id: 'corsair_close_match',
           label: 'Close Match',

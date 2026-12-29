@@ -398,9 +398,14 @@ class MatchService(
     required String matchId,
     required String accountId,
   }) async {
-    final match = await loadMatch(matchId);
-    if (match?.viewerFor(accountId)?.seat == null) {
+    final row = await _repository.findById(matchId);
+    if (row == null ||
+        (row.p1AccountId != accountId && row.p2AccountId != accountId)) {
       return Err(ApiError(code: .notFound, message: 'Match not found.'));
+    }
+    // One that ended with the old cards may not load with the new ones.
+    if (row.isFinished) {
+      return const Ok(null);
     }
     final outcome = await submitAction(
       matchId: matchId,

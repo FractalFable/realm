@@ -860,7 +860,7 @@ void main() {
         expect(shown(cubit), match);
 
         repo.activeMatch = null;
-        await cubit.giveUpMatch('match-7');
+        expect(await cubit.giveUpMatch('match-7'), isNull);
         expect(shown(cubit), isNull);
       });
 

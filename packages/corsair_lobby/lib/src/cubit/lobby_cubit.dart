@@ -169,9 +169,11 @@ class LobbyCubit extends Cubit<LobbyState> {
       return null;
     }
     if (result case Err(:final error)) {
-      // It can be over, or gone, since this page last heard of it.
+      // It can be over all the same, such as when only the answer got lost.
       await refreshActiveMatch();
-      return error.message;
+      return _readyOrNull()?.activeMatch?.matchId == matchId
+          ? error.message
+          : null;
     }
     // Nothing that was asked before knows that it is over.
     _answeredMatchSeq = ++_activeMatchSeq;

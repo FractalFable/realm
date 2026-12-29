@@ -130,6 +130,15 @@ void main() {
       expect(await activeOf(red), isNull);
     });
 
+    test('is no error for a match that the server closed', () async {
+      final matchId = await pair(.casual);
+      final repository = server.database.matchRepository;
+      await repository.abandonMatch(matchId, endedAt: DateTime.now());
+      expect((await giveUp(red, matchId)).isOk, isTrue);
+      expect(await repository.loadActions(matchId), isEmpty);
+      expect((await repository.findById(matchId))?.winnerSeat, isNull);
+    });
+
     test('is only for the two who play', () async {
       final matchId = await pair(.casual);
       final (other, _) = await registerTestPlayer(
