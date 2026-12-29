@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 
 /// Builds what [RealmPressable] looks like while it is, for example, pressed.
@@ -31,6 +32,7 @@ class RealmPressable extends StatefulWidget {
     required this.onPressed,
     required Widget child,
     BorderRadius corners = .zero,
+    RealmPart? part,
     super.key,
     this.onLongPress,
     this.focusNode,
@@ -39,8 +41,12 @@ class RealmPressable extends StatefulWidget {
     this.selected,
     this.checked,
     this.toggled,
-  }) : builder = ((context, states) =>
-           PressTint(states: states, corners: corners, child: child));
+  }) : builder = ((context, states) => PressTint(
+         states: states,
+         corners: corners,
+         part: part,
+         child: child,
+       ));
 
   /// Creates a control that looks as [builder] says.
   const RealmPressable.builder({
@@ -178,14 +184,18 @@ class PressTint extends StatelessWidget {
     required this.child,
     super.key,
     this.corners = .zero,
+    this.part,
     this.color,
   });
 
   /// What happens to the control.
   final Set<WidgetState> states;
 
-  /// The shape of the control.
+  /// The shape of the control, if it is none of the usual ones.
   final BorderRadius corners;
+
+  /// The shape of the control, instead of [corners].
+  final RealmPart? part;
 
   /// The color of the text on the control, or `null` for that of the page.
   final Color? color;
@@ -201,12 +211,13 @@ class PressTint extends StatelessWidget {
       _ when states.contains(WidgetState.focused) => 0.07,
       _ => 0.0,
     };
+    final tint = (color ?? context.colors.ink).withValues(alpha: strength);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
-      foregroundDecoration: BoxDecoration(
-        color: (color ?? context.colors.ink).withValues(alpha: strength),
-        borderRadius: corners,
-      ),
+      foregroundDecoration: switch (part) {
+        final part? => RealmStyle.of(context).plate(part, color: tint),
+        null => BoxDecoration(color: tint, borderRadius: corners),
+      },
       child: child,
     );
   }

@@ -25,6 +25,9 @@ flutter:
     - family: Realm Hand
       fonts:
         - asset: fonts/RealmHand-Regular.ttf
+    - family: Realm Ink
+      fonts:
+        - asset: fonts/RealmInk-Regular.ttf
     - family: Realm Sans
       fonts:
         - asset: fonts/RealmSans-Regular.ttf
@@ -41,4 +44,5 @@ flutter:
   licenses:
     - fonts/MIT-phosphor.txt
     - fonts/OFL-alegreyasans.txt
+    - fonts/OFL-barlowcondensed.txt
     - fonts/OFL-fondamento.txt

@@ -2,10 +2,11 @@ import 'package:flutter/widgets.dart';
 
 import '../icons/realm_icons.dart';
 import '../labels.dart';
-import '../theme/leaf.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 import 'button.dart';
 import 'card.dart';
+import 'ink.dart';
 import 'pressable.dart';
 
 /// A page: a bar on top, the content, and maybe a bar at the bottom. It stays
@@ -33,8 +34,7 @@ class RealmPage extends StatelessWidget {
     final style = RealmStyle.of(context);
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
-    return ColoredBox(
-      color: style.colors.ground,
+    return RealmGround(
       child: Padding(
         padding: .only(bottom: keyboard),
         child: MediaQuery(
@@ -111,10 +111,12 @@ class RealmTopBar extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: style.colors.ground,
-          border: Border(bottom: BorderSide(color: style.colors.line)),
-        ),
+        decoration: style.isInk
+            ? const BoxDecoration()
+            : BoxDecoration(
+                color: style.colors.ground,
+                border: Border(bottom: BorderSide(color: style.colors.line)),
+              ),
         child: SafeArea(
           bottom: false,
           child: Column(
@@ -141,7 +143,7 @@ class RealmTopBar extends StatelessWidget {
                             style: style.texts.heading,
                             maxLines: 1,
                             overflow: .ellipsis,
-                            child: title,
+                            child: style.isInk ? InkTitle(child: title) : title,
                           ),
                         ),
                       ),
@@ -232,10 +234,16 @@ class RealmNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.colors.surface,
-      border: Border(top: BorderSide(color: context.colors.line)),
-    ),
+    decoration: RealmStyle.of(context).isInk
+        ? _stripAt(
+            context,
+            const InkCut(Offset(0, 5), Offset(0, -3), .zero, .zero),
+            const InkCut(.zero, Offset(0, -9), .zero, .zero),
+          )
+        : BoxDecoration(
+            color: context.colors.surface,
+            border: Border(top: BorderSide(color: context.colors.line)),
+          ),
     child: SafeArea(
       top: false,
       child: Padding(
@@ -280,8 +288,14 @@ class RealmNavRail extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.colors.surface,
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: RealmStyle.of(context).isInk
+        ? _stripAt(
+            context,
+            const InkCut(Offset(0, 8), Offset(2, -2), Offset(-16, 0), .zero),
+            const InkCut(Offset(0, 8), Offset(8, -2), Offset(-11, 0), .zero),
+          )
+        : BoxDecoration(color: context.colors.surface),
     child: SafeArea(
       right: false,
       child: Row(
@@ -309,10 +323,22 @@ class RealmNavRail extends StatelessWidget {
               ),
             ),
           ),
-          const RealmDivider.vertical(),
+          if (!RealmStyle.of(context).isInk) const RealmDivider.vertical(),
         ],
       ),
     ),
+  );
+}
+
+/// A strip of ink along an edge of the page, with bright paper below it.
+Decoration _stripAt(BuildContext context, InkCut cut, InkCut below) {
+  final RealmStyle(:colors, :brightness) = RealmStyle.of(context);
+  return InkDecoration(
+    cut: cut,
+    // Dark in light and in dark.
+    color: brightness == .light ? colors.night : colors.onNight,
+    under: colors.splash,
+    underCut: below,
   );
 }
 
@@ -330,8 +356,14 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final color = isSelected ? colors.onBrandSoft : colors.inkSoft;
+    final style = RealmStyle.of(context);
+    final RealmStyle(:colors, :texts, :isInk) = style;
+    final color = switch (isInk) {
+      true when isSelected => colors.onSplash,
+      true => const Color(0xFFFFFFFF),
+      false when isSelected => colors.onBrandSoft,
+      false => colors.inkSoft,
+    };
     return Semantics(
       identifier: destination.identifier,
       child: RealmPressable.builder(
@@ -339,26 +371,26 @@ class _NavItem extends StatelessWidget {
         onPressed: onPressed,
         selected: isSelected,
         builder: (context, states) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 58),
+          constraints: BoxConstraints(minHeight: isInk ? 66 : 58),
           child: Column(
             mainAxisSize: .min,
             mainAxisAlignment: .center,
-            spacing: 2,
+            spacing: isInk ? 5 : 2,
             children: [
               PressTint(
                 states: states,
-                corners: Leaf.small,
+                part: .small,
                 color: color,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
                   width: 60,
                   height: 32,
                   alignment: .center,
-                  decoration: BoxDecoration(
-                    color: colors.brandSoft.withValues(
-                      alpha: isSelected ? 1 : 0,
-                    ),
-                    borderRadius: Leaf.small,
+                  decoration: style.plate(
+                    .small,
+                    color: (isInk ? colors.splash : colors.brandSoft)
+                        .withValues(alpha: isSelected ? 1 : 0),
+                    under: isSelected ? const Color(0xFFFFFFFF) : null,
                   ),
                   child: IconTheme.merge(
                     data: IconThemeData(color: color, size: 24),
@@ -379,7 +411,12 @@ class _NavItem extends StatelessWidget {
                   textScaler: MediaQuery.textScalerOf(context)
                       .clamp(maxScaleFactor: 1.3),
                   style: texts.tiny.copyWith(
-                    color: isSelected ? colors.ink : colors.inkSoft,
+                    color: switch (isInk) {
+                      true => const Color(0xFFFFFFFF),
+                      false when isSelected => colors.ink,
+                      false => colors.inkSoft,
+                    },
+                    fontWeight: isInk ? .w700 : null,
                   ),
                 ),
               ),

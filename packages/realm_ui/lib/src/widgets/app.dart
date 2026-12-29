@@ -4,6 +4,7 @@ import 'package:realm_core/realm_core.dart';
 import '../focus_ring.dart';
 import '../page/page_ground.dart'
     if (dart.library.js_interop) '../page/page_ground_web.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 
 /// The root of an app that looks like Realm. It follows the device from light
@@ -16,6 +17,7 @@ class RealmApp extends StatelessWidget {
     super.key,
     this.branding,
     this.brightness,
+    this.finish = .leaf,
     this.locale,
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en')],
@@ -29,6 +31,7 @@ class RealmApp extends StatelessWidget {
     super.key,
     this.branding,
     this.brightness,
+    this.finish = .leaf,
     this.locale,
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en')],
@@ -43,6 +46,7 @@ class RealmApp extends StatelessWidget {
     this.title = '',
     this.branding,
     this.brightness,
+    this.finish = .leaf,
     this.locale,
     this.localizationsDelegates,
     this.supportedLocales = const [Locale('en')],
@@ -67,6 +71,9 @@ class RealmApp extends StatelessWidget {
   /// Light or dark, or `null` to follow the device.
   final Brightness? brightness;
 
+  /// What everything in the app is made of.
+  final RealmFinish finish;
+
   /// The language, or `null` to follow the device.
   final Locale? locale;
 
@@ -79,8 +86,8 @@ class RealmApp extends StatelessWidget {
   RealmStyle _style(BuildContext context) {
     final own = brightness ?? MediaQuery.platformBrightnessOf(context);
     return switch (branding) {
-      final branding? => RealmStyle(branding, brightness: own),
-      null => RealmStyle.neutral(brightness: own),
+      final branding? => RealmStyle(branding, brightness: own, finish: finish),
+      null => RealmStyle.neutral(brightness: own, finish: finish),
     };
   }
 

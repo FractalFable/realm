@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/leaf.dart';
 import '../theme/realm_colors.dart';
 import '../theme/realm_theme.dart';
 import 'pressable.dart';
@@ -78,7 +77,34 @@ class RealmButton extends StatelessWidget {
 
   final _Kind _kind;
 
-  static (Color?, Color, Color?) _look(
+  /// The paper, what is on it, the line around it, and the paper below it.
+  static (Color?, Color, Color?, Color?) _look(
+    RealmStyle style,
+    _Kind kind, {
+    required bool isEnabled,
+  }) {
+    final colors = style.colors;
+    if (style.isInk) {
+      final isDark = style.brightness == .dark;
+      return switch (kind) {
+        .quiet => (null, isEnabled ? colors.brand : colors.inkSoft, null, null),
+        _ when !isEnabled => (colors.sunken, colors.inkSoft, null, null),
+        .main => (colors.splash, colors.onSplash, null, colors.ink),
+        .soft when isDark => (colors.ground, colors.ink, null, colors.splash),
+        .soft => (colors.ink, colors.raised, null, colors.splash),
+        .outline => (colors.surface, colors.ink, null, colors.lineStrong),
+        .danger => (colors.danger, colors.onDanger, null, colors.ink),
+      };
+    }
+    final (background, foreground, line) = _leaf(
+      colors,
+      kind,
+      isEnabled: isEnabled,
+    );
+    return (background, foreground, line, null);
+  }
+
+  static (Color?, Color, Color?) _leaf(
     RealmColors colors,
     _Kind kind, {
     required bool isEnabled,
@@ -95,8 +121,9 @@ class RealmButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (background, foreground, line) = _look(
-      context.colors,
+    final style = RealmStyle.of(context);
+    final (background, foreground, line, under) = _look(
+      style,
       _kind,
       isEnabled: onPressed != null,
     );
@@ -109,7 +136,7 @@ class RealmButton extends StatelessWidget {
         padding: const .symmetric(vertical: 2),
         child: PressTint(
           states: states,
-          corners: Leaf.control,
+          part: .control,
           color: foreground,
           child: Container(
             constraints: const BoxConstraints(minWidth: 64, minHeight: 44),
@@ -117,10 +144,11 @@ class RealmButton extends StatelessWidget {
               horizontal: _kind == .quiet ? 14 : 20,
               vertical: 8,
             ),
-            decoration: BoxDecoration(
+            decoration: style.plate(
+              .control,
               color: background,
-              borderRadius: Leaf.control,
-              border: line == null ? null : Border.all(color: line),
+              line: line,
+              under: under,
             ),
             child: _Content(icon: icon, color: foreground, child: child),
           ),
@@ -210,7 +238,7 @@ class RealmIconButton extends StatelessWidget {
     final colors = context.colors;
     final foreground = switch (onPressed) {
       null => colors.lineStrong,
-      _ when _isMain => colors.onBrand,
+      _ when _isMain => colors.onSplash,
       _ => color ?? IconTheme.of(context).color ?? colors.inkSoft,
     };
     return RealmPressable.builder(
@@ -226,16 +254,16 @@ class RealmIconButton extends StatelessWidget {
             padding: const .all(3),
             child: PressTint(
               states: states,
-              corners: Leaf.small,
+              part: .small,
               color: foreground,
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: RealmStyle.of(context).plate(
+                  .small,
                   color: switch (onPressed) {
                     _ when !_isMain => null,
                     null => colors.sunken,
-                    _ => colors.brand,
+                    _ => colors.splash,
                   },
-                  borderRadius: Leaf.small,
                 ),
                 child: Center(
                   child: IconTheme.merge(
