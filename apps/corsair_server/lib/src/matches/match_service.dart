@@ -170,7 +170,8 @@ class MatchService(
         ),
       );
     }
-    final row = await _repository.createMatch(
+    final MatchRow row;
+    switch (await _repository.createMatch(
       mode: mode,
       p1AccountId: p1AccountId,
       p2AccountId: p2AccountId,
@@ -181,16 +182,16 @@ class MatchService(
       allowSpectators: allowSpectators,
       startedAt: clock().toUtc(),
       mustBeFree: mustBeFree,
-    );
-    if (row == null) {
-      return Err(ApiError(code: .conflict, message: _busyMessage));
+    )) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        row = value;
     }
     final loaded = await _buildActiveMatch(row, const []);
     // A player can have come to it meanwhile. Both have to see the same one.
     return Ok(_matches[row.id] ??= loaded);
   }
-
-  static const _busyMessage = 'One of you is in another match already.';
 
   /// Starts another match between the players of [last], which is over, with the
   /// same decks and seats, or returns the one that they already have.

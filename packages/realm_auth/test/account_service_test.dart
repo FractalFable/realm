@@ -182,6 +182,30 @@ void main() {
     expect((await signIn('boss@example.com')).isOk, isTrue);
   });
 
+  test('the host disables members, and lets them in again', () async {
+    final ana = await invite();
+    final started = (await accept(ana)).valueOrNull!;
+    final session = (await auth.resume(started.token))!;
+    expect(await auth.isStillOpen(session), isTrue);
+    Future<ApiResult<void>> disable(String email, {bool isDisabled = true}) =>
+        accounts.setDisabledFromHost(email, isDisabled: isDisabled);
+
+    expect((await disable('ANA@example.com')).isOk, isTrue);
+    expect((await disable('ana@example.com')).isOk, isTrue);
+    expect(await auth.isStillOpen(session), isFalse);
+    expect(await auth.resume(started.token), isNull);
+    expect(code(await signIn('ana@example.com')), ApiErrorCode.unauthorized);
+
+    expect((await disable('ana@example.com', isDisabled: false)).isOk, isTrue);
+    expect(await auth.resume(started.token), isNull);
+    expect((await signIn('ana@example.com')).isOk, isTrue);
+
+    for (final email in ['boss@example.com', 'nobody@example.com']) {
+      expect(code(await disable(email)), ApiErrorCode.notFound, reason: email);
+    }
+    expect((await signIn('boss@example.com')).isOk, isTrue);
+  });
+
   test('a disabled account cannot be used until it is enabled', () async {
     final ana = await invite();
     final started = (await accept(ana)).valueOrNull!;

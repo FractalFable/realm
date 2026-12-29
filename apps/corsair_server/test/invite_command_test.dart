@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:test/test.dart';
@@ -70,6 +71,103 @@ void main() {
     expect(missing, 1);
     expect(problem, contains('no player'));
     expect((await run(postgres.url(name), ['reset-password'])).$1, 1);
+  });
+
+  test('the owner lists, removes, and restores players', () async {
+    final name = await postgres.createDatabase();
+    final url = postgres.url(name);
+    final server = await openCorsairServer(postgres, databaseName: name);
+    Future<(int, String)> players(List<String> args) =>
+        run(url, ['players', ...args]);
+    expect((await players(['list'])).$2, contains('Nobody'));
+
+    final (mara, account) = await registerTestPlayer(
+      server,
+      email: 'mara@example.com',
+      handle: 'Mara of Port',
+    );
+    final (finn, _) = await registerTestPlayer(
+      server,
+      email: 'finn@example.com',
+      handle: 'Finn',
+    );
+    final deck = await saveStarterDeck(mara);
+    final room = await mara.call(
+      createRoom,
+      CreateRoomRequest(
+        title: 'Open',
+        visibility: .publicRoom,
+        deckId: deck.id,
+      ),
+    );
+    expect(room.isOk, isTrue, reason: '${room.errorOrNull}');
+    Future<int> openRooms() async => (await finn.call(
+      listRooms,
+      const EmptyPayload(),
+    )).valueOrNull!.rooms.length;
+    expect(await openRooms(), 1);
+    Future<MatchmakingStatusDto> queue(TestBrowser browser) async {
+      final own = await saveStarterDeck(browser);
+      return (await browser.call(
+        enqueueMatchmaking,
+        EnqueueMatchmakingRequest(mode: .casual, deckId: own.id),
+      )).valueOrNull!;
+    }
+
+    expect((await queue(mara)).inQueue, isTrue);
+
+    final (listed, list) = await players(['list']);
+    expect(listed, 0, reason: list);
+    expect(list, contains('Mara of Port (mara@example.com), since '));
+    expect(list, isNot(anyOf(contains('REMOVED'), contains('invite link'))));
+
+    // Without quotes, the name arrives in pieces.
+    final (removed, text) = await players(['remove', 'mara', 'of', 'port']);
+    expect(removed, 0, reason: text);
+    expect(text, contains('Mara of Port (mara@example.com)'));
+    Future<ApiErrorCode?> decks(TestBrowser browser) async =>
+        (await browser.call(listDecks, const EmptyPayload())).errorOrNull?.code;
+    expect(await decks(mara), ApiErrorCode.unauthorized);
+    expect(await decks(finn), isNull);
+    expect(await openRooms(), 0);
+    expect((await queue(finn)).inQueue, isTrue, reason: 'Mara is gone');
+    Future<bool> canSignIn() async => (await server.openBrowser().call(
+      signIn,
+      const SignInRequest(email: 'mara@example.com', password: testPassword),
+    )).isOk;
+    expect(await canSignIn(), isFalse);
+
+    // An unused link would let them make another account.
+    await run(url, ['invite']);
+    final (_, after) = await players(['list']);
+    expect(after, matches(RegExp(r'mara@example\.com\).*REMOVED')));
+    expect(after, isNot(matches(RegExp(r'finn@example\.com\).*REMOVED'))));
+    expect(after, contains('unused invite link'));
+
+    final (restored, back) = await players(['restore', 'mara@example.com']);
+    expect(restored, 0, reason: back);
+    expect(back, contains('with the same password'));
+    expect(await canSignIn(), isTrue);
+    final ticket = await server.database.matchmaking.status(account.accountId);
+    expect(ticket.inQueue, isFalse, reason: 'It went with the removal');
+
+    await run(url, ['reset-password', 'mara@example.com']);
+    await players(['remove', 'mara@example.com']);
+    final (_, without) = await players(['restore', 'mara@example.com']);
+    expect(without, contains('reset-password'));
+
+    final (missing, problem) = await players(['remove', 'nobody']);
+    expect(missing, 1);
+    expect(problem, contains('no player'));
+    for (final args in [
+      <String>[],
+      ['remove'],
+      ['restore'],
+    ]) {
+      final (code, usage) = await players(args);
+      expect(code, 1, reason: '$args');
+      expect(usage, contains('Usage:'), reason: '$args');
+    }
   });
 
   test('the owner makes, lists, and cancels invite links', () async {

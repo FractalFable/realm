@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:meta/meta.dart';
 import 'package:postgres/postgres.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 
 import '../db/uuid.dart';
 
@@ -123,6 +124,30 @@ LIMIT 1'''),
     return rows.isNotEmpty;
   }
 
+  /// The error if any of [accountIds] was removed from this server, although a
+  /// request of theirs or a connection still goes on. Ask after [lockStarts],
+  /// which `PlayerAccessService` takes too, so nobody slips through.
+  static Future<ApiError?> whyRemoved(
+    TxSession tx,
+    List<String> accountIds,
+  ) async {
+    final rows = await tx.execute(
+      Sql.named('''
+SELECT 1 FROM accounts
+WHERE id = ANY(@ids:_uuid) AND disabled_at IS NOT NULL
+LIMIT 1'''),
+      parameters: {'ids': accountIds},
+    );
+    return rows.isEmpty
+        ? null
+        : ApiError(
+            code: .forbidden,
+            message: accountIds.length == 1
+                ? 'You cannot play on this server any more.'
+                : 'One of you cannot play on this server any more.',
+          );
+  }
+
   /// Inserts a new active match row on [session], after [lockStarts].
   Future<MatchRow> insertMatch(
     TxSession session, {
@@ -180,9 +205,9 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     return _matchFromRow(rows.single);
   }
 
-  /// Inserts a new active match in a transaction of its own, or returns `null`
-  /// if it [mustBeFree] for both players and one is in another match.
-  Future<MatchRow?> createMatch({
+  /// Inserts a new active match in a transaction of its own. That is refused
+  /// if a player was removed, or if they [mustBeFree] and one is in a match.
+  Future<ApiResult<MatchRow>> createMatch({
     required String mode,
     required String p1AccountId,
     required String p2AccountId,
@@ -195,20 +220,31 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     bool mustBeFree = false,
   }) => _pool.runTx((tx) async {
     await lockStarts(tx);
-    if (mustBeFree && await arePlaying(tx, [p1AccountId, p2AccountId])) {
-      return null;
+    final players = [p1AccountId, p2AccountId];
+    if (await whyRemoved(tx, players) case final error?) {
+      return Err(error);
     }
-    return await insertMatch(
-      tx,
-      mode: mode,
-      p1AccountId: p1AccountId,
-      p2AccountId: p2AccountId,
-      seed: seed,
-      packVersion: packVersion,
-      p1Deck: p1Deck,
-      p2Deck: p2Deck,
-      allowSpectators: allowSpectators,
-      startedAt: startedAt,
+    if (mustBeFree && await arePlaying(tx, players)) {
+      return Err(
+        ApiError(
+          code: .conflict,
+          message: 'One of you is in another match already.',
+        ),
+      );
+    }
+    return Ok(
+      await insertMatch(
+        tx,
+        mode: mode,
+        p1AccountId: p1AccountId,
+        p2AccountId: p2AccountId,
+        seed: seed,
+        packVersion: packVersion,
+        p1Deck: p1Deck,
+        p2Deck: p2Deck,
+        allowSpectators: allowSpectators,
+        startedAt: startedAt,
+      ),
     );
   });
 

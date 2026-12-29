@@ -7,6 +7,7 @@ import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
 import '../auth/password_reset_service.dart';
+import '../auth/player_access_service.dart';
 import '../auth/player_invite_repository.dart';
 import '../auth/player_registration_service.dart';
 import '../card_lists/card_list_repository.dart';
@@ -35,6 +36,7 @@ final class CorsairDatabase._(
   final int _maxInboundBytes,
   final int _maxMessagesPerWindow,
   final Duration _rateLimitWindow,
+  final Duration _sessionCheck,
   final Duration _staleRoomTtl,
   final PasswordHasher _hasher,
   final DateTime Function() _clock,
@@ -55,6 +57,7 @@ final class CorsairDatabase._(
     int maxInboundBytes = 16 * 1024,
     int maxMessagesPerWindow = 60,
     Duration rateLimitWindow = const Duration(seconds: 5),
+    Duration sessionCheck = const Duration(seconds: 30),
     Duration staleRoomTtl = const Duration(minutes: 30),
     PasswordHasher hasher = const PasswordHasher(),
     DateTime Function() clock = DateTime.now,
@@ -98,6 +101,7 @@ final class CorsairDatabase._(
       maxInboundBytes,
       maxMessagesPerWindow,
       rateLimitWindow,
+      sessionCheck,
       staleRoomTtl,
       hasher,
       clock,
@@ -151,6 +155,12 @@ final class CorsairDatabase._(
     hasher: _hasher,
     hashes: _hashes,
     clock: _clock,
+  );
+
+  /// Who may play here.
+  late final PlayerAccessService access = PlayerAccessService(
+    _pool,
+    AccountService(_pool, clock: _clock),
   );
 
   /// Links for players who forgot their password.
@@ -234,6 +244,7 @@ final class CorsairDatabase._(
     maxInboundBytes: _maxInboundBytes,
     maxMessagesPerWindow: _maxMessagesPerWindow,
     rateLimitWindow: _rateLimitWindow,
+    sessionCheck: _sessionCheck,
     clock: _clock,
   );
 

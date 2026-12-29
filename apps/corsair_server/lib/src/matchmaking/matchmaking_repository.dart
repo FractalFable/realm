@@ -26,6 +26,9 @@ class MatchmakingRepository(final Pool<void> _pool) {
     createMatchInTx,
   }) => _pool.runTx((tx) async {
     await MatchRepository.lockStarts(tx);
+    if (await MatchRepository.whyRemoved(tx, [accountId]) case final error?) {
+      return Err(error);
+    }
     if (await MatchRepository.arePlaying(tx, [accountId])) {
       return Err(
         ApiError(
@@ -42,6 +45,7 @@ FROM matchmaking_queue
 WHERE mode = @mode
   AND matched_match_id IS NULL
   AND account_id <> @accountId:uuid
+  AND account_id IN (SELECT id FROM accounts WHERE disabled_at IS NULL)
 ORDER BY abs(mmr - @mmr) ASC, enqueued_at ASC
 LIMIT 1
 FOR UPDATE SKIP LOCKED'''),

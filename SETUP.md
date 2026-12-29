@@ -188,7 +188,7 @@ Ask the owner who may play. With `CORSAIR_REGISTRATION_MODE=open`, anyone who fi
 docker compose exec corsair_server /app/bin/corsair_server invite 5   # 5 links, or 1 without a number
 ```
 
-`invite list` shows the links that nobody has used, and `invite cancel <ID>` stops one that went to the wrong person.
+`invite list` shows the links that nobody has used, and `invite cancel <ID>` stops one that went to the wrong person. `players list` shows who has an account, `players remove <email or name>` keeps somebody out, and `players restore <email or name>` lets them in again.
 
 Then the owner opens `https://<DOMAIN>/`, or the first of the links, and creates an account as a player. Set up the copies of the backups as in §3.7, in `~/corsair`.
 

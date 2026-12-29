@@ -31,6 +31,10 @@ class MatchSocketHub(
   final int maxInboundBytes = 16 * 1024,
   final int maxMessagesPerWindow = 60,
   final Duration rateLimitWindow = const Duration(seconds: 5),
+
+  /// How often an open connection has to show that its session still counts, so
+  /// that somebody who was removed does not go on until the match ends.
+  final Duration sessionCheck = const Duration(seconds: 30),
   final DateTime Function() clock = DateTime.now,
 }) {
   final Map<String, _MatchRoom> _rooms = {};
@@ -86,9 +90,24 @@ class MatchSocketHub(
           accountId: accountId,
           viewer: viewer,
           socket: socket,
+          isSignedIn: () => auth.isStillOpen(session),
         ),
       );
     });
+  }
+
+  Future<void> _checkSession(
+    _ConnectedPeer peer,
+    Future<bool> Function() isSignedIn,
+  ) async {
+    try {
+      if (!await isSignedIn()) {
+        await peer.socket.tryClose(4401, 'Signed out.');
+      }
+    } on Object catch (e) {
+      // The database may be away for a moment. The next check decides.
+      stderr.writeln('match_ws_session: ${e.runtimeType}');
+    }
   }
 
   void _onConnect({
@@ -96,6 +115,7 @@ class MatchSocketHub(
     required String accountId,
     required ViewerRole viewer,
     required RelicWebSocket socket,
+    required Future<bool> Function() isSignedIn,
   }) {
     socket.pingInterval = LiveEvent.heartbeatInterval;
     final room = _rooms.putIfAbsent(match.meta.id, () => _MatchRoom(turnLimit));
@@ -105,6 +125,11 @@ class MatchSocketHub(
       socket: socket,
     );
     room.peers.add(peer);
+    final check = Timer.periodic(
+      sessionCheck,
+      (_) => unawaited(_checkSession(peer, isSignedIn)),
+    );
+    unawaited(socket.done.whenComplete(check.cancel));
 
     if (viewer.seat case final seat?) {
       room.cancelGraceTimer(seat);

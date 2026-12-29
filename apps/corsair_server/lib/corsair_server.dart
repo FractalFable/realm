@@ -2,6 +2,7 @@
 library;
 
 export 'src/auth/password_reset_service.dart';
+export 'src/auth/player_access_service.dart';
 export 'src/auth/player_auth_endpoints.dart';
 export 'src/auth/player_invite_repository.dart';
 export 'src/auth/player_registration_service.dart';

@@ -48,7 +48,7 @@ void main() {
       p2Deck: buildStarterDeck(.blue),
       allowSpectators: true,
       startedAt: DateTime.utc(2026),
-    ))!;
+    )).valueOrNull!;
     final catalog = buildDefaultCorsairCatalog();
     final engine = GameEngine(catalog);
     var state = engine

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_server_kit/testing.dart';
 import 'package:test/test.dart';
 
@@ -94,6 +95,64 @@ void main() {
     );
     return (matchId, first, second);
   }
+
+  test('there is none with a player who was removed meanwhile', () async {
+    final (_, first, second) = await lostMatch();
+    await second.next<MatchRematchMessage>();
+    second.send(const AskForRematchMessage());
+    await first.next<MatchRematchMessage>((m) => m.opponentAsked);
+    await server.database.access.remove('BlueCaptain');
+    first.send(const AskForRematchMessage());
+    final answer = await first.next<MatchRematchMessage>(
+      (m) => m.problem != null,
+    );
+    expect(answer.problem, contains('cannot play on this server'));
+    final active = await red.call(getMyActiveMatch, const EmptyPayload());
+    expect(active.valueOrNull?.match, isNull);
+  });
+
+  test('a request from just before the removal starts nothing', () async {
+    // These have passed the check of the session already.
+    final account = (await blue.call(
+      getSession,
+      const EmptyPayload(),
+    )).valueOrNull!;
+    final room = (await red.call(
+      createRoom,
+      CreateRoomRequest(
+        title: 'Red',
+        visibility: .publicRoom,
+        deckId: redDeck.id,
+      ),
+    )).valueOrNull!;
+    await server.database.access.remove('BlueCaptain');
+    final results = [
+      await server.database.rooms.createRoom(
+        accountId: account.accountId,
+        email: account.email,
+        request: CreateRoomRequest(
+          title: 'Late',
+          visibility: .publicRoom,
+          deckId: blueDeck.id,
+        ),
+      ),
+      await server.database.rooms.joinRoom(
+        accountId: account.accountId,
+        email: account.email,
+        request: JoinRoomRequest(code: room.code, deckId: blueDeck.id),
+      ),
+      await server.database.matchmaking.enqueue(
+        accountId: account.accountId,
+        email: account.email,
+        request: EnqueueMatchmakingRequest(mode: .casual, deckId: blueDeck.id),
+      ),
+    ];
+    for (final result in results) {
+      expect(result.errorOrNull?.code, ApiErrorCode.forbidden);
+    }
+    final rooms = await red.call(listRooms, const EmptyPayload());
+    expect(rooms.valueOrNull?.rooms.map((r) => r.status), [RoomStatus.waiting]);
+  });
 
   test(
     'starts once both have asked, with the same decks and no rating',
