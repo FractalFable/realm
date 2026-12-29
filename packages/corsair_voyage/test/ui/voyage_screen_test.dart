@@ -1,6 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:corsair_voyage/src/ui/encounter_scene.dart';
 import 'package:corsair_voyage/src/ui/sea_painting.dart';
+import 'package:corsair_voyage/src/ui/voyage_parts.dart';
 import 'package:corsair_voyage/src/ui/voyage_texts.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -349,7 +351,7 @@ void main() {
         stop: AtReward(gold: 20, cards: [card], treasures: [treasure]),
       ),
     );
-    expect(find.textContaining('You get 20 gold'), findsOneWidget);
+    expect(find.text('+20 gold'), findsOneWidget);
     expect(find.text('Rare: only on voyages'), findsOneWidget);
     await tap(tester, 'corsair_voyage_take_$card');
     expect(runOf(cubit).deckSize, run.deckSize + copiesPerOffer);
@@ -357,6 +359,70 @@ void main() {
     expect(runOf(cubit).treasures, contains(treasure));
     await tap(tester, 'corsair_voyage_leave');
     expect(runOf(cubit).stop, isNot(isA<AtReward>()));
+  });
+
+  testWidgets('gold has its color and icon where the player gets it', (
+    tester,
+  ) async {
+    for (final (stop, amount) in const [
+      (AtReward(gold: 29, cards: [], treasures: []), '+29 gold'),
+      (AfterEncounter(['You get 10 gold.']), '10 gold'),
+    ]) {
+      await pump(tester, run: runs[AtReward]!.copyWith(stop: stop));
+      final text = find.textContaining(amount);
+      final ember = tester.element(text).colors.ember;
+      Color? color;
+      tester
+          .widget<RichText>(
+            find.descendant(of: text, matching: find.byType(RichText)).first,
+          )
+          .text
+          .visitChildren((span) {
+            if (span is TextSpan && (span.text ?? '').contains(amount)) {
+              color = span.style?.color;
+            }
+            return true;
+          });
+      expect(color, ember);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Icon &&
+              widget.icon == RealmIcons.coins &&
+              widget.color == ember,
+        ),
+        // The other one is in the bar at the top.
+        findsNWidgets(2),
+      );
+    }
+  });
+
+  testWidgets('every stop but the map is on its island', (tester) async {
+    for (final MapEntry(key: stop, value: run) in runs.entries) {
+      await pump(tester, run: run, size: const Size(1920, 945));
+      expect(
+        find.byType(EncounterScene),
+        stop == OnMap ? findsNothing : findsOneWidget,
+        reason: '$stop',
+      );
+    }
+  });
+
+  testWidgets('a choice has the color of the best that it brings', (_) async {
+    for (final (choice, tone) in const [
+      (
+        EncounterChoice(label: '', gold: -70, treasures: 1),
+        VoyageTone.treasure,
+      ),
+      (EncounterChoice(label: '', customCards: 1), VoyageTone.treasure),
+      (EncounterChoice(label: '', gold: 5, lives: 1), VoyageTone.life),
+      (EncounterChoice(label: '', cards: 1, upgrades: 1), VoyageTone.upgrade),
+      (EncounterChoice(label: '', cards: 1), VoyageTone.card),
+      (EncounterChoice(label: '', gold: 10), VoyageTone.gold),
+      (EncounterChoice(label: ''), VoyageTone.calm),
+    ]) {
+      expect(mainOutcome(choice).tone, tone);
+    }
   });
 
   testWidgets('a market sells what the player can pay', (tester) async {

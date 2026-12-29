@@ -121,13 +121,13 @@ enum EncounterSky {
   final bool hasStars;
 }
 
-/// The island of an encounter seen from the water, as the ship of the player
-/// gets there. It is the one that the player chose on the map.
+/// The island where the player is, seen from the water, as their ship gets
+/// there. It fills its place, and what happens there lies on it.
 class EncounterScene extends StatefulWidget {
   /// Creates an [EncounterScene].
   const EncounterScene({
     required this.run,
-    required this.height,
+    required this.place,
     super.key,
     this.picture,
     this.arrives = true,
@@ -136,14 +136,19 @@ class EncounterScene extends StatefulWidget {
   /// Where the player is.
   final VoyageRun run;
 
+  /// What is there.
+  final VoyagePlace place;
+
   /// How the island looks, if somebody has drawn it.
   final PlacePicture? picture;
 
-  /// How tall the picture is. It is as wide as it can be.
-  final double height;
-
   /// Whether the ship is only just coming, or already there.
   final bool arrives;
+
+  /// How far down the island and the ship reach in a scene of [size]. Below
+  /// them is only water, because the choices lie there.
+  static double depthOf(Size size) =>
+      math.min(size.height * 0.74, math.max(size.width * 0.66, 150));
 
   @override
   State<EncounterScene> createState() => _EncounterSceneState();
@@ -179,20 +184,19 @@ class _EncounterSceneState extends State<EncounterScene>
 
   @override
   Widget build(BuildContext context) {
-    final EncounterScene(:run, :height, :picture) = widget;
+    final EncounterScene(:run, :place, :picture) = widget;
     final sky = EncounterSky.of(
       RealmStyle.of(context).brightness,
       math.max(run.row, 0),
     );
     final seed = islandSeed(run, run.row, run.column ?? 0);
     return ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: Leaf.card,
-        child: SizedBox(
-          height: height,
+      child: ClipRect(
+        child: SizedBox.expand(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
+              final height = EncounterScene.depthOf(constraints.biggest);
               final island = math.min(height * 1.15, width * 0.62);
               final ship = math.min(height * 0.32, width * 0.24);
               // Its shore begins a little below the horizon.
@@ -203,7 +207,11 @@ class _EncounterSceneState extends State<EncounterScene>
                     child: RepaintBoundary(
                       child: CustomPaint(
                         isComplex: true,
-                        painter: _SkyPainter(sky: sky, seed: seed),
+                        painter: _SkyPainter(
+                          sky: sky,
+                          seed: seed,
+                          depth: height,
+                        ),
                       ),
                     ),
                   ),
@@ -214,7 +222,7 @@ class _EncounterSceneState extends State<EncounterScene>
                       child: CustomPaint(
                         size: .square(island),
                         painter: IslandPainter(
-                          place: .encounter,
+                          place: place,
                           seed: seed,
                           light: sky.light,
                           isClose: true,
@@ -266,20 +274,28 @@ class _EncounterSceneState extends State<EncounterScene>
 
 /// Paints the sky, the horizon, and the water.
 class _SkyPainter extends CustomPainter {
-  const _SkyPainter({required this.sky, required this.seed});
+  const _SkyPainter({
+    required this.sky,
+    required this.seed,
+    required this.depth,
+  });
 
   final EncounterSky sky;
   final int seed;
+
+  /// Like [EncounterScene.depthOf].
+  final double depth;
 
   static const double _horizon = 0.54;
 
   @override
   void paint(Canvas canvas, Size size) {
     final random = math.Random(seed);
-    final Size(:width, :height) = size;
+    final width = size.width;
+    final height = depth;
     final horizon = height * _horizon;
     final air = Rect.fromLTRB(0, 0, width, horizon);
-    final water = Rect.fromLTRB(0, horizon, width, height);
+    final water = Rect.fromLTRB(0, horizon, width, size.height);
     canvas.drawRect(
       air,
       Paint()
@@ -460,5 +476,6 @@ class _SkyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SkyPainter old) => old.sky != sky || old.seed != seed;
+  bool shouldRepaint(_SkyPainter old) =>
+      old.sky != sky || old.seed != seed || old.depth != depth;
 }

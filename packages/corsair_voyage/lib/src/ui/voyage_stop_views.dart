@@ -6,7 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/voyage_cubit.dart';
 import 'voyage_card_picker.dart';
-import 'voyage_encounter_view.dart';
 import 'voyage_parts.dart';
 import 'voyage_texts.dart';
 
@@ -66,11 +65,59 @@ abstract class _StopView extends StatelessWidget {
     ],
   };
 
-  Widget _leave(String label) => VoyageButton(
-    name: 'corsair_voyage_leave',
-    label: label,
-    icon: RealmIcons.sailboat,
-    onPressed: () => cubit.act(engine.leave),
+  /// A treasure that the player could get.
+  Widget treasureOffer(
+    String id, {
+    required String name,
+    required VoidCallback? onPressed,
+    int? price,
+  }) {
+    final treasure = engine.treasure(id);
+    return VoyageChoice(
+      name: name,
+      icon: treasure.isRare ? RealmIcons.sparkle : RealmIcons.package,
+      tone: .treasure,
+      label: treasure.name,
+      closed: _tooPoor,
+      onPressed: onPressed,
+      children: [Text(treasure.text), if (price != null) _Price(price)],
+    );
+  }
+
+  /// The way on. It is the main one if [isLast] says that nothing else is left
+  /// to do.
+  Widget _leave(String label, {bool isLast = false}) => Center(
+    // As narrow as it can be on a sheet, so that more of the island shows.
+    widthFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 260),
+      child: VoyageButton(
+        name: 'corsair_voyage_leave',
+        label: label,
+        icon: RealmIcons.sailboat,
+        kind: isLast ? RealmButton.new : RealmButton.soft,
+        onPressed: () => cubit.act(engine.leave),
+      ),
+    ),
+  );
+}
+
+const _tooPoor = 'You do not have enough gold.';
+
+/// What something costs.
+class _Price extends StatelessWidget {
+  const _Price(this.gold);
+
+  final int gold;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: .centerLeft,
+    child: OutcomeChip((
+      text: '$gold gold',
+      icon: RealmIcons.coins,
+      kind: .gold,
+    )),
   );
 }
 
@@ -89,71 +136,78 @@ class VoyageRewardView extends _StopView {
   final AtReward reward;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .stretch,
-    spacing: 16,
-    children: [
-      Semantics(
-        header: true,
-        child: Text(
-          reward.gold > 0 ? 'You have won!' : 'A treasure',
-          style: context.texts.title,
-        ),
-      ),
-      if (reward.gold > 0)
-        Text(
-          'You get ${reward.gold} gold, more for each '
-          '${engine.base.words.life} card that you had left.',
-        ),
-      if (reward.treasures.isNotEmpty)
-        VoyageSection(
-          icon: RealmIcons.package,
-          title: 'Choose a treasure',
+  Widget build(BuildContext context) {
+    final hasWon = reward.gold > 0;
+    final isLast = reward.cards.isEmpty && reward.treasures.isEmpty;
+    final leave = _leave(isLast ? 'Sail On' : 'Leave the Rest', isLast: isLast);
+    final unlocked = _unlocked();
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 16,
+      children: [
+        VoyageSheet(
+          icon: hasWon ? RealmIcons.trophy : RealmIcons.package,
+          tone: hasWon ? .gold : .treasure,
+          title: hasWon ? 'You have won!' : 'A treasure',
           children: [
-            for (final id in reward.treasures)
-              TreasureTile(
-                treasure: engine.treasure(id),
-                button: VoyageButton(
-                  name: 'corsair_voyage_take_$id',
-                  label: 'Take It',
-                  kind: RealmButton.soft,
-                  onPressed: () =>
-                      cubit.act((run) => engine.takeTreasure(run, id)),
-                ),
+            if (hasWon) ...[
+              GoldGain(reward.gold),
+              Text(
+                'This includes more for each ${engine.base.words.life} card that '
+                'you had left.',
               ),
+            ],
+            if (isLast && unlocked.isEmpty)
+              Padding(padding: const .only(top: 8), child: leave),
           ],
         ),
-      if (reward.cards.isNotEmpty)
-        VoyageSection(
-          icon: RealmIcons.cards,
-          title: 'Choose a card',
-          children: [
-            const Text('$copiesPerOffer copies of it join your deck.'),
-            VoyageGrid(
-              children: [
-                for (final id in reward.cards)
-                  offer(
-                    id,
-                    button: VoyageButton(
+        if (reward.treasures.isNotEmpty)
+          VoyageSection(
+            icon: RealmIcons.package,
+            tone: .treasure,
+            title: 'Choose a treasure',
+            children: [
+              VoyageChoices(
+                children: [
+                  for (final id in reward.treasures)
+                    treasureOffer(
+                      id,
                       name: 'corsair_voyage_take_$id',
-                      label: 'Take It',
-                      kind: RealmButton.soft,
                       onPressed: () =>
-                          cubit.act((run) => engine.takeCard(run, id)),
+                          cubit.act((run) => engine.takeTreasure(run, id)),
                     ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ..._unlocked(),
-      _leave(
-        reward.cards.isEmpty && reward.treasures.isEmpty
-            ? 'Sail On'
-            : 'Leave the Rest',
-      ),
-    ],
-  );
+                ],
+              ),
+            ],
+          ),
+        if (reward.cards.isNotEmpty)
+          VoyageSection(
+            icon: RealmIcons.cards,
+            title: 'Choose a card',
+            children: [
+              const Text('$copiesPerOffer copies of it join your deck.'),
+              VoyageGrid(
+                children: [
+                  for (final id in reward.cards)
+                    offer(
+                      id,
+                      button: VoyageButton(
+                        name: 'corsair_voyage_take_$id',
+                        label: 'Take It',
+                        kind: RealmButton.soft,
+                        onPressed: () =>
+                            cubit.act((run) => engine.takeCard(run, id)),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ...unlocked,
+        if (!isLast || unlocked.isNotEmpty) leave,
+      ],
+    );
+  }
 }
 
 /// A market, where gold buys cards, treasures, and services.
@@ -180,9 +234,11 @@ class VoyageMarketView extends _StopView {
     crossAxisAlignment: .stretch,
     spacing: 16,
     children: [
-      Semantics(
-        header: true,
-        child: Text('The market', style: context.texts.title),
+      VoyageSheet(
+        icon: RealmIcons.coins,
+        tone: .gold,
+        title: 'The market',
+        children: [GoldText('You have ${run.gold} gold.')],
       ),
       if (market.cards.isNotEmpty)
         VoyageSection(
@@ -199,6 +255,7 @@ class VoyageMarketView extends _StopView {
                       name: 'corsair_voyage_buy_$id',
                       label: '${engine.priceOf(run, id)} Gold',
                       icon: RealmIcons.coins,
+                      iconColor: context.colors.ember,
                       kind: RealmButton.soft,
                       onPressed: _ifRich(
                         engine.priceOf(run, id),
@@ -213,53 +270,65 @@ class VoyageMarketView extends _StopView {
       if (market.treasures.isNotEmpty)
         VoyageSection(
           icon: RealmIcons.package,
+          tone: .treasure,
           title: 'Treasures',
           children: [
-            for (final id in market.treasures)
-              TreasureTile(
-                treasure: engine.treasure(id),
-                button: VoyageButton(
-                  name: 'corsair_voyage_buy_$id',
-                  label: '${_price(VoyagePrices.treasure)} Gold',
-                  icon: RealmIcons.coins,
-                  kind: RealmButton.soft,
-                  onPressed: _ifRich(
-                    _price(VoyagePrices.treasure),
-                    () => cubit.act((run) => engine.buyTreasure(run, id)),
+            VoyageChoices(
+              children: [
+                for (final id in market.treasures)
+                  treasureOffer(
+                    id,
+                    name: 'corsair_voyage_buy_$id',
+                    price: _price(VoyagePrices.treasure),
+                    onPressed: _ifRich(
+                      _price(VoyagePrices.treasure),
+                      () => cubit.act((run) => engine.buyTreasure(run, id)),
+                    ),
                   ),
-                ),
-              ),
+              ],
+            ),
           ],
         ),
       if (market.hasUpgrade || market.hasRemoval)
         VoyageSection(
           icon: RealmIcons.magicWand,
+          tone: .upgrade,
           title: 'Work on your deck',
           children: [
-            if (market.hasUpgrade)
-              VoyageButton(
-                name: 'corsair_voyage_upgrade',
-                label: 'Upgrade a Card: ${_price(VoyagePrices.upgrade)} Gold',
-                icon: RealmIcons.arrowUp,
-                onPressed: _ifRich(
-                  _price(VoyagePrices.upgrade),
-                  () => unawaited(
-                    chooseUpgrade(context, cubit, run, cardBuilder),
+            VoyageChoices(
+              children: [
+                if (market.hasUpgrade)
+                  VoyageChoice(
+                    name: 'corsair_voyage_upgrade',
+                    icon: RealmIcons.arrowUp,
+                    tone: .upgrade,
+                    label: 'Upgrade a Card',
+                    closed: _tooPoor,
+                    onPressed: _ifRich(
+                      _price(VoyagePrices.upgrade),
+                      () => unawaited(
+                        chooseUpgrade(context, cubit, run, cardBuilder),
+                      ),
+                    ),
+                    children: [_Price(_price(VoyagePrices.upgrade))],
                   ),
-                ),
-              ),
-            if (market.hasRemoval)
-              VoyageButton(
-                name: 'corsair_voyage_remove',
-                label: 'Remove a Card: ${_price(VoyagePrices.removal)} Gold',
-                icon: RealmIcons.remove,
-                onPressed: _ifRich(
-                  _price(VoyagePrices.removal),
-                  () => unawaited(
-                    chooseRemoval(context, cubit, run, cardBuilder),
+                if (market.hasRemoval)
+                  VoyageChoice(
+                    name: 'corsair_voyage_remove',
+                    icon: RealmIcons.remove,
+                    tone: .card,
+                    label: 'Remove a Card',
+                    closed: _tooPoor,
+                    onPressed: _ifRich(
+                      _price(VoyagePrices.removal),
+                      () => unawaited(
+                        chooseRemoval(context, cubit, run, cardBuilder),
+                      ),
+                    ),
+                    children: [_Price(_price(VoyagePrices.removal))],
                   ),
-                ),
-              ),
+              ],
+            ),
           ],
         ),
       _leave('Leave the Market'),
@@ -284,35 +353,44 @@ class VoyageHarborView extends _StopView {
       crossAxisAlignment: .stretch,
       spacing: 16,
       children: [
-        Semantics(
-          header: true,
-          child: Text('A quiet harbor', style: context.texts.title),
+        const VoyageSheet(
+          title: 'A quiet harbor',
+          children: [
+            Text('The boss of this sea is close. There is time for one thing.'),
+          ],
         ),
-        const Text(
-          'The boss of this sea is close. There is time for one thing.',
-        ),
-        VoyageButton(
-          name: 'corsair_voyage_rest',
-          label: isWhole ? 'Rest: You Have All Lives' : 'Rest: Win Back a Life',
-          icon: RealmIcons.campfire,
-          kind: RealmButton.soft,
-          onPressed: isWhole ? null : () => cubit.act(engine.rest),
-        ),
-        VoyageButton(
-          name: 'corsair_voyage_upgrade',
-          label: 'Upgrade a Card',
-          icon: RealmIcons.arrowUp,
-          kind: RealmButton.soft,
-          onPressed: () =>
-              unawaited(chooseUpgrade(context, cubit, run, cardBuilder)),
-        ),
-        VoyageButton(
-          name: 'corsair_voyage_remove',
-          label: 'Remove a Card',
-          icon: RealmIcons.remove,
-          kind: RealmButton.soft,
-          onPressed: () =>
-              unawaited(chooseRemoval(context, cubit, run, cardBuilder)),
+        VoyageChoices(
+          children: [
+            VoyageChoice(
+              name: 'corsair_voyage_rest',
+              icon: RealmIcons.campfire,
+              tone: .life,
+              label: 'Rest',
+              closed: 'You have all lives.',
+              onPressed: isWhole ? null : () => cubit.act(engine.rest),
+              children: const [Text('Win back a life.')],
+            ),
+            VoyageChoice(
+              name: 'corsair_voyage_upgrade',
+              icon: RealmIcons.arrowUp,
+              tone: .upgrade,
+              label: 'Upgrade a Card',
+              onPressed: () =>
+                  unawaited(chooseUpgrade(context, cubit, run, cardBuilder)),
+              children: const [Text('All its copies get better.')],
+            ),
+            VoyageChoice(
+              name: 'corsair_voyage_remove',
+              icon: RealmIcons.remove,
+              tone: .card,
+              label: 'Remove a Card',
+              onPressed: () =>
+                  unawaited(chooseRemoval(context, cubit, run, cardBuilder)),
+              children: const [
+                Text('A smaller deck finds its best cards more often.'),
+              ],
+            ),
+          ],
         ),
         _leave('Do Nothing'),
       ],
@@ -335,34 +413,42 @@ class VoyageNewsView extends _StopView {
   final AfterEncounter stop;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .stretch,
-    spacing: 16,
-    children: [
-      EncounterStory(
-        run: run,
-        picture: engine.pictureAt(run),
-        title: 'What happened',
-        arrives: false,
-        children: [for (final line in stop.news) Text(line)],
-      ),
-      if (stop.cards.isNotEmpty)
-        VoyageGrid(
+  Widget build(BuildContext context) {
+    final leave = _leave('Sail On', isLast: true);
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 16,
+      children: [
+        VoyageSheet(
+          title: 'What happened',
           children: [
-            for (final id in stop.cards)
-              VoyageCard(
-                key: ValueKey('corsair_voyage_news_$id'),
-                picture: cardBuilder(engine.cardIn(run, id)),
-                captions: [
-                  counted(run.deck[id] ?? 0, 'copy', 'copies'),
-                  ?upgradesText(engine.cardIn(run, id)),
-                ],
-              ),
+            for (final line in stop.news) GoldText(line),
+            if (stop.cards.isEmpty)
+              Padding(padding: const .only(top: 8), child: leave),
           ],
         ),
-      _leave('Sail On'),
-    ],
-  );
+        if (stop.cards.isNotEmpty) ...[
+          RealmCard(
+            padding: const .all(16),
+            child: VoyageGrid(
+              children: [
+                for (final id in stop.cards)
+                  VoyageCard(
+                    key: ValueKey('corsair_voyage_news_$id'),
+                    picture: cardBuilder(engine.cardIn(run, id)),
+                    captions: [
+                      counted(run.deck[id] ?? 0, 'copy', 'copies'),
+                      ?upgradesText(engine.cardIn(run, id)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          leave,
+        ],
+      ],
+    );
+  }
 }
 
 /// The end of a voyage.
@@ -384,41 +470,38 @@ class VoyageOverView extends _StopView {
     crossAxisAlignment: .stretch,
     spacing: 16,
     children: [
-      Icon(
-        hasWon ? RealmIcons.trophy : RealmIcons.heartBreak,
-        size: 56,
-        color: hasWon ? context.colors.ember : context.colors.inkSoft,
-      ),
-      Semantics(
-        header: true,
-        child: Text(
-          hasWon ? 'All three seas are yours!' : 'The voyage is over',
-          style: context.texts.title,
-          textAlign: .center,
-        ),
-      ),
-      Text(
-        'You won ${counted(run.wins, 'fight')} on level ${run.level} with '
-        '${engine.leaderIn(run).nameWithId} '
-        '${hasWon ? 'and beat every boss.' : 'and came as far as sea '
-                  '${run.sea}.'} '
-        'Have a last look at your deck, or set out again.',
-        textAlign: .center,
+      VoyageSheet(
+        icon: hasWon ? RealmIcons.trophy : RealmIcons.heartBreak,
+        tone: hasWon ? .gold : .life,
+        title: hasWon ? 'All three seas are yours!' : 'The voyage is over',
+        children: [
+          Text(
+            'You won ${counted(run.wins, 'fight')} on level ${run.level} with '
+            '${engine.leaderIn(run).nameWithId} '
+            '${hasWon ? 'and beat every boss.' : 'and came as far as sea '
+                      '${run.sea}.'} '
+            'Have a last look at your deck, or set out again.',
+          ),
+          Padding(
+            padding: const .only(top: 8),
+            child: VoyageButton(
+              name: 'corsair_voyage_again',
+              label: 'New Voyage',
+              icon: RealmIcons.sailboat,
+              kind: RealmButton.new,
+              onPressed: cubit.startAgain,
+            ),
+          ),
+        ],
       ),
       if (hasWon) ...[_news(), ..._unlocked()],
-      VoyageButton(
-        name: 'corsair_voyage_again',
-        label: 'New Voyage',
-        icon: RealmIcons.sailboat,
-        kind: RealmButton.new,
-        onPressed: cubit.startAgain,
-      ),
     ],
   );
 
   /// What winning brings for the next voyages.
   Widget _news() => VoyageSection(
     icon: RealmIcons.trophy,
+    tone: .gold,
     title: run.level < maxVoyageLevel
         ? 'Level ${run.level + 1} is open'
         : 'You have won on the highest level',
