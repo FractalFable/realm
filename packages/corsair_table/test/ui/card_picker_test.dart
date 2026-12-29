@@ -9,12 +9,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 import '../with_energy_button.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 void main() {
+  setUpAll(loadRealmFonts);
+
   final catalog = buildStarterCatalog();
   final start = GameEngine(catalog)
       .createMatch(
@@ -396,7 +399,10 @@ void main() {
       expect(_key('corsair_option_0').hitTestable(), findsNothing);
       await tap(tester, 'corsair_panel_toggle');
       await tap(tester, 'corsair_option_0');
-      expect(sent(), const ChooseOptionAction(0));
+      expect(
+        sent(),
+        isA<ChooseOptionAction>().having((it) => it.index, 'index', 0),
+      );
     });
   }
 

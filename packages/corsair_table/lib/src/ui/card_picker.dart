@@ -105,11 +105,11 @@ class _CardPanelState extends State<CardPanel> {
             : null,
       ),
       child: Padding(
-        padding: _padding,
+        padding: _padding.copyWith(top: 6),
         child: Column(
           crossAxisAlignment: .stretch,
           mainAxisSize: .min,
-          spacing: 8,
+          spacing: 6,
           children: [
             Wrap(
               alignment: .center,
