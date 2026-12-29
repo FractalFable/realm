@@ -96,6 +96,19 @@
         "--tap", "grimoire_export_confirm",
         "--expect", "Saved as grimoire-notes-"
       ]
+    },
+    {
+      "name": "import_a_folder",
+      "args": [
+        "--tap", "grimoire_import_button",
+        "--pick", "grimoire_import_folder=apps/grimoire/tool/sample_vault",
+        "--tap", "grimoire_import_add",
+        "--tap", "grimoire_import_close",
+        "--type", "grimoire_search_field=San Marzano",
+        "--expect", "1 note found",
+        "--expect", "Seeds",
+        "--absent", "Vault Architecture"
+      ]
     }
   ]
 }

@@ -33,6 +33,9 @@ class const ImportFile({
 
   /// When it was last changed, if that is known.
   final DateTime? modified,
+
+  /// Whether it was not read because it is too large.
+  final bool isTooLarge = false,
 });
 
 /// Why a file, or a note in it, is not in a [NoteImport].
@@ -154,7 +157,7 @@ final class _Import(
       }
       final bytes = file.bytes;
       if (bytes == null) {
-        _report(file.path, .unreadable);
+        _report(file.path, file.isTooLarge ? .tooLong : .unreadable);
       } else if (name.endsWith('.zip')) {
         _addZip(file.path, bytes);
       } else if (_isText(name) && bytes.length > maxNoteBytes) {

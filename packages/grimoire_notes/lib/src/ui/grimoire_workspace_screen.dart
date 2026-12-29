@@ -10,6 +10,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/grimoire_workspace_cubit.dart';
 import 'block_menu.dart';
 import 'export_dialog.dart';
+import 'import_dialog.dart';
 import 'leave_notes.dart';
 import 'note_links.dart';
 import 'note_list.dart';
@@ -32,6 +33,8 @@ class GrimoireWorkspaceScreen extends StatefulWidget {
     this.actions = const [],
     this.banner,
     this.saveFile,
+    this.pickImport,
+    this.canPickFolder = false,
   });
 
   /// Runtime instance branding and capability flags.
@@ -52,6 +55,12 @@ class GrimoireWorkspaceScreen extends StatefulWidget {
 
   /// Saves an export on the device. Without it, there is no such button.
   final SaveExport? saveFile;
+
+  /// Asks for the files of an import. Without it, there is no such button.
+  final PickImport? pickImport;
+
+  /// Whether [pickImport] can ask for a whole folder.
+  final bool canPickFolder;
 
   @override
   State<GrimoireWorkspaceScreen> createState() =>
@@ -164,6 +173,17 @@ class _GrimoireWorkspaceScreenState extends State<GrimoireWorkspaceScreen> {
               onExport: switch (widget.saveFile) {
                 null => null,
                 final save => () => unawaited(askToExport(context, save)),
+              },
+              onImport: switch (widget.pickImport) {
+                null => null,
+                final pick => () => unawaited(
+                  askToImport(
+                    context,
+                    pick,
+                    canPickFolder: widget.canPickFolder,
+                    asksAboutAi: _hasAi,
+                  ),
+                ),
               },
               onShowVersions: () => setState(() => _pane = .versions),
               onShowNote: () => setState(() => _pane = .note),
@@ -320,6 +340,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
     required this.onShowList,
     required this.onShowTrash,
     required this.onExport,
+    required this.onImport,
     required this.onShowVersions,
     required this.onShowNote,
     required this.searchController,
@@ -340,6 +361,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
   final VoidCallback onShowList;
   final VoidCallback onShowTrash;
   final VoidCallback? onExport;
+  final VoidCallback? onImport;
   final VoidCallback onShowVersions;
   final VoidCallback onShowNote;
   final Widget? banner;
@@ -368,6 +390,7 @@ class _ReadyWorkspaceView extends StatelessWidget {
         showsTrash: pane == .trash,
         onShowTrash: onShowTrash,
         onExport: onExport,
+        onImport: onImport,
       );
       final workspace = switch ((pane, state.activeNote)) {
         (.trash, _) => TrashView(state: state),
