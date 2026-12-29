@@ -274,6 +274,20 @@ void main() {
     expect(tester.widget<CardPreview>(_preview).card.definition, leader);
   });
 
+  testWidgets('any name of a player is shown as it is', (tester) async {
+    for (final handle in [
+      'Zed(${leader.id})',
+      '(${leader.id})',
+      ' (${leader.id})',
+      'Zed  (${leader.id})',
+      '${leader.nameWithId} (Bot)',
+    ]) {
+      await pump(tester, [entry("P2's card left.")], p2Handle: handle);
+      expect(tester.takeException(), isNull);
+      expect(find.text("$handle's card left."), findsOneWidget);
+    }
+  });
+
   testWidgets('a card that is not known is plain text', (tester) async {
     await pump(tester, [entry('P1 played Nobody (ZZ99-999).')]);
     expect(find.text('You played Nobody (ZZ99-999).'), findsOneWidget);

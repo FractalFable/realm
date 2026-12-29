@@ -125,10 +125,10 @@ class const LogText({
         final before = text.substring(from, match.start);
         var found = cards?.find(match[1]!, before, entry);
         var name = found?.name;
-        if (player != null) {
+        if (player != null && before.length > 1 && before.endsWith(' ')) {
           // A bot is called after its deck: all of that is its name.
           found ??= cards?.catalog[match[1]!];
-          name = before.trimRight();
+          name = before.substring(0, before.length - 1);
         }
         if (found == null || name == null) continue;
         between(before.substring(0, before.length - name.length - 1));
