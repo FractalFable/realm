@@ -412,27 +412,74 @@ _Status _statusOf(
   }
 }
 
-/// A token of Energy that can be chosen, because it is no card.
+/// Energy that can be chosen, because it is no card. It looks like that of the
+/// pool that the player has chosen in the settings.
 class const _EnergyChoice({
   required final String id,
   required final String label,
 }) extends StatelessWidget {
+  static const _width = 56.0;
+  static const _height = 48.0;
+  static const _artSize = 34.0;
+
   @override
   Widget build(BuildContext context) {
     final isActive = id == ReturnEnergyEffect.active;
+    final look = LookScope.of(context).energyGiving;
+    final word = isActive ? 'Active' : 'Rested';
     return RealmPressable(
       key: ValueKey('corsair_target_$id'),
-      corners: BorderRadius.circular(24),
+      corners: BorderRadius.circular(8),
       onPressed: () => unawaited(
         context.read<TableCubit>().submitAction(
           SelectTargetsAction(targetInstanceIds: [id]),
         ),
       ),
       child: Semantics(
-        label: '${isActive ? 'Active' : 'Rested'} $label',
-        child: SizedBox.square(
-          dimension: 48,
-          child: Center(child: EnergyToken(active: isActive, size: 38)),
+        identifier: 'corsair_target_$id',
+        label: '$word $label',
+        excludeSemantics: true,
+        child: SizedBox(
+          width: _width,
+          height: _height,
+          child: Column(
+            children: [
+              SizedBox(
+                width: _width,
+                height: _artSize,
+                child: switch (look) {
+                  // Its letters are what the player knows it by, and they are
+                  // as empty as in the pool.
+                  .boom => EnergyPoolArt(
+                    look: look,
+                    count: isActive ? 1 : 0,
+                    total: 1,
+                  ),
+                  .chest || .fruit => EnergyPieceArt(
+                    look: look,
+                    index: 0,
+                    isRested: !isActive,
+                  ),
+                  .button => Center(
+                    child: EnergyToken(active: isActive, size: _artSize),
+                  ),
+                },
+              ),
+              Expanded(
+                child: FittedBox(
+                  fit: .scaleDown,
+                  child: Text(
+                    word,
+                    style: context.texts.small.copyWith(
+                      color: context.colors.ink,
+                      fontWeight: .w700,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -3,6 +3,8 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/energy_gauge.dart';
 import 'package:corsair_table/src/ui/energy_pool.dart';
+import 'package:corsair_table/src/ui/energy_pool_art.dart';
+import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -754,4 +756,131 @@ void main() {
       expect(find.textContaining(back), findsOneWidget);
     });
   }
+
+  group('Energy to return', () {
+    /// Asks [seat], who is at the bottom, which Energy goes back.
+    Future<void> ask(
+      WidgetTester tester, {
+      required int active,
+      required int rested,
+      PlayerSeat seat = .p1,
+    }) async {
+      final state = withEnergy(active, sequence: 41, of: seat);
+      final board = seat == .p1 ? state.p1 : state.p2;
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            state
+                .withBoard(seat, board.copyWith(restedEnergy: rested))
+                .copyWith(
+                  pendingPrompt: SelectTargetsPrompt(
+                    player: seat,
+                    sourceInstanceId: board.leader.instanceId,
+                    abilityId: 'returns',
+                    candidateInstanceIds: [
+                      if (rested > 0) ReturnEnergyEffect.rested,
+                      if (active > 0) ReturnEnergyEffect.active,
+                    ],
+                    minTargets: 1,
+                    maxTargets: 1,
+                    pendingEffect: const ReturnEnergyEffect(1),
+                  ),
+                ),
+            seat == .p1 ? .p1 : .p2,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    final active = _key('corsair_target_${ReturnEnergyEffect.active}');
+    final rested = _key('corsair_target_${ReturnEnergyEffect.rested}');
+
+    bool looksRested(WidgetTester tester, Finder choice, EnergyGiving look) {
+      final piece = find.descendant(
+        of: choice,
+        matching: find.byType(switch (look) {
+          .boom => EnergyPoolArt,
+          .chest || .fruit => EnergyPieceArt,
+          .button => EnergyToken,
+        }),
+      );
+      switch (tester.widget(piece)) {
+        case EnergyPoolArt(look: final shown, :final count):
+          expect(shown, look);
+          return count == 0;
+        case EnergyPieceArt(look: final shown, :final isRested):
+          expect(shown, look);
+          return isRested;
+        case EnergyToken(:final active):
+          return !active;
+        case final other:
+          return fail('$other is no Energy');
+      }
+    }
+
+    for (final giving in EnergyGiving.values) {
+      for (final size in const [
+        Size(1920, 945),
+        Size(1366, 650),
+        Size(844, 390),
+        Size(390, 844),
+        Size(280, 653),
+      ]) {
+        testWidgets('looks like the ${giving.name} at $size', (tester) async {
+          await show(tester, 2, giving: giving, size: size);
+          await ask(tester, active: 2, rested: 3);
+          expect(looksRested(tester, active, giving), isFalse);
+          expect(looksRested(tester, rested, giving), isTrue);
+          for (final (choice, word) in [
+            (active, 'Active'),
+            (rested, 'Rested'),
+          ]) {
+            expect(
+              find.descendant(of: choice, matching: find.text(word)),
+              findsOneWidget,
+            );
+            final place = tester.getRect(choice);
+            expect(
+              (Offset.zero & size).expandToInclude(place),
+              Offset.zero & size,
+            );
+          }
+          await tester.tap(rested);
+          await tester.pumpAndSettle();
+          final sent = repo.sentMessages.whereType<SubmitMatchActionMessage>();
+          expect((sent.last.action as SelectTargetsAction).targetInstanceIds, [
+            ReturnEnergyEffect.rested,
+          ]);
+        });
+      }
+    }
+
+    testWidgets('only shows what there is, also for the second player', (
+      tester,
+    ) async {
+      await show(tester, 2, giving: .chest, seat: .p2);
+      await ask(tester, active: 2, rested: 0, seat: .p2);
+      expect(active, findsOneWidget);
+      expect(rested, findsNothing);
+      await ask(tester, active: 0, rested: 2, seat: .p2);
+      expect(active, findsNothing);
+      expect(rested, findsOneWidget);
+    });
+
+    testWidgets('follows the settings while it is asked', (tester) async {
+      await show(tester, 2, giving: .chest);
+      await ask(tester, active: 2, rested: 3);
+      looks.look = looks.look.copyWith(energyGiving: .fruit);
+      await tester.pumpAndSettle();
+      expect(looksRested(tester, active, .fruit), isFalse);
+      expect(looksRested(tester, rested, .fruit), isTrue);
+      looks.look = looks.look.copyWith(energyGiving: .button);
+      await tester.pumpAndSettle();
+      expect(looksRested(tester, rested, .button), isTrue);
+    });
+  });
 }
