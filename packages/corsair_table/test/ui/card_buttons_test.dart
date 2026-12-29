@@ -627,17 +627,17 @@ void main() {
 
     final yes = CardButtonLook.answer(.go).fills;
     final no = CardButtonLook.answer(.no).fills;
-    await pump(tester, prompt: choose(['Yes', 'No']), size: _large);
+    await pump(tester, prompt: choose(['Yes', 'No']));
     expect(fills('corsair_option_0'), yes);
     expect(fills('corsair_option_1'), no);
-    await pump(tester, prompt: choose(['Active', 'None']), size: _large);
+    await pump(tester, prompt: choose(['Active', 'None']));
     expect(fills('corsair_option_0'), yes);
     expect(fills('corsair_option_1'), no);
     // A name can begin like a refusal.
-    await pump(tester, prompt: choose(['North', 'Now']), size: _large);
+    await pump(tester, prompt: choose(['North', 'Now']));
     expect(fills('corsair_option_0'), yes);
     expect(fills('corsair_option_1'), yes);
-    await pump(tester, prompt: mayUse(character), size: _large);
+    await pump(tester, prompt: mayUse(character));
     expect(fills('corsair_use_ability'), yes);
   });
 
