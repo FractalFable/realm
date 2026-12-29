@@ -25,6 +25,7 @@ class MatchRow {
     required this.allowCoach,
     required this.status,
     required this.startedAt,
+    this.coachedSeats = const {},
     this.winnerSeat,
     this.endReason,
     this.endedAt,
@@ -60,6 +61,9 @@ class MatchRow {
   /// Whether the players may ask the bot for advice.
   final bool allowCoach;
 
+  /// Who has asked it so far.
+  final Set<PlayerSeat> coachedSeats;
+
   /// Lifecycle status (`active` or `finished`).
   final String status;
 
@@ -78,11 +82,28 @@ class MatchRow {
   /// Whether this match has finished.
   bool get isFinished => status == 'finished';
 
+  /// Returns a copy of this row in which the player at [seat] has asked the bot.
+  MatchRow coachedAt(PlayerSeat seat) =>
+      _copy(coachedSeats: {...coachedSeats, seat});
+
   /// Returns an updated copy of this row after completion.
   MatchRow finish({
     required PlayerSeat winnerSeat,
     required EndReason endReason,
     required DateTime endedAt,
+  }) => _copy(
+    status: 'finished',
+    winnerSeat: winnerSeat,
+    endReason: endReason,
+    endedAt: endedAt.toUtc(),
+  );
+
+  MatchRow _copy({
+    Set<PlayerSeat>? coachedSeats,
+    String? status,
+    PlayerSeat? winnerSeat,
+    EndReason? endReason,
+    DateTime? endedAt,
   }) => MatchRow(
     id: id,
     mode: mode,
@@ -94,11 +115,12 @@ class MatchRow {
     p2Deck: p2Deck,
     allowSpectators: allowSpectators,
     allowCoach: allowCoach,
-    status: 'finished',
-    winnerSeat: winnerSeat,
-    endReason: endReason,
+    coachedSeats: coachedSeats ?? this.coachedSeats,
+    status: status ?? this.status,
+    winnerSeat: winnerSeat ?? this.winnerSeat,
+    endReason: endReason ?? this.endReason,
     startedAt: startedAt,
-    endedAt: endedAt.toUtc(),
+    endedAt: endedAt ?? this.endedAt,
   );
 }
 
@@ -197,7 +219,8 @@ VALUES (
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
-  winner_seat, end_reason, started_at, ended_at, allow_coach'''),
+  winner_seat, end_reason, started_at, ended_at, allow_coach,
+  p1_coached, p2_coached'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -259,6 +282,16 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     );
   });
 
+  /// Keeps that the player at [seat] asked the bot for advice in a match.
+  Future<void> markCoached(String matchId, PlayerSeat seat) => _pool.execute(
+    Sql.named('''
+UPDATE matches
+SET p1_coached = p1_coached OR @isP1:boolean,
+  p2_coached = p2_coached OR NOT @isP1:boolean
+WHERE id = @id:uuid'''),
+    parameters: {'id': matchId, 'isP1': seat == .p1},
+  );
+
   /// Finds a match row by [matchId], or `null` if absent.
   Future<MatchRow?> findById(String matchId) async {
     if (!isUuid(matchId)) {
@@ -268,7 +301,8 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
       Sql.named('''
 SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
-  winner_seat, end_reason, started_at, ended_at, allow_coach
+  winner_seat, end_reason, started_at, ended_at, allow_coach,
+  p1_coached, p2_coached
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -733,4 +767,5 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
   startedAt: (row[12]! as DateTime).toUtc(),
   endedAt: (row[13] as DateTime?)?.toUtc(),
   allowCoach: row[14]! as bool,
+  coachedSeats: {if (row[15]! as bool) .p1, if (row[16]! as bool) .p2},
 );

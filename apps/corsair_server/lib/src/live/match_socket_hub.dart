@@ -335,31 +335,49 @@ class MatchSocketHub(
       _send(peer, CoachAnswerMessage(sequence: sequence, failed: true));
       return;
     }
-    if (match.coachedSeats.add(seat)) {
-      // Everybody sees it before the player can use the advice.
-      _broadcastSnapshots(match, room);
+    if (state.waitsFor != seat) {
+      _send(peer, CoachAnswerMessage(sequence: sequence));
+      return;
     }
-    // Only the last question of a connection still counts.
-    final question = peer.coachQuestion = Object();
-    bool isWanted() =>
-        room.peers.contains(peer) &&
-        identical(peer.coachQuestion, question) &&
-        match.state.sequence == sequence;
+    // However often the player asks about a choice, and from however many
+    // windows, the bot thinks about it once.
+    final open = room.advice;
+    final asked = open != null && open.$1 == sequence
+        ? open
+        : room.advice = (sequence, _advise(match, room, coach, state, seat));
     CoachAnswerMessage answer;
     try {
-      final asked = room.advice;
-      final advice = asked != null && asked.$1 == sequence && asked.$2 == seat
-          ? asked.$3
-          : await coach.advise(state, seat, isWanted: isWanted);
-      room.advice = (sequence, seat, advice);
-      answer = CoachAnswerMessage(sequence: sequence, advice: advice);
+      answer = CoachAnswerMessage(sequence: sequence, advice: await asked.$2);
     } on Object catch (e) {
-      if (isWanted()) {
-        stderr.writeln('match_ws_coach(${match.meta.id}): $e');
+      // The next question can try again.
+      if (identical(room.advice, asked)) {
+        room.advice = null;
+        if (match.state.sequence == sequence) {
+          stderr.writeln('match_ws_coach(${match.meta.id}): $e');
+        }
       }
       answer = CoachAnswerMessage(sequence: sequence, failed: true);
     }
     _send(peer, answer);
+  }
+
+  Future<CoachAdvice?> _advise(
+    ActiveMatch match,
+    _MatchRoom room,
+    CoachDesk coach,
+    GameState state,
+    PlayerSeat seat,
+  ) async {
+    if (await _matches.markCoached(match, seat)) {
+      // Everybody sees it before the player can use the advice.
+      _broadcastSnapshots(match, room);
+    }
+    return await coach.advise(
+      state,
+      seat,
+      isWanted: () =>
+          room.isSeatConnected(seat) && match.state.sequence == state.sequence,
+    );
   }
 
   /// Somebody came to a match that is over. The connection can have been lost
@@ -569,7 +587,7 @@ class MatchSocketHub(
       _ => null,
     },
     allowsCoach: _allowsCoach(match),
-    coachedSeats: match.coachedSeats,
+    coachedSeats: match.meta.coachedSeats,
   );
 
   void _broadcastSnapshots(ActiveMatch match, _MatchRoom room) {
@@ -630,9 +648,6 @@ final class _ConnectedPeer {
   final Queue<DateTime> _messageTimes = Queue<DateTime>();
   bool rateLimitNotified = false;
 
-  /// Tells the last question to the coach from the ones before.
-  Object? coachQuestion;
-
   bool allowMessage(DateTime now, int maxMessages, Duration window) {
     if (maxMessages <= 0) {
       return false;
@@ -669,8 +684,8 @@ final class _MatchRoom {
   /// Who wants to play again, now that the match is over.
   final Set<PlayerSeat> rematchAskedBy = {};
 
-  /// The last advice, for which decision and to whom.
-  (int sequence, PlayerSeat, CoachAdvice?)? advice;
+  /// What the coach says, or will say, about the choice after action `sequence`.
+  (int sequence, Future<CoachAdvice?>)? advice;
 
   bool startsRematch = false;
   String? nextMatchId;

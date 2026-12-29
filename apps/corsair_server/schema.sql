@@ -151,7 +151,10 @@ CREATE TABLE matches (
   started_at timestamptz NOT NULL DEFAULT now(),
   ended_at timestamptz,
   -- Whether the players may ask the bot for advice.
-  allow_coach boolean NOT NULL DEFAULT true
+  allow_coach boolean NOT NULL DEFAULT true,
+  -- Who asked it. Everybody at the table sees that.
+  p1_coached boolean NOT NULL DEFAULT false,
+  p2_coached boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

@@ -230,4 +230,44 @@ void main() {
     asker.ask(sequence);
     expect((await asker.next<CoachAnswerMessage>()).advice, isNotNull);
   });
+
+  test('two windows that ask at once both get the same advice', () async {
+    final matchId = await startRoom();
+    final (asker, _, seat, sequence) = await sitBoth(matchId);
+    final second = await sit(seat == .p1 ? red : blue, matchId);
+    asker
+      ..ask(sequence)
+      ..ask(sequence);
+    second.ask(sequence);
+    final answers = [
+      await asker.next<CoachAnswerMessage>(),
+      await asker.next<CoachAnswerMessage>(),
+      await second.next<CoachAnswerMessage>(),
+    ];
+    for (final answer in answers) {
+      expect(answer.failed, isFalse);
+      expect(answer.toJson(), answers.first.toJson());
+    }
+  });
+
+  test('that somebody asked stays known, also after the end', () async {
+    final matchId = await startRoom();
+    final (asker, other, seat, sequence) = await sitBoth(matchId);
+    asker.ask(sequence);
+    await asker.next<CoachAnswerMessage>();
+    final kept = await server.database.matchRepository.findById(matchId);
+    expect(kept!.coachedSeats, {seat});
+
+    other.send(
+      SubmitMatchActionMessage(
+        expectedSequence: sequence,
+        action: const ConcedeAction(),
+      ),
+    );
+    await other.next<MatchRematchMessage>();
+    other.send(const RequestResyncMessage());
+    final after = await other.next<MatchSnapshotMessage>();
+    expect(after.state.isGameOver, isTrue);
+    expect(after.coachedSeats, {seat});
+  });
 }

@@ -32,9 +32,6 @@ class ActiveMatch {
   /// Player 2 display handle.
   final String p2Handle;
 
-  /// Who has asked the bot for advice in this match.
-  final Set<PlayerSeat> coachedSeats = {};
-
   Future<void> _queue = Future<void>.value();
 
   /// Runs [action] strictly sequentially for this match so concurrent sockets
@@ -391,6 +388,17 @@ class MatchService(
           return MatchActionAccepted(match);
       }
     });
+  }
+
+  /// Keeps that the player at [seat] asked the bot for advice, also after a
+  /// restart. Returns whether that is new.
+  Future<bool> markCoached(ActiveMatch match, PlayerSeat seat) async {
+    if (match.meta.coachedSeats.contains(seat)) {
+      return false;
+    }
+    await _repository.markCoached(match.meta.id, seat);
+    match.meta = match.meta.coachedAt(seat);
+    return true;
   }
 
   /// Ends an active match because [seat] did not come back in time. Returns
