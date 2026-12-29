@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../cubit/table_state.dart';
+
 /// Filter mode for entries displayed in [ActionLogSheet].
 enum ActionLogFilter { all, mine, opponent }
 
@@ -100,6 +102,7 @@ String formatActionLogText({
   required String p1Handle,
   required String p2Handle,
   required GameWords words,
+  PlayerSeat? viewerSeat,
 }) {
   if (entries.isEmpty) {
     return '';
@@ -116,7 +119,16 @@ String formatActionLogText({
       final entry = turnEntries[i];
       final (_, kindLabel, _) = _logEntryMeta(entry, words);
       final actor = _actorLabel(entry.actor, p1Handle, p2Handle);
-      final text = entry.textFor(p1Handle: p1Handle, p2Handle: p2Handle);
+      // Others read this too, so whoever has a name is not "you".
+      final text = entry.textFor(
+        p1Handle: p1Handle,
+        p2Handle: p2Handle,
+        you: switch (viewerSeat) {
+          .p1 when p1Handle == namelessPlayer => .p1,
+          .p2 when p2Handle == namelessPlayer => .p2,
+          _ => null,
+        },
+      );
       final line = '[#${entry.sequence}] $kindLabel ($actor): $text';
       if (g < groups.length - 1 || i < turnEntries.length - 1) {
         buffer.writeln(line);
@@ -292,6 +304,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           p1Handle: widget.p1Handle,
           p2Handle: widget.p2Handle,
           words: widget.words,
+          viewerSeat: widget.viewerSeat,
         ),
       ),
     );

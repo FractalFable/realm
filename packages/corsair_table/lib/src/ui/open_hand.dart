@@ -18,8 +18,8 @@ class const OpenHand({
   /// Whose hand it is. The viewer can see it.
   required final PlayerSeat seat,
 
-  /// The name of that player.
-  required final String handle,
+  /// The name of that player, or `null` for the one who watches.
+  required final String? handle,
   required final CardCatalog catalog,
   required final TableMetrics metrics,
   super.key,
@@ -33,7 +33,7 @@ class const OpenHand({
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: 'Hand of $handle',
+      label: handle == null ? 'Your hand' : 'Hand of $handle',
       child: SizedBox(
         height: heightFor(metrics),
         child: hand.isEmpty

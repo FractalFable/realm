@@ -850,7 +850,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                         key: ValueKey('corsair_open_hand_${seat.name}'),
                         state: active.projectedState,
                         seat: seat,
-                        handle: active.handleOf(seat),
+                        handle: seat == active.ownSeat
+                            ? null
+                            : active.handleOf(seat),
                         catalog: catalog,
                         metrics: metrics,
                       );
@@ -1516,7 +1518,8 @@ class _BoardZoneSection extends StatelessWidget {
       onPressed: () => unawaited(
         showTrashViewerDialog(
           context,
-          title: '$handle ${words.trash}',
+          title:
+              '${active.ownSeat == board.seat ? 'Your' : handle} ${words.trash}',
           cards: board.trash,
           catalog: catalog,
           artBuilder: CardArtScope.maybeOf(context),
