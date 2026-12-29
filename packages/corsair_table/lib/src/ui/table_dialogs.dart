@@ -185,6 +185,7 @@ Future<void> showCardInspectorDialog(
                   _buildInspectorActivateButton(
                     dialogContext,
                     ability: ability,
+                    card: definition,
                     instance: instance,
                     words: words,
                     onActivateAbility: onActivateAbility,
@@ -211,6 +212,7 @@ Future<void> showCardInspectorDialog(
 Widget _buildInspectorActivateButton(
   BuildContext dialogContext, {
   required CardAbility ability,
+  required CardDefinition card,
   required CardInstance? instance,
   required GameWords words,
   required void Function(String abilityId) onActivateAbility,
@@ -237,7 +239,12 @@ Widget _buildInspectorActivateButton(
             }
           : null,
       child: Text(
-        activateMainLabel(ability, words: words, alreadyUsed: alreadyUsed),
+        activateMainLabel(
+          ability,
+          card: card,
+          words: words,
+          alreadyUsed: alreadyUsed,
+        ),
       ),
     ),
   );

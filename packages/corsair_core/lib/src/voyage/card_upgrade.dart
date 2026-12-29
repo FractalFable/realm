@@ -118,6 +118,7 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
   var text = card.effectText;
   var ownText = text;
   var notes = <UpgradeNote>[];
+  final abilityNames = <String, String>{};
   final keywords = {...card.keywords};
   var abilities = [...card.abilities];
   for (final (index, upgrade) in upgrades.indexed) {
@@ -142,14 +143,12 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
           if (ability.trigger == .lifeTrigger) ability,
       ];
     }
-    abilities.addAll([
-      for (final ability in upgrade.abilities)
-        // Two of the same upgrade, and both count as "once per turn".
-        CardAbility.fromJson({
-          ...ability.toJson(),
-          'id': '${ability.id}.$index',
-        }),
-    ]);
+    for (final ability in upgrade.abilities) {
+      // Two of the same upgrade, and both count as "once per turn".
+      final id = '${ability.id}.$index';
+      abilities.add(CardAbility.fromJson({...ability.toJson(), 'id': id}));
+      abilityNames[id] = upgrade.name;
+    }
     if (upgrade.replacedText case final replaced?) {
       text = replaced;
       ownText = '';
@@ -192,6 +191,7 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
       ],
       ownText: ownText,
       notes: List.unmodifiable(notes),
+      abilityNames: Map.unmodifiable(abilityNames),
       pictured: card.changes?.pictured,
       isBare: card.changes?.isBare ?? false,
     ),

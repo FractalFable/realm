@@ -237,6 +237,10 @@ class const CardChanges({
   /// What each upgrade says, with its name.
   final List<UpgradeNote> notes = const [],
 
+  /// The name of the upgrade that each ability is from, by the ID of the
+  /// ability. The card's own ones are not here.
+  final Map<String, String> abilityNames = const {},
+
   /// The card on the picture if that is another one, so that nothing printed
   /// there is true.
   final CardDefinition? pictured,
@@ -264,6 +268,12 @@ class const CardChanges({
           text: (raw as Map)['text'] as String,
         ),
     ],
+    abilityNames: {
+      for (final MapEntry(:key, :value)
+          in (json['abilityNames'] as Map<Object?, Object?>? ?? const {})
+              .entries)
+        key! as String: value! as String,
+    },
     pictured: switch (json['pictured']) {
       final Map<Object?, Object?> card => CardDefinition.fromJson(
         _castMap(card),
@@ -281,6 +291,7 @@ class const CardChanges({
       'notes': [
         for (final (:name, :text) in notes) {'name': name, 'text': text},
       ],
+    if (abilityNames.isNotEmpty) 'abilityNames': abilityNames,
     'pictured': ?pictured?.toJson(),
     if (isBare) 'isBare': true,
   };
@@ -529,6 +540,10 @@ class CardDefinition {
   /// The part of [effectText] that is from upgrades. A text that took the place
   /// of the printed one is here, too.
   List<UpgradeNote> get upgradeNotes => changes?.notes ?? const [];
+
+  /// The name of the upgrade that [ability] is from, or `null` if it is the
+  /// card's own.
+  String? upgradeOf(CardAbility ability) => changes?.abilityNames[ability.id];
 
   /// This card as one that only voyages have, with the picture of [pictured] if
   /// it borrows one, or a bare one of its own if [isBare].

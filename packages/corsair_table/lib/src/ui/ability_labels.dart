@@ -3,12 +3,28 @@ import 'dart:math';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
-/// The text of the button that uses an [Activate: Main] [ability].
+/// The text of the button that uses an [Activate: Main] [ability] of [card].
+///
+/// If an upgrade gave the card one of several, each says where it is from: the
+/// name of the upgrade, which is also above its text, or the card itself.
+/// [isBrief] leaves out the cost where that is enough to tell them apart.
 String activateMainLabel(
   CardAbility ability, {
+  required CardDefinition card,
   required GameWords words,
   required bool alreadyUsed,
+  bool isBrief = false,
 }) {
+  final all = card.abilitiesFor(.activateMain);
+  final upgrade = card.upgradeOf(ability);
+  final source = all.length < 2 || all.every((a) => card.upgradeOf(a) == null)
+      ? null
+      : upgrade ?? '${words.cardType(card.type)} Effect';
+  if (source != null &&
+      isBrief &&
+      all.where((a) => card.upgradeOf(a) == upgrade).length == 1) {
+    return alreadyUsed ? '$source · Used' : source;
+  }
   final parts = [
     if (ability.energyRequired > 0)
       '${words.energy} x${ability.energyRequired}',
@@ -46,8 +62,8 @@ String activateMainLabel(
     ]);
   }
   final base = parts.isEmpty
-      ? 'Activate Main'
-      : 'Activate (${parts.join(', ')})';
+      ? source ?? 'Activate Main'
+      : '${source ?? 'Activate'} (${parts.join(', ')})';
   return alreadyUsed ? '$base · Used' : base;
 }
 

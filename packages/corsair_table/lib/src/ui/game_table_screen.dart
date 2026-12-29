@@ -1951,18 +1951,23 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ];
     }
+    final def = catalog.require(card.cardId);
+    // Also when the others are used up: which one is left?
+    final hasSeveral = def.abilitiesFor(.activateMain).length > 1;
     return [
       for (final ability in usable)
         CardButton(
           id: 'corsair_board_activate_${ability.id}',
           // What it costs is on the card. It only tells several of them apart.
-          label: usable.length == 1
-              ? 'Activate'
-              : activateMainLabel(
+          label: hasSeveral
+              ? activateMainLabel(
                   ability,
+                  card: def,
                   words: catalog.words,
                   alreadyUsed: false,
-                ),
+                  isBrief: true,
+                )
+              : 'Activate',
           onPressed: () =>
               unawaited(cubit.activateAbility(card.instanceId, ability.id)),
         ),
@@ -2576,6 +2581,7 @@ Widget _activateButton(
       child: Text(
         activateMainLabel(
           ability,
+          card: catalog.require(card.cardId),
           words: catalog.words,
           alreadyUsed:
               ability.oncePerTurn &&
