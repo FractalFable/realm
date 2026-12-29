@@ -8,6 +8,7 @@ import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
+import 'edge_shapes.dart';
 
 /// How large the cards on the table are, and how a board is laid out.
 ///
@@ -226,6 +227,9 @@ class const EnergyCount({
 
   /// Whether it is to be seen from further away.
   final bool isLarge = false,
+
+  /// Instead of the [label], which the tooltip still says.
+  final Widget? picture,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -236,6 +240,16 @@ class const EnergyCount({
         board;
     final cards = [board.leader, ...board.characters];
     final attached = cards.fold(0, (sum, card) => sum + card.attachedEnergy);
+    final amount = Text(
+      '$activeEnergy/${activeEnergy + restedEnergy + attached}',
+      key: ValueKey('corsair_energy_${board.seat.name}'),
+      style: (isLarge ? texts.title : texts.name).copyWith(
+        fontFamily: texts.name.fontFamily,
+        color: ink,
+        fontWeight: .w800,
+        height: 1.1,
+      ),
+    );
     return Semantics(
       container: true,
       child: RealmTooltip(
@@ -247,20 +261,12 @@ class const EnergyCount({
             spacing: isLarge ? 8 : 5,
             crossAxisAlignment: .center,
             children: [
-              Text(
-                label,
-                style: texts.small.copyWith(color: ink, fontWeight: .w600),
-              ),
-              Text(
-                '$activeEnergy/${activeEnergy + restedEnergy + attached}',
-                key: ValueKey('corsair_energy_${board.seat.name}'),
-                style: (isLarge ? texts.title : texts.name).copyWith(
-                  fontFamily: texts.name.fontFamily,
-                  color: ink,
-                  fontWeight: .w800,
-                  height: 1.1,
-                ),
-              ),
+              picture ??
+                  Text(
+                    label,
+                    style: texts.small.copyWith(color: ink, fontWeight: .w600),
+                  ),
+              if (picture == null) amount else InkPlate.tag(child: amount),
             ],
           ),
         ),

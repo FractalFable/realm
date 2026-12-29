@@ -1,8 +1,11 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
+import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +71,7 @@ void main() {
   late FakeMatchSessionRepository repo;
   late TableCubit cubit;
   var sequence = 0;
+  var theirName = 'Beta';
 
   Future<void> emit(
     WidgetTester tester,
@@ -85,7 +89,7 @@ void main() {
           },
         ),
         p1Handle: 'Alpha',
-        p2Handle: 'Beta',
+        p2Handle: theirName,
       ),
     );
     await tester.pump();
@@ -184,6 +188,8 @@ void main() {
         expect(pool.center.dy, moreOrLessEquals(leader.center.dy, epsilon: 40));
         expect(button.left, greaterThan(size.width * 0.9));
         expect(button.top, lessThan(leader.top));
+        final icons = tester.getRect(_key('corsair_table_menu'));
+        expect(icons.bottom, lessThan(button.top));
         // It is there for each question, in the same place.
         await emit(tester, attack(by: viewer.opponent), viewer: viewer);
         await tester.pumpAndSettle();
@@ -411,6 +417,237 @@ void main() {
     await tester.tap(_key('corsair_card_${start.p1.leader.instanceId}'));
     await tester.pumpAndSettle();
     expect(sent().single, isA<AttachEnergyAction>());
+  });
+
+  testWidgets('the button to give looks and reads as what it does', (
+    tester,
+  ) async {
+    final give = _key('corsair_attach_energy');
+    Color paper() => tester
+        .widget<InkPlate>(
+          find.descendant(of: give, matching: find.byType(InkPlate)),
+        )
+        .color;
+    const look = PlayerLook(energyGiving: .button);
+    await show(
+      tester,
+      main.copyWith(p1: main.p1.copyWith(activeEnergy: 0)),
+      look: look,
+    );
+    expect(paper(), InkColors.ink);
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsNothing);
+
+    await emit(tester, main.copyWith(p1: main.p1.copyWith(activeEnergy: 2)));
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.yellow);
+    expect(tester.getSize(give).height, greaterThanOrEqualTo(48));
+    expect(
+      find.bySemanticsLabel('Give ${catalog.words.energy}'),
+      findsOneWidget,
+    );
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.white);
+    // The keyboard gets there, and it is seen.
+    double ring() => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: give, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((box) => box.border?.top.color.a ?? 0)
+        .reduce((a, b) => a > b ? a : b);
+    expect(ring(), 0);
+    for (var i = 0; i < 40 && ring() == 0; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(ring(), 1);
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.yellow);
+    expect(sent(), isEmpty);
+  });
+
+  testWidgets('both fruits are larger where there is room', (tester) async {
+    double partOf(Finder parent) {
+      final size = tester.getSize(
+        find.descendant(of: parent, matching: find.byType(EnergyPoolArt)),
+      );
+      return size.height / size.width;
+    }
+
+    const look = PlayerLook(energyGiving: .fruit);
+    for (final (size, part) in const [
+      (Size(1920, 1080), 0.92),
+      (Size(1366, 650), 0.68),
+    ]) {
+      await show(tester, main, look: look, size: size);
+      expect(partOf(_key('corsair_energy_pool')), closeTo(part, 0.01));
+      expect(partOf(find.byType(EnergyCount)), closeTo(part, 0.01));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Energy without a picture is on ink, for both', (tester) async {
+    await show(tester, main, look: const PlayerLook(energyGiving: .button));
+    expect(find.byType(EnergyCount), findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(
+        find.ancestor(
+          of: find.byType(EnergyCount).at(i),
+          matching: find.byType(InkPlate),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  for (final size in const [Size(1920, 945), Size(1280, 600)]) {
+    testWidgets('what is on ink keeps its colors in light and dark at $size', (
+      tester,
+    ) async {
+      for (final brightness in Brightness.values) {
+        await show(tester, attack(), size: size, brightness: brightness);
+        final label = find.textContaining('Turn 5 · ');
+        expect(
+          RealmStyle.of(tester.element(label)).brightness,
+          Brightness.dark,
+        );
+        expect(
+          IconTheme.of(tester.element(find.byIcon(RealmIcons.receipt))).color,
+          tester.element(label).colors.ink,
+        );
+        // The button to sort the hand is not on ink.
+        expect(
+          RealmStyle.of(tester.element(_key('corsair_hand_sort'))).brightness,
+          brightness,
+        );
+      }
+    });
+
+    testWidgets('both powers are there, whoever attacks, at $size', (
+      tester,
+    ) async {
+      for (final by in PlayerSeat.values) {
+        final state = attack(by: by);
+        await show(tester, state, size: size);
+        final plate = tester.widget<BattlePlate>(find.byType(BattlePlate));
+        int power(PlayerSeat seat) => catalog
+            .require((seat == .p1 ? state.p1 : state.p2).leader.cardId)
+            .power!;
+        expect(plate.attack, power(by));
+        expect(plate.defense, power(by.opponent));
+        final place = tester.getRect(find.byType(BattlePlate));
+        for (final card in cards(tester)) {
+          expect(card.overlaps(place.inflate(5)), isFalse);
+        }
+      }
+    });
+
+    testWidgets('all that counts in a battle can still be read at $size', (
+      tester,
+    ) async {
+      final leader = start.p2.leader;
+      await show(
+        tester,
+        attack().copyWith(
+          p1: main.p1.copyWith(life: const []),
+          p2: main.p2.copyWith(leader: leader),
+          battle: attack().battle!.copyWith(counterPowerBonus: 2000),
+        ),
+        size: size,
+      );
+      expect(_key('corsair_battle_lethal_badge'), findsOneWidget);
+      expect(_key('corsair_battle_counter_badge'), findsOneWidget);
+      // There is one, and only what makes it smaller lies around it: its height
+      // on the page is that of its layout times the scale.
+      final plate = find.byType(BattlePlate);
+      expect(plate, findsOneWidget);
+      final scale = tester.getRect(plate).height / tester.getSize(plate).height;
+      expect(scale, greaterThan(0.85));
+    });
+
+    testWidgets('the column of the opponent ends above the own one at $size', (
+      tester,
+    ) async {
+      await show(tester, main, size: size);
+      final theirs = tester.getRect(_key('corsair_energy_p2'));
+      // The name of the player is the top of the own column.
+      final mine = tester.getRect(find.text('Alpha'));
+      expect(theirs.bottom, lessThan(mine.top));
+      expect(
+        tester.getRect(_key('corsair_table_menu')).bottom,
+        lessThan(tester.getRect(_key('corsair_end_turn')).top),
+      );
+    });
+
+    testWidgets('a hand of any size fits beside the cards at $size', (
+      tester,
+    ) async {
+      for (final count in const [0, 1, 2, 10, 30]) {
+        final hand = start.p2.deck.take(count).toList();
+        expect(hand, hasLength(count));
+        await show(
+          tester,
+          main.copyWith(p2: main.p2.copyWith(hand: hand)),
+          size: size,
+        );
+        final fan = find.byType(HandFan);
+        expect(
+          find.descendant(of: fan, matching: find.text('$count')),
+          findsOneWidget,
+        );
+        final backs = find.descendant(
+          of: fan,
+          matching: find.byType(CardBackTile),
+        );
+        expect(backs, findsNWidgets(count.clamp(0, 10)));
+        final life = tester.getRect(find.byType(LifeArea).first);
+        for (final back in backs.evaluate()) {
+          final box = back.renderObject! as RenderBox;
+          final place = MatrixUtils.transformRect(
+            box.getTransformTo(null),
+            Offset.zero & box.size,
+          );
+          expect(place.left, greaterThanOrEqualTo(0));
+          expect(place.right, lessThanOrEqualTo(life.left));
+        }
+      }
+    });
+  }
+
+  testWidgets('a picture of Energy still says the word', (tester) async {
+    await show(tester, main);
+    final word = catalog.words.energy;
+    expect(find.text(word), findsNothing);
+    expect(find.bySemanticsLabel('Take $word'), findsOneWidget);
+    final count = find.byType(EnergyCount);
+    expect(count, findsOneWidget); // That of the opponent.
+    final tooltip = tester.widget<RealmTooltip>(
+      find.descendant(of: count, matching: find.byType(RealmTooltip)),
+    );
+    expect(tooltip.message, startsWith('$word: '));
+    expect(tester.getSemantics(count), isSemantics(tooltip: tooltip.message));
+  });
+
+  testWidgets('the name of a card stays in one piece, above its number', (
+    tester,
+  ) async {
+    addTearDown(() => theirName = 'Beta');
+    theirName = 'Harbor.D.Watchkeeper (XX01-001)';
+    await show(tester, main, size: const Size(1280, 720));
+    expect(find.text('Harbor.D.Watchkeeper'), findsOneWidget);
+    expect(find.text('(XX01-001)'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(RegExp.escape(theirName))),
+      findsOneWidget,
+    );
+    theirName = 'Somebody with a very long name (and more) at the end';
+    await show(tester, main, size: const Size(1280, 720));
+    expect(find.text(theirName), findsOneWidget);
   });
 
   testWidgets('large text, and who only watches, keep the column', (

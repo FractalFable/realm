@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../look/player_look.dart';
 import '../sound/table_sound.dart';
+import 'edge_shapes.dart';
 import 'energy_pool_art.dart';
 
 /// What is heard when Energy is taken from a pool of this look.
@@ -120,6 +121,21 @@ class _EnergyPoolState extends State<EnergyPool> {
       height: 1.1,
     );
     final ofTotal = widget.isUpright ? '/${widget.total}' : '';
+    // As wide as the longest number, so that nothing moves.
+    final amount = Stack(
+      alignment: widget.isUpright ? .center : .centerLeft,
+      children: [
+        Visibility.maintain(
+          visible: false,
+          child: Text('${widget.total}$ofTotal', style: number),
+        ),
+        Text(
+          '${widget.count}$ofTotal',
+          key: const ValueKey('corsair_energy_pool_count'),
+          style: number,
+        ),
+      ],
+    );
     void take(Intent _) => _take();
     return Semantics(
       identifier: 'corsair_energy_pool',
@@ -168,7 +184,7 @@ class _EnergyPoolState extends State<EnergyPool> {
                 spacing: widget.isUpright ? 2 : 8,
                 children: [
                   AnimatedOpacity(
-                    opacity: isEnabled ? 1 : 0.55,
+                    opacity: isEnabled ? 1 : 0.7,
                     duration: duration,
                     child: AnimatedScale(
                       scale: _pointer != null && isEnabled ? 0.92 : 1,
@@ -185,21 +201,7 @@ class _EnergyPoolState extends State<EnergyPool> {
                       ),
                     ),
                   ),
-                  // As wide as the longest number, so that nothing moves.
-                  Stack(
-                    alignment: widget.isUpright ? .center : .centerLeft,
-                    children: [
-                      Visibility.maintain(
-                        visible: false,
-                        child: Text('${widget.total}$ofTotal', style: number),
-                      ),
-                      Text(
-                        '${widget.count}$ofTotal',
-                        key: const ValueKey('corsair_energy_pool_count'),
-                        style: number,
-                      ),
-                    ],
-                  ),
+                  if (widget.isUpright) InkPlate.tag(child: amount) else amount,
                 ],
               ),
             ),

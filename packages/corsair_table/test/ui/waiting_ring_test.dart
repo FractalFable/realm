@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -90,17 +91,34 @@ void main() {
     final rings = tester
         .widgetList<WaitingRing>(find.byType(WaitingRing))
         .where((ring) => ring.isOn)
+        .map((ring) => ring.color)
         .toList();
     expect(rings.length, lessThan(2));
-    return rings.firstOrNull?.color;
+    if (rings.isNotEmpty) return rings.first;
+    // On a wide page, the paper with a question on it swells.
+    final plates = tester
+        .widgetList<InkPlate>(find.byType(InkPlate))
+        .where((plate) => plate.isWaiting)
+        .toList();
+    expect(plates.length, lessThan(2));
+    return plates.firstOrNull?.accent;
   }
 
-  RealmColors colorsOf(WidgetTester tester) =>
-      tester.element(find.byType(GameTableScreen)).colors;
+  /// The colors around what is asked. On a wide page, those of ink, also for
+  /// the round button: ink is dark in every theme.
+  RealmColors colorsOf(WidgetTester tester) {
+    final ink = find.byType(InkPlate);
+    return tester
+        .element(
+          ink.evaluate().isEmpty ? find.byType(GameTableScreen) : ink.first,
+        )
+        .colors;
+  }
 
   for (final (size, brightness, color) in const [
     (Size(1920, 1080), Brightness.dark, 0xFF0B6E4F),
     (Size(1280, 800), Brightness.light, 0xFF6B2D5C),
+    (Size(1280, 600), Brightness.light, 0xFF6B2D5C),
     (Size(390, 844), Brightness.dark, 0xFF6B2D5C),
   ]) {
     testWidgets('what waits for the player has a ring at $size', (
@@ -310,6 +328,23 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
+      if (size.width > 1000) {
+        // The attacker is on the left, whoever looks at it.
+        for (final viewer in const [ViewerRole.p1, ViewerRole.p2]) {
+          await show(attack(counter: 1000), viewer: viewer);
+          final places = [
+            at(find.byIcon(RealmIcons.sword)),
+            at(find.text('5000')),
+            at(find.text('6000')),
+            at(find.byIcon(RealmIcons.shield)),
+          ];
+          for (var i = 1; i < places.length; i++) {
+            expect(places[i].dx, greaterThan(places[i - 1].dx));
+          }
+          expect(tester.takeException(), isNull);
+        }
+        return;
+      }
       // Player 2 attacks with 5000, and player 1 has 6000 with the counter.
       const attacker = ('5000', RealmIcons.sword);
       const defender = ('6000', RealmIcons.shield);
