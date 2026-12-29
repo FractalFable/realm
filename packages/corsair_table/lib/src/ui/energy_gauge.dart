@@ -102,7 +102,7 @@ class _EnergyFillState extends State<EnergyFill> {
         Offset.zero & place.childSize,
       );
       final most = widget.steps.length;
-      return IgnorePointer(
+      return ClickThrough(
         child: CustomSingleChildLayout(
           // The levels are as high as those on the card, where they fit.
           delegate: _BesideCard(card, below: _gaugePadding),
@@ -116,7 +116,7 @@ class _EnergyFillState extends State<EnergyFill> {
         ),
       );
     },
-    child: IgnorePointer(
+    child: ClickThrough(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: _CardLevels(steps: widget.steps, amount: widget.amount),

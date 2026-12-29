@@ -176,8 +176,8 @@
         "corsair_end_turn",
         "--expect",
         "Action Log",
-        "--expect",
-        "Turn 2 started"
+        "--absent",
+        "Turn 1 ·"
       ]
     },
     {

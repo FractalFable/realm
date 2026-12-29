@@ -817,7 +817,19 @@ class _AboveTableEffectsState extends State<AboveTableEffects> {
         child: SizedBox.fromSize(size: place.childSize, child: widget.child),
       ),
     ),
-    child: const SizedBox.expand(),
+    child: const ClickThrough(child: SizedBox.expand()),
+  );
+}
+
+/// Lets every click through to what is below [child].
+///
+/// [IgnorePointer] alone is not enough in an [OverlayPortal]: that one gives
+/// [child] a node for screen readers, which takes the clicks on the web.
+class const ClickThrough({required final Widget child, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Semantics(hitTestBehavior: .transparent, child: child),
   );
 }
 
