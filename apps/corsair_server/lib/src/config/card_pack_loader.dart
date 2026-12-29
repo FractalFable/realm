@@ -8,7 +8,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'corsair_server_config.dart';
 
 /// The largest card pack that [loadCardPack] reads.
-const maxCardPackBytes = 8 * 1024 * 1024;
+const maxCardPackBytes = 32 * 1024 * 1024;
 
 /// Reads the card pack at [CorsairServerConfig.cardPackUrl], or returns `null`
 /// if none is set.
