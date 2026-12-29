@@ -52,6 +52,7 @@ extension _Log on GameEngine {
     String? abilityId,
     String? hidden,
     PlayerSeat? hiddenFor,
+    List<CardInstance> revealed = const [],
     Set<String> explained = const {},
     bool explainsEnergy = false,
   }) => state.mark == null
@@ -75,6 +76,7 @@ extension _Log on GameEngine {
                 abilityId: abilityId,
                 hidden: hidden,
                 hiddenFor: hidden == null ? null : hiddenFor,
+                revealedCardIds: [for (final card in revealed) card.cardId],
               ),
             ],
           ),

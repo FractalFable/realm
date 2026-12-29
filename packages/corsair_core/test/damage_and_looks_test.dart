@@ -458,6 +458,7 @@ void main() {
     test('shows some at random, and nothing of an empty hand', () {
       var state = _use(_state(['PEEKER'], cards: 3), 'peeker');
       expect(state.log.last.message, 'P2 revealed PLAIN (PLAIN).');
+      expect(state.log.last.revealedCardIds, ['PLAIN']);
       expect(_ids(state.p2.hand), ['p2_h0', 'p2_h1', 'p2_h2']);
       state = _use(_state(['PEEKER']), 'peeker');
       expect(state.log.last.type, isNot('cardsRevealed'));

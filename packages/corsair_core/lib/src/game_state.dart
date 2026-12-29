@@ -1226,6 +1226,10 @@ class const GameLogEntry({
 
   /// The player who sees [hidden] instead of [message], if any does.
   final PlayerSeat? hiddenFor,
+
+  /// The IDs of the cards that [actor] showed to both players. Not which copies
+  /// they are, because those can go back to where nobody may follow them.
+  final List<String> revealedCardIds = const [],
 }) {
   /// Decodes a [GameLogEntry] from JSON (lenient for older/newer payloads).
   factory GameLogEntry.fromJson(Map<String, Object?> json) => GameLogEntry(
@@ -1256,6 +1260,10 @@ class const GameLogEntry({
       final String seat => PlayerSeat.fromName(seat),
       _ => null,
     },
+    revealedCardIds: List.unmodifiable([
+      if (json['revealedCardIds'] case final List<Object?> raw)
+        ...raw.whereType<String>(),
+    ]),
   );
 
   static final _player = RegExp(r"\bP([12])\b('s)?");
@@ -1281,6 +1289,7 @@ class const GameLogEntry({
             sourceInstanceId: sourceInstanceId,
             targetInstanceIds: targetInstanceIds,
             abilityId: abilityId,
+            revealedCardIds: revealedCardIds,
           );
   }
 
@@ -1344,6 +1353,7 @@ class const GameLogEntry({
     if (abilityId != null) 'abilityId': abilityId,
     if (hidden != null) 'hidden': hidden,
     if (hiddenFor != null) 'hiddenFor': hiddenFor!.name,
+    if (revealedCardIds.isNotEmpty) 'revealedCardIds': revealedCardIds,
   };
 }
 

@@ -638,8 +638,17 @@ extension _Prompts on GameEngine {
         ? ''
         : catalog.require(picked.cardId).nameWithId;
     final intoLife = !toHand && search.to.isLife;
-    // The opponent does not see which one goes face down to Life.
-    final isSecret = picked != null && intoLife && !search.faceUp;
+    // The opponent does not see which one goes face down to Life. They see one
+    // for the hand only to know that it fits, so not where every card does.
+    final isSecret =
+        picked != null &&
+        search != null &&
+        (intoLife
+            ? !search.faceUp
+            : toHand &&
+                  !search.reveal &&
+                  search.filter.isWithoutLimits &&
+                  search.filter.cardTypes.isEmpty);
     // Cards that go to the trash have an entry of their own.
     final where = goesOn
         ? ''
@@ -660,6 +669,8 @@ extension _Prompts on GameEngine {
             ? 'added $card to ${catalog.words.life}'
             : !toHand
             ? 'put $card into ${catalog.words.trash}'
+            : isSecret
+            ? 'added $card to hand'
             : 'revealed $card${search != null && search.play ? '' : ' and added it to hand'}'}'
         '${where.isEmpty
             ? ''
@@ -675,6 +686,8 @@ extension _Prompts on GameEngine {
       message: resolved(isSecret ? 'a card' : name),
       hidden: isSecret ? resolved(name) : null,
       hiddenFor: actor,
+      // Everywhere else, both players see it where it goes.
+      revealed: [if (toHand && !isSecret) ?picked],
       explained: {
         ?picked?.instanceId,
         if (to != .trash)

@@ -682,6 +682,13 @@ void main() {
       );
       expect(idsOf(next.p1.hand), contains('h_luck'));
       expect(next.p1.hand, hasLength(2));
+      // The opponent sees the card, which stays hidden otherwise.
+      expect(
+        next.log
+            .firstWhere((entry) => entry.type == 'lifeTriggerActivated')
+            .revealedCardIds,
+        ['LUCK'],
+      );
     });
 
     test('can be paid with its card, which is in the hand', () {
