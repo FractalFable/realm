@@ -350,7 +350,37 @@ class BotNetwork {
   /// Throws a [StateError] if a training went so wrong that a number is not
   /// finite.
   Map<String, Object?> toJson() {
-    final data = ByteData(layout.length * 2);
+    final sizes = _sizes();
+    return {
+      ..._head(sizes),
+      'values': base64Encode(_encoded(sizes, 0, layout.length)),
+    };
+  }
+
+  /// [toJson] as text. See [CardCatalog.jsonPieces].
+  Iterable<String> get jsonPieces sync* {
+    final sizes = _sizes();
+    final head = jsonEncode(_head(sizes));
+    yield '${head.substring(0, head.length - 1)},"values":"';
+    // Only whole groups of 3 bytes can be joined as Base64.
+    const most = 30000;
+    for (var from = 0; from < layout.length; from += most) {
+      final to = math.min(from + most, layout.length);
+      yield base64Encode(_encoded(sizes, from, to));
+    }
+    yield '"}';
+  }
+
+  Map<String, Object?> _head(List<double> sizes) => {
+    'version': _version,
+    'cards': cards,
+    if (layout.first != 48 || layout.second != 32)
+      'layers': [layout.first, layout.second],
+    'sizes': sizes,
+  };
+
+  /// What one step is worth in each part of [values].
+  List<double> _sizes() {
     final sizes = <double>[];
     for (final (from, to) in layout.parts) {
       var most = 1e-9;
@@ -360,20 +390,26 @@ class BotNetwork {
         }
         most = math.max(most, values[i].abs());
       }
-      final size = most / 32767;
-      sizes.add(size);
-      for (var i = from; i < to; i++) {
-        data.setInt16(i * 2, (values[i] / size).round(), Endian.little);
+      sizes.add(most / 32767);
+    }
+    return sizes;
+  }
+
+  /// The [values] from [start] up to [end], in steps of [sizes].
+  Uint8List _encoded(List<double> sizes, int start, int end) {
+    final data = ByteData((end - start) * 2);
+    for (final (part, (from, to)) in layout.parts.indexed) {
+      final size = sizes[part];
+      final last = math.min(to, end);
+      for (var i = math.max(from, start); i < last; i++) {
+        data.setInt16(
+          (i - start) * 2,
+          (values[i] / size).round(),
+          Endian.little,
+        );
       }
     }
-    return {
-      'version': _version,
-      'cards': cards,
-      if (layout.first != 48 || layout.second != 32)
-        'layers': [layout.first, layout.second],
-      'sizes': sizes,
-      'values': base64Encode(data.buffer.asUint8List()),
-    };
+    return data.buffer.asUint8List();
   }
 }
 

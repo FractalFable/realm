@@ -3,22 +3,27 @@ import 'dart:isolate';
 
 import 'package:corsair_core/corsair_core.dart';
 
-import 'thread_coach.dart';
+import 'thinking_thread.dart';
 
 /// Opens a coach in an isolate. See [OpenCoach].
-Coach openCoach(CardCatalog catalog) => ThreadCoach(
-  catalog,
-  ({required onAnswer, required onLost}) =>
-      _isolate(catalog.toJson(), onAnswer: onAnswer, onLost: onLost),
-);
+Coach openCoach(CardCatalog catalog) =>
+    ThreadCoach(catalog, _isolateFor(catalog));
 
-CoachThread _isolate(
+/// Opens a bot in an isolate. See [OpenBotThinker].
+BotThinker openBotThinker(CardCatalog catalog) =>
+    ThreadBot(catalog, _isolateFor(catalog));
+
+OpenThinkingThread _isolateFor(CardCatalog catalog) =>
+    ({required onAnswer, required onLost}) =>
+        _isolate(catalog.toJson(), onAnswer: onAnswer, onLost: onLost);
+
+ThinkingThread _isolate(
   Map<String, Object?> cards, {
   required void Function(Map<String, Object?> answer) onAnswer,
   required void Function(String reason) onLost,
 }) {
   final messages = ReceivePort();
-  final waiting = <CoachQuestion>[];
+  final waiting = <ThreadQuestion>[];
   SendPort? questions;
   Isolate? isolate;
   var isClosed = false;
@@ -50,7 +55,7 @@ CoachThread _isolate(
         _run,
         (messages.sendPort, cards),
         onExit: messages.sendPort,
-        debugName: 'coach',
+        debugName: 'thinking',
       );
       isolate = spawned;
       if (isClosed) {
@@ -76,12 +81,13 @@ CoachThread _isolate(
 void _run((SendPort, Map<String, Object?>) start) {
   final (app, cards) = start;
   try {
-    final coach = MatchCoach(CardCatalog.fromJson(cards));
+    final thinker = ThreadThinker(CardCatalog.fromJson(cards));
     final questions = ReceivePort()
       ..listen(
         (question) => app.send(
-          CoachQuestion.fromJson(question as Map<String, Object?>)
-              .answeredBy(coach),
+          thinker.answer(
+            ThreadQuestion.fromJson(question as Map<String, Object?>),
+          ),
         ),
       );
     app.send(questions.sendPort);
