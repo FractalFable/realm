@@ -1009,6 +1009,41 @@ void main() {
       expect(_key('corsair_tile_changed_life_pill'), findsOneWidget);
     });
 
+    testWidgets('has its name and numbers on art that comes with it', (
+      tester,
+    ) async {
+      final pictures = CardPictures(
+        MemoryCardPictureStore(),
+        files: FakePictureFiles(),
+      );
+      addTearDown(pictures.dispose);
+      final card = baseChar.asCustom(isBare: true);
+      Future<void> pump(Widget tile) =>
+          _pumpTile(tester, CardPicturesScope(pictures: pictures, child: tile));
+      void expectWords(Matcher matcher) {
+        expect(_key('corsair_tile_cost_pill'), matcher);
+        expect(_key('corsair_tile_changed_counter_pill'), matcher);
+        expect(_key('corsair_tile_true_text'), matcher);
+      }
+
+      // Also where the player has no own pictures at all.
+      await _pumpTile(tester, inHand(card));
+      expectWords(findsOneWidget);
+      expect(find.text('Blocker'), findsOneWidget);
+      expect(_key('corsair_custom_border'), findsOneWidget);
+      await pump(inHand(card));
+      expectWords(findsOneWidget);
+
+      // The player's own picture can be a whole card.
+      final number = CardPictures.numberOf(card);
+      await pictures.add(number, Uint8List(1));
+      await pump(inHand(card));
+      expectWords(findsNothing);
+      pictures.mark(number, isMarked: true);
+      await pump(inHand(card));
+      expectWords(findsOneWidget);
+    });
+
     testWidgets('covers a counter that is not its own', (tester) async {
       CardDefinition own(CardType type, {int counter = 0}) => CardDefinition(
         id: 'VOY-002',

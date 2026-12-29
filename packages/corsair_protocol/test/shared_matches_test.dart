@@ -44,6 +44,12 @@ void main() {
     expect(read.upgradeNotes, upgraded.upgradeNotes);
     expect(read.changes!.before!.power, card.power);
     expect(read.changes!.pictured!.id, card.id);
+    expect(read.changes!.isBare, isFalse);
+    final art = card.asCustom(isBare: true);
+    expect(
+      CardDefinition.fromWholeJson(sent(art.toWholeJson())).changes!.isBare,
+      isTrue,
+    );
     expect(setup.treasures.keys, [PlayerSeat.p2]);
     expect(setup.treasures[PlayerSeat.p2]!.single.isRare, isTrue);
 

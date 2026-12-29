@@ -193,6 +193,7 @@ CardDefinition upgradedCard(CardDefinition card, List<CardUpgrade> upgrades) {
       ownText: ownText,
       notes: List.unmodifiable(notes),
       pictured: card.changes?.pictured,
+      isBare: card.changes?.isBare ?? false,
     ),
   );
 }

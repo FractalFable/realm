@@ -160,9 +160,19 @@ class VoyageEngine {
   final DeckForge _customForge;
 
   late final Map<String, CardDefinition> _customCards = {
-    for (final card in content.cards)
-      card.id: card.asCustom(pictured: _byPicture[base.imageUriFor(card)]),
+    for (final card in content.cards) card.id: _asCustom(card),
   };
+
+  /// A custom [card] either borrows the picture of a normal one or has its own,
+  /// which is only art. Without any, the card is drawn with all of its words.
+  CardDefinition _asCustom(CardDefinition card) {
+    final picture = base.imageUriFor(card);
+    final pictured = _byPicture[picture];
+    return card.asCustom(
+      pictured: pictured,
+      isBare: picture != null && pictured == null,
+    );
+  }
 
   /// The normal cards by their pictures, which those of voyages can borrow.
   late final Map<Uri?, CardDefinition> _byPicture = {
