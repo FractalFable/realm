@@ -346,7 +346,7 @@ class const _TableEdges({
   Widget _name(BuildContext context, String handle, {required bool hasTurn}) {
     final color = hasTurn ? InkColors.ink : context.colors.ink;
     final style = context.texts.name.copyWith(color: color, height: 1.2);
-    final parts = RegExp(r'^(.+) (\([^()]+\))$').firstMatch(handle);
+    final parts = RegExp(r'^(.+) (\([^()]*\d[^()]*\))$').firstMatch(handle);
     if (parts == null) {
       return Text(
         handle,
