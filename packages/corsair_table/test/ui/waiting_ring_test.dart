@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -421,22 +422,30 @@ void main() {
     expect(redAt(100, 120), 255);
   });
 
-  for (final reach in [20.0, 0.0]) {
-    testWidgets('lights run around the edge with a reach of $reach', (
+  for (final (style, reach) in [
+    for (final style in GlowStyle.values) ...[(style, 20.0), (style, 0.0)],
+  ]) {
+    testWidgets('it glows with ${style.name} and a reach of $reach', (
       tester,
     ) async {
       final picture = GlobalKey();
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = PlayerLook(glow: style);
+      addTearDown(looks.dispose);
       await tester.pumpWidget(
-        Center(
-          child: RepaintBoundary(
-            key: picture,
-            child: Padding(
-              padding: const EdgeInsets.all(50),
-              child: WaitingRing(
-                color: const Color(0xFF00FF00),
-                corners: const .all(.circular(10)),
-                reach: reach,
-                child: const SizedBox(width: 100, height: 140),
+        LookScope(
+          looks: looks,
+          child: Center(
+            child: RepaintBoundary(
+              key: picture,
+              child: Padding(
+                padding: const EdgeInsets.all(50),
+                child: WaitingRing(
+                  color: const Color(0xFF00FF00),
+                  corners: const .all(.circular(10)),
+                  reach: reach,
+                  child: const SizedBox(width: 100, height: 140),
+                ),
               ),
             ),
           ),
@@ -472,12 +481,15 @@ void main() {
       final (early, outsideEarly) = await look();
       await tester.pump(const Duration(milliseconds: 450));
       final (late, outsideLate) = await look();
-      final beside = reach > 0 ? 4 : -4;
-      expect(late(149 + beside, 125), greaterThan(early(149 + beside, 125)));
-      expect(late(50 - beside, 115), greaterThan(early(50 - beside, 115)));
-      expect(early(110, 50 - beside), greaterThan(late(110, 50 - beside)));
-      // The middle of the card stays free, and what is cut off stays empty.
-      expect(late(100, 120), 0);
+      if (style == .lights) {
+        final beside = reach > 0 ? 4 : -4;
+        expect(late(149 + beside, 125), greaterThan(early(149 + beside, 125)));
+        expect(late(50 - beside, 115), greaterThan(early(50 - beside, 115)));
+        expect(early(110, 50 - beside), greaterThan(late(110, 50 - beside)));
+      }
+      // The middle stays free, but for the gleam over a card. What is cut off
+      // stays empty.
+      if (style != .waves || reach == 0) expect(late(100, 120), 0);
       if (reach > 0) {
         expect(outsideEarly, greaterThan(0));
         expect(outsideLate, greaterThan(0));

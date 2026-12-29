@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 import 'band_mesh.dart';
-import 'running_lights.dart';
+import 'glow_paint.dart';
 
-/// A border around the [child] that the match waits for. Lights run around it
-/// again and again, so that it is noticed from the other end of the table. For
+/// A border around the [child] that the match waits for. It glows in the
+/// [GlowStyle] of the player again and again, so that it is noticed from the other end of the table. For
 /// people who want less motion, it shines evenly and stands still.
 class const WaitingRing({
   required final Widget child,
@@ -24,6 +26,9 @@ class const WaitingRing({
   /// How far it also shines around the [child], which finds one card among many.
   /// Leave it at 0 where something cuts off what is outside of the [child].
   final double reach = 0,
+
+  /// Shows this style, and not the one that the player chose.
+  final GlowStyle? sample,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -36,7 +41,8 @@ class const WaitingRing({
       builder: (context, pulse) {
         if (isOn && pulse != null) {
           return CustomPaint(
-            foregroundPainter: _LightsPainter(
+            foregroundPainter: _GlowPainter(
+              style: sample ?? LookScope.of(context).glow,
               pulse: pulse,
               color: color,
               corners: corners,
@@ -154,7 +160,8 @@ class _WaitingPulseState extends State<WaitingPulse>
       widget.builder(context, _isBeating ? _pulse : null);
 }
 
-class _LightsPainter({
+class _GlowPainter({
+  required final GlowStyle style,
   required final Animation<double> pulse,
   required final Color color,
   required final BorderRadius corners,
@@ -163,7 +170,7 @@ class _LightsPainter({
   this : super(repaint: pulse);
 
   // The places around the edge stay the same from frame to frame.
-  RunningLights? _lights;
+  GlowPaint? _glow;
   Size? _size;
 
   @override
@@ -171,17 +178,19 @@ class _LightsPainter({
     if (size.isEmpty) return;
     if (_size != size) {
       _size = size;
-      _lights = RunningLights(
+      _glow = GlowPaint(
+        style,
         edge: corners.toRRect(Offset.zero & size),
         color: color,
         reach: reach,
       );
     }
-    _lights!.paint(canvas, pulse.value);
+    _glow!.paint(canvas, pulse.value);
   }
 
   @override
-  bool shouldRepaint(_LightsPainter old) =>
+  bool shouldRepaint(_GlowPainter old) =>
+      old.style != style ||
       old.pulse != pulse ||
       old.color != color ||
       old.corners != corners ||

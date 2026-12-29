@@ -1,0 +1,407 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../look/player_look.dart';
+import 'band_mesh.dart';
+import 'custom_frame.dart' show sparkChance;
+
+/// A place on the edge of something: the direction out of it, and how much of
+/// the way around it is before it, from 0 to 1.
+typedef _Spot = ({Offset at, Offset out, double way});
+
+/// What goes on around the edge of something that waits for the player.
+/// Everything is made of a few triangles, so that phones keep up.
+sealed class GlowPaint {
+  /// Paint of [style] that shines up to about [reach] out of [edge]. With a
+  /// [reach] of 0, all of it stays inside, for what is cut off at its edge.
+  factory GlowPaint(
+    GlowStyle style, {
+    required RRect edge,
+    required Color color,
+    required double reach,
+  }) => switch (style) {
+    .lights => _RunningLights(edge, color, reach),
+    .flames => _Flames(edge, color, reach),
+    .waves => _Waves(edge, color, reach),
+  };
+
+  GlowPaint._(this._edge, this._line, this._reach) : _spots = _around(_edge) {
+    // A dark color of the light theme would look like dirt, not like light.
+    final hsl = HSLColor.fromColor(_line);
+    final bright = hsl
+        .withSaturation(math.min(1, hsl.saturation * 2))
+        .withLightness(hsl.lightness.clamp(0.52, 0.62));
+    _color = bright.toColor();
+    _deep = bright
+        .withHue((bright.hue - 26 + 360) % 360)
+        .withLightness(0.48)
+        .toColor();
+    _hot = Color.lerp(_color, _white, 0.8)!;
+  }
+
+  static const _white = Color(0xFFFFFFFF);
+
+  final RRect _edge;
+  final Color _line;
+  final double _reach;
+  final List<_Spot> _spots;
+
+  /// The bright form of the color, one for what is further out, and nearly
+  /// white.
+  late final Color _color;
+  late final Color _deep;
+  late final Color _hot;
+
+  bool get _isInside => _reach <= 0;
+
+  /// How far the light reaches. Below zero, that is into the edge.
+  double get _far => _isInside ? -13 : _reach * 1.35;
+
+  /// Adds everything at [time] of the beat, from 0 to 1.
+  void _addTo(Mesh mesh, double time);
+
+  /// Paints it at [time] of the beat, from 0 to 1. At both ends, only a thin
+  /// border is there.
+  void paint(Canvas canvas, double time) {
+    final mesh = Mesh(_color);
+    _addTo(mesh, time);
+    if (_isInside) {
+      canvas
+        ..save()
+        ..clipRRect(_edge);
+    }
+    mesh.drawOn(canvas);
+    if (_isInside) canvas.restore();
+  }
+
+  /// How strong all of it is: it comes quickly, stays, and goes.
+  static double _strengthAt(double time) =>
+      _ease(time / 0.22) * (1 - _ease((time - 0.68) / 0.32));
+
+  /// Light from the edge on, which gets weaker and changes its color on its way.
+  void _shine(
+    Mesh mesh,
+    ({double power, double far}) Function(int index) at, {
+    required Color from,
+    required Color to,
+
+    /// How strong it still is at a part of its way.
+    double Function(double part) fade = _soft,
+
+    /// Where the ends lean to, for each pixel that they are out.
+    Offset lean = .zero,
+  }) {
+    const rings = 6;
+    for (var ring = 0; ring <= rings; ring++) {
+      final part = ring / rings;
+      final color = Color.lerp(from, to, _ease(part / 0.4))!;
+      final rest = fade(part);
+      if (ring > 0) mesh.join(_spots.length);
+      for (final (index, spot) in _spots.indexed) {
+        final (:power, :far) = at(index);
+        mesh.add(
+          spot.at.dx + lean.dx * far * part * part,
+          spot.at.dy + lean.dy * far * part * part,
+          spot.out,
+          far * part,
+          power * rest,
+          color: color,
+        );
+      }
+    }
+  }
+
+  /// A line just inside of the edge.
+  void _border(
+    Mesh mesh,
+    double width,
+    Color color,
+    double Function(int index) alphaAt,
+  ) {
+    for (final (row, out) in [0.0, -1.0, 1 - width, -width].indexed) {
+      if (row > 0) mesh.join(_spots.length);
+      final isEnd = row == 0 || row == 3;
+      for (final (index, spot) in _spots.indexed) {
+        mesh.add(
+          spot.at.dx,
+          spot.at.dy,
+          spot.out,
+          out,
+          isEnd ? 0 : alphaAt(index),
+          color: color,
+        );
+      }
+    }
+  }
+
+  _Spot _spotAt(double way) => _spots[(way * (_spots.length - 1)).round()];
+
+  static double _soft(double part) => math.pow(1 - part, 1.8).toDouble();
+
+  static double _full(double part) => 1 - part * part;
+
+  static double _ease(double part) =>
+      Curves.easeInOut.transform(part.clamp(0, 1));
+
+  /// Places all around [edge], clockwise from the middle of the top. The last is
+  /// the first again. A corner that is round gets some of them.
+  static List<_Spot> _around(RRect edge) {
+    final radius = math.min(edge.tlRadiusX, edge.shortestSide / 2);
+    final inner = edge.outerRect.deflate(radius);
+    final arc = math.pi / 2 * radius;
+    final total = 2 * (inner.width + inner.height) + 4 * arc;
+    // Where each side starts, on the line through the middles of the corners.
+    final sides = [
+      (inner.topLeft, inner.width),
+      (inner.topRight, inner.height),
+      (inner.bottomRight, inner.width),
+      (inner.bottomLeft, inner.height),
+    ];
+    _Spot spotAt(double way) {
+      var rest = way % 1.0 * total + inner.width / 2;
+      if (rest >= total) rest -= total;
+      for (final (side, (start, length)) in sides.indexed) {
+        final angle = (side - 1) * math.pi / 2;
+        final isOnSide = rest <= length;
+        if (isOnSide || rest <= length + arc) {
+          final turned = isOnSide ? angle : angle + (rest - length) / radius;
+          final out = Offset(math.cos(turned), math.sin(turned));
+          final along = Offset(-math.sin(angle), math.cos(angle));
+          final middle = start + along * math.min(rest, length);
+          return (at: middle + out * radius, out: out, way: way);
+        }
+        rest -= length + arc;
+      }
+      return (at: edge.outerRect.topLeft, out: const Offset(0, -1), way: way);
+    }
+
+    final count = (total / 6).round().clamp(48, 240);
+    return [for (var i = 0; i <= count; i++) spotAt(i / count)];
+  }
+}
+
+/// Two lights that run around the edge, each with a tail and sparks that fall
+/// off it.
+class _RunningLights extends GlowPaint {
+  _RunningLights(super._edge, super._line, super._reach) : super._();
+
+  /// How much of the way around each light runs in a beat. Together they pass
+  /// every place.
+  static const _run = 0.84;
+  static const _sparks = 7;
+
+  static double _headAt(double time, double from) =>
+      (from - 0.1 + _run * time) % 1.0;
+
+  @override
+  void _addTo(Mesh mesh, double time) {
+    final strength = GlowPaint._strengthAt(time);
+    final star = _isInside ? 15.0 : _reach * 1.25;
+    final heads = [
+      for (final from in const [0.0, 0.5]) _headAt(time, from),
+    ];
+    final heats = [
+      for (final spot in _spots)
+        strength *
+            heads
+                .map((head) {
+                  final behind = (head - spot.way) % 1.0;
+                  return math.max(
+                    math.exp(-behind * 5.5),
+                    math.exp((behind - 1) * 60),
+                  );
+                })
+                .reduce(math.max),
+    ];
+    _shine(
+      mesh,
+      from: _color,
+      to: _deep,
+      (_) => (power: 0.26 * strength, far: _far * 0.6),
+    );
+    _shine(
+      mesh,
+      from: _hot,
+      to: _color,
+      (index) => (power: heats[index], far: _far * (0.35 + heats[index])),
+    );
+    _border(mesh, 3, _line, (_) => 0.45 + 0.2 * strength);
+    _border(mesh, 4, GlowPaint._white, (index) => heats[index]);
+    for (final (light, head) in heads.indexed) {
+      mesh.addStar(_spotAt(head).at, star, alpha: strength);
+      for (var spark = 0; spark < _sparks; spark++) {
+        final start = 0.12 + spark * 0.1;
+        final age = (time - start) / 0.32;
+        if (age <= 0 || age >= 1) continue;
+        final from = _spotAt(_headAt(start, light / 2));
+        final along = Offset(-from.out.dy, from.out.dx);
+        mesh.addStar(
+          from.at +
+              from.out * (_far * (0.2 + 0.7 * sparkChance(spark, 3)) * age) +
+              along * (star * 0.4 * age),
+          star * 0.34 * (0.6 + 0.6 * sparkChance(spark, 5)),
+          alpha: strength * math.sin(math.pi * age),
+        );
+      }
+    }
+  }
+}
+
+/// Fire that burns out of the edge, with embers that rise.
+class _Flames extends GlowPaint {
+  _Flames(super._edge, super._line, super._reach) : super._() {
+    final width = _isInside ? 26.0 : math.max(12, _reach);
+    final around = 2 * (_edge.width + _edge.height);
+    // Whole numbers, so that the last flame meets the first.
+    _wide = (around / width).round();
+    _narrow = (around / width * 1.7).round();
+  }
+
+  static const _embers = 16;
+
+  /// How many flames there are, and how many smaller ones between them.
+  late final int _wide;
+  late final int _narrow;
+
+  /// How high the flames are at [way] around the edge.
+  double _height(double way, double time, double strength, double shift) {
+    const turn = 2 * math.pi;
+    final sway = 1.3 * math.sin(turn * 3 * way + 4 * time);
+    final wide = math.sin(math.pi * _wide * way + 5 * time + shift + sway);
+    final narrow = math.sin(math.pi * _narrow * way - 7 * time + shift * 2);
+    final size = 0.6 + 0.4 * math.sin(turn * 5 * way + 6 * time + shift);
+    return (0.28 + 0.75 * (1 - wide.abs()) * size + 0.3 * (1 - narrow.abs())) *
+        (0.4 + 0.6 * strength);
+  }
+
+  @override
+  void _addTo(Mesh mesh, double time) {
+    final strength = GlowPaint._strengthAt(time);
+    final lean = _isInside ? Offset.zero : const Offset(0, -0.35);
+    _shine(
+      mesh,
+      from: _deep,
+      to: _deep,
+      (_) => (power: 0.35 * strength, far: _far * 1.3),
+    );
+    for (final (power, size, shift, from, to) in [
+      (0.85, 1.05, 0.0, _color, _deep),
+      (0.95, 0.6, 2.0, _hot, _color),
+    ]) {
+      _shine(
+        mesh,
+        from: from,
+        to: to,
+        fade: GlowPaint._full,
+        lean: lean,
+        (index) => (
+          power: power * strength,
+          far: _far * size * _height(_spots[index].way, time, strength, shift),
+        ),
+      );
+    }
+    _border(
+      mesh,
+      3,
+      Color.lerp(_line, _hot, 0.6 * strength)!,
+      (_) => 0.45 + 0.55 * strength,
+    );
+    for (var ember = 0; ember < _embers; ember++) {
+      final age = (time - sparkChance(ember, 1) * 0.55) / 0.42;
+      if (age <= 0 || age >= 1) continue;
+      final from = _spotAt(sparkChance(ember, 2));
+      final sway = math.sin(age * 7 + ember) * _reach * 0.15;
+      mesh.addStar(
+        from.at +
+            from.out * (_far * (0.3 + 0.5 * age)) +
+            Offset(sway, -_reach * 1.3 * age),
+        (_isInside ? 3 : _reach * 0.24) * (0.6 + sparkChance(ember, 4)),
+        alpha: strength * math.sin(math.pi * age),
+      );
+    }
+  }
+}
+
+/// Rings of light that leave the edge with each beat, stars that fly off, and a
+/// gleam that passes over what is inside.
+class _Waves extends GlowPaint {
+  _Waves(super._edge, super._line, super._reach) : super._();
+
+  static const _stars = 14;
+
+  @override
+  void _addTo(Mesh mesh, double time) {
+    final strength = GlowPaint._strengthAt(time);
+    _shine(
+      mesh,
+      from: _color,
+      to: _deep,
+      (_) => (power: 0.6 * strength, far: _far * 0.7),
+    );
+    for (final start in const [0.05, 0.27]) {
+      final age = (time - start) / 0.62;
+      if (age > 0 && age < 1) _addWave(mesh, age);
+    }
+    _border(
+      mesh,
+      3.5,
+      Color.lerp(_line, _hot, strength)!,
+      (_) => 0.45 + 0.55 * strength,
+    );
+    for (var star = 0; star < _stars; star++) {
+      final age = (time - 0.08 - sparkChance(star, 1) * 0.35) / 0.5;
+      if (age <= 0 || age >= 1) continue;
+      final from = _spotAt((star + sparkChance(star, 2)) / _stars);
+      final gone = 1 - (1 - age) * (1 - age);
+      final way = 0.1 + (0.7 + 0.7 * sparkChance(star, 3)) * gone;
+      mesh.addStar(
+        from.at + from.out * (_far * way),
+        (_isInside ? 6 : _reach * 0.5) *
+            (0.5 + 0.8 * sparkChance(star, 4)) *
+            math.sin(math.pi * math.sqrt(age)),
+        alpha: math.sin(math.pi * age),
+      );
+    }
+  }
+
+  void _addWave(Mesh mesh, double age) {
+    const rings = 6;
+    final gone = 1 - math.pow(1 - age, 2.2);
+    final wide = (_isInside ? 4 : _reach * 0.36) * (0.5 + 0.5 * gone);
+    for (var ring = 0; ring <= rings; ring++) {
+      final place = ring / rings * 2 - 1;
+      final power = 0.95 * (1 - age) * math.pow(1 - place.abs(), 1.4);
+      final color = Color.lerp(_hot, _color, place.abs());
+      final way = math.max<double>(0, _far.abs() * 1.35 * gone + place * wide);
+      if (ring > 0) mesh.join(_spots.length);
+      for (final (:at, :out, way: _) in _spots) {
+        mesh.add(at.dx, at.dy, out, way * _far.sign, power, color: color);
+      }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, double time) {
+    super.paint(canvas, time);
+    // On a panel full of words it would only disturb.
+    if (_isInside) return;
+    final gleam = Mesh(_hot);
+    final middle = -0.4 + 1.8 * GlowPaint._ease((time - 0.1) / 0.65);
+    for (var line = 0; line <= 4; line++) {
+      final place = line / 4 * 2 - 1;
+      final x = _edge.left + _edge.width * (middle + place * 0.22);
+      final power = 0.42 * (1 - place.abs());
+      final slant = _edge.width * 0.2;
+      if (line > 0) gleam.join(2);
+      gleam
+        ..add(x, _edge.top, const Offset(1, 0), slant, power)
+        ..add(x, _edge.bottom, const Offset(1, 0), -slant, power);
+    }
+    canvas
+      ..save()
+      ..clipRRect(_edge);
+    gleam.drawOn(canvas);
+    canvas.restore();
+  }
+}

@@ -4,6 +4,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
+import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
@@ -151,6 +152,28 @@ void main() {
         theirArrowColor: .blue,
       ),
     );
+  });
+
+  testWidgets('every glow can be chosen, and each sample has its own', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(looks.look.glow, GlowStyle.lights);
+    for (final style in [...GlowStyle.values.skip(1), GlowStyle.lights]) {
+      await tap(tester, 'glow_${style.name}');
+      expect(looks.look, PlayerLook(glow: style));
+      expect(
+        tester
+            .widget<WaitingRing>(
+              find.descendant(
+                of: _key('glow_${style.name}'),
+                matching: find.byType(WaitingRing),
+              ),
+            )
+            .sample,
+        style,
+      );
+    }
   });
 
   testWidgets('every arrow can be chosen', (tester) async {
