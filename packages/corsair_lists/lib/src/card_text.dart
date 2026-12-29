@@ -99,9 +99,10 @@ CardText readCardText(
       rest.join(' '),
       found.length == 1 ? catalog[found.single]?.name : null,
     ).split(_gap);
+    // Beside a card that is known, "EX-01" is its set and "Jan-24" a date.
+    final number = found.isEmpty ? _cardNumber : _surelyCardNumber;
     final hasUnknown = other.any(
-      (word) =>
-          _cardNumber.hasMatch(_countAndCard.firstMatch(word)?[2] ?? word),
+      (word) => number.hasMatch(_countAndCard.firstMatch(word)?[2] ?? word),
     );
 
     if (isFirst && found.isEmpty && !hasUnknown) {
@@ -157,10 +158,13 @@ final _dash = RegExp('[\u2010-\u2013\u2212]');
 final _gap = RegExp(r'[\s,;:|"()\[\]]+');
 final _countAndCard = RegExp(r'^(\d+)[xX×](.+)$');
 final _cardNumber = RegExp(r'^[A-Za-z]{1,6}\d{0,3}-\d{1,4}[A-Za-z]?(_\w+)?$');
+final _surelyCardNumber = RegExp(
+  r'^[A-Za-z]{1,6}\d{0,3}-\d{3,4}[A-Za-z]?(_\w+)?$',
+);
 final _times = RegExp(r'^(?:(\d+)[xX×]|[xX×](\d+))$');
 final _whole = RegExp(r'^\d+$');
 final _digit = RegExp(r'\d');
-final _oddCount = RegExp(r'^(?:\W\d+|\d+[A-Za-z.*]+)$');
+final _oddCount = RegExp(r'^(?:\W\d+|\w+[=*]\d+|\d+[A-Za-z.*]+)$');
 
 /// Too many for any list if it is too long to be a number.
 int _toInt(String digits) => int.tryParse(digits) ?? maxListedCopies + 1;

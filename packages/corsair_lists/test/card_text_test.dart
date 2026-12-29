@@ -69,6 +69,7 @@ void main() {
       'EX01-001 4.',
       '1. EX01-001 *4',
       '1 EX01-001 4pcs',
+      '1 EX01-001 Qty=4',
     ]) {
       expect(read(line).copies, isEmpty, reason: line);
       expect(reasons(line), [UnreadReason.unclearCount], reason: line);
@@ -125,6 +126,13 @@ void main() {
     );
     expect(result.copies, {'EX01-001': 3});
     expect(result.unread.single.reason, UnreadReason.unclearCount);
+    // The set and a date look much like card numbers.
+    final sets = read(
+      'Quantity,Number,Name,Set,Added\n4,EX01-001,Lyra,EX-01,Jan-24',
+    );
+    expect(sets.copies, {'EX01-001': 4});
+    expect(sets.unread, isEmpty);
+    expect(read('4,EX01-001,Lyra,EX-01').copies, {'EX01-001': 4});
     expect(read('Card\tQty\nEX01-001\t2').copies, {'EX01-001': 2});
     expect(read('qty;card\n2;EX01-001').copies, {'EX01-001': 2});
   });
