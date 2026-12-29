@@ -180,6 +180,10 @@ void main() {
 
       await cubit.concede();
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('corsair_match_end_close'));
+      await tester.pumpAndSettle();
       await tester.tap(_key('corsair_back_to_review'));
       await tester.pumpAndSettle();
       expect(table().mode, TableMode.replay);

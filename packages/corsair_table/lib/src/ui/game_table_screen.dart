@@ -525,7 +525,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
               exitLabel: widget.exitLabel,
               onExit: widget.onBack,
               besidesTable: _widthBesidesTable,
-              child: _buildScaffold(context),
+              builder: _buildScaffold,
             ),
           ),
         ),
@@ -572,11 +572,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       ? widget.reviewBuilder?.call(context, widget.active, isCompact: isCompact)
       : null;
 
-  Widget _buildScaffold(BuildContext context) => RealmPage(
+  /// With [isNews], the end of the match is told by [MatchEndNotice] first.
+  Widget _buildScaffold({required bool isNews}) => RealmPage(
     child: SafeArea(
       child: LayoutBuilder(
         builder: (context, page) => _withHeldEnergy(page.biggest, [
-          Positioned.fill(child: _page(page.biggest)),
+          Positioned.fill(child: _page(page.biggest, isNews: isNews)),
           if (_givingTo case final id?)
             Positioned.fill(
               child: AboveTableEffects(
@@ -607,7 +608,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     );
   }
 
-  Widget _page(Size page) {
+  Widget _page(Size page, {required bool isNews}) {
     final active = widget.active;
     final catalog = widget.catalog;
     final hasRail = TableMetrics.hasRail(page);
@@ -705,6 +706,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
               _unconfirmed = null;
             }),
       onLeave: widget.onBack,
+      isNews: isNews,
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
       onTakeAll: _onTakeAll,

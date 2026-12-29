@@ -117,6 +117,9 @@ Widget _takeAllButton(VoidCallback? onPressed) => Semantics(
   ),
 );
 
+/// The match has just ended, and [MatchEndNotice] tells the rest.
+const _endingKey = ValueKey('corsair_match_ending');
+
 /// What [active] is about right now. With [isOnPanel], a panel over the table has
 /// the buttons that answer. With [isOnCard], the card itself has them, except for
 /// the one that skips it.
@@ -137,6 +140,9 @@ _Status _statusOf(
 
   /// Leaves the table.
   required VoidCallback? onLeave,
+
+  /// Whether the end of the match is still to be told by [MatchEndNotice].
+  required bool isNews,
 
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
@@ -160,6 +166,8 @@ _Status _statusOf(
   final turn =
       'Turn ${projected.turnNumber} · ${_phaseLabel(projected, catalog)}';
   if (projected.isGameOver) {
+    // Who won, and the buttons for what comes next, would be there twice.
+    if (isNews) return const _Status(key: _endingKey, title: 'Match over');
     return _gameOverStatus(
       context,
       active,
