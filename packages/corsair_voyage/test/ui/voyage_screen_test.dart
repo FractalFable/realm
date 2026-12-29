@@ -147,6 +147,51 @@ void main() {
     }
   });
 
+  testWidgets('the map fills a wide window, and all islands are on it', (
+    tester,
+  ) async {
+    final sea = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is SeaPainter,
+    );
+    for (final (size, island) in const [
+      (Size(1100, 700), 112),
+      (Size(1280, 800), 112),
+      (Size(1830, 830), 160),
+      (Size(1830, 965), 160),
+      (Size(2560, 1300), 220),
+    ]) {
+      for (final seed in [1, 2, 3, 4, 5, 6]) {
+        final cubit = await pump(
+          tester,
+          size: size,
+          run: engine.start(
+            seed: seed,
+            leaderId: engine.startLeaders(seed).first.id,
+          ),
+        );
+        final map = tester.getRect(sea);
+        expect(map.width, size.width - 32);
+        // No empty strip below it, and nothing to scroll.
+        expect(map.bottom, closeTo(size.height - 16, 1), reason: '$size');
+        final rows = engine.mapOf(runOf(cubit)).rows;
+        for (final (row, places) in rows.indexed) {
+          final slots = [
+            for (var column = 0; column < places.length; column++)
+              tester.getRect(byName('corsair_voyage_place_${row}_$column')),
+          ];
+          for (final (column, slot) in slots.indexed) {
+            expect(slot.top, greaterThanOrEqualTo(map.top));
+            expect(slot.bottom, lessThanOrEqualTo(map.bottom));
+            expect(slot.height, greaterThan(island));
+            if (column > 0) {
+              expect(slot.overlaps(slots[column - 1]), isFalse);
+            }
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('there is light where the ship is and where it can go', (
     tester,
   ) async {

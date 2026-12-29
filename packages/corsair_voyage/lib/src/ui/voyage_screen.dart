@@ -77,17 +77,19 @@ class VoyageScreen extends StatelessWidget {
                 ),
               ),
             Expanded(
-              child: _Scroll(
-                name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
-                maxWidth: switch (run.stop) {
-                  OnMap() => _mapWidth,
-                  AtReward() ||
-                  AtMarket() ||
-                  AtEncounter() ||
-                  AfterEncounter() => cardPageWidth,
-                  _ => _textWidth,
-                },
-                child: _stop(cubit, run),
+              child: LayoutBuilder(
+                builder: (context, constraints) => _Scroll(
+                  name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
+                  maxWidth: switch (run.stop) {
+                    OnMap() => .infinity,
+                    AtReward() ||
+                    AtMarket() ||
+                    AtEncounter() ||
+                    AfterEncounter() => cardPageWidth,
+                    _ => _textWidth,
+                  },
+                  child: _stop(cubit, run, constraints.maxHeight - 2 * _margin),
+                ),
               ),
             ),
           ],
@@ -96,62 +98,67 @@ class VoyageScreen extends StatelessWidget {
     },
   );
 
-  Widget _stop(VoyageCubit cubit, VoyageRun run) => switch (run.stop) {
-    OnMap() => VoyageMapView(
-      map: cubit.engine.mapOf(run),
-      run: run,
-      sea: cubit.engine.seaOf(run),
-      islands: cubit.engine.islandsOf(run),
-      pictures: cubit.engine.content.places,
-      onSail: (column) => cubit.act((run) => cubit.engine.sail(run, column)),
-    ),
-    BeforeFight() => VoyageFightView(
-      // A kept fight is always one of this map: see VoyageEngine.repaired.
-      fight: cubit.fight!,
-      run: run,
-      isOpen: cubit.fight!.id == unfinishedFight,
-      cardBuilder: cardBuilder,
-      onFight: onFight,
-    ),
-    final AtReward reward => VoyageRewardView(
-      cubit: cubit,
-      run: run,
-      cardBuilder: cardBuilder,
-      reward: reward,
-    ),
-    final AtMarket market => VoyageMarketView(
-      cubit: cubit,
-      run: run,
-      cardBuilder: cardBuilder,
-      market: market,
-    ),
-    AtHarbor() => VoyageHarborView(
-      cubit: cubit,
-      run: run,
-      cardBuilder: cardBuilder,
-    ),
-    AtEncounter(:final id) => VoyageEncounterView(
-      cubit: cubit,
-      run: run,
-      encounter: cubit.engine.encounter(id),
-    ),
-    final AfterEncounter stop => VoyageNewsView(
-      cubit: cubit,
-      run: run,
-      cardBuilder: cardBuilder,
-      stop: stop,
-    ),
-    VoyageOver(:final hasWon) => VoyageOverView(
-      cubit: cubit,
-      run: run,
-      cardBuilder: cardBuilder,
-      hasWon: hasWon,
-    ),
-  };
+  Widget _stop(VoyageCubit cubit, VoyageRun run, double room) =>
+      switch (run.stop) {
+        OnMap() => VoyageMapView(
+          map: cubit.engine.mapOf(run),
+          run: run,
+          sea: cubit.engine.seaOf(run),
+          islands: cubit.engine.islandsOf(run),
+          pictures: cubit.engine.content.places,
+          room: room,
+          onSail: (column) =>
+              cubit.act((run) => cubit.engine.sail(run, column)),
+        ),
+        BeforeFight() => VoyageFightView(
+          // A kept fight is always one of this map: see VoyageEngine.repaired.
+          fight: cubit.fight!,
+          run: run,
+          isOpen: cubit.fight!.id == unfinishedFight,
+          cardBuilder: cardBuilder,
+          onFight: onFight,
+        ),
+        final AtReward reward => VoyageRewardView(
+          cubit: cubit,
+          run: run,
+          cardBuilder: cardBuilder,
+          reward: reward,
+        ),
+        final AtMarket market => VoyageMarketView(
+          cubit: cubit,
+          run: run,
+          cardBuilder: cardBuilder,
+          market: market,
+        ),
+        AtHarbor() => VoyageHarborView(
+          cubit: cubit,
+          run: run,
+          cardBuilder: cardBuilder,
+        ),
+        AtEncounter(:final id) => VoyageEncounterView(
+          cubit: cubit,
+          run: run,
+          encounter: cubit.engine.encounter(id),
+        ),
+        final AfterEncounter stop => VoyageNewsView(
+          cubit: cubit,
+          run: run,
+          cardBuilder: cardBuilder,
+          stop: stop,
+        ),
+        VoyageOver(:final hasWon) => VoyageOverView(
+          cubit: cubit,
+          run: run,
+          cardBuilder: cardBuilder,
+          hasWon: hasWon,
+        ),
+      };
 }
 
-/// How wide the map and pages without cards are.
-const double _mapWidth = 1600;
+/// Around every stop.
+const double _margin = 16;
+
+/// How wide pages without cards are.
 const double _textWidth = 760;
 
 /// Starts at the top again for every stop.
@@ -171,7 +178,7 @@ class _Scroll extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     key: ValueKey('corsair_voyage_$name'),
-    padding: const .all(16),
+    padding: const .all(_margin),
     child: Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),

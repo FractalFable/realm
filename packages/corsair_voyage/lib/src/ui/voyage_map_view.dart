@@ -19,6 +19,7 @@ class VoyageMapView extends StatefulWidget {
     required this.sea,
     required this.islands,
     required this.pictures,
+    required this.room,
     required this.onSail,
     super.key,
   });
@@ -37,6 +38,9 @@ class VoyageMapView extends StatefulWidget {
 
   /// How islands look, by name.
   final Map<String, PlacePicture> pictures;
+
+  /// How high the part of the window is that the words and the map can fill.
+  final double room;
 
   /// Goes to a place in the next row.
   final void Function(int column) onSail;
@@ -128,41 +132,76 @@ class _VoyageMapViewState extends State<VoyageMapView>
 
   @override
   Widget build(BuildContext context) {
-    final VoyageMapView(:map, :run, :sea) = widget;
-    return Column(
-      crossAxisAlignment: .stretch,
-      spacing: 12,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            'Sea ${run.sea}: ${sea.name}',
-            style: context.texts.title,
-          ),
-        ),
-        Text(
-          run.row < 0
-              ? 'Choose the island to sail to first. The boss waits on the last '
-                    'one.'
-              : 'Choose the island to sail to next. The golden lines show where '
-                    'your ship can go.',
-        ),
-        LayoutBuilder(
-          builder: (context, constraints) => Center(
-            child: _sea(
-              context,
-              _SeaChart(
-                map: map,
-                run: run,
-                width: constraints.maxWidth,
-                // What is left of the window below the words.
-                height: MediaQuery.sizeOf(context).height - 236,
-                textScale: MediaQuery.textScalerOf(context).scale(12) / 12,
+    final VoyageMapView(:map, :run, :sea, :room) = widget;
+    final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final title = Semantics(
+      header: true,
+      child: Text('Sea ${run.sea}: ${sea.name}', style: context.texts.title),
+    );
+    final hint = Text(
+      run.row < 0
+          ? 'Choose the island to sail to first. The boss waits on the last '
+                'one.'
+          : 'Choose the island to sail to next. The golden lines show where '
+                'your ship can go.',
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (width < _SeaChart.wideFrom) {
+          return Column(
+            crossAxisAlignment: .stretch,
+            spacing: 12,
+            children: [
+              title,
+              hint,
+              _sea(
+                context,
+                _SeaChart.down(
+                  map: map,
+                  run: run,
+                  width: width,
+                  textScale: textScale,
+                ),
               ),
-            ),
+            ],
+          );
+        }
+        return SizedBox(
+          // All of the window, but never so low that the islands get small, or
+          // so high that they are far apart.
+          height: math.max(
+            math.min(room, width * 0.75),
+            _SeaChart.lowest(textScale) +
+                (textScale < 1.2 ? 48 : 90 * textScale),
           ),
-        ),
-      ],
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 8,
+            children: [
+              // In one line, so that the map gets the height.
+              Wrap(
+                spacing: 20,
+                crossAxisAlignment: .center,
+                children: [title, hint],
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => _sea(
+                    context,
+                    _SeaChart.across(
+                      map: map,
+                      run: run,
+                      size: constraints.biggest,
+                      textScale: textScale,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -195,6 +234,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
                   seed: run.seed + run.sea,
                   clearance: chart.islandSize * 0.5,
                   rose: chart.rose,
+                  roseSize: 34 * chart.scale,
                   routes: [
                     for (final (:row, :from, :to) in chart.links)
                       (
@@ -256,6 +296,7 @@ class _VoyageMapViewState extends State<VoyageMapView>
                     place: place,
                     picture: widget.pictures[islands[row][column]],
                     size: chart.islandSize,
+                    textScale: chart.nameScale,
                     width: chart.slot(row, column).width,
                     seed: islandSeed(run, row, column),
                     colors: colors,
@@ -298,34 +339,56 @@ class _VoyageMapViewState extends State<VoyageMapView>
 
 /// Where everything is on the map of a sea.
 class _SeaChart {
-  _SeaChart({
+  /// From the left to the right, as large as [size] allows.
+  _SeaChart.across({
+    required this.map,
+    required this.run,
+    required this.size,
+    required double textScale,
+  }) : isWide = true {
+    scale = math.min(
+      size.height / lowest(textScale),
+      // From here on, there is water between neighbors.
+      math.max(1, size.width / 1210),
+    );
+    islandSize = _island * scale;
+    _labelHeight = _wideLabel(textScale) * nameScale;
+    _step = (size.width - _start * scale) / map.rows.length;
+  }
+
+  /// Down, for a narrow window. The page scrolls.
+  _SeaChart.down({
     required this.map,
     required this.run,
     required double width,
-    required double height,
     required double textScale,
-  }) : isWide = width >= 960 {
-    // Long names need a second line where there is little room for one.
-    _labelHeight = (isWide && textScale < 1.2 ? 44 : 60) * textScale;
-    final length = map.rows.length;
-    if (isWide) {
-      islandSize = 112;
-      // Three islands with their names fit above each other.
-      size = Size(
-        width,
-        math.max(height.clamp(510, 720), 3 * (islandSize + _labelHeight) + 42),
-      );
-      _step = (width - 90) / length;
-    } else {
-      _step = 114 + _labelHeight;
-      // The name of the last island ends below its step when text is large.
-      size = Size(
-        math.min(width, 620),
-        80 + _step * length + 0.36 * _labelHeight,
-      );
-      islandSize = 88;
-    }
+  }) : isWide = false {
+    islandSize = (width / 4.2).clamp(88, 132);
+    scale = islandSize / 88;
+    _labelHeight = 60 * textScale * nameScale;
+    _step = islandSize + 26 + _labelHeight;
+    // The name of the last island ends below its step when text is large.
+    size = Size(
+      width,
+      80 * scale + _step * map.rows.length + 0.36 * _labelHeight,
+    );
   }
+
+  /// How wide a map that goes from the left to the right is at least.
+  static const double wideFrom = 960;
+
+  /// Of an island on such a map, and of the water before the first one, where
+  /// [scale] is 1.
+  static const double _island = 112;
+  static const double _start = 90;
+
+  /// Long names need a second line where there is little room for one.
+  static double _wideLabel(double textScale) =>
+      (textScale < 1.2 ? 44 : 60) * textScale;
+
+  /// The height in which three islands with their names fit above each other.
+  static double lowest(double textScale) =>
+      3 * (_island + _wideLabel(textScale)) + 42;
 
   final VoyageMap map;
   final VoyageRun run;
@@ -334,6 +397,12 @@ class _SeaChart {
   final bool isWide;
   late final Size size;
   late final double islandSize;
+
+  /// How much larger everything is than on a small map.
+  late final double scale;
+
+  /// Names grow less than islands, because they are readable already.
+  double get nameScale => math.max(1, 1 + (scale - 1) / 2);
 
   /// From one row to the next.
   late final double _step;
@@ -344,33 +413,41 @@ class _SeaChart {
   late final double _labelHeight;
 
   /// In a corner without islands: the start of a sea is always in the middle.
-  Offset get rose => isWide ? const Offset(56, 56) : const Offset(50, 50);
+  Offset get rose => const Offset(1, 1) * ((isWide ? 56 : 50) * scale);
 
   /// The middle of an island. Without a [column], it is the start of the sea.
   Offset at(int row, int? column) {
     if (column == null) {
-      return isWide ? Offset(46, size.height / 2) : Offset(size.width / 2, 48);
+      return isWide
+          ? Offset(46 * scale, size.height / 2)
+          : Offset(size.width / 2, 48 * scale);
     }
     final random = math.Random(run.seed + run.sea * 1000 + row * 10 + column);
     final alone = map.rows[row].length == 1;
     // A little off the grid, so that it looks like a sea and not like a table.
-    final along = (random.nextDouble() - 0.5) * (isWide ? 22 : 26);
+    final along = (random.nextDouble() - 0.5) * (isWide ? 22 : 26) * scale;
     final across =
         (random.nextDouble() - 0.5) *
         (alone
             ? 90
             : isWide
-            ? 34
-            : 8);
+            // Three above each other have less room to move.
+            ? (map.rows[row].length > 2 ? 20 : 34)
+            : 8) *
+        scale;
     final place = map.positionOf(row, column);
     return isWide
         ? Offset(
-            90 + _step * (row + 0.46) + along,
-            size.height * place + across - _labelHeight / 2,
+            _start * scale + _step * (row + 0.46) + along,
+            // Neither the island nor its name sticks out of the map.
+            (size.height * place + across - _labelHeight / 2).clamp(
+              islandSize / 2 + 4,
+              size.height - islandSize / 2 - _labelHeight - 4,
+            ),
           )
         : Offset(
             size.width * place + across,
-            96 + _step * (row + 0.36) + along,
+            96 * scale + _step * (row + 0.36) + along,
           );
   }
 
@@ -458,6 +535,7 @@ class _Island extends StatelessWidget {
     required this.place,
     required this.picture,
     required this.size,
+    required this.textScale,
     required this.width,
     required this.seed,
     required this.colors,
@@ -475,6 +553,9 @@ class _Island extends StatelessWidget {
   final VoyagePlace place;
   final PlacePicture? picture;
   final double size;
+
+  /// How much larger the names are than small text.
+  final double textScale;
 
   /// How wide the names can be.
   final double width;
@@ -502,19 +583,25 @@ class _Island extends StatelessWidget {
       .elite when !isPast => (app.emberSoft, app.onEmberSoft),
       _ => (app.surface, app.ink),
     };
-    final titleStyle = context.texts.small.copyWith(
+    final texts = context.texts;
+    final titleStyle = texts.small.copyWith(
+      fontSize: texts.small.fontSize! * textScale,
       color: foreground,
       fontWeight: .w700,
       height: 1.15,
     );
-    final labelStyle = context.texts.tiny.copyWith(color: foreground);
+    final labelStyle = texts.tiny.copyWith(
+      fontSize: texts.tiny.fontSize! * textScale,
+      color: foreground,
+    );
     final kind = isHere ? 'You are here' : label;
+    final iconSize = 13 * textScale;
     // Names break between words only. A word that is too long for its place
     // makes the whole label a little smaller.
     final labelWidth = [
       width,
       _longestWord(context, title, titleStyle) + 16,
-      _longestWord(context, kind, labelStyle) + 16 + 13 + 4,
+      _longestWord(context, kind, labelStyle) + 16 + iconSize + 4,
     ].reduce(math.max);
     final content = Column(
       children: [
@@ -551,7 +638,7 @@ class _Island extends StatelessWidget {
                         mainAxisSize: .min,
                         spacing: 4,
                         children: [
-                          Icon(icon, size: 13, color: foreground),
+                          Icon(icon, size: iconSize, color: foreground),
                           Flexible(child: Text(kind, style: labelStyle)),
                         ],
                       ),
