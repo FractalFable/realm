@@ -1107,7 +1107,7 @@ class _CorsairAppState extends State<CorsairApp> {
   void _openSoloPlay({
     DeckList? deck,
     DeckList? opponentDeck,
-    BotDifficulty difficulty = .standard,
+    BotDifficulty difficulty = .planning,
     BotStyle style = .balanced,
   }) {
     _router.go(
@@ -1620,7 +1620,7 @@ final class _SoloLaunch extends _TableLaunch {
   const _SoloLaunch({
     this.deck,
     this.opponentDeck,
-    this.difficulty = .standard,
+    this.difficulty = .planning,
     this.style = .balanced,
     this.seed,
     this.resume = false,

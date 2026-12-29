@@ -207,7 +207,7 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_difficulty_hint')),
     );
 
-    expect(hint().data, soloDifficultyDescription(.standard));
+    expect(hint().data, soloDifficultyDescription(.planning));
 
     await tester.tap(
       find.byKey(const ValueKey('corsair_solo_setup_difficulty_novice')),
@@ -352,6 +352,10 @@ void main() {
 
     final styles = find.byKey(const ValueKey('corsair_solo_setup_style'));
     await pumpHost(tester, onResult: (draft) => result = draft);
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_solo_setup_difficulty_standard')),
+    );
+    await tester.pumpAndSettle();
     expect(styles, findsNothing);
     await tap('difficulty_planning');
     expect(styles, findsOneWidget);
@@ -396,9 +400,9 @@ void main() {
   });
 
   test('the bot is called by its level and its style', () {
-    expect(soloBotName(.standard, .balanced), 'Solo Bot');
+    expect(soloBotName(.planning, .balanced), 'Solo Bot');
     expect(soloBotName(.tactical, .balanced), 'Solo Bot (Tactical)');
-    expect(soloBotName(.planning, .careful), 'Solo Bot (Planning, Careful)');
+    expect(soloBotName(.planning, .careful), 'Solo Bot (Careful)');
   });
 
   testWidgets(

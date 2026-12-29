@@ -82,7 +82,6 @@ class const VoyageFight({
 /// How strong opponents are at some point of a voyage.
 @immutable
 class const _Strength({
-  required final BotDifficulty difficulty,
   required final double deck,
   final int life = 0,
   final int upgrades = 0,
@@ -91,12 +90,6 @@ class const _Strength({
 }) {
   /// The same on [level], for a fight of [kind]. See [VoyageEngine.rulesOf].
   _Strength on(int level, FightKind kind) => _Strength(
-    difficulty: level < 7 || kind != .boss
-        ? difficulty
-        : BotDifficulty.values[min(
-            difficulty.index + 1,
-            BotDifficulty.values.length - 1,
-          )],
     deck: deck,
     life: level < 6 || kind == .fight ? life : life + 1,
     upgrades: level < 2 ? upgrades : upgrades + 1,
@@ -365,7 +358,6 @@ class VoyageEngine {
         4 => 'Elites and bosses have 1 more treasure.',
         5 => 'Everything at markets costs about a quarter more.',
         6 => 'Elites and bosses have 1 more ${base.words.life}.',
-        7 => 'Bosses play better.',
         8 => 'You set out with 1 life less.',
         9 => 'Each boss has a rare treasure on top of its others.',
         _ => null,
@@ -1041,7 +1033,7 @@ class VoyageEngine {
         p1: _headStart(run, own, playerDeck, playerLeader),
         p2: _headStart(run, treasures, opponentDeck, opponentLeader),
       ),
-      difficulty: strength.difficulty,
+      difficulty: .planning,
       seed: _rng(run, 200 + lost).state,
       playerTreasures: [...own.where((treasure) => treasure.helpsInFights)],
       opponentTreasures: treasures,
@@ -1223,67 +1215,51 @@ class VoyageEngine {
     );
   }
 
-  static _Strength _strengthOf(FightKind kind, VoyageRun run) => switch ((
-    run.sea,
-    kind,
-  )) {
-    (1, .fight) => _Strength(
-      difficulty: run.row < 3 ? .novice : .standard,
-      deck: 0.4,
-      life: run.row == 0 ? -2 : -1,
-    ),
-    (1, .elite) => const _Strength(difficulty: .standard, deck: 0.6, life: -1),
-    (1, .boss) => const _Strength(
-      difficulty: .standard,
-      deck: 0.7,
-      upgrades: 3,
-    ),
-    (2, .fight) => const _Strength(
-      difficulty: .standard,
-      deck: 0.8,
-      upgrades: 5,
-      treasures: 1,
-      customCards: 1,
-    ),
-    (2, .elite) => const _Strength(
-      difficulty: .tactical,
-      deck: 0.8,
-      upgrades: 6,
-      treasures: 2,
-      customCards: 2,
-    ),
-    (2, .boss) => const _Strength(
-      difficulty: .tactical,
-      deck: 0.9,
-      upgrades: 6,
-      treasures: 1,
-      customCards: 1,
-    ),
-    (_, .fight) => const _Strength(
-      difficulty: .tactical,
-      deck: 0.9,
-      life: 1,
-      upgrades: 9,
-      treasures: 2,
-      customCards: 2,
-    ),
-    (_, .elite) => const _Strength(
-      difficulty: .tactical,
-      deck: 1,
-      life: 1,
-      upgrades: 11,
-      treasures: 3,
-      customCards: 4,
-    ),
-    (_, .boss) => const _Strength(
-      difficulty: .tactical,
-      deck: 1,
-      life: 1,
-      upgrades: 12,
-      treasures: 2,
-      customCards: 4,
-    ),
-  };
+  static _Strength _strengthOf(FightKind kind, VoyageRun run) =>
+      switch ((run.sea, kind)) {
+        (1, .fight) => _Strength(deck: 0.4, life: run.row == 0 ? -2 : -1),
+        (1, .elite) => const _Strength(deck: 0.6, life: -1),
+        (1, .boss) => const _Strength(deck: 0.7, upgrades: 3),
+        (2, .fight) => const _Strength(
+          deck: 0.8,
+          upgrades: 5,
+          treasures: 1,
+          customCards: 1,
+        ),
+        (2, .elite) => const _Strength(
+          deck: 0.8,
+          upgrades: 6,
+          treasures: 2,
+          customCards: 2,
+        ),
+        (2, .boss) => const _Strength(
+          deck: 0.9,
+          upgrades: 6,
+          treasures: 1,
+          customCards: 1,
+        ),
+        (_, .fight) => const _Strength(
+          deck: 0.9,
+          life: 1,
+          upgrades: 9,
+          treasures: 2,
+          customCards: 2,
+        ),
+        (_, .elite) => const _Strength(
+          deck: 1,
+          life: 1,
+          upgrades: 11,
+          treasures: 3,
+          customCards: 4,
+        ),
+        (_, .boss) => const _Strength(
+          deck: 1,
+          life: 1,
+          upgrades: 12,
+          treasures: 2,
+          customCards: 4,
+        ),
+      };
 
   /// [base] and [made], where each card has the pictures of the pack that its
   /// original is from.

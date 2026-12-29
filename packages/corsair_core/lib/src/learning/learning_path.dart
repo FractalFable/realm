@@ -359,9 +359,7 @@ class LearningPlan {
         newCards: List.unmodifiable(cards),
         newIdeas: Set.unmodifiable(ideas.difference(_known)),
         upgrade: upgrade,
-        // Even two equal decks are far from equal if one of the players is a
-        // better bot, so that comes only when the deck is complete.
-        difficulty: upgrade == null ? .novice : .standard,
+        difficulty: .planning,
       ),
     );
     _known.addAll(ideas);
