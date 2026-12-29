@@ -81,34 +81,40 @@ class VoyageScreen extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final room = constraints.maxHeight - 2 * _margin;
-                  final page = _Scroll(
-                    name: '${run.sea}/${run.row}/${run.stop.runtimeType}',
-                    maxWidth: switch (run.stop) {
-                      OnMap() => .infinity,
-                      AtMarket() ||
-                      AtHarbor() ||
-                      AtEncounter() ||
-                      AfterEncounter() => cardPageWidth,
-                      AtReward() => _rewardWidth,
-                      _ => _textWidth,
-                    },
-                    child: switch (_stop(cubit, run, room)) {
-                      final map when run.stop is OnMap => map,
-                      final stop => _onScene(
-                        run.stop,
-                        room,
-                        constraints.biggest,
-                        stop,
-                      ),
-                    },
+                  final size = constraints.biggest;
+                  final room = size.height - 2 * _margin;
+                  final name = '${run.sea}/${run.row}/${run.stop.runtimeType}';
+                  final stop = _stop(cubit, run, room);
+                  if (run.stop is OnMap) {
+                    return _Scroll(
+                      name: name,
+                      maxWidth: .infinity,
+                      child: stop,
+                    );
+                  }
+                  final layout = _StopLayout.of(run.stop, size);
+                  return ClipRect(
+                    child: CustomMultiChildLayout(
+                      delegate: layout,
+                      children: [
+                        LayoutId(
+                          id: _Part.scene,
+                          child: _scene(cubit.engine, run, size),
+                        ),
+                        LayoutId(
+                          id: _Part.page,
+                          child: _Scroll(
+                            name: name,
+                            maxWidth: run.stop is BeforeFight
+                                ? _textWidth
+                                : cardPageWidth,
+                            top: layout.isBeside ? 0 : layout.sceneHeight,
+                            child: stop,
+                          ),
+                        ),
+                      ],
+                    ),
                   );
-                  return run.stop is OnMap
-                      ? page
-                      : Stack(
-                          fit: .expand,
-                          children: [_scene(cubit.engine, run), page],
-                        );
                 },
               ),
             ),
@@ -118,13 +124,14 @@ class VoyageScreen extends StatelessWidget {
     },
   );
 
-  /// The island where the player is, behind everything that happens there.
-  static Widget _scene(VoyageEngine engine, VoyageRun run) {
+  /// The island where the player is, beside or above what happens there.
+  static Widget _scene(VoyageEngine engine, VoyageRun run, Size around) {
     final VoyageRun(:sea, :row, :column) = run;
     return EncounterScene(
       // The same as long as the player stays.
       key: ValueKey('corsair_voyage_scene_$sea/$row'),
       run: run,
+      around: around,
       place: row < 0 || column == null
           ? .encounter
           : engine.mapOf(run).rows[row][column],
@@ -134,36 +141,6 @@ class VoyageScreen extends StatelessWidget {
         AfterEncounter() || VoyageOver() => false,
         _ => true,
       },
-    );
-  }
-
-  /// Puts [child] where it leaves the island in sight if there is something to
-  /// choose there, or in the middle.
-  static Widget _onScene(
-    VoyageStop stop,
-    double room,
-    Size size,
-    Widget child,
-  ) {
-    final part = switch (stop) {
-      AtEncounter() || AtHarbor() => 0.86,
-      AfterEncounter() => 0.4,
-      _ => 0.0,
-    };
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: math.max(room, 0)),
-      child: Align(
-        alignment: part > 0 ? .bottomCenter : .center,
-        child: Padding(
-          padding: .only(
-            top: math.min(
-              EncounterScene.depthOf(size) * part,
-              math.max(room * 0.5, 0),
-            ),
-          ),
-          child: child,
-        ),
-      ),
     );
   }
 
@@ -230,8 +207,76 @@ const double _margin = 16;
 /// How wide pages without cards are.
 const double _textWidth = 760;
 
-/// How wide the page with the loot is: three cards.
-const double _rewardWidth = 980;
+enum _Part { scene, page }
+
+/// Keeps the ship and the island in sight: what happens lies to the right of
+/// them, or below them on the water.
+///
+/// Only a page below them that is too tall for the window goes over them, and
+/// only while the player scrolls. On a phone, it needs the whole height then.
+class _StopLayout extends MultiChildLayoutDelegate {
+  _StopLayout.beside(this.pageWidth) : sceneHeight = 0;
+
+  _StopLayout.below(this.sceneHeight) : pageWidth = 0;
+
+  /// For [stop] in a place of [size].
+  factory _StopLayout.of(VoyageStop stop, Size size) {
+    final Size(:width, :height) = size;
+    if (width < 1000) {
+      return .below(math.min(width * 0.66, height * 0.5));
+    }
+    final cardsWidth = (width * 0.43).clamp(480.0, 840.0);
+    return switch (stop) {
+      BeforeFight() => .beside(460),
+      AtMarket() || VoyageOver(hasWon: true) => .beside(cardsWidth),
+      AtReward(:final cards, :final treasures)
+          when cards.isNotEmpty || treasures.isNotEmpty =>
+        .beside(cardsWidth),
+      AfterEncounter(:final cards) when cards.isNotEmpty => .beside(cardsWidth),
+      _ => .below(height * 0.45),
+    };
+  }
+
+  /// If the page is beside the scene.
+  final double pageWidth;
+
+  /// If the page is below the scene: how much of the scene shows at least,
+  /// before the player scrolls. The page leaves this free at its top.
+  final double sceneHeight;
+
+  bool get isBeside => pageWidth > 0;
+
+  @override
+  void performLayout(Size size) {
+    final Size(:width, :height) = size;
+    final page = layoutChild(
+      _Part.page,
+      BoxConstraints(
+        minWidth: isBeside ? pageWidth : width,
+        maxWidth: isBeside ? pageWidth : width,
+        maxHeight: height,
+      ),
+    );
+    final left = height - page.height;
+    positionChild(
+      _Part.page,
+      isBeside ? Offset(width - pageWidth, left / 2) : Offset(0, left),
+    );
+    layoutChild(
+      _Part.scene,
+      .tight(
+        isBeside
+            ? Size(width - pageWidth, height * 0.9)
+            : Size(width, sceneHeight + left),
+      ),
+    );
+    positionChild(_Part.scene, .zero);
+  }
+
+  @override
+  bool shouldRelayout(_StopLayout old) =>
+      old.pageWidth != pageWidth || old.sceneHeight != sceneHeight;
+}
 
 /// Starts at the top again for every stop.
 class _Scroll extends StatelessWidget {
@@ -239,18 +284,22 @@ class _Scroll extends StatelessWidget {
     required this.name,
     required this.maxWidth,
     required this.child,
+    this.top = 0,
   });
 
   final String name;
 
   /// How much it can use, even if the window is wider.
   final double maxWidth;
+
+  /// Free above [child].
+  final double top;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     key: ValueKey('corsair_voyage_$name'),
-    padding: const .all(_margin),
+    padding: const EdgeInsets.all(_margin) + .only(top: top),
     child: Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),

@@ -96,7 +96,10 @@ class VoyageFightView extends StatelessWidget {
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 560;
           final card = SizedBox(
-            width: isNarrow ? 240 : 300,
+            // Larger where the words above it leave the height for it.
+            width: isNarrow && MediaQuery.sizeOf(context).height < 1000
+                ? 240
+                : 300,
             child: SelectionContainer.disabled(child: cardBuilder(leader)),
           );
           return isNarrow

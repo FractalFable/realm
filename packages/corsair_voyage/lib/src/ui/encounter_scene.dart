@@ -122,12 +122,14 @@ enum EncounterSky {
 }
 
 /// The island where the player is, seen from the water, as their ship gets
-/// there. It fills its place, and what happens there lies on it.
+/// there. The two are inside of it, so nothing should cover it. The sky and the
+/// water go on around it.
 class EncounterScene extends StatefulWidget {
   /// Creates an [EncounterScene].
   const EncounterScene({
     required this.run,
     required this.place,
+    required this.around,
     super.key,
     this.picture,
     this.arrives = true,
@@ -139,16 +141,15 @@ class EncounterScene extends StatefulWidget {
   /// What is there.
   final VoyagePlace place;
 
+  /// How far the sky and the water go, from the top left corner of this. What
+  /// happens at the island lies on them.
+  final Size around;
+
   /// How the island looks, if somebody has drawn it.
   final PlacePicture? picture;
 
   /// Whether the ship is only just coming, or already there.
   final bool arrives;
-
-  /// How far down the island and the ship reach in a scene of [size]. Below
-  /// them is only water, because the choices lie there.
-  static double depthOf(Size size) =>
-      math.min(size.height * 0.74, math.max(size.width * 0.66, 150));
 
   @override
   State<EncounterScene> createState() => _EncounterSceneState();
@@ -184,88 +185,90 @@ class _EncounterSceneState extends State<EncounterScene>
 
   @override
   Widget build(BuildContext context) {
-    final EncounterScene(:run, :place, :picture) = widget;
+    final EncounterScene(:run, :place, :around, :picture) = widget;
     final sky = EncounterSky.of(
       RealmStyle.of(context).brightness,
       math.max(run.row, 0),
     );
     final seed = islandSeed(run, run.row, run.column ?? 0);
     return ExcludeSemantics(
-      child: ClipRect(
-        child: SizedBox.expand(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final height = EncounterScene.depthOf(constraints.biggest);
-              final island = math.min(height * 1.15, width * 0.62);
-              final ship = math.min(height * 0.32, width * 0.24);
-              // Its shore begins a little below the horizon.
-              final top = height * 0.57 - island * 0.51;
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        isComplex: true,
-                        painter: _SkyPainter(
-                          sky: sky,
-                          seed: seed,
-                          depth: height,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: width * 0.7 - island / 2,
-                    top: top,
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        size: .square(island),
-                        painter: IslandPainter(
-                          place: place,
-                          seed: seed,
-                          light: sky.light,
-                          isClose: true,
-                          picture: picture,
-                        ),
-                      ),
-                    ),
-                  ),
-                  AnimatedBuilder(
-                    animation: _arrival,
+      child: SizedBox.expand(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final Size(:width, :height) = constraints.biggest;
+            // Flags and trees reach up to its edge.
+            final island = math.min(height, width * 0.58);
+            final ship = math.min(height * 0.32, width * 0.24);
+            // Its shore begins a little below the horizon.
+            final top = height * 0.57 - island * 0.51;
+            return Stack(
+              clipBehavior: .none,
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: around.width,
+                  height: around.height,
+                  child: RepaintBoundary(
                     child: CustomPaint(
-                      size: .square(ship),
-                      painter: ShipPainter(light: sky.light),
-                    ),
-                    builder: (context, child) {
-                      final part = Curves.easeOutCubic.transform(
-                        _arrival.value,
-                      );
-                      // It rocks less and less as it slows down.
-                      final rock =
-                          math.sin(_arrival.value * math.pi * 5) * (1 - part);
-                      return Positioned(
-                        left: ui.lerpDouble(-ship, width * 0.2, part),
-                        top: height * 0.72 - ship * 0.8 + rock * ship * 0.05,
-                        child: Transform.rotate(
-                          angle: rock * 0.09,
-                          child: child,
-                        ),
-                      );
-                    },
-                  ),
-                  if (picture != null)
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: AirPainter(air: picture.air, seed: seed),
-                        ),
+                      isComplex: true,
+                      painter: _SkyPainter(
+                        sky: sky,
+                        seed: seed,
+                        scene: constraints.biggest,
                       ),
                     ),
-                ],
-              );
-            },
-          ),
+                  ),
+                ),
+                Positioned(
+                  left: width * 0.7 - island / 2,
+                  top: top,
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      size: .square(island),
+                      painter: IslandPainter(
+                        place: place,
+                        seed: seed,
+                        light: sky.light,
+                        isClose: true,
+                        picture: picture,
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedBuilder(
+                  animation: _arrival,
+                  child: CustomPaint(
+                    size: .square(ship),
+                    painter: ShipPainter(light: sky.light),
+                  ),
+                  builder: (context, child) {
+                    final part = Curves.easeOutCubic.transform(_arrival.value);
+                    // It rocks less and less as it slows down.
+                    final rock =
+                        math.sin(_arrival.value * math.pi * 5) * (1 - part);
+                    return Positioned(
+                      left: ui.lerpDouble(-ship, width * 0.2, part),
+                      top: height * 0.72 - ship * 0.8 + rock * ship * 0.05,
+                      child: Transform.rotate(angle: rock * 0.09, child: child),
+                    );
+                  },
+                ),
+                if (picture != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: around.width,
+                    height: around.height,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: AirPainter(air: picture.air, seed: seed),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -277,14 +280,15 @@ class _SkyPainter extends CustomPainter {
   const _SkyPainter({
     required this.sky,
     required this.seed,
-    required this.depth,
+    required this.scene,
   });
 
   final EncounterSky sky;
   final int seed;
 
-  /// Like [EncounterScene.depthOf].
-  final double depth;
+  /// Where the island and the ship are, from the top left corner. The sky and
+  /// the water also fill what is around it.
+  final Size scene;
 
   static const double _horizon = 0.54;
 
@@ -292,7 +296,7 @@ class _SkyPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final random = math.Random(seed);
     final width = size.width;
-    final height = depth;
+    final height = scene.height;
     final horizon = height * _horizon;
     final air = Rect.fromLTRB(0, 0, width, horizon);
     final water = Rect.fromLTRB(0, horizon, width, size.height);
@@ -305,6 +309,9 @@ class _SkyPainter extends CustomPainter {
         ]),
     );
     if (sky.hasStars) {
+      // With their own chance, so that the clouds stay where they are when the
+      // sky gets taller.
+      final random = math.Random(seed + 1);
       for (var i = 0; i < width * horizon / 2600; i++) {
         final y = random.nextDouble() * horizon * 0.85;
         canvas.drawCircle(
@@ -316,7 +323,7 @@ class _SkyPainter extends CustomPainter {
         );
       }
     }
-    final orb = Offset(width * sky.orbAt.dx, height * sky.orbAt.dy);
+    final orb = Offset(scene.width * sky.orbAt.dx, height * sky.orbAt.dy);
     final radius = height * 0.075;
     canvas
       ..drawCircle(
@@ -477,5 +484,5 @@ class _SkyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SkyPainter old) =>
-      old.sky != sky || old.seed != seed || old.depth != depth;
+      old.sky != sky || old.seed != seed || old.scene != scene;
 }
