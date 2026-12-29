@@ -2,8 +2,9 @@
 // Two people play Corsair online, each in a browser of their own: new accounts
 // with a ready deck, a private room, a host who reloads the page and looks at
 // their decks until the friend joins with the code, the first moves, advice for
-// one of them, a connection that says nothing any more, one that breaks, the end, and another
-// match. Real app, real server, and an empty Postgres that is gone afterwards.
+// one of them, a connection that says nothing any more, one that breaks,
+// leaving the table and coming back, the end, and another match. Real app, real
+// server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
@@ -360,6 +361,29 @@ try {
   await ben.seesNot('Reconnecting');
   await ana.seesNot('Opponent offline');
   await playUntil(players, 7);
+
+  // Whoever leaves the table finds the way back, in the lobby and elsewhere.
+  await ben.tap('corsair_back');
+  await ana.sees('Opponent offline');
+  await ben.sees('Active Match in Progress');
+  await ben.shot('left');
+  await ben.tap('corsair_nav_decks');
+  await ben.sees('Active Match in Progress');
+  await ben.shot('left_decks');
+  await ben.tap('corsair_lobby_rejoin_match_button');
+  await ben.until('the match again', isInMatch);
+  await ana.seesNot('Opponent offline');
+  // So does one who starts the app again, and the host is there at once.
+  await ben.open('/meta');
+  await ben.sees('Active Match in Progress');
+  await ben.tap('corsair_lobby_rejoin_match_button');
+  await ben.until('the match again', isInMatch);
+  await ana.tap('corsair_back');
+  await ana.sees('Active Match in Progress');
+  await ana.shot('left');
+  await ana.open('/meta');
+  await ana.until('the match again', isInMatch);
+  await playUntil(players, 9);
 
   await ben.tap('corsair_table_menu');
   await ben.tap('corsair_concede');

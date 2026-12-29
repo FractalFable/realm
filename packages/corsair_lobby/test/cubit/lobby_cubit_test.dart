@@ -579,7 +579,7 @@ void main() {
         ..emitSignal(const LiveConnected());
       await Future<void>.delayed(Duration.zero);
       expect((cubit.state as LobbyReady).activeMatch, isNull);
-      expect(repo.getMyActiveMatchCalls, 2);
+      expect(repo.getMyActiveMatchCalls, 3);
       expect(repo.getLeaderboardCalls, 2);
     });
 
@@ -755,6 +755,110 @@ void main() {
         expect(ready.leaderboard, [rankedRow]);
       },
     );
+
+    group('the way back into a match', () {
+      final match = ActiveMatchSummaryDto(
+        matchId: 'match-7',
+        seat: .p1,
+        mode: 'room',
+        opponentHandle: 'Rival',
+        startedAt: fixedNow,
+      );
+      ActiveMatchSummaryDto? shown(LobbyCubit cubit) =>
+          (cubit.state as LobbyReady).activeMatch;
+
+      test('is there when asked again, and stays without an answer', () async {
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.refreshActiveMatch();
+        expect(repo.getMyActiveMatchCalls, 0);
+        await cubit.load();
+        expect(shown(cubit), isNull);
+
+        repo.activeMatch = match;
+        await cubit.refreshActiveMatch();
+        expect(shown(cubit), match);
+
+        repo.getMyActiveMatchError = ApiError(
+          code: .networkError,
+          message: 'Offline.',
+        );
+        await cubit.refreshActiveMatch();
+        expect(shown(cubit), match);
+        expect((cubit.state as LobbyReady).errorMessage, isNull);
+      });
+
+      test('comes and goes as matches start and end', () async {
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.load();
+
+        for (final now in [match, null]) {
+          repo
+            ..activeMatch = now
+            ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+          await pumpEventQueue();
+          expect(shown(cubit), now);
+        }
+      });
+
+      for (final (name, start) in <(String, Future<void> Function(LobbyCubit))>[
+        ('a room', (c) => c.createRoom(title: 'Duel', visibility: .publicRoom)),
+        ('a code', (c) => c.joinByCode('HARBOR')),
+        ('the queue', (c) => c.enqueue(.casual)),
+      ]) {
+        test('shows when the server refuses $name because of it', () async {
+          final refused = ApiError(
+            code: .conflict,
+            message: 'Finish it first.',
+          );
+          final cubit = LobbyCubit(repo, initialDeckId: 'deck-1');
+          addTearDown(cubit.close);
+          await cubit.load();
+          repo
+            ..activeMatch = match
+            ..createRoomError = refused
+            ..joinRoomError = refused
+            ..enqueueError = refused;
+          await start(cubit);
+          await pumpEventQueue();
+          expect(shown(cubit), match);
+          expect((cubit.state as LobbyReady).errorMessage, 'Finish it first.');
+        });
+      }
+
+      test('does not come back with an older answer', () async {
+        final slow = _HeldActiveMatchRepository();
+        addTearDown(slow.dispose);
+        final cubit = LobbyCubit(slow);
+        addTearDown(cubit.close);
+        final load = cubit.load();
+        slow.answers.removeAt(0).complete(const Ok(null));
+        await load;
+
+        final older = cubit.load();
+        final newer = cubit.refreshActiveMatch();
+        slow.answers[1].complete(const Ok(null));
+        await newer;
+        slow.answers[0].complete(Ok(match));
+        await older;
+        expect(shown(cubit), isNull);
+      });
+
+      test('survives a load from before signing in that ends last', () async {
+        final slow = _HeldActiveMatchRepository();
+        addTearDown(slow.dispose);
+        final cubit = LobbyCubit(slow);
+        addTearDown(cubit.close);
+        final before = cubit.load();
+        final signedIn = cubit.load();
+        slow.answers[1].complete(Ok(match));
+        await signedIn;
+        slow.answers[0].complete(const Ok(null));
+        await before;
+        expect(shown(cubit), match);
+      });
+    });
   });
 }
 
@@ -797,5 +901,17 @@ final class _SlowActiveMatchRepository extends FakeLobbyRepository {
   Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() async {
     await answer.future;
     return await super.getMyActiveMatch();
+  }
+}
+
+/// Each question about the player's match waits for an answer of its own.
+final class _HeldActiveMatchRepository extends FakeLobbyRepository {
+  final List<Completer<ApiResult<ActiveMatchSummaryDto?>>> answers = [];
+
+  @override
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() {
+    final answer = Completer<ApiResult<ActiveMatchSummaryDto?>>();
+    answers.add(answer);
+    return answer.future;
   }
 }

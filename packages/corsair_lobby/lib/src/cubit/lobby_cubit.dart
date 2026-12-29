@@ -26,19 +26,23 @@ class LobbyCubit extends Cubit<LobbyState> {
   QueueMode _leaderboardMode = .ranked;
   int _leaderboardSeq = 0;
 
+  /// Which question about the player's own match is the newest. An older answer
+  /// can come later, and must not bring back a match that is over.
+  int _activeMatchSeq = 0;
+
   /// Loads rooms, matchmaking status, replays, live matches, active match, and
   /// leaderboard, and subscribes to live server refresh hints.
   Future<void> load() async {
     _changedWhileLoading = false;
     _ensureLiveSubscription();
 
-    final prior = state;
-    if (prior is LobbyFailure) {
+    if (state is LobbyFailure) {
       emit(const LobbyLoading());
     }
 
     final mode = _leaderboardMode;
     final leaderboardSeq = ++_leaderboardSeq;
+    final activeMatchSeq = ++_activeMatchSeq;
     final (
       roomsResult,
       queueResult,
@@ -67,11 +71,9 @@ class LobbyCubit extends Cubit<LobbyState> {
         queueResult.errorOrNull ??
         replaysResult.errorOrNull;
 
-    if (prior is LobbyReady) {
-      final current = _readyOrNull();
-      if (current == null) {
-        return;
-      }
+    // Another load can have come first, such as that of somebody who signed in
+    // meanwhile. Its answers stay where these are older.
+    if (_readyOrNull() case final current?) {
       final nextRooms = rooms ?? current.rooms;
       final nextQueue = queue ?? current.queueStatus;
       final nextReplays = replays ?? current.replays;
@@ -82,7 +84,7 @@ class LobbyCubit extends Cubit<LobbyState> {
           queueStatus: nextQueue,
           replays: nextReplays,
           liveMatches: liveResult.valueOrNull ?? current.liveMatches,
-          activeMatch: activeResult.isOk
+          activeMatch: activeResult.isOk && activeMatchSeq == _activeMatchSeq
               ? activeResult.valueOrNull
               : current.activeMatch,
           leaderboard: isLatestLeaderboard
@@ -132,7 +134,31 @@ class LobbyCubit extends Cubit<LobbyState> {
     );
     if (_changedWhileLoading) {
       _changedWhileLoading = false;
-      await (_refreshRooms(), _refreshQueueStatus()).wait;
+      await (_refreshRooms(), _refreshQueueStatus(), refreshActiveMatch()).wait;
+    }
+  }
+
+  /// Asks again if the player has a match that is still going on, such as after
+  /// they left its table.
+  Future<void> refreshActiveMatch() async {
+    if (state is! LobbyReady) {
+      return;
+    }
+    final seq = ++_activeMatchSeq;
+    final result = await _repository.getMyActiveMatch();
+    if (isClosed || seq != _activeMatchSeq || !result.isOk) {
+      return;
+    }
+    if (_readyOrNull() case final current?) {
+      emit(current.copyWith(activeMatch: result.valueOrNull));
+    }
+  }
+
+  /// The server refuses a second match, so the page has to show the way back
+  /// into the first one.
+  void _onRefused(ApiError error) {
+    if (error.code == .conflict) {
+      unawaited(refreshActiveMatch());
     }
   }
 
@@ -256,6 +282,7 @@ class LobbyCubit extends Cubit<LobbyState> {
         return value;
       case Err(:final error):
         emit(current.copyWith(busy: false, errorMessage: error.message));
+        _onRefused(error);
         return null;
     }
   }
@@ -303,6 +330,7 @@ class LobbyCubit extends Cubit<LobbyState> {
         return value;
       case Err(:final error):
         emit(current.copyWith(busy: false, errorMessage: error.message));
+        _onRefused(error);
         return null;
     }
   }
@@ -376,6 +404,7 @@ class LobbyCubit extends Cubit<LobbyState> {
         );
       case Err(:final error):
         emit(current.copyWith(busy: false, errorMessage: error.message));
+        _onRefused(error);
     }
   }
 
@@ -466,6 +495,8 @@ class LobbyCubit extends Cubit<LobbyState> {
       case LiveReceived(:final event):
         if (event.type == CorsairLiveEvents.roomsChanged) {
           unawaited(_refreshRooms());
+          // It also comes when a match starts or ends.
+          unawaited(refreshActiveMatch());
         } else if (event.type == CorsairLiveEvents.matchmakingUpdated) {
           unawaited(_refreshQueueStatus());
         }
@@ -478,6 +509,7 @@ class LobbyCubit extends Cubit<LobbyState> {
     }
     final mode = _leaderboardMode;
     final leaderboardSeq = ++_leaderboardSeq;
+    final activeMatchSeq = ++_activeMatchSeq;
     final (
       roomsResult,
       queueResult,
@@ -510,7 +542,7 @@ class LobbyCubit extends Cubit<LobbyState> {
         queueStatus: nextQueue,
         replays: nextReplays,
         liveMatches: liveResult.valueOrNull ?? current.liveMatches,
-        activeMatch: activeResult.isOk
+        activeMatch: activeResult.isOk && activeMatchSeq == _activeMatchSeq
             ? activeResult.valueOrNull
             : current.activeMatch,
         leaderboard: isLatestLeaderboard
