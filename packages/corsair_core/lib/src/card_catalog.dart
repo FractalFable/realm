@@ -240,6 +240,10 @@ class const CardChanges({
   /// The card on the picture if that is another one, so that nothing printed
   /// there is true.
   final CardDefinition? pictured,
+
+  /// Whether the picture is only a picture, without the name, the numbers, and
+  /// the text of any card.
+  final bool isBare = false,
 }) {
   factory CardChanges._fromJson(Map<String, Object?> json) => CardChanges(
     before: switch (json['before']) {
@@ -266,6 +270,7 @@ class const CardChanges({
       ),
       _ => null,
     },
+    isBare: json['isBare'] as bool? ?? false,
   );
 
   Map<String, Object?> _toJson() => {
@@ -277,6 +282,7 @@ class const CardChanges({
         for (final (:name, :text) in notes) {'name': name, 'text': text},
       ],
     'pictured': ?pictured?.toJson(),
+    if (isBare) 'isBare': true,
   };
 }
 
@@ -525,9 +531,9 @@ class CardDefinition {
   List<UpgradeNote> get upgradeNotes => changes?.notes ?? const [];
 
   /// This card as one that only voyages have, with the picture of [pictured] if
-  /// it borrows one.
-  CardDefinition asCustom({CardDefinition? pictured}) =>
-      _withChanges(CardChanges(pictured: pictured));
+  /// it borrows one, or a bare one of its own if [isBare].
+  CardDefinition asCustom({CardDefinition? pictured, bool isBare = false}) =>
+      _withChanges(CardChanges(pictured: pictured, isBare: isBare));
 
   CardDefinition _withChanges(CardChanges changes) => CardDefinition._(
     id: id,

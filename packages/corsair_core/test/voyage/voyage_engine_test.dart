@@ -831,13 +831,17 @@ void main() {
   });
 
   test('a custom card with the picture of a normal one is marked', () {
-    CardDefinition own(String id, String image) => CardDefinition.fromJson({
+    CardDefinition own(String id, String? image) => CardDefinition.fromJson({
       ...catalog.require('EX01-002').toJson(),
       'id': id,
       'imagePath': image,
     });
     final content = VoyageContent(
-      cards: [own('VOY-001', 'a.webp'), own('VOY-002', 'b.webp')],
+      cards: [
+        own('VOY-001', 'a.webp'),
+        own('VOY-002', 'b.webp'),
+        own('VOY-003', null),
+      ],
     );
     final engine = VoyageEngine(
       CardCatalog.merge([
@@ -862,8 +866,13 @@ void main() {
       content: content,
     );
     expect(engine.card('VOY-001').changes?.pictured?.id, 'OWN-001');
-    final drawn = engine.card('VOY-002').changes;
-    expect((drawn != null, drawn?.pictured), (true, null));
+    expect(engine.card('VOY-001').changes?.isBare, isFalse);
+    // Nobody else has this picture, so it is only art.
+    final art = engine.card('VOY-002').changes;
+    expect((art?.isBare, art?.pictured), (true, null));
+    // Without a picture, the whole card is drawn.
+    final drawn = engine.card('VOY-003').changes;
+    expect((drawn?.isBare, drawn?.pictured), (false, null));
     expect(engine.card('OWN-001').changes, isNull);
   });
 

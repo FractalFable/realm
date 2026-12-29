@@ -545,16 +545,20 @@ class _Marks {
   final int attachedEnergy;
   final bool inPlay;
 
-  /// Whether the picture is the player's own, and says nothing about the card.
+  /// Whether the picture is only art, and says nothing about the card.
   final bool isBare;
 
   /// Whether there is too little Energy for [cost].
   final bool lacksEnergy;
 
-  static bool _isBare(BuildContext context, CardDefinition card) =>
-      CardPicturesScope.maybeOf(context)
-          ?.isMarked(CardPictures.numberOf(card)) ??
-      false;
+  static bool _isBare(BuildContext context, CardDefinition card) {
+    final number = CardPictures.numberOf(card);
+    final pictures = CardPicturesScope.maybeOf(context);
+    // The player's own picture is on top of the one that comes with the card.
+    return pictures?.imageOf(number) == null
+        ? card.changes?.isBare ?? false
+        : pictures!.isMarked(number);
+  }
 
   /// The card without its upgrades.
   late final CardDefinition printed = definition.changes?.before ?? definition;

@@ -192,5 +192,12 @@ void main() {
     final both = upgradedCard(borrowed, [standard('power')]);
     expect(both.changes!.pictured, same(other));
     expect(both.changes!.before, same(borrowed));
+    expect(both.changes!.isBare, isFalse);
+
+    // Art of its own says nothing, also after an upgrade.
+    final bare = upgradedCard(lookout.asCustom(isBare: true), [
+      standard('power'),
+    ]);
+    expect((bare.changes!.isBare, bare.changes!.pictured), (true, null));
   });
 }
