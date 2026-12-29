@@ -10,6 +10,7 @@ import '../cubit/card_lists_state.dart';
 import 'copies_stepper.dart';
 import 'copy_cards.dart';
 import 'lists_notice.dart';
+import 'paste_cards_dialog.dart';
 import 'price_texts.dart';
 
 /// One of the player's lists.
@@ -297,6 +298,8 @@ class _CardList extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (kind == .owned)
+                            _PasteButton(catalog: catalog, isMain: false),
                           if (hasClear)
                             Semantics(
                               identifier: 'corsair_lists_clear_${kind.key}',
@@ -353,12 +356,14 @@ class _CardList extends StatelessWidget {
       ),
       Text(switch (kind) {
         .owned =>
-          'Open a card in the catalog and set how many you own. Then your '
-              'decks can tell which cards are missing.',
+          'Paste a list of all your cards, or open a card in the catalog and '
+              'set how many you own. Then your decks can tell which cards are '
+              'missing.',
         .want || .buy =>
           'Open a card in the catalog to add it, or choose "Missing Cards" '
               'in the menu of a deck to add all that you lack for it.',
       }, textAlign: .center),
+      if (kind == .owned) _PasteButton(catalog: catalog, isMain: true),
       Semantics(
         identifier: 'corsair_lists_open_catalog_${kind.key}',
         child: RealmButton.soft(
@@ -368,6 +373,26 @@ class _CardList extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Opens the dialog for many cards at once.
+class _PasteButton extends StatelessWidget {
+  const _PasteButton({required this.catalog, required this.isMain});
+
+  final CardCatalog catalog;
+  final bool isMain;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'corsair_lists_paste',
+    child: (isMain ? RealmButton.new : RealmButton.quiet)(
+      key: const ValueKey('corsair_lists_paste'),
+      onPressed: () =>
+          unawaited(showPasteCardsDialog(context, catalog: catalog)),
+      icon: const Icon(RealmIcons.plusSquare),
+      child: const Text('Paste a List'),
+    ),
   );
 }
 

@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
+import '../card_text.dart';
 import '../repositories/card_list_repository.dart';
 import 'card_lists_state.dart';
 
@@ -131,6 +132,11 @@ class CardListsCubit extends Cubit<CardListsState> {
       onWantList: onWantList,
     ),
   );
+
+  /// The player owns [copies] of cards, by card ID, on top of what is on the
+  /// list, or, if [replaces], instead of that.
+  Future<void> enterOwned(Map<String, int> copies, {required bool replaces}) =>
+      _change((lists) => ownedCounts(lists, copies, replaces: replaces));
 
   /// Takes every card off the buy list.
   Future<void> clearBuyList() => _change(

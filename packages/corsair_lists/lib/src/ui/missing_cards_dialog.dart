@@ -153,8 +153,8 @@ class _MissingCardsDialog extends StatelessWidget {
           ),
         if (lists.counts.values.every((counts) => counts.owned == 0))
           Text(
-            'You have not entered any card you own yet. Open a card in the '
-            'catalog to do that.',
+            'You have not entered any card you own yet. You can paste a list '
+            'of them under "My Lists" in the catalog.',
             style: texts.small,
           ),
         Align(
