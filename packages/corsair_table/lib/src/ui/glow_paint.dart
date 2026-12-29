@@ -34,7 +34,8 @@ sealed class GlowPaint {
         .withLightness(hsl.lightness.clamp(0.52, 0.62));
     _color = bright.toColor();
     _deep = bright
-        .withHue((bright.hue - 26 + 360) % 360)
+        // More red, but red itself would turn pink.
+        .withHue(math.max(0, bright.hue - 26))
         .withLightness(0.48)
         .toColor();
     _hot = Color.lerp(_color, _white, 0.8)!;
@@ -112,14 +113,15 @@ sealed class GlowPaint {
     }
   }
 
-  /// A line just inside of the edge.
+  /// A line just inside of the edge. It fades over one pixel outside, so that
+  /// nothing dark is seen between it and the light.
   void _border(
     Mesh mesh,
     double width,
     Color color,
     double Function(int index) alphaAt,
   ) {
-    for (final (row, out) in [0.0, -1.0, 1 - width, -width].indexed) {
+    for (final (row, out) in [1.0, 0.0, 1 - width, -width].indexed) {
       if (row > 0) mesh.join(_spots.length);
       final isEnd = row == 0 || row == 3;
       for (final (index, spot) in _spots.indexed) {
@@ -135,7 +137,8 @@ sealed class GlowPaint {
     }
   }
 
-  _Spot _spotAt(double way) => _spots[(way * (_spots.length - 1)).round()];
+  _Spot _spotAt(double way) =>
+      _spots.firstWhere((spot) => spot.way >= way, orElse: () => _spots.last);
 
   static double _soft(double part) => math.pow(1 - part, 1.8).toDouble();
 
@@ -144,40 +147,49 @@ sealed class GlowPaint {
   static double _ease(double part) =>
       Curves.easeInOut.transform(part.clamp(0, 1));
 
-  /// Places all around [edge], clockwise from the middle of the top. The last is
-  /// the first again. A corner that is round gets some of them.
+  /// Places all around [edge], clockwise from the upper left corner. The last is
+  /// the first again. Each corner has some of them, however sharp it is, so that
+  /// light is round there further out.
   static List<_Spot> _around(RRect edge) {
+    const turns = 6;
     final radius = math.min(edge.tlRadiusX, edge.shortestSide / 2);
     final inner = edge.outerRect.deflate(radius);
     final arc = math.pi / 2 * radius;
     final total = 2 * (inner.width + inner.height) + 4 * arc;
-    // Where each side starts, on the line through the middles of the corners.
-    final sides = [
-      (inner.topLeft, inner.width),
-      (inner.topRight, inner.height),
-      (inner.bottomRight, inner.width),
-      (inner.bottomLeft, inner.height),
-    ];
-    _Spot spotAt(double way) {
-      var rest = way % 1.0 * total + inner.width / 2;
-      if (rest >= total) rest -= total;
-      for (final (side, (start, length)) in sides.indexed) {
-        final angle = (side - 1) * math.pi / 2;
-        final isOnSide = rest <= length;
-        if (isOnSide || rest <= length + arc) {
-          final turned = isOnSide ? angle : angle + (rest - length) / radius;
-          final out = Offset(math.cos(turned), math.sin(turned));
-          final along = Offset(-math.sin(angle), math.cos(angle));
-          final middle = start + along * math.min(rest, length);
-          return (at: middle + out * radius, out: out, way: way);
-        }
-        rest -= length + arc;
-      }
-      return (at: edge.outerRect.topLeft, out: const Offset(0, -1), way: way);
+    // On a large panel they are further apart.
+    final step = math.max(6, total / 200);
+    final spots = <_Spot>[];
+    var before = 0.0;
+    void add(Offset middle, double angle, double along) {
+      final out = Offset(math.cos(angle), math.sin(angle));
+      final way = math.min<double>(1, (before + along) / total);
+      spots.add((at: middle + out * radius, out: out, way: way));
     }
 
-    final count = (total / 6).round().clamp(48, 240);
-    return [for (var i = 0; i <= count; i++) spotAt(i / count)];
+    // Each side with the corner after it, on the line through the middles of the
+    // corners.
+    for (final (side, (from, to)) in [
+      (inner.topLeft, inner.topRight),
+      (inner.topRight, inner.bottomRight),
+      (inner.bottomRight, inner.bottomLeft),
+      (inner.bottomLeft, inner.topLeft),
+    ].indexed) {
+      final angle = (side - 1) * math.pi / 2;
+      final length = (to - from).distance;
+      final count = math.max(1, (length / step).round());
+      for (var i = 0; i < count; i++) {
+        final part = i / count;
+        add(Offset.lerp(from, to, part)!, angle, length * part);
+      }
+      before += length;
+      for (var i = 0; i < turns; i++) {
+        final part = i / turns;
+        add(to, angle + math.pi / 2 * part, arc * part);
+      }
+      before += arc;
+    }
+    add(inner.topLeft, -math.pi / 2, 0);
+    return spots;
   }
 }
 
@@ -191,8 +203,7 @@ class _RunningLights extends GlowPaint {
   static const _run = 0.84;
   static const _sparks = 7;
 
-  static double _headAt(double time, double from) =>
-      (from - 0.1 + _run * time) % 1.0;
+  static double _headAt(double time, double from) => (from + _run * time) % 1.0;
 
   @override
   void _addTo(Mesh mesh, double time) {

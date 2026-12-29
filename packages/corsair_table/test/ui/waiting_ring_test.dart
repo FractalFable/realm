@@ -464,10 +464,15 @@ void main() {
           return data!.buffer.asUint8List();
         }))!;
         int alphaAt(int x, int y) => bytes[(y * 200 + x) * 4 + 3];
+        // The border fades over a pixel, if there is room for it.
+        final near = reach > 0 ? 2 : 0;
         var outside = 0;
         for (var y = 0; y < 240; y++) {
           for (var x = 0; x < 200; x++) {
-            if (x < 50 || x > 149 || y < 50 || y > 189) {
+            if (x < 50 - near ||
+                x > 149 + near ||
+                y < 50 - near ||
+                y > 189 + near) {
               outside += alphaAt(x, y);
             }
           }
