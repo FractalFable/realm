@@ -50,32 +50,35 @@ Future<PictureFile> _read(File file) async {
 }
 
 /// [bytes] as a JPEG file that is as small as [kind] asks for.
-Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) =>
-    _withPicture(bytes, (bitmap) async {
-      final whole = Size(bitmap.width.toDouble(), bitmap.height.toDouble());
-      // A picture with a lot in it gets smaller before it gets ugly.
-      for (final (part, quality) in const [
-        (1.0, 0.85),
-        (1.0, 0.7),
-        (0.75, 0.7),
-        (0.5, 0.65),
-        (0.35, 0.5),
-      ]) {
-        final scale = math.min(
-          1,
-          (kind.maxSide * part).round() / whole.longestSide,
-        );
-        final file = await _draw(
-          bitmap,
-          Offset.zero & whole,
-          whole * scale.toDouble(),
-          quality,
-        );
-        if (file == null) return null;
-        if (file.size <= kind.maxBytes) return file;
-      }
-      return null;
-    });
+Future<Uint8List?> preparePicture(
+  Uint8List bytes,
+  LookKind kind, {
+  int? maxBytes,
+}) => _withPicture(bytes, (bitmap) async {
+  final whole = Size(bitmap.width.toDouble(), bitmap.height.toDouble());
+  // A picture with a lot in it gets smaller before it gets ugly.
+  for (final (part, quality) in const [
+    (1.0, 0.85),
+    (1.0, 0.7),
+    (0.75, 0.7),
+    (0.5, 0.65),
+    (0.35, 0.5),
+  ]) {
+    final scale = math.min(
+      1,
+      (kind.maxSide * part).round() / whole.longestSide,
+    );
+    final file = await _draw(
+      bitmap,
+      Offset.zero & whole,
+      whole * scale.toDouble(),
+      quality,
+    );
+    if (file == null) return null;
+    if (file.size <= (maxBytes ?? kind.maxBytes)) return file;
+  }
+  return null;
+});
 
 /// The part [crop] of the picture in [bytes], in the shape of [most] and not
 /// larger.

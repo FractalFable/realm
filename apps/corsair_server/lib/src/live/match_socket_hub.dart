@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection' show Queue;
 import 'dart:convert';
 import 'dart:io' show stderr;
+import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -15,6 +16,7 @@ import 'package:web_socket/web_socket.dart'
 import '../matches/match_service.dart';
 import '../matches/turn_clock.dart';
 import 'coach_desk.dart';
+import 'picture_size.dart';
 
 /// Manages authenticated per-match WebSocket connections, seat-projected
 /// snapshots, action dispatch, presence updates, disconnect grace timers, and
@@ -43,14 +45,35 @@ class MatchSocketHub(
 }) {
   final Map<String, _MatchRoom> _rooms = {};
 
-  /// Registers `GET /api/v1/matches/:matchId/ws` on [app], and the way to give
-  /// up a match from outside, which those at the table have to hear of.
+  /// How many pictures each account can give and get in a minute.
+  late final RateLimiter _given = RateLimiter(maxRequests: 30, clock: clock);
+  late final RateLimiter _fetched = RateLimiter(maxRequests: 120, clock: clock);
+
+  static ApiError get _tooManyPictures =>
+      ApiError(code: .rateLimited, message: 'Too many pictures.');
+
+  /// Registers `GET /api/v1/matches/:matchId/ws` and the pictures of the players
+  /// on [app], and the way to give up a match from outside, which those at the
+  /// table have to hear of.
   void register(RelicApp app, AuthService auth) {
+    final anyone = SessionAuthenticator.anyone(auth);
     app
       ..handleAs(
         giveUpMatch,
-        SessionAuthenticator.anyone(auth),
+        anyone,
         (_, current, body) => _giveUp(body.matchId, current.details.accountId),
+      )
+      ..handleAs(
+        setMatchPicture,
+        anyone,
+        // The file is a third longer as text.
+        maxBodyBytes: MatchPictureKind.mat.maxBytes * 4 ~/ 3 + 1024,
+        (_, current, body) => _setPicture(current.details.accountId, body),
+      )
+      ..handleAs(
+        getMatchPicture,
+        anyone,
+        (_, current, body) => _getPicture(current.details.accountId, body),
       )
       ..serveSocket(
         '/api/v1/matches/:matchId/ws',
@@ -109,6 +132,78 @@ class MatchSocketHub(
         }
         return const Ok(EmptyPayload());
     }
+  }
+
+  static ApiError get _noPicture =>
+      ApiError(code: .notFound, message: 'Picture not found.');
+
+  /// The table of [matchId], and what [accountId] is there. `null` if nobody is
+  /// at it, or if they may not see it.
+  Future<({_MatchRoom room, ViewerRole viewer, bool isOver})?> _tableOf(
+    String matchId,
+    String accountId,
+  ) async {
+    // Somebody is at the table, so the match exists.
+    if (!_rooms.containsKey(matchId)) return null;
+    final match = await _matches.loadMatch(matchId);
+    final viewer = match?.viewerFor(accountId);
+    final room = _rooms[matchId];
+    return match == null || viewer == null || room == null
+        ? null
+        : (room: room, viewer: viewer, isOver: match.state.isGameOver);
+  }
+
+  Future<ApiResult<EmptyPayload>> _setPicture(
+    String accountId,
+    SetMatchPictureRequest request,
+  ) async {
+    if (!_given.allowKey(accountId)) return Err(_tooManyPictures);
+    final SetMatchPictureRequest(:matchId, :kind, :id, :file) = request;
+    final table = await _tableOf(matchId, accountId);
+    final seat = table?.viewer.seat;
+    if (table == null ||
+        seat == null ||
+        table.isOver ||
+        !table.room.isSeatConnected(seat)) {
+      return Err(
+        ApiError(code: .notFound, message: 'You are not at this table.'),
+      );
+    }
+    final size = pictureSize(file);
+    if (file.length > kind.maxBytes ||
+        size == null ||
+        size.width < 1 ||
+        size.height < 1 ||
+        size.width > MatchPictureKind.maxSide ||
+        size.height > MatchPictureKind.maxSide) {
+      return Err(
+        ApiError(
+          code: .badRequest,
+          message: 'This is no picture that can be shown at the table.',
+        ),
+      );
+    }
+    // A match can be given up from outside while somebody still looks at it. So
+    // only the newest table keeps pictures of a player, or they would add up.
+    for (final room in _rooms.values) {
+      if (room == table.room) continue;
+      room.pictures.removeWhere((_, picture) => picture.owner == accountId);
+    }
+    table.room.pictures[(seat, kind)] = (id: id, file: file, owner: accountId);
+    return const Ok(EmptyPayload());
+  }
+
+  Future<ApiResult<MatchPictureResponse>> _getPicture(
+    String accountId,
+    GetMatchPictureRequest request,
+  ) async {
+    if (!_fetched.allowKey(accountId)) return Err(_tooManyPictures);
+    final GetMatchPictureRequest(:matchId, :seat, :kind, :id) = request;
+    final table = await _tableOf(matchId, accountId);
+    final picture = table?.room.pictures[(seat, kind)];
+    return picture == null || picture.id != id
+        ? Err(_noPicture)
+        : Ok(MatchPictureResponse(file: picture.file));
   }
 
   Future<void> _checkSession(
@@ -287,9 +382,16 @@ class MatchSocketHub(
             sentAtMs: now.millisecondsSinceEpoch,
           ),
         );
-      case SetMatchLookMessage(:final look):
+      case SetMatchLookMessage(look: final told):
         final seat = peer.viewer.seat;
-        if (seat == null || room.looks[seat] == look) {
+        if (seat == null) {
+          return;
+        }
+        // Nobody is sent for a picture that is not here.
+        final look = told.withPictures(
+          (kind, id) => room.pictures[(seat, kind)]?.id == id,
+        );
+        if (room.looks[seat] == look) {
           return;
         }
         room.looks[seat] = look;
@@ -711,6 +813,13 @@ final class _MatchRoom {
 
   /// How the sides of the players look. A player who comes back says it again.
   final Map<PlayerSeat, MatchLook> looks = {};
+
+  /// The own pictures in [looks]. They are gone once nobody is here.
+  final Map<
+    (PlayerSeat, MatchPictureKind),
+    ({String id, Uint8List file, String owner})
+  >
+  pictures = {};
 
   /// Who wants to play again, now that the match is over.
   final Set<PlayerSeat> rematchAskedBy = {};

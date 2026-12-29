@@ -40,11 +40,16 @@ Future<PictureFile?> pickPicture() async {
 const _roomier = 10;
 
 /// [bytes] as a PNG file that is small enough for [kind].
-Future<Uint8List?> preparePicture(Uint8List bytes, LookKind kind) async {
+Future<Uint8List?> preparePicture(
+  Uint8List bytes,
+  LookKind kind, {
+  int? maxBytes,
+}) async {
+  final most = maxBytes ?? kind.maxBytes * _roomier;
   // A picture with a lot in it gets smaller.
-  for (final part in const [1.0, 0.75, 0.5, 0.35]) {
+  for (final part in const [1.0, 0.75, 0.5, 0.35, 0.25]) {
     final file = await _draw(bytes, (kind.maxSide * part).round());
-    if (file == null || file.length <= kind.maxBytes * _roomier) return file;
+    if (file == null || file.length <= most) return file;
   }
   return null;
 }
