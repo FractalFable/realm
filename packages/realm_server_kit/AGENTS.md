@@ -1,6 +1,6 @@
 # packages/realm_server_kit
 
-- **Purpose**: App-neutral Relic 2 server helpers (`/health`, `/api/v1/bootstrap`, JSON responses, secrets, Postgres pool, migrations).
+- **Purpose**: App-neutral Relic 2 server helpers (`/health`, `/api/v1/bootstrap`, JSON responses, settings and secrets, Postgres pool, migrations, starting and stopping the program).
 - **Allowed deps**: `meta`, `postgres`, `realm_core`, `realm_protocol`, `relic` only (never Flutter, never `tavern_*` or `grimoire_*`).
 - **Public API**: `lib/realm_server_kit.dart`, and `lib/testing.dart` (`TestPostgres`, a throwaway real Postgres) only from `test/`.
 - **Commands**: `(cd packages/realm_server_kit && dart test --reporter=failures-only)` and `./scripts/check.sh --quiet`.

@@ -1,12 +1,10 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:grimoire_server/grimoire_server.dart';
-import 'package:postgres/postgres.dart' show PgException;
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_core/realm_core.dart' show normalizeEmail;
 import 'package:realm_protocol/realm_protocol.dart';
-import 'package:relic/relic.dart' hide Result;
+import 'package:realm_server_kit/realm_server_kit.dart';
 
 const _usage = '''
 Usage:
@@ -21,75 +19,54 @@ Usage:
                                            both the passphrase and the recovery
                                            key, so that they can start again.''';
 
-Future<void> main(List<String> args) async {
-  try {
-    final config = GrimoireServerConfig.fromEnvironment(Platform.environment);
-    await switch (args) {
-      [] => _serve(config),
-      ['invite', final email] => _withDatabase(config, (database) async {
-        _printInvite(await database.accounts.createFromHost(email), config);
-      }),
-      ['reset-password', final email] => _withDatabase(config, (
-        database,
-      ) async {
-        final result = await database.accounts.inviteAgainFromHost(email);
-        if (result.errorOrNull?.code == .notFound) {
-          throw StateError(
-            'There is no such account, or it is the first one: use reset-admin '
-            'for that.',
-          );
-        }
-        _printInvite(result, config);
-      }),
-      ['reset-admin'] => _withDatabase(config, (database) async {
-        final token = await database.auth.resetAdmins();
-        stdout.writeln(
-          'The password of the first account no longer works. Its notes stay, but '
-          'only for the same email address, so enter that one again.\n'
-          '${_setupHint(token, config)}',
+Future<void> main(List<String> args) => runServerProgram(() async {
+  final config = GrimoireServerConfig.fromEnvironment(Platform.environment);
+  await switch (args) {
+    [] => _serve(config),
+    ['invite', final email] => _withDatabase(config, (database) async {
+      _printInvite(await database.accounts.createFromHost(email), config);
+    }),
+    ['reset-password', final email] => _withDatabase(config, (database) async {
+      final result = await database.accounts.inviteAgainFromHost(email);
+      if (result.errorOrNull?.code == .notFound) {
+        throw StateError(
+          'There is no such account, or it is the first one: use reset-admin '
+          'for that.',
         );
-      }),
-      ['delete-vault', final email] => _withDatabase(config, (database) async {
-        final notes = await database.vaults.deleteVault(
-          normalizeEmail(email) ?? email,
-        );
-        if (notes == null) {
-          throw StateError('There is no vault of $email.');
-        }
-        stdout.writeln('Deleted the vault of $email with $notes notes.');
-      }),
-      _ => throw const FormatException(_usage),
-    };
-  } on FormatException catch (e) {
-    _fail(e.message);
-    // Wrong settings and refusals arrive as StateError.
-    // ignore: avoid_catching_errors
-  } on StateError catch (e) {
-    _fail(e.message);
-  } on PgException catch (e) {
-    _fail('Database error: ${e.message}');
-  } on TimeoutException {
-    _fail('The database did not answer in time.');
-  } on IOException catch (e) {
-    _fail('$e'.replaceAll(RegExp(r'\s+'), ' '));
-  }
-}
-
-void _fail(String message) {
-  stderr.writeln(message);
-  exitCode = 1;
-}
+      }
+      _printInvite(result, config);
+    }),
+    ['reset-admin'] => _withDatabase(config, (database) async {
+      final token = await database.auth.resetAdmins();
+      stdout.writeln(
+        'The password of the first account no longer works. Its notes stay, but '
+        'only for the same email address, so enter that one again.\n'
+        '${_setupHint(token, config)}',
+      );
+    }),
+    ['delete-vault', final email] => _withDatabase(config, (database) async {
+      final notes = await database.vaults.deleteVault(
+        normalizeEmail(email) ?? email,
+      );
+      if (notes == null) {
+        throw StateError('There is no vault of $email.');
+      }
+      stdout.writeln('Deleted the vault of $email with $notes notes.');
+    }),
+    _ => throw const FormatException(_usage),
+  };
+});
 
 Future<GrimoireDatabase?> _open(GrimoireServerConfig config) async {
   final url = config.databaseUrl;
   if (url == null) {
     return null;
   }
-  Directory folder(String name, String fallback) =>
-      switch (Platform.environment[name]?.trim()) {
-        null || '' => Directory.fromUri(Platform.script.resolve(fallback)),
-        final path => Directory(path),
-      };
+  final settings = ServerSettings(Platform.environment);
+  Directory folder(String name, String fallback) => settings.readFolder(
+    name,
+    ifUnset: Directory.fromUri(Platform.script.resolve(fallback)),
+  );
   return await GrimoireDatabase.open(
     url,
     migrations: folder('MIGRATIONS_DIR', '../migrations/'),
@@ -137,6 +114,7 @@ void _printInvite(ApiResult<NewInvite> result, GrimoireServerConfig config) {
 }
 
 Future<void> _serve(GrimoireServerConfig config) async {
+  final address = await lookUpHost(config.host);
   final database = await _open(config);
   if (database == null) {
     stdout.writeln('No DATABASE_URL set: this server keeps no notes.');
@@ -144,38 +122,14 @@ Future<void> _serve(GrimoireServerConfig config) async {
   try {
     final app = createGrimoireServerApp(config, database: database);
     final setupToken = await database?.auth.newSetupToken();
-    final address =
-        (await InternetAddress.lookup(config.host)).firstOrNull ??
-        InternetAddress.loopbackIPv4;
-    final server = await app.serve(address: address, port: config.port);
-    stdout.writeln(
-      'grimoire_server listening on ${address.address}:${server.port}',
+    await serveUntilStopped(
+      app,
+      name: 'grimoire_server',
+      address: address,
+      port: config.port,
+      hints: [if (setupToken != null) _setupHint(setupToken, config)],
     );
-    if (setupToken != null) {
-      stdout.writeln(_setupHint(setupToken, config));
-    }
-    await _untilStopped();
-    await app.close();
   } finally {
     await database?.close();
-  }
-}
-
-Future<void> _untilStopped() async {
-  final stopped = Completer<void>();
-  final signals = [
-    for (final signal in [
-      ProcessSignal.sigint,
-      if (!Platform.isWindows) ProcessSignal.sigterm,
-    ])
-      signal.watch().listen((_) {
-        if (!stopped.isCompleted) {
-          stopped.complete();
-        }
-      }),
-  ];
-  await stopped.future;
-  for (final signal in signals) {
-    await signal.cancel();
   }
 }

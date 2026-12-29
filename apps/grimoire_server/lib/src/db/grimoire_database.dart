@@ -24,13 +24,7 @@ final class GrimoireDatabase._(
       authMigrations(authMigrationsFolder),
       MigrationSource.fromDirectory('grimoire', migrations),
     ];
-    final pool = openDatabase(url);
-    try {
-      await migrate(pool, sources);
-    } on Object {
-      await pool.close();
-      rethrow;
-    }
+    final pool = await openMigratedDatabase(url, sources);
     return GrimoireDatabase._(pool, hasher: hasher, clock: clock);
   }
 

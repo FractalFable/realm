@@ -1,12 +1,8 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:postgres/postgres.dart' show PgException;
-import 'package:realm_core/realm_core.dart'
-    show IntegrationProvider, parseHttpUri;
+import 'package:realm_core/realm_core.dart' show IntegrationProvider;
 import 'package:realm_server_kit/realm_server_kit.dart';
-import 'package:relic/relic.dart';
 import 'package:tavern_core/tavern_core.dart'
     show TavernFeature, VenueCapabilities, WeatherPlace, WeatherSource;
 import 'package:tavern_protocol/tavern_protocol.dart' show FeaturesDto;
@@ -22,63 +18,17 @@ Usage:
                                      passwords, and prints a link to set up a
                                      new one.''';
 
-Future<void> main(List<String> args) async {
-  try {
-    await switch (args) {
-      [] => _serve(),
-      ['import-menu', final file] => _importMenu(File(file)),
-      ['import-venue', final file] => _importVenue(File(file)),
-      ['reset-admin'] => _resetAdmin(),
-      _ => throw const FormatException(_usage),
-    };
-  } on FormatException catch (e) {
-    _fail(e.message);
-    // Realm's startup checks report a bad setup this way.
-    // ignore: avoid_catching_errors
-  } on StateError catch (e) {
-    _fail(e.message);
-  } on PgException catch (e) {
-    _fail('Database error: ${e.message}');
-  } on TimeoutException {
-    _fail('The database did not answer in time.');
-  } on IOException catch (e) {
-    // Names the address or port, never the database URL. TLS errors have line
-    // breaks in them.
-    _fail('$e'.replaceAll(RegExp(r'\s+'), ' '));
-  }
-}
+Future<void> main(List<String> args) => runServerProgram(
+  () => switch (args) {
+    [] => _serve(),
+    ['import-menu', final file] => _importMenu(File(file)),
+    ['import-venue', final file] => _importVenue(File(file)),
+    ['reset-admin'] => _resetAdmin(),
+    _ => throw const FormatException(_usage),
+  },
+);
 
-/// The variable [name], or `null` if it is unset or blank, as Docker Compose
-/// passes on a variable that nobody filled in.
-String? _setting(String name) {
-  final value = Platform.environment[name]?.trim() ?? '';
-  return value.isEmpty ? null : value;
-}
-
-/// Reads a setting that is `true` or `false`. A typing mistake must not turn
-/// something on or off unnoticed.
-bool _readSwitch(String name, {required bool ifUnset}) => switch (_setting(
-  name,
-)) {
-  null => ifUnset,
-  'true' => true,
-  'false' => false,
-  final other => throw StateError('$name must be true or false, not "$other".'),
-};
-
-int _readPort() {
-  final text = _setting('PORT') ?? '8080';
-  final port = int.tryParse(text);
-  if (port == null || port < 0 || port > 65535) {
-    throw StateError('PORT must be a number from 0 to 65535, not "$text".');
-  }
-  return port;
-}
-
-void _fail(String message) {
-  stderr.writeln(message);
-  exitCode = 1;
-}
+final _settings = ServerSettings(Platform.environment);
 
 /// Tavern's database, or `null` if none is configured.
 Future<TavernDatabase?> _openDatabase({Uri? publicUrl}) => TavernDatabase.open(
@@ -126,7 +76,7 @@ Future<void> _importVenue(File file) async {
 
 Future<void> _resetAdmin() async {
   // Before anyone is signed out.
-  final publicUrl = _readPublicUrl();
+  final publicUrl = _settings.publicUrl;
   await _withDatabase((database) async {
     final token = await database.auth.resetAdmins();
     stdout.writeln(
@@ -136,38 +86,10 @@ Future<void> _resetAdmin() async {
   });
 }
 
-/// Where people reach this server, or `null` if the operator has not said.
-Uri? _readPublicUrl() {
-  final text = _setting('PUBLIC_URL');
-  if (text == null) {
-    return null;
-  }
-  try {
-    final url = parseHttpUri(
-      text,
-      'PUBLIC_URL',
-      allowFragment: false,
-      allowQuery: false,
-    );
-    // The apps and their cookies need the root of the address.
-    if (url.path.isEmpty || url.path == '/') {
-      return url;
-    }
-    // Realm's validation reports a bad value this way.
-    // ignore: avoid_catching_errors
-  } on ArgumentError {
-    // Explained below.
-  }
-  throw StateError(
-    'PUBLIC_URL must be the address of this server without a path, such as '
-    'https://example.com, not "$text".',
-  );
-}
-
 /// Something on this computer that plays an outside service in tests. Never
 /// anywhere else, because it decides which bills are paid, or gets to know guests.
 Uri? _readStandIn(String name) {
-  final text = _setting(name);
+  final text = _settings.read(name);
   if (text == null) {
     return null;
   }
@@ -217,11 +139,12 @@ const _switches = {
     }
   }
 
-  final timeZone = _setting('TIME_ZONE');
+  final timeZone = _settings.read('TIME_ZONE');
   final wanted = {
     for (final MapEntry(key: feature, value: (name, ifUnset))
         in _switches.entries)
-      if (read(feature, () => _readSwitch(name, ifUnset: ifUnset)) ?? false)
+      if (read(feature, () => _settings.readSwitch(name, ifUnset: ifUnset)) ??
+          false)
         feature,
   };
   if (wanted.contains(TavernFeature.takeaway) && timeZone == null) {
@@ -238,7 +161,7 @@ const _switches = {
     .weather,
     () => _readWeatherSource(hasPublicUrl: hasPublicUrl),
   );
-  if (_setting('WEATHER_LOCATION') == null) {
+  if (_settings.read('WEATHER_LOCATION') == null) {
     problems.remove(TavernFeature.weather); // Nobody has asked for it yet.
   }
   final place = read(.weather, _readWeatherPlace);
@@ -255,7 +178,7 @@ const _switches = {
 }
 
 WeatherPlace? _readWeatherPlace() {
-  final text = _setting('WEATHER_LOCATION');
+  final text = _settings.read('WEATHER_LOCATION');
   return text == null
       ? null
       : WeatherPlace.tryParse(text) ??
@@ -266,7 +189,7 @@ WeatherPlace? _readWeatherPlace() {
 }
 
 WeatherSource _readWeatherSource({required bool hasPublicUrl}) =>
-    switch (_setting('WEATHER_SOURCE')) {
+    switch (_settings.read('WEATHER_SOURCE')) {
       null || 'met-norway' when hasPublicUrl => .metNorway,
       null || 'met-norway' => throw StateError(
         'WEATHER_LOCATION needs PUBLIC_URL too, because MET Norway wants to '
@@ -343,8 +266,8 @@ Future<void> _serve() async {
   // address can still fail after that. This is
   // accepted: migrations only add things, so an older server keeps working and
   // the next start carries on.
-  final menuFile = _setting('TAVERN_MENU_FILE');
-  final venueFile = _setting('TAVERN_VENUE_FILE');
+  final menuFile = _settings.read('TAVERN_MENU_FILE');
+  final venueFile = _settings.read('TAVERN_VENUE_FILE');
   if (readSecret(Platform.environment, 'DATABASE_URL') != null) {
     for (final (name, file, command) in [
       ('TAVERN_MENU_FILE', menuFile, 'import-menu'),
@@ -358,12 +281,10 @@ Future<void> _serve() async {
       }
     }
   }
-  final port = _readPort();
-  final publicUrl = _readPublicUrl();
-  final host = _setting('HOST') ?? '127.0.0.1';
-  final address =
-      (await InternetAddress.lookup(host)).firstOrNull ??
-      InternetAddress.loopbackIPv4;
+  final port = _settings.readPort();
+  final trustProxy = _settings.trustProxy;
+  final publicUrl = _settings.publicUrl;
+  final address = await lookUpHost(_settings.host);
   final venue = venueFile == null ? null : readVenueFile(File(venueFile));
   final besteronStandIn = _readStandIn('BESTERON_STAND_IN');
   final messagesStandIn = _readStandIn('MESSAGES_STAND_IN');
@@ -460,7 +381,7 @@ Future<void> _serve() async {
       capabilities: () =>
           features?.capabilities ??
           VenueCapabilities(itemOptionsEnabled: defaults.isOn(.itemOptions)),
-      trustProxy: _setting('TRUST_PROXY') == 'true',
+      trustProxy: trustProxy,
     );
     final unreadableKeys =
         await database?.integrations.useNewestMasterKey() ?? const [];
@@ -470,10 +391,11 @@ Future<void> _serve() async {
     await _forgetGuests(reservations);
     database?.fiscalWorker.start();
     database?.tillSalesWorker.start();
-    await _serveUntilStopped(
+    await serveUntilStopped(
       app,
-      address,
-      port,
+      name: 'tavern_server',
+      address: address,
+      port: port,
       everyMinute: () async {
         await features?.catchUp();
         await [
@@ -504,50 +426,4 @@ Future<void> _serve() async {
     // Open connections would keep the program running after a failed start.
     await database?.close();
   }
-}
-
-Future<void> _serveUntilStopped(
-  RelicApp app,
-  InternetAddress address,
-  int port, {
-  required List<String> hints,
-  required Future<void> Function() everyMinute,
-}) async {
-  final server = await app.serve(
-    address: address,
-    port: port,
-    // By default only 128 can connect at once, and a phone that finds no room
-    // waits for a second.
-    backlog: 1024,
-  );
-  stdout.writeln(
-    'tavern_server listening on ${address.address}:${server.port}',
-  );
-  hints.forEach(stdout.writeln);
-
-  final shutdown = Completer<void>();
-  final subs = <StreamSubscription<ProcessSignal>>[
-    ProcessSignal.sigint.watch().listen((_) {
-      if (!shutdown.isCompleted) {
-        shutdown.complete();
-      }
-    }),
-    if (!Platform.isWindows)
-      ProcessSignal.sigterm.watch().listen((_) {
-        if (!shutdown.isCompleted) {
-          shutdown.complete();
-        }
-      }),
-  ];
-
-  final timer = Timer.periodic(
-    const Duration(minutes: 1),
-    (_) => unawaited(everyMinute()),
-  );
-  await shutdown.future;
-  timer.cancel();
-  for (final sub in subs) {
-    await sub.cancel();
-  }
-  await app.close();
 }

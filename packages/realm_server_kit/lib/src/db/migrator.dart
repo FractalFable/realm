@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:meta/meta.dart';
 import 'package:postgres/postgres.dart';
 
+import 'database.dart';
+
 /// One numbered SQL file.
 @immutable
 class const Migration._({
@@ -239,3 +241,20 @@ VALUES (@source, @version, @fileName, $_checksum)'''),
     'sql': migration.sql,
   },
 );
+
+/// Opens the database at [url] as [openDatabase] does, and applies what is
+/// missing of [sources] as [migrate] does. If that fails, it closes the
+/// connections again, or they would keep the program running.
+Future<Pool<void>> openMigratedDatabase(
+  String url,
+  List<MigrationSource> sources,
+) async {
+  final pool = openDatabase(url);
+  try {
+    await migrate(pool, sources);
+  } on Object {
+    await pool.close();
+    rethrow;
+  }
+  return pool;
+}
