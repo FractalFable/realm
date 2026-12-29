@@ -131,6 +131,9 @@ void main() {
       'ciphertextBase64': text,
     };
     expect(decodeBlob(withText(_bytes(maxBlobBytes))).revision, 2);
+    // An import leaves room for the seal, and for what later saves add.
+    expect(maxNoteBytes, lessThan(maxBlobBytes - 500));
+    expect(maxNotes, maxBlobsPerVault);
     expect(
       () => decodeBlob(withText(_bytes(maxBlobBytes + 1))),
       throwsArgumentError,
