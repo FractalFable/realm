@@ -9,6 +9,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
+import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
@@ -66,6 +67,7 @@ final class CorsairDependencies {
     this.matchReplays,
     this.localMatches,
     this.matchLogs,
+    this.openBot,
     this.resultRepository,
     this.storage,
     this.cardPictures,
@@ -202,6 +204,7 @@ final class CorsairDependencies {
       matchReplays: ApiMatchReplayRepository(api),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
+      openBot: openBotThinker,
       storage: storage,
       branding: branding,
       cardPictures: openCardPictureStore('corsair'),
@@ -250,6 +253,10 @@ final class CorsairDependencies {
   /// Where the private logs of the last solo matches stay for a report, or
   /// `null` to keep none.
   final MatchLogStore? matchLogs;
+
+  /// Opens another thread for the bot of matches on this device. Without it,
+  /// the page stops while the bot thinks.
+  final OpenBotThinker? openBot;
 
   /// Where the solo modes keep their progress and their unfinished matches, or
   /// `null` to forget both with the page.

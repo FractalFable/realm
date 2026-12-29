@@ -49,11 +49,12 @@ ThinkingThread _worker(
   Timer? next;
   void send() {
     try {
+      final time = Stopwatch()..start();
       while (pieces.moveNext()) {
         worker.postMessage(pieces.current.toJS);
         // All at once would stop the page for up to a second on a phone. A
         // hidden page draws nothing, but gets its timers only once a second.
-        if (!document.hidden) {
+        if (!document.hidden && time.elapsedMilliseconds >= 8) {
           next = Timer(Duration.zero, send);
           return;
         }

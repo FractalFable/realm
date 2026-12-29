@@ -104,6 +104,7 @@ class ModeMatchScreen extends StatefulWidget {
     required this.onLeave,
     required this.leaveLabel,
     super.key,
+    this.openBotThinker,
     this.onlyContinues = false,
   });
 
@@ -128,6 +129,9 @@ class ModeMatchScreen extends StatefulWidget {
   /// What the button for [onLeave] says at the end of the match.
   final String leaveLabel;
 
+  /// Opens another thread for the bot, see [TableCubit].
+  final OpenBotThinker? openBotThinker;
+
   /// Whether to leave at once if [match] has not begun, as when the page was
   /// loaded again after its end.
   final bool onlyContinues;
@@ -143,6 +147,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     localMatches: LocalMatchStore(widget.storage, slot: _match.slot),
     matchLogs: MatchLogStore(widget.storage),
     appVersion: appVersion,
+    openBotThinker: widget.openBotThinker,
     opponentStepInterval: opponentStepInterval,
   );
   bool _hasEnded = false;

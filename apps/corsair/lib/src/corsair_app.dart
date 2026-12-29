@@ -512,6 +512,7 @@ class _CorsairAppState extends State<CorsairApp> {
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
+      openBotThinker: deps.openBot,
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
@@ -726,6 +727,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final match = extra is LearningMatch ? extra : open;
     final pack = learningPackOf(_activeCatalog);
     return ModeMatchScreen(
+      openBotThinker: widget.dependencies.openBot,
       storage: _modeStorage,
       playerHandle: _resolvePlayerHandle(),
       onlyContinues: extra == null || match.name != open.name,
@@ -773,6 +775,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final open = voyage.fight!;
     final fight = extra is VoyageFight ? extra : open;
     return ModeMatchScreen(
+      openBotThinker: widget.dependencies.openBot,
       storage: _modeStorage,
       playerHandle: _resolvePlayerHandle(),
       onlyContinues: extra == null || fight.id != open.id,
@@ -820,6 +823,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final open = arena.match!;
     final match = extra is ArenaMatch ? extra : open;
     return ModeMatchScreen(
+      openBotThinker: widget.dependencies.openBot,
       storage: _modeStorage,
       playerHandle: _resolvePlayerHandle(),
       onlyContinues: extra == null || match.id != open.id,
@@ -965,6 +969,7 @@ class _CorsairAppState extends State<CorsairApp> {
       localMatches: deps.localMatches,
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
+      openBotThinker: deps.openBot,
       opponentStepInterval: opponentStepInterval,
     );
     setState(() {
