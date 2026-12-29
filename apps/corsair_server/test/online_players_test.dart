@@ -88,7 +88,9 @@ void main() {
     heard.clear();
     await cleos.close();
     await becomes(ana, ['Ana*: lobby', 'ben: decks']);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    for (var tries = 0; heard.isEmpty && tries < 100; tries++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     expect(heard, [CorsairLiveEvents.playersChanged]);
   });
 
