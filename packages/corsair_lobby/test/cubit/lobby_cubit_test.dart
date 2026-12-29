@@ -845,18 +845,46 @@ void main() {
         expect(shown(cubit), isNull);
       });
 
-      test('survives a load from before signing in that ends last', () async {
+      test('comes with an older answer if the newer one is an error', () async {
+        final slow = _HeldActiveMatchRepository();
+        addTearDown(slow.dispose);
+        final cubit = LobbyCubit(slow);
+        addTearDown(cubit.close);
+        final load = cubit.load();
+        slow.answers.removeAt(0).complete(const Ok(null));
+        await load;
+
+        final older = cubit.load();
+        final newer = cubit.refreshActiveMatch();
+        slow.answers[1].complete(
+          Err(ApiError(code: .networkError, message: 'Offline.')),
+        );
+        await newer;
+        slow.answers[0].complete(Ok(match));
+        await older;
+        expect(shown(cubit), match);
+      });
+
+      test('a load from before signing in that ends last is dropped', () async {
         final slow = _HeldActiveMatchRepository();
         addTearDown(slow.dispose);
         final cubit = LobbyCubit(slow);
         addTearDown(cubit.close);
         final before = cubit.load();
+        slow
+          ..setRooms([sampleRoom()])
+          ..setReplays([sampleReplaySummary()]);
         final signedIn = cubit.load();
         slow.answers[1].complete(Ok(match));
         await signedIn;
+        final ready = cubit.state;
+        expect(shown(cubit), match);
+        expect((ready as LobbyReady).rooms, hasLength(1));
+        expect(ready.replays, hasLength(1));
+
         slow.answers[0].complete(const Ok(null));
         await before;
-        expect(shown(cubit), match);
+        expect(cubit.state, ready);
       });
     });
   });

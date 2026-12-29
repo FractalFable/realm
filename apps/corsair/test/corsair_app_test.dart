@@ -1220,7 +1220,11 @@ void main() {
       sessionStatus.accountId = 'a1';
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
       expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
-      expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);
+      // Unlike "no match", which would take away the way back into one.
+      expect(
+        (await lobbyFallback.getMyActiveMatch()).errorOrNull,
+        offlineError,
+      );
       expect(
         (await lobbyFallback.getLeaderboard()).valueOrNull?.entries,
         isEmpty,
