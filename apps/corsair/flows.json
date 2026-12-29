@@ -1024,7 +1024,11 @@
         "--tap",
         "corsair_arena_take_0",
         "--expect",
-        "2 of 50 cards"
+        "2 of 50 cards",
+        "--expect",
+        "2 copies, cost",
+        "--expect",
+        "cards with no Counter"
       ]
     },
     {

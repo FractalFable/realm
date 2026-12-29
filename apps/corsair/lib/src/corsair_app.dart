@@ -238,15 +238,21 @@ class _CorsairAppState extends State<CorsairApp> {
           ),
           GoRoute(
             path: CorsairRoutes.arena,
-            builder: (context, _) => ArenaScreen(
-              cardBuilder: (card) => _modeCard(card, isLarge: true),
-              unfinishedMatch: unfinishedModeMatch(
-                _modeStorage,
-                arenaSlot,
-                catalog: _activeCatalog,
+            builder: (context, _) => CardArtScope(
+              builder: _smallCardArt,
+              child: CardPreviewHost(
+                child: ArenaScreen(
+                  cardBuilder: (card) => _modeCard(card, isLarge: true),
+                  smallCardBuilder: _smallCard,
+                  unfinishedMatch: unfinishedModeMatch(
+                    _modeStorage,
+                    arenaSlot,
+                    catalog: _activeCatalog,
+                  ),
+                  onPlay: _openArenaMatch,
+                  onSaveDeck: (deck) => _saveDeck(context, deck),
+                ),
               ),
-              onPlay: _openArenaMatch,
-              onSaveDeck: (deck) => _saveDeck(context, deck),
             ),
           ),
           GoRoute(
@@ -677,6 +683,43 @@ class _CorsairAppState extends State<CorsairApp> {
             );
     },
   );
+
+  /// A card for a place where many have to be in sight. The mouse pointer or a
+  /// tap makes it large. It needs a [CardPreviewHost] and a [CardArtScope].
+  Widget _smallCard(CardDefinition card) => Builder(
+    builder: (context) => MergeSemantics(
+      child: Semantics(
+        label: card.nameWithId,
+        child: PreviewOnHover(
+          card: PreviewedCard(definition: card, words: _activeCatalog.words),
+          child: RealmPressable(
+            onPressed: () => unawaited(
+              CardDetailSheet.show(
+                context,
+                card: card,
+                catalog: _activeCatalog,
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: LayoutBuilder(
+                builder: (_, box) => LargeCard(
+                  definition: card,
+                  words: _activeCatalog.words,
+                  width: box.maxWidth,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _smallCardArt(
+    BuildContext context,
+    CardDefinition card,
+    Widget fallback,
+  ) => CorsairCardArt(card: card, catalog: _activeCatalog, fallback: fallback);
 
   bool _hasPicture(BuildContext context, CardDefinition card) =>
       _activeCatalog.imageUriFor(card) != null ||

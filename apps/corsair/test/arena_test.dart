@@ -70,6 +70,32 @@ void main() {
     expect(byName('corsair_arena_play'), findsOneWidget);
   });
 
+  testWidgets('a card of the deck gets large below the mouse and on a tap', (
+    tester,
+  ) async {
+    var kept = engine.chooseLeader(
+      ArenaRun(seed: 5),
+      engine.leaderOffers(ArenaRun(seed: 5)).first.id,
+    );
+    kept = engine.pick(kept, engine.offerIn(kept)!.cards.first.id);
+    ArenaStore(storage).save(kept);
+    await open(tester, at: CorsairRoutes.arena);
+    final card = byName('corsair_arena_row_${kept.deck.keys.single}');
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(card));
+    await tester.pump(CardPreviewHost.delay);
+    await tester.pump();
+    expect(byName('corsair_card_preview'), findsOneWidget);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(byName('corsair_card_preview'), findsNothing);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(byName('corsair_card_detail_close'), findsOneWidget);
+  });
+
   testWidgets('a match is played with the drafted decks, and counts', (
     tester,
   ) async {

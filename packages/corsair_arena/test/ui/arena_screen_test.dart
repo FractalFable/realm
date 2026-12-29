@@ -67,6 +67,10 @@ void main() {
             value: cubit,
             child: ArenaScreen(
               cardBuilder: (card) => Text(card.name),
+              smallCardBuilder: (card) => AspectRatio(
+                aspectRatio: 0.72,
+                child: Text(card.id, maxLines: 1),
+              ),
               onPlay: played.add,
               onSaveDeck: (deck) async {
                 saved.add(deck);
@@ -103,15 +107,38 @@ void main() {
     final first = engine.offerIn(runOf(cubit))!.cards[2];
     await tap(tester, 'corsair_arena_take_2');
     expect(find.text('2 of 50 cards'), findsOneWidget);
+    Finder inPanel(String name, String text) =>
+        find.descendant(of: byName(name), matching: find.text(text));
+    final row = 'corsair_arena_row_${first.id}';
+    expect(inPanel(row, first.id), findsOneWidget);
+    expect(inPanel(row, '2×'), findsOneWidget);
     expect(
-      find.text('2x ${first.nameWithId}, cost ${first.cost}'),
+      inPanel('corsair_arena_panel_leader', runOf(cubit).leaderId!),
       findsOneWidget,
     );
+    for (final counter in {0, 1000, 2000, first.counter}) {
+      final count = counter == first.counter ? 2 : 0;
+      expect(inPanel('corsair_arena_counter_$counter', '$count'), findsOne);
+    }
     for (var i = 0; i < 60 && runOf(cubit).deckSize < 50; i++) {
       await tap(tester, 'corsair_arena_take_0');
     }
     await tap(tester, 'corsair_arena_play');
     expect(played.single.id, cubit.match!.id);
+  });
+
+  testWidgets('a full HD screen shows all of a whole deck at once', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      run: after(engine, drafted(engine), hasWon: true),
+      // Without the frame of the app.
+      size: const Size(1830, 950),
+    );
+    final panel = tester.getRect(byName('corsair_arena_deck_panel'));
+    expect(panel.width, 480);
+    expect(panel.bottom, lessThan(950));
   });
 
   testWidgets('a phone shows the three cards side by side', (tester) async {

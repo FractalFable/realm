@@ -17,6 +17,9 @@ class const ArenaScreen({
   /// Draws a card.
   required final ArenaCardBuilder cardBuilder,
 
+  /// Draws a card so small that only its picture and its numbers matter.
+  required final ArenaCardBuilder smallCardBuilder,
+
   /// Opens the table for a match.
   required final void Function(ArenaMatch match) onPlay,
 
@@ -81,7 +84,7 @@ class const ArenaScreen({
             maxWidth: switch (stage) {
               .match => 860,
               .leader || .over => cardPageWidth,
-              .draft || .trade => 1480,
+              .draft || .trade => 1520,
             },
           ),
           child: RealmSelectionArea(
@@ -97,6 +100,7 @@ class const ArenaScreen({
                 // Such a run always has room for another card.
                 offer: engine.offerIn(run)!,
                 cardBuilder: cardBuilder,
+                smallCardBuilder: smallCardBuilder,
               ),
               .match => ArenaMatchView(
                 run: run,
