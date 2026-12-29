@@ -2,7 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../cubit/arena_cubit.dart';
+import '../cubit/arena_game.dart';
 import 'arena_parts.dart';
 
 /// Shows the whole deck of [run].
@@ -36,18 +36,19 @@ Future<void> showArenaDeck(
   ),
 );
 
-/// Lets the player choose which card of the deck of [run] leaves for [takes].
+/// Lets the player choose which card of the deck of [view] leaves for [takes].
 Future<void> chooseWhatLeaves(
   BuildContext context, {
-  required ArenaCubit cubit,
-  required ArenaRun run,
+  required ArenaGame game,
+  required ArenaView view,
   required CardDefinition takes,
   required ArenaCardBuilder cardBuilder,
 }) => showRealmPage<void>(
   context: context,
   canDismiss: true,
   builder: (context) {
-    final engine = cubit.engine;
+    final ArenaGame(:engine) = game;
+    final ArenaView(:run) = view;
     int copies(CardDefinition card) =>
         engine.copiesToTrade(run, takes: takes.id, gives: card.id);
     return ArenaPage(
@@ -74,15 +75,9 @@ Future<void> chooseWhatLeaves(
                           'of ${card.nameWithId}',
                       kind: RealmButton.soft,
                       onPressed: () {
-                        cubit.act(
-                          // Only for the offer that the player has seen.
-                          (now) => now.steps == run.steps
-                              ? engine.trade(
-                                  now,
-                                  takes: takes.id,
-                                  gives: card.id,
-                                )
-                              : now,
+                        game.take(
+                          TradeArenaCard(takes: takes.id, gives: card.id),
+                          seen: view,
                         );
                         Navigator.pop(context);
                       },
@@ -96,8 +91,12 @@ Future<void> chooseWhatLeaves(
   },
 );
 
-/// Ends the run of [cubit] early, if the player is sure.
-Future<void> askToRetire(BuildContext context, ArenaCubit cubit) async {
+/// Ends the run of [view] early, if the player is sure.
+Future<void> askToRetire(
+  BuildContext context, {
+  required ArenaGame game,
+  required ArenaView view,
+}) async {
   final isSure = await showRealmDialog<bool>(
     context: context,
     builder: (context) => RealmDialog(
@@ -123,6 +122,6 @@ Future<void> askToRetire(BuildContext context, ArenaCubit cubit) async {
     ),
   );
   if (isSure ?? false) {
-    cubit.act(cubit.engine.retire);
+    game.take(const RetireFromArena(), seen: view);
   }
 }

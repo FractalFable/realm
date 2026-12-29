@@ -4,12 +4,12 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../cubit/arena_cubit.dart';
-import '../cubit/arena_state.dart';
+import '../cubit/arena_game.dart';
 import 'arena_dialogs.dart';
 import 'arena_parts.dart';
 
-class const _Title(final String text) extends StatelessWidget {
+/// What a page of the arena is about.
+class const ArenaTitle(final String text, {super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Semantics(header: true, child: Text(text, style: context.texts.title));
@@ -17,19 +17,19 @@ class const _Title(final String text) extends StatelessWidget {
 
 /// Explains the arena and lets the player choose a Leader.
 class const ArenaLeaderView({
-  required final ArenaCubit cubit,
-  required final ArenaUnderway state,
+  required final ArenaGame game,
+  required final ArenaView view,
   required final ArenaCardBuilder cardBuilder,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ArenaCubit(:engine) = cubit;
+    final ArenaGame(:engine) = game;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
       children: [
-        const _Title('Draft a deck for the arena'),
+        const ArenaTitle('Draft a deck for the arena'),
         Text(
           'Choose one of three cards again and again until you have a deck of '
           '${engine.deckSize}. Rare cards turn up on the way. Then play until '
@@ -37,13 +37,13 @@ class const ArenaLeaderView({
           'each match you can trade some of your cards for better ones, and '
           'your opponents get stronger with each win.',
         ),
-        if (state.best case final best?)
+        if (view.best case final best?)
           Text(
             'Your best run: ${counted(best, 'win')}',
             key: const ValueKey('corsair_arena_best'),
             style: context.texts.label,
           ),
-        if (state.replacesRun)
+        if (view.replacesRun)
           const RealmTag(
             key: ValueKey('corsair_arena_replaces'),
             tone: .attention,
@@ -61,12 +61,11 @@ class const ArenaLeaderView({
           ),
         ),
         Appearing(
-          key: ValueKey(state.run.seed),
+          key: ValueKey(view.id),
           child: ArenaGrid(
             isChoice: true,
             children: [
-              for (final (index, leader)
-                  in engine.leaderOffers(state.run).indexed)
+              for (final (index, leader) in view.leaders.indexed)
                 ArenaCard(
                   picture: cardBuilder(leader),
                   captions: [colorsText(leader)],
@@ -75,8 +74,12 @@ class const ArenaLeaderView({
                     label: 'Choose',
                     semanticsLabel: 'Choose ${leader.nameWithId}',
                     kind: RealmButton.new,
-                    onPressed: () =>
-                        cubit.act((run) => engine.chooseLeader(run, leader.id)),
+                    onPressed: view.isBusy
+                        ? null
+                        : () => game.take(
+                            ChooseArenaLeader(leader.id),
+                            seen: view,
+                          ),
                   ),
                 ),
             ],
@@ -89,9 +92,10 @@ class const ArenaLeaderView({
 
 /// Three cards to choose from, in the draft and after a match.
 class const ArenaOfferView({
-  required final ArenaCubit cubit,
-  required final ArenaRun run,
-  required final ArenaOffer offer,
+  required final ArenaGame game,
+
+  /// Has an offer.
+  required final ArenaView view,
   required final ArenaCardBuilder cardBuilder,
 
   /// Draws the cards of the deck.
@@ -111,17 +115,13 @@ class const ArenaOfferView({
       (room - _gap - 3 * _widestOffer - 2 * ArenaGrid.gap).clamp(340, 480);
 
   void _take(BuildContext context, CardDefinition card) {
-    final engine = cubit.engine;
-    if (engine.stageOf(run) == .draft) {
-      // Only from the offer that the player has seen.
-      cubit.act(
-        (now) => now.steps == run.steps ? engine.pick(now, card.id) : now,
-      );
+    if (game.engine.stageOf(view.run) == .draft) {
+      game.take(PickArenaCard(card.id), seen: view);
     } else {
       chooseWhatLeaves(
         context,
-        cubit: cubit,
-        run: run,
+        game: game,
+        view: view,
         takes: card,
         cardBuilder: cardBuilder,
       ).ignore();
@@ -130,13 +130,15 @@ class const ArenaOfferView({
 
   @override
   Widget build(BuildContext context) {
-    final engine = cubit.engine;
+    final ArenaGame(:engine) = game;
+    final ArenaView(:run) = view;
+    final offer = view.offer!;
     final isDraft = engine.stageOf(run) == .draft;
     final offers = Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
       children: [
-        _Title(
+        ArenaTitle(
           isDraft
               ? 'Choose a card'
               : run.wonLast
@@ -176,7 +178,7 @@ class const ArenaOfferView({
           ],
         ),
         Appearing(
-          key: ValueKey('${run.seed}/${run.steps}'),
+          key: ValueKey('${view.id}/${run.steps}'),
           child: Column(
             crossAxisAlignment: .stretch,
             spacing: 16,
@@ -199,7 +201,9 @@ class const ArenaOfferView({
                         semanticsLabel:
                             'Take ${counted(engine.copiesOf(run, card.id), 'copy', 'copies')} of ${card.nameWithId}',
                         kind: RealmButton.new,
-                        onPressed: () => _take(context, card),
+                        onPressed: view.isBusy
+                            ? null
+                            : () => _take(context, card),
                       ),
                     ),
                 ],
@@ -210,10 +214,9 @@ class const ArenaOfferView({
                     name: 'corsair_arena_skip',
                     label: 'Take None of Them',
                     kind: RealmButton.quiet,
-                    onPressed: () => cubit.act(
-                      (now) =>
-                          now.steps == run.steps ? engine.skipTrade(now) : now,
-                    ),
+                    onPressed: view.isBusy
+                        ? null
+                        : () => game.take(const SkipArenaTrade(), seen: view),
                   ),
                 ),
             ],
@@ -247,6 +250,12 @@ class const ArenaOfferView({
   }
 }
 
+/// How many matches the player of [run] can still lose.
+String lossesText(ArenaRun run) => run.losses == maxArenaLosses - 1
+    ? 'If you lose this one, your run is over.'
+    : 'You can lose '
+          '${counted(maxArenaLosses - run.losses - 1, 'more match', 'more matches')} without ending your run.';
+
 /// Introduces an opponent before a match.
 class const ArenaMatchView({
   required final ArenaRun run,
@@ -268,7 +277,7 @@ class const ArenaMatchView({
       spacing: 12,
       children: [
         RealmTag(child: Text('Match ${run.wins + run.losses + 1}')),
-        _Title(leader.nameWithId),
+        ArenaTitle(leader.nameWithId),
         Text(
           'Your opponent has drafted a deck, too'
           '${run.wins == 0 ? '' : ', and has won '
@@ -281,13 +290,7 @@ class const ArenaMatchView({
             .planning => 'very well, and plan ahead',
           }}.',
         ),
-        Text(
-          run.losses == maxArenaLosses - 1
-              ? 'If you lose this one, your run is over.'
-              : 'You can lose '
-                    '${counted(maxArenaLosses - run.losses - 1, 'more match', 'more matches')} without ending your run.',
-          style: context.texts.small,
-        ),
+        Text(lossesText(run), style: context.texts.small),
         ArenaButton(
           name: 'corsair_arena_play',
           label: isOpen ? 'Continue Match' : 'Play',
@@ -332,23 +335,23 @@ class const ArenaMatchView({
 
 /// The result of a run, with what can become of its deck.
 class const ArenaOverView({
-  required final ArenaCubit cubit,
-  required final ArenaUnderway state,
+  required final ArenaGame game,
+  required final ArenaView view,
   required final ArenaCardBuilder cardBuilder,
   required final Future<bool> Function(DeckList deck) onSaveDeck,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final engine = cubit.engine;
-    final run = state.run;
+    final ArenaGame(:engine) = game;
+    final ArenaView(:run) = view;
     final id = run.leaderId;
     final leader = id == null ? null : engine.catalog.require(id);
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
       children: [
-        _Title(
+        ArenaTitle(
           run.wins >= maxArenaWins
               ? 'You have won the arena!'
               : 'Your run is over',
@@ -356,7 +359,7 @@ class const ArenaOverView({
         Text(
           '${counted(run.wins, 'win')} and '
           '${counted(run.losses, 'loss', 'losses')}. Your best run: '
-          '${counted(state.best ?? run.wins, 'win')}.',
+          '${counted(view.best ?? run.wins, 'win')}.',
           key: const ValueKey('corsair_arena_result'),
         ),
         Wrap(
@@ -368,12 +371,12 @@ class const ArenaOverView({
               label: 'New Run',
               icon: RealmIcons.play,
               kind: RealmButton.new,
-              onPressed: cubit.startAgain,
+              onPressed: view.isBusy ? null : game.startAgain,
             ),
             // An unfinished draft is no deck that anybody could play with.
             if (leader != null && run.deckSize >= engine.deckSize)
               _SaveButton(
-                key: ValueKey(run.seed),
+                key: ValueKey(view.id),
                 onSave: () => onSaveDeck(
                   engine.deckOf(run, name: 'Arena: ${leader.nameWithId}'),
                 ),
