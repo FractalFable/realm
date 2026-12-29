@@ -54,6 +54,9 @@ abstract final class CorsairRoutes {
   /// The arena, in which a player drafts a deck.
   static const String arena = '/arena';
 
+  /// The arena against people.
+  static const String arenaOnline = '/arena/online';
+
   /// The match that the player of [arena] is about to have.
   static const String arenaMatch = '/arena/match';
 

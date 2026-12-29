@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
@@ -70,6 +71,7 @@ final class CorsairDependencies {
     this.matchLogs,
     this.openBot,
     this.resultRepository,
+    this.onlineArenaRepository,
     this.storage,
     this.cardPictures,
     this.branding,
@@ -87,6 +89,7 @@ final class CorsairDependencies {
     LobbyRepository? lobbyRepository,
     CardListRepository? cardListRepository,
     ResultRepository? resultRepository,
+    OnlineArenaRepository? onlineArenaRepository,
     MatchSessionRepository? matchRepository,
     MatchReplayRepository? matchReplays,
     LocalMatchStore? localMatches,
@@ -112,6 +115,7 @@ final class CorsairDependencies {
       lobbyRepository: fakeLobby,
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       resultRepository: resultRepository,
+      onlineArenaRepository: onlineArenaRepository,
       matchRepository: fakeMatch,
       matchReplays: matchReplays,
       localMatches: localMatches,
@@ -201,6 +205,11 @@ final class CorsairDependencies {
         isSignedIn: () => sessionStatus.isSignedIn,
         isServerGone: () => sessionStatus.isServerGone,
       ),
+      onlineArenaRepository: ApiOnlineArenaRepository(
+        api,
+        isSignedIn: () => sessionStatus.isSignedIn,
+        isServerGone: () => sessionStatus.isServerGone,
+      ),
       matchRepository: matchRepository,
       matchReplays: ApiMatchReplayRepository(api),
       matchPictures: ApiMatchPictureRepository(api),
@@ -241,6 +250,9 @@ final class CorsairDependencies {
   /// How the matches of the player ended, or `null` for only those that
   /// [matchLogs] knows.
   final ResultRepository? resultRepository;
+
+  /// The runs in the arena against people, or `null` without a server.
+  final OnlineArenaRepository? onlineArenaRepository;
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;
