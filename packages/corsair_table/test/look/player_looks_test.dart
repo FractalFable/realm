@@ -82,6 +82,7 @@ void main() {
       theirArrowColor: .green,
       aimColor: .white,
       glow: .flames,
+      sparks: .ribbons,
       appColor: .rose,
       brightness: .dark,
     );
@@ -106,6 +107,7 @@ void main() {
       'theirArrowColor': 4,
       'aimColor': 5,
       'glow': 'disco',
+      'sparks': 7,
       'appColor': 'infrared',
       'brightness': 3,
     });

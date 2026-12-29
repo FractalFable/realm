@@ -65,8 +65,8 @@ class const _SettingsPage({
               id: 'corsair_settings_looks',
               title: 'Look of the table',
               subtitle:
-                  'Playmats, sleeves, the attack arrow, the glow, and your own '
-                  'pictures for cards',
+                  'Playmats, sleeves, the attack arrow, the glow, particles, and '
+                  'your own pictures for cards',
               icon: RealmIcons.palette,
               onPressed: () => unawaited(showLooksPage(context, looks)),
             ),

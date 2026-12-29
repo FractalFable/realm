@@ -4,14 +4,44 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 import 'band_mesh.dart';
 import 'card_tile.dart';
 import 'custom_frame.dart' show sparkChance;
+import 'waiting_ring.dart';
+
+/// Particles over a card with [colors] while [isOn], in the style that the
+/// player chose. For people who want less motion, there are none.
+class const CardSparks({
+  required final List<CardColor> colors,
+  final bool isOn = true,
+
+  /// Shows this style, and not the one that the player chose.
+  final SparkStyle? sample,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => WaitingPulse(
+    isOn: isOn,
+    builder: (context, pulse) => pulse == null
+        ? const SizedBox.shrink()
+        : CustomPaint(
+            key: const ValueKey('corsair_card_sparks'),
+            painter: CardSparksPainter(
+              style: sample ?? LookScope.of(context).sparks,
+              pulse: pulse,
+              colors: colors,
+            ),
+          ),
+  );
+}
 
 /// What rises from the buttons of a card with every beat and goes out over the
-/// card. Each color has something of its own: embers, leaves, bubbles, stars,
-/// smoke, and lightning. A card with two colors has the first on its left half.
+/// card. A card with two colors has the first on its left half.
 class CardSparksPainter({
+  required final SparkStyle style,
+
   /// Each beat, from 0 to 1.
   required final Animation<double> pulse,
 
@@ -20,7 +50,7 @@ class CardSparksPainter({
 }) extends CustomPainter {
   this : super(repaint: pulse);
 
-  static const _count = 26;
+  static const _count = 28;
   static const _white = Color(0xFFFFFFFF);
 
   @override
@@ -37,29 +67,132 @@ class CardSparksPainter({
     canvas.restore();
 
     final mesh = Mesh(_white);
+    switch (style) {
+      case .colors:
+        _addSparks(mesh, size, time, _addOwn);
+      case .magic:
+        _addSparks(mesh, size, time, _addMagic);
+      case .ribbons:
+        _addRibbon(mesh, size, time, ribbon: 0);
+        _addRibbon(mesh, size, time, ribbon: 1);
+    }
+    mesh.drawOn(canvas);
+  }
+
+  static void _addSparks(
+    Mesh mesh,
+    Size size,
+    double time,
+    void Function(Mesh mesh, _Spark spark) add,
+  ) {
     for (var index = 0; index < _count; index++) {
       // All of them are out before the beat ends.
       final start = sparkChance(index, 1) * 0.46;
       final age = (time - start) / (0.42 + 0.1 * sparkChance(index, 2));
       if (age <= 0 || age >= 1) continue;
       final across = 0.06 + 0.88 * sparkChance(index, 3);
-      final spark = _Spark(index, age, across, size);
-      switch (_colorAt(across)) {
-        case .red:
-          _addEmber(mesh, spark);
-        case .green:
-          _addLeaf(mesh, spark);
-        case .blue:
-          _addBubble(mesh, spark);
-        case .purple:
-          _addStar(mesh, spark);
-        case .black:
-          _addSmoke(mesh, spark);
-        case .yellow:
-          _addLightning(mesh, spark);
+      add(mesh, _Spark(index, age, across, size));
+    }
+  }
+
+  /// What only the color of the card has.
+  void _addOwn(Mesh mesh, _Spark spark) => switch (_colorAt(spark.across)) {
+    .red => _addEmber(mesh, spark),
+    .green => _addLeaf(mesh, spark),
+    .blue => _addBubble(mesh, spark),
+    .purple => _addStar(mesh, spark),
+    .black => _addSmoke(mesh, spark),
+    .yellow => _addLightning(mesh, spark),
+  };
+
+  /// Stars and lights with tails.
+  void _addMagic(Mesh mesh, _Spark spark) {
+    final color = _vivid(_colorAt(spark.across));
+    _addTail(mesh, spark, color, _white, steps: 6);
+    if (spark.index % 3 > 0) {
+      return _addDot(mesh, spark.at, spark.size, color, spark.strength);
+    }
+    final twinkle = 0.75 + 0.25 * math.sin(spark.age * 25);
+    final radius = spark.size * 7 * twinkle;
+    _addTwinkle(mesh, spark.at, radius, color, spark.strength);
+  }
+
+  /// One of two ribbons of light that wind up around the card, and what falls
+  /// off it.
+  void _addRibbon(Mesh mesh, Size size, double time, {required int ribbon}) {
+    const steps = 44;
+    const length = 0.62;
+    const sparks = 16;
+    final unit = size.width / 114;
+    final color = _vivid(
+      colors.isEmpty ? .black : colors[ribbon % colors.length],
+    );
+    final strength = _strengthAt(time);
+    double angleAt(double up) => up * 9 + ribbon * math.pi;
+    Offset placeAt(double up) => Offset(
+      size.width * (0.5 + 0.53 * math.cos(angleAt(up))),
+      size.height * (0.95 - 0.98 * up + 0.045 * math.sin(angleAt(up))),
+    );
+    // Behind the card, it is nearly gone.
+    double frontAt(double up) => 0.5 + 0.5 * math.sin(angleAt(up));
+    double headAt(double time) => 1.2 * time - 0.1;
+
+    final head = headAt(time);
+    for (final (width, power, white) in const [
+      (9.0, 0.55, 0.1),
+      (2.6, 1.0, 0.85),
+    ]) {
+      final middle = Color.lerp(color, _white, white)!;
+      for (var step = 0; step <= steps; step++) {
+        final part = step / steps;
+        final up = head - part * length;
+        final at = placeAt(up);
+        final way = placeAt(up + 0.004) - at;
+        final front = 0.12 + 0.88 * frontAt(up);
+        // It comes and goes at the ends of the card.
+        final ends = math.min(up, 1 - up) * 8;
+        if (step > 0) mesh.join(3);
+        _addAcross(
+          mesh,
+          at,
+          Offset(-way.dy, way.dx) / math.max(way.distance, 0.0001),
+          width * unit * (1.05 - part) * (0.5 + 0.5 * front),
+          power * strength * front * math.pow(1 - part, 1.3) * ends.clamp(0, 1),
+          middle: middle,
+          edge: color,
+        );
       }
     }
-    mesh.drawOn(canvas);
+    if (head > 0 && head < 1) {
+      final radius = 20 * unit * (0.5 + 0.5 * frontAt(head));
+      _addTwinkle(mesh, placeAt(head), radius, color, strength);
+    }
+    for (var index = 0; index < sparks; index++) {
+      final start = sparkChance(index, 1 + ribbon) * 0.7;
+      final age = (time - start) / 0.3;
+      final up = headAt(start);
+      if (age <= 0 || age >= 1 || up <= 0) continue;
+      final at =
+          placeAt(up) +
+          Offset(
+                22 * (sparkChance(index, 3) - 0.5),
+                (26 * sparkChance(index, 4) - 4) * age,
+              ) *
+              unit;
+      final power = math.sin(math.pi * age) * (0.3 + 0.7 * frontAt(up));
+      final chance = sparkChance(index, 5);
+      if (index % 3 == 0) {
+        _addTwinkle(mesh, at, (7 + 5 * chance) * unit, color, power);
+      } else {
+        _addDot(mesh, at, (1 + chance) * unit, color, power);
+      }
+    }
+  }
+
+  /// How strong the light of a beat is: it comes quickly, stays, and goes.
+  static double _strengthAt(double time) {
+    double ease(double part) => Curves.easeInOut.transform(part.clamp(0, 1));
+    return ease(time / 0.2) * (1 - ease((time - 0.7) / 0.3));
   }
 
   CardColor _colorAt(double across) => colors.isEmpty
@@ -77,10 +210,9 @@ class CardSparksPainter({
 
   /// Soft light that stands on the buttons and sways.
   void _addBeams(Mesh mesh, Size size, double time) {
-    double ease(double part) => Curves.easeInOut.transform(part.clamp(0, 1));
     const beams = 6;
     const steps = 4;
-    final strength = ease(time / 0.2) * (1 - ease((time - 0.7) / 0.3));
+    final strength = _strengthAt(time);
     for (var beam = 0; beam < beams; beam++) {
       final across = 0.08 + 0.17 * beam + 0.03 * math.sin(6 * time + beam * 2);
       final color = _vivid(_colorAt(across));
@@ -330,7 +462,9 @@ class CardSparksPainter({
 
   @override
   bool shouldRepaint(CardSparksPainter old) =>
-      old.pulse != pulse || !listEquals(old.colors, colors);
+      old.style != style ||
+      old.pulse != pulse ||
+      !listEquals(old.colors, colors);
 }
 
 /// One thing that rises over a [card], at one moment of its life.

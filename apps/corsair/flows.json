@@ -340,6 +340,8 @@
         "corsair_look_arrow_color_blue",
         "--tap",
         "corsair_look_glow_flames",
+        "--tap",
+        "corsair_look_sparks_ribbons",
         "--expect",
         "Look of the table",
         "--expect",

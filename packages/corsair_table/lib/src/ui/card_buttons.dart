@@ -6,7 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 import 'card_sparks.dart';
 import 'card_tile.dart';
 import 'table_effects.dart';
-import 'waiting_ring.dart';
 
 /// How large the words on a card are that is [width] wide.
 double _fontSizeFor(double width) => (width * 0.11).clamp(14, 22);
@@ -108,18 +107,7 @@ class const CardButtons({
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: WaitingPulse(
-              isOn: _isLively,
-              builder: (context, pulse) => pulse == null
-                  ? const SizedBox.shrink()
-                  : CustomPaint(
-                      key: const ValueKey('corsair_card_sparks'),
-                      painter: CardSparksPainter(
-                        pulse: pulse,
-                        colors: [...colors],
-                      ),
-                    ),
-            ),
+            child: CardSparks(colors: [...colors], isOn: _isLively),
           ),
         ),
         Align(

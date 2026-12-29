@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
+import 'package:corsair_table/src/ui/card_sparks.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/widgets.dart';
@@ -173,6 +174,20 @@ void main() {
             .sample,
         style,
       );
+    }
+  });
+
+  testWidgets('every kind of particles can be chosen', (tester) async {
+    await open(tester);
+    expect(looks.look.sparks, SparkStyle.colors);
+    for (final style in [...SparkStyle.values.skip(1), SparkStyle.colors]) {
+      await tap(tester, 'sparks_${style.name}');
+      expect(looks.look, PlayerLook(sparks: style));
+      final sample = find.descendant(
+        of: _key('sparks_${style.name}'),
+        matching: find.byType(CardSparks),
+      );
+      expect(tester.widget<CardSparks>(sample).sample, style);
     }
   });
 
