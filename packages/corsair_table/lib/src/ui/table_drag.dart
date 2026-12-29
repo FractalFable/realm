@@ -423,6 +423,7 @@ class _DragLayerState extends State<_DragLayer> with TickerProviderStateMixin {
         to: drag._goal,
         progress: ReverseAnimation(_return),
         moves: Listenable.merge([drag._pointer, drag._table?._scrolled]),
+        isMine: true, // Only cards at the bottom can be picked up.
         isSure: drag.aimedAt != null,
       );
     }

@@ -103,7 +103,57 @@ void main() {
     expect(looks.look.mine, const SideLook());
   });
 
-  testWidgets('the arrow is chosen for both sides', (tester) async {
+  testWidgets('each side gets its own arrow', (tester) async {
+    await open(tester);
+    AttackArrowPainter painterOf(Finder place) => tester
+        .widgetList<CustomPaint>(
+          find.descendant(of: place, matching: find.byType(CustomPaint)),
+        )
+        .map((paint) => paint.painter)
+        .whereType<AttackArrowPainter>()
+        .single;
+    AttackArrowPainter preview() => painterOf(
+      find.byWidgetPredicate(
+        (widget) => widget is AttackArrow && widget.sample == null,
+      ),
+    );
+    expect(find.text('For your own attacks.'), findsOneWidget);
+    await tap(tester, 'arrow_ray');
+    await tap(tester, 'arrow_color_pink');
+    await tap(tester, 'theirs');
+    expect(find.text("For your opponent's attacks."), findsOneWidget);
+    // The other side is still as it comes.
+    expect(
+      (preview().style, preview().color),
+      (ArrowStyle.map, ArrowColor.red),
+    );
+    expect(painterOf(_key('arrow_fire')).color, ArrowColor.red);
+    // How the opponent aims is not seen.
+    expect(_key('aim_color_blue'), findsNothing);
+    await tap(tester, 'arrow_fire');
+    await tap(tester, 'arrow_color_blue');
+    expect(
+      (preview().style, preview().color),
+      (ArrowStyle.fire, ArrowColor.blue),
+    );
+    await tap(tester, 'mine');
+    expect(
+      (preview().style, preview().color),
+      (ArrowStyle.ray, ArrowColor.pink),
+    );
+    expect(painterOf(_key('arrow_fire')).color, ArrowColor.pink);
+    expect(
+      looks.look,
+      const PlayerLook(
+        arrow: .ray,
+        arrowColor: .pink,
+        theirArrow: .fire,
+        theirArrowColor: .blue,
+      ),
+    );
+  });
+
+  testWidgets('every arrow can be chosen', (tester) async {
     expect(customFrameClock.isRunning, isFalse);
     await open(tester);
     expect(looks.look.arrow, ArrowStyle.map);
@@ -174,12 +224,9 @@ void main() {
       await tap(tester, 'arrow_ray');
       await tap(tester, 'arrow_color_pink');
       expectAttack(ofMine: false, isSure: true);
-      // Only the player aims.
+      await tap(tester, 'mine');
       await tap(tester, 'aim_color_blue');
       expectAttack(ofMine: true, isSure: false);
-      await tap(tester, 'arrow_color_red');
-      expectAttack(ofMine: false, isSure: true);
-      await tap(tester, 'aim_color_gold');
       await tap(tester, 'theirs');
       expectAttack(ofMine: false, isSure: true);
       await tap(tester, 'mine');

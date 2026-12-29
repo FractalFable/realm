@@ -1301,5 +1301,6 @@ class _AttackLineState extends State<_AttackLine>
     to: () => widget.table._rectOf(.card(widget.battle.targetInstanceId)),
     progress: _controller,
     moves: widget.table._scrolled,
+    isMine: widget.battle.attackerSeat == widget.table.widget.active.bottomSeat,
   );
 }

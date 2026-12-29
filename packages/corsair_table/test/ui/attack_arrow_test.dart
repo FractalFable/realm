@@ -28,6 +28,7 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     Rect to = _from,
+    bool isMine = true,
     bool isSure = true,
     bool isStill = true,
     ArrowStyle? sample,
@@ -45,6 +46,7 @@ void main() {
               to: () => to,
               progress: kAlwaysCompleteAnimation,
               moves: kAlwaysCompleteAnimation,
+              isMine: isMine,
               isSure: isSure,
               sample: sample,
             ),
@@ -213,7 +215,9 @@ void main() {
     });
   }
 
-  testWidgets('a battle has the chosen arrow', (tester) async {
+  testWidgets('a battle has the arrow of the side that attacks', (
+    tester,
+  ) async {
     final catalog = buildStarterCatalog();
     final start = GameEngine(catalog)
         .createMatch(
@@ -228,7 +232,12 @@ void main() {
     final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
     addTearDown(cubit.close);
     final looks = PlayerLooks(MemoryAppStorage())
-      ..look = const PlayerLook(arrow: .brush);
+      ..look = const PlayerLook(
+        arrow: .brush,
+        arrowColor: .blue,
+        theirArrow: .fire,
+        theirArrowColor: .green,
+      );
     addTearDown(looks.dispose);
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -249,39 +258,52 @@ void main() {
         ),
       ),
     );
-    repo.emit(
-      MatchSnapshotMessage(
-        state: projectGameState(
-          start.copyWith(
-            activePlayer: .p2,
-            phase: .main,
-            clearPrompt: true,
-            battle: ActiveBattle(
-              attackerSeat: .p2,
-              attackerInstanceId: start.p2.leader.instanceId,
-              defenderSeat: .p1,
-              targetInstanceId: start.p1.leader.instanceId,
-              step: .counter,
+    Future<void> attack(PlayerSeat attacker, {required PlayerSeat seenBy}) {
+      String leader(PlayerSeat seat) =>
+          (seat == .p1 ? start.p1 : start.p2).leader.instanceId;
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            start.copyWith(
+              activePlayer: attacker,
+              phase: .main,
+              clearPrompt: true,
+              battle: ActiveBattle(
+                attackerSeat: attacker,
+                attackerInstanceId: leader(attacker),
+                defenderSeat: attacker.opponent,
+                targetInstanceId: leader(attacker.opponent),
+                step: .counter,
+              ),
             ),
+            seenBy == .p1 ? .p1 : .p2,
           ),
-          .p1,
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
         ),
-        p1Handle: 'Alpha',
-        p2Handle: 'Beta',
-      ),
-    );
+      );
+      return tester.pump().then((_) => tester.pump());
+    }
+
+    (ArrowStyle, ArrowColor) seen() {
+      final painter = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<AttackArrowPainter>()
+          .single;
+      return (painter.style, painter.color);
+    }
+
+    // It is about who sits at the bottom, not about the seat.
+    for (final seenBy in PlayerSeat.values) {
+      await attack(seenBy, seenBy: seenBy);
+      expect(seen(), (ArrowStyle.brush, ArrowColor.blue), reason: '$seenBy');
+      await attack(seenBy.opponent, seenBy: seenBy);
+      expect(seen(), (ArrowStyle.fire, ArrowColor.green), reason: '$seenBy');
+    }
+    looks.look = looks.look.copyWith(theirArrow: .map, theirArrowColor: .red);
     await tester.pump();
-    await tester.pump();
-    ArrowStyle style() => tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((paint) => paint.painter)
-        .whereType<AttackArrowPainter>()
-        .single
-        .style;
-    expect(style(), ArrowStyle.brush);
-    looks.look = const PlayerLook();
-    await tester.pump();
-    expect(style(), ArrowStyle.map);
+    expect(seen(), (ArrowStyle.map, ArrowColor.red));
   });
 
   testWidgets('a sample stands still', (tester) async {
