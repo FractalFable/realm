@@ -120,12 +120,14 @@ class DeckForge {
   /// go best with the ones it has and with its Leader, and that give it
   /// something to play on each turn. Nothing leaves it.
   ///
-  /// Cards named in [avoid] by their base IDs don't come in. Throws
-  /// [ArgumentError] if [format] leaves too few cards.
+  /// Cards named in [avoid] by their base IDs don't come in, and with [owned],
+  /// only as many copies of each as it says. Throws [ArgumentError] if too few
+  /// cards are left, see [roomFor].
   DeckList complete(
     DeckList start, {
     GameFormat? format,
     Set<String> avoid = const {},
+    Map<String, int>? owned,
   }) {
     final leader = catalog.require(start.leaderId);
     final counts = <String, int>{};
@@ -159,7 +161,7 @@ class DeckForge {
       var missing = min(wanted, left);
       for (final card in cards) {
         final has = counts[card.baseCardId] ?? 0;
-        final room = catalog.maxCopiesFor(card.baseCardId, format: format);
+        final room = _most(card.baseCardId, format, owned);
         final count = min(missing, room - has);
         if (count > 0) {
           counts[card.baseCardId] = has + count;
@@ -191,6 +193,38 @@ class DeckForge {
     );
   }
 
+  /// How many cards could come into [start], with the limits of [complete]. If
+  /// that is fewer than it lacks, it cannot become a whole deck.
+  int roomFor(
+    DeckList start, {
+    GameFormat? format,
+    Set<String> avoid = const {},
+    Map<String, int>? owned,
+  }) {
+    final counts = <String, int>{};
+    for (final DeckEntry(:cardId, :count) in start.mainDeck) {
+      counts.update(
+        normalizeBaseCardId(cardId),
+        (n) => n + count,
+        ifAbsent: () => count,
+      );
+    }
+    var room = 0;
+    for (final card in cardsFor(catalog.require(start.leaderId))) {
+      final base = card.baseCardId;
+      if (!avoid.contains(base) && _printingFor(card, format) != null) {
+        room += max(0, _most(base, format, owned) - (counts[base] ?? 0));
+      }
+    }
+    return room;
+  }
+
+  /// How many copies of [base] a deck can have.
+  int _most(String base, GameFormat? format, Map<String, int>? owned) {
+    final allowed = catalog.maxCopiesFor(base, format: format);
+    return owned == null ? allowed : min(allowed, owned[base] ?? 0);
+  }
+
   /// Different ways to complete [start], among which matches can choose, with
   /// that of [complete] first.
   ///
@@ -204,8 +238,11 @@ class DeckForge {
     int most = 8,
     GameFormat? format,
     Set<String> avoid = const {},
+    Map<String, int>? owned,
   }) {
-    final drafts = [complete(start, format: format, avoid: avoid)];
+    final drafts = [
+      complete(start, format: format, avoid: avoid, owned: owned),
+    ];
     final size = catalog.rules.minDeckSize;
     if (start.mainDeckCount >= size) {
       return drafts;
@@ -277,7 +314,7 @@ class DeckForge {
         final count = [
           left,
           copies[base]!,
-          catalog.maxCopiesFor(base, format: format) - (counts[base] ?? 0),
+          _most(base, format, owned) - (counts[base] ?? 0),
         ].reduce(min);
         if (card != null && count > 0) {
           rows.update(card.id, (n) => n + count, ifAbsent: () => count);
@@ -295,6 +332,7 @@ class DeckForge {
         ),
         format: format,
         avoid: avoid,
+        owned: owned,
       );
     }
 

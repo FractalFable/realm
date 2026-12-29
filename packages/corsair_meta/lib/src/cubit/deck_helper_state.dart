@@ -112,13 +112,16 @@ class DeckHelperState {
     List<HelperOpponent> opponents = const [],
     this.reach = .some,
     this.effort = .quick,
+    Map<String, int>? owned,
+    this.isOwnedOnly = false,
     this.run,
     this.advice,
     this.hasFailed = false,
   }) : issues = List.unmodifiable(issues),
        keep = Set.unmodifiable(keep),
        avoid = Set.unmodifiable(avoid),
-       opponents = List.unmodifiable(opponents);
+       opponents = List.unmodifiable(opponents),
+       owned = owned == null ? null : Map.unmodifiable(owned);
 
   /// The deck to help with, as it was brought, or `null` before the first one.
   final DeckList? deck;
@@ -142,6 +145,19 @@ class DeckHelperState {
   final HelperReach reach;
   final MetaEffort effort;
 
+  /// How many copies of each card the player owns, by its base ID, as far as
+  /// their lists say, or `null` while the lists are not loaded.
+  final Map<String, int>? owned;
+
+  /// Whether only [owned] cards may come into the deck.
+  final bool isOwnedOnly;
+
+  /// Whether the player owns any card, as far as anybody knows.
+  bool get hasOwned => owned?.isNotEmpty ?? false;
+
+  /// The limit for new cards, or `null` if there is none.
+  Map<String, int>? get ownedLimit => isOwnedOnly ? owned ?? const {} : null;
+
   /// What it does now, or `null` if it waits for the player.
   final HelperRun? run;
 
@@ -162,7 +178,11 @@ class DeckHelperState {
   ];
 
   bool get canRun =>
-      deck != null && !isRunning && issues.isEmpty && included.isNotEmpty;
+      deck != null &&
+      !isRunning &&
+      issues.isEmpty &&
+      included.isNotEmpty &&
+      !(isOwnedOnly && !hasOwned);
 
   DeckHelperState copyWith({
     ({DeckList deck, GameFormat? format})? Function()? next,
@@ -171,6 +191,8 @@ class DeckHelperState {
     List<HelperOpponent>? opponents,
     HelperReach? reach,
     MetaEffort? effort,
+    Map<String, int>? Function()? owned,
+    bool? isOwnedOnly,
     HelperRun? Function()? run,
     HelperAdvice? Function()? advice,
     bool? hasFailed,
@@ -185,6 +207,8 @@ class DeckHelperState {
     opponents: opponents ?? this.opponents,
     reach: reach ?? this.reach,
     effort: effort ?? this.effort,
+    owned: owned == null ? this.owned : owned(),
+    isOwnedOnly: isOwnedOnly ?? this.isOwnedOnly,
     run: run == null ? this.run : run(),
     advice: advice == null ? this.advice : advice(),
     hasFailed: hasFailed ?? this.hasFailed,

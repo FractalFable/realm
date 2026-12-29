@@ -105,6 +105,7 @@ class _CorsairAppState extends State<CorsairApp> {
     storage: _modeStorage,
   );
   StreamSubscription<DeckBuilderState>? _decksSubscription;
+  StreamSubscription<CardListsState>? _ownedSubscription;
 
   StreamSubscription<CatalogState>? _catalogSubscription;
   StreamSubscription<PlayerAuthState>? _authSubscription;
@@ -858,8 +859,21 @@ class _CorsairAppState extends State<CorsairApp> {
     return problem == null;
   }
 
-  static DeckHelperCubit _newDeckHelperCubit(DeckBuilderCubit decks) =>
-      DeckHelperCubit(catalog: decks.catalog, saveDeck: decks.addDeck);
+  /// A helper that knows which cards the player owns.
+  DeckHelperCubit _newDeckHelperCubit(DeckBuilderCubit decks) {
+    final helper = DeckHelperCubit(
+      catalog: decks.catalog,
+      saveDeck: decks.addDeck,
+    );
+    void tell(CardListsState state) => helper.setOwned(switch (state) {
+      CardListsReady(:final lists) => lists.ownedByBase,
+      CardListsLoading() || CardListsFailure() => null,
+    });
+    tell(_cardListsCubit.state);
+    unawaited(_ownedSubscription?.cancel());
+    _ownedSubscription = _cardListsCubit.stream.listen(tell);
+    return helper;
+  }
 
   /// A simulator that follows the saved decks of [decks].
   MetaCubit _newMetaCubit(DeckBuilderCubit decks) {
@@ -892,6 +906,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_lobbySubscription?.cancel());
     unawaited(_authSubscription?.cancel());
     unawaited(_decksSubscription?.cancel());
+    unawaited(_ownedSubscription?.cancel());
     _lifecycle.dispose();
     _stopAskingBeforeExit();
     _router.dispose();

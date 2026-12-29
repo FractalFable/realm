@@ -73,6 +73,8 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
         opponents: _opponents(format),
         reach: state.reach,
         effort: state.effort,
+        owned: state.owned,
+        isOwnedOnly: state.isOwnedOnly,
       ),
     );
   }
@@ -115,7 +117,22 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
   final Map<String?, List<CardDefinition>> _leaders = {};
 
   CardDefinition? _anyLeader(GameFormat? format) {
-    final leaders = leadersFor(format);
+    final all = leadersFor(format);
+    final owned = [
+      if (state.isOwnedOnly)
+        for (final leader in all)
+          if (state.owned?.containsKey(leader.baseCardId) ?? false) leader,
+    ];
+    final whole = [
+      for (final leader in owned)
+        if (_lackingFor(leader, format) == 0) leader,
+    ];
+    // If no Leader has enough cards, the screen says so for one of them.
+    final leaders = [
+      whole,
+      owned,
+      all,
+    ].firstWhere((leaders) => leaders.isNotEmpty, orElse: () => const []);
     final last = state.deck?.leaderId;
     final others = [
       for (final leader in leaders)
@@ -125,6 +142,49 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
     return choices.isEmpty
         ? null
         : choices[SeededRng(_newSeed()).nextInt(choices.length).$1];
+  }
+
+  /// What a new deck for [leader] would lack. What the player does not want in
+  /// the open deck is no wish for another one.
+  int _lackingFor(CardDefinition leader, GameFormat? format) => _lacking(
+    DeckList(name: leader.name, leaderId: leader.id, mainDeck: const []),
+    format,
+    const {},
+  );
+
+  int _lacking(DeckList deck, GameFormat? format, Set<String> avoid) {
+    final missing = catalog.rules.minDeckSize - deck.mainDeckCount;
+    return missing <= 0
+        ? 0
+        : math.max(
+            0,
+            missing -
+                DeckForge(catalog).roomFor(
+                  deck,
+                  format: format,
+                  avoid: avoid,
+                  owned: state.ownedLimit,
+                ),
+          );
+  }
+
+  /// How many cards the deck would still lack with all that may come in. Above
+  /// 0, [help] does nothing.
+  int get lackingCards => switch (state.deck) {
+    final deck? when state.canRun => _lacking(deck, state.format, state.avoid),
+    _ => 0,
+  };
+
+  /// The cards that the player owns, by base ID, or `null` while nobody knows. A
+  /// run goes on with those that it began with.
+  void setOwned(Map<String, int>? owned) =>
+      emit(state.copyWith(owned: () => owned));
+
+  /// Whether only cards that the player owns may come into the deck.
+  void setOwnedOnly({required bool isOwnedOnly}) {
+    if (!state.isRunning) {
+      emit(state.copyWith(isOwnedOnly: isOwnedOnly));
+    }
   }
 
   static String _base(String cardId) => normalizeBaseCardId(cardId);
@@ -219,7 +279,7 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
   /// Looks for the best way to play the idea of the deck.
   Future<void> help() async {
     final deck = state.deck;
-    if (deck == null || !state.canRun) {
+    if (deck == null || !state.canRun || lackingCards > 0) {
       return;
     }
     final format = state.format;
@@ -242,6 +302,7 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
       avoid: state.avoid,
       // The cards that only fill up the deck are nobody's idea.
       maxChanges: wasFilledUp ? null : state.reach.cards,
+      owned: state.ownedLimit,
     );
     emit(
       state.copyWith(
@@ -266,7 +327,8 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
                   starter.deck,
             ],
             format: format,
-            avoid: state.avoid,
+            avoid: wishes.avoid,
+            owned: wishes.owned,
           );
           most = effort.maxGamesWith(drafts.length);
           return DeckImprover(
@@ -326,7 +388,13 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
   /// Forgets the deck, because the next one belongs to somebody else.
   void reset() {
     _run.stop();
-    emit(DeckHelperState(reach: state.reach, effort: state.effort));
+    emit(
+      DeckHelperState(
+        reach: state.reach,
+        effort: state.effort,
+        isOwnedOnly: state.isOwnedOnly,
+      ),
+    );
   }
 
   /// Saves the deck of the advice as a new one.

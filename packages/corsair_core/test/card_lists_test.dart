@@ -66,6 +66,15 @@ void main() {
     }
   });
 
+  test('counts the owned copies of all printings together', () {
+    final lists = CardLists(const {
+      'A-1': CardCounts(owned: 1),
+      'A-1_p1': CardCounts(owned: 2),
+      'B-1': CardCounts(wanted: 3),
+    });
+    expect(lists.ownedByBase, {'A-1': 3});
+  });
+
   test('a deck misses what is not owned in any printing', () {
     expect(missingFromDeck(deck, CardLists()), const [
       MissingCard(cardId: 'EX01-001', needed: 1, owned: 0),

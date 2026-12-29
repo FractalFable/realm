@@ -119,8 +119,8 @@ class HelperAdviceView extends StatelessWidget {
           ),
         if (_isOutdated)
           const Text(
-            'This advice does not fit what you keep or don’t want now. Search '
-            'again to change that.',
+            'This advice does not fit what you keep, don’t want, or own now. '
+            'Search again to change that.',
           ),
         if (advice.hasNewDeck)
           MetaButton(
@@ -142,13 +142,25 @@ class HelperAdviceView extends StatelessWidget {
     );
   }
 
-  /// Whether the player has marked cards since then, and the advice goes
-  /// against that.
+  /// Whether the player has marked cards or limited the new ones since then, and
+  /// the advice goes against that.
   bool get _isOutdated => deckDifference(state.deck!, advice.deck).entries.any(
     (change) => change.value > 0
-        ? state.avoid.contains(normalizeBaseCardId(change.key))
+        ? state.avoid.contains(normalizeBaseCardId(change.key)) ||
+              _isNotOwned(normalizeBaseCardId(change.key))
         : state.keep.contains(normalizeBaseCardId(change.key)),
   );
+
+  /// Whether [advice] has more copies of a card than the player owns, although
+  /// only owned ones may come in.
+  bool _isNotOwned(String base) {
+    final owned = state.ownedLimit;
+    return owned != null &&
+        advice.deck.mainDeck
+                .where((entry) => normalizeBaseCardId(entry.cardId) == base)
+                .fold(0, (sum, entry) => sum + entry.count) >
+            (owned[base] ?? 0);
+  }
 
   static int _total(List<MapEntry<String, int>> changes) =>
       changes.fold(0, (sum, change) => sum + change.value.abs());

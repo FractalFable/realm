@@ -205,7 +205,41 @@ void main() {
     // Two whole searches, which take a slow computer 30 seconds.
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('only owned cards come in', () async {
+    final start = weakDeck();
+    final leader = catalog.require(start.leaderId);
+    final owned = {
+      for (final (i, card) in DeckForge(catalog).cardsFor(leader).indexed)
+        if (i.isEven) card.baseCardId: 2,
+    };
+    final steps = await DeckImprover(
+      catalog: catalog,
+      meta: meta,
+      wishes: DeckWishes(owned: owned),
+      difficulty: .standard,
+      effort: const ImproverEffort(
+        rounds: 8,
+        swapsPerRound: 6,
+        pairsPerSwap: 12,
+        finalPairs: 10,
+      ),
+    ).run(start).toList();
+    final before = {for (final e in start.mainDeck) e.cardId: e.count};
+    var hasChanged = false;
+    for (final step in steps) {
+      for (final entry in step.deck.mainDeck) {
+        final had = before[entry.cardId] ?? 0;
+        if (entry.count > had) {
+          hasChanged = true;
+          expect(entry.count, lessThanOrEqualTo(owned[entry.cardId] ?? 0));
+        }
+      }
+    }
+    expect(hasChanged, isTrue);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('wishes below zero are refused', () {
+    expect(() => DeckWishes(owned: {'EX01-013': -1}), throwsArgumentError);
     expect(() => DeckWishes(keep: {'EX01-013': -1}), throwsArgumentError);
     expect(() => DeckWishes(maxChanges: -1), throwsArgumentError);
   });

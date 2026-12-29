@@ -183,6 +183,22 @@ class CardLists {
     return CardLists(changed);
   }
 
+  /// How many copies of each card the player owns, by its base ID, whatever the
+  /// printing.
+  Map<String, int> get ownedByBase {
+    final owned = <String, int>{};
+    for (final MapEntry(:key, :value) in counts.entries) {
+      if (value.owned > 0) {
+        owned.update(
+          normalizeBaseCardId(key),
+          (n) => n + value.owned,
+          ifAbsent: () => value.owned,
+        );
+      }
+    }
+    return owned;
+  }
+
   /// How many copies of a card the player owns, whatever the printing.
   int ownedOfBase(String baseCardId) => _sumOfBase(baseCardId, (c) => c.owned);
 

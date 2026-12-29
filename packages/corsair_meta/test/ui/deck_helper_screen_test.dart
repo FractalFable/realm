@@ -219,6 +219,71 @@ void main() {
     expect(find.textContaining('are off by 23 points'), findsOne);
   });
 
+  testWidgets('can use only owned cards, once there are any', (tester) async {
+    await pump(tester, ready);
+    expect(find.textContaining('Your card lists are not loaded'), findsOne);
+    final none = await pump(tester, ready.copyWith(owned: () => const {}));
+    expect(find.textContaining('Enter your cards first'), findsOne);
+    await tester.tap(key('corsair_helper_owned'));
+    expect(none.state.isOwnedOnly, isFalse);
+
+    final leader = plain.require(leaders.first);
+    final only = DeckList(
+      name: leader.nameWithId,
+      leaderId: leader.id,
+      mainDeck: const [],
+    );
+    final fromLeader = (_Fixed(
+      catalog: catalog,
+      state: null,
+    )..open(only)).state;
+    final card = DeckForge(catalog).cardsFor(leader).first;
+    final cubit = await pump(
+      tester,
+      fromLeader.copyWith(owned: () => {card.baseCardId: 2}),
+    );
+    await tester.tap(key('corsair_helper_owned'));
+    await tester.pump();
+    expect(cubit.state.isOwnedOnly, isTrue);
+    expect(
+      find.text(
+        'There are 48 cards too few for a whole deck among those you own.',
+      ),
+      findsOne,
+    );
+    expect(
+      find.text('${leader.nameWithId} is not on your list of owned cards.'),
+      findsOne,
+    );
+    await tester.tap(key('corsair_helper_start'));
+    expect(cubit.calls, isEmpty);
+    await tester.tap(key('corsair_helper_owned'));
+    await tester.pump();
+    await tester.tap(key('corsair_helper_start'));
+    expect(cubit.calls, ['help']);
+  });
+
+  testWidgets('advice with cards that are not owned is not saved', (
+    tester,
+  ) async {
+    for (final (copies, fits) in [(outCount - 1, false), (outCount, true)]) {
+      final cubit = await pump(
+        tester,
+        ready.copyWith(
+          advice: advice,
+          owned: () => {inId: copies, 'EX01-999': 1},
+          isOwnedOnly: true,
+        ),
+      );
+      expect(
+        find.textContaining('This advice does not fit'),
+        fits ? findsNothing : findsOne,
+      );
+      await tester.tap(key('corsair_helper_save'));
+      expect(cubit.calls, [if (fits) 'save']);
+    }
+  });
+
   testWidgets('shows which cards to swap, and what that is worth', (
     tester,
   ) async {
@@ -327,6 +392,18 @@ void main() {
 
   for (final (name, state) in [
     ('setup', ready),
+    (
+      'too few owned cards',
+      (_Fixed(catalog: catalog, state: null)..open(
+            DeckList(
+              name: 'Idea',
+              leaderId: deck.leaderId,
+              mainDeck: [deck.mainDeck.first],
+            ),
+          ))
+          .state
+          .copyWith(owned: () => {'EX01-002': 1}, isOwnedOnly: true),
+    ),
     ('advice', advised.copyWith(advice: advice)),
     ('running', running),
   ]) {

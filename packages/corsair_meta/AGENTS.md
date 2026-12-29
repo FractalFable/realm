@@ -13,5 +13,6 @@
   - The app calls `reset()` when the account changes, so nobody sees or saves the decks of somebody else. An improvement goes away when its saved deck changes.
   - Improving never changes a saved deck. The result is saved as a new one, through the `saveDeck` callback of the app.
   - `PacedRun` drives the runs of both cubits: it opens and closes the players, and passes on news a few times per second.
+  - The app tells the helper what the player owns with `setOwned`, because this package can't import `corsair_lists`. `reset()` forgets it.
   - The deck helper always uses the best bot. Don't show its win rates as a forecast: `trustText` says how far they were off where real results are known.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.

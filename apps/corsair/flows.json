@@ -791,6 +791,37 @@
       ]
     },
     {
+      "name": "deck_helper_owned_cards",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_lists_button",
+        "--tap",
+        "corsair_lists_tab_owned",
+        "--tap",
+        "corsair_lists_paste",
+        "--type",
+        "corsair_lists_paste_field=4 EX01-002",
+        "--tap",
+        "corsair_lists_paste_save",
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_bot_random",
+        "--tap",
+        "corsair_helper_stop",
+        "--tap",
+        "corsair_helper_owned",
+        "--expect",
+        "among those you own"
+      ]
+    },
+    {
       "name": "random_deck",
       "args": [
         "--tap",
