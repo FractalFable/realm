@@ -266,6 +266,24 @@ class const SideLook({final LookDesign? mat, final LookDesign? sleeve}) {
   int get hashCode => Object.hash(mat, sleeve);
 }
 
+/// How the player gives Energy to a card.
+enum EnergyGiving(final String label) {
+  /// From a pool that looks like the sound a drum makes in a manga.
+  boom('Boom!!'),
+
+  /// From a chest in which each coin is one.
+  chest('Treasure chest'),
+
+  /// From a fruit of which each berry is one.
+  fruit('Swirl fruit'),
+
+  /// With a button, and then with how much on a gauge.
+  button('Button');
+
+  /// Whether the player takes Energy into the hand and carries it to a card.
+  bool get hasPool => this != .button;
+}
+
 /// All that the player has chosen about how the app looks.
 @immutable
 class const PlayerLook({
@@ -293,6 +311,9 @@ class const PlayerLook({
   /// The color of an arrow while the player looks for a target.
   final ArrowColor aimColor = .gold,
 
+  /// How Energy is given on a table with room for a pool.
+  final EnergyGiving energyGiving = .boom,
+
   /// The color of buttons and links, or `null` for that of the operator.
   final LookColor? appColor,
 
@@ -312,6 +333,8 @@ class const PlayerLook({
     arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
     arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
+    energyGiving:
+        EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
     appColor: LookColor.values.asNameMap()[json['appColor']],
     brightness: Brightness.values.asNameMap()[json['brightness']],
   );
@@ -327,6 +350,7 @@ class const PlayerLook({
     'arrow': arrow.name,
     'arrowColor': arrowColor.name,
     'aimColor': aimColor.name,
+    'energyGiving': energyGiving.name,
     'appColor': ?appColor?.name,
     'brightness': ?brightness?.name,
   };
@@ -360,6 +384,7 @@ class const PlayerLook({
     ArrowStyle? arrow,
     ArrowColor? arrowColor,
     ArrowColor? aimColor,
+    EnergyGiving? energyGiving,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
   }) => PlayerLook(
@@ -371,6 +396,7 @@ class const PlayerLook({
     arrow: arrow ?? this.arrow,
     arrowColor: arrowColor ?? this.arrowColor,
     aimColor: aimColor ?? this.aimColor,
+    energyGiving: energyGiving ?? this.energyGiving,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
   );
@@ -386,6 +412,7 @@ class const PlayerLook({
       other.arrow == arrow &&
       other.arrowColor == arrowColor &&
       other.aimColor == aimColor &&
+      other.energyGiving == energyGiving &&
       other.appColor == appColor &&
       other.brightness == brightness;
 
@@ -399,6 +426,7 @@ class const PlayerLook({
     arrow,
     arrowColor,
     aimColor,
+    energyGiving,
     appColor,
     brightness,
   );

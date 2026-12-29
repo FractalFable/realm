@@ -21,9 +21,13 @@ class const SoundScope({
   static GameSounds? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Sounds>()?.notifier;
 
-  /// Plays [sound] now, if the app has sounds.
-  static void play(BuildContext context, TableSound sound) =>
-      _find(context)?.play(sound);
+  /// Plays [sound], if the app has sounds.
+  static void play(
+    BuildContext context,
+    TableSound sound, {
+    Duration after = Duration.zero,
+    double pitch = 1,
+  }) => _find(context)?.play(sound, after: after, pitch: pitch);
 
   static GameSounds? _find(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_Sounds>()?.notifier;

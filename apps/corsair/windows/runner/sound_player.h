@@ -54,7 +54,7 @@ class SoundPlayer {
   // Forgets the voices that have ended, or |all|.
   void DropVoices(bool all);
 
-  HRESULT Play(const Sound& sound, float volume);
+  HRESULT Play(const Sound& sound, float volume, float pitch);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   bool can_decode_ = false;

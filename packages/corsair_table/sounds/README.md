@@ -1,6 +1,6 @@
 # Sounds of the table
 
-All of them are by [Kenney](https://kenney.nl) and in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), so they can be shared and changed freely. They come from the npm package `game-sound-effects` 0.2.6, which made them equally loud and saved them as MP3.
+The sounds of the pool (`pool*.mp3`) were made for this app from plain waves, and are CC0 too. All others are by [Kenney](https://kenney.nl) and in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), so they can be shared and changed freely. They come from the npm package `game-sound-effects` 0.2.6, which made them equally loud and saved them as MP3.
 
 To change a sound, replace its file (a short mono MP3, no silence at the start) and its row here. `TableSound` says when each one is played and how loud. Only take sounds that are CC0, and none from a game or a series.
 
@@ -23,5 +23,9 @@ To change a sound, replace its file (a short mono MP3, no silence at the start) 
 | `yourTurn.mp3` | music-jingles | `jingles_PIZZI16` |
 | `reaction.mp3` | interface-sounds | `pluck_001` |
 | `refused.mp3` | interface-sounds | `error_005` |
+| `poolBoom.mp3` | made for this app | a deep pop |
+| `poolCoin.mp3` | made for this app | a coin on coins |
+| `poolBerry.mp3` | made for this app | a soft plop |
+| `poolGive.mp3` | made for this app | a bang with a chord |
 | `win.mp3` | music-jingles | `jingles_STEEL02` |
 | `lose.mp3` | music-jingles | `jingles_STEEL01` |
