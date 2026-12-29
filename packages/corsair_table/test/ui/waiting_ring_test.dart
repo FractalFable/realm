@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -421,6 +422,95 @@ void main() {
     expect(redAt(100, 120), 255);
   });
 
+  for (final (style, reach) in [
+    for (final style in GlowStyle.values) ...[(style, 20.0), (style, 0.0)],
+  ]) {
+    testWidgets('it glows with ${style.name} and a reach of $reach', (
+      tester,
+    ) async {
+      final picture = GlobalKey();
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = PlayerLook(glow: style);
+      addTearDown(looks.dispose);
+      await tester.pumpWidget(
+        LookScope(
+          looks: looks,
+          child: Center(
+            child: RepaintBoundary(
+              key: picture,
+              child: Padding(
+                padding: const EdgeInsets.all(50),
+                child: WaitingRing(
+                  color: const Color(0xFF00FF00),
+                  corners: const .all(.circular(10)),
+                  reach: reach,
+                  child: const SizedBox(width: 100, height: 140),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      /// How strong the light is at each place, and how much is outside.
+      Future<(int Function(int x, int y), int)> look() async {
+        final bytes = (await tester.runAsync(() async {
+          final image =
+              await (picture.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final data = await image.toByteData();
+          image.dispose();
+          return data!.buffer.asUint8List();
+        }))!;
+        int alphaAt(int x, int y) => bytes[(y * 200 + x) * 4 + 3];
+        // The border fades over a pixel, if there is room for it.
+        final near = reach > 0 ? 2 : 0;
+        var outside = 0;
+        for (var y = 0; y < 240; y++) {
+          for (var x = 0; x < 200; x++) {
+            if (x < 50 - near ||
+                x > 149 + near ||
+                y < 50 - near ||
+                y > 189 + near) {
+              outside += alphaAt(x, y);
+            }
+          }
+        }
+        return (alphaAt, outside);
+      }
+
+      // A quarter of the beat, and then half of it: from the upper right to the
+      // right, and across from there.
+      await tester.pump(const Duration(milliseconds: 450));
+      final (early, outsideEarly) = await look();
+      await tester.pump(const Duration(milliseconds: 450));
+      final (late, outsideLate) = await look();
+      if (style == .lights) {
+        final beside = reach > 0 ? 4 : -4;
+        expect(late(149 + beside, 125), greaterThan(early(149 + beside, 125)));
+        expect(late(50 - beside, 115), greaterThan(early(50 - beside, 115)));
+        expect(early(110, 50 - beside), greaterThan(late(110, 50 - beside)));
+      }
+      // The middle stays free, but for a pale gleam over a card. What is cut off
+      // stays empty.
+      final gleam = style == .waves && reach > 0 ? 110 : 0;
+      expect(late(100, 120), lessThanOrEqualTo(gleam));
+      if (reach > 0) {
+        expect(outsideEarly, greaterThan(0));
+        expect(outsideLate, greaterThan(0));
+      } else {
+        expect((outsideEarly, outsideLate), (0, 0));
+      }
+
+      // Between the beats, only a thin border is left.
+      await tester.pumpAndSettle();
+      final (rest, outsideRest) = await look();
+      expect(rest(148, 120), greaterThan(80));
+      expect(outsideRest, 0);
+    });
+  }
+
   testWidgets('rings that start one after the other beat together', (
     tester,
   ) async {
@@ -440,7 +530,7 @@ void main() {
       ),
     );
     await show(both: false);
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 1500));
     await show(both: true);
     // The new one joins the beat, and does not start it again.
     await tester.pump(const Duration(milliseconds: 100));

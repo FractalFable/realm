@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/attack_arrow.dart';
 import '../ui/card_tile.dart';
+import '../ui/waiting_ring.dart';
 import 'app_look_options.dart';
 import 'card_picture_actions.dart';
 import 'crop_dialog.dart';
@@ -345,6 +346,24 @@ class _LooksPageState extends State<_LooksPage> {
             },
           ),
         ],
+        _heading(context, 'Glow'),
+        Text('Around everything that waits for you.', style: soft),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final style in GlowStyle.values)
+              _Tile(
+                id: 'corsair_look_glow_${style.name}',
+                label: 'Glow: ${style.label}',
+                text: style.label,
+                size: const Size(108, 108),
+                isChosen: _look.glow == style,
+                onPressed: () => _looks.look = _look.copyWith(glow: style),
+                child: _GlowSample(style),
+              ),
+          ],
+        ),
         const OwnCardPicturesList(),
       ],
     );
@@ -597,6 +616,22 @@ class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
           isMine: isMine,
           sample: style,
         ),
+      ),
+    ),
+  );
+}
+
+/// A small card that glows in one style.
+class const _GlowSample(final GlowStyle style) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: Center(
+      child: WaitingRing(
+        sample: style,
+        reach: 10,
+        corners: .circular(5),
+        child: const CardBackTile(width: 48, height: 67),
       ),
     ),
   );

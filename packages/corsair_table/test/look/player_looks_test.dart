@@ -81,6 +81,7 @@ void main() {
       theirArrow: .brush,
       theirArrowColor: .green,
       aimColor: .white,
+      glow: .flames,
       appColor: .rose,
       brightness: .dark,
     );
@@ -104,6 +105,7 @@ void main() {
       'theirArrow': 'laser',
       'theirArrowColor': 4,
       'aimColor': 5,
+      'glow': 'disco',
       'appColor': 'infrared',
       'brightness': 3,
     });
