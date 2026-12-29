@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'coach.dart';
 import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
@@ -69,25 +70,27 @@ class _CardPanelState extends State<CardPanel> {
       return _place(
         Padding(
           padding: _padding,
-          child: _buttons([
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.raised,
-                borderRadius: Leaf.card,
+          child: _belowCoach(
+            _buttons([
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.raised,
+                  borderRadius: Leaf.card,
+                ),
+                child: WaitingRing(corners: Leaf.control, child: toggle),
               ),
-              child: WaitingRing(corners: Leaf.control, child: toggle),
-            ),
-            // They keep their room, so that the toggle stays where it is and a
-            // second tap on the same spot brings the cards back.
-            for (final action in widget.actions)
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: action,
-              ),
-          ]),
+              // They keep their room, so that the toggle stays where it is and a
+              // second tap on the same spot brings the cards back.
+              for (final action in widget.actions)
+                Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: action,
+                ),
+            ]),
+          ),
         ),
       );
     }
@@ -125,6 +128,7 @@ class _CardPanelState extends State<CardPanel> {
                   ),
               ],
             ),
+            ?CoachOnPanel.of(context),
             if (widget.isLow) widget.child else Expanded(child: widget.child),
             _buttons([toggle, ...widget.actions]),
           ],
@@ -134,6 +138,22 @@ class _CardPanelState extends State<CardPanel> {
     final waiting = WaitingRing(child: panel);
     return widget.isLow ? _place(waiting) : waiting;
   }
+
+  /// The table is what the player looks at to decide, so the advice stays.
+  Widget _belowCoach(Widget buttons) => switch (CoachOnPanel.of(context)) {
+    final line? => Column(
+      mainAxisSize: .min,
+      spacing: 8,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: line,
+        ),
+        buttons,
+      ],
+    ),
+    null => buttons,
+  };
 
   static const _padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
 
@@ -199,6 +219,9 @@ class const CardPicker({
 
   /// Declines to choose, where that is allowed.
   final Widget? skip,
+
+  /// The cards that the coach has an idea about.
+  final Set<String> ideaCards = const {},
   super.key,
 }) extends StatefulWidget {
   @override
@@ -252,6 +275,7 @@ class _CardPickerState extends State<CardPicker> {
         place: widget.max > 1 ? placeAmong(_chosen, id) : null,
         highlighted: canChoose,
         faded: !canChoose,
+        isIdea: widget.ideaCards.contains(id),
         onTap: () => _tap(id),
       ),
     );

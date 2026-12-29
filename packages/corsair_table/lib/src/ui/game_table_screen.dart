@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../look/design_paint.dart';
@@ -27,6 +28,7 @@ import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
+import 'coach.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
 import 'hand_row.dart';
@@ -117,6 +119,7 @@ class GameTableScreen extends StatelessWidget {
     this.cardArtBuilder,
     this.storage,
     this.reviewBuilder,
+    this.openCoach,
     this.onOpenSettings,
     this.exitLabel = 'Return to Lobby',
     this.treasures = const {},
@@ -134,6 +137,10 @@ class GameTableScreen extends StatelessWidget {
 
   /// Shows what there is to learn from the match while its replay is open.
   final ReplayReviewBuilder? reviewBuilder;
+
+  /// Opens the bot that advises a player who wants that, in the matches on this
+  /// device.
+  final OpenCoach? openCoach;
 
   /// Draws the artwork of a card, for an app that has some.
   final CardArtBuilder? cardArtBuilder;
@@ -184,16 +191,20 @@ class GameTableScreen extends StatelessWidget {
       ),
       final TableActive active => CardArtScope(
         builder: cardArtBuilder,
-        child: _ActivePlaymat(
-          active: active,
-          catalog: context.read<TableCubit>().catalog,
-          onBack: onBack,
-          exitLabel: exitLabel,
-          treasures: treasures,
-          nowMs: nowMs,
+        child: CoachScope(
+          openCoach: openCoach,
           storage: storage,
-          reviewBuilder: reviewBuilder,
-          onOpenSettings: onOpenSettings,
+          child: _ActivePlaymat(
+            active: active,
+            catalog: context.read<TableCubit>().catalog,
+            onBack: onBack,
+            exitLabel: exitLabel,
+            treasures: treasures,
+            nowMs: nowMs,
+            storage: storage,
+            reviewBuilder: reviewBuilder,
+            onOpenSettings: onOpenSettings,
+          ),
         ),
       ),
     },
@@ -440,8 +451,24 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     return true;
   }
 
+  /// What the coach says now, if the player has one at this table.
+  late CoachState _coach;
+
+  /// Turns the coach on or off. `null` where there can be none.
+  VoidCallback? _toggleCoach;
+
+  bool get _isCoached => _toggleCoach != null && _coach is! CoachOff;
+
+  /// The cards that the first idea of the coach is about.
+  Set<String> get _ideaCards => _isCoached
+      ? _coach.adviceFor(widget.active)?.best.cards ?? const {}
+      : const {};
+
   @override
   Widget build(BuildContext context) {
+    final coach = context.watch<CoachCubit>();
+    _coach = coach.state;
+    _toggleCoach = coach.canCoach(widget.active) ? coach.toggle : null;
     return CallbackShortcuts(
       bindings: {
         // Whoever still holds it from something else does not mean the turn.
@@ -598,13 +625,30 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,
       hasMarkButton: hasEdges || hasRail && _SideRail.hasRoomToMark(page.width),
+      onToggleCoach: _toggleCoach,
+      isCoached: _isCoached,
+      hasCoachButton: hasEdges,
     );
+    final coachLine = _isCoached ? CoachLine(table: active) : null;
+    // Beside the boards there is a line for it, and otherwise it needs one.
+    final coachStrip = coachLine == null || hasEdges
+        ? null
+        : Padding(padding: const EdgeInsets.all(2), child: coachLine);
+    final coachHeight = coachLine == null
+        ? 0.0
+        : CoachLine.heightFor(textScale) + 4;
     // The bars are always as high, so the cards stay as large.
     final room = hasRail
-        ? Size(page.width - _widthBesidesTable(page), page.height)
+        ? Size(
+            page.width - _widthBesidesTable(page),
+            page.height - (coachStrip == null ? 0 : coachHeight),
+          )
         : Size(
             page.width,
-            page.height - _TopBar.height - _BottomBar.heightFor(textScale),
+            page.height -
+                _TopBar.height -
+                _BottomBar.heightFor(textScale) -
+                coachHeight,
           );
     final edge = hasEdges ? _TableEdges.widthFor(page.width) : 0.0;
     final besides = 2 * edge;
@@ -653,53 +697,65 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       review: canDock ? null : _review(isCompact: true),
     );
     if (hasRail) {
+      // The panel can be over the line of the coach, so it brings its own.
+      final panelHeight = panel == null || !isRoomy
+          ? null
+          : _panelHeight(Size(room.width - besides, room.height), textScale);
       return CardPreviewHost(
         isEnabled: _canPreview,
         child: Row(
           crossAxisAlignment: .stretch,
           children: [
             Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(child: table),
-                  if (hasEdges)
-                    Positioned.fill(
-                      child: _TableEdges(
-                        active: active,
-                        catalog: catalog,
-                        status: status,
-                        icons: icons,
-                        isOnPanel: panel != null,
-                        isHolding: _held > 0,
-                        handSort: _handSort,
-                        onSortHand: _sortHand,
-                        onPlay: _play,
-                        pool: _energyPool(page),
-                        treasures: widget.treasures,
-                        onOpenTreasures: onOpenTreasures,
-                        width: edge,
-                        middle: (page.height - metrics.handCardHeight - 16) / 2,
-                        band: _TableEdges.bandHeight,
-                        onBack: widget.onBack,
-                        nowMs: widget.nowMs,
+              child: _below(
+                coachStrip,
+                Stack(
+                  children: [
+                    Positioned.fill(child: table),
+                    if (hasEdges)
+                      Positioned.fill(
+                        child: _TableEdges(
+                          active: active,
+                          catalog: catalog,
+                          status: status,
+                          icons: icons,
+                          isOnPanel: panel != null,
+                          isHolding: _held > 0,
+                          handSort: _handSort,
+                          onSortHand: _sortHand,
+                          onPlay: _play,
+                          pool: _energyPool(page),
+                          treasures: widget.treasures,
+                          onOpenTreasures: onOpenTreasures,
+                          width: edge,
+                          middle:
+                              (page.height - metrics.handCardHeight - 16) / 2,
+                          band: _TableEdges.bandHeight,
+                          coach: panel == null ? coachLine : null,
+                          onBack: widget.onBack,
+                          nowMs: widget.nowMs,
+                        ),
                       ),
-                    ),
-                  if (panel != null)
-                    Positioned(
-                      left: edge,
-                      right: edge,
-                      bottom: 0,
-                      height:
-                          (isRoomy
-                              ? _panelHeight(
-                                  Size(room.width - besides, room.height),
-                                  textScale,
-                                )
-                              : null) ??
-                          room.height,
-                      child: AboveTableEffects(child: panel),
-                    ),
-                ],
+                    if (panel != null)
+                      Positioned(
+                        left: edge,
+                        right: edge,
+                        bottom: 0,
+                        height: panelHeight == null
+                            ? room.height
+                            : math.min(
+                                panelHeight + (hasEdges ? coachHeight : 0),
+                                room.height,
+                              ),
+                        child: AboveTableEffects(
+                          child: CoachOnPanel(
+                            line: hasEdges ? coachLine : null,
+                            child: panel,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             if (review != null) SizedBox(width: _dockedLogWidth, child: review),
@@ -769,6 +825,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
               maxHeight: MediaQuery.sizeOf(context).height / 4,
               onDismiss: context.read<TableCubit>().clearErrorBanner,
             ),
+          ?coachStrip,
           Expanded(
             child: Stack(
               children: [
@@ -792,6 +849,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       ),
     );
   }
+
+  /// [child], with [line] above it if there is one.
+  static Widget _below(Widget? line, Widget child) => Column(
+    crossAxisAlignment: .stretch,
+    children: [
+      ?line,
+      Expanded(key: const ValueKey('corsair_below_coach'), child: child),
+    ],
+  );
 
   void _sortHand(CardSort sort) {
     setState(() => _handSort = sort);
@@ -828,6 +894,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
       givingTo: _givingTo,
+      ideaCards: _ideaCards,
       held: _held,
       heldOver: _heldOver,
       drag: _drag,
@@ -869,6 +936,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
               sort: _handSort,
               chosen: _pendingMultiTargets,
               waiting: _roomFor,
+              ideaCards: _ideaCards,
               drag: _drag,
               onDragStart: _startDrag,
               onDrop: _dropHandCard,
@@ -1117,6 +1185,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           min: minTargets,
           max: maxTargets,
           fits: _fitTogether,
+          ideaCards: _ideaCards,
           note: switch (togetherLabel(pendingEffect).trim()) {
             '' => null,
             final label => label,
@@ -1141,6 +1210,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           catalog: catalog,
           cards: {for (final card in revealedCards) card.instanceId: card},
           eligible: eligibleInstanceIds.toSet(),
+          ideaCards: _ideaCards,
           min: 1,
           max: 1,
           note: picksLeft > 1 ? 'Up to $picksLeft more' : null,
@@ -1514,6 +1584,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.onBoardTap,
     required this.trashSort,
     required this.onSortTrash,
+    required this.ideaCards,
   });
 
   final TableActive active;
@@ -1541,6 +1612,9 @@ class _BoardZoneSection extends StatelessWidget {
 
   /// The card for which the player is choosing how much Energy it gets.
   final String? givingTo;
+
+  /// The cards that the coach has an idea about.
+  final Set<String> ideaCards;
 
   /// How much Energy the player holds, and the card that the pointer is on.
   final int held;
@@ -1919,6 +1993,7 @@ class _BoardZoneSection extends StatelessWidget {
         isAbout:
             answersOn != card.instanceId && _aboutOf(active) == card.instanceId,
         isBlocker: projected.isBlocker(card, catalog),
+        isIdea: ideaCards.contains(card.instanceId),
         onTap: !active.isInteractive
             ? null
             : answersOn == card.instanceId &&
@@ -2523,6 +2598,9 @@ class const _HandCards({
   /// The card for which a Character has to make room.
   required final String? waiting,
 
+  /// The cards that the coach has an idea about.
+  required final Set<String> ideaCards,
+
   /// The card that the player drags.
   required final TableDrag drag,
   required final VoidCallback onDragStart,
@@ -2646,6 +2724,7 @@ class const _HandCards({
               lacksEnergy ||
               isTurnToPlay && active.isViewerMainPhase && !canPlay,
           lacksEnergy: lacksEnergy,
+          isIdea: ideaCards.contains(card.instanceId),
           onTap: !active.isInteractive
               ? null
               : isAsked

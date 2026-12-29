@@ -951,6 +951,14 @@ class const _TableIcons({
   /// the menu.
   required final bool hasMarkButton,
 
+  /// Turns the coach on or off. `null` where there can be none.
+  required final VoidCallback? onToggleCoach,
+  required final bool isCoached,
+
+  /// Whether there is room for a button that does it. Otherwise it is in the
+  /// menu.
+  required final bool hasCoachButton,
+
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
   final ValueChanged<BuildContext>? onOpenSettings,
@@ -976,6 +984,18 @@ class const _TableIcons({
           onPressed: onToggleActionLog,
         ),
       ),
+      if (onToggleCoach case final onToggle? when hasCoachButton)
+        Semantics(
+          identifier: 'corsair_coach',
+          toggled: isCoached,
+          child: RealmIconButton(
+            key: const ValueKey('corsair_coach'),
+            tooltip: isCoached ? 'Turn off the coach' : 'Ask the coach',
+            icon: const Icon(RealmIcons.robot),
+            color: isCoached ? context.colors.rare : null,
+            onPressed: onToggle,
+          ),
+        ),
       if (hasMarkButton && cubit.canMarkMoment)
         Semantics(
           identifier: 'corsair_mark_moment',
@@ -1016,6 +1036,13 @@ class const _TableIcons({
       child: Text(label),
     );
     return [
+      if (onToggleCoach case final onToggle? when !hasCoachButton)
+        option(
+          'corsair_coach',
+          isCoached ? 'Turn off the coach' : 'Ask the coach',
+          onToggle,
+          icon: RealmIcons.robot,
+        ),
       if (onOpenTreasures case final onOpen?)
         option(
           'corsair_treasures',

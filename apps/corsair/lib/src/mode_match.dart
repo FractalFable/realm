@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -204,6 +205,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
           treasures: {.p1: _match.treasures, .p2: _match.opponentTreasures},
           storage: widget.storage,
           reviewBuilder: buildMatchReview,
+          openCoach: openCoach,
           onOpenSettings: (context) =>
               unawaited(showSettingsPage(context, catalog: _match.catalog)),
           cardArtBuilder: (context, card, fallback) => CorsairCardArt(

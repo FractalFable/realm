@@ -427,4 +427,34 @@ void main() {
     await show(tester, main);
     expect(column, findsNothing);
   });
+
+  for (final size in const [Size(700, 600), Size(1024, 768)]) {
+    testWidgets('a question and two notices share the line on $size', (
+      tester,
+    ) async {
+      await show(tester, attack(), size: size);
+      repo
+        ..emit(
+          const MatchActionRejectedMessage(
+            code: .wrongPhase,
+            message: 'You cannot do that now, because the attack goes on.',
+            currentSequence: 0,
+          ),
+        )
+        ..connectError = Exception('gone')
+        ..emitDisconnect();
+      await tester.pump();
+      await tester.pump();
+      final table = cubit.state as TableActive;
+      expect(table.reconnecting, isTrue);
+      expect(table.errorBanner, isNotNull);
+      expect(tester.takeException(), isNull);
+      final question = tester.getRect(_key('corsair_battle_banner'));
+      expect(question.width, greaterThan(100));
+      expect(question.right, lessThan(size.width));
+      // Lets it connect again, so that nothing waits any more.
+      repo.connectError = null;
+      await tester.pump(const Duration(minutes: 1));
+    });
+  }
 }
