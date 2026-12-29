@@ -82,6 +82,18 @@ final class LocalDeckRepository implements DeckRepository {
   /// Whether [id] is the name of a starter deck.
   bool isSeedId(String id) => _seed.any((deck) => deck.id == id);
 
+  /// The starter decks as they come, without those that the player has changed
+  /// or deleted here.
+  List<SavedDeckDto> get untouchedSeeds {
+    final kept = _read();
+    return [
+      for (final seed in _seed)
+        if (!kept.deletedSeedIds.contains(seed.id) &&
+            !kept.own.any((deck) => deck.id == seed.id))
+          seed,
+    ];
+  }
+
   /// The cards that decks are checked against.
   CardCatalog get catalog => _catalog;
 
@@ -127,24 +139,17 @@ final class LocalDeckRepository implements DeckRepository {
   static List<SavedDeckDto> _buildDefaultStarterDtos(
     CardCatalog catalog,
     DateTime timestamp,
-  ) {
-    // With the pack in front, so that what a player changed about a built-in
-    // deck does not take the place of one of another game.
-    final prefix = catalog.packs.any((pack) => pack.starterDecks.isNotEmpty)
-        ? 'starter-${catalog.manifest.packId}-'
-        : 'starter-';
-    return [
-      for (final StarterDeck(:id, :deck) in catalog.starterDecks)
-        SavedDeckDto(
-          id: '$prefix$id',
-          name: deck.name,
-          leaderId: deck.leaderId,
-          mainDeck: deck.mainDeck,
-          isValid: validateDeck(deck, catalog).isEmpty,
-          updatedAt: timestamp.toUtc(),
-        ),
-    ];
-  }
+  ) => [
+    for (final MapEntry(key: id, value: deck) in catalog.readyDecks.entries)
+      SavedDeckDto(
+        id: id,
+        name: deck.name,
+        leaderId: deck.leaderId,
+        mainDeck: deck.mainDeck,
+        isValid: validateDeck(deck, catalog).isEmpty,
+        updatedAt: timestamp.toUtc(),
+      ),
+  ];
 
   @override
   Future<ApiResult<List<SavedDeckDto>>> listDecks() async =>

@@ -19,16 +19,17 @@ class LobbyCubit extends Cubit<LobbyState> {
   final LobbyRepository _repository;
   StreamSubscription<LiveSignal>? _liveSubscription;
   String? _selectedDeckId;
-  String? _hostedRoomId;
+
+  /// The matches that [clearActiveMatch] was called for. A player who leaves one
+  /// is not taken back into it.
+  final Set<String> _openedMatchIds = {};
   QueueMode _leaderboardMode = .ranked;
   int _leaderboardSeq = 0;
-
-  /// ID of a waiting room created by this client session, if any.
-  String? get hostedRoomId => _hostedRoomId;
 
   /// Loads rooms, matchmaking status, replays, live matches, active match, and
   /// leaderboard, and subscribes to live server refresh hints.
   Future<void> load() async {
+    _changedWhileLoading = false;
     _ensureLiveSubscription();
 
     final prior = state;
@@ -129,6 +130,10 @@ class LobbyCubit extends Cubit<LobbyState> {
         activeMatchId: _resolveMatchId(queue: queue, rooms: rooms),
       ),
     );
+    if (_changedWhileLoading) {
+      _changedWhileLoading = false;
+      await (_refreshRooms(), _refreshQueueStatus()).wait;
+    }
   }
 
   /// Fetches leaderboard standings for [mode], ignoring stale out-of-order
@@ -184,6 +189,19 @@ class LobbyCubit extends Cubit<LobbyState> {
     }
   }
 
+  /// Whether rooms or the queue changed before the first answers were all there.
+  bool _changedWhileLoading = false;
+
+  /// Follows a deck that has another ID since it is in the account.
+  void followDeck({required String from, required String to}) {
+    if (_selectedDeckId == from) {
+      _selectedDeckId = to;
+      if (state case final LobbyReady ready) {
+        emit(ready.copyWith(selectedDeckId: to));
+      }
+    }
+  }
+
   /// Creates a new public or private room using the currently selected deck.
   Future<RoomSummaryDto?> createRoom({
     required String title,
@@ -224,7 +242,6 @@ class LobbyCubit extends Cubit<LobbyState> {
 
     switch (result) {
       case Ok(:final value):
-        _hostedRoomId = value.id;
         final updatedRooms = _upsertRoom(current.rooms, value);
         emit(
           current.copyWith(
@@ -307,9 +324,6 @@ class LobbyCubit extends Cubit<LobbyState> {
 
     switch (result) {
       case Ok():
-        if (_hostedRoomId == roomId) {
-          _hostedRoomId = null;
-        }
         final remaining = [
           for (final room in current.rooms)
             if (room.id != roomId) room,
@@ -419,8 +433,11 @@ class LobbyCubit extends Cubit<LobbyState> {
 
   /// Clears [LobbyReady.activeMatchId] after navigation has handled it.
   void clearActiveMatch() {
-    if (state case final LobbyReady ready when ready.activeMatchId != null) {
-      emit(ready.copyWith(activeMatchId: null));
+    if (state case final LobbyReady ready) {
+      if (ready.activeMatchId case final matchId?) {
+        _openedMatchIds.add(matchId);
+        emit(ready.copyWith(activeMatchId: null));
+      }
     }
   }
 
@@ -512,6 +529,7 @@ class LobbyCubit extends Cubit<LobbyState> {
 
   Future<void> _refreshRooms() async {
     if (state is! LobbyReady) {
+      _changedWhileLoading = true;
       return;
     }
     final (result, liveResult) = await (
@@ -548,6 +566,7 @@ class LobbyCubit extends Cubit<LobbyState> {
 
   Future<void> _refreshQueueStatus() async {
     if (state is! LobbyReady) {
+      _changedWhileLoading = true;
       return;
     }
     final result = await _repository.getQueueStatus();
@@ -563,7 +582,11 @@ class LobbyCubit extends Cubit<LobbyState> {
         emit(
           current.copyWith(
             queueStatus: value,
-            activeMatchId: value.matchedMatchId ?? current.activeMatchId,
+            activeMatchId: _resolveMatchId(
+              queue: value,
+              rooms: current.rooms,
+              fallback: current.activeMatchId,
+            ),
           ),
         );
       case Err(:final error):
@@ -576,17 +599,14 @@ class LobbyCubit extends Cubit<LobbyState> {
     required List<RoomSummaryDto> rooms,
     String? fallback,
   }) {
-    if (queue.matchedMatchId case final matched?) {
+    if (queue.matchedMatchId case final matched?
+        when !_openedMatchIds.contains(matched)) {
       return matched;
     }
-    if (_hostedRoomId case final hostedId?) {
-      for (final room in rooms) {
-        if (room.id == hostedId &&
-            room.status == .active &&
-            room.matchId != null) {
-          _hostedRoomId = null;
-          return room.matchId;
-        }
+    // Somebody has joined, maybe while this page was loading.
+    for (final RoomSummaryDto(:isHost, :status, :matchId) in rooms) {
+      if (isHost && status == .active && !_openedMatchIds.contains(matchId)) {
+        return matchId;
       }
     }
     return fallback;

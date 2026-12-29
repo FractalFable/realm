@@ -468,6 +468,7 @@ class FakeLobbyRepository implements LobbyRepository {
       hostHandle: currentHandle,
       allowSpectators: request.allowSpectators,
       createdAt: _clock().toUtc(),
+      isHost: true,
     );
     _rooms.insert(0, room);
     return Ok(room);
@@ -510,6 +511,7 @@ class FakeLobbyRepository implements LobbyRepository {
       allowSpectators: existing.allowSpectators,
       matchId: existing.matchId ?? 'match-${existing.id}',
       createdAt: existing.createdAt,
+      isHost: existing.isHost,
     );
     _rooms[idx] = updated;
     return Ok(updated);

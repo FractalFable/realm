@@ -469,6 +469,67 @@ void main() {
     expect(find.text('Joining match match-live-99...'), findsOneWidget);
   });
 
+  testWidgets('a match that is found opens from any page, once', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final server = FakeMatchSessionRepository();
+    addTearDown(server.dispose);
+    final lobby = FakeLobbyRepository();
+    final room = (await lobby.createRoom(
+      const CreateRoomRequest(
+        title: 'Friday',
+        visibility: .privateRoom,
+        deckId: 'starter-red',
+      ),
+    )).valueOrNull!;
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(
+          lobbyRepository: lobby,
+          matchRepository: server,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Decks'));
+    await tester.pumpAndSettle();
+
+    void join() => lobby
+      ..setRooms([
+        RoomSummaryDto(
+          id: room.id,
+          code: room.code,
+          title: room.title,
+          visibility: room.visibility,
+          status: .active,
+          hostHandle: room.hostHandle,
+          guestHandle: 'Rival',
+          allowSpectators: true,
+          matchId: 'found',
+          createdAt: room.createdAt,
+          isHost: true,
+        ),
+      ])
+      ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+    join();
+    // The page that connects has a spinner, so nothing settles.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(server.connectedMatchIds, ['found']);
+
+    tester.element(find.byType(GameTableScreen)).goCorsairLobby();
+    await tester.pump();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    join();
+    await tester.pumpAndSettle();
+    expect(find.byType(CorsairLobbyScreen), findsOneWidget);
+    expect(server.connectedMatchIds, ['found']);
+  });
+
   testWidgets('a rematch opens the next match, and not another time', (
     tester,
   ) async {

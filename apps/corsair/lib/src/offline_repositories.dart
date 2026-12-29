@@ -162,9 +162,17 @@ final class CorsairDependencies {
       accountId: () => sessionStatus.accountId,
     );
     final matchLogs = MatchLogStore(storage);
+    final deckRepository = OfflineFallbackDeckRepository(
+      remote: ApiDeckRepository(api),
+      local: localDecks,
+      accountDecks: accountDecks,
+      storage: storage,
+      sessionStatus: sessionStatus,
+    );
     final lobbyRepository = OfflineFallbackLobbyRepository(
       remote: ApiLobbyRepository(api: api, live: live),
       sessionStatus: sessionStatus,
+      onlineIdOf: deckRepository.onlineIdOf,
     );
 
     return CorsairDependencies(
@@ -173,13 +181,7 @@ final class CorsairDependencies {
         initialCatalog: catalog,
         starterCatalog: catalog,
       ),
-      deckRepository: OfflineFallbackDeckRepository(
-        remote: ApiDeckRepository(api),
-        local: localDecks,
-        accountDecks: accountDecks,
-        storage: storage,
-        sessionStatus: sessionStatus,
-      ),
+      deckRepository: deckRepository,
       authRepository: OfflineFallbackAuthRepository.keeping(
         storage,
         remote: ApiPlayerAuthRepository(api),
@@ -287,7 +289,10 @@ final class ServerCards {
   static Future<ServerCards?> load(ApiClient api, AppStorage storage) async {
     var isRefused = false;
     final cards = await _loadKept(
-      api.call(getCardPack, const EmptyPayload()).then((answer) {
+      // It can be several megabytes, also on a slow line.
+      api.call(getCardPack, const EmptyPayload(), timeout: _packTimeout).then((
+        answer,
+      ) {
         isRefused = answer.errorOrNull?.code == .unauthorized;
         return answer;
       }),
@@ -313,6 +318,7 @@ final class ServerCards {
   static void forget(AppStorage storage) => storage.remove(_name);
 
   static const _name = 'card_pack';
+  static const _packTimeout = Duration(minutes: 2);
 
   final ApiClient _api;
 
@@ -335,7 +341,7 @@ final class ServerCards {
     if (_isChecked) {
       return;
     }
-    final answer = await _api.call(getCardPack, const EmptyPayload());
+    final answer = await _api.call(getCardVersion, const EmptyPayload());
     switch (answer) {
       case Err(:final error) when error.code == .unauthorized:
         throw const CardsNotCheckedException('Sign in again to play.');
@@ -343,7 +349,6 @@ final class ServerCards {
         throw const CardsNotCheckedException(
           'The server did not answer. Try again.',
         );
-      // A server without a fingerprint is older than this page.
       case Ok(:final value)
           when value.catalogFingerprint != catalog.fingerprint:
         throw const CardsNotCheckedException(
@@ -657,6 +662,45 @@ final class OfflineFallbackDeckRepository({
   /// The names that decks from this device have in the account.
   final Map<String, String> _moved = {};
 
+  Map<String, String> _moves = {};
+
+  /// The decks that got another ID in the account since the last call: the old
+  /// one and the new one.
+  Map<String, String> takeMoves() {
+    final moves = _moves;
+    _moves = {};
+    return moves;
+  }
+
+  /// Called when [onlineIdOf] has moved a deck, so that the lists can show it.
+  void Function()? onMoved;
+
+  /// The ID that the server knows the deck [id] by, or `null` if it does not have
+  /// it. A deck that is only on this device moves to the account first.
+  Future<String?> onlineIdOf(String id) async {
+    final account = sessionStatus.accountId;
+    if (account == null || !_isOnlyHere(id)) {
+      return _moves[id] ?? id;
+    }
+    await _moveToAccount(account);
+    if (_isOnlyHere(id)) {
+      return null;
+    }
+    onMoved?.call();
+    return _moved[id] ?? id;
+  }
+
+  /// Whether the server does not have the deck [id], or not like this. A ready
+  /// deck that the player has changed keeps its ID on this device, and the server
+  /// would play the unchanged one.
+  bool _isOnlyHere(String id) {
+    final owner = _owner;
+    return [
+      ...local.ownDecks,
+      if (owner != null) ..._unsentOf(owner).ownDecks,
+    ].any((deck) => deck.id == id);
+  }
+
   /// The account that the player uses, also while the server is gone.
   String? get _owner => sessionStatus.accountId ?? _copy.owner;
 
@@ -686,6 +730,8 @@ final class OfflineFallbackDeckRepository({
           ...value,
           ..._unsentOf(account).ownDecks,
           ...local.ownDecks,
+          // Everyone can play these online, too.
+          ...local.untouchedSeeds,
         ]);
       case Err(:final error)
           when _isBackendUnavailable(error) || error.code == .unauthorized:
@@ -724,7 +770,7 @@ final class OfflineFallbackDeckRepository({
         );
         switch (result) {
           case Ok(:final value):
-            _moved[deck.id] = value.id;
+            _moved[deck.id] = _moves[deck.id] = value.id;
             source.forgetOwn(deck.id, ifSavedAt: deck.updatedAt);
           case Err(:final error) when _isBackendUnavailable(error):
             return;
@@ -849,6 +895,9 @@ final class OfflineFallbackDeckRepository({
 final class OfflineFallbackLobbyRepository({
   required final LobbyRepository remote,
   required final CorsairSessionStatus sessionStatus,
+
+  /// The ID of a deck on the server, or `null` if it cannot be played online.
+  final Future<String?> Function(String deckId)? _onlineIdOf,
 }) implements LobbyRepository {
   this {
     sessionStatus.addListener(_syncLiveSubscription);
@@ -858,6 +907,29 @@ final class OfflineFallbackLobbyRepository({
     code: .unauthorized,
     message: 'Sign in from the Account tab to play online multiplayer.',
   );
+
+  /// Calls [play] with the ID that the server knows the deck [deckId] by.
+  Future<ApiResult<T>> _withDeck<T>(
+    String deckId,
+    Future<ApiResult<T>> Function(String deckId) play,
+  ) async {
+    if (!sessionStatus.isSignedIn) {
+      return Err(_signInRequired);
+    }
+    final onlineIdOf = _onlineIdOf;
+    final id = onlineIdOf == null ? deckId : await onlineIdOf(deckId);
+    if (id == null) {
+      return Err(
+        ApiError(
+          code: .validationFailed,
+          message:
+              'Your account could not get this deck. Try again, or choose '
+              'another deck.',
+        ),
+      );
+    }
+    return await play(id);
+  }
 
   final StreamController<LiveSignal> _signals =
       StreamController<LiveSignal>.broadcast();
@@ -913,20 +985,27 @@ final class OfflineFallbackLobbyRepository({
   }
 
   @override
-  Future<ApiResult<RoomSummaryDto>> createRoom(CreateRoomRequest request) {
-    if (!sessionStatus.isSignedIn) {
-      return Future.value(Err(_signInRequired));
-    }
-    return remote.createRoom(request);
-  }
+  Future<ApiResult<RoomSummaryDto>> createRoom(CreateRoomRequest request) =>
+      _withDeck(
+        request.deckId,
+        (deckId) => remote.createRoom(
+          CreateRoomRequest(
+            title: request.title,
+            visibility: request.visibility,
+            allowSpectators: request.allowSpectators,
+            deckId: deckId,
+          ),
+        ),
+      );
 
   @override
-  Future<ApiResult<RoomSummaryDto>> joinRoom(JoinRoomRequest request) {
-    if (!sessionStatus.isSignedIn) {
-      return Future.value(Err(_signInRequired));
-    }
-    return remote.joinRoom(request);
-  }
+  Future<ApiResult<RoomSummaryDto>> joinRoom(JoinRoomRequest request) =>
+      _withDeck(
+        request.deckId,
+        (deckId) => remote.joinRoom(
+          JoinRoomRequest(code: request.code, deckId: deckId),
+        ),
+      );
 
   @override
   Future<ApiResult<EmptyPayload>> leaveRoom(String roomId) {
@@ -939,12 +1018,12 @@ final class OfflineFallbackLobbyRepository({
   @override
   Future<ApiResult<MatchmakingStatusDto>> enqueue(
     EnqueueMatchmakingRequest request,
-  ) {
-    if (!sessionStatus.isSignedIn) {
-      return Future.value(Err(_signInRequired));
-    }
-    return remote.enqueue(request);
-  }
+  ) => _withDeck(
+    request.deckId,
+    (deckId) => remote.enqueue(
+      EnqueueMatchmakingRequest(mode: request.mode, deckId: deckId),
+    ),
+  );
 
   @override
   Future<ApiResult<MatchmakingStatusDto>> cancelQueue() {

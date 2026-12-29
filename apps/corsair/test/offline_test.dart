@@ -54,7 +54,9 @@ void main() {
     ApiClient answering(CardPackManifest? pack) => server(
       (request) async => Response(
         jsonEncode(
-          request.url.path == getCardPack.path
+          request.url.path == getCardPack.path ||
+                  // It is a part of the same answer.
+                  request.url.path == getCardVersion.path
               ? CardPackResponse(
                   pack: pack,
                   catalogFingerprint: buildDefaultCorsairCatalog(
@@ -206,7 +208,8 @@ void main() {
           if (!isBack) {
             throw ClientException('No connection.');
           }
-          final answer = await back.call(getCardPack, const EmptyPayload());
+          expect(request.url.path, getCardVersion.path, reason: 'is small');
+          final answer = await back.call(getCardVersion, const EmptyPayload());
           return answer.isOk
               ? Response(jsonEncode(answer.valueOrNull!.toJson()), 200)
               : Response(
@@ -243,10 +246,10 @@ void main() {
       await expectLater(older.check(), saying('Reload'));
       // And this one is newer than its server.
       final ahead = ServerCards(
-        server((_) async => Response('{"pack":null}', 200)),
+        server((_) async => Response('', 404)),
         buildDefaultCorsairCatalog(),
       );
-      await expectLater(ahead.check(), saying('Reload'));
+      await expectLater(ahead.check(), saying('Try again'));
     });
 
     testWidgets('is enough when the server is slow', (tester) async {
@@ -300,8 +303,13 @@ void main() {
       );
     }
 
+    // Without the ready decks, which are always there.
+    final ready = {
+      for (final deck in buildStarterCatalog().readyDecks.values) deck.name,
+    };
     Future<List<String>> names(DeckRepository decks) async => [
-      for (final deck in (await decks.listDecks()).valueOrNull!) deck.name,
+      for (final deck in (await decks.listDecks()).valueOrNull!)
+        if (!ready.contains(deck.name)) deck.name,
     ];
 
     void goOffline() => account
@@ -313,6 +321,67 @@ void main() {
       ..listError = null
       ..saveError = null
       ..deleteError = null;
+
+    test('the ready ones are there online, too, but not changed ones', () async {
+      final decks = open();
+      await decks.saveDeck(request('My red', id: 'starter-red'));
+      session.accountId = 'ana';
+      final all = (await decks.listDecks()).valueOrNull!;
+      final mine = all.singleWhere((deck) => deck.name == 'My red');
+      expect(decks.takeMoves(), {'starter-red': mine.id});
+      expect(decks.takeMoves(), isEmpty);
+      expect(all.map((deck) => deck.id), contains('starter-blue'));
+      expect(
+        await account.listDecks().then((d) => d.valueOrNull),
+        hasLength(1),
+      );
+
+      // Moved, the change is a deck of the account, and the ready one is back.
+      final later = (await decks.listDecks()).valueOrNull!;
+      expect(
+        later.where(
+          (deck) => deck.name == 'My red' || deck.id == 'starter-red',
+        ),
+        hasLength(2),
+      );
+    });
+
+    test('one that is only here moves before it is played online', () async {
+      session.accountId = 'ana';
+      final decks = open();
+      var reloads = 0;
+      decks.onMoved = () => reloads++;
+      final remote = _DeckLobby();
+      final lobby = OfflineFallbackLobbyRepository(
+        remote: remote,
+        sessionStatus: session,
+        onlineIdOf: decks.onlineIdOf,
+      );
+      addTearDown(lobby.dispose);
+      Future<ApiErrorCode?> play(String deckId) async => (await lobby.enqueue(
+        EnqueueMatchmakingRequest(mode: .casual, deckId: deckId),
+      )).errorOrNull?.code;
+
+      goOffline();
+      await LocalDeckRepository(storage: storage)
+          .saveDeck(request('My red', id: 'starter-red'));
+      expect(await play('starter-blue'), isNull);
+      expect(await play('starter-red'), ApiErrorCode.validationFailed);
+      expect(remote.played, [
+        'starter-blue',
+      ], reason: 'the server would play the unchanged red one');
+      expect(reloads, 0);
+
+      goOnline();
+      expect(await play('starter-red'), isNull);
+      final mine = (await account.listDecks()).valueOrNull!.single.id;
+      expect(await play('starter-red'), isNull, reason: 'before the reload');
+      expect(remote.played, ['starter-blue', mine, mine]);
+      expect(reloads, 1);
+      expect(decks.takeMoves(), {'starter-red': mine});
+      expect(await play('starter-red'), isNull);
+      expect(remote.played.last, 'starter-red', reason: 'the unchanged one');
+    });
 
     test('those made without an account move there once', () async {
       final decks = open();
@@ -854,4 +923,17 @@ void main() {
       }
     });
   });
+}
+
+/// Remembers which decks the server was asked to play.
+class _DeckLobby extends FakeLobbyRepository {
+  final List<String> played = [];
+
+  @override
+  Future<ApiResult<MatchmakingStatusDto>> enqueue(
+    EnqueueMatchmakingRequest request,
+  ) {
+    played.add(request.deckId);
+    return super.enqueue(request);
+  }
 }

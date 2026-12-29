@@ -110,6 +110,12 @@ class _Server {
             .fingerprint,
       ).toJson();
     }
+    if (path == getCardVersion.path && isSignedIn) {
+      return CardVersionResponse(
+        catalogFingerprint: buildDefaultCorsairCatalog(customPack: pack)
+            .fingerprint,
+      ).toJson();
+    }
     if (path == signOut.path) {
       isSignedIn = false;
       return {};
