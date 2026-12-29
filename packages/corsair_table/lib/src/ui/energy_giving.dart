@@ -23,6 +23,9 @@ class const _CardDropTarget({
   required final TableLegalHints hints,
   required final CardInstance card,
   required final bool isOwn,
+
+  /// How much Energy the player holds over this card.
+  required final int held,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -73,7 +76,7 @@ class _CardDropTargetState extends State<_CardDropTarget> {
     onLeave: (_) => setState(() => _amount = null),
     onAcceptWithDetails: _drop,
     builder: (context, candidate, _) {
-      if (candidate.isEmpty) return widget.child;
+      if (candidate.isEmpty && widget.held == 0) return widget.child;
       final most = widget.active.bottomBoard.activeEnergy;
       return Stack(
         clipBehavior: .none,
@@ -86,7 +89,8 @@ class _CardDropTargetState extends State<_CardDropTarget> {
             ),
             child: widget.child,
           ),
-          if (_amount case final amount? when most > 0)
+          if (_amount ?? (widget.held > 0 ? widget.held : null)
+              case final amount? when most > 0)
             Positioned.fill(
               child: EnergyFill(
                 steps: _energySteps(widget.active, widget.catalog, widget.card),

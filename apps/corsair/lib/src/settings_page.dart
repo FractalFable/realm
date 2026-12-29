@@ -74,6 +74,13 @@ class const _SettingsPage({
         ),
     ];
     final second = [
+      if (looks != null)
+        _Section(
+          title: 'Giving ${catalog.words.energy}',
+          children: [
+            EnergyGivingOptions(looks: looks, label: catalog.words.energy),
+          ],
+        ),
       if (sounds != null)
         _Section(
           title: 'Sound',

@@ -1207,9 +1207,13 @@ void main() {
       expect(tester.takeException(), isNull);
       final missed = await controlsOutOfReach(tester.pumpAndSettle);
       // The cards of a hand overlap on purpose, and have other names.
-      for (final name in const [
+      for (final name in [
         'corsair_dismiss_error',
-        'corsair_attach_energy',
+        // Beside a table that is wide, Energy comes from its pool.
+        if (size.width < 640 || size.width <= size.height * 1.15)
+          'corsair_attach_energy'
+        else
+          'corsair_energy_pool',
         'corsair_end_turn',
         'corsair_table_menu',
       ]) {

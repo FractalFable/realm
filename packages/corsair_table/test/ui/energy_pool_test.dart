@@ -1,0 +1,619 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/energy_gauge.dart';
+import 'package:corsair_table/src/ui/energy_pool.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+Finder _key(String name) => find.byKey(ValueKey(name));
+
+final _pool = _key('corsair_energy_pool');
+
+final class _Heard implements SoundOutput {
+  final List<(TableSound, double)> all = [];
+
+  Iterable<TableSound> get sounds => all.map((heard) => heard.$1);
+
+  @override
+  void prepare() {}
+
+  @override
+  void stop({bool onlyWaiting = false}) {}
+
+  @override
+  void play(
+    TableSound sound, {
+    required double volume,
+    required Duration after,
+    double pitch = 1,
+  }) => all.add((sound, pitch));
+}
+
+void main() {
+  final catalog = buildStarterCatalog();
+  final start = GameEngine(catalog)
+      .createMatch(
+        matchId: 'pool',
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+        seed: 5,
+      )
+      .valueOrNull!;
+
+  PlayerBoardState boardOf(PlayerSeat seat) =>
+      seat == .p1 ? start.p1 : start.p2;
+
+  List<CardInstance> charactersOf(PlayerSeat seat) => [
+    for (final card in boardOf(seat).deck)
+      if (catalog.require(card.cardId).type == .character) card,
+  ].take(4).toList();
+
+  GameState withEnergy(int active, {int sequence = 40, PlayerSeat of = .p1}) =>
+      start
+          .withBoard(
+            of,
+            boardOf(of).copyWith(
+              characters: charactersOf(of),
+              activeEnergy: active,
+              energyDeck: 0,
+            ),
+          )
+          .copyWith(
+            phase: .main,
+            turnNumber: 5,
+            activePlayer: of,
+            sequence: sequence,
+            clearPrompt: true,
+          );
+
+  late FakeMatchSessionRepository repo;
+  late TableCubit cubit;
+  late PlayerLooks looks;
+  late _Heard heard;
+
+  void answer(int energy, {int sequence = 41, PlayerSeat seat = .p1}) =>
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            withEnergy(energy, sequence: sequence, of: seat),
+            seat == .p1 ? .p1 : .p2,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+
+  Future<void> show(
+    WidgetTester tester,
+    int energy, {
+    Size size = const Size(1920, 945),
+    EnergyGiving giving = .boom,
+    PlayerSeat seat = .p1,
+    Brightness brightness = .light,
+    int brand = 0xFF00695C,
+  }) async {
+    repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    looks = PlayerLooks(MemoryAppStorage())
+      ..look = PlayerLook(energyGiving: giving);
+    addTearDown(looks.dispose);
+    heard = _Heard();
+    final sounds = GameSounds(MemoryAppStorage(), output: heard);
+    addTearDown(sounds.dispose);
+    await cubit.joinOnlineMatch(matchId: 'pool');
+    answer(energy, sequence: 40, seat: seat);
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      SoundScope(
+        sounds: sounds,
+        child: LookScope(
+          looks: looks,
+          child: RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: brand,
+            ),
+            brightness: brightness,
+            home: BlocProvider.value(
+              value: cubit,
+              child: const GameTableScreen(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    heard.all.clear();
+    expect(tester.takeException(), isNull);
+  }
+
+  int held(WidgetTester tester) =>
+      tester.widgetList<HeldEnergyLayer>(find.byType(HeldEnergyLayer)).isEmpty
+      ? 0
+      : tester.widget<HeldEnergyLayer>(find.byType(HeldEnergyLayer)).count;
+
+  int inPool(WidgetTester tester) => tester.widget<EnergyPool>(_pool).count;
+
+  List<(String, int)> given() => [
+    for (final message
+        in repo.sentMessages.whereType<SubmitMatchActionMessage>())
+      if (message.action case AttachEnergyAction(
+        :final targetInstanceId,
+        :final amount,
+      ))
+        (targetInstanceId, amount),
+  ];
+
+  /// The mouse, which is moved in one jump.
+  Future<TestGesture> mouseAt(WidgetTester tester, Offset at) async {
+    final mouse = await tester.createGesture(kind: .mouse, pointer: 7);
+    await mouse.addPointer(location: at);
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    return mouse;
+  }
+
+  Offset cardOf(WidgetTester tester, [int index = 1, PlayerSeat of = .p1]) =>
+      tester.getCenter(
+        _key('corsair_card_${charactersOf(of)[index].instanceId}'),
+      );
+
+  Future<void> rightClick(WidgetTester tester, Offset at) async {
+    await tester.tapAt(at, buttons: kSecondaryButton, kind: .mouse);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('each press takes one, and a click on a card gives them all', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    expect(_key('corsair_attach_energy'), findsNothing);
+    for (var i = 1; i <= 3; i++) {
+      await tester.tap(_pool);
+      await tester.pumpAndSettle();
+      expect((held(tester), inPool(tester)), (i, 5 - i));
+    }
+    // Each one is higher than the one before.
+    final pitches = [for (final (_, pitch) in heard.all) pitch];
+    expect(heard.sounds, everyElement(TableSound.poolBoom));
+    expect(pitches, orderedEquals([...pitches]..sort()));
+    expect(pitches.toSet(), hasLength(3));
+
+    // It jumps to the card, and is not moved again before the click.
+    final mouse = await mouseAt(tester, Offset.zero);
+    final card = cardOf(tester);
+    await mouse.moveTo(card);
+    await tester.pump();
+    expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
+    await mouse.down(card);
+    await mouse.up();
+    await tester.pump();
+    expect(given(), [(charactersOf(.p1)[1].instanceId, 3)]);
+    expect(heard.sounds, contains(TableSound.poolGive));
+    // The match has not answered yet: nothing comes back for a moment.
+    expect((held(tester), inPool(tester)), (0, 2));
+    expect(find.byType(EnergyBurst), findsOneWidget);
+    answer(2);
+    await tester.pumpAndSettle();
+    expect(find.byType(EnergyBurst), findsNothing);
+    expect(inPool(tester), 2);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (1, 1));
+    // No gauge asks how much.
+    expect(_key('corsair_energy_gauge'), findsNothing);
+  });
+
+  testWidgets('holding on takes more until there is none', (tester) async {
+    await show(tester, 6);
+    final press = await tester.startGesture(tester.getCenter(_pool));
+    await tester.pump();
+    expect(held(tester), 1);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(held(tester), 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(held(tester), 2);
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(held(tester), 3);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 220));
+    }
+    expect((held(tester), inPool(tester)), (6, 0));
+    await press.up();
+    await tester.pumpAndSettle();
+    // Letting go on the pool keeps them in the hand.
+    expect(held(tester), 6);
+    expect(given(), isEmpty);
+  });
+
+  testWidgets('they can be dragged from the pool to a card', (tester) async {
+    await show(tester, 6);
+    final press = await tester.startGesture(tester.getCenter(_pool));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(held(tester), 2);
+    await press.moveTo(cardOf(tester));
+    await tester.pump(const Duration(seconds: 1));
+    // Beside the pool, it takes no more.
+    expect(held(tester), 2);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(given(), [(charactersOf(.p1)[1].instanceId, 2)]);
+  });
+
+  testWidgets('a right-click, Escape and the ground put all of them back', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    Future<void> take() async {
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      }
+      await tester.pumpAndSettle();
+      expect((held(tester), inPool(tester)), (3, 2));
+    }
+
+    Future<void> expectBack() async {
+      await tester.pumpAndSettle();
+      expect((held(tester), inPool(tester)), (0, 5));
+      expect((cubit.state as TableActive).attachingEnergy, isFalse);
+      expect(given(), isEmpty);
+    }
+
+    await take();
+    await rightClick(tester, cardOf(tester));
+    await expectBack();
+    await take();
+    await rightClick(tester, tester.getCenter(_pool));
+    await expectBack();
+    await take();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await expectBack();
+    await take();
+    await tester.tapAt(
+      tester
+              .getRect(_key('corsair_card_${start.p1.leader.instanceId}'))
+              .topRight -
+          const Offset(40, 12),
+    );
+    await expectBack();
+    // Cards can be chosen again.
+    await tester.tapAt(cardOf(tester));
+    await tester.pumpAndSettle();
+    expect(
+      (cubit.state as TableActive).selectedAttackerInstanceId,
+      charactersOf(.p1)[1].instanceId,
+    );
+  });
+
+  testWidgets('what was put back during the press is not taken again', (
+    tester,
+  ) async {
+    await show(tester, 6);
+    final mouse = await mouseAt(tester, tester.getCenter(_pool));
+    await mouse.down(tester.getCenter(_pool));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(held(tester), 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect((held(tester), inPool(tester)), (0, 6));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(held(tester), 0);
+  });
+
+  testWidgets('a right-click works while the other button is still down', (
+    tester,
+  ) async {
+    await show(tester, 6);
+    final at = tester.getCenter(_pool);
+    final mouse = await mouseAt(tester, at);
+    await mouse.down(at);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(held(tester), 2);
+    // The mouse is one pointer, so its second button is a move of it.
+    tester.binding.handlePointerEvent(
+      PointerMoveEvent(
+        pointer: 7,
+        kind: .mouse,
+        position: at,
+        buttons: kPrimaryMouseButton | kSecondaryMouseButton,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect((held(tester), inPool(tester)), (0, 6));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(held(tester), 0);
+  });
+
+  testWidgets('a card that cannot get it leaves it in the hand', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getCenter(_key('corsair_card_${start.p2.leader.instanceId}')),
+    );
+    await tester.pumpAndSettle();
+    expect(given(), isEmpty);
+    expect((held(tester), inPool(tester)), (1, 4));
+  });
+
+  testWidgets('a card that has just got it does not get large', (tester) async {
+    await show(tester, 5);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    final leader = tester.getCenter(
+      _key('corsair_card_${start.p1.leader.instanceId}'),
+    );
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(leader);
+    await tester.pump();
+    await mouse.down(leader);
+    await mouse.up();
+    await tester.pump();
+    // Its ability can be used now, so there is a button on it.
+    final now = withEnergy(4, sequence: 41);
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(
+          now.withBoard(
+            .p1,
+            now.p1.copyWith(leader: now.p1.leader.copyWith(attachedEnergy: 1)),
+          ),
+          .p1,
+        ),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(CardPreviewHost.delay * 2);
+    expect(_key('corsair_card_preview'), findsNothing);
+    // It does when the mouse comes back.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    await mouse.moveTo(leader);
+    await tester.pump(CardPreviewHost.delay * 2);
+    await tester.pumpAndSettle();
+    expect(_key('corsair_card_preview'), findsOneWidget);
+  });
+
+  testWidgets('a refused or missing answer brings it back to the pool', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    Future<void> give() async {
+      await tester.tap(_pool);
+      await tester.pump();
+      await tester.tapAt(cardOf(tester));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect((held(tester), inPool(tester)), (0, 4));
+      // It cannot be given a second time while the match has not answered.
+      await tester.tap(_pool);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect((held(tester), inPool(tester)), (0, 4));
+    }
+
+    await give();
+    repo.emit(
+      const MatchActionRejectedMessage(
+        code: .notYourTurn,
+        message: 'No.',
+        currentSequence: 40,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(inPool(tester), 5);
+    await tester.tap(_key('corsair_dismiss_error'));
+    await tester.pumpAndSettle();
+
+    await give();
+    await tester.pump(const Duration(seconds: 2));
+    expect(inPool(tester), 5);
+    // It may still be on its way, so there is no second one yet.
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    expect((held(tester), given().length), (0, 2));
+    // Such as after the connection was lost, with nothing changed.
+    answer(5, sequence: 40);
+    await tester.pumpAndSettle();
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    expect(held(tester), 1);
+  });
+
+  testWidgets('a match on the device takes one gift after the other', (
+    tester,
+  ) async {
+    final local = TableCubit(catalog: catalog);
+    addTearDown(local.close);
+    await local.startGoldfish(playerDeck: buildStarterDeck(.red));
+    await local.submitAction(const ChooseTurnOrderAction(goFirst: true));
+    await local.submitAction(const MulliganAction(keepHand: true));
+    await local.endTurn();
+    TableActive table() => local.state as TableActive;
+    final before = table().bottomBoard.activeEnergy;
+    expect(before, greaterThanOrEqualTo(2));
+    await tester.binding.setSurfaceSize(const Size(1920, 945));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF00695C,
+        ),
+        home: BlocProvider.value(value: local, child: const GameTableScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final leader = _key(
+      'corsair_card_${table().bottomBoard.leader.instanceId}',
+    );
+    for (var i = 1; i <= 2; i++) {
+      await tester.tap(_pool);
+      await tester.pumpAndSettle();
+      expect(held(tester), 1);
+      await tester.tapAt(tester.getCenter(leader));
+      await tester.pumpAndSettle();
+      expect(table().bottomBoard.leader.attachedEnergy, i);
+      expect((held(tester), inPool(tester)), (0, before - i));
+    }
+  });
+
+  testWidgets('it ends when the match goes on by itself', (tester) async {
+    await show(tester, 5);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    expect(held(tester), 1);
+    // Another player's turn, as when the clock ends this one.
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(
+          withEnergy(5, sequence: 44).copyWith(activePlayer: .p2),
+          .p1,
+        ),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (0, 5));
+    await tester.tap(_pool);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    expect(held(tester), 0);
+  });
+
+  testWidgets('the second player has it, too', (tester) async {
+    await show(tester, 4, seat: .p2);
+    await tester.tap(_pool);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    await tester.tapAt(cardOf(tester, 1, .p2));
+    await tester.pumpAndSettle();
+    expect(given(), [(charactersOf(.p2)[1].instanceId, 2)]);
+  });
+
+  testWidgets('it can be changed for the button during a match', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    looks.look = looks.look.copyWith(energyGiving: .button);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_pool, findsNothing);
+    expect(held(tester), 0);
+    expect(_key('corsair_attach_energy'), findsOneWidget);
+    looks.look = looks.look.copyWith(energyGiving: .fruit);
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (0, 5));
+    expect((cubit.state as TableActive).attachingEnergy, isFalse);
+  });
+
+  for (final (giving, sound) in [
+    (EnergyGiving.boom, TableSound.poolBoom),
+    (EnergyGiving.chest, TableSound.poolCoin),
+    (EnergyGiving.fruit, TableSound.poolBerry),
+  ]) {
+    for (final (size, brightness, brand) in const [
+      (Size(1920, 945), Brightness.light, 0xFF00695C),
+      (Size(1366, 650), Brightness.dark, 0xFF6B2D5C),
+      (Size(844, 390), Brightness.light, 0xFF6B2D5C),
+      (Size(1280, 800), Brightness.dark, 0xFF00695C),
+    ]) {
+      testWidgets('the ${giving.name} fits at $size', (tester) async {
+        await show(
+          tester,
+          10,
+          size: size,
+          giving: giving,
+          brightness: brightness,
+          brand: brand,
+        );
+        final pool = tester.getRect(_pool);
+        expect((Offset.zero & size).expandToInclude(pool), Offset.zero & size);
+        final endTurn = tester.getRect(_key('corsair_end_turn'));
+        for (var i = 1; i <= 10; i++) {
+          await tester.tap(_pool);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(held(tester), i);
+        }
+        expect(heard.sounds, everyElement(sound));
+        // One more is refused.
+        await tester.tap(_pool, warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(held(tester), 10);
+        // Nothing has moved.
+        expect(tester.getRect(_key('corsair_end_turn')), endTurn);
+        await tester.tapAt(cardOf(tester));
+        await tester.pumpAndSettle();
+        expect(given(), [(charactersOf(.p1)[1].instanceId, 10)]);
+      });
+    }
+  }
+
+  testWidgets('a phone has the button whatever was chosen', (tester) async {
+    await show(tester, 5, size: const Size(390, 844), giving: .chest);
+    expect(_pool, findsNothing);
+    expect(_key('corsair_attach_energy'), findsOneWidget);
+  });
+
+  testWidgets('a screen reader can take it and knows how much there is', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester, 5);
+    final node = tester.getSemantics(_pool);
+    expect(node.value, '5 of 5');
+    tester.semantics.tap(find.semantics.byLabel('Take Energy'));
+    await tester.pumpAndSettle();
+    expect(held(tester), 1);
+    semantics.dispose();
+  });
+
+  testWidgets('the settings show what each choice does', (tester) async {
+    final looks = PlayerLooks(MemoryAppStorage());
+    addTearDown(looks.dispose);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF00695C,
+        ),
+        home: EnergyGivingOptions(looks: looks, label: 'Spark'),
+      ),
+    );
+    expect(looks.look.energyGiving, EnergyGiving.boom);
+    for (final giving in EnergyGiving.values.reversed) {
+      await tester.tap(_key('corsair_energy_giving_${giving.name}'));
+      await tester.pumpAndSettle();
+      expect(looks.look.energyGiving, giving);
+      expect(
+        find.textContaining('take one Spark'),
+        giving.hasPool ? findsOneWidget : findsNothing,
+      );
+      expect(PlayerLook.fromJson(looks.look.toJson()).energyGiving, giving);
+    }
+  });
+}

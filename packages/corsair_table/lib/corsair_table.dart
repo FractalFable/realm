@@ -8,6 +8,7 @@ export 'src/look/app_look_options.dart' show AppLookOptions;
 export 'src/look/card_picture_actions.dart' show CardPictureActions;
 export 'src/look/card_picture_store.dart';
 export 'src/look/card_pictures.dart';
+export 'src/look/energy_giving_options.dart' show EnergyGivingOptions;
 export 'src/look/looks_page.dart' show showLooksPage;
 export 'src/look/picture_files.dart';
 export 'src/look/player_look.dart';
