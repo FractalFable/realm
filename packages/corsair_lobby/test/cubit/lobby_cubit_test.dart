@@ -827,6 +827,43 @@ void main() {
         });
       }
 
+      test('goes for good when the player gives up', () async {
+        final slow = _HeldActiveMatchRepository();
+        addTearDown(slow.dispose);
+        final cubit = LobbyCubit(slow);
+        addTearDown(cubit.close);
+        final load = cubit.load();
+        slow.answers.removeAt(0).complete(Ok(match));
+        await load;
+
+        final asked = cubit.refreshActiveMatch();
+        expect(await cubit.giveUpMatch('match-7'), isNull);
+        expect(slow.givenUpMatchIds, ['match-7']);
+        expect(shown(cubit), isNull);
+        // The answer from just before does not bring it back.
+        slow.answers.single.complete(Ok(match));
+        await asked;
+        expect(shown(cubit), isNull);
+      });
+
+      test('stays when giving up fails, if the match goes on', () async {
+        repo
+          ..activeMatch = match
+          ..giveUpMatchError = ApiError(
+            code: .networkError,
+            message: 'Offline.',
+          );
+        final cubit = LobbyCubit(repo);
+        addTearDown(cubit.close);
+        await cubit.load();
+        expect(await cubit.giveUpMatch('match-7'), 'Offline.');
+        expect(shown(cubit), match);
+
+        repo.activeMatch = null;
+        await cubit.giveUpMatch('match-7');
+        expect(shown(cubit), isNull);
+      });
+
       test('does not come back with an older answer', () async {
         final slow = _HeldActiveMatchRepository();
         addTearDown(slow.dispose);

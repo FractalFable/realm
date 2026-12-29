@@ -96,6 +96,94 @@ void main() {
     return (matchId, first, second);
   }
 
+  group('giving up from outside the table', () {
+    Future<ApiResult<EmptyPayload>> giveUp(TestBrowser player, String id) =>
+        player.call(giveUpMatch, GiveUpMatchRequest(matchId: id));
+    Future<ActiveMatchSummaryDto?> activeOf(TestBrowser player) async =>
+        (await player.call(
+          getMyActiveMatch,
+          const EmptyPayload(),
+        )).valueOrNull!.match;
+
+    test('ends the match for the one who still sits there', () async {
+      final matchId = await pair(.casual);
+      final second = await sit(blue, matchId);
+      await second.next<MatchSnapshotMessage>();
+      expect((await giveUp(red, matchId)).isOk, isTrue);
+      final end = await second.next<MatchSnapshotMessage>(
+        (message) => message.state.isGameOver,
+      );
+      expect(end.state.endReason, EndReason.concede);
+      expect(end.state.winner, PlayerSeat.p2);
+      expect(await activeOf(red), isNull);
+      expect(await activeOf(blue), isNull);
+      // Once more changes nothing.
+      expect((await giveUp(red, matchId)).isOk, isTrue);
+      expect((await giveUp(blue, matchId)).isOk, isTrue);
+      final replays = await red.call(listReplays, const EmptyPayload());
+      expect(replays.valueOrNull!.replays.single.endReason, EndReason.concede);
+    });
+
+    test('works when nobody is at the table', () async {
+      final matchId = await pair(.casual);
+      expect((await giveUp(blue, matchId)).isOk, isTrue);
+      expect(await activeOf(red), isNull);
+    });
+
+    test('is only for the two who play', () async {
+      final matchId = await pair(.casual);
+      final (other, _) = await registerTestPlayer(
+        server,
+        email: 'other@example.com',
+        handle: 'Bystander',
+      );
+      for (final (player, id) in [
+        (other, matchId),
+        (red, '00000000-0000-0000-0000-000000000000'),
+        (red, 'nonsense'),
+      ]) {
+        expect(
+          (await giveUp(player, id)).errorOrNull?.code,
+          ApiErrorCode.notFound,
+        );
+      }
+      final anyone = await giveUp(server.openBrowser(), matchId);
+      expect(anyone.errorOrNull?.code, ApiErrorCode.unauthorized);
+      expect((await activeOf(red))?.matchId, matchId);
+    });
+
+    test('a room does not stay when only its match got to know', () async {
+      final room = (await red.call(
+        createRoom,
+        CreateRoomRequest(
+          title: 'Friday',
+          visibility: .privateRoom,
+          deckId: redDeck.id,
+        ),
+      )).valueOrNull!;
+      final joined = (await blue.call(
+        joinRoom,
+        JoinRoomRequest(code: room.code, deckId: blueDeck.id),
+      )).valueOrNull!;
+      Future<List<String>> rooms() async => [
+        for (final room in (await red.call(
+          listRooms,
+          const EmptyPayload(),
+        )).valueOrNull!.rooms)
+          room.id,
+      ];
+      expect(await rooms(), [room.id]);
+      // As if the server had stopped right after.
+      await server.database.matchRepository.finishMatch(
+        matchId: joined.matchId!,
+        winnerSeat: .p1,
+        endReason: .concede,
+        endedAt: DateTime.now(),
+      );
+      expect(await rooms(), isEmpty);
+    });
+  });
+
   test('there is none with a player who was removed meanwhile', () async {
     final (_, first, second) = await lostMatch();
     await second.next<MatchRematchMessage>();

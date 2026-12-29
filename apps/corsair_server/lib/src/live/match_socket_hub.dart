@@ -43,43 +43,72 @@ class MatchSocketHub(
 }) {
   final Map<String, _MatchRoom> _rooms = {};
 
-  /// Registers `GET /api/v1/matches/:matchId/ws` on [app].
+  /// Registers `GET /api/v1/matches/:matchId/ws` on [app], and the way to give
+  /// up a match from outside, which those at the table have to hear of.
   void register(RelicApp app, AuthService auth) {
-    app.serveSocket(
-      '/api/v1/matches/:matchId/ws',
-      SessionAuthenticator.anyone(auth),
-      (request, session) async {
-        final matchId = request.rawPathParameters[#matchId];
-        if (matchId == null || matchId.isEmpty) {
-          return jsonError(400, 'badRequest', 'Missing matchId.');
-        }
+    app
+      ..handleAs(
+        giveUpMatch,
+        SessionAuthenticator.anyone(auth),
+        (_, current, body) => _giveUp(body.matchId, current.details.accountId),
+      )
+      ..serveSocket(
+        '/api/v1/matches/:matchId/ws',
+        SessionAuthenticator.anyone(auth),
+        (request, session) async {
+          final matchId = request.rawPathParameters[#matchId];
+          if (matchId == null || matchId.isEmpty) {
+            return jsonError(400, 'badRequest', 'Missing matchId.');
+          }
 
-        final match = await _matches.loadMatch(matchId);
-        if (match == null) {
-          return jsonError(404, 'notFound', 'Match not found.');
-        }
+          final match = await _matches.loadMatch(matchId);
+          if (match == null) {
+            return jsonError(404, 'notFound', 'Match not found.');
+          }
 
-        final accountId = session.details.accountId;
-        final viewer = match.viewerFor(accountId);
-        if (viewer == null) {
-          return jsonError(
-            403,
-            'forbidden',
-            'Spectators are not allowed in this match.',
+          final accountId = session.details.accountId;
+          final viewer = match.viewerFor(accountId);
+          if (viewer == null) {
+            return jsonError(
+              403,
+              'forbidden',
+              'Spectators are not allowed in this match.',
+            );
+          }
+
+          return WebSocketUpgrade(
+            (socket) => _onConnect(
+              match: match,
+              accountId: accountId,
+              viewer: viewer,
+              socket: socket,
+              isSignedIn: () => auth.isStillOpen(session),
+            ),
           );
-        }
+        },
+      );
+  }
 
-        return WebSocketUpgrade(
-          (socket) => _onConnect(
-            match: match,
-            accountId: accountId,
-            viewer: viewer,
-            socket: socket,
-            isSignedIn: () => auth.isStillOpen(session),
-          ),
-        );
-      },
+  Future<ApiResult<EmptyPayload>> _giveUp(
+    String matchId,
+    String accountId,
+  ) async {
+    final result = await _matches.giveUp(
+      matchId: matchId,
+      accountId: accountId,
     );
+    switch (result) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        if ((value, _rooms[matchId]) case (final match?, final room?)) {
+          room.cancelAllTimers();
+          _broadcastSnapshots(match, room);
+          _announceRematch(match, room);
+          _dropIfEmpty(matchId, room);
+        }
+        return const Ok(EmptyPayload());
+    }
   }
 
   Future<void> _checkSession(

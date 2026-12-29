@@ -161,6 +161,36 @@ class LobbyCubit extends Cubit<LobbyState> {
     }
   }
 
+  /// Ends the player's own match [matchId] for good. Returns what went wrong,
+  /// or `null`.
+  Future<String?> giveUpMatch(String matchId) async {
+    final result = await _repository.giveUpMatch(matchId);
+    if (isClosed) {
+      return null;
+    }
+    if (result case Err(:final error)) {
+      // It can be over, or gone, since this page last heard of it.
+      await refreshActiveMatch();
+      return error.message;
+    }
+    // Nothing that was asked before knows that it is over.
+    _answeredMatchSeq = ++_activeMatchSeq;
+    _openedMatchIds.add(matchId);
+    if (_readyOrNull() case final current?) {
+      emit(
+        current.copyWith(
+          activeMatch: current.activeMatch?.matchId == matchId
+              ? null
+              : current.activeMatch,
+          activeMatchId: current.activeMatchId == matchId
+              ? null
+              : current.activeMatchId,
+        ),
+      );
+    }
+    return null;
+  }
+
   /// The match in [result], the answer to question [seq], or the one in
   /// [current] if there is no answer or a newer one was there first.
   ActiveMatchSummaryDto? _newestMatch(
