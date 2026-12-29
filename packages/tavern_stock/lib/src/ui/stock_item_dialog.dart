@@ -8,6 +8,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/stock_cubit.dart';
+import '../shopping_list.dart';
 import 'stock_controls.dart';
 import 'stock_strings.dart';
 
@@ -47,7 +48,19 @@ class _ItemDialogState extends State<_ItemDialog> {
   late final _name = TextEditingController(text: widget.item?.name);
   final _container = TextEditingController();
   late final _low = TextEditingController(text: '${widget.item?.lowAt ?? 1}');
+  late final _supplier = TextEditingController(
+    text: widget.item?.ordering.supplier,
+  );
+  late final _fillTo = TextEditingController(
+    text: '${widget.item?.ordering.fillTo ?? ''}',
+  );
   final List<_Use> _uses = [];
+
+  /// Who delivers other things already, to pick from.
+  late final List<String> _suppliers = switch (widget.cubit.state) {
+    StockReady(:final stock) => suppliersOf(stock),
+    _ => const [],
+  };
   late bool _isPoured = widget.item?.isPoured ?? true;
   bool _isFilled = false;
   ApiResult<MenuDto>? _menu;
@@ -99,6 +112,8 @@ class _ItemDialogState extends State<_ItemDialog> {
     _name.dispose();
     _container.dispose();
     _low.dispose();
+    _supplier.dispose();
+    _fillTo.dispose();
     for (final use in _uses) {
       use.amount.dispose();
     }
@@ -123,6 +138,13 @@ class _ItemDialogState extends State<_ItemDialog> {
           name: _name.text.trim(),
           containerMl: _isPoured ? parseLitres(_container.text) : null,
           lowAt: parseCount(_low.text)!,
+          ordering: StockOrderingDto(
+            supplier: switch (_supplier.text.trim()) {
+              '' => null,
+              final name => name,
+            },
+            fillTo: parseCount(_fillTo.text),
+          ),
           uses: [
             for (final use in _uses)
               if (!use.user.isOption)
@@ -196,6 +218,7 @@ class _ItemDialogState extends State<_ItemDialog> {
           controller: _low,
           isValid: isStockCount,
         ),
+        ..._ordering(strings),
         ...switch (_menu) {
           null => [
             Center(child: RealmSpinner(semanticsLabel: strings.loading)),
@@ -216,6 +239,51 @@ class _ItemDialogState extends State<_ItemDialog> {
       ],
     );
   }
+
+  /// What the shopping list needs to know.
+  List<Widget> _ordering(StockStrings strings) => [
+    StockNumberField(
+      id: 'fill_field',
+      label: _isPoured ? strings.fillContainers : strings.fillPieces,
+      controller: _fillTo,
+      isOptional: true,
+      mistake: strings.invalidTarget,
+      isValid: (fillTo) =>
+          isStockTarget(fillTo, lowAt: parseCount(_low.text) ?? 0),
+    ),
+    stockControl(
+      'supplier_field',
+      (key) => RealmTextField(
+        key: key,
+        controller: _supplier,
+        textCapitalization: .sentences,
+        label: strings.supplierLabel,
+        validator: (text) =>
+            (text ?? '').trim().isEmpty || normalizeStockName(text!) != null
+            ? null
+            : strings.invalidName,
+      ),
+    ),
+    if (_suppliers.isNotEmpty)
+      stockControl(
+        'pick_supplier',
+        (key) => RealmMenuButton<String>.text(
+          key: key,
+          icon: const Icon(RealmIcons.chevronDown),
+          onSelected: (name) => _supplier.text = name,
+          options: [
+            for (final (index, name) in _suppliers.indexed)
+              RealmOption(
+                key: ValueKey('tavern_stock_supplier_$index'),
+                value: name,
+                identifier: 'tavern_stock_supplier_$index',
+                child: Text(name),
+              ),
+          ],
+          child: Text(strings.pickSupplier),
+        ),
+      ),
+  ];
 
   List<Widget> _kind(StockStrings strings) => [
     Wrap(

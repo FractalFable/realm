@@ -62,6 +62,39 @@ class const StockOptionUseDto({
   String toString() => 'StockOptionUseDto($optionId, $amount)';
 }
 
+/// How the venue gets more of something in stock.
+@immutable
+class const StockOrderingDto({
+  /// Who delivers it, or `null` if nobody has said so.
+  final String? supplier,
+
+  /// How many pieces or full containers there should be after a delivery, or
+  /// `null` if nobody has said so.
+  final int? fillTo,
+}) {
+  /// Decodes a [StockOrderingDto] from JSON.
+  factory StockOrderingDto.fromJson(Map<String, Object?> json) =>
+      StockOrderingDto(
+        supplier: field(json, 'supplier'),
+        fillTo: field(json, 'fillTo'),
+      );
+
+  /// Serializes this to JSON.
+  Map<String, Object?> toJson() => {'supplier': ?supplier, 'fillTo': ?fillTo};
+
+  @override
+  bool operator ==(Object other) =>
+      other is StockOrderingDto &&
+      other.supplier == supplier &&
+      other.fillTo == fillTo;
+
+  @override
+  int get hashCode => Object.hash(supplier, fillTo);
+
+  @override
+  String toString() => 'StockOrderingDto($supplier, up to $fillTo)';
+}
+
 /// Something that the venue counts: pieces, such as bottles that are sold
 /// whole, or containers to pour from, such as kegs.
 @immutable
@@ -80,6 +113,9 @@ class StockItemDto({
   required final int lowAt,
   required List<StockUseDto> uses,
   List<StockOptionUseDto> optionUses = const [],
+
+  /// How the venue gets more.
+  final StockOrderingDto ordering = const StockOrderingDto(),
 }) {
   /// Decodes a [StockItemDto] from JSON.
   factory StockItemDto.fromJson(Map<String, Object?> json) => StockItemDto(
@@ -97,6 +133,9 @@ class StockItemDto({
       'optionUses',
       StockOptionUseDto.fromJson,
     ),
+    ordering: json['ordering'] == null
+        ? const StockOrderingDto()
+        : StockOrderingDto.fromJson(field(json, 'ordering')),
   );
 
   /// What takes from it when a guest orders.
@@ -111,6 +150,15 @@ class StockItemDto({
   /// Whether staff should get more.
   bool get isLow => level.inStock <= lowAt;
 
+  /// How many pieces or full containers to get, or `null` if nobody has said
+  /// how many there should be. Fewer than none is a mistake in the estimate, so
+  /// it counts as none.
+  int? get missing {
+    final fillTo = ordering.fillTo;
+    final inStock = level.inStock < 0 ? 0 : level.inStock;
+    return fillTo == null || fillTo <= inStock ? null : fillTo - inStock;
+  }
+
   /// Whether the open container should be empty while there is a full one.
   bool get needsNext => isPoured && level.openMl <= 0 && level.inStock > 0;
 
@@ -124,6 +172,7 @@ class StockItemDto({
     'lowAt': lowAt,
     'uses': [for (final use in uses) use.toJson()],
     'optionUses': [for (final use in optionUses) use.toJson()],
+    'ordering': ordering.toJson(),
   };
 
   /// Returns a copy with another [level].
@@ -135,6 +184,7 @@ class StockItemDto({
     lowAt: lowAt,
     uses: uses,
     optionUses: optionUses,
+    ordering: ordering,
   );
 
   @override
@@ -146,7 +196,8 @@ class StockItemDto({
       other.level == level &&
       other.lowAt == lowAt &&
       listEquals(other.uses, uses) &&
-      listEquals(other.optionUses, optionUses);
+      listEquals(other.optionUses, optionUses) &&
+      other.ordering == ordering;
 
   @override
   int get hashCode => Object.hash(
@@ -157,6 +208,7 @@ class StockItemDto({
     lowAt,
     Object.hashAll(uses),
     Object.hashAll(optionUses),
+    ordering,
   );
 
   @override
@@ -199,6 +251,10 @@ class SaveStockItemRequest({
   required final int lowAt,
   required List<StockUseDto> uses,
   List<StockOptionUseDto>? optionUses,
+
+  /// How the venue gets more. `null` leaves it as it is, as an app does that
+  /// does not know about it.
+  final StockOrderingDto? ordering,
 }) {
   /// Decodes a [SaveStockItemRequest] from JSON.
   factory SaveStockItemRequest.fromJson(Map<String, Object?> json) =>
@@ -211,6 +267,9 @@ class SaveStockItemRequest({
         optionUses: json['optionUses'] == null
             ? null
             : listField(json, 'optionUses', StockOptionUseDto.fromJson),
+        ordering: json['ordering'] == null
+            ? null
+            : StockOrderingDto.fromJson(field(json, 'ordering')),
       );
 
   /// Every use there is from now on, each item once.
@@ -231,6 +290,7 @@ class SaveStockItemRequest({
     'uses': [for (final use in uses) use.toJson()],
     if (optionUses case final uses?)
       'optionUses': [for (final use in uses) use.toJson()],
+    'ordering': ?ordering?.toJson(),
   };
 }
 

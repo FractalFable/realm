@@ -23,6 +23,12 @@ void main() {
     }
   });
 
+  test('a venue wants more than the number for the warning', () {
+    expect(isStockTarget(6, lowAt: 5), isTrue);
+    expect(isStockTarget(5, lowAt: 5), isFalse);
+    expect(isStockTarget(maxStockCount + 1, lowAt: 5), isFalse);
+  });
+
   test('something is out only when no container is left either', () {
     expect(const StockLevel(inStock: 1).isOut, isFalse);
     expect(const StockLevel(inStock: 0).isOut, isTrue);

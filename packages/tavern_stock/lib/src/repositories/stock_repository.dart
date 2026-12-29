@@ -170,24 +170,26 @@ class FakeStockRepository implements StockRepository {
       );
 
   @override
-  Future<ApiResult<void>> save(SaveStockItemRequest request) =>
-      _answer<void>(() {
-        final old = items.where((item) => item.id == request.id).firstOrNull;
-        final saved = StockItemDto(
-          id: old?.id ?? 'new-${++_added}',
-          name: request.name,
-          containerMl: request.containerMl,
-          level: old?.level ?? const StockLevel(inStock: 0),
-          lowAt: request.lowAt,
-          uses: request.uses,
-          optionUses: request.optionUses ?? old?.optionUses ?? const [],
-        );
-        items = [
-          for (final item in items)
-            if (item.id == saved.id) saved else item,
-          if (old == null) saved,
-        ];
-      });
+  Future<ApiResult<void>> save(SaveStockItemRequest request) => _answer<void>(
+    () {
+      final old = items.where((item) => item.id == request.id).firstOrNull;
+      final saved = StockItemDto(
+        id: old?.id ?? 'new-${++_added}',
+        name: request.name,
+        containerMl: request.containerMl,
+        level: old?.level ?? const StockLevel(inStock: 0),
+        lowAt: request.lowAt,
+        uses: request.uses,
+        optionUses: request.optionUses ?? old?.optionUses ?? const [],
+        ordering: request.ordering ?? old?.ordering ?? const StockOrderingDto(),
+      );
+      items = [
+        for (final item in items)
+          if (item.id == saved.id) saved else item,
+        if (old == null) saved,
+      ];
+    },
+  );
 
   @override
   Future<ApiResult<void>> delete(String id) => _answer<void>(

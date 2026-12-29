@@ -46,6 +46,7 @@ void main() {
     int? containerMl,
     int lowAt = 1,
     List<StockUseDto> uses = const [],
+    StockOrderingDto? ordering,
   }) => venue.boss.call(
     saveStockItem,
     SaveStockItemRequest(
@@ -54,6 +55,7 @@ void main() {
       containerMl: containerMl,
       lowAt: lowAt,
       uses: uses,
+      ordering: ordering,
     ),
   );
 
@@ -400,6 +402,90 @@ FROM stock_changes JOIN staff_profiles USING (account_id) ORDER BY id''');
     expectError(await venue.boss.call(deleteStockItem, request), .notFound);
   });
 
+  test('remembers who delivers something, and how many to have', () async {
+    const brewery = StockOrderingDto(supplier: 'Brewery', fillTo: 6);
+    await save(
+      'Keg',
+      containerMl: 50000,
+      ordering: const StockOrderingDto(supplier: ' Brewery ', fillTo: 6),
+    );
+    final StockItemDto(:id, :ordering) = await stock('Keg');
+    expect(ordering, brewery);
+    Future<StockOrderingDto> saved(StockOrderingDto? ordering) async {
+      final result = await save(
+        'Keg',
+        id: id,
+        containerMl: 50000,
+        ordering: ordering,
+      );
+      expect(result.isOk, isTrue);
+      return (await stock('Keg')).ordering;
+    }
+
+    // An app from before there were suppliers says nothing about them.
+    expect(await saved(null), brewery);
+    const onlySupplier = StockOrderingDto(supplier: 'Other');
+    expect(await saved(onlySupplier), onlySupplier);
+    expect(await saved(const StockOrderingDto()), const StockOrderingDto());
+    await save('Cola');
+    expect((await stock('Cola')).ordering, const StockOrderingDto());
+
+    for (final (supplier, fillTo, field) in [
+      (' ', null, 'supplier'),
+      ('\u0000', null, 'supplier'),
+      ('š' * 61, null, 'supplier'),
+      (null, 1, 'fillTo'), // It would be low again at once.
+      (null, 100001, 'fillTo'),
+    ]) {
+      expectError(
+        await save(
+          'New',
+          ordering: StockOrderingDto(supplier: supplier, fillTo: fillTo),
+        ),
+        .validationFailed,
+        {field: 'invalid'},
+      );
+    }
+  });
+
+  test('adding suppliers keeps what is in stock', () async {
+    final url = postgres.url(await postgres.createDatabase());
+    final old = Directory.systemTemp.createTempSync('migrations_');
+    addTearDown(() => old.deleteSync(recursive: true));
+    for (final file in Directory('migrations').listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0046') < 0) {
+        file.copySync('${old.path}/$name');
+      }
+    }
+    Future<TavernDatabase> open(Directory migrations) async =>
+        (await TavernDatabase.open(
+          {'DATABASE_URL': url},
+          defaultMigrations: migrations,
+          defaultAuthMigrations: Directory(
+            '../../packages/realm_auth/migrations',
+          ),
+        ))!;
+    await (await open(old)).close();
+    final pool = openDatabase(url);
+    addTearDown(pool.close);
+    await pool.execute('''
+INSERT INTO stock_items (name, container_ml, in_stock, open_ml, low_at)
+VALUES ('Keg', 50000, 2, 700, 1)''');
+    final after = await open(Directory('migrations'));
+    addTearDown(after.close);
+    final keg = (await after.stock.load()).items.single;
+    expect(
+      (keg.name, keg.level, keg.lowAt, keg.ordering),
+      (
+        'Keg',
+        const StockLevel(inStock: 2, openMl: 700),
+        1,
+        const StockOrderingDto(),
+      ),
+    );
+  });
+
   test('an import of the menu keeps the uses', () async {
     final id = await add(
       'Bottles',
@@ -566,6 +652,16 @@ FROM stock_changes JOIN staff_profiles USING (account_id) ORDER BY id''');
         pool.execute(
           'INSERT INTO stock_items (name, container_ml, open_ml, low_at) '
           'VALUES ($values)',
+        ),
+        throwsA(anything),
+        reason: values,
+      );
+    }
+    for (final values in ["'', NULL", "'${'x' * 61}', NULL", 'NULL, 0']) {
+      await expectLater(
+        pool.execute(
+          'INSERT INTO stock_items (name, low_at, supplier, fill_to) '
+          "VALUES ('Bottles', 0, $values)",
         ),
         throwsA(anything),
         reason: values,
