@@ -589,7 +589,7 @@ void main() {
       );
     }
 
-    final first = _key('corsair_pick_${revealed[1].instanceId}');
+    final first = _key('corsair_pick_${revealed.first.instanceId}');
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
