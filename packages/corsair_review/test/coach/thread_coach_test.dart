@@ -76,6 +76,22 @@ void main() {
     expect((await silent.advise(record, seat))!.toJson(), expected);
   });
 
+  test('more questions do not hide that it is silent', () async {
+    final coach = ThreadCoach(
+      catalog,
+      ({required onAnswer, required onLost}) => (ask: (_) {}, close: () {}),
+      patience: const Duration(milliseconds: 60),
+    );
+    addTearDown(coach.close);
+    var hasAnswer = false;
+    unawaited(coach.advise(record, seat).then((_) => hasAnswer = true));
+    for (var i = 0; i < 12 && !hasAnswer; i++) {
+      unawaited(coach.advise(record, seat));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    expect(hasAnswer, isTrue);
+  });
+
   test('says nothing more once it is closed', () async {
     late void Function(Map<String, Object?> answer) say;
     late void Function(String reason) lose;

@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 
 import 'bot_thoughts.dart';
 import 'card_catalog.dart';
+import 'deck.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 import 'planning_bot.dart';
@@ -109,7 +110,7 @@ abstract interface class Coach {
   /// they have nothing to choose. Fails if there can be no advice.
   Future<CoachAdvice?> advise(ReplayRecord record, PlayerSeat seat);
 
-  /// Stops what is still going on. Answers that are awaited may never come.
+  /// Stops what is still going on. Answers that are awaited fail or never come.
   void close();
 }
 
@@ -149,6 +150,10 @@ class MatchCoach {
 
   (ReplayRecord, GameState)? _last;
 
+  /// How many actions [adviseIn] has played so far.
+  @visibleForTesting
+  int replayed = 0;
+
   /// [advise] after all actions of [record]. If it goes on from the one before,
   /// only the new actions are played.
   CoachAdvice? adviseIn(ReplayRecord record, PlayerSeat seat) {
@@ -180,6 +185,7 @@ class MatchCoach {
     for (final ReplayActionEntry(:actor, :action) in record.actions.skip(
       done,
     )) {
+      replayed++;
       now = now == null
           ? null
           : _engine.applyAction(now, actor, action).valueOrNull;
@@ -191,14 +197,18 @@ class MatchCoach {
       last.matchId == record.matchId &&
       last.seed == record.seed &&
       last.terms == record.terms &&
-      last.p1Deck == record.p1Deck &&
-      last.p2Deck == record.p2Deck &&
+      _isSameDeck(last.p1Deck, record.p1Deck) &&
+      _isSameDeck(last.p2Deck, record.p2Deck) &&
       last.actions.length <= record.actions.length &&
       last.actions.indexed.every(
         (entry) =>
             entry.$2.actor == record.actions[entry.$1].actor &&
             _isSame(entry.$2.action, record.actions[entry.$1].action),
       );
+
+  /// Another thread gets a copy of the record with each question.
+  static bool _isSameDeck(DeckList a, DeckList b) =>
+      identical(a, b) || a.toJson().toString() == b.toJson().toString();
 
   static bool _isSame(GameAction a, GameAction b) =>
       identical(a, b) || a.toJson().toString() == b.toJson().toString();
@@ -214,10 +224,7 @@ class MatchCoach {
       return null;
     }
     final planned = _bot.decide(state, seat);
-    // A free bot also likes what does nothing, such as an attack that is too
-    // weak to hit.
-    final useful = _rules.withoutVoid(planned.moves, state, seat);
-    final moves = [...useful.isEmpty ? planned.moves : useful];
+    final moves = _usefulOf(planned.moves, legal, state, seat);
     final winNow = _bot.winNowOf(state, seat) ?? 0;
     final canWin = winNow >= _leastToWin;
     // How to win with the attacks of this turn is worked out more exactly than
@@ -269,6 +276,34 @@ class MatchCoach {
     );
   }
 
+  /// Those of [liked] that do something. A free bot also likes an attack that is
+  /// too weak to hit, a Counter that does not stop one, and Energy for nothing.
+  List<GameAction> _usefulOf(
+    List<GameAction> liked,
+    List<GameAction> legal,
+    GameState state,
+    PlayerSeat seat,
+  ) {
+    List<GameAction> useful;
+    if (state.pendingPrompt == null && state.battle != null) {
+      // Whether one Counter is enough depends on all the others in the hand.
+      final allowed = _rules.withoutWaste(legal, state, seat);
+      useful = [
+        for (final move in liked)
+          if (allowed.any((action) => _isSame(action, move))) move,
+      ];
+      if (useful.isEmpty) useful = allowed;
+    } else {
+      useful = [
+        for (final move in _rules.withoutVoid(liked, state, seat))
+          if (move is! AttachEnergyAction ||
+              _rules.withoutWaste([move], state, seat).isNotEmpty)
+            move,
+      ];
+    }
+    return [...useful.isEmpty ? liked : useful];
+  }
+
   /// Whether move [a] is better than move [b] by more than chance.
   static bool _isBetter(List<List<double>> results, int a, int b) {
     final leads = [for (final result in results) result[a] - result[b]];
@@ -290,12 +325,16 @@ class LocalCoach implements Coach {
   LocalCoach(CardCatalog catalog) : _coach = MatchCoach(catalog);
 
   final MatchCoach _coach;
+  bool _isClosed = false;
 
   @override
   Future<CoachAdvice?> advise(ReplayRecord record, PlayerSeat seat) =>
       // Only a timer lets a browser draw first.
-      Future(() => _coach.adviseIn(record, seat));
+      Future(() {
+        if (_isClosed) throw StateError('This coach is closed.');
+        return _coach.adviseIn(record, seat);
+      });
 
   @override
-  void close() {}
+  void close() => _isClosed = true;
 }

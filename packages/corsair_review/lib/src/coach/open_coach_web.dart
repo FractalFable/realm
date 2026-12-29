@@ -28,10 +28,13 @@ CoachThread _worker(
 
   final worker = Worker(workerScript.toJS)
     ..onmessage = ((MessageEvent event) {
-      onAnswer(
-        (jsonDecode((event.data! as JSString).toDart) as Map)
-            .cast<String, Object?>(),
-      );
+      final json = (jsonDecode((event.data! as JSString).toDart) as Map)
+          .cast<String, Object?>();
+      if (json['broken'] == true) {
+        lose('${json['error']}');
+      } else {
+        onAnswer(json);
+      }
     }).toJS
     ..onerror = ((Event _) => lose('The browser could not run it.')).toJS
     ..postMessage(cards);

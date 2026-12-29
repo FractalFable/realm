@@ -88,7 +88,8 @@ class ThreadCoach implements Coach {
         onLost: _onLost,
       );
       thread.ask(question);
-      _waitForIt();
+      // More questions do not make it wait longer for the first answer.
+      if (_silence == null) _waitForIt();
     } on Object catch (error) {
       _onLost('$error');
     }
@@ -103,7 +104,7 @@ class ThreadCoach implements Coach {
   }
 
   void _onAnswer(Map<String, Object?> json) {
-    if (_isClosed || _open.isEmpty) return;
+    if (_isClosed || _instead != null || _open.isEmpty) return;
     final (_, answer) = _open.removeFirst();
     _waitForIt();
     if (json['error'] case final String error) {
@@ -134,6 +135,7 @@ class ThreadCoach implements Coach {
     _isClosed = true;
     _silence?.cancel();
     _thread?.close();
+    _instead?.close();
     _open.clear();
   }
 }

@@ -186,6 +186,64 @@ void main() {
     expect(coach.adviseIn(other, seat)?.toJson(), fresh(other, seat));
   });
 
+  test('plays only what is new, also from a copy of the record', () {
+    final (_, record) = play(4);
+    final coach = MatchCoach(catalog);
+    for (final step in [20, 30, 30]) {
+      final copy = ReplayRecord.fromJson(upTo(record, step).toJson());
+      coach.adviseIn(copy, .p1);
+      expect(coach.replayed, step);
+    }
+  });
+
+  test('advises no Counter and no Energy that is wasted', () {
+    final policy = SoloBot(catalog);
+    final free = CardCatalog.fromManifest(
+      CardPackManifest.fromJson({
+        ...catalog.manifest.toJson(),
+        'bot': PlanningWeights(
+          network: BotNetwork.untrained(const [], seed: 3),
+          isFree: true,
+        ).toJson(),
+      }),
+    );
+    final coach = MatchCoach(free);
+    final bot = PlanningBot(free, weights: free.manifest.bot!);
+    var (counters, energy) = (0, 0);
+    for (final seed in [9, 10, 11]) {
+      for (final state in play(seed).$1) {
+        final seat = state.waitsFor;
+        if (seat == null || state.pendingPrompt != null) continue;
+        final advice = coach.advise(state, seat);
+        if (advice == null) continue;
+        final liked = bot.decide(state, seat).action;
+        bool isWaste(GameAction action) => switch (action) {
+          PlayCounterCardAction(:final handInstanceId) =>
+            !policy
+                .withoutWaste(engine.legalActions(state, seat), state, seat)
+                .whereType<PlayCounterCardAction>()
+                .any((other) => other.handInstanceId == handInstanceId),
+          AttachEnergyAction() =>
+            policy.withoutWaste([action], state, seat).isEmpty,
+          _ => false,
+        };
+        if (isWaste(liked)) {
+          liked is AttachEnergyAction ? energy++ : counters++;
+        }
+        expect(advice.ideas.map((idea) => idea.action).where(isWaste), isEmpty);
+      }
+    }
+    expect(counters, isPositive);
+    expect(energy, isPositive);
+  });
+
+  test('thinks no more once it is closed', () {
+    final coach = LocalCoach(catalog);
+    final answer = coach.advise(upTo(play(4).$2, 5), .p1);
+    coach.close();
+    expect(answer, throwsStateError);
+  });
+
   test('says so when the match cannot be played again', () {
     final record = ReplayRecord(
       matchId: 'm',

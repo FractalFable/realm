@@ -12,7 +12,9 @@ import 'review_job.dart';
 ///
 /// All messages are JSON. The first one is the [CardCatalog]. A [ReviewJob] after
 /// it is answered with each [ReviewNews], and `{'done': true}` at the end. Each
-/// [CoachQuestion] has one answer. `{'error': <text>}` says what went wrong.
+/// [CoachQuestion] has one answer. `{'error': <text>}` says what
+/// went wrong, with `'broken': true` if it was the catalog, without which there
+/// are no answers at all.
 void main() {
   final page = globalContext as DedicatedWorkerGlobalScope;
   void answer(Object json) => page.postMessage(jsonEncode(json).toJS);
@@ -36,7 +38,7 @@ void main() {
         catalog = CardCatalog.fromJson(json);
       }
     } on Object catch (error, trace) {
-      answer({'error': '$error\n$trace'});
+      answer({'error': '$error\n$trace', if (catalog == null) 'broken': true});
     }
   }).toJS;
 }
