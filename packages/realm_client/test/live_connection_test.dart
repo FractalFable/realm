@@ -141,6 +141,27 @@ void main() {
     });
   });
 
+  test('opens again for the next one who listens', () {
+    run((time) {
+      connection.say('here');
+      sockets.single.say(_heartbeat);
+      time.flushMicrotasks();
+      unawaited(listening.cancel());
+      time.elapse(const Duration(minutes: 5));
+      expect(sockets, hasLength(1));
+      expect(sockets.single.isClosed, isTrue);
+
+      heard.clear();
+      listening = connection.signals.listen(heard.add);
+      time.flushMicrotasks();
+      expect(sockets, hasLength(2));
+      expect(sockets.last.said, ['here']);
+      sockets.last.say(_heartbeat);
+      time.flushMicrotasks();
+      expect(heard, [const LiveConnected()]);
+    });
+  });
+
   test('gives up a connection that has gone silent', () {
     run((time) {
       for (var i = 0; i < 4; i++) {

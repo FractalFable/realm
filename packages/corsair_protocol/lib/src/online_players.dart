@@ -43,7 +43,7 @@ class const OnlinePlayerDto({
   required final String handle,
   required final PlayerPlace place,
 
-  /// Who they play against, while they are at the table of their own match.
+  /// Who their unfinished match is against, while they are at an online table.
   final String? opponentHandle,
 
   /// Whether this is the one who asks.

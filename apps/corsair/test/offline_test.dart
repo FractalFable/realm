@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
@@ -19,6 +20,7 @@ import 'package:http/testing.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:web_socket/web_socket.dart';
 
 void main() {
   late MemoryAppStorage storage;
@@ -381,6 +383,38 @@ void main() {
       expect(decks.takeMoves(), {'starter-red': mine});
       expect(await play('starter-red'), isNull);
       expect(remote.played.last, 'starter-red', reason: 'the unchanged one');
+    });
+
+    test('a player who signs in again is connected and online again', () async {
+      final sockets = <_QuietSocket>[];
+      final config = ClientEndpointConfig(
+        apiBaseUrl: Uri.parse('https://example.com'),
+      );
+      final api = ApiClient(
+        config: config,
+        httpClient: MockClient((_) async => Response('{}', 500)),
+      );
+      addTearDown(api.close);
+      final lobby = OfflineFallbackLobbyRepository(
+        remote: ApiLobbyRepository(
+          api: api,
+          live: LiveConnection(
+            config: config,
+            path: lobbyLiveUpdatesPath,
+            connect: (_) async => (sockets..add(_QuietSocket())).last,
+          ),
+        ),
+        sessionStatus: session,
+      );
+      addTearDown(lobby.dispose);
+      lobby.sayPlace(.voyage);
+      for (final (accountId, count) in [('ana', 1), (null, 1), ('ana', 2)]) {
+        session.accountId = accountId;
+        await pumpEventQueue();
+        expect(sockets, hasLength(count));
+        expect(sockets.last.isClosed, accountId == null);
+        expect(sockets.last.said, ['{"place":"voyage"}']);
+      }
     });
 
     test('those made without an account move there once', () async {
@@ -938,4 +972,26 @@ class _DeckLobby extends FakeLobbyRepository {
     played.add(request.deckId);
     return super.enqueue(request);
   }
+}
+
+/// A connection on which the server says nothing.
+class _QuietSocket implements WebSocket {
+  final Stream<WebSocketEvent> _events = Stream.multi((_) {});
+  final List<String> said = [];
+  bool isClosed = false;
+
+  @override
+  Stream<WebSocketEvent> get events => _events;
+
+  @override
+  void sendText(String s) => said.add(s);
+
+  @override
+  void sendBytes(Uint8List b) {}
+
+  @override
+  Future<void> close([int? code, String? reason]) async => isClosed = true;
+
+  @override
+  String get protocol => '';
 }
