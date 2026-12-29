@@ -88,7 +88,7 @@ const placeOrder = Endpoint<PlaceOrderRequest, OrderDto>.post(
 
 Tavern modules: `bootstrap`, `auth` (Tier 4, built on `realm_auth`), `staff` (accounts and profiles), `venue`, `tables`, `menu`, `orders` (including bills), `live` (WebSocket, built on `realm_server_kit`), `payments` (Tier 4), `integrations` (including `posFiscal`), `assistant`.
 
-**Shared server building blocks** go in `realm_server_kit` (the `api.handle` endpoint helper, the migrator, config and secret-file loading, per-IP rate limiting, the WebSocket hub) and `realm_auth` (accounts, sessions, invites, the setup link, password hashing). Neither knows about any app's domain, so every app server can use them.
+**Shared server building blocks** go in `realm_server_kit` (the `api.handle` endpoint helper, the migrator, `ServerSettings` and secret files, `runServerProgram` and `serveUntilStopped` for `bin/`, per-IP rate limiting, the WebSocket hub) and `realm_auth` (accounts, sessions, invites, the setup link, password hashing). Neither knows about any app's domain, so every app server can use them.
 
 `GET /api/v1/bootstrap` keeps its existing path and `realm_core` contract. Provider webhooks get raw-body routes so signatures can be checked.
 

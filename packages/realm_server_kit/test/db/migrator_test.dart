@@ -51,6 +51,23 @@ void main() {
     expect(await value('SELECT count(*) FROM beers'), 2);
   });
 
+  test('opens a database with its migrations applied', () async {
+    final url = postgres.url(await postgres.createDatabase());
+    final opened = await openMigratedDatabase(url, [
+      source({'0001_beers.sql': _createBeers}),
+    ]);
+    addTearDown(opened.close);
+    expect(await opened.execute('SELECT * FROM beers'), isEmpty);
+
+    // The error stays the one of the migration.
+    await expectLater(
+      openMigratedDatabase(url, [
+        source({'0001_beers.sql': '$_createBeers -- edited'}),
+      ]),
+      throwsStateError,
+    );
+  });
+
   test('sources number their files separately and run in list order', () async {
     final shared = source({'0001_beers.sql': _createBeers}, 'shared');
     final app = source({
