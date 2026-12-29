@@ -1275,7 +1275,7 @@ async function serveOnlySometimes(browser, guestUrl, staff) {
     await staff.tap('tavern_menu_admin_category_menu_drinks');
     await staff.tap('tavern_menu_admin_edit');
   };
-  // Two days before or after today is another day in every time zone.
+  // Three days from today is another day in every time zone.
   const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const other = days[(new Date().getUTCDay() + 3) % 7];
   await staff.page.reload(); // Back to the top.
