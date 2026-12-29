@@ -392,7 +392,9 @@ void main() {
       ProjectedPrompt? prompt,
       int turn = 3,
       PlayerSeat? nextTurnOf,
+      List<GameLogEntry> log = const [],
     }) => ProjectedGameState(
+      log: log,
       matchId: 'm',
       turnNumber: turn,
       nextTurnOf: nextTurnOf,
@@ -566,6 +568,128 @@ void main() {
           ),
         ),
         ['life:p1>trash:p1 plain'],
+      );
+    });
+
+    test('cards come to Life from where they were', () {
+      const more = ['l1', 'l2', 'l3'];
+      expect(
+        between(
+          game(),
+          game(
+            p1: board(.p1, hand: [], life: more),
+          ),
+        ),
+        ['card:h1>life:p1 plain'],
+      );
+      expect(between(game(), game(p2: board(.p2, handCount: 2, life: more))), [
+        'hand:p2>life:p2 plain',
+      ]);
+      for (final seat in PlayerSeat.values) {
+        ProjectedGameState at({
+          List<String> characters = const [],
+          List<String> trash = const [],
+          List<String> life = const ['l1', 'l2'],
+          int deck = 30,
+        }) {
+          final changed = board(
+            seat,
+            hand: seat == .p1 ? ['h1'] : null,
+            characters: characters,
+            trash: trash,
+            life: life,
+            deck: deck,
+          );
+          return seat == .p1 ? game(p1: changed) : game(p2: changed);
+        }
+
+        final name = seat.name;
+        expect(between(at(characters: ['x']), at(life: more)), [
+          'card:x>life:$name plain',
+        ]);
+        expect(between(at(trash: ['x']), at(life: more)), [
+          'trash:$name>life:$name plain',
+        ]);
+        expect(between(at(), at(life: more, deck: 29)), [
+          'deck:$name>life:$name plain',
+        ]);
+        // And back under the deck.
+        expect(between(at(), at(life: ['l1'], deck: 31)), [
+          'life:$name>deck:$name plain',
+        ]);
+      }
+    });
+
+    test('tells Life cards from others that move in the same step', () {
+      GameLogEntry entry(
+        String type,
+        String kind, {
+        PlayerSeat actor = .p1,
+        List<String> targets = const [],
+      }) => GameLogEntry(
+        sequence: 1,
+        turnNumber: 3,
+        actor: actor,
+        type: type,
+        kind: kind,
+        message: 'P1',
+        targetInstanceIds: targets,
+      );
+      final taken = entry('lifeTaken', 'damage');
+      final drawn = entry('cardsDrawn', 'draw');
+      // The hand has them in the order in which they came.
+      final hand = board(.p1, hand: ['h1', 'a', 'b'], life: ['l1'], deck: 29);
+      expect(between(game(), game(p1: hand, log: [taken, drawn])), [
+        'life:p1>card:a plain',
+        'deck:p1>card:b plain',
+      ]);
+      expect(between(game(), game(p1: hand, log: [drawn, taken])), [
+        'deck:p1>card:a plain',
+        'life:p1>card:b plain',
+      ]);
+      final three = board(
+        .p1,
+        hand: ['h1', 'a', 'b', 'c'],
+        life: ['l1'],
+        deck: 28,
+      );
+      expect(between(game(), game(p1: three, log: [drawn, taken, drawn])), [
+        'deck:p1>card:a plain',
+        'life:p1>card:b plain',
+        'deck:p1>card:c plain',
+      ]);
+      expect(between(game(), game(p1: three, log: [drawn, taken])), [
+        'deck:p1>card:a plain',
+        'deck:p1>card:b plain',
+        'life:p1>card:c plain',
+      ]);
+      // One goes back to the hand, and one comes to Life from the deck.
+      expect(
+        between(
+          game(p2: board(.p2, characters: ['x'])),
+          game(
+            p2: board(.p2, handCount: 4, life: ['l1', 'l2', 'l3'], deck: 29),
+            log: [
+              entry('cardsWent', 'move', actor: .p2, targets: ['x']),
+              entry('cardsWent', 'life', actor: .p2),
+            ],
+          ),
+        ),
+        containsAll(['card:x>hand:p2 plain', 'deck:p2>life:p2 plain']),
+      );
+      // A card is discarded while another one is taken from Life.
+      expect(
+        between(
+          game(),
+          game(
+            p2: board(.p2, trash: ['x'], life: ['l1']),
+            log: [
+              entry('cardsWent', 'move', actor: .p2, targets: ['x']),
+              entry('cardsWent', 'life', actor: .p2),
+            ],
+          ),
+        ),
+        ['hand:p2>trash:p2 shown', 'life:p2>hand:p2 plain'],
       );
     });
 
