@@ -512,31 +512,25 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     );
   }
 
-  /// Whether the page is so wide that what is no card goes beside the table.
-  static bool _hasRail(Size page) =>
-      page.width >= 640 && page.width > page.height * 1.15;
-
-  /// Whether that column is high enough to show a card, or the log.
-  static bool _hasRoomyRail(Size page) => _hasRail(page) && page.height >= 600;
-
   /// Whether there is room for a column between the table and the other one.
   static bool _canDockLog(Size page) =>
-      _hasRail(page) && page.width >= 1180 && page.height >= 560;
+      TableMetrics.hasRail(page) && page.width >= 1180 && page.height >= 560;
 
   /// Whether everything that is no card is beside the cards on their mats, and
   /// not in a column. Who only watches, or steps through a replay, has more to
   /// read than to do.
   @override
   bool _hasEdges(Size page) =>
-      _hasRoomyRail(page) &&
+      TableMetrics.hasRoomyRail(page) &&
       _isSeated(widget.active) &&
       _TableEdges.fits(MediaQuery.textScalerOf(context).scale(10) / 10);
 
   static const _dockedLogWidth = 320.0;
 
   /// How much of the page on the right is not for the table.
+  @override
   double _widthBesidesTable(Size page) {
-    if (!_hasRail(page)) return 0;
+    if (!TableMetrics.hasRail(page)) return 0;
     final hasColumn =
         _canDockLog(page) &&
         (_actionLogDocked || _review(isCompact: false) != null);
@@ -559,7 +553,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   Widget _buildScaffold(BuildContext context) => RealmPage(
     child: SafeArea(
       child: LayoutBuilder(
-        builder: (context, page) => _withHeldEnergy([
+        builder: (context, page) => _withHeldEnergy(page.biggest, [
           Positioned.fill(child: _page(page.biggest)),
           if (_givingTo case final id?)
             Positioned.fill(
@@ -594,8 +588,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   Widget _page(Size page) {
     final active = widget.active;
     final catalog = widget.catalog;
-    final hasRail = _hasRail(page);
-    final isRoomy = _hasRoomyRail(page);
+    final hasRail = TableMetrics.hasRail(page);
+    final isRoomy = TableMetrics.hasRoomyRail(page);
     final canDock = _canDockLog(page);
     final docksLog = _actionLogDocked && canDock;
     // There is only room for one of the two, and the log can be closed.
@@ -683,6 +677,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           ? null
           : () => setState(() => _roomFor = null),
       isGiving: _givingTo != null,
+      onPutBack: _held > 0 ? _putEnergyBack : null,
       isOnPanel: panel != null,
       isOnCard: answersOn != null,
       isPhone: !hasRail,
@@ -838,6 +833,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                       active: active,
                       catalog: catalog,
                       status: status,
+                      pool: _energyPool(page),
+                      isHolding: _held > 0,
                     ),
                   ],
                 ),
@@ -1076,7 +1073,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
 
   void _onEnergyShortcut() {
     if (_isTextInputFocused()) return;
-    if (_usesPool(context.size ?? .zero)) {
+    if (_usesPool) {
       _takeEnergy();
       return;
     }

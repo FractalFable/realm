@@ -1209,11 +1209,7 @@ void main() {
       // The cards of a hand overlap on purpose, and have other names.
       for (final name in [
         'corsair_dismiss_error',
-        // Beside a table that is wide, Energy comes from its pool.
-        if (size.width < 640 || size.width <= size.height * 1.15)
-          'corsair_attach_energy'
-        else
-          'corsair_energy_pool',
+        'corsair_energy_pool',
         'corsair_end_turn',
         'corsair_table_menu',
       ]) {
@@ -1234,7 +1230,7 @@ void main() {
     expect(_key('corsair_status_note'), findsOneWidget);
     expect(
       rectOf(tester, 'corsair_energy_p1').right,
-      lessThan(rectOf(tester, 'corsair_attach_energy').left),
+      lessThan(rectOf(tester, 'corsair_energy_pool').left),
     );
   });
 

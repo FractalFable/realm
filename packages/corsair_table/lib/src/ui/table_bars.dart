@@ -96,6 +96,9 @@ _Status _statusOf(
 
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
+
+  /// Puts the Energy in the hand of the player back, if there is some.
+  required VoidCallback? onPutBack,
   required bool isOnPanel,
   required bool isOnCard,
 
@@ -214,6 +217,18 @@ _Status _statusOf(
       return _Status(
         title: isGiving ? 'How many?' : 'Which card gets ${words.energy}?',
         tone: .asked,
+        buttons: [
+          // A finger has no other button, and little room beside the cards.
+          if (onPutBack != null)
+            Semantics(
+              identifier: 'corsair_put_back',
+              child: RealmButton.outline(
+                key: const ValueKey('corsair_put_back'),
+                onPressed: onPutBack,
+                child: const Text('Put Back'),
+              ),
+            ),
+        ],
       );
     }
     if (active.selectedAttackerInstanceId case final id?) {
@@ -1514,6 +1529,13 @@ class const _BottomBar({
   required final TableActive active,
   required final CardCatalog catalog,
   required final _Status status,
+
+  /// Where the player takes Energy from, if not with a button.
+  required final Widget? pool,
+
+  /// Whether the player holds Energy, and can take more from the [pool] or put
+  /// it back.
+  required final bool isHolding,
 }) extends StatelessWidget {
   static double heightFor(double textScale) => 62 * textScale.clamp(1, 1.6);
 
@@ -1618,7 +1640,7 @@ class const _BottomBar({
     return LayoutBuilder(
       builder: (context, box) {
         final buttons = [
-          if (status.buttons.isNotEmpty || triggers > 0)
+          if (!isHolding && (status.buttons.isNotEmpty || triggers > 0))
             FittedBox(
               fit: .scaleDown,
               child: Row(
@@ -1635,7 +1657,7 @@ class const _BottomBar({
               ),
             )
           else if (seated && !isOver)
-            _TurnButtons(active: active, catalog: catalog),
+            _TurnButtons(active: active, catalog: catalog, pool: pool),
         ];
         return WaitingRing(
           isOn: status.isWaiting,
@@ -1655,7 +1677,18 @@ class const _BottomBar({
                     // The strip of a player who is only watched has its own.
                     reaction: seated ? active.emotes[active.bottomSeat] : null,
                     // Two powers take both lines, so the rest is beside them.
-                    child: status.powers != null
+                    child: isHolding
+                        // Never where the end of the turn is, which a second
+                        // tap would press. The cards show the question.
+                        ? EffectAnchor(
+                            place: .energy(active.bottomSeat),
+                            child: FittedBox(
+                              fit: .scaleDown,
+                              alignment: .centerLeft,
+                              child: Row(children: status.buttons),
+                            ),
+                          )
+                        : status.powers != null
                         ? Row(
                             spacing: 10,
                             children: [

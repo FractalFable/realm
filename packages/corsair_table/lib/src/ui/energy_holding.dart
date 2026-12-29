@@ -10,10 +10,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   static const _patience = Duration(seconds: 2);
 
   final _pool = GlobalKey();
+
+  /// Keeps a press on the pool alive while the bar around it is built anew.
+  final _poolHome = GlobalKey();
   final _ground = GlobalKey();
 
   /// Where the pointer is on the page.
-  final _pointer = ValueNotifier(Offset.zero);
+  final _pointer = ValueNotifier<HoldingPointer>((at: .zero, isTouch: false));
 
   /// How much is in the hand.
   int _held = 0;
@@ -35,12 +38,12 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   ({Key key, Rect place, int amount})? _burst;
 
   bool _hasEdges(Size page);
+  double _widthBesidesTable(Size page);
 
   EnergyGiving get _giving => LookScope.of(context).energyGiving;
 
-  bool _usesPool(Size page) =>
+  bool get _usesPool =>
       _giving.hasPool &&
-      _ActivePlaymatState._hasRail(page) &&
       _isSeated(widget.active) &&
       widget.catalog.rules.uses(.attach);
 
@@ -115,7 +118,9 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
         _heldOver = null;
         if (_placeOf(_pool) case final pool?) {
           // Also for the key, with which the pointer can be anywhere.
-          if (_pointer.value == .zero) _pointer.value = pool.center;
+          if (_pointer.value.at == .zero) {
+            _pointer.value = (at: pool.center, isTouch: false);
+          }
         }
       } else {
         return false;
@@ -177,8 +182,20 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     return null;
   }
 
+  void _point(PointerEvent event) =>
+      _pointer.value = (at: event.localPosition, isTouch: event.kind == .touch);
+
+  /// A finger that is gone points at nothing, so what it held waits at the pool.
+  void _lift(PointerEvent event) {
+    if (event.kind != .touch || _held == 0) return;
+    if (_placeOf(_pool) case final pool?) {
+      _pointer.value = (at: pool.center, isTouch: true);
+    }
+    if (_heldOver != null) setState(() => _heldOver = null);
+  }
+
   void _follow(PointerEvent event) {
-    _pointer.value = event.localPosition;
+    _point(event);
     if (_held == 0) return;
     final over = _cardAt(event.position);
     if (over == _heldOver) return;
@@ -206,13 +223,17 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   Rect? _placeOf(GlobalKey key) =>
       switch (key.currentContext?.findRenderObject()) {
         final RenderBox box when box.hasSize => _onGround(
-          box.localToGlobal(.zero) & box.size,
+          // Where there is little room, it is drawn smaller than it is.
+          Rect.fromPoints(
+            box.localToGlobal(.zero),
+            box.localToGlobal(box.size.bottomRight(.zero)),
+          ),
         ),
         _ => null,
       };
 
   /// The page, and on top of it what the player holds.
-  Widget _withHeldEnergy(List<Widget> page) => Listener(
+  Widget _withHeldEnergy(Size size, List<Widget> page) => Listener(
     key: _ground,
     onPointerHover: _follow,
     onPointerMove: (event) {
@@ -223,11 +244,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       }
     },
     onPointerDown: (event) {
-      _pointer.value = event.localPosition;
+      _point(event);
       if (_held > 0 && event.buttons & kSecondaryMouseButton != 0) {
         _putEnergyBack();
       }
     },
+    onPointerUp: _lift,
+    onPointerCancel: _lift,
     child: Stack(
       children: [
         ...page,
@@ -251,6 +274,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
                 pointer: _pointer,
                 pool: _placeOf(_pool),
                 before: _held + _inPool,
+                besides: _widthBesidesTable(size),
               ),
             ),
           ),
@@ -261,13 +285,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   /// Where Energy is taken from on a page of the size [page], or `null` if
   /// there is a button instead.
   Widget? _energyPool(Size page) {
-    if (!_usesPool(page)) return null;
+    if (!_usesPool) return null;
     final board = widget.active.bottomBoard;
     final attached = [
       board.leader,
       ...board.characters,
     ].fold(0, (sum, card) => sum + card.attachedEnergy);
-    return EnergyPool(
+    final pool = EnergyPool(
       key: const ValueKey('corsair_energy_pool'),
       artKey: _pool,
       look: _giving,
@@ -280,7 +304,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
               _TableEdges.widthFor(page.width) - 16,
               (_TableEdges.widthFor(page.width) - 16) * 0.68,
             )
-          : page.height >= 760
+          : TableMetrics.hasRail(page) && page.height >= 760
           ? _poolSize
           : const Size(72, 44),
       onTake: _canTake && (_held > 0 || _inPool > 0) ? _takeEnergy : null,
@@ -288,5 +312,6 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
         if (_cardAt(at) case final id?) _giveHeld(id);
       },
     );
+    return KeyedSubtree(key: _poolHome, child: pool);
   }
 }
