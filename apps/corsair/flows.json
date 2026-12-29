@@ -161,6 +161,26 @@
       ]
     },
     {
+      "name": "play_on_with_the_log_open",
+      "args": [
+        "--large",
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_combat_log",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_end_turn",
+        "--expect",
+        "Action Log",
+        "--expect",
+        "Turn 2 started"
+      ]
+    },
+    {
       "name": "prompt_banner_steps",
       "args": [
         "--path",

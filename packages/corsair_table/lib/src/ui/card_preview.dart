@@ -237,6 +237,10 @@ class const CardPreviewHost({
 
   /// Not while cards are there to be aimed at.
   final bool isEnabled = true,
+
+  /// What else is on top of the table. When this changes, a card that is shown
+  /// goes on top of it again: the last thing to open is the highest.
+  final Object? above,
   super.key,
 }) extends StatefulWidget {
   /// How long the pointer rests on a card before it gets large.
@@ -335,6 +339,7 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
                   ? const SizedBox.shrink()
                   // It comes after a panel, and so on top of it.
                   : AboveTableEffects(
+                      key: ValueKey(widget.above),
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: CustomSingleChildLayout(

@@ -220,6 +220,7 @@ class ActionLogSheet extends StatefulWidget {
     this.viewerSeat,
     this.cards,
     this.onClose,
+    this.titleBuilder,
     super.key,
   });
 
@@ -243,6 +244,9 @@ class ActionLogSheet extends StatefulWidget {
 
   /// Closes the log, where it lies above the table.
   final VoidCallback? onClose;
+
+  /// Puts the row with the title into what moves the window of the log.
+  final Widget Function(Widget title)? titleBuilder;
 
   @override
   State<ActionLogSheet> createState() => _ActionLogSheetState();
@@ -384,188 +388,211 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          key: const ValueKey('corsair_action_log_sheet'),
-          crossAxisAlignment: .stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Action Log',
-                    style: context.texts.name,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  countLabel,
-                  style: context.texts.small.copyWith(color: colors.inkSoft),
-                ),
-                Semantics(
-                  identifier: 'corsair_log_copy_button',
-                  child: RealmIconButton(
-                    key: const ValueKey('corsair_log_copy_button'),
-                    tooltip: _copied ? 'Copied action log' : 'Copy action log',
-                    icon: Icon(_copied ? RealmIcons.check : RealmIcons.copy),
-                    onPressed: filtered.isEmpty
-                        ? null
-                        : () => unawaited(_copyLog(filtered)),
-                  ),
-                ),
-                if (widget.onClose case final onClose?)
-                  Semantics(
-                    identifier: 'corsair_action_log_close',
-                    child: RealmIconButton(
-                      key: const ValueKey('corsair_action_log_close'),
-                      tooltip: 'Close',
-                      icon: const Icon(RealmIcons.close),
-                      onPressed: onClose,
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            key: const ValueKey('corsair_action_log_sheet'),
+            crossAxisAlignment: .stretch,
+            children: [
+              (widget.titleBuilder ?? (title) => title)(
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Action Log',
+                        style: context.texts.name,
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final (mode, label, id) in filters)
-                  Semantics(
-                    identifier: id,
-                    selected: _filter == mode,
-                    child: RealmChip(
-                      key: ValueKey(id),
-                      selected: _filter == mode,
-                      onSelected: (_) {
-                        setState(() {
-                          _filter = mode;
-                          _showJumpToLatest = false;
-                        });
-                        WidgetsBinding.instance.addPostFrameCallback(
-                          (_) => _scrollToEnd(),
-                        );
-                      },
-                      child: Text(label),
+                    const SizedBox(width: 8),
+                    Text(
+                      countLabel,
+                      style: context.texts.small.copyWith(
+                        color: colors.inkSoft,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 0,
-              children: [
-                for (final (category, label, id) in categories)
-                  Semantics(
-                    identifier: id,
-                    selected: _category == category,
-                    child: RealmChip(
-                      key: ValueKey(id),
-                      selected: _category == category,
-                      onSelected: (_) {
-                        setState(() {
-                          _category = category;
-                          _showJumpToLatest = false;
-                        });
-                        WidgetsBinding.instance.addPostFrameCallback(
-                          (_) => _scrollToEnd(),
-                        );
-                      },
-                      child: Text(label),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: groups.isEmpty
-                  ? Center(
-                      child: widget.entries.isEmpty
-                          ? Text(
-                              'No events recorded yet.',
-                              style: context.texts.body.copyWith(
-                                color: colors.inkSoft,
-                              ),
-                            )
-                          : Column(
-                              mainAxisSize: .min,
-                              children: [
-                                Text(
-                                  'No matching events.',
-                                  style: context.texts.body.copyWith(
-                                    color: colors.inkSoft,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Semantics(
-                                  identifier: 'corsair_log_clear_filters',
-                                  child: RealmButton.quiet(
-                                    key: const ValueKey(
-                                      'corsair_log_clear_filters',
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _filter = .all;
-                                        _category = .all;
-                                        _showJumpToLatest = false;
-                                      });
-                                      WidgetsBinding.instance
-                                          .addPostFrameCallback(
-                                            (_) => _scrollToEnd(),
-                                          );
-                                    },
-                                    child: const Text('Clear filters'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                    )
-                  : Stack(
-                      children: [
-                        NotificationListener<ScrollMetricsNotification>(
-                          // The end can come into view because the window has grown.
-                          onNotification: (_) {
-                            if (!_follows) {
-                              WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => _onScroll(),
-                              );
-                            }
-                            return false;
-                          },
-                          child: ListView.builder(
-                            key: const ValueKey('corsair_action_log_list'),
-                            controller: _scroll,
-                            itemCount: groups.length,
-                            // One turn at a time. The button copies it all.
-                            itemBuilder: (ctx, i) => RealmSelectionArea(
-                              child: _turnGroup(
-                                ctx,
-                                groups[i].$1,
-                                groups[i].$2,
-                              ),
-                            ),
-                          ),
+                    Semantics(
+                      identifier: 'corsair_log_copy_button',
+                      child: RealmIconButton(
+                        key: const ValueKey('corsair_log_copy_button'),
+                        tooltip: _copied
+                            ? 'Copied action log'
+                            : 'Copy action log',
+                        icon: Icon(
+                          _copied ? RealmIcons.check : RealmIcons.copy,
                         ),
-                        if (_showJumpToLatest)
-                          Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: Semantics(
-                              identifier: 'corsair_log_jump_latest',
-                              child: RealmButton.soft(
-                                key: const ValueKey('corsair_log_jump_latest'),
-                                icon: const Icon(RealmIcons.arrowDown),
-                                onPressed: _scrollToEnd,
-                                child: const Text('Latest'),
+                        onPressed: filtered.isEmpty
+                            ? null
+                            : () => unawaited(_copyLog(filtered)),
+                      ),
+                    ),
+                    if (widget.onClose case final onClose?)
+                      Semantics(
+                        identifier: 'corsair_action_log_close',
+                        child: RealmIconButton(
+                          key: const ValueKey('corsair_action_log_close'),
+                          tooltip: 'Close',
+                          icon: const Icon(RealmIcons.close),
+                          onPressed: onClose,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              // In a low window they scroll, and most of the room is for the log.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final (mode, label, id) in filters)
+                            Semantics(
+                              identifier: id,
+                              selected: _filter == mode,
+                              child: RealmChip(
+                                key: ValueKey(id),
+                                selected: _filter == mode,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _filter = mode;
+                                    _showJumpToLatest = false;
+                                  });
+                                  WidgetsBinding.instance.addPostFrameCallback(
+                                    (_) => _scrollToEnd(),
+                                  );
+                                },
+                                child: Text(label),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 0,
+                        children: [
+                          for (final (category, label, id) in categories)
+                            Semantics(
+                              identifier: id,
+                              selected: _category == category,
+                              child: RealmChip(
+                                key: ValueKey(id),
+                                selected: _category == category,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _category = category;
+                                    _showJumpToLatest = false;
+                                  });
+                                  WidgetsBinding.instance.addPostFrameCallback(
+                                    (_) => _scrollToEnd(),
+                                  );
+                                },
+                                child: Text(label),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: groups.isEmpty
+                    ? Center(
+                        child: widget.entries.isEmpty
+                            ? Text(
+                                'No events recorded yet.',
+                                style: context.texts.body.copyWith(
+                                  color: colors.inkSoft,
+                                ),
+                              )
+                            : Column(
+                                mainAxisSize: .min,
+                                children: [
+                                  Text(
+                                    'No matching events.',
+                                    style: context.texts.body.copyWith(
+                                      color: colors.inkSoft,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Semantics(
+                                    identifier: 'corsair_log_clear_filters',
+                                    child: RealmButton.quiet(
+                                      key: const ValueKey(
+                                        'corsair_log_clear_filters',
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _filter = .all;
+                                          _category = .all;
+                                          _showJumpToLatest = false;
+                                        });
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback(
+                                              (_) => _scrollToEnd(),
+                                            );
+                                      },
+                                      child: const Text('Clear filters'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      )
+                    : Stack(
+                        children: [
+                          NotificationListener<ScrollMetricsNotification>(
+                            // The end can come into view because the window has grown.
+                            onNotification: (_) {
+                              if (!_follows) {
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _onScroll(),
+                                );
+                              }
+                              return false;
+                            },
+                            child: ListView.builder(
+                              key: const ValueKey('corsair_action_log_list'),
+                              controller: _scroll,
+                              itemCount: groups.length,
+                              // One turn at a time. The button copies it all.
+                              itemBuilder: (ctx, i) => RealmSelectionArea(
+                                child: _turnGroup(
+                                  ctx,
+                                  groups[i].$1,
+                                  groups[i].$2,
+                                ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
-            ),
-          ],
+                          if (_showJumpToLatest)
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Semantics(
+                                identifier: 'corsair_log_jump_latest',
+                                child: RealmButton.soft(
+                                  key: const ValueKey(
+                                    'corsair_log_jump_latest',
+                                  ),
+                                  icon: const Icon(RealmIcons.arrowDown),
+                                  onPressed: _scrollToEnd,
+                                  child: const Text('Latest'),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -405,13 +405,17 @@ void main() {
         expect(find.text('Review $isCompact 1'), findsOneWidget);
         expect(tester.takeException(), isNull);
         if (!isCompact) {
-          // The log takes its place until it is closed.
+          // The log is on top of the table, and not of the review.
+          final review = tester.getRect(find.text('Review false 1'));
           await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
           await tester.pumpAndSettle();
-          expect(find.text('Review false 1'), findsNothing);
-          await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
-          await tester.pumpAndSettle();
-          expect(find.text('Review false 1'), findsOneWidget);
+          expect(tester.getRect(find.text('Review false 1')), review);
+          expect(
+            tester
+                .getRect(find.byKey(const ValueKey('corsair_window_log')))
+                .overlaps(review),
+            isFalse,
+          );
         }
       });
     }

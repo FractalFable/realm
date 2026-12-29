@@ -9,6 +9,7 @@
   - Zero hardcoded `http(s)://` or `ws(s)://` URLs in `lib/`; `WebSocketMatchRepository` derives match socket URIs strictly from `ClientEndpointConfig.endpoint(matchWebSocketPath(matchId))`.
   - No code generation; keep `TableState` sealed and immutable, and keep playmat rendering self-contained from `CardDefinition` and `CardInstance` across light/dark `RealmTheme` and compact/expanded viewports.
   - What the device keeps of a match must survive a reload at any time: test it also before the first action, when `ReplayRecord.actions` is empty.
+  - Nothing that opens and closes during a match takes room from the table, or all cards jump: put it in a `FloatingWindow`, a menu, or a dialog.
   - Text on the table never lies right on a playmat, which can be any picture: put a color of the theme below it. The words of a new turn and of the end of a match are on dark that can be seen through, with a thick outline (`BannerLetters`).
   - What moves draws no long bent path, no blur, and no blend mode that reads what is below it: a browser makes pictures for each of them in every frame, and phones stutter. Use `Meshes` (`band_mesh.dart`), and tint a picture itself (`CardArtTint`).
   - A new message to the server goes only to one that has said, on this connection, that it takes it: an older one refuses it, and the player sees an error. Test it also after a lost connection.
