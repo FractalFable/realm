@@ -386,8 +386,17 @@ void main() {
             (named) => find.text(named.$1).hitTestable().evaluate().isNotEmpty,
           );
       expect(text, contains(id));
+      // Its first line can be above what is in sight.
+      await tester.ensureVisible(find.text(text).first);
+      await tester.pumpAndSettle();
       final mouse = await mouseOf(tester);
       final name = '${catalog.require(id).name} ';
+      expect(
+        tester
+            .getRect(_key('corsair_action_log_list'))
+            .contains(_middleOf(tester, name, within: find.text(text))),
+        isTrue,
+      );
       await mouse.moveTo(_middleOf(tester, name, within: find.text(text)));
       await rest(tester);
       expect(tester.takeException(), isNull);

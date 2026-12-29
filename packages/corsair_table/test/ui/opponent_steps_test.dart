@@ -248,15 +248,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(outlined(), isEmpty);
 
-    // On a wide page, the log beside the boards does not count.
+    // On a wide page, the log on top of the boards moves nothing.
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     await tester.pumpAndSettle();
+    final boards = tester.getRect(_key('corsair_drop_zone'));
     await tester.tap(_key('corsair_combat_log'));
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_end_turn'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(tester.getCenter(_key('corsair_drop_zone')).dx, lessThan(900));
+    expect(_key('corsair_action_log_sheet'), findsOneWidget);
+    expect(tester.getRect(_key('corsair_drop_zone')), boards);
     isInTheMiddle();
     cubit.skipOpponentSteps();
     await tester.pumpAndSettle();

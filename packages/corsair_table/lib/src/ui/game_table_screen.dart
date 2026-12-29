@@ -33,6 +33,7 @@ import 'edge_shapes.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
 import 'energy_pool_art.dart';
+import 'floating_window.dart';
 import 'hand_row.dart';
 import 'life_area.dart';
 import 'log_text.dart';
@@ -331,8 +332,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   String? _givingTo;
   bool _actionLogOpen = false;
 
-  /// Whether the log is beside the table, where there is room for that.
-  bool _actionLogDocked = false;
+  /// Whether the log is in a window on top of the table, where there is room.
+  bool _actionLogFloats = false;
 
   /// How the player looks at their hand, and at a trash. It stays on until they
   /// choose something else.
@@ -362,7 +363,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     if (widget.active.mode == .replay &&
         oldWidget.active.mode != .replay &&
         widget.reviewBuilder != null) {
-      _actionLogDocked = false;
+      _actionLogFloats = false;
     }
     // Whoever chooses something else no longer makes room.
     final TableActive(
@@ -515,8 +516,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     );
   }
 
-  /// Whether there is room for a column between the table and the other one.
-  static bool _canDockLog(Size page) =>
+  /// Whether there is room for a review beside the table, and for the log in a
+  /// window on top of it.
+  static bool _hasRoomBeside(Size page) =>
       TableMetrics.hasRail(page) && page.width >= 1180 && page.height >= 560;
 
   /// Whether everything that is no card is beside the cards on their mats, and
@@ -528,17 +530,17 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       _isSeated(widget.active) &&
       _TableEdges.fits(MediaQuery.textScalerOf(context).scale(10) / 10);
 
-  static const _dockedLogWidth = 320.0;
+  static const _reviewWidth = 320.0;
 
   /// How much of the page on the right is not for the table.
   @override
   double _widthBesidesTable(Size page) {
     if (!TableMetrics.hasRail(page)) return 0;
-    final hasColumn =
-        _canDockLog(page) &&
-        (_actionLogDocked || _review(isCompact: false) != null);
+    // Nothing else may be here that opens and closes during a match: the cards
+    // would change their size and place each time.
+    final hasColumn = _hasRoomBeside(page) && _review(isCompact: false) != null;
     return (_hasEdges(page) ? 0 : _SideRail.widthFor(page.width)) +
-        (hasColumn ? _dockedLogWidth : 0);
+        (hasColumn ? _reviewWidth : 0);
   }
 
   /// A match that two bots still play has nothing to review yet, and somebody
@@ -593,10 +595,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     final catalog = widget.catalog;
     final hasRail = TableMetrics.hasRail(page);
     final isRoomy = TableMetrics.hasRoomyRail(page);
-    final canDock = _canDockLog(page);
-    final docksLog = _actionLogDocked && canDock;
-    // There is only room for one of the two, and the log can be closed.
-    final review = canDock && !docksLog ? _review(isCompact: false) : null;
+    final hasRoomBeside = _hasRoomBeside(page);
+    final floatsLog = _actionLogFloats && hasRoomBeside;
+    final review = hasRoomBeside ? _review(isCompact: false) : null;
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final onOpenTreasures = widget.treasures.values.every((own) => own.isEmpty)
         ? null
@@ -693,7 +694,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       isCompact: !hasRail,
       hasTray: !isRoomy,
       edge: edge,
-      review: canDock ? null : _review(isCompact: true),
+      review: hasRoomBeside ? null : _review(isCompact: true),
     );
     if (hasRail) {
       // The panel can be over the line of the coach, so it brings its own.
@@ -702,6 +703,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           : _panelHeight(Size(room.width - besides, room.height), textScale);
       return CardPreviewHost(
         isEnabled: _canPreview,
+        above: floatsLog,
         child: Row(
           crossAxisAlignment: .stretch,
           children: [
@@ -753,33 +755,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                           ),
                         ),
                       ),
+                    if (floatsLog) Positioned.fill(child: _logWindow(edge)),
                   ],
                 ),
               ),
             ),
-            if (review != null) SizedBox(width: _dockedLogWidth, child: review),
-            if (docksLog)
-              SizedBox(
-                width: _dockedLogWidth,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: context.colors.surface),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: ActionLogSheet(
-                      entries: active.projectedState.log,
-                      p1Handle: active.p1Handle,
-                      p2Handle: active.p2Handle,
-                      viewerSeat: active.ownSeat,
-                      words: catalog.words,
-                      cards: LogCards(
-                        catalog: catalog,
-                        match: active.projectedState,
-                      ),
-                      onClose: () => setState(() => _actionLogDocked = false),
-                    ),
-                  ),
-                ),
-              ),
+            if (review != null) SizedBox(width: _reviewWidth, child: review),
             if (!hasEdges)
               SizedBox(
                 width: _SideRail.widthFor(page.width),
@@ -854,6 +835,37 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       ),
     );
   }
+
+  /// The log on top of the table. It starts over the side of the opponent, and
+  /// next to the icons and the round button at the [edge], not over them.
+  Widget _logWindow(double edge) => FloatingWindow(
+    name: 'log',
+    storage: widget.storage,
+    isSeeThrough: _drag.isHeld || _held > 0,
+    initialPlace: (room) => Rect.fromLTWH(
+      // Wide enough for each group of filters to be one row.
+      room.width - edge - 8 - 396,
+      8,
+      396,
+      math.max(room.height * 0.42, 340),
+    ),
+    builder: (context, handle) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: ActionLogSheet(
+        entries: widget.active.projectedState.log,
+        p1Handle: widget.active.p1Handle,
+        p2Handle: widget.active.p2Handle,
+        viewerSeat: widget.active.ownSeat,
+        words: widget.catalog.words,
+        cards: LogCards(
+          catalog: widget.catalog,
+          match: widget.active.projectedState,
+        ),
+        titleBuilder: handle,
+        onClose: () => setState(() => _actionLogFloats = false),
+      ),
+    ),
+  );
 
   /// [child], with [line] above it if there is one.
   static Widget _below(Widget? line, Widget child) => Column(
@@ -1126,8 +1138,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   }
 
   Future<void> _toggleActionLog() async {
-    if (context.size case final size? when _canDockLog(size)) {
-      setState(() => _actionLogDocked = !_actionLogDocked);
+    if (context.size case final size? when _hasRoomBeside(size)) {
+      setState(() => _actionLogFloats = !_actionLogFloats);
       return;
     }
     if (_actionLogOpen) return;

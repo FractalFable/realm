@@ -184,7 +184,7 @@ void main() {
     expect(popup.center.dx, moreOrLessEquals(ground.center.dx, epsilon: 1));
     expect(popup.width, greaterThan(800));
 
-    // The log beside the table is not the table either.
+    // The log is on top of the table, so nothing moves.
     await tap(tester, '_close');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
     await tester.pumpAndSettle();
@@ -192,14 +192,15 @@ void main() {
     await tester.pumpAndSettle();
     await cubit.concede();
     await wait(tester);
-    final smaller = tester.getRect(
-      find.byKey(const ValueKey('corsair_table_ground')),
-    );
-    expect(smaller.width, lessThan(ground.width));
     expect(
-      tester.getRect(_key('')).center.dx,
-      moreOrLessEquals(smaller.center.dx, epsilon: 1),
+      find.byKey(const ValueKey('corsair_action_log_sheet')),
+      findsOneWidget,
     );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('corsair_table_ground'))),
+      ground,
+    );
+    expect(tester.getRect(_key('')), popup);
   });
 
   testWidgets('leaves the table, or plays again', (tester) async {
