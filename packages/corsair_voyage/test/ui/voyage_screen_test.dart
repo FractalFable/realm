@@ -408,6 +408,79 @@ void main() {
     }
   });
 
+  testWidgets('nothing covers the ship and the island', (tester) async {
+    Rect painted<T extends CustomPainter>() => tester.getRect(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is T,
+      ),
+    );
+    final more = [
+      runs[AtReward]!.copyWith(
+        stop: const AtReward(gold: 29, cards: [], treasures: []),
+      ),
+      runs[AtReward]!.copyWith(
+        stop: AtReward(
+          gold: 29,
+          cards: [engine.content.cards.first.id],
+          treasures: const [],
+        ),
+      ),
+      beatenBoss(engine),
+    ];
+    for (final size in const [
+      Size(1920, 1080),
+      Size(1280, 800),
+      Size(390, 844),
+    ]) {
+      for (final run in [...runs.values, ...more]) {
+        if (run.stop is OnMap) {
+          continue;
+        }
+        await pump(tester, run: run, size: size);
+        final reason = '${run.stop.runtimeType} $size';
+        final sheets = find.byWidgetPredicate(
+          (widget) => widget is RealmCard || widget is VoyageChoice,
+        );
+        expect(sheets, findsWidgets, reason: reason);
+        for (final sheet in tester.widgetList(sheets)) {
+          final rect = tester.getRect(find.byWidget(sheet));
+          expect(
+            rect.overlaps(painted<ShipPainter>()),
+            isFalse,
+            reason: reason,
+          );
+          // The lowest that IslandPainter paints is the lagoon, 0.34 + 0.6 / 2 *
+          // 1.06 below the middle of a square from -1 to 1. That is at 83 % of
+          // its height, and only water is below.
+          final island = painted<IslandPainter>();
+          expect(
+            rect.overlaps(
+              island.topLeft & Size(island.width, island.height * 0.85),
+            ),
+            isFalse,
+            reason: reason,
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets('the opponent is larger in a tall window', (tester) async {
+    final run = runs[BeforeFight]!;
+    for (final (height, width) in const [(1080.0, 300.0), (800.0, 240.0)]) {
+      final cubit = await pump(tester, run: run, size: Size(1920, height));
+      final fight = cubit.fight!;
+      final leader = fight.catalog.require(fight.opponentDeck.leaderId);
+      final card = find.ancestor(
+        of: find.text(leader.name),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SizedBox && widget.width == width,
+        ),
+      );
+      expect(card, findsOneWidget, reason: '$height');
+    }
+  });
+
   testWidgets('a choice has the color of the best that it brings', (_) async {
     for (final (choice, tone) in const [
       (
