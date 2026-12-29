@@ -340,7 +340,7 @@ class _CardPreviewHostState extends State<CardPreviewHost> {
                   // It comes after a panel, and so on top of it.
                   : AboveTableEffects(
                       key: ValueKey(widget.above),
-                      child: IgnorePointer(
+                      child: ClickThrough(
                         child: ExcludeSemantics(
                           child: CustomSingleChildLayout(
                             delegate: _Beside(shown.place),

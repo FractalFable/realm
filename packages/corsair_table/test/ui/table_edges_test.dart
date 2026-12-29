@@ -449,7 +449,7 @@ void main() {
     );
     await tester.tap(give);
     await tester.pumpAndSettle();
-    expect(paper(), InkColors.white);
+    expect(paper(), InkColors.ink);
     // The keyboard gets there, and it is seen.
     double ring() => tester
         .widgetList<DecoratedBox>(

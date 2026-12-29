@@ -3,6 +3,7 @@ import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,29 @@ void main() {
     await tester.pump(CardPreviewHost.delay);
     await tester.pump();
     expect(byName('corsair_card_preview'), findsOneWidget);
+    // On the web, an empty node for screen readers would take every click.
+    final page = tester.getSize(find.byType(CardPreviewHost).last);
+    final inTheWay = <SemanticsNode>[];
+    bool visit(SemanticsNode node) {
+      if (node.childrenCount == 0 &&
+          node.rect.size == page &&
+          node.hitTestBehavior != .transparent) {
+        inTheWay.add(node);
+      }
+      node.visitChildren(visit);
+      return true;
+    }
+
+    visit(
+      tester
+          .binding
+          .renderViews
+          .first
+          .owner!
+          .semanticsOwner!
+          .rootSemanticsNode!,
+    );
+    expect(inTheWay, isEmpty);
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     expect(byName('corsair_card_preview'), findsNothing);

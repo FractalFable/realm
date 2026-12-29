@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_buttons.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -608,6 +609,38 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('answers have colors of their own, and other buttons do not', (
+    tester,
+  ) async {
+    List<Color> fills(String key) {
+      final faces = tester
+          .widgetList<AnimatedContainer>(
+            find.descendant(
+              of: _key(key),
+              matching: find.byType(AnimatedContainer),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>();
+      return faces.map((face) => face.gradient).nonNulls.single.colors;
+    }
+
+    final yes = CardButtonLook.answer(.go).fills;
+    final no = CardButtonLook.answer(.no).fills;
+    await pump(tester, prompt: choose(['Yes', 'No']));
+    expect(fills('corsair_option_0'), yes);
+    expect(fills('corsair_option_1'), no);
+    await pump(tester, prompt: choose(['Active', 'None']));
+    expect(fills('corsair_option_0'), yes);
+    expect(fills('corsair_option_1'), no);
+    // A name can begin like a refusal.
+    await pump(tester, prompt: choose(['North', 'Now']));
+    expect(fills('corsair_option_0'), yes);
+    expect(fills('corsair_option_1'), yes);
+    await pump(tester, prompt: mayUse(character));
+    expect(fills('corsair_use_ability'), yes);
+  });
+
   test('buttons have the colors of their card, and words that can be read', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance() + 0.05, b.computeLuminance() + 0.05);
@@ -634,6 +667,14 @@ void main() {
           expect(look.glows, contains(accents.last));
         }
       }
+    }
+    for (final kind in InkButtonKind.values) {
+      final look = CardButtonLook.answer(kind);
+      for (final fill in look.fills) {
+        expect(contrast(fill, look.ink), greaterThan(4.5), reason: '$kind');
+      }
+      expect(contrast(kind.color, kind.text), greaterThan(4.5));
+      expect(contrast(kind.color, kind.edge), greaterThan(1.4));
     }
     // A card can have none.
     final none = CardButtonLook.of(const {});

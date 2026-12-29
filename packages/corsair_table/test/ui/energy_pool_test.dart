@@ -6,6 +6,7 @@ import 'package:corsair_table/src/ui/energy_pool.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -166,6 +167,26 @@ void main() {
     return mouse;
   }
 
+  /// Nodes for screen readers that are as wide as the page and have nothing in
+  /// them. On the web, each one that is not transparent takes every click.
+  List<SemanticsNode> inTheWay(WidgetTester tester) {
+    final view = tester.binding.renderViews.first;
+    final all = <SemanticsNode>[];
+    bool visit(SemanticsNode node) {
+      if (node.childrenCount == 0 &&
+          node.rect.width >= view.size.width * 0.9 &&
+          node.rect.height >= view.size.height * 0.5 &&
+          node.hitTestBehavior != .transparent) {
+        all.add(node);
+      }
+      node.visitChildren(visit);
+      return true;
+    }
+
+    visit(view.owner!.semanticsOwner!.rootSemanticsNode!);
+    return all;
+  }
+
   Offset cardOf(WidgetTester tester, [int index = 1, PlayerSeat of = .p1]) =>
       tester.getCenter(
         _key('corsair_card_${charactersOf(of)[index].instanceId}'),
@@ -198,6 +219,12 @@ void main() {
     await mouse.moveTo(card);
     await tester.pump();
     expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
+    expect(inTheWay(tester), isEmpty);
+    // The card itself still takes it.
+    final node = tester.getSemantics(
+      _key('corsair_card_${charactersOf(.p1)[1].instanceId}'),
+    );
+    expect(node.getSemanticsData().hitTestBehavior == .transparent, isFalse);
     await mouse.down(card);
     await mouse.up();
     await tester.pump();
@@ -206,6 +233,7 @@ void main() {
     // The match has not answered yet: nothing comes back for a moment.
     expect((held(tester), inPool(tester)), (0, 2));
     expect(find.byType(EnergyBurst), findsOneWidget);
+    expect(inTheWay(tester), isEmpty);
     answer(2);
     await tester.pumpAndSettle();
     expect(find.byType(EnergyBurst), findsNothing);

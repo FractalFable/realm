@@ -18,6 +18,9 @@ abstract final class InkColors {
   /// A red that ink can be read on.
   static const coral = Color(0xFFFF7466);
   static const blue = Color(0xFF2F6FD0);
+
+  /// A blue that is seen on ink.
+  static const sky = Color(0xFF6FB2FF);
   static const yellow = Color(0xFFFFD23C);
   static const green = Color(0xFF7FE08A);
 }
@@ -187,6 +190,38 @@ class const InkPlate({
         key: key,
       );
 
+  /// The words above a question.
+  const new caption({required Widget child, Key? key})
+    : this._flat(
+        child: child,
+        accent: InkColors.yellow,
+        color: InkColors.white,
+        padding: const .symmetric(horizontal: 14, vertical: 3),
+        key: key,
+      );
+
+  /// What an [InkButton] is on. Its words can be long, so they are not turned.
+  const new _flat({
+    required Widget child,
+    required Color accent,
+    required Color color,
+    EdgeInsets padding = const .symmetric(horizontal: 14, vertical: 7),
+    Key? key,
+  }) : this(
+         child: child,
+         accent: accent,
+         color: color,
+         padding: padding,
+         cut: const (Offset(4, 1), Offset(2, -3), Offset(-5, 0), Offset(-2, 2)),
+         below: const (
+           Offset(0, -2),
+           Offset(7, -6),
+           Offset(-1, 5),
+           Offset(-6, 6),
+         ),
+         key: key,
+       );
+
   static const _Cut _free = (
     Offset(8, 1),
     Offset(2, -3),
@@ -218,6 +253,73 @@ class const InkPlate({
         child: tilt == 0 ? child : Transform.rotate(angle: tilt, child: child),
       ),
     ),
+  );
+}
+
+/// What a press on an [InkButton] means, which gives it its color.
+enum InkButtonKind(final Color color, final Color edge, final Color text) {
+  /// Does what is asked. It is the brightest.
+  go(InkColors.yellow, InkColors.white, InkColors.ink),
+
+  /// Turns it down.
+  no(InkColors.ink, InkColors.coral, InkColors.white),
+
+  /// Something else, such as another way or a look at the table.
+  other(InkColors.ink, InkColors.sky, InkColors.white),
+}
+
+/// A button of cut paper, which looks the same on a mat, a panel, and a bar.
+class const InkButton({
+  required final VoidCallback? onPressed,
+  required final Widget child,
+  final InkButtonKind kind = .go,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => RealmPressable.builder(
+    onPressed: onPressed,
+    builder: (context, states) {
+      final isOff = onPressed == null;
+      final color = isOff ? InkColors.white.withValues(alpha: 0.7) : kind.text;
+      final words = IconTheme.merge(
+        data: IconThemeData(color: color),
+        child: DefaultTextStyle(
+          textAlign: .center,
+          style: context.texts.label.copyWith(color: color, fontWeight: .w700),
+          child: child,
+        ),
+      );
+      final light = states.contains(WidgetState.pressed)
+          ? 0.4
+          : states.isEmpty
+          ? 0.0
+          : 0.2;
+      return Container(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 80),
+        padding: const .symmetric(horizontal: 6),
+        // The same as around the pool, for who plays with the keyboard.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            width: 2,
+            color: context.colors.ink.withValues(
+              alpha: states.contains(WidgetState.focused) ? 1 : 0,
+            ),
+          ),
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: isOff
+              ? InkPlate.tag(child: words)
+              : InkPlate._flat(
+                  color: Color.lerp(kind.color, InkColors.white, light)!,
+                  accent: kind.edge,
+                  child: words,
+                ),
+        ),
+      );
+    },
   );
 }
 

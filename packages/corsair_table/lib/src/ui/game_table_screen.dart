@@ -1243,8 +1243,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
               submit(SelectRevealedCardAction(chosenInstanceId: ids.single)),
           skip: Semantics(
             identifier: 'corsair_take_none',
-            child: RealmButton.outline(
+            child: InkButton(
               key: const ValueKey('corsair_take_none'),
+              kind: .no,
               onPressed: () => submit(const SelectRevealedCardAction()),
               child: const Text('Take None'),
             ),
@@ -1917,6 +1918,7 @@ class _BoardZoneSection extends StatelessWidget {
           CardButton(
             id: 'corsair_use_ability',
             label: 'Activate',
+            kind: .go,
             onPressed: () => _useOffered(context),
           ),
         ],
@@ -1925,6 +1927,7 @@ class _BoardZoneSection extends StatelessWidget {
             CardButton(
               id: 'corsair_option_$index',
               label: label,
+              kind: _kindOfOption(label),
               onPressed: () =>
                   unawaited(cubit.submitAction(ChooseOptionAction(index))),
             ),
@@ -2503,9 +2506,12 @@ class const _CardQuestionPanel({
               maxHeight: BoardCardTile.heightFor(cardWidth),
             ),
             child: SingleChildScrollView(
-              child: isTrigger
-                  ? Text(card.triggerText, style: context.texts.body)
-                  : BriefCardText(card: card, style: context.texts.body),
+              // In the colors of the panel.
+              child: Builder(
+                builder: (context) => isTrigger
+                    ? Text(card.triggerText, style: context.texts.body)
+                    : BriefCardText(card: card, style: context.texts.body),
+              ),
             ),
           ),
         ),
@@ -2518,8 +2524,9 @@ class const _SkipTargetsButton() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: 'corsair_skip_targets',
-    child: RealmButton.outline(
+    child: InkButton(
       key: const ValueKey('corsair_skip_targets'),
+      kind: .no,
       onPressed: () => unawaited(
         context.read<TableCubit>().submitAction(
           SelectTargetsAction(targetInstanceIds: const []),

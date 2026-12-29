@@ -5,6 +5,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'card_sparks.dart';
 import 'card_tile.dart';
+import 'edge_shapes.dart';
 import 'table_effects.dart';
 
 /// How large the words on a card are that is [width] wide.
@@ -47,6 +48,10 @@ class const CardButton({
   required final String id,
   required final String label,
   required final VoidCallback onPressed,
+
+  /// What it answers, which gives it the color that it has elsewhere. `null` for
+  /// what is no answer: that has the colors of the card.
+  final InkButtonKind? kind,
 });
 
 /// A card in play with [buttons] at its base, in the colors of the card. All
@@ -126,7 +131,10 @@ class const CardButtons({
                   for (final button in buttons)
                     _Button(
                       button: button,
-                      look: look,
+                      look: switch (button.kind) {
+                        final kind? => CardButtonLook.answer(kind),
+                        null => look,
+                      },
                       isLively: _isLively,
                       fontSize: _fontSizeFor(card.maxWidth),
                     ),
@@ -180,14 +188,7 @@ class const CardButtonLook._({
         if (color != .yellow) cardColorAccent(color, .light),
     ];
     final glows = [for (final color in colors) cardColorAccent(color, .dark)];
-    if (fills.isEmpty && glows.isNotEmpty) {
-      return CardButtonLook._(
-        fills: const [_gold, Color(0xFFF9A825)],
-        ink: const Color(0xFF221500),
-        edge: const Color(0xFFFFF3C4),
-        glows: glows,
-      );
-    }
+    if (fills.isEmpty && glows.isNotEmpty) return _yellow;
     if (fills.isEmpty) fills.add(cardColorAccent(.black, .light));
     return CardButtonLook._(
       fills: fills.length > 1
@@ -198,6 +199,23 @@ class const CardButtonLook._({
       glows: glows.isEmpty ? [cardColorAccent(.black, .dark)] : glows,
     );
   }
+
+  /// One that answers a question, whatever the card is.
+  factory answer(InkButtonKind kind) => kind == .go
+      ? _yellow
+      : CardButtonLook._(
+          fills: [kind.color, kind.color],
+          ink: kind.text,
+          edge: kind.edge,
+          glows: [kind.edge],
+        );
+
+  static final _yellow = CardButtonLook._(
+    fills: const [_gold, Color(0xFFF9A825)],
+    ink: const Color(0xFF221500),
+    edge: const Color(0xFFFFF3C4),
+    glows: [cardColorAccent(.yellow, .dark)],
+  );
 
   static const _gold = Color(0xFFFFCA28);
   static const _black = Color(0xFF000000);

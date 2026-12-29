@@ -5,6 +5,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'edge_shapes.dart';
 
 /// Lets a player put the cards of [prompt] in order, and on the top or the
 /// bottom of their pile: by dragging a card to its place, or by tapping the
@@ -196,7 +197,7 @@ class _ArrangeCardsState extends State<ArrangeCards> {
   Widget _button(String name, String label, VoidCallback onPressed) =>
       Semantics(
         identifier: 'corsair_arrange_$name',
-        child: RealmButton(
+        child: InkButton(
           key: ValueKey('corsair_arrange_$name'),
           onPressed: onPressed,
           child: Text(label),

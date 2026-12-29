@@ -9,6 +9,7 @@ import '../look/player_look.dart';
 import '../sound/table_sound.dart';
 import 'edge_shapes.dart';
 import 'energy_pool_art.dart';
+import 'table_effects.dart';
 
 /// What is heard when Energy is taken from a pool of this look.
 TableSound takeSoundOf(EnergyGiving look) => switch (look) {
@@ -267,7 +268,7 @@ class const HeldEnergyLayer({
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
+  Widget build(BuildContext context) => ClickThrough(
     child: ExcludeSemantics(
       child: LayoutBuilder(
         builder: (_, page) => ValueListenableBuilder(
@@ -395,7 +396,7 @@ class const EnergyBurst({
   Widget build(BuildContext context) {
     final width = place.width * (1.2 + 0.05 * math.min(amount, 10));
     final height = width / EnergyBurstArt.aspectRatio;
-    return IgnorePointer(
+    return ClickThrough(
       child: ExcludeSemantics(
         child: Stack(
           clipBehavior: .none,

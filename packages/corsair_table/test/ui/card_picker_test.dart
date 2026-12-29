@@ -2,18 +2,22 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 import '../with_energy_button.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 void main() {
+  setUpAll(loadRealmFonts);
+
   final catalog = buildStarterCatalog();
   final start = GameEngine(catalog)
       .createMatch(
@@ -72,8 +76,7 @@ void main() {
   GameAction sent() =>
       repo.sentMessages.whereType<SubmitMatchActionMessage>().single.action;
   bool canConfirm(WidgetTester tester) =>
-      tester.widget<RealmButton>(_key('corsair_pick_confirm')).onPressed !=
-      null;
+      tester.widget<InkButton>(_key('corsair_pick_confirm')).onPressed != null;
 
   final revealed = start.p1.deck.take(5).toList();
   final search = start.copyWith(
@@ -342,6 +345,121 @@ void main() {
       ]),
     );
   });
+
+  testWidgets('every kind of answer has its color', (tester) async {
+    Future<void> expectKinds(
+      PendingPrompt prompt,
+      Map<String, InkButtonKind> kinds,
+    ) async {
+      // A phone has all of them in its bar.
+      await show(
+        tester,
+        start.copyWith(pendingPrompt: prompt),
+        size: const Size(390, 844),
+      );
+      for (final MapEntry(:key, :value) in kinds.entries) {
+        expect(tester.widget<InkButton>(_key(key)).kind, value, reason: key);
+      }
+    }
+
+    await expectKinds(const ChooseTurnOrderPrompt(player: .p1), const {
+      'corsair_go_first': .go,
+      'corsair_go_second': .other,
+    });
+    await expectKinds(const MulliganPrompt(player: .p1), const {
+      'corsair_keep_hand': .go,
+      'corsair_mulligan': .other,
+    });
+    await expectKinds(
+      ChooseOptionPrompt(
+        player: .p1,
+        controller: .p1,
+        sourceInstanceId: leader,
+        abilityId: 'a',
+        labels: const ['2 Energy', '1 Energy', 'No Energy'],
+        howMany: true,
+      ),
+      const {
+        'corsair_option_0': .go,
+        'corsair_option_1': .go,
+        'corsair_option_2': .no,
+      },
+    );
+    await expectKinds(search.pendingPrompt!, const {
+      'corsair_take_none': .no,
+      'corsair_pick_confirm': .go,
+    });
+    // Nothing is chosen yet.
+    final take = _key('corsair_pick_confirm');
+    Color plate() => tester
+        .widget<InkPlate>(
+          find.descendant(of: take, matching: find.byType(InkPlate)),
+        )
+        .color;
+    expect(plate(), InkColors.ink);
+    await tap(tester, 'corsair_pick_${revealed[1].instanceId}');
+    expect(plate(), InkColors.yellow);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('a question has a color for each answer in $brightness', (
+      tester,
+    ) async {
+      InkButtonKind kindOf(String key) =>
+          tester.widget<InkButton>(_key(key)).kind;
+      final definition = catalog.search().firstWhere(
+        (card) => card.triggerText.isNotEmpty,
+      );
+      await show(
+        tester,
+        start.copyWith(
+          pendingPrompt: LifeTriggerPrompt(
+            player: .p1,
+            lifeCard: CardInstance(instanceId: 'life', cardId: definition.id),
+          ),
+        ),
+        brightness: brightness,
+      );
+      expect(kindOf('corsair_activate_trigger'), InkButtonKind.go);
+      expect(kindOf('corsair_add_to_hand'), InkButtonKind.other);
+      expect(kindOf('corsair_panel_toggle'), InkButtonKind.other);
+      // The text is on ink, whatever the theme is.
+      final text = tester.widget<Text>(
+        find
+            .descendant(
+              of: _key('corsair_card_panel'),
+              matching: find.text(definition.triggerText),
+            )
+            .last,
+      );
+      expect(text.style!.color!.computeLuminance(), greaterThan(0.5));
+
+      await show(
+        tester,
+        start.copyWith(
+          pendingPrompt: ChooseOptionPrompt(
+            player: .p1,
+            controller: .p1,
+            sourceInstanceId: leader,
+            abilityId: 'a',
+            labels: const ['Yes', 'No'],
+          ),
+        ),
+        size: const Size(390, 844),
+        brightness: brightness,
+      );
+      expect(kindOf('corsair_option_0'), InkButtonKind.go);
+      expect(kindOf('corsair_option_1'), InkButtonKind.no);
+      await tap(tester, 'corsair_panel_toggle');
+      expect(_key('corsair_option_0').hitTestable(), findsNothing);
+      await tap(tester, 'corsair_panel_toggle');
+      await tap(tester, 'corsair_option_0');
+      expect(
+        sent(),
+        isA<ChooseOptionAction>().having((it) => it.index, 'index', 0),
+      );
+    });
+  }
 
   for (final size in const [
     Size(1920, 945),
