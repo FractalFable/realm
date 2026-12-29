@@ -7,6 +7,7 @@ export 'src/cubit/lobby_state.dart';
 export 'src/repositories/lobby_repository.dart';
 export 'src/ui/both_sides_setup_dialog.dart';
 export 'src/ui/create_room_dialog.dart';
+export 'src/ui/lobby_live_sections.dart' show ActiveMatchRejoinBanner;
 export 'src/ui/lobby_scenes.dart' show LobbyScene;
 export 'src/ui/lobby_screen.dart';
 export 'src/ui/play_card.dart' show LobbyArtBuilder, SoloMode;

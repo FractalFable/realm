@@ -135,6 +135,7 @@ class _CorsairAppState extends State<CorsairApp> {
           branding: _branding,
           location: state.uri.path,
           onSelectTab: _onSelectTab,
+          onRejoin: (matchId) => _router.go(CorsairRoutes.match(matchId)),
           onOpenSettings: (context) => unawaited(
             showSettingsPage(
               context,
@@ -467,6 +468,7 @@ class _CorsairAppState extends State<CorsairApp> {
           resolvePlayerHandle: _resolvePlayerHandle,
           storage: _modeStorage,
           onBack: _exitTable,
+          onLeft: () => unawaited(_lobbyCubit.refreshActiveMatch()),
           // Instead of the match that is over, so that the browser's way back
           // does not lead there and forward again.
           onRematch: (matchId) => Router.neglect(
@@ -1285,6 +1287,7 @@ class _CorsairShell extends StatelessWidget {
     required this.branding,
     required this.location,
     required this.onSelectTab,
+    required this.onRejoin,
     required this.onOpenSettings,
     required this.child,
   });
@@ -1292,6 +1295,9 @@ class _CorsairShell extends StatelessWidget {
   final AppBranding branding;
   final String location;
   final void Function(CorsairTab tab) onSelectTab;
+
+  /// Goes back into the player's own match that is still going on.
+  final void Function(String matchId) onRejoin;
   final void Function(BuildContext context) onOpenSettings;
   final Widget child;
 
@@ -1310,6 +1316,26 @@ class _CorsairShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final activeTab = CorsairTab.fromLocation(location);
     final selectedIndex = CorsairTab.values.indexOf(activeTab);
+    final page = Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        // The lobby has its own, which scrolls away with the page.
+        if (location != CorsairRoutes.lobby)
+          BlocSelector<LobbyCubit, LobbyState, ActiveMatchSummaryDto?>(
+            selector: (state) => state is LobbyReady ? state.activeMatch : null,
+            builder: (_, match) => match == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: ActiveMatchRejoinBanner(
+                      activeMatch: match,
+                      onRejoin: onRejoin,
+                    ),
+                  ),
+          ),
+        Expanded(key: const ValueKey('corsair_shell_page'), child: child),
+      ],
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1352,10 +1378,10 @@ class _CorsairShell extends StatelessWidget {
                       onSelected: (index) =>
                           onSelectTab(CorsairTab.values[index]),
                     ),
-                    Expanded(child: child),
+                    Expanded(child: page),
                   ],
                 )
-              : child,
+              : page,
         );
       },
     );
@@ -1732,7 +1758,11 @@ class _TableRouteScreen extends StatefulWidget {
     required this.resolvePlayerHandle,
     required this.onBack,
     this.onRematch,
+    this.onLeft,
   });
+
+  /// Runs when the page of an online match is gone, however the player left.
+  final VoidCallback? onLeft;
 
   /// Opens the next match with the same opponent.
   final ValueChanged<String>? onRematch;
@@ -1762,6 +1792,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
   void dispose() {
     if (widget.launch case _OnlineMatchLaunch(:final matchId)) {
       unawaited(_table?.leaveOnlineMatch(matchId));
+      widget.onLeft?.call();
     }
     if (widget.launch is _WatchLaunch) {
       // Nobody can hear of it while the page closes.

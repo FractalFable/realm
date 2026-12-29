@@ -1121,9 +1121,8 @@ final class OfflineFallbackLobbyRepository({
     final result = await remote.getMyActiveMatch();
     return switch (result) {
       Ok() => result,
-      Err(:final error)
-          when _isBackendUnavailable(error) || error.code == .unauthorized =>
-        const Ok(null),
+      Err(:final error) when error.code == .unauthorized => const Ok(null),
+      // Without an answer, the match may well go on.
       Err() => result,
     };
   }

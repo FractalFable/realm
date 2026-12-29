@@ -469,6 +469,60 @@ void main() {
     expect(find.text('Joining match match-live-99...'), findsOneWidget);
   });
 
+  testWidgets('who leaves an online match finds the way back on every tab', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final server = FakeMatchSessionRepository();
+    addTearDown(server.dispose);
+    final lobby = FakeLobbyRepository();
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: _testDependencies(
+          lobbyRepository: lobby,
+          matchRepository: server,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final banner = find.byKey(const ValueKey('corsair_lobby_rejoin_banner'));
+    expect(banner, findsNothing);
+
+    // The server says nothing about the start, as after a lost connection.
+    lobby.activeMatch = ActiveMatchSummaryDto(
+      matchId: 'mine',
+      seat: .p1,
+      mode: 'room',
+      opponentHandle: 'Rival',
+      startedAt: DateTime.utc(2026),
+    );
+    tester
+        .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
+        .goCorsairMatch('mine');
+    // The page that connects has a spinner, so nothing settles.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(server.connectedMatchIds, ['mine']);
+
+    tester.element(find.byType(GameTableScreen)).go(CorsairRoutes.lobby);
+    await tester.pumpAndSettle();
+    expect(banner, findsOneWidget);
+
+    await tester.tap(find.text('Decks'));
+    await tester.pumpAndSettle();
+    expect(banner, findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('corsair_lobby_rejoin_match_button')),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect(server.connectedMatchIds, ['mine', 'mine']);
+  });
+
   testWidgets('a match that is found opens from any page, once', (
     tester,
   ) async {
@@ -1166,7 +1220,11 @@ void main() {
       sessionStatus.accountId = 'a1';
       expect((await lobbyFallback.listRooms()).valueOrNull, isEmpty);
       expect((await lobbyFallback.listLiveMatches()).valueOrNull, isEmpty);
-      expect((await lobbyFallback.getMyActiveMatch()).valueOrNull, isNull);
+      // Unlike "no match", which would take away the way back into one.
+      expect(
+        (await lobbyFallback.getMyActiveMatch()).errorOrNull,
+        offlineError,
+      );
       expect(
         (await lobbyFallback.getLeaderboard()).valueOrNull?.entries,
         isEmpty,
