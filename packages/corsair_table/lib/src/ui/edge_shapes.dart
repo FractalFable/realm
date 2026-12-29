@@ -37,6 +37,7 @@ class const InkTheme({required final WidgetBuilder builder, super.key})
         primaryColorArgb: RealmStyle.of(context).brand.toARGB32(),
       ),
       brightness: .dark,
+      finish: RealmStyle.of(context).finish,
     ),
     child: Builder(
       // The page gives icons and text a color, too.

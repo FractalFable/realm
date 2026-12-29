@@ -303,11 +303,8 @@ class _CreateRoomPreview extends StatelessWidget {
 
     return DecoratedBox(
       key: const ValueKey('corsair_lobby_create_preview'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
+      decoration: RealmStyle.of(context)
+          .plate(.card, color: colors.surface, line: colors.line),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

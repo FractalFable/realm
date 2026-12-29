@@ -733,10 +733,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
       label: 'Lobby error',
       child: DecoratedBox(
         key: const ValueKey('corsair_lobby_error_banner'),
-        decoration: BoxDecoration(
-          color: colors.dangerSoft,
-          borderRadius: Leaf.control,
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.control, color: colors.dangerSoft),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
@@ -1179,10 +1177,7 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.leafSoft,
-        borderRadius: Leaf.small,
-      ),
+      decoration: RealmStyle.of(context).plate(.small, color: colors.leafSoft),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Text(

@@ -148,7 +148,7 @@ class VoyageBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: isOn ? tone.of(context).solid : colors.sunken,
-        borderRadius: Leaf.radius(size * 0.4),
+        borderRadius: context.isInk ? null : Leaf.radius(size * 0.4),
       ),
       child: SizedBox.square(
         dimension: size,
@@ -309,7 +309,8 @@ class VoyageChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final (:solid, :soft, :onSoft) = tone.of(context);
     final isOpen = onPressed != null;
     final ink = isOpen ? onSoft : colors.inkSoft;
@@ -324,28 +325,38 @@ class VoyageChoice extends StatelessWidget {
               states.contains(WidgetState.focused);
           return AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              color: isOpen ? soft : colors.surface,
-              borderRadius: Leaf.card,
-              border: Border.all(
-                color: !isOpen
-                    ? colors.line
-                    : isLit
-                    ? solid
-                    : Color.lerp(soft, solid, 0.55)!,
-                width: 2,
-              ),
-              boxShadow: [
-                if (isLit && isOpen)
-                  BoxShadow(
-                    color: solid.withValues(alpha: 0.45),
-                    blurRadius: 18,
+            decoration: style.isInk
+                ? style.plate(
+                    .card,
+                    color: isOpen ? soft : colors.surface,
+                    line: isOpen && isLit ? solid : null,
+                    width: 2,
+                    under: isOpen ? solid : colors.line,
+                    reach: isLit ? 9 : 5,
+                    dots: isOpen ? solid.withValues(alpha: 0.22) : null,
+                  )
+                : BoxDecoration(
+                    color: isOpen ? soft : colors.surface,
+                    borderRadius: Leaf.card,
+                    border: Border.all(
+                      color: !isOpen
+                          ? colors.line
+                          : isLit
+                          ? solid
+                          : Color.lerp(soft, solid, 0.55)!,
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      if (isLit && isOpen)
+                        BoxShadow(
+                          color: solid.withValues(alpha: 0.45),
+                          blurRadius: 18,
+                        ),
+                    ],
                   ),
-              ],
-            ),
             child: PressTint(
               states: states,
-              corners: Leaf.card,
+              part: .card,
               color: solid,
               child: Padding(
                 padding: const .all(16),
@@ -406,10 +417,7 @@ class OutcomeChip extends StatelessWidget {
       .nothing => colors.ink,
     };
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: Leaf.small,
-      ),
+      decoration: RealmStyle.of(context).plate(.small, color: colors.surface),
       child: Padding(
         padding: const .symmetric(horizontal: 10, vertical: 5),
         child: Row(

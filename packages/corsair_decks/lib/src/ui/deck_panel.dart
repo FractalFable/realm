@@ -357,10 +357,8 @@ class _Issues extends StatelessWidget {
       liveRegion: true,
       child: DecoratedBox(
         key: const ValueKey('corsair_decks_legality_banner'),
-        decoration: BoxDecoration(
-          color: colors.dangerSoft,
-          borderRadius: Leaf.control,
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.control, color: colors.dangerSoft),
         child: Padding(
           padding: const .all(12),
           child: Row(

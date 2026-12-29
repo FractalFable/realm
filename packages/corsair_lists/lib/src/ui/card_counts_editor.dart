@@ -90,10 +90,8 @@ class CardCountsEditor extends StatelessWidget {
     return Container(
       key: const ValueKey('corsair_lists_card_counts'),
       padding: const .fromLTRB(14, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: context.colors.sunken,
-        borderRadius: Leaf.small,
-      ),
+      decoration: RealmStyle.of(context)
+          .plate(.small, color: context.colors.sunken),
       child: Column(
         crossAxisAlignment: .stretch,
         children: [

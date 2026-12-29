@@ -467,10 +467,7 @@ class _SolidBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(6),
-    ),
+    decoration: RealmStyle.of(context).plate(.small, color: background),
     child: Padding(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 6,
@@ -506,10 +503,10 @@ class _KeywordBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: RealmStyle.of(context).plate(
+        .small,
         color: isNew ? colors.brandSoft : colors.sunken,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: colors.line),
+        line: colors.line,
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -905,10 +902,8 @@ class CardDetailSheet extends StatelessWidget {
                   if (card.isUnscripted)
                     DecoratedBox(
                       key: const ValueKey('corsair_card_unscripted_banner'),
-                      decoration: BoxDecoration(
-                        color: colors.dangerSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      decoration: RealmStyle.of(context)
+                          .plate(.small, color: colors.dangerSoft),
                       child: Padding(
                         padding: const EdgeInsets.all(12),
                         child: Row(
@@ -1061,10 +1056,7 @@ class _DetailStatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.sunken,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: RealmStyle.of(context).plate(.small, color: colors.sunken),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(

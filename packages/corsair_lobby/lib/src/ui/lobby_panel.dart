@@ -138,10 +138,10 @@ class const LobbyRow({
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: RealmStyle.of(context).plate(
+        .control,
         color: Color.lerp(colors.surface, colors.sunken, 0.5),
-        borderRadius: Leaf.control,
-        border: isMarked ? Border.all(color: colors.brand) : null,
+        line: isMarked ? colors.brand : null,
       ),
       child: Padding(padding: const .all(12), child: child),
     );
@@ -172,10 +172,7 @@ class const PlayerBadge({
       child: SizedBox.square(
         dimension: 36,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: Leaf.small,
-          ),
+          decoration: RealmStyle.of(context).plate(.small, color: background),
           child: Center(
             child: Text(
               name.isEmpty

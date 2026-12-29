@@ -1446,19 +1446,22 @@ class CardBackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final (back, onBack) = context.isInk
+        ? (colors.brandSoft, colors.onBrandSoft)
+        : (colors.leafSoft, colors.onLeafSoft);
     final design = LookScope.of(context).side(isMine: isMine).sleeve;
     final corners = BorderRadius.circular(5);
     Widget sign(String text, {bool isOnDesign = false}) => Center(
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: isOnDesign ? 2 : 0),
         decoration: BoxDecoration(
-          color: colors.leafSoft,
+          color: back,
           borderRadius: BorderRadius.circular(3),
         ),
         child: Text(
           text,
           style: context.texts.tiny.copyWith(
-            color: colors.onLeafSoft,
+            color: onBack,
             fontWeight: .w700,
             fontSize: 10,
           ),
@@ -1470,10 +1473,7 @@ class CardBackTile extends StatelessWidget {
         width: width,
         height: height,
         clipBehavior: design == null ? .none : .antiAlias,
-        decoration: BoxDecoration(
-          color: colors.leafSoft,
-          borderRadius: corners,
-        ),
+        decoration: BoxDecoration(color: back, borderRadius: corners),
         foregroundDecoration: BoxDecoration(
           borderRadius: corners,
           border: Border.all(color: colors.lineStrong),

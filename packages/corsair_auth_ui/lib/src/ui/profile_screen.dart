@@ -277,10 +277,8 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                   key: const ValueKey(
                                     'corsair_profile_error_banner',
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: colors.dangerSoft,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
+                                  decoration: RealmStyle.of(context)
+                                      .plate(.small, color: colors.dangerSoft),
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
@@ -299,10 +297,8 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                                   key: const ValueKey(
                                     'corsair_profile_success_banner',
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: colors.leafSoft,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
+                                  decoration: RealmStyle.of(context)
+                                      .plate(.small, color: colors.leafSoft),
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
@@ -415,10 +411,7 @@ class _StatTile extends StatelessWidget {
       label: '$label: $value',
       child: DecoratedBox(
         key: tileKey,
-        decoration: BoxDecoration(
-          color: colors.sunken,
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: RealmStyle.of(context).plate(.small, color: colors.sunken),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(

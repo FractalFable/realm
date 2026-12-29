@@ -192,11 +192,8 @@ class DeckCostCurveChart extends StatelessWidget {
         'Late 5+: ${summary.lateCount} (${(summary.lateShare * 100).round()}%).';
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
+      decoration: RealmStyle.of(context)
+          .plate(.card, color: colors.surface, line: colors.line),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(

@@ -515,8 +515,16 @@ class _CardPoolPane extends StatelessWidget {
       slivers: [
         // Comes back as soon as people scroll up a little.
         SliverFloatingHeader(
-          child: ColoredBox(
-            color: colors.ground,
+          // The cards scroll away below it.
+          child: DecoratedBox(
+            decoration: context.isInk
+                ? RealmStyle.of(context).plate(
+                    .card,
+                    color: colors.surface,
+                    under: colors.line,
+                    reach: 2,
+                  )
+                : BoxDecoration(color: colors.ground),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Column(

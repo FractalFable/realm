@@ -436,11 +436,8 @@ class _OpponentDeckPreview extends StatelessWidget {
 
     return DecoratedBox(
       key: const ValueKey('corsair_solo_setup_preview'),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.line),
-      ),
+      decoration: RealmStyle.of(context)
+          .plate(.card, color: colors.surface, line: colors.line),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -532,10 +529,8 @@ class _OpponentDeckPreview extends StatelessWidget {
               ),
             if (summary.leaderEffectText.isNotEmpty)
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                decoration: RealmStyle.of(context)
+                    .plate(.control, color: colors.sunken),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(

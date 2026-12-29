@@ -220,10 +220,9 @@ class const AuthNote({
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: isError ? colors.dangerSoft : colors.leafSoft,
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: RealmStyle.of(
+          context,
+        ).plate(.small, color: isError ? colors.dangerSoft : colors.leafSoft),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Text(

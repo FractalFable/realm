@@ -349,7 +349,10 @@ class const CardFace({
       );
     }
     final sleeve = LookScope.of(context).side(isMine: isMine).sleeve;
-    final plainBack = Icon(RealmIcons.sailboat, size: 20, color: colors.leaf);
+    final (back, onBack) = context.isInk
+        ? (colors.brandSoft, colors.brand)
+        : (colors.leafSoft, colors.leaf);
+    final plainBack = Icon(RealmIcons.sailboat, size: 20, color: onBack);
     return Container(
       clipBehavior: .antiAlias,
       foregroundDecoration: BoxDecoration(
@@ -359,7 +362,7 @@ class const CardFace({
           width: isMarked ? 2 : 1,
         ),
       ),
-      decoration: BoxDecoration(color: colors.leafSoft, borderRadius: corners),
+      decoration: BoxDecoration(color: back, borderRadius: corners),
       child: switch (card) {
         final card? => CardArt(card: card),
         null when sleeve != null => DesignPaint(

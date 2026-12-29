@@ -296,14 +296,11 @@ class _StarterDeckCard extends StatelessWidget {
       identifier: 'corsair_decks_new_color_$id',
       child: RealmPressable(
         key: ValueKey('corsair_decks_new_color_$id'),
-        corners: BorderRadius.circular(10),
+        part: .small,
         onPressed: onPressed,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: colors.line),
-          ),
+          decoration: RealmStyle.of(context)
+              .plate(.small, color: colors.surface, line: colors.line),
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: .stretch,
@@ -518,11 +515,8 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
           if (filtered.isEmpty)
             DecoratedBox(
               key: const ValueKey('corsair_decks_leader_empty'),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: colors.line),
-              ),
+              decoration: RealmStyle.of(context)
+                  .plate(.small, color: colors.surface, line: colors.line),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -618,13 +612,13 @@ class _LeaderOptionCard extends StatelessWidget {
       child: RealmPressable(
         key: ValueKey('corsair_decks_leader_option_${leader.id}'),
         selected: selected,
-        corners: BorderRadius.circular(10),
+        part: .small,
         onPressed: onPressed,
         child: DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: RealmStyle.of(context).plate(
+            .small,
             color: selected ? colors.raised : colors.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? colors.brand : colors.line),
+            line: selected ? colors.brand : colors.line,
           ),
           child: IntrinsicHeight(
             child: Row(
@@ -912,10 +906,8 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
           if (_issues.isNotEmpty)
             DecoratedBox(
               key: const ValueKey('corsair_decks_import_issues'),
-              decoration: BoxDecoration(
-                color: colors.dangerSoft,
-                borderRadius: BorderRadius.circular(8),
-              ),
+              decoration: RealmStyle.of(context)
+                  .plate(.control, color: colors.dangerSoft),
               child: Padding(
                 padding: const EdgeInsets.all(10),
                 child: Column(

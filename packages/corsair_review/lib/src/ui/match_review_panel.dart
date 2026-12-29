@@ -422,20 +422,19 @@ class const _MomentTile({
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    const corners = BorderRadius.all(.circular(12));
     return Semantics(
       identifier: 'corsair_review_moment_${moment.step}',
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: corners,
-          border: .all(color: isShown ? colors.brand : colors.line),
+        decoration: RealmStyle.of(context).plate(
+          .small,
+          line: isShown ? colors.brand : colors.line,
           color: isShown ? colors.brandSoft : null,
         ),
         child: RealmPressable(
           key: ValueKey('corsair_review_moment_${moment.step}'),
           onPressed: onPressed,
           selected: isShown,
-          corners: corners,
+          part: .small,
           child: Padding(
             padding: const .symmetric(horizontal: 12, vertical: 8),
             child: Column(
