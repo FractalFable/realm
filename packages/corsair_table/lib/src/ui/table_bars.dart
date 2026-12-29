@@ -859,31 +859,44 @@ Widget? _giveButton(
   TableActive active,
   CardCatalog catalog, {
 
-  /// Whether the number above it says what is given.
-  bool isShort = false,
+  /// Whether it is on the mat, where the number above it says what is given.
+  bool isInk = false,
 }) {
   if (!catalog.rules.uses(.attach)) return null;
   final cubit = context.read<TableCubit>();
   final canAttach =
       active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
-  final give = RealmButton.outline(
-    key: const ValueKey('corsair_attach_energy'),
-    onPressed: canAttach ? cubit.toggleAttachEnergyMode : null,
-    child: isShort
-        ? FittedBox(
-            fit: .scaleDown,
-            child: Text('Give', semanticsLabel: 'Give ${catalog.words.energy}'),
-          )
-        : Text('Give ${catalog.words.energy}'),
-  );
+  final onGive = canAttach ? cubit.toggleAttachEnergyMode : null;
+  final give = isInk
+      ? _InkButton(
+          key: const ValueKey('corsair_attach_energy'),
+          label: 'Give',
+          semanticsLabel: 'Give ${catalog.words.energy}',
+          onPressed: onGive,
+        )
+      : RealmButton.outline(
+          key: const ValueKey('corsair_attach_energy'),
+          onPressed: onGive,
+          child: Text('Give ${catalog.words.energy}'),
+        );
   return Semantics(
     identifier: 'corsair_attach_energy',
     child: active.attachingEnergy
-        ? RealmButton.soft(
-            key: const ValueKey('corsair_attach_energy'),
-            onPressed: cubit.toggleAttachEnergyMode,
-            child: const FittedBox(fit: .scaleDown, child: Text('Cancel')),
-          )
+        ? isInk
+              ? _InkButton(
+                  key: const ValueKey('corsair_attach_energy'),
+                  label: 'Cancel',
+                  color: InkColors.white,
+                  onPressed: cubit.toggleAttachEnergyMode,
+                )
+              : RealmButton.soft(
+                  key: const ValueKey('corsair_attach_energy'),
+                  onPressed: cubit.toggleAttachEnergyMode,
+                  child: const FittedBox(
+                    fit: .scaleDown,
+                    child: Text('Cancel'),
+                  ),
+                )
         : canAttach
         ? Draggable<EnergyTokenDrag>(
             data: const EnergyTokenDrag(),
@@ -896,6 +909,51 @@ Widget? _giveButton(
             child: give,
           )
         : give,
+  );
+}
+
+/// A button of paper and ink, for the mat.
+class const _InkButton({
+  required final String label,
+  required final VoidCallback? onPressed,
+  final String? semanticsLabel,
+  final Color color = InkColors.yellow,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => RealmPressable.builder(
+    onPressed: onPressed,
+    builder: (context, states) {
+      final text = Text(
+        label,
+        semanticsLabel: semanticsLabel,
+        style: context.texts.label.copyWith(
+          color: onPressed == null ? context.colors.inkSoft : InkColors.ink,
+          fontWeight: .w700,
+        ),
+      );
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44, minWidth: 80),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: onPressed == null
+              ? InkPlate.tag(child: text)
+              : InkPlate.paper(
+                  color: states.isEmpty
+                      ? color
+                      : Color.lerp(
+                          color,
+                          color == InkColors.white
+                              ? InkColors.blue
+                              : InkColors.white,
+                          states.contains(WidgetState.pressed) ? 0.6 : 0.4,
+                        )!,
+                  child: text,
+                ),
+        ),
+      );
+    },
   );
 }
 

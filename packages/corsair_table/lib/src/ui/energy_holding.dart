@@ -302,7 +302,8 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       size: _hasEdges(page)
           ? Size(
               _TableEdges.widthFor(page.width) - 16,
-              (_TableEdges.widthFor(page.width) - 16) * 0.68,
+              (_TableEdges.widthFor(page.width) - 16) *
+                  energyPoolShapeOf(_giving, hasRoom: page.height >= 900),
             )
           : TableMetrics.hasRail(page) && page.height >= 760
           ? _poolSize

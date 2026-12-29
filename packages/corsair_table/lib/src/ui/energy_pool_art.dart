@@ -64,6 +64,11 @@ const _sheets = <EnergyGiving, _Sheet>{
   ),
 };
 
+/// How high the picture of a pool is best, for its width: where there is room,
+/// the one that is not as wide needs more height to look as large.
+double energyPoolShapeOf(EnergyGiving look, {required bool hasRoom}) =>
+    look == .fruit && hasRoom ? 0.92 : 0.68;
+
 /// The part of [size] that a pool fills, with room for its outline.
 Rect _placeIn(Size size, _Sheet sheet) {
   final whole = sheet.size + const Offset(16, 10);
@@ -146,7 +151,9 @@ class _PoolPainter({
         }
         pen.chestFront();
       case .fruit:
-        pen.stalks();
+        pen
+          ..fruitEdge(places)
+          ..stalks();
         for (final (index, place) in places.indexed) {
           final turn = (places.length - 1 - index) * 47.0;
           pen.at(place, 14.5 / 14, () => pen.berry(turn));
@@ -372,32 +379,43 @@ class _Pen(final Canvas canvas) {
       );
   }
 
+  static const _curl =
+      'M60 40C62 28 56 22 60 13C64 3 78 4 77 13C76 19 68 18 69 13';
+  static const _twigs =
+      'M23 47L60 32 97 47M35 66L60 40 85 66M47 86L60 44 73 86M60 105V40';
+  static const _leftLeaf = 'M59 33C44 36 26 34 12 20C30 10 52 14 59 33z';
+  static const _rightLeaf = 'M61 33C76 38 94 38 110 26C94 12 70 14 61 33z';
+
+  /// White around the whole fruit with these [berries], as around the letters,
+  /// so that thin twigs are seen on any mat.
+  void fruitEdge(Iterable<Offset> berries) {
+    for (final (color, wide) in const [(_ink, 3.0), (_white, 0.0)]) {
+      this
+        ..draw(_curl, ink: color, line: 16 + wide)
+        ..draw(_twigs, ink: color, line: 13 + wide)
+        ..draw(_leftLeaf, ink: color, line: 10 + wide)
+        ..draw(_rightLeaf, ink: color, line: 10 + wide);
+      for (final berry in berries) {
+        dot(berry, 19.5 + wide / 2, color);
+      }
+    }
+  }
+
   void stalks() {
-    const curl = 'M60 40C62 28 56 22 60 13C64 3 78 4 77 13C76 19 68 18 69 13';
-    const twigs =
-        'M23 47L60 32 97 47M35 66L60 40 85 66M47 86L60 44 73 86M60 105V40';
     this
-      ..draw(curl, line: 10)
-      ..draw(curl, ink: const Color(0xFF5FA03A), line: 5)
-      ..draw(twigs, line: 6)
-      ..draw(twigs, ink: const Color(0xFF4C7A34), line: 2.6);
+      ..draw(_curl, line: 10)
+      ..draw(_curl, ink: const Color(0xFF5FA03A), line: 5)
+      ..draw(_twigs, line: 6)
+      ..draw(_twigs, ink: const Color(0xFF4C7A34), line: 2.6);
   }
 
   void leaves() {
     const light = Color(0xFF6FBF45);
     const dark = Color(0xFF3F8A34);
     this
-      ..draw(
-        'M59 33C44 36 26 34 12 20C30 10 52 14 59 33z',
-        fill: light,
-        line: 3,
-      )
+      ..draw(_leftLeaf, fill: light, line: 3)
       ..draw('M59 33C44 36 26 34 12 20C30 24 46 26 59 33z', fill: dark)
-      ..draw(
-        'M61 33C76 38 94 38 110 26C94 12 70 14 61 33z',
-        fill: light,
-        line: 3,
-      )
+      ..draw(_rightLeaf, fill: light, line: 3)
       ..draw('M61 33C76 38 94 38 110 26C92 28 76 28 61 33z', fill: dark);
   }
 

@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/edge_shapes.dart';
+import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
@@ -415,6 +416,58 @@ void main() {
     await tester.tap(_key('corsair_card_${start.p1.leader.instanceId}'));
     await tester.pumpAndSettle();
     expect(sent().single, isA<AttachEnergyAction>());
+  });
+
+  testWidgets('the button to give looks and reads as what it does', (
+    tester,
+  ) async {
+    final give = _key('corsair_attach_energy');
+    Color paper() =>
+        tester
+            .widget<InkPlate>(
+              find.descendant(of: give, matching: find.byType(InkPlate)),
+            )
+            .color;
+    const look = PlayerLook(energyGiving: .button);
+    await show(
+      tester,
+      main.copyWith(p1: main.p1.copyWith(activeEnergy: 0)),
+      look: look,
+    );
+    expect(paper(), InkColors.ink);
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsNothing);
+
+    await emit(tester, main.copyWith(p1: main.p1.copyWith(activeEnergy: 2)));
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.yellow);
+    expect(tester.getSize(give).height, greaterThanOrEqualTo(44));
+    expect(
+      find.bySemanticsLabel('Give ${catalog.words.energy}'),
+      findsOneWidget,
+    );
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.white);
+    await tester.tap(give);
+    await tester.pumpAndSettle();
+    expect(paper(), InkColors.yellow);
+    expect(sent(), isEmpty);
+  });
+
+  testWidgets('the fruit is larger where there is room', (tester) async {
+    double part() {
+      final size = tester.getSize(find.byType(EnergyPoolArt).last);
+      return size.height / size.width;
+    }
+
+    const look = PlayerLook(energyGiving: .fruit);
+    await show(tester, main, look: look, size: const Size(1920, 1080));
+    expect(part(), closeTo(0.92, 0.01));
+    await show(tester, main, look: look, size: const Size(1366, 650));
+    expect(part(), closeTo(0.68, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   for (final size in const [Size(1920, 945), Size(1280, 600)]) {

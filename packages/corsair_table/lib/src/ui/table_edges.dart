@@ -395,27 +395,31 @@ class const _TableEdges({
       board.leader,
       ...board.characters,
     ].fold(0, (sum, card) => sum + card.attachedEnergy);
+    final hasPicture = look.hasPool && catalog.rules.uses(.attach);
+    final pictureWidth = _isTight ? 44.0 : 60.0;
+    final count = EnergyCount(
+      board: board,
+      label: catalog.words.energy,
+      isLarge: width > 120,
+      // The same as the own pool, but small.
+      picture: hasPicture
+          ? SizedBox(
+              width: pictureWidth,
+              height:
+                  pictureWidth * energyPoolShapeOf(look, hasRoom: !_isTight),
+              child: EnergyPoolArt(
+                look: look,
+                count: board.activeEnergy,
+                total: board.activeEnergy + board.restedEnergy + attached,
+              ),
+            )
+          : null,
+    );
     final energy = EffectAnchor(
       place: .energy(board.seat),
       child:
           (isBottom ? pool : null) ??
-          EnergyCount(
-            board: board,
-            label: catalog.words.energy,
-            isLarge: width > 120,
-            // The same as the own pool, but small.
-            picture: look.hasPool && catalog.rules.uses(.attach)
-                ? SizedBox(
-                    width: _isTight ? 44 : 56,
-                    height: _isTight ? 30 : 40,
-                    child: EnergyPoolArt(
-                      look: look,
-                      count: board.activeEnergy,
-                      total: board.activeEnergy + board.restedEnergy + attached,
-                    ),
-                  )
-                : null,
-          ),
+          (hasPicture ? count : InkPlate.tag(child: count)),
     );
     final accent = _accentOf(context, isMine: isBottom);
     // Whoever has the turn has the bright one.
@@ -448,9 +452,7 @@ class const _TableEdges({
             ),
           FittedBox(fit: .scaleDown, child: energy),
           if (isBottom && pool == null && active.isPlaying)
-            if (_giveButton(context, active, catalog, isShort: true)
-                case final give?)
-              SizedBox(width: width - 8, child: give),
+            ?_giveButton(context, active, catalog, isInk: true),
           if (_treasureCount(board.seat) case final count?
               when isBottom || _treasureList(context) == null)
             FittedBox(
