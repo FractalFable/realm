@@ -7,6 +7,12 @@
   <!-- Placeholder until bootstrap branding loads; RealmApp sets the real title. -->
   <title>Grimoire</title>
   <link rel="icon" href="data:,">
+  <style>
+    /* The app's own ground, until it is there and paints the page itself. */
+    :root { color-scheme: light dark; }
+    html, body { background: #e8efe9; }
+    @media (prefers-color-scheme: dark) { html, body { background: #0d1816; } }
+  </style>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>

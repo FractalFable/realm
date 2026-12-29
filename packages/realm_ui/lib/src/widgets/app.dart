@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_core/realm_core.dart';
 
 import '../focus_ring.dart';
+import '../page/page_ground.dart'
+    if (dart.library.js_interop) '../page/page_ground_web.dart';
 import '../theme/realm_theme.dart';
 
 /// The root of an app that looks like Realm. It follows the device from light
@@ -93,7 +95,7 @@ class RealmApp extends StatelessWidget {
           child: DefaultSelectionStyle(
             cursorColor: style.colors.brand,
             selectionColor: style.colors.brand.withValues(alpha: 0.3),
-            child: ColoredBox(
+            child: _Ground(
               color: style.colors.ground,
               child: FocusRing(child: child ?? const SizedBox.shrink()),
             ),
@@ -105,7 +107,9 @@ class RealmApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _brandColor;
+    // Browsers and phones paint their bars above the app in this color, so it
+    // is the one that the app has at its top.
+    final color = _style(context).colors.ground;
     return switch (routerConfig) {
       final routerConfig? => WidgetsApp.router(
         title: title,
@@ -133,11 +137,33 @@ class RealmApp extends StatelessWidget {
       ),
     };
   }
+}
 
-  Color get _brandColor => switch (branding) {
-    final branding? => RealmStyle(branding).colors.brand,
-    null => RealmStyle.neutral().colors.brand,
-  };
+/// Lies behind the whole app, and behind the page that the app is in.
+class const _Ground({required final Color color, required final Widget child})
+    extends StatefulWidget {
+  @override
+  State<_Ground> createState() => _GroundState();
+}
+
+class _GroundState extends State<_Ground> {
+  @override
+  void initState() {
+    super.initState();
+    paintPageGround(widget.color);
+  }
+
+  @override
+  void didUpdateWidget(_Ground old) {
+    super.didUpdateWidget(old);
+    if (widget.color != old.color) {
+      paintPageGround(widget.color);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ColoredBox(color: widget.color, child: widget.child);
 }
 
 /// A page that comes out of the mist on top of the others.
