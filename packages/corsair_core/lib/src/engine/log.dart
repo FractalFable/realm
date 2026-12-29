@@ -67,7 +67,10 @@ extension _Log on GameEngine {
                 type: type,
                 message: message,
                 kind: kind,
-                sourceInstanceId: sourceInstanceId,
+                // Empty if the card is hidden again ([PendingTrigger.withoutCard]).
+                sourceInstanceId: sourceInstanceId == ''
+                    ? null
+                    : sourceInstanceId,
                 targetInstanceIds: targetInstanceIds,
                 abilityId: abilityId,
                 hidden: hidden,

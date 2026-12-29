@@ -620,6 +620,11 @@ class ProjectedGameState implements MatchView {
   @override
   ProjectedPlayerBoard boardOf(PlayerSeat seat) => seat == .p1 ? p1 : p2;
 
+  /// The numbers of the cards in here that [catalog] does not have, as when a
+  /// server has other cards. The sources of waiting triggers don't count.
+  Set<String> unknownCards(CardCatalog catalog) =>
+      _unknownCards(toJson(), catalog).toSet();
+
   /// Encodes this projected state to JSON (never includes `rngState`).
   Map<String, Object?> toJson() => {
     'matchId': matchId,
@@ -651,6 +656,24 @@ class ProjectedGameState implements MatchView {
     if (endReason != null) 'endReason': endReason!.name,
     'log': [for (final entry in log) entry.toJson()],
   };
+}
+
+Iterable<String> _unknownCards(Object? json, CardCatalog catalog) sync* {
+  switch (json) {
+    case final Map<String, Object?> map:
+      for (final MapEntry(:key, :value) in map.entries) {
+        if (key == 'cardId' && value is String) {
+          if (catalog[value] == null) yield value;
+          // These name a card by its place in the match ([TurnMemory]).
+        } else if (key != 'remembered') {
+          yield* _unknownCards(value, catalog);
+        }
+      }
+    case final List<Object?> list:
+      for (final value in list) {
+        yield* _unknownCards(value, catalog);
+      }
+  }
 }
 
 /// Projects authoritative [state] into a wire-safe [ProjectedGameState] for

@@ -3,14 +3,16 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:test/test.dart';
 
 /// Matches between made-up cards whose abilities are put together at random.
 ///
 /// Effects that work alone can break a match together, and nobody writes a test
-/// for each pair. After every action the match has to add up, and both players
-/// have to see it. An ability that a player starts must not cost more Energy,
-/// Life, or cards in hand than there are. When you give an effect or a cost a new option, add it here.
+/// for each pair. After every action the match has to add up, and everybody has
+/// to get it from a server ([sendingProblem]). An ability that a player starts
+/// must not cost more Energy, Life, or cards in hand than there are. When you
+/// give an effect or a cost a new option, add it here.
 ///
 /// `EFFECT_ROUNDS=2000 dart test test/random_effects_test.dart` looks further
 /// than CI does. `EFFECT_SEED=123` plays that round again, or with
@@ -129,8 +131,8 @@ String? _play(int seed, Set<String> used) {
         case EngineErr(:final error):
           return failed('a legal action was refused: ${error.message}');
       }
-      for (final role in ViewerRole.values) {
-        projectGameState(state, role);
+      if (sendingProblem(state, catalog) case final problem?) {
+        return failed(problem);
       }
       // Whatever goes wrong is what this looks for.
       // ignore: avoid_catches_without_on_clauses

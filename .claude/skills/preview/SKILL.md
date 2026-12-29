@@ -33,6 +33,10 @@ The owner plays and works on a full HD screen, so look at `large` too, and answe
 
 If an answer is no, fix it before the review. For a new screen or a large redesign, send the owner one picture of the rough layout before you build the details, and go on while you wait.
 
+**A question of taste** (the shape, color, motion, or place of something that is seen all the time): draw two or three clearly different versions on the real screen, and let the owner choose before you finish one. On 28 December, an arrow and a button that were built without this took four rounds each, and those with pictures first took one or two.
+
+**On Corsair's table**, look at the change in a busy match, not only in its first turns: a full row of Characters, 10 cards in hand, cards with upgrades and with custom frames. A match between two bots gets there by itself (`--tap corsair_mode_watch_button --tap corsair_watch_setup_start_button`). Then look at each other place that shows the same thing: the hand, the field, the trash, Life, the large card, a replay, and a watched match.
+
 ## Flows that CI repeats
 
 `apps/<app>/flows.json` lists the main flows with the same options. CI runs them for affected apps and blocks the merge if one fails. Add one flow per user-facing feature: the path a user takes, with `--expect` or `--absent` on the result. Run them with `node scripts/run_flows.mjs <app>`, which starts the server too. These flows have no database. `node scripts/run_order_e2e.mjs` has one, and goes from a new venue to a guest's order on the staff's board: extend it when you change that path.

@@ -38,6 +38,7 @@ SimulatedMatch simulateMatch(
   PlanningWeights? firstWeights,
   PlanningWeights? secondWeights,
   MatchTerms terms = .standard,
+  void Function(GameState state)? onState,
 }) {
   SimulatedMatch? result;
   for (final step in simulateMatchSteps(
@@ -51,6 +52,7 @@ SimulatedMatch simulateMatch(
     firstWeights: firstWeights,
     secondWeights: secondWeights,
     terms: terms,
+    onState: onState,
   )) {
     result = step;
   }
@@ -58,7 +60,8 @@ SimulatedMatch simulateMatch(
 }
 
 /// Like [simulateMatch], but gives `null` after every move and the result at
-/// the end, for callers that have something else to do in between.
+/// the end, for callers that have something else to do in between. [onState]
+/// gets the match after every move, with its log.
 Iterable<SimulatedMatch?> simulateMatchSteps(
   CardCatalog catalog, {
   required DeckList first,
@@ -70,8 +73,9 @@ Iterable<SimulatedMatch?> simulateMatchSteps(
   PlanningWeights? firstWeights,
   PlanningWeights? secondWeights,
   MatchTerms terms = .standard,
+  void Function(GameState state)? onState,
 }) sync* {
-  final engine = GameEngine(catalog, writesLog: false);
+  final engine = GameEngine(catalog, writesLog: onState != null);
   final bot = SoloBot(
     catalog,
     difficulty: difficulty,
@@ -108,6 +112,7 @@ Iterable<SimulatedMatch?> simulateMatchSteps(
       EngineOk(:final value) => value,
       EngineErr(:final error) => throw StateError('Bot move refused: $error'),
     };
+    onState?.call(state);
     yield null;
   }
   yield SimulatedMatch(winner: state.winner, turns: state.turnNumber);

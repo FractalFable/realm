@@ -2113,7 +2113,8 @@ class TableCubit extends Cubit<TableState> {
         :final p2Connected,
         :final turnClock,
       ):
-        if (_hasUnknownCard(projected.toJson())) {
+        // The table cannot show a card that is missing here.
+        if (projected.unknownCards(_catalog).isNotEmpty) {
           _cancelReconnect();
           unawaited(_disconnectOnline());
           emit(
@@ -2340,21 +2341,6 @@ class TableCubit extends Cubit<TableState> {
     _replayTimer?.cancel();
     _replayTimer = null;
   }
-
-  /// Whether [json], from a match on the server, names a card that is missing
-  /// here. The table cannot show such a card, except as the source of a trigger.
-  bool _hasUnknownCard(Object? json) => switch (json) {
-    final Map<String, Object?> map => map.entries.any(
-      (entry) => switch (entry) {
-        MapEntry(key: 'cardId', value: final String id) => _catalog[id] == null,
-        // These name a card by its place in the match ([TurnMemory]).
-        MapEntry(key: 'remembered') => false,
-        MapEntry(:final value) => _hasUnknownCard(value),
-      },
-    ),
-    final List<Object?> list => list.any(_hasUnknownCard),
-    _ => false,
-  };
 
   Future<void> _disconnectOnline() async {
     await _onlineSubscription?.cancel();
