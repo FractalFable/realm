@@ -2,6 +2,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
+import 'shared_matches.dart';
+
 /// Live hint event type names published on `/api/v1/ws`.
 abstract final class CorsairLiveEvents {
   /// Public room list changed (clients refetch `/api/v1/rooms`).
@@ -325,6 +327,7 @@ sealed class MatchServerMessage {
           sentAtMs: json['sentAtMs']! as int,
         ),
         'pong' => const MatchPongMessage(),
+        'closed' => const MatchClosedMessage(),
         'rematch' => MatchRematchMessage(
           asked: json['asked']! as bool,
           opponentAsked: json['opponentAsked']! as bool,
@@ -528,6 +531,13 @@ final class const MatchPongMessage() extends MatchServerMessage {
   Map<String, Object?> toJson() => {'type': 'pong'};
 }
 
+/// There is nothing more to see: whoever shared this match has left it.
+@immutable
+final class const MatchClosedMessage() extends MatchServerMessage {
+  @override
+  Map<String, Object?> toJson() => {'type': 'closed'};
+}
+
 /// Summary row for an active match open to spectators.
 @immutable
 class const LiveMatchSummaryDto({
@@ -726,7 +736,12 @@ const setCheckpoint = Endpoint<SetCheckpointRequest, EmptyPayload>.post(
 );
 
 /// Builds the match WebSocket path for [matchId].
-String matchWebSocketPath(String matchId) => '/api/v1/matches/$matchId/ws';
+///
+/// A match that somebody shares from their device ([isSharedMatchId]) has its
+/// own.
+String matchWebSocketPath(String matchId) => isSharedMatchId(matchId)
+    ? '/api/v1/shared-matches/$matchId/ws'
+    : '/api/v1/matches/$matchId/ws';
 
 RuleErrorCode _ruleErrorCode(String name) =>
     RuleErrorCode.values.asNameMap()[name] ??

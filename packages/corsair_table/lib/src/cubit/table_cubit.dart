@@ -2438,6 +2438,24 @@ class TableCubit extends Cubit<TableState> {
         }
       case MatchPongMessage():
         break;
+      case MatchClosedMessage():
+        _cancelReconnect();
+        unawaited(_disconnectOnline());
+        final table = state;
+        if (table is! TableActive) {
+          emit(const TableError('This match is over.'));
+        } else {
+          emit(
+            table.copyWith(
+              reconnecting: false,
+              // At the end, everything is said already.
+              errorBanner: table.projectedState.isGameOver
+                  ? null
+                  : '${table.p1Handle} has left the table, so there is nothing '
+                        'more to watch.',
+            ),
+          );
+        }
       case MatchRematchMessage():
         if (state case final TableActive table when table.mode == .online) {
           emit(table.copyWith(rematch: message));

@@ -441,6 +441,7 @@ Future<void> _serve() async {
       matches: database?.matches,
       live: database?.live,
       matchSockets: database?.matchSockets,
+      sharedMatches: database?.sharedMatches,
     );
     final setupToken = await database?.auth.newSetupToken();
     await serveUntilStopped(
