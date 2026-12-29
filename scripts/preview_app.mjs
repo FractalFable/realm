@@ -196,7 +196,14 @@ try {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
         }
-        if (file) await (await chooser).setFiles(file);
+        if (file) {
+          const chosen = await chooser;
+          // Chrome cancels the choice of a folder on a page as narrow as a phone.
+          const isWidened = width < 600 && statSync(file).isDirectory();
+          if (isWidened) await page.setViewportSize({ width: 600, height });
+          await chosen.setFiles(file);
+          if (isWidened) await page.setViewportSize({ width, height });
+        }
         // Something new takes no tap for up to 400 ms, so that nobody chooses it by a double tap.
         await page.waitForTimeout(500);
       }
