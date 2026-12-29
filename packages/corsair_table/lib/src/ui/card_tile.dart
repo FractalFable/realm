@@ -458,8 +458,8 @@ class const CardGroundPainter({
       old.pointed != pointed;
 }
 
-/// Takes some of the light from what is below it, which [CardArt] has made gray
-/// already. In both themes it gets darker, because a lighter card would look
+/// Takes some of the light from what is below it. [CardArt] has made the picture
+/// gray already. No card is faded or rested at the same time. In both themes it gets darker, because a lighter card would look
 /// like a chosen one.
 class const _Dimmed() extends StatelessWidget {
   @override

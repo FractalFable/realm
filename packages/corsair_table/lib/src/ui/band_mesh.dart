@@ -121,7 +121,9 @@ class Mesh {
     _places
       ..add(x + side.dx * out)
       ..add(y + side.dy * out);
-    _colors.add((_alpha * (alpha > 1 ? 1 : alpha)).round() * 0x1000000 + _rgb);
+    _colors.add(
+      (_alpha * math.min(1, math.max(0, alpha))).round() * 0x1000000 + _rgb,
+    );
   }
 
   /// Fills what is between the last row of [columns] corners and the one that
@@ -143,6 +145,7 @@ class Mesh {
   /// Draws all of it.
   void drawOn(Canvas canvas) {
     if (_indices.isEmpty) return;
+    assert(_colors.length <= 0xFFFF, 'The indices have 16 bits.');
     final vertices = Vertices.raw(
       VertexMode.triangles,
       Float32List.fromList(_places),

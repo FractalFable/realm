@@ -144,13 +144,22 @@ void main() {
           color: .red,
           pixelRatio: 3,
         ).paint(canvas, _size);
-        expect(canvas.invocations, isNotEmpty);
+        // The light, and the line with its edge.
+        expect(
+          canvas.invocations
+              .where((call) => call.invocation.memberName == #drawVertices)
+              .length,
+          style == .chevrons ? 1 : greaterThan(3),
+        );
         for (final RecordedInvocation(:invocation) in canvas.invocations) {
           for (final argument in invocation.positionalArguments) {
             if (argument is Path) {
               expect(argument.getBounds().longestSide, lessThan(way / 3));
             }
-            if (argument is Paint) expect(argument.maskFilter, isNull);
+            if (argument is Paint) {
+              expect(argument.maskFilter, isNull);
+              expect(argument.imageFilter, isNull);
+            }
           }
         }
       }
