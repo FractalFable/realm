@@ -10,6 +10,12 @@
   <!-- iPhones show notifications only for an app on the Home Screen. -->
   <!-- From the server, with the venue's own name and logo. -->
   <link rel="manifest" href="/api/v1/staff/manifest.json">
+  <style>
+    /* The app's own ground, until it is there and paints the page itself. */
+    :root { color-scheme: light dark; }
+    html, body { background: #e8efe9; }
+    @media (prefers-color-scheme: dark) { html, body { background: #0d1816; } }
+  </style>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
