@@ -47,6 +47,7 @@ void main() {
       p1Deck: buildStarterDeck(.red),
       p2Deck: buildStarterDeck(.blue),
       allowSpectators: true,
+      allowCoach: true,
       startedAt: DateTime.utc(2026),
     )).valueOrNull!;
     final catalog = buildDefaultCorsairCatalog();

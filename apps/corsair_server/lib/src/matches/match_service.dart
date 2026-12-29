@@ -32,6 +32,9 @@ class ActiveMatch {
   /// Player 2 display handle.
   final String p2Handle;
 
+  /// Who has asked the bot for advice in this match.
+  final Set<PlayerSeat> coachedSeats = {};
+
   Future<void> _queue = Future<void>.value();
 
   /// Runs [action] strictly sequentially for this match so concurrent sockets
@@ -107,6 +110,7 @@ class MatchService(
     required DeckList p1Deck,
     required DeckList p2Deck,
     required bool allowSpectators,
+    bool allowCoach = true,
   }) async {
     final p1Issues = validateDeck(p1Deck, _catalog);
     if (p1Issues.isNotEmpty) {
@@ -136,6 +140,7 @@ class MatchService(
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
+      allowCoach: allowCoach,
       startedAt: clock().toUtc(),
     );
     return Ok(row);
@@ -150,6 +155,7 @@ class MatchService(
     required DeckList p1Deck,
     required DeckList p2Deck,
     bool allowSpectators = true,
+    bool allowCoach = true,
     bool mustBeFree = false,
   }) async {
     final p1Issues = validateDeck(p1Deck, _catalog);
@@ -180,6 +186,7 @@ class MatchService(
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
+      allowCoach: allowCoach,
       startedAt: clock().toUtc(),
       mustBeFree: mustBeFree,
     )) {
@@ -215,6 +222,7 @@ class MatchService(
       p1Deck: last.meta.p1Deck,
       p2Deck: last.meta.p2Deck,
       allowSpectators: last.meta.allowSpectators,
+      allowCoach: last.meta.allowCoach,
       mustBeFree: true,
     );
     switch (created) {

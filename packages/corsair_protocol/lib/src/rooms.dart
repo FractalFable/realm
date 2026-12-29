@@ -55,6 +55,10 @@ class const RoomSummaryDto({
 
   /// Whether whoever asked has opened it.
   final bool isHost = false,
+
+  /// Whether both players may ask the bot for advice. A server that does not say
+  /// so has no coach.
+  final bool allowCoach = false,
 }) {
   /// Decodes a [RoomSummaryDto] from JSON.
   factory RoomSummaryDto.fromJson(Map<String, Object?> json) => RoomSummaryDto(
@@ -68,6 +72,7 @@ class const RoomSummaryDto({
     allowSpectators: json['allowSpectators']! as bool,
     matchId: json['matchId'] as String?,
     isHost: (json['isHost'] as bool?) ?? false,
+    allowCoach: (json['allowCoach'] as bool?) ?? false,
     createdAt: DateTime.parse(json['createdAt']! as String).toUtc(),
   );
 
@@ -83,6 +88,7 @@ class const RoomSummaryDto({
     'allowSpectators': allowSpectators,
     if (matchId != null) 'matchId': matchId,
     'isHost': isHost,
+    'allowCoach': allowCoach,
     'createdAt': createdAt.toUtc().toIso8601String(),
   };
 }
@@ -119,6 +125,9 @@ class const CreateRoomRequest({
   required final RoomVisibility visibility,
   required final String deckId,
   final bool allowSpectators = true,
+
+  /// Whether both players may ask the bot for advice.
+  final bool allowCoach = true,
 }) {
   /// Decodes a [CreateRoomRequest] from JSON.
   factory CreateRoomRequest.fromJson(Map<String, Object?> json) =>
@@ -127,6 +136,7 @@ class const CreateRoomRequest({
         visibility: RoomVisibility.fromName(json['visibility']! as String),
         deckId: json['deckId']! as String,
         allowSpectators: (json['allowSpectators'] as bool?) ?? true,
+        allowCoach: (json['allowCoach'] as bool?) ?? true,
       );
 
   /// Encodes this request to JSON.
@@ -135,6 +145,7 @@ class const CreateRoomRequest({
     'visibility': visibility.name,
     'deckId': deckId,
     'allowSpectators': allowSpectators,
+    'allowCoach': allowCoach,
   };
 }
 

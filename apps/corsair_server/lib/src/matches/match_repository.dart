@@ -22,6 +22,7 @@ class MatchRow {
     required this.p1Deck,
     required this.p2Deck,
     required this.allowSpectators,
+    required this.allowCoach,
     required this.status,
     required this.startedAt,
     this.winnerSeat,
@@ -56,6 +57,9 @@ class MatchRow {
   /// Whether spectators may connect and view completed replays.
   final bool allowSpectators;
 
+  /// Whether the players may ask the bot for advice.
+  final bool allowCoach;
+
   /// Lifecycle status (`active` or `finished`).
   final String status;
 
@@ -89,6 +93,7 @@ class MatchRow {
     p1Deck: p1Deck,
     p2Deck: p2Deck,
     allowSpectators: allowSpectators,
+    allowCoach: allowCoach,
     status: 'finished',
     winnerSeat: winnerSeat,
     endReason: endReason,
@@ -159,6 +164,7 @@ LIMIT 1'''),
     required DeckList p1Deck,
     required DeckList p2Deck,
     required bool allowSpectators,
+    required bool allowCoach,
     required DateTime startedAt,
   }) async {
     // Whoever plays does not wait for others any more, or somebody could join
@@ -180,16 +186,18 @@ WHERE @mode:text = 'room'
       Sql.named('''
 INSERT INTO matches (
   mode, p1_account_id, p2_account_id, seed, pack_version,
-  p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status, started_at
+  p1_deck_jsonb, p2_deck_jsonb, allow_spectators, allow_coach, status,
+  started_at
 )
 VALUES (
   @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
-  @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, 'active',
+  @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, @allowCoach:boolean,
+  'active',
   @startedAt:timestamptz
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
-  winner_seat, end_reason, started_at, ended_at'''),
+  winner_seat, end_reason, started_at, ended_at, allow_coach'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -199,6 +207,7 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
         'p1Deck': p1Deck.toJson(),
         'p2Deck': p2Deck.toJson(),
         'allowSpectators': allowSpectators,
+        'allowCoach': allowCoach,
         'startedAt': startedAt.toUtc(),
       },
     );
@@ -216,6 +225,7 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     required DeckList p1Deck,
     required DeckList p2Deck,
     required bool allowSpectators,
+    required bool allowCoach,
     required DateTime startedAt,
     bool mustBeFree = false,
   }) => _pool.runTx((tx) async {
@@ -243,6 +253,7 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
         p1Deck: p1Deck,
         p2Deck: p2Deck,
         allowSpectators: allowSpectators,
+        allowCoach: allowCoach,
         startedAt: startedAt,
       ),
     );
@@ -257,7 +268,7 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
       Sql.named('''
 SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
-  winner_seat, end_reason, started_at, ended_at
+  winner_seat, end_reason, started_at, ended_at, allow_coach
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -721,4 +732,5 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
   endReason: row[11] == null ? null : EndReason.fromName(row[11]! as String),
   startedAt: (row[12]! as DateTime).toUtc(),
   endedAt: (row[13] as DateTime?)?.toUtc(),
+  allowCoach: row[14]! as bool,
 );

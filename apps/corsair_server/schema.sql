@@ -108,7 +108,9 @@ CREATE TABLE rooms (
   guest_account_id uuid REFERENCES accounts (id) ON DELETE SET NULL,
   allow_spectators boolean NOT NULL DEFAULT true,
   match_id uuid,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- Whether the players may ask the bot for advice.
+  allow_coach boolean NOT NULL DEFAULT true
 );
 
 CREATE INDEX rooms_status_visibility_idx
@@ -147,7 +149,9 @@ CREATE TABLE matches (
     )
   ),
   started_at timestamptz NOT NULL DEFAULT now(),
-  ended_at timestamptz
+  ended_at timestamptz,
+  -- Whether the players may ask the bot for advice.
+  allow_coach boolean NOT NULL DEFAULT true
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

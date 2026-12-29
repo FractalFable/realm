@@ -80,6 +80,7 @@ class RoomService(
           visibility: request.visibility,
           hostDeck: deck,
           allowSpectators: request.allowSpectators,
+          allowCoach: request.allowCoach,
           createdAt: clock().toUtc(),
         );
         onChanged?.call();
@@ -129,6 +130,7 @@ class RoomService(
                 required guestAccountId,
                 required guestDeck,
                 required allowSpectators,
+                required allowCoach,
               }) => _matches.insertValidatedMatch(
                 tx,
                 mode: 'room',
@@ -137,6 +139,7 @@ class RoomService(
                 p1Deck: hostDeck,
                 p2Deck: guestDeck,
                 allowSpectators: allowSpectators,
+                allowCoach: allowCoach,
               ),
         );
         if (joined case Ok(:final value)) {

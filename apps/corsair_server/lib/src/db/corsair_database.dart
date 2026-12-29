@@ -15,6 +15,7 @@ import '../card_lists/card_list_service.dart';
 import '../config/corsair_server_config.dart';
 import '../decks/deck_repository.dart';
 import '../decks/deck_service.dart';
+import '../live/coach_desk.dart';
 import '../live/match_socket_hub.dart';
 import '../matches/match_repository.dart';
 import '../matches/match_service.dart';
@@ -235,9 +236,12 @@ final class CorsairDatabase._(
   /// Live lobby/matchmaking hint hub (`/api/v1/ws`).
   late final LiveHub live = LiveHub(clock: _clock);
 
+  late final CoachDesk _coach = CoachDesk(_catalog);
+
   /// Per-match authoritative WebSocket hub (`/api/v1/matches/:matchId/ws`).
   late final MatchSocketHub matchSockets = MatchSocketHub(
     matches,
+    coach: _coach,
     disconnectGrace: _disconnectGrace,
     turnLimit: _config.turnLimit,
     emoteCooldown: _emoteCooldown,
@@ -262,6 +266,7 @@ final class CorsairDatabase._(
   /// Closes active match sockets, timers, and the Postgres connection pool.
   Future<void> close() async {
     await matchSockets.close();
+    _coach.close();
     await _pool.close();
   }
 }

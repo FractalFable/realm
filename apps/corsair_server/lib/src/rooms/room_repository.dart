@@ -27,7 +27,8 @@ SELECT r.id::text, r.code, r.title, r.visibility, r.status,
   r.allow_spectators,
   r.match_id::text,
   r.created_at,
-  r.host_account_id = @accountId:uuid
+  r.host_account_id = @accountId:uuid,
+  r.allow_coach
 FROM rooms r
 LEFT JOIN player_profiles h ON h.account_id = r.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = r.guest_account_id
@@ -50,6 +51,7 @@ ORDER BY r.created_at DESC'''),
     required RoomVisibility visibility,
     required DeckList hostDeck,
     required bool allowSpectators,
+    required bool allowCoach,
     required DateTime createdAt,
   }) => _pool.runTx((tx) async {
     await MatchRepository.lockStarts(tx);
@@ -64,15 +66,15 @@ ORDER BY r.created_at DESC'''),
 WITH inserted AS (
   INSERT INTO rooms (
     code, title, visibility, status, host_account_id, host_deck_jsonb,
-    allow_spectators, created_at
+    allow_spectators, allow_coach, created_at
   )
   VALUES (
     @code, @title, @visibility, 'waiting', @host:uuid, @deck:jsonb,
-    @allowSpectators:boolean, @createdAt:timestamptz
+    @allowSpectators:boolean, @allowCoach:boolean, @createdAt:timestamptz
   )
   ON CONFLICT (code) DO NOTHING
   RETURNING id, code, title, visibility, status, host_account_id,
-    guest_account_id, allow_spectators, match_id, created_at
+    guest_account_id, allow_spectators, allow_coach, match_id, created_at
 )
 SELECT i.id::text, i.code, i.title, i.visibility, i.status,
   coalesce(h.handle, 'Host'),
@@ -80,7 +82,8 @@ SELECT i.id::text, i.code, i.title, i.visibility, i.status,
   i.allow_spectators,
   i.match_id::text,
   i.created_at,
-  true
+  true,
+  i.allow_coach
 FROM inserted i
 LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
         parameters: {
@@ -90,6 +93,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
           'host': hostAccountId,
           'deck': hostDeck.toJson(),
           'allowSpectators': allowSpectators,
+          'allowCoach': allowCoach,
           'createdAt': createdAt.toUtc(),
         },
       );
@@ -113,6 +117,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
       required String guestAccountId,
       required DeckList guestDeck,
       required bool allowSpectators,
+      required bool allowCoach,
     })
     createMatchInTx,
   }) => _pool.runTx((tx) async {
@@ -120,7 +125,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
     final rows = await tx.execute(
       Sql.named('''
 SELECT id::text, code, title, visibility, status, host_account_id::text,
-  host_deck_jsonb, allow_spectators, created_at
+  host_deck_jsonb, allow_spectators, allow_coach
 FROM rooms
 WHERE code = @code
 FOR UPDATE'''),
@@ -137,6 +142,7 @@ FOR UPDATE'''),
       Map<String, Object?>.from(row[6]! as Map),
     );
     final allowSpectators = row[7]! as bool;
+    final allowCoach = row[8]! as bool;
 
     if (status != .waiting) {
       return Err(
@@ -171,6 +177,7 @@ FOR UPDATE'''),
       guestAccountId: guestAccountId,
       guestDeck: guestDeck,
       allowSpectators: allowSpectators,
+      allowCoach: allowCoach,
     );
     final MatchRow match;
     switch (matchResult) {
@@ -189,7 +196,7 @@ WITH updated AS (
     match_id = @matchId:uuid
   WHERE id = @id:uuid
   RETURNING id, code, title, visibility, status, host_account_id,
-    guest_account_id, allow_spectators, match_id, created_at
+    guest_account_id, allow_spectators, allow_coach, match_id, created_at
 )
 SELECT u.id::text, u.code, u.title, u.visibility, u.status,
   coalesce(h.handle, 'Host'),
@@ -197,7 +204,8 @@ SELECT u.id::text, u.code, u.title, u.visibility, u.status,
   u.allow_spectators,
   u.match_id::text,
   u.created_at,
-  false
+  false,
+  u.allow_coach
 FROM updated u
 LEFT JOIN player_profiles h ON h.account_id = u.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = u.guest_account_id'''),
@@ -324,4 +332,5 @@ RoomSummaryDto _summaryFromRow(ResultRow row) => RoomSummaryDto(
   matchId: row[8] as String?,
   createdAt: (row[9]! as DateTime).toUtc(),
   isHost: row[10]! as bool,
+  allowCoach: row[11]! as bool,
 );
