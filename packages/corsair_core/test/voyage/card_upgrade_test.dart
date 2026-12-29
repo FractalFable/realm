@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:test/test.dart';
 
@@ -132,6 +134,15 @@ void main() {
     for (final ability in lookout.abilities) {
       expect(lookout.upgradeOf(ability), isNull);
     }
+    // Whoever watches the match gets the card as text.
+    final sent = CardDefinition.fromWholeJson(
+      jsonDecode(jsonEncode(twice.toWholeJson())) as Map<String, Object?>,
+    );
+    expect(sent.changes!.abilityNames, twice.changes!.abilityNames);
+    // An older app does not send them.
+    final old = twice.toWholeJson();
+    (old['changes']! as Map).remove('abilityNames');
+    expect(CardDefinition.fromWholeJson(old).changes!.abilityNames, isEmpty);
   });
 
   test('what upgrades say is apart from the text of the card', () {

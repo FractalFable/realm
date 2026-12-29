@@ -264,6 +264,12 @@ class const CardChanges({
           text: (raw as Map)['text'] as String,
         ),
     ],
+    abilityNames: {
+      for (final MapEntry(:key, :value)
+          in (json['abilityNames'] as Map<Object?, Object?>? ?? const {})
+              .entries)
+        key! as String: value! as String,
+    },
     pictured: switch (json['pictured']) {
       final Map<Object?, Object?> card => CardDefinition.fromJson(
         _castMap(card),
@@ -280,6 +286,7 @@ class const CardChanges({
       'notes': [
         for (final (:name, :text) in notes) {'name': name, 'text': text},
       ],
+    if (abilityNames.isNotEmpty) 'abilityNames': abilityNames,
     'pictured': ?pictured?.toJson(),
   };
 }
