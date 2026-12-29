@@ -45,59 +45,41 @@ class MatchSocketHub(
 
   /// Registers `GET /api/v1/matches/:matchId/ws` on [app].
   void register(RelicApp app, AuthService auth) {
-    final authenticator = SessionAuthenticator.anyone(auth);
-    app.get('/api/v1/matches/:matchId/ws', (request) async {
-      if (!isSameOrigin(request)) {
-        return jsonError(403, 'forbidden', 'Only the app itself can connect.');
-      }
-
-      final CurrentSession session;
-      try {
-        switch (await authenticator.authenticate(request)) {
-          case Err(:final error):
-            return jsonError(
-              error.code == .forbidden ? 403 : 401,
-              error.code.name,
-              error.message,
-            );
-          case Ok(:final value):
-            session = value;
+    app.serveSocket(
+      '/api/v1/matches/:matchId/ws',
+      SessionAuthenticator.anyone(auth),
+      (request, session) async {
+        final matchId = request.rawPathParameters[#matchId];
+        if (matchId == null || matchId.isEmpty) {
+          return jsonError(400, 'badRequest', 'Missing matchId.');
         }
-      } on Object catch (e, stack) {
-        stderr.writeln('/api/v1/matches/:matchId/ws: ${e.runtimeType}\n$stack');
-        return jsonError(500, 'internalError', 'Something went wrong.');
-      }
 
-      final matchId = request.rawPathParameters[#matchId];
-      if (matchId == null || matchId.isEmpty) {
-        return jsonError(400, 'badRequest', 'Missing matchId.');
-      }
+        final match = await _matches.loadMatch(matchId);
+        if (match == null) {
+          return jsonError(404, 'notFound', 'Match not found.');
+        }
 
-      final match = await _matches.loadMatch(matchId);
-      if (match == null) {
-        return jsonError(404, 'notFound', 'Match not found.');
-      }
+        final accountId = session.details.accountId;
+        final viewer = match.viewerFor(accountId);
+        if (viewer == null) {
+          return jsonError(
+            403,
+            'forbidden',
+            'Spectators are not allowed in this match.',
+          );
+        }
 
-      final accountId = session.details.accountId;
-      final viewer = match.viewerFor(accountId);
-      if (viewer == null) {
-        return jsonError(
-          403,
-          'forbidden',
-          'Spectators are not allowed in this match.',
+        return WebSocketUpgrade(
+          (socket) => _onConnect(
+            match: match,
+            accountId: accountId,
+            viewer: viewer,
+            socket: socket,
+            isSignedIn: () => auth.isStillOpen(session),
+          ),
         );
-      }
-
-      return WebSocketUpgrade(
-        (socket) => _onConnect(
-          match: match,
-          accountId: accountId,
-          viewer: viewer,
-          socket: socket,
-          isSignedIn: () => auth.isStillOpen(session),
-        ),
-      );
-    });
+      },
+    );
   }
 
   Future<void> _checkSession(

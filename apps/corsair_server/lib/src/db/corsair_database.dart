@@ -144,9 +144,8 @@ final class CorsairDatabase._(
   /// Registers new players, with an invite where one is needed.
   late final PlayerRegistrationService registration = PlayerRegistrationService(
     _pool,
-    _authRepository,
+    auth,
     invites,
-    sessionLength: sessionLength,
     registrationMode: _config.registrationMode,
     hasher: _hasher,
     hashes: _hashes,

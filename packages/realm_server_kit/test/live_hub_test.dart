@@ -99,6 +99,50 @@ void main() {
     await first.close();
   });
 
+  test('a socket knows who opens it, and hides why it fails', () async {
+    app = RelicApp()
+      ..serveSocket('/rooms/:room', _ByHeader(), (request, user) {
+        final room = request.rawPathParameters[#room];
+        if (room == 'broken') {
+          throw const FormatException('A secret.');
+        }
+        return WebSocketUpgrade((socket) => socket.sendText('$user in $room'));
+      });
+    server = await app.serve(address: InternetAddress.loopbackIPv4, port: 0);
+    addTearDown(app.close);
+    final address = '127.0.0.1:${server.port}';
+    const headers = {'sec-fetch-site': 'same-origin', 'x-user': 'ana'};
+
+    final socket = await WebSocket.connect(
+      'ws://$address/rooms/7',
+      headers: headers,
+    );
+    addTearDown(socket.close);
+    expect(await socket.first, 'ana in 7');
+
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    Future<(int, String)> refusal(
+      String room,
+      Map<String, String> headers,
+    ) async {
+      final request = await client.get(
+        '127.0.0.1',
+        server.port,
+        '/rooms/$room',
+      );
+      headers.forEach(request.headers.set);
+      final response = await request.close();
+      return (response.statusCode, await utf8.decodeStream(response));
+    }
+
+    final (status, body) = await refusal('broken', headers);
+    expect(status, 500);
+    expect(body, isNot(contains('secret')));
+    expect((await refusal('7', {'sec-fetch-site': 'same-origin'})).$1, 401);
+    expect((await refusal('7', {'x-user': 'ana'})).$1, 403);
+  });
+
   test('keeps to the limit when everyone connects at once', () async {
     await serve(LiveHub(maxConnections: 3));
     final greeted = await Future.wait([
