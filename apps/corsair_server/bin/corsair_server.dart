@@ -437,6 +437,7 @@ Future<void> _serve() async {
       cardLists: database?.cardLists,
       rooms: database?.rooms,
       matchmaking: database?.matchmaking,
+      arena: database?.arena,
       matches: database?.matches,
       live: database?.live,
       matchSockets: database?.matchSockets,

@@ -121,6 +121,41 @@ SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
     }
   });
 
+  test('matches from before the online arena stay', () async {
+    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+    addTearDown(() => before.deleteSync(recursive: true));
+    for (final file in _migrations.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0012') < 0) {
+        file.copySync('${before.path}/$name');
+      }
+    }
+    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+    addTearDown(pool.close);
+    Future<void> migrateTo(Directory directory) => migrate(pool, [
+      authMigrations(_authMigrations),
+      MigrationSource.fromDirectory('corsair', directory),
+    ]);
+    Future<void> insert(String mode) => pool.execute('''
+INSERT INTO matches (mode, p1_account_id, p2_account_id, seed, pack_version,
+  p1_deck_jsonb, p2_deck_jsonb, status)
+SELECT '$mode', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
+
+    await migrateTo(before);
+    await pool.execute(
+      "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+    );
+    await insert('ranked');
+    await expectLater(insert('arena'), throwsA(isA<ServerException>()));
+    await migrateTo(_migrations);
+    for (final mode in ['room', 'casual', 'ranked', 'arena']) {
+      await insert(mode);
+    }
+    await expectLater(insert('other'), throwsA(isA<ServerException>()));
+    final rows = await pool.execute('SELECT count(*) FROM matches');
+    expect(rows.single.single, 5);
+  });
+
   test('CorsairServerConfig parses defaults and validates values', () {
     final defaults = CorsairServerConfig.fromEnvironment(const {});
     expect(defaults.registrationMode, RegistrationMode.open);

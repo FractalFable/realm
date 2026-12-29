@@ -382,7 +382,10 @@ class MatchSocketHub(
   ) async {
     final seat = peer.viewer.seat;
     // One that has left meanwhile does not wait for an answer.
-    if (seat == null || !match.state.isGameOver || !room.peers.contains(peer)) {
+    if (seat == null ||
+        !_allowsRematch(match) ||
+        !match.state.isGameOver ||
+        !room.peers.contains(peer)) {
       return;
     }
     if (!room.startsRematch && room.nextMatchId == null) {
@@ -415,8 +418,14 @@ class MatchSocketHub(
     _announceRematch(match, room);
   }
 
+  /// In the arena, both go on with their runs, against others.
+  bool _allowsRematch(ActiveMatch match) => match.meta.mode != 'arena';
+
   /// Tells both players whether there will be another match.
   void _announceRematch(ActiveMatch match, _MatchRoom room) {
+    if (!_allowsRematch(match)) {
+      return;
+    }
     for (final peer in room.peers.toList()) {
       if (peer.viewer.seat case final seat?) {
         _send(

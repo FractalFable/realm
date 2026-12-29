@@ -6,6 +6,8 @@ import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
 import 'package:realm_server_kit/realm_server_kit.dart';
 
+import '../arena/arena_repository.dart';
+import '../arena/arena_service.dart';
 import '../auth/password_reset_service.dart';
 import '../auth/player_access_service.dart';
 import '../auth/player_invite_repository.dart';
@@ -217,6 +219,15 @@ final class CorsairDatabase._(
     profiles,
     clock: _clock,
     onUpdated: _publishLobby,
+  );
+
+  /// The arena, in which players meet who have won as often.
+  late final ArenaService arena = ArenaService(
+    ArenaRepository(_pool),
+    matches,
+    _catalog,
+    clock: _clock,
+    onMatchStarted: _publishLobby,
   );
 
   /// A match that starts closes rooms and queue tickets of both players,

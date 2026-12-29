@@ -34,7 +34,7 @@ class MatchRow {
   /// Stable match UUID.
   final String id;
 
-  /// Match category (`room`, `casual`, or `ranked`).
+  /// Match category (`room`, `casual`, `ranked`, or `arena`).
   final String mode;
 
   /// Account ID for Player 1.
@@ -197,9 +197,12 @@ LIMIT 1'''),
 WITH closed AS (
   UPDATE rooms SET status = 'finished'
   WHERE status = 'waiting' AND host_account_id IN (@p1:uuid, @p2:uuid)
+), stopped AS (
+  UPDATE arena_runs SET waiting_since = NULL, asked_at = NULL
+  WHERE waiting_since IS NOT NULL AND account_id IN (@p1:uuid, @p2:uuid)
 )
 DELETE FROM matchmaking_queue
-WHERE @mode:text = 'room'
+WHERE @mode:text IN ('room', 'arena')
   AND matched_match_id IS NULL
   AND account_id IN (@p1:uuid, @p2:uuid)'''),
       parameters: {'mode': mode, 'p1': p1AccountId, 'p2': p2AccountId},
@@ -623,7 +626,8 @@ LIMIT @limit'''),
   }
 
   /// How the matches of [accountId] that somebody won ended for them, the newest
-  /// first. Of the opponent's deck, only the Leader is told, which they saw.
+  /// first. Of the opponent's deck, only the Leader is told, which they saw. The
+  /// arena is left out, because its decks are no decks of the player.
   Future<List<PlayedResult>> listResultsForPlayer(
     String accountId, {
     int limit = PlayedResult.maxCount,
@@ -653,6 +657,7 @@ LEFT JOIN LATERAL (
 ) a ON true
 WHERE m.status = 'finished'
   AND m.winner_seat IS NOT NULL
+  AND m.mode <> 'arena'
   AND (m.p1_account_id = @accountId:uuid OR m.p2_account_id = @accountId:uuid)
 ORDER BY m.started_at DESC, m.id
 LIMIT @limit'''),

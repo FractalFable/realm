@@ -11,6 +11,7 @@ import '../rng.dart';
 import '../simulation/match_simulation.dart' show simulationSeed;
 import '../solo_bot.dart';
 import 'arena_run.dart';
+import 'arena_step.dart';
 
 /// Copies that come with each card that a player takes in the arena.
 const int copiesPerPick = 2;
@@ -269,6 +270,23 @@ class ArenaEngine {
           leaderOffers(run).any((leader) => leader.id == id)
       ? run.copyWith(leaderId: id)
       : run;
+
+  /// Does [step] in [run], as the player decided it when they had answered [seen]
+  /// offers. One that was meant for an earlier offer changes nothing, so a step
+  /// can be sent again if nobody knows whether it arrived.
+  ArenaRun take(ArenaRun run, ArenaStep step, {required int seen}) =>
+      switch (step) {
+        RetireFromArena() => retire(run),
+        _ when seen != run.steps => run,
+        ChooseArenaLeader(:final leaderId) => chooseLeader(run, leaderId),
+        PickArenaCard(:final cardId) => pick(run, cardId),
+        TradeArenaCard(:final takes, :final gives) => trade(
+          run,
+          takes: takes,
+          gives: gives,
+        ),
+        SkipArenaTrade() => skipTrade(run),
+      };
 
   bool _isOffered(ArenaRun run, String id) =>
       offerIn(run)?.cards.any((card) => card.id == id) ?? false;

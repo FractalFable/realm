@@ -632,11 +632,14 @@ class MatchService(
     final loserAccountId = winnerSeat == .p1
         ? match.meta.p2AccountId
         : match.meta.p1AccountId;
-    await _profiles.recordMatchOutcome(
-      winnerAccountId: winnerAccountId,
-      loserAccountId: loserAccountId,
-      mode: match.meta.mode,
-    );
+    // The arena counts in its own runs, and not for the leaderboard.
+    if (match.meta.mode != 'arena') {
+      await _profiles.recordMatchOutcome(
+        winnerAccountId: winnerAccountId,
+        loserAccountId: loserAccountId,
+        mode: match.meta.mode,
+      );
+    }
     await onMatchFinished?.call(match.meta.id);
   }
 }
