@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
@@ -9,6 +10,7 @@ import 'card_preview.dart';
 import 'card_tile.dart';
 import 'coach.dart';
 import 'edge_shapes.dart';
+import 'table_dialogs.dart';
 import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
@@ -199,8 +201,25 @@ double cardWidthFor(
   return math.min(best, math.min(most, room.width)).floorToDouble();
 }
 
+/// Whether none of the [candidates] can be chosen together with those that are
+/// [chosen], which are at least [min].
+bool isFullChoice(
+  List<String> chosen, {
+  required Iterable<String> candidates,
+  required int min,
+  required int max,
+  bool Function(List<String> chosen)? fits,
+}) =>
+    chosen.isNotEmpty &&
+    chosen.length >= min &&
+    (chosen.length >= max ||
+        !candidates.any(
+          (id) => !chosen.contains(id) && (fits?.call([...chosen, id]) ?? true),
+        ));
+
 /// Lets the player choose from [cards] by tapping them. A tap also shows what
-/// a card says, so nothing is final before the button is pressed.
+/// a card says, so nothing is final before the button is pressed, unless there
+/// is [onFull].
 class const CardPicker({
   required final String title,
   required final CardCatalog catalog,
@@ -213,6 +232,13 @@ class const CardPicker({
   required final int min,
   required final int max,
   required final ValueChanged<List<String>> onConfirm,
+
+  /// Takes the chosen cards as soon as no other one can be added. If that is the
+  /// first one, there is no button.
+  final ValueChanged<List<String>>? onFull,
+
+  /// Whether taps do nothing at the moment.
+  final bool Function()? isPaused,
 
   /// Whether a card belongs to the side at the bottom of the table, by ID.
   final bool Function(String id)? isMine,
@@ -241,15 +267,35 @@ class _CardPickerState extends State<CardPicker> {
   final List<String> _chosen = [];
   String? _read;
 
-  void _tap(String id) => setState(() {
-    _read = id;
-    if (!widget.eligible.contains(id) || _chosen.remove(id)) return;
-    if (widget.max == 1) _chosen.clear();
-    if (_chosen.length < widget.max &&
-        (widget.fits?.call([..._chosen, id]) ?? true)) {
-      _chosen.add(id);
+  /// Whether the first tap already takes a card.
+  bool get _isOneTap => widget.onFull != null && widget.max == 1;
+
+  void _tap(String id) {
+    if (widget.isPaused?.call() ?? false) return;
+    var isAdded = false;
+    setState(() {
+      _read = id;
+      if (!widget.eligible.contains(id)) return;
+      // If the match did not take the card, another tap tries it again.
+      if (!_isOneTap && _chosen.remove(id)) return;
+      if (widget.max == 1) _chosen.clear();
+      if (_chosen.length < widget.max &&
+          (widget.fits?.call([..._chosen, id]) ?? true)) {
+        _chosen.add(id);
+        isAdded = true;
+      }
+    });
+    if (isAdded &&
+        isFullChoice(
+          _chosen,
+          candidates: widget.eligible,
+          min: widget.min,
+          max: widget.max,
+          fits: widget.fits,
+        )) {
+      widget.onFull?.call(List.of(_chosen));
     }
-  });
+  }
 
   Widget _tile(String id, double width) {
     final card = widget.cards[id];
@@ -286,6 +332,13 @@ class _CardPickerState extends State<CardPicker> {
         faded: !canChoose,
         isIdea: widget.ideaCards.contains(id),
         onTap: () => _tap(id),
+        onInspect: () => unawaited(
+          showCardInspectorDialog(
+            context,
+            definition: definition,
+            words: widget.catalog.words,
+          ),
+        ),
       ),
     );
   }
@@ -306,16 +359,17 @@ class _CardPickerState extends State<CardPicker> {
       },
       actions: [
         ?widget.skip,
-        Semantics(
-          identifier: 'corsair_pick_confirm',
-          child: InkButton(
-            key: const ValueKey('corsair_pick_confirm'),
-            onPressed: _chosen.isEmpty || _chosen.length < widget.min
-                ? null
-                : () => widget.onConfirm(List.of(_chosen)),
-            child: Text(widget.confirmLabel),
+        if (!_isOneTap)
+          Semantics(
+            identifier: 'corsair_pick_confirm',
+            child: InkButton(
+              key: const ValueKey('corsair_pick_confirm'),
+              onPressed: _chosen.isEmpty || _chosen.length < widget.min
+                  ? null
+                  : () => widget.onConfirm(List.of(_chosen)),
+              child: Text(widget.confirmLabel),
+            ),
           ),
-        ),
       ],
       child: Column(
         crossAxisAlignment: .stretch,
@@ -345,7 +399,14 @@ class _CardPickerState extends State<CardPicker> {
             height: MediaQuery.textScalerOf(context).scale(60),
             child: SingleChildScrollView(
               child: read == null
-                  ? null
+                  ? _isOneTap
+                        ? Text(
+                            'One tap is enough. Hold a card to read it.',
+                            key: const ValueKey('corsair_pick_hint'),
+                            textAlign: .center,
+                            style: context.texts.small,
+                          )
+                        : null
                   : BriefCardText(
                       card: read,
                       separator: ' · ',

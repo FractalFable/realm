@@ -107,6 +107,13 @@ _Status _statusOf(
   required CardCatalog catalog,
   required List<String> chosen,
   required VoidCallback onConfirm,
+
+  /// Confirms the one card that is chosen, if there is one.
+  required Widget? confirmButton,
+
+  /// Chooses a token of Energy, and which one is chosen but not confirmed.
+  required ValueChanged<String> onToken,
+  required String? chosenToken,
   required VoidCallback? onCancelRoom,
 
   /// Leaves the table.
@@ -151,7 +158,14 @@ _Status _statusOf(
         turn: turn,
       );
     }
-    final (title, buttons) = _questionOf(context, active, catalog, asked);
+    final (title, buttons) = _questionOf(
+      context,
+      active,
+      catalog,
+      asked,
+      onToken: onToken,
+      chosenToken: chosenToken,
+    );
     const key = ValueKey('corsair_prompt_banner');
     if (isOnPanel || isOnCard) {
       return _Status(
@@ -183,6 +197,7 @@ _Status _statusOf(
         buttons: [
           ...buttons,
           if (minTargets == 0 && !hasRoundButton) const _SkipTargetsButton(),
+          ?confirmButton,
           if (maxTargets > 1)
             Semantics(
               identifier: 'corsair_confirm_targets',
@@ -224,6 +239,7 @@ _Status _statusOf(
             child: const Text('Cancel'),
           ),
         ),
+        ?confirmButton,
       ],
     );
   }
@@ -234,6 +250,7 @@ _Status _statusOf(
       catalog,
       battle,
       turn,
+      confirmButton: confirmButton,
       hasRoundButton: hasRoundButton,
     );
   }
@@ -250,7 +267,7 @@ _Status _statusOf(
     }
     if (active.selectedAttackerInstanceId case final id?) {
       if (projected.findInPlay(id) case (final owner, final card)) {
-        return _selectedStatus(active, catalog, owner, card);
+        return _selectedStatus(active, catalog, owner, card, confirmButton);
       }
     }
   }
@@ -282,8 +299,10 @@ _Status _statusOf(
   BuildContext context,
   TableActive active,
   CardCatalog catalog,
-  PendingPrompt prompt,
-) {
+  PendingPrompt prompt, {
+  ValueChanged<String>? onToken,
+  String? chosenToken,
+}) {
   final words = catalog.words;
   switch (prompt) {
     case ChooseTurnOrderPrompt():
@@ -419,7 +438,12 @@ _Status _statusOf(
             ReturnEnergyEffect.rested,
           ])
             if (candidateInstanceIds.contains(id))
-              _EnergyChoice(id: id, label: words.energy),
+              _EnergyChoice(
+                id: id,
+                label: words.energy,
+                isChosen: id == chosenToken,
+                onPressed: onToken == null ? null : () => onToken(id),
+              ),
         ],
       );
     case ArrangeCardsPrompt() || SelectFromRevealedPrompt():
@@ -432,6 +456,8 @@ _Status _statusOf(
 class const _EnergyChoice({
   required final String id,
   required final String label,
+  required final bool isChosen,
+  required final VoidCallback? onPressed,
 }) extends StatelessWidget {
   static const _width = 56.0;
   static const _height = 48.0;
@@ -445,18 +471,21 @@ class const _EnergyChoice({
     return RealmPressable(
       key: ValueKey('corsair_target_$id'),
       corners: BorderRadius.circular(8),
-      onPressed: () => unawaited(
-        context.read<TableCubit>().submitAction(
-          SelectTargetsAction(targetInstanceIds: [id]),
-        ),
-      ),
+      onPressed: onPressed,
+      selected: isChosen,
       child: Semantics(
         identifier: 'corsair_target_$id',
         label: '$word $label',
         excludeSemantics: true,
-        child: SizedBox(
+        child: Container(
           width: _width,
           height: _height,
+          foregroundDecoration: isChosen
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: context.colors.brand, width: 3),
+                )
+              : null,
           child: Column(
             children: [
               SizedBox(
@@ -507,6 +536,7 @@ _Status _selectedStatus(
   CardCatalog catalog,
   PlayerSeat owner,
   CardInstance card,
+  Widget? confirmButton,
 ) {
   final name = catalog.require(card.cardId).nameWithId;
   final canAttack = _resolveHints(
@@ -518,6 +548,7 @@ _Status _selectedStatus(
     title: canAttack ? 'Attack with $name' : name,
     note: canAttack ? null : _whyNot(active, catalog, owner, card),
     tone: .own,
+    buttons: [?confirmButton],
   );
 }
 
@@ -709,6 +740,7 @@ _Status _battleStatus(
   CardCatalog catalog,
   ActiveBattle battle,
   String turn, {
+  required Widget? confirmButton,
   required bool hasRoundButton,
 }) {
   final colors = context.colors;
@@ -829,6 +861,7 @@ _Status _battleStatus(
           label: 'Pass ${words.counter}',
           action: const PassCounterStepAction(),
         ),
+      ?confirmButton,
     ],
   );
 }

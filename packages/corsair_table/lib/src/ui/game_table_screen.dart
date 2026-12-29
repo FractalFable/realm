@@ -54,6 +54,7 @@ part 'energy_giving.dart';
 part 'energy_holding.dart';
 part 'table_bars.dart';
 part 'table_edges.dart';
+part 'tap_choices.dart';
 
 /// Dragging active Energy onto an own Leader or Character. How high up on the
 /// card it is let go says how much of it the card gets.
@@ -326,12 +327,10 @@ class _ActivePlaymat extends StatefulWidget {
   State<_ActivePlaymat> createState() => _ActivePlaymatState();
 }
 
-class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
+class _ActivePlaymatState extends State<_ActivePlaymat>
+    with _EnergyHolding, _TapChoices {
   final List<String> _pendingMultiTargets = [];
   int? _lastPromptSequence;
-
-  /// The card of the hand that waits until a Character has made room for it.
-  String? _roomFor;
 
   /// The card for which the player is choosing how much Energy it gets.
   String? _givingTo;
@@ -380,6 +379,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
         selectedHandInstanceId != null ||
         selectedAttackerInstanceId != null) {
       _roomFor = null;
+    }
+    if (_roomFor == null && _unconfirmed?.choice == .makeRoom) {
+      _unconfirmed = null;
     }
     if (!attachingEnergy) {
       _givingTo = null;
@@ -448,7 +450,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     if (needsRoom) {
       // Its preview would be over the Characters that are to be tapped.
       context.read<TableCubit>().clearSelection();
-      setState(() => _roomFor = card);
+      setState(() {
+        _roomFor = card;
+        _unconfirmed = null;
+      });
       return false;
     }
     unawaited(
@@ -459,6 +464,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       ),
     );
     return true;
+  }
+
+  /// Plays [card] of the hand with one tap.
+  void _playAtOnce(String card) {
+    if (!_isPaused && _play(card)) _pauseTaps();
   }
 
   /// What the coach says now, if the player has one at this table.
@@ -682,9 +692,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       catalog: catalog,
       chosen: _pendingMultiTargets,
       onConfirm: _confirmMultiTargets,
+      confirmButton: _confirmButton,
+      onToken: _handleBoardCardTap,
+      chosenToken: _unconfirmed?.id,
       onCancelRoom: _roomFor == null
           ? null
-          : () => setState(() => _roomFor = null),
+          : () => setState(() {
+              _roomFor = null;
+              _unconfirmed = null;
+            }),
       onLeave: widget.onBack,
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
@@ -915,6 +931,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       isBottom: isBottom,
       edge: edge,
       pendingMultiTargets: _pendingMultiTargets,
+      unconfirmed: _unconfirmed?.id,
       isMakingRoom: _roomFor != null,
       givingTo: _givingTo,
       ideaCards: _ideaCards,
@@ -959,11 +976,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
               sort: _handSort,
               chosen: _pendingMultiTargets,
               waiting: _roomFor,
+              unconfirmed: _unconfirmed?.id,
               ideaCards: _ideaCards,
               drag: _drag,
               onDragStart: _startDrag,
               onDrop: _dropHandCard,
               onPlay: _play,
+              onPlayAtOnce: _playAtOnce,
               onPick: _handleBoardCardTap,
             ),
           );
@@ -1124,7 +1143,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   void _letGo() {
     if (_drag.isHeld) return _drag.goBack();
     if (_held > 0) return _putEnergyBack();
-    if (_roomFor != null) setState(() => _roomFor = null);
+    if (_roomFor != null || _unconfirmed != null) {
+      setState(() {
+        _roomFor = null;
+        _unconfirmed = null;
+      });
+    }
     context.read<TableCubit>().clearSelection();
   }
 
@@ -1187,6 +1211,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     final prompt = _askedOf(active);
     void submit(GameAction action) =>
         unawaited(context.read<TableCubit>().submitAction(action));
+    void submitAtOnce(GameAction action) {
+      submit(action);
+      _pauseTaps();
+    }
+
     final key = ValueKey('corsair_ask_${active.projectedState.sequence}');
     return switch (prompt) {
       SelectTargetsPrompt(
@@ -1216,6 +1245,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           },
           onConfirm: (ids) =>
               submit(SelectTargetsAction(targetInstanceIds: ids)),
+          onFull: _isOneTap(maxTargets > 1 ? .several : .elsewhere)
+              ? (ids) =>
+                    submitAtOnce(SelectTargetsAction(targetInstanceIds: ids))
+              : null,
+          isPaused: () => _isPaused,
           skip: minTargets > 0 ? null : const _SkipTargetsButton(),
         ),
       SelectFromRevealedPrompt(
@@ -1241,6 +1275,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
           confirmLabel: 'Take',
           onConfirm: (ids) =>
               submit(SelectRevealedCardAction(chosenInstanceId: ids.single)),
+          onFull: _isOneTap(.search)
+              ? (ids) => submitAtOnce(
+                  SelectRevealedCardAction(chosenInstanceId: ids.single),
+                )
+              : null,
+          isPaused: () => _isPaused,
           skip: Semantics(
             identifier: 'corsair_take_none',
             child: InkButton(
@@ -1346,15 +1386,34 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     );
   }
 
-  void _toggleMultiTarget(String instanceId, int maxTargets) {
+  void _toggleMultiTarget(
+    String instanceId, {
+    required SelectTargetsPrompt prompt,
+  }) {
+    final SelectTargetsPrompt(:candidateInstanceIds, :minTargets, :maxTargets) =
+        prompt;
+    var isAdded = false;
     setState(() {
       if (_pendingMultiTargets.contains(instanceId)) {
         _pendingMultiTargets.remove(instanceId);
       } else if (_pendingMultiTargets.length < maxTargets &&
           _fitTogether([..._pendingMultiTargets, instanceId])) {
         _pendingMultiTargets.add(instanceId);
+        isAdded = true;
       }
     });
+    if (isAdded &&
+        _isOneTap(.several) &&
+        isFullChoice(
+          _pendingMultiTargets,
+          candidates: candidateInstanceIds,
+          min: minTargets,
+          max: maxTargets,
+          fits: _fitTogether,
+        )) {
+      _confirmMultiTargets();
+      _pauseTaps();
+    }
   }
 
   void _confirmMultiTargets() {
@@ -1368,33 +1427,23 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   }
 
   void _handleBoardCardTap(String instanceId) {
+    if (_isPaused) return;
     final active = widget.active;
-    final cubit = context.read<TableCubit>();
-    if (_roomFor case final card?) {
-      if (!active.bottomBoard.characters.any(
+    if (_roomFor != null) {
+      if (active.bottomBoard.characters.any(
         (c) => c.instanceId == instanceId,
       )) {
-        return;
+        _tapOne(instanceId);
       }
-      setState(() => _roomFor = null);
-      unawaited(
-        cubit.submitAction(
-          PlayCardAction(
-            handInstanceId: card,
-            trashCharacterInstanceId: instanceId,
-          ),
-        ),
-      );
       return;
     }
     // Where a picker has all candidates, only it keeps what is chosen.
     final asked = _askedOf(active);
     if (asked is SelectTargetsPrompt && _tapped(active) == null) return;
-    if (asked
-        case SelectTargetsPrompt(:final candidateInstanceIds, :final maxTargets)
-        when maxTargets > 1) {
-      if (candidateInstanceIds.contains(instanceId)) {
-        _toggleMultiTarget(instanceId, maxTargets);
+    if (asked case final SelectTargetsPrompt prompt
+        when prompt.maxTargets > 1) {
+      if (prompt.candidateInstanceIds.contains(instanceId)) {
+        _toggleMultiTarget(instanceId, prompt: prompt);
       }
       return;
     }
@@ -1407,7 +1456,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
         return;
       }
     }
-    unawaited(cubit.tapBoardTarget(instanceId));
+    _tapOne(instanceId);
   }
 }
 
@@ -1609,6 +1658,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.isBottom,
     required this.edge,
     required this.pendingMultiTargets,
+    required this.unconfirmed,
     required this.isMakingRoom,
     required this.givingTo,
     required this.held,
@@ -1641,6 +1691,9 @@ class _BoardZoneSection extends StatelessWidget {
   /// leave a line between the boards.
   final double edge;
   final List<String> pendingMultiTargets;
+
+  /// The one card that is chosen, but not confirmed.
+  final String? unconfirmed;
 
   /// Whether one of the player's Characters has to make room for another one.
   final bool isMakingRoom;
@@ -1993,6 +2046,7 @@ class _BoardZoneSection extends StatelessWidget {
     final isSelected =
         active.selectedAttackerInstanceId == card.instanceId ||
         givingTo == card.instanceId ||
+        unconfirmed == card.instanceId ||
         pendingMultiTargets.contains(card.instanceId);
     // An attack that is being aimed already looks like the battle.
     final aimedAt = drag.aimedAt;
@@ -2649,6 +2703,9 @@ class const _HandCards({
   /// The card for which a Character has to make room.
   required final String? waiting,
 
+  /// The one card that is chosen for what the match asks, but not confirmed.
+  required final String? unconfirmed,
+
   /// The cards that the coach has an idea about.
   required final Set<String> ideaCards,
 
@@ -2659,12 +2716,16 @@ class const _HandCards({
   /// The player lets go of a card that was dragged.
   required final ValueChanged<String> onDrop,
   required final ValueChanged<String> onPlay,
+
+  /// The same for a card that was not chosen before.
+  required final ValueChanged<String> onPlayAtOnce,
   required final ValueChanged<String> onPick,
 }) extends StatelessWidget {
   bool _isUp(CardInstance card) =>
       active.selectedHandInstanceId == card.instanceId ||
       _aboutOf(active) == card.instanceId ||
       waiting == card.instanceId ||
+      unconfirmed == card.instanceId ||
       chosen.contains(card.instanceId);
 
   @override
@@ -2735,6 +2796,11 @@ class const _HandCards({
         asked is SelectTargetsPrompt ||
         active.isViewerDefending && projected.battle?.step == .counter;
     final isSelected = active.selectedHandInstanceId == card.instanceId;
+    final canUse = canPlay || canCounter;
+    final isOneTap =
+        LookScope.of(context).isOneTap(canCounter ? .counter : .play) &&
+        // Whoever gives Energy only missed the card for it.
+        !active.attachingEnergy;
     // Also while the player's own attack goes on, so that the hand does not
     // light up and go dark again with each one.
     final isTurnToPlay =
@@ -2780,8 +2846,10 @@ class const _HandCards({
               ? null
               : isAsked
               ? () => onPick(card.instanceId)
+              : canUse && isOneTap
+              ? () => onPlayAtOnce(card.instanceId)
               // The second tap on a card uses it.
-              : isSelected && (canPlay || canCounter)
+              : isSelected && canUse
               ? () => onPlay(card.instanceId)
               : () => cubit.selectHandCard(card.instanceId),
           onInspect: () => unawaited(

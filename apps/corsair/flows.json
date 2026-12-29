@@ -285,6 +285,29 @@
       ]
     },
     {
+      "name": "one_tap_or_confirm",
+      "args": [
+        "--tap",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_confirm_counter",
+        "--tap",
+        "corsair_confirm_search",
+        "--tap",
+        "corsair_confirm_target",
+        "--tap",
+        "corsair_settings_back",
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_table_settings",
+        "--expect",
+        "Confirm before it counts"
+      ]
+    },
+    {
       "name": "energy_from_the_pool",
       "args": [
         "--large",
