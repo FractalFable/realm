@@ -430,23 +430,36 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('corsair_lobby_allow_spectators_switch')),
       );
+      final coachSwitch = find.byKey(
+        const ValueKey('corsair_lobby_allow_coach_switch'),
+      );
+      await tester.ensureVisible(coachSwitch);
+      await tester.tap(coachSwitch);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_lobby_create_preview_no_coach')),
+        findsOneWidget,
+      );
       await tester.tap(
         find.byKey(const ValueKey('corsair_lobby_create_confirm_button')),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('Private Sparring'), findsOneWidget);
-      final hostedId = (cubit.state as LobbyReady).rooms
-          .firstWhere((room) => room.title == 'Private Sparring')
-          .id;
+      final hosted = (cubit.state as LobbyReady).rooms.firstWhere(
+        (room) => room.title == 'Private Sparring',
+      );
+      expect(hosted.allowCoach, isFalse);
+      expect(find.text('No coach'), findsWidgets);
+      final hostedId = hosted.id;
       expect(
         find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId')),
         findsOneWidget,
       );
 
-      await tester.tap(
-        find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId')),
-      );
+      final leave = find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId'));
+      await tester.ensureVisible(leave);
+      await tester.tap(leave);
       await tester.pumpAndSettle();
       expect(find.text('Private Sparring'), findsNothing);
     });

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Two people play Corsair online, each in a browser of their own: new accounts
 // with a ready deck, a private room, a host who reloads the page and looks at
-// their decks until the friend joins with the code, the first moves, a
-// connection that says nothing any more, one that breaks, the end, and another
+// their decks until the friend joins with the code, the first moves, advice for
+// one of them, a connection that says nothing any more, one that breaks, the end, and another
 // match. Real app, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
@@ -329,6 +329,19 @@ try {
   for (const player of players) await player.until('the match', isInMatch);
   await playUntil(players, 3);
   for (const player of players) await player.shot('match');
+
+  // The one who asks gets the advice, and both see that there was some.
+  await ben.tap('corsair_table_menu');
+  await ben.tap('corsair_coach');
+  const hasAdvice = (things) => things.some(({ label }) => /\d+% to win/.test(label));
+  for (let tries = 0; !hasAdvice(await ben.things()); tries++) {
+    assert(tries < 40, 'the coach had no advice for Ben');
+    await ana.move();
+    await pause(300);
+  }
+  await ana.sees('Ben plays with the coach');
+  assert(!hasAdvice(await ana.things()), 'Ana got the advice too');
+  for (const player of players) await player.shot('coach');
 
   // Nobody tells the browser that this connection is gone.
   ana.line.hush();

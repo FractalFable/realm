@@ -221,6 +221,7 @@ class FakeLobbyRepository implements LobbyRepository {
           status: .waiting,
           hostHandle: 'FirstMate',
           allowSpectators: true,
+          allowCoach: true,
           createdAt: now.subtract(const Duration(minutes: 4)),
         ),
         RoomSummaryDto(
@@ -232,6 +233,7 @@ class FakeLobbyRepository implements LobbyRepository {
           hostHandle: 'Lookout',
           guestHandle: 'Helmsman',
           allowSpectators: true,
+          allowCoach: true,
           matchId: 'match-live-2',
           createdAt: now.subtract(const Duration(minutes: 9)),
         ),
@@ -467,6 +469,7 @@ class FakeLobbyRepository implements LobbyRepository {
       status: .waiting,
       hostHandle: currentHandle,
       allowSpectators: request.allowSpectators,
+      allowCoach: request.allowCoach,
       createdAt: _clock().toUtc(),
       isHost: true,
     );
@@ -509,6 +512,7 @@ class FakeLobbyRepository implements LobbyRepository {
       hostHandle: existing.hostHandle,
       guestHandle: currentHandle,
       allowSpectators: existing.allowSpectators,
+      allowCoach: existing.allowCoach,
       matchId: existing.matchId ?? 'match-${existing.id}',
       createdAt: existing.createdAt,
       isHost: existing.isHost,

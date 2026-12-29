@@ -42,6 +42,47 @@ class CoachScope extends StatelessWidget {
 /// Below this, the attacks of the turn can well fail, and the coach says so.
 const _surelyWins = 0.8;
 
+/// The [name] of the player at [seat], with a mark if they have asked the coach
+/// in this online match. Everybody at the table sees it.
+class NameWithCoach extends StatelessWidget {
+  /// Creates a [NameWithCoach].
+  const NameWithCoach({
+    required this.active,
+    required this.seat,
+    required this.name,
+    super.key,
+  });
+
+  final TableActive active;
+  final PlayerSeat seat;
+  final Widget name;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!active.coachedSeats.contains(seat)) return name;
+    final says = active.ownSeat == seat
+        ? 'You play with the coach'
+        : '${active.handleOf(seat)} plays with the coach';
+    return Row(
+      mainAxisSize: .min,
+      spacing: 4,
+      children: [
+        Flexible(child: name),
+        RealmTooltip(
+          message: says,
+          child: Icon(
+            RealmIcons.robot,
+            key: ValueKey('corsair_coached_${seat.name}'),
+            size: 16,
+            color: context.colors.rare,
+            semanticLabel: says,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// How likely something is, without more digits than the bot can know.
 String _percent(double chance) => '${(chance * 100).round()}%';
 
