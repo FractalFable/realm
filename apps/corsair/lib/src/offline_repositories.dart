@@ -66,6 +66,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.matchReplays,
+    this.sharedMatches,
     this.matchPictures,
     this.localMatches,
     this.matchLogs,
@@ -92,6 +93,8 @@ final class CorsairDependencies {
     OnlineArenaRepository? onlineArenaRepository,
     MatchSessionRepository? matchRepository,
     MatchReplayRepository? matchReplays,
+    SharedMatchRepository? sharedMatches,
+    CorsairSessionStatus? sessionStatus,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
     AppStorage? storage,
@@ -118,6 +121,8 @@ final class CorsairDependencies {
       onlineArenaRepository: onlineArenaRepository,
       matchRepository: fakeMatch,
       matchReplays: matchReplays,
+      sharedMatches: sharedMatches,
+      sessionStatus: sessionStatus,
       localMatches: localMatches,
       matchLogs: matchLogs,
       storage: storage,
@@ -212,6 +217,12 @@ final class CorsairDependencies {
       ),
       matchRepository: matchRepository,
       matchReplays: ApiMatchReplayRepository(api),
+      sharedMatches: ApiSharedMatchRepository(
+        api,
+        config,
+        connect: session.connect,
+        beforeWatching: cards.check,
+      ),
       matchPictures: ApiMatchPictureRepository(api),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
@@ -259,6 +270,10 @@ final class CorsairDependencies {
 
   /// The checkpoints and replays of online matches, or `null` without a server.
   final MatchReplayRepository? matchReplays;
+
+  /// Lets others watch the matches on this device, and the player theirs, or
+  /// `null` without a server. It needs a [sessionStatus].
+  final SharedMatchRepository? sharedMatches;
 
   /// The own pictures of the players in online matches, or `null` without a
   /// server.

@@ -15,6 +15,8 @@ String formatMatchMode(String mode) {
     'ranked' => 'Ranked',
     'casual' => 'Casual',
     'custom' || 'private' || 'room' => 'Custom',
+    'bothsides' => 'Both Sides',
+    'learning' => 'Learning Path',
     _ =>
       trimmed.isEmpty
           ? 'Match'
@@ -280,7 +282,7 @@ class LiveMatchesSection extends StatelessWidget {
         title: title,
         text: Text(
           isSignedIn
-              ? 'No live matches open for spectating right now.'
+              ? 'No games to watch right now.'
               : 'Sign in to watch the matches of others.',
           key: const ValueKey('corsair_lobby_live_matches_empty'),
           style: context.texts.small,

@@ -18,6 +18,15 @@ export 'src/repositories/match_log_store.dart';
 export 'src/repositories/match_picture_repository.dart';
 export 'src/repositories/match_replay_repository.dart';
 export 'src/repositories/match_repository.dart';
+export 'src/sharing/match_sharer.dart';
+export 'src/sharing/match_sharing.dart'
+    show
+        MatchSharing,
+        MatchSharingOption,
+        MatchSharingScope,
+        SharesMatch,
+        WatchersScope;
+export 'src/sharing/shared_match_repository.dart';
 export 'src/sound/game_sounds.dart';
 export 'src/sound/sound_output.dart' show SoundOutput;
 export 'src/sound/sound_scope.dart' show SoundOptions, SoundScope;
