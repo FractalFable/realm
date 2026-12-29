@@ -6,6 +6,7 @@ export 'src/note_block.dart';
 export 'src/note_document.dart';
 export 'src/note_export.dart' show exportDataName, exportNotes;
 export 'src/note_graph.dart';
+export 'src/note_import.dart';
 export 'src/note_retriever.dart';
 export 'src/private_settings.dart';
 export 'src/script_runtime.dart';
