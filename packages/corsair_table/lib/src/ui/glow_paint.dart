@@ -215,6 +215,7 @@ sealed class GlowPaint {
     final bend = card.top + card.height * 0.5;
 
     // The right half, from the middle of the top to the tip.
+    // Each part leaves out its last place, which is the first of the next one.
     final half = <(Offset, Offset)>[];
     void line(Offset from, Offset to, Offset out, int count) {
       for (var i = 0; i < count; i++) {
