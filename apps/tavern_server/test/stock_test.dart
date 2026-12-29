@@ -454,7 +454,7 @@ FROM stock_changes JOIN staff_profiles USING (account_id) ORDER BY id''');
     addTearDown(() => old.deleteSync(recursive: true));
     for (final file in Directory('migrations').listSync().whereType<File>()) {
       final name = file.uri.pathSegments.last;
-      if (name.compareTo('0046') < 0) {
+      if (name.compareTo('0047') < 0) {
         file.copySync('${old.path}/$name');
       }
     }
