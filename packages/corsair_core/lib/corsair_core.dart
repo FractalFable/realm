@@ -27,6 +27,7 @@ export 'src/learning/built_in_paths.dart';
 export 'src/learning/learning_idea.dart';
 export 'src/learning/learning_path.dart';
 export 'src/learning/learning_progress.dart';
+export 'src/match_coach.dart';
 export 'src/match_log_review.dart';
 export 'src/match_record.dart';
 export 'src/match_review.dart';
