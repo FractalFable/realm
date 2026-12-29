@@ -210,6 +210,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
               unawaited(showSettingsPage(context, catalog: _match.catalog)),
           cardArtBuilder: (context, card, fallback) => CorsairCardArt(
             card: card,
+            tint: CardArtTint.maybeOf(context),
             catalog: _match.catalog,
             fallback: fallback,
           ),

@@ -123,6 +123,49 @@ void main() {
     });
   }
 
+  // A browser works out a path as a picture as large as the box around it, and a
+  // blur as several. With the 11 that an arrow once had, phones could not keep up.
+  for (final style in ArrowStyle.values) {
+    test('has no long path and no blur: ${style.name}', () {
+      final to = _targets['up to the left']!;
+      final way = attackLineBetween(_from, to).line.getBounds().longestSide;
+      final clock = ValueNotifier<double>(1.3);
+      addTearDown(clock.dispose);
+      for (final isSure in const [true, false]) {
+        final canvas = TestRecordingCanvas();
+        AttackArrowPainter(
+          from: () => _from,
+          to: () => to,
+          progress: kAlwaysCompleteAnimation,
+          moves: kAlwaysCompleteAnimation,
+          clock: clock,
+          isSure: isSure,
+          style: style,
+          color: .red,
+          pixelRatio: 3,
+        ).paint(canvas, _size);
+        // The light, and the line with its edge.
+        expect(
+          canvas.invocations
+              .where((call) => call.invocation.memberName == #drawVertices)
+              .length,
+          style == .chevrons ? 1 : greaterThan(3),
+        );
+        for (final RecordedInvocation(:invocation) in canvas.invocations) {
+          for (final argument in invocation.positionalArguments) {
+            if (argument is Path) {
+              expect(argument.getBounds().longestSide, lessThan(way / 3));
+            }
+            if (argument is Paint) {
+              expect(argument.maskFilter, isNull);
+              expect(argument.imageFilter, isNull);
+            }
+          }
+        }
+      }
+    });
+  }
+
   testWidgets('it is the way on a treasure map until another is chosen', (
     tester,
   ) async {

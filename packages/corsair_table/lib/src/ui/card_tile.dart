@@ -8,6 +8,7 @@ import '../look/card_pictures.dart';
 import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'ability_labels.dart';
+import 'band_mesh.dart';
 import 'card_art.dart';
 import 'coach.dart';
 import 'color_wheel.dart';
@@ -312,23 +313,12 @@ class BoardCardTile extends StatelessWidget {
                 seed: definition.id.hashCode,
                 isFrameFree: !isPointedAt,
                 glows: borderWidth == 1 && !isPointedAt,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.raised,
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: borderColor,
-                        blurRadius: borderWidth > 1 ? 10 : 2,
-                        spreadRadius: borderWidth > 1 ? 1 : 0,
-                      ),
-                      if (isPointedAt)
-                        BoxShadow(
-                          color: colors.ink,
-                          blurRadius: 16,
-                          spreadRadius: 3,
-                        ),
-                    ],
+                child: CustomPaint(
+                  painter: CardGroundPainter(
+                    ground: colors.raised,
+                    light: borderColor,
+                    isBright: borderWidth > 1,
+                    pointed: isPointedAt ? colors.ink : null,
                   ),
                   child: DecoratedBox(
                     position: .foreground,
@@ -353,6 +343,7 @@ class BoardCardTile extends StatelessWidget {
                                 child: CardArt(
                                   card: definition,
                                   builder: artBuilder,
+                                  isGray: dimmed,
                                   fallback: DrawnCard(
                                     definition: definition,
                                     words: words,
@@ -426,17 +417,55 @@ class BoardCardTile extends StatelessWidget {
   }
 }
 
-/// Takes some of the color and light from what is below it. In both themes it
-/// gets darker, because a lighter card would look like a chosen one.
+/// What a card lies on, and the light around it.
+///
+/// Not a `BoxShadow`: for a card that leans, a browser blurs that again in every
+/// frame. See [Meshes].
+@visibleForTesting
+class const CardGroundPainter({
+  required final Color ground,
+
+  /// The color of the light, which [isBright] if something can be done.
+  required final Color light,
+  required final bool isBright,
+
+  /// The color of more light while the mouse pointer is on the card.
+  required final Color? pointed,
+}) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final card = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(10),
+    );
+    canvas.drawShadowAround(
+      card,
+      light,
+      blur: isBright ? 10 : 2,
+      spread: isBright ? 1 : 0,
+    );
+    if (pointed case final color?) {
+      canvas.drawShadowAround(card, color, blur: 16, spread: 3);
+    }
+    canvas.drawRRect(card, Paint()..color = ground);
+  }
+
+  @override
+  bool shouldRepaint(CardGroundPainter old) =>
+      old.ground != ground ||
+      old.light != light ||
+      old.isBright != isBright ||
+      old.pointed != pointed;
+}
+
+/// Takes some of the light from what is below it. [CardArt] has made the picture
+/// gray already. No card is faded or rested at the same time. In both themes it gets darker, because a lighter card would look
+/// like a chosen one.
 class const _Dimmed() extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
+  Widget build(BuildContext context) => const ColoredBox(
     key: ValueKey('corsair_tile_dimmed'),
-    decoration: BoxDecoration(
-      color: Color(0x59808080),
-      backgroundBlendMode: .saturation,
-    ),
-    child: ColoredBox(color: Color(0x4D000000)),
+    color: Color(0x4D000000),
   );
 }
 

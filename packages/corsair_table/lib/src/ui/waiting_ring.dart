@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'band_mesh.dart';
+
 /// A border around the [child] that the match waits for. It swells and fades
 /// again and again, so that it is noticed from the other end of the table. For
 /// people who want less motion, it stands still at its strongest.
@@ -162,11 +164,13 @@ class _RingPainter({
     };
     final edge = corners.toRRect(Offset.zero & size);
     if (isBehind) {
-      canvas.drawRRect(
-        edge.inflate(reach / 2 * strength),
-        Paint()
-          ..color = color.withValues(alpha: 0.9 * strength)
-          ..maskFilter = .blur(.normal, reach / 3),
+      final (middle, blur) = (reach / 2 * strength, reach / 3);
+      canvas.drawShine(
+        edge,
+        color,
+        from: -1, // The child covers the rest.
+        to: middle + blur * 2.2,
+        alphaAt: (out) => 0.9 * strength * bellBelow((middle - out) / blur),
       );
       return;
     }
@@ -179,9 +183,16 @@ class _RingPainter({
       ..save()
       // All of it is inside: what is around it may be cut off.
       ..clipRRect(edge)
-      ..drawRRect(
+      // A line that is 20 wide and has a blur of 7.
+      ..drawShine(
         edge,
-        line(20, 0.55 * strength)..maskFilter = const .blur(.normal, 7),
+        color,
+        from: 0,
+        to: -25,
+        alphaAt: (out) =>
+            0.55 *
+            strength *
+            (bellBelow((10 + out) / 7) - bellBelow((out - 10) / 7)),
       )
       ..drawRRect(edge.deflate(width / 2), line(width, 0.4 + 0.6 * strength))
       ..restore();

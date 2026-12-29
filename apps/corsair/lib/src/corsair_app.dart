@@ -1954,6 +1954,7 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
         ),
         cardArtBuilder: (context, card, fallback) => CorsairCardArt(
           card: card,
+          tint: CardArtTint.maybeOf(context),
           catalog: context.read<TableCubit>().catalog,
           fallback: fallback,
         ),

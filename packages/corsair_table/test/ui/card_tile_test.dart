@@ -718,14 +718,23 @@ void main() {
           brightness: brightness,
           seed: seed,
         );
-        List<BoxShadow> glow() => [
-          for (final box in tester.widgetList<DecoratedBox>(
-            find.descendant(of: card, matching: find.byType(DecoratedBox)),
-          ))
-            if (box.decoration case BoxDecoration(:final boxShadow?))
-              ...boxShadow,
-        ];
+        CardGroundPainter glow() =>
+            tester
+                    .widget<CustomPaint>(
+                      find.descendant(
+                        of: card,
+                        matching: find.byWidgetPredicate(
+                          (widget) =>
+                              widget is CustomPaint &&
+                              widget.painter is CardGroundPainter,
+                        ),
+                      ),
+                    )
+                    .painter!
+                as CardGroundPainter;
         final before = glow();
+        expect(before.isBright, isTrue);
+        expect(before.pointed, isNull);
         expect(ring, findsNothing);
         final mouse = await tester.createGesture(kind: .mouse);
         await mouse.addPointer(location: Offset.zero);
@@ -733,16 +742,61 @@ void main() {
         await mouse.moveTo(tester.getCenter(card));
         await tester.pump();
         expect(ring, findsOneWidget);
-        expect(glow(), hasLength(before.length + 1));
+        expect(glow().pointed, isNotNull);
+        expect(glow().shouldRepaint(before), isTrue);
         // The border that says that it can be played stays free.
         expect(tester.widget<Padding>(ring).padding, const EdgeInsets.all(3));
         await mouse.moveTo(Offset.zero);
         await tester.pump();
         expect(ring, findsNothing);
-        expect(glow(), before);
+        expect(glow().shouldRepaint(before), isFalse);
       });
     }
   }
+
+  testWidgets('a picture itself is gray while its card cannot be played', (
+    tester,
+  ) async {
+    Color? tint;
+    Future<void> show({required bool dimmed, bool hasPicture = true}) =>
+        _pumpTile(
+          tester,
+          BoardCardTile(
+            definition: baseChar,
+            words: const GameWords(),
+            artBuilder: (context, _, fallback) {
+              tint = CardArtTint.maybeOf(context);
+              return hasPicture ? const _Picture() : fallback;
+            },
+            dimmed: dimmed,
+          ),
+        );
+    Iterable<DecoratedBox> blends() => tester
+        .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+        .where(
+          (box) => switch (box.decoration) {
+            BoxDecoration(:final backgroundBlendMode) =>
+              backgroundBlendMode != null,
+            _ => false,
+          },
+        );
+
+    await show(dimmed: false);
+    expect(tint, isNull);
+    final picture = tester.state(find.byType(_Picture));
+    await show(dimmed: true);
+    expect(tint, CardArtTint.gray);
+    // Nothing lies on it that a browser would have to mix with it.
+    expect(blends(), isEmpty);
+    // A picture that starts again would be gone for a moment.
+    expect(tester.state(find.byType(_Picture)), same(picture));
+
+    // A drawing cannot be tinted.
+    await show(dimmed: true, hasPicture: false);
+    expect(blends(), hasLength(1));
+    await show(dimmed: false, hasPicture: false);
+    expect(blends(), isEmpty);
+  });
 
   testWidgets('a card that does nothing has no ring', (tester) async {
     await _pumpTile(
@@ -1261,4 +1315,14 @@ void main() {
       });
     }
   });
+}
+
+class const _Picture() extends StatefulWidget {
+  @override
+  State<_Picture> createState() => _PictureState();
+}
+
+class _PictureState extends State<_Picture> {
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }
