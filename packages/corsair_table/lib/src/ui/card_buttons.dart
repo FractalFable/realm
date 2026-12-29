@@ -1,14 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'band_mesh.dart';
+import 'card_sparks.dart';
 import 'card_tile.dart';
 import 'table_effects.dart';
-import 'waiting_ring.dart';
 
 /// How large the words on a card are that is [width] wide.
 double _fontSizeFor(double width) => (width * 0.11).clamp(14, 22);
@@ -110,15 +107,7 @@ class const CardButtons({
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: WaitingPulse(
-              isOn: _isLively,
-              builder: (context, pulse) => pulse == null
-                  ? const SizedBox.shrink()
-                  : CustomPaint(
-                      key: const ValueKey('corsair_card_sparks'),
-                      painter: _SparksPainter(pulse: pulse, look: look),
-                    ),
-            ),
+            child: CardSparks(colors: [...colors], isOn: _isLively),
           ),
         ),
         Align(
@@ -180,7 +169,7 @@ class const CardButtonLook._({
   /// The line around a button.
   required final Color edge,
 
-  /// The sparks and the shine around a button.
+  /// The shine around a button.
   required final List<Color> glows,
 }) {
   factory of(Set<CardColor> colors) {
@@ -287,47 +276,4 @@ class const _Button({
       },
     ),
   );
-}
-
-/// Sparks that rise from the buttons with every beat and go out over the card.
-class _SparksPainter({
-  required final Animation<double> pulse,
-  required final CardButtonLook look,
-}) extends CustomPainter {
-  this : super(repaint: pulse);
-
-  static const _count = 26;
-
-  /// The same number from 0 to 1 every time, so that a spark keeps its way.
-  static double _any(int spark, int what) {
-    final value = math.sin(spark * 12.9898 + what * 78.233) * 43758.5453;
-    return value - value.floorToDouble();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final unit = size.width / 200;
-    final mesh = Mesh(look.glows.first);
-    for (var spark = 0; spark < _count; spark++) {
-      // All of them are out before the beat ends.
-      final start = _any(spark, 1) * 0.4;
-      final age = (pulse.value - start) / (0.45 + _any(spark, 2) * 0.15);
-      if (age <= 0 || age >= 1) continue;
-      final across = 0.06 + 0.88 * _any(spark, 3);
-      final rise = Curves.easeOut.transform(age);
-      final at = Offset(
-        size.width * across + math.sin(age * 5 + spark) * 7 * unit,
-        size.height * (0.86 - (0.15 + 0.4 * _any(spark, 4)) * rise),
-      );
-      final glow = look.glows[(across * look.glows.length).floor()];
-      final strength = math.sin(math.pi * age);
-      final radius = (1.2 + 1.8 * _any(spark, 5)) * unit;
-      mesh.addStar(at, radius * 4, alpha: strength, color: glow);
-    }
-    mesh.drawOn(canvas);
-  }
-
-  @override
-  bool shouldRepaint(_SparksPainter old) =>
-      old.pulse != pulse || old.look != look;
 }

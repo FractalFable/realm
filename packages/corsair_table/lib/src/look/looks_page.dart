@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/attack_arrow.dart';
+import '../ui/card_sparks.dart';
 import '../ui/card_tile.dart';
 import '../ui/waiting_ring.dart';
 import 'app_look_options.dart';
@@ -364,6 +365,24 @@ class _LooksPageState extends State<_LooksPage> {
               ),
           ],
         ),
+        _heading(context, 'Particles'),
+        Text('Over a card with a button on it.', style: soft),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final style in SparkStyle.values)
+              _Tile(
+                id: 'corsair_look_sparks_${style.name}',
+                label: 'Particles: ${style.label}',
+                text: style.label,
+                size: const Size(108, 108),
+                isChosen: _look.sparks == style,
+                onPressed: () => _looks.look = _look.copyWith(sparks: style),
+                child: _SparksSample(style),
+              ),
+          ],
+        ),
         const OwnCardPicturesList(),
       ],
     );
@@ -632,6 +651,28 @@ class const _GlowSample(final GlowStyle style) extends StatelessWidget {
         reach: 10,
         corners: .circular(5),
         child: const CardBackTile(width: 48, height: 67),
+      ),
+    ),
+  );
+}
+
+/// A small card with particles of one style, in two colors, so that it shows
+/// that they follow the card.
+class const _SparksSample(final SparkStyle style) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: Center(
+      child: SizedBox(
+        width: 66,
+        height: 92,
+        child: Stack(
+          fit: .expand,
+          children: [
+            const CardBackTile(width: 66, height: 92),
+            CardSparks(sample: style, colors: const [.red, .blue]),
+          ],
+        ),
       ),
     ),
   );

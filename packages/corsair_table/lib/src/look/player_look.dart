@@ -118,6 +118,19 @@ enum GlowStyle(final String label) {
   waves('Waves and stars'),
 }
 
+/// What rises over a card while the player can use it. The first one is how the
+/// app comes.
+enum SparkStyle(final String label) {
+  /// Embers, leaves, bubbles, stars, smoke, or lightning.
+  colors('By card color'),
+
+  /// Stars and lights with tails.
+  magic('Rising magic'),
+
+  /// Ribbons of light that wind around the card.
+  ribbons('Ribbons of light'),
+}
+
 typedef _Json = Map<String, Object?>;
 
 /// How a playmat or a sleeve looks. Where there is none, it looks as the app
@@ -331,6 +344,9 @@ class const PlayerLook({
   /// How the cards and panels glow that wait for the player.
   final GlowStyle glow = .lights,
 
+  /// The particles over a card that the player can use.
+  final SparkStyle sparks = .colors,
+
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
@@ -362,6 +378,7 @@ class const PlayerLook({
         .red,
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
+    sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
     appColor: LookColor.values.asNameMap()[json['appColor']],
@@ -382,6 +399,7 @@ class const PlayerLook({
     'theirArrowColor': theirArrowColor.name,
     'aimColor': aimColor.name,
     'glow': glow.name,
+    'sparks': sparks.name,
     'energyGiving': energyGiving.name,
     'appColor': ?appColor?.name,
     'brightness': ?brightness?.name,
@@ -435,6 +453,7 @@ class const PlayerLook({
     ArrowColor? theirArrowColor,
     ArrowColor? aimColor,
     GlowStyle? glow,
+    SparkStyle? sparks,
     EnergyGiving? energyGiving,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
@@ -450,6 +469,7 @@ class const PlayerLook({
     theirArrowColor: theirArrowColor ?? this.theirArrowColor,
     aimColor: aimColor ?? this.aimColor,
     glow: glow ?? this.glow,
+    sparks: sparks ?? this.sparks,
     energyGiving: energyGiving ?? this.energyGiving,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
@@ -469,6 +489,7 @@ class const PlayerLook({
       other.theirArrowColor == theirArrowColor &&
       other.aimColor == aimColor &&
       other.glow == glow &&
+      other.sparks == sparks &&
       other.energyGiving == energyGiving &&
       other.appColor == appColor &&
       other.brightness == brightness;
@@ -486,6 +507,7 @@ class const PlayerLook({
     theirArrowColor,
     aimColor,
     glow,
+    sparks,
     energyGiving,
     appColor,
     brightness,

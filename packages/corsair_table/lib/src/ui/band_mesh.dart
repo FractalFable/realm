@@ -103,8 +103,9 @@ extension Meshes on Canvas {
 /// The part of a bell curve that is below [x], closely enough for light.
 double bellBelow(double x) => 1 / (1 + math.exp(-1.7 * x));
 
-/// The end of one ray of a star.
-typedef _Ray = ({double out, double alpha, Color? color});
+/// One corner of what [Mesh.addFan] adds: how far out, how strong, and which
+/// color.
+typedef MeshRay = ({double out, double alpha, Color? color});
 
 /// Triangles that can have another color, and be weaker, at each corner.
 class Mesh {
@@ -167,6 +168,27 @@ class Mesh {
     }
   }
 
+  /// Adds what is all around [at]: from the middle, with its [strength] and
+  /// color, to as many [corners] as [ray] tells about.
+  void addFan(
+    Offset at,
+    int corners,
+    double strength,
+    Color? middle,
+    MeshRay Function(int index) ray, {
+    double turn = 0,
+  }) {
+    final start = _colors.length;
+    add(at.dx, at.dy, Offset.zero, 0, strength, color: middle);
+    for (var i = 0; i <= corners; i++) {
+      final angle = turn + i * 2 * math.pi / corners;
+      final (:out, :alpha, :color) = ray(i % corners);
+      final side = Offset(math.sin(angle), math.cos(angle));
+      add(at.dx, at.dy, side, out, alpha, color: color);
+      if (i > 0) _indices.addAll([start, start + i, start + i + 1]);
+    }
+  }
+
   /// Adds a white star with four long rays that fade, and light around it.
   void addStar(
     Offset at,
@@ -175,30 +197,15 @@ class Mesh {
     Color? color,
   }) {
     const white = Color(0xFFFFFFFF);
-    void fan(
-      int corners,
-      double strength,
-      Color? middle,
-      _Ray Function(int) ray,
-    ) {
-      final start = _colors.length;
-      add(at.dx, at.dy, Offset.zero, 0, strength, color: middle);
-      for (var i = 0; i <= corners; i++) {
-        final angle = i * 2 * math.pi / corners;
-        final (:out, :alpha, :color) = ray(i);
-        final side = Offset(math.sin(angle), math.cos(angle));
-        add(at.dx, at.dy, side, out, alpha, color: color);
-        if (i > 0) _indices.addAll([start, start + i, start + i + 1]);
-      }
-    }
-
-    fan(
+    addFan(
+      at,
       10,
       0.55 * alpha,
       color,
       (_) => (out: radius * 0.6, alpha: 0, color: color),
     );
-    fan(
+    addFan(
+      at,
       8,
       alpha,
       white,
