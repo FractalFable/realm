@@ -534,13 +534,15 @@ void main() {
       lastSent(repo),
       isA<ActivateAbilityAction>().having((a) => a.abilityId, 'id', 'two'),
     );
-    // Once one of them is used up, there is nothing to ask.
+    // Once one of them is used up, there is nothing to ask, but the
+    // button still says which one is left.
     await pump(
       tester,
       stage: stage.copyWith(usedOncePerTurnAbilityIds: const {'two'}),
     );
     expect(_key('corsair_board_abilities'), findsNothing);
     expectOn(tester, 'stage', 'corsair_board_activate_one');
+    expect(find.text('Activate (Rest Self)'), findsOneWidget);
   });
 
   for (final (brightness, seed, size) in const [
