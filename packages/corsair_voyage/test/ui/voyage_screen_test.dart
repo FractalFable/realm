@@ -192,6 +192,22 @@ void main() {
     }
   });
 
+  testWidgets('a wide map has room for large text', (tester) async {
+    for (final size in const [Size(992, 700), Size(1280, 800)]) {
+      for (final scale in [1.0, 1.3, 1.5, 2.0]) {
+        final cubit = await pump(
+          tester,
+          size: size,
+          textScale: scale,
+          run: engine.start(seed: 7, leaderId: engine.startLeaders(7).first.id),
+        );
+        expect(tester.takeException(), isNull, reason: '$size x$scale');
+        await tap(tester, 'corsair_voyage_place_0_0');
+        expect(runOf(cubit).path, [0], reason: '$size x$scale');
+      }
+    }
+  });
+
   testWidgets('there is light where the ship is and where it can go', (
     tester,
   ) async {
