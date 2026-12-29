@@ -474,7 +474,10 @@ void main() {
       );
       expect(_key('corsair_battle_lethal_badge'), findsOneWidget);
       expect(_key('corsair_battle_counter_badge'), findsOneWidget);
+      // There is one, and only what makes it smaller lies around it: its height
+      // on the page is that of its layout times the scale.
       final plate = find.byType(BattlePlate);
+      expect(plate, findsOneWidget);
       final scale = tester.getRect(plate).height / tester.getSize(plate).height;
       expect(scale, greaterThan(0.85));
     });
@@ -484,6 +487,7 @@ void main() {
     ) async {
       await show(tester, main, size: size);
       final theirs = tester.getRect(_key('corsair_energy_p2'));
+      // The name of the player is the top of the own column.
       final mine = tester.getRect(find.text('Alpha'));
       expect(theirs.bottom, lessThan(mine.top));
       expect(
@@ -526,6 +530,20 @@ void main() {
       }
     });
   }
+
+  testWidgets('a picture of Energy still says the word', (tester) async {
+    await show(tester, main);
+    final word = catalog.words.energy;
+    expect(find.text(word), findsNothing);
+    expect(find.bySemanticsLabel('Take $word'), findsOneWidget);
+    final count = find.byType(EnergyCount);
+    expect(count, findsOneWidget); // That of the opponent.
+    final tooltip = tester.widget<RealmTooltip>(
+      find.descendant(of: count, matching: find.byType(RealmTooltip)),
+    );
+    expect(tooltip.message, startsWith('$word: '));
+    expect(tester.getSemantics(count), isSemantics(tooltip: tooltip.message));
+  });
 
   testWidgets('the name of a card stays in one piece, above its number', (
     tester,
