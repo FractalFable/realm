@@ -889,6 +889,19 @@
       ]
     },
     {
+      "name": "arena",
+      "args": [
+        "--tap",
+        "corsair_mode_arena_button",
+        "--tap",
+        "corsair_arena_leader_0",
+        "--tap",
+        "corsair_arena_take_0",
+        "--expect",
+        "2 of 50 cards"
+      ]
+    },
+    {
       "name": "voyage",
       "args": [
         "--tap",

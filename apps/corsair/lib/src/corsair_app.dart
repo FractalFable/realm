@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_backup/corsair_backup.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -93,6 +94,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late DeckHelperCubit _deckHelperCubit;
   late LearningCubit _learningCubit;
   late VoyageCubit _voyageCubit;
+  late ArenaCubit _arenaCubit;
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
@@ -229,6 +231,19 @@ class _CorsairAppState extends State<CorsairApp> {
                 catalog: _voyageCubit.fight?.catalog ?? _activeCatalog,
               ),
               onFight: _openFight,
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.arena,
+            builder: (context, _) => ArenaScreen(
+              cardBuilder: (card) => _modeCard(card, isLarge: true),
+              unfinishedMatch: unfinishedModeMatch(
+                _modeStorage,
+                arenaSlot,
+                catalog: _activeCatalog,
+              ),
+              onPlay: _openArenaMatch,
+              onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
             ),
           ),
           GoRoute(
@@ -379,6 +394,13 @@ class _CorsairAppState extends State<CorsairApp> {
             ModeMatchPage(open: () => _voyageTable(state.extra)),
       ),
       GoRoute(
+        path: CorsairRoutes.arenaMatch,
+        redirect: (_, _) =>
+            _arenaCubit.match == null ? CorsairRoutes.arena : null,
+        builder: (_, state) =>
+            ModeMatchPage(open: () => _arenaTable(state.extra)),
+      ),
+      GoRoute(
         path: CorsairRoutes.playGoldfish,
         builder: (_, state) => _TableRouteScreen(
           launch: switch (state.extra) {
@@ -492,6 +514,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _deckHelperCubit = _newDeckHelperCubit(_deckBuilderCubit);
     _learningCubit = _newLearningCubit(_activeCatalog);
     _voyageCubit = _newVoyageCubit(_activeCatalog);
+    _arenaCubit = _newArenaCubit(_activeCatalog);
 
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -540,6 +563,9 @@ class _CorsairAppState extends State<CorsairApp> {
     engine: VoyageEngine(catalog),
     store: VoyageStore(_modeStorage),
   );
+
+  ArenaCubit _newArenaCubit(CardCatalog catalog) =>
+      ArenaCubit(engine: ArenaEngine(catalog), store: ArenaStore(_modeStorage));
 
   /// Lets the player choose two bots, and shows how they play each other.
   Future<void> _openWatch() async {
@@ -593,6 +619,14 @@ class _CorsairAppState extends State<CorsairApp> {
         label: 'Voyage',
         hint: 'Cross three seas and build a deck that breaks all the rules.',
         onOpen: () => _router.go(CorsairRoutes.voyage),
+      ),
+    if (_arenaCubit.state is! ArenaUnavailable)
+      SoloMode(
+        name: 'arena',
+        scene: .arena,
+        label: 'Arena',
+        hint: 'Draft a deck card by card, and see how many matches it wins.',
+        onOpen: () => _router.go(CorsairRoutes.arena),
       ),
     if (_learningCubit.course.plans.isNotEmpty)
       SoloMode(
@@ -764,6 +798,47 @@ class _CorsairAppState extends State<CorsairApp> {
     );
   }
 
+  void _openArenaMatch(ArenaMatch match) {
+    // Another tab can have been faster. Then the screen shows that now.
+    _arenaCubit.act((run) => run);
+    if (_arenaCubit.match?.id == match.id) {
+      _router.go(CorsairRoutes.arenaMatch, extra: match);
+    }
+  }
+
+  /// The table for the match that the arena screen opened, which is [extra].
+  /// See [_learningTable].
+  ModeMatchScreen _arenaTable(Object? extra) {
+    final arena = _arenaCubit;
+    final open = arena.match!;
+    final match = extra is ArenaMatch ? extra : open;
+    return ModeMatchScreen(
+      storage: _modeStorage,
+      playerHandle: _resolvePlayerHandle(),
+      onlyContinues: extra == null || match.id != open.id,
+      match: ModeMatch(
+        name: match.id,
+        slot: arenaSlot,
+        catalog: arena.engine.catalog,
+        deck: match.deck,
+        opponentDeck: match.opponentDeck,
+        opponentName: match.opponentDeck.name,
+        difficulty: match.difficulty,
+        terms: match.terms,
+        seed: match.seed,
+      ),
+      onEnded: (_, {required won}) {
+        arena.matchEnded(match.id, hasWon: won);
+        if (arena != _arenaCubit) {
+          // Other cards came during the match. Look again at what is kept.
+          _arenaCubit.act((run) => run);
+        }
+      },
+      onLeave: () => _router.go(CorsairRoutes.arena),
+      leaveLabel: 'Return to Arena',
+    );
+  }
+
   Future<void> _saveDeck(BuildContext context, DeckList deck) async {
     final toasts = RealmToasts.of(context);
     final problem = await _deckBuilderCubit.addDeck(deck);
@@ -814,6 +889,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckHelperCubit.close());
     unawaited(_learningCubit.close());
     unawaited(_voyageCubit.close());
+    unawaited(_arenaCubit.close());
     widget.dependencies.onDispose?.call();
     super.dispose();
   }
@@ -838,6 +914,7 @@ class _CorsairAppState extends State<CorsairApp> {
     final oldHelper = _deckHelperCubit;
     final oldLearning = _learningCubit;
     final oldVoyage = _voyageCubit;
+    final oldArena = _arenaCubit;
     final deps = widget.dependencies;
     final nextCatalog = state.catalog;
     final nextDecks = DeckBuilderCubit(
@@ -863,6 +940,7 @@ class _CorsairAppState extends State<CorsairApp> {
       _deckHelperCubit = _newDeckHelperCubit(nextDecks);
       _learningCubit = _newLearningCubit(nextCatalog);
       _voyageCubit = _newVoyageCubit(nextCatalog);
+      _arenaCubit = _newArenaCubit(nextCatalog);
     });
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
@@ -870,6 +948,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(oldHelper.close());
     unawaited(oldLearning.close());
     unawaited(oldVoyage.close());
+    unawaited(oldArena.close());
     unawaited(nextDecks.load());
   }
 
@@ -957,13 +1036,16 @@ class _CorsairAppState extends State<CorsairApp> {
     }
     final oldLearning = _learningCubit;
     final oldVoyage = _voyageCubit;
+    final oldArena = _arenaCubit;
     setState(() {
       _learningCubit = _newLearningCubit(_activeCatalog);
       _voyageCubit = _newVoyageCubit(_activeCatalog);
+      _arenaCubit = _newArenaCubit(_activeCatalog);
     });
     _restores.value++;
     unawaited(oldLearning.close());
     unawaited(oldVoyage.close());
+    unawaited(oldArena.close());
     unawaited(_deckBuilderCubit.load());
     unawaited(_cardListsCubit.load());
   }
@@ -1053,6 +1135,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<DeckHelperCubit>.value(value: _deckHelperCubit),
           BlocProvider<LearningCubit>.value(value: _learningCubit),
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
+          BlocProvider<ArenaCubit>.value(value: _arenaCubit),
         ],
         child: SoundScope(
           sounds: _sounds,
