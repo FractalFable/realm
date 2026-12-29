@@ -516,6 +516,7 @@ void main() {
       );
       expect(_key('corsair_shortcuts_dialog'), findsOneWidget);
       expect(find.text('Give Mana to a card'), findsOneWidget);
+      expect(find.text('Take all Mana from the pool'), findsOneWidget);
       expect(
         find.text('End Turn (Main) / Pass Counter (Defending)'),
         findsOneWidget,

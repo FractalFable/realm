@@ -97,8 +97,14 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   bool get _canPreview =>
       !widget.active.attachingEnergy && _sent == 0 && _burst == null;
 
-  /// Takes one more from the pool. Returns whether there may be another one.
-  bool _takeEnergy() {
+  /// Takes all that is left in the pool. `null` while there is nothing to take.
+  VoidCallback? get _onTakeAll => _usesPool && _canTake && _inPool > 0
+      ? () => _takeEnergy(all: true)
+      : null;
+
+  /// Takes one more from the pool, or [all] of it. Returns whether there may be
+  /// another one.
+  bool _takeEnergy({bool all = false}) {
     if (!_canTake) return false;
     if (_inPool == 0) {
       SoundScope.play(context, .refused);
@@ -126,8 +132,18 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
         return false;
       }
     }
-    setState(() => _held++);
-    SoundScope.play(context, takeSoundOf(_giving), pitch: takePitchOf(_held));
+    final before = _held;
+    setState(() => _held += all ? _inPool : 1);
+    // Many at once are heard as a few that get higher, up to the last one.
+    final heard = math.min(_held - before, 5);
+    for (var i = 0; i < heard; i++) {
+      SoundScope.play(
+        context,
+        takeSoundOf(_giving),
+        after: Duration(milliseconds: 45 * i),
+        pitch: takePitchOf(_held - heard + 1 + i),
+      );
+    }
     return true;
   }
 

@@ -44,7 +44,8 @@ class const EnergyGivingOptions({
             Text(
               chosen.hasPool
                   ? 'Press the pool to take one $label, or hold on to take '
-                        'more. Then $click a card. '
+                        'more. "Take All"${isPhone ? '' : ' or the A key'} '
+                        'takes the rest. Then $click a card. '
                         '${isPhone ? '"Put Back"' : 'A right-click, or a click next to the cards,'} puts all '
                         'of it back.'
                   : 'Press the button, $click a card, and choose how much '

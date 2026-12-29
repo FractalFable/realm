@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../look/card_picture_actions.dart';
+import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 import 'card_preview.dart';
@@ -452,6 +453,8 @@ Future<void> showShortcutsHelpDialog(
     final colors = dialogContext.colors;
     final texts = dialogContext.texts;
     final rules = catalog.rules;
+    final hasPool =
+        rules.uses(.attach) && LookScope.of(context).energyGiving.hasPool;
     final phases = rules.turn.phases.values.where((p) => p.actions.isNotEmpty);
     final end = phases.length == 1
         ? 'End Turn (${phases.single.name})'
@@ -464,6 +467,7 @@ Future<void> showShortcutsHelpDialog(
             : end,
       ),
       if (rules.uses(.attach)) ('E', 'Give ${catalog.words.energy} to a card'),
+      if (hasPool) ('A', 'Take all ${catalog.words.energy} from the pool'),
       ('L', 'Toggle Action Log'),
       ('M', 'Set a checkpoint'),
       ('Esc', 'Unselect, like a right-click or a click beside the cards'),

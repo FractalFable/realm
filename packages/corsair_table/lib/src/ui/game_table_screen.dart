@@ -495,6 +495,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         const SingleActivator(LogicalKeyboardKey.space, includeRepeats: false):
             _onSpaceShortcut,
         const SingleActivator(LogicalKeyboardKey.keyE): _onEnergyShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyA, includeRepeats: false):
+            _onAllEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
         const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
         const SingleActivator(LogicalKeyboardKey.escape): _onEscapeShortcut,
@@ -704,6 +706,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       onLeave: widget.onBack,
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
+      onTakeAll: _onTakeAll,
       isOnPanel: panel != null,
       isOnCard: answersOn != null,
       isPhone: !hasRail,
@@ -748,6 +751,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                           onSortHand: _sortHand,
                           onPlay: _play,
                           pool: _energyPool(page),
+                          onTakeAll: _onTakeAll,
                           treasures: widget.treasures,
                           onOpenTreasures: onOpenTreasures,
                           width: edge,
@@ -845,6 +849,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                       status: status,
                       pool: _energyPool(page),
                       onPutBack: _held > 0 ? _putEnergyBack : null,
+                      onTakeAll: _onTakeAll,
                     ),
                   ],
                 ),
@@ -1122,6 +1127,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       return;
     }
     context.read<TableCubit>().toggleAttachEnergyMode();
+  }
+
+  void _onAllEnergyShortcut() {
+    if (_isTextInputFocused()) return;
+    _onTakeAll?.call();
   }
 
   void _onActionLogShortcut() {

@@ -98,6 +98,16 @@ Widget _putBackButton(VoidCallback onPressed) => Semantics(
   ),
 );
 
+/// Takes all Energy that is left in the pool.
+Widget _takeAllButton(VoidCallback? onPressed) => Semantics(
+  identifier: 'corsair_take_all_energy',
+  child: InkButton(
+    key: const ValueKey('corsair_take_all_energy'),
+    onPressed: onPressed,
+    child: const Text('Take All'),
+  ),
+);
+
 /// What [active] is about right now. With [isOnPanel], a panel over the table has
 /// the buttons that answer. With [isOnCard], the card itself has them, except for
 /// the one that skips it.
@@ -124,6 +134,9 @@ _Status _statusOf(
 
   /// Puts the Energy in the hand of the player back, if there is some.
   required VoidCallback? onPutBack,
+
+  /// Takes the rest of the pool, if there is some.
+  required VoidCallback? onTakeAll,
   required bool isOnPanel,
   required bool isOnCard,
 
@@ -261,7 +274,10 @@ _Status _statusOf(
         tone: .asked,
         buttons: [
           // A finger has no other button, and little room beside the cards.
-          if (onPutBack != null) _putBackButton(onPutBack),
+          if (onPutBack != null) ...[
+            _putBackButton(onPutBack),
+            if (onTakeAll != null) _takeAllButton(onTakeAll),
+          ],
         ],
       );
     }
@@ -1656,6 +1672,9 @@ class const _BottomBar({
 
   /// Puts back what the player has taken from the [pool], if there is some.
   required final VoidCallback? onPutBack,
+
+  /// Takes the rest of the [pool], if there is some.
+  required final VoidCallback? onTakeAll,
 }) extends StatelessWidget {
   static double heightFor(double textScale) => 62 * textScale.clamp(1, 1.6);
 
@@ -1806,7 +1825,15 @@ class const _BottomBar({
                             child: FittedBox(
                               fit: .scaleDown,
                               alignment: .centerLeft,
-                              child: _putBackButton(onPutBack),
+                              child: Row(
+                                mainAxisSize: .min,
+                                spacing: 6,
+                                children: [
+                                  _putBackButton(onPutBack),
+                                  if (onTakeAll != null)
+                                    _takeAllButton(onTakeAll),
+                                ],
+                              ),
                             ),
                           )
                         : status.powers != null
