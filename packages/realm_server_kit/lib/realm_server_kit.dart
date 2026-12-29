@@ -8,4 +8,5 @@ export 'src/http/live_hub.dart';
 export 'src/http/rate_limiter.dart';
 export 'src/http/server_builder.dart';
 export 'src/http/server_program.dart';
+export 'src/http/socket_route.dart';
 export 'src/http/web_app_manifest.dart';

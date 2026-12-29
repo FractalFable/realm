@@ -74,9 +74,9 @@ void registerAuthEndpoints(
         email: body.email,
         password: body.password,
         client: addresses.clientKey(request),
-        deviceToken: _cookie(request, _deviceCookie),
+        deviceToken: deviceTokenOf(request),
       );
-      return await _enter(auth, request, result);
+      return await replyWithSession(auth, request, result);
     })
     ..handleSignIn(signOut, (request, body) async {
       await _endSessions(auth, request);
@@ -92,17 +92,17 @@ void registerAuthEndpoints(
         token: body.token,
         email: body.email,
         password: body.password,
-        deviceToken: _cookie(request, _deviceCookie),
+        deviceToken: deviceTokenOf(request),
       );
-      return await _enter(auth, request, result);
+      return await replyWithSession(auth, request, result);
     })
     ..handleSignIn(acceptInvite, (request, body) async {
       final result = await auth.acceptInvite(
         token: body.token,
         password: body.password,
-        deviceToken: _cookie(request, _deviceCookie),
+        deviceToken: deviceTokenOf(request),
       );
-      return await _enter(auth, request, result);
+      return await replyWithSession(auth, request, result);
     })
     ..handleSignIn(resumeSession, (request, _) async {
       final current = await anyone.authenticate(request);
@@ -127,9 +127,11 @@ void registerAuthEndpoints(
     );
 }
 
+/// The answer to a [request] that signs in, for `handleSignIn`.
+///
 /// Gives the browser its cookies if [result] is a new session. The previous
 /// person on a shared tablet is then done.
-Future<ApiResult<Reply<SessionDto>>> _enter(
+Future<ApiResult<Reply<SessionDto>>> replyWithSession(
   AuthService auth,
   Request request,
   ApiResult<NewSession> result,
@@ -151,6 +153,10 @@ Future<ApiResult<Reply<SessionDto>>> _enter(
     ),
   );
 }
+
+/// What an earlier sign-in gave the browser that sent [request], for
+/// [AuthService.signIn] and [AuthService.enter].
+String? deviceTokenOf(Request request) => _cookie(request, _deviceCookie);
 
 const _sessionCookie = '__Secure-realm_session';
 

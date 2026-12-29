@@ -266,7 +266,7 @@ class AuthService(
     );
     return account == null
         ? Err(_linkEnded)
-        : await _enter(account, deviceToken);
+        : await enter(account, deviceToken: deviceToken);
   }
 
   /// Sets the first password of an invited account and signs the person in.
@@ -298,14 +298,17 @@ class AuthService(
     );
     return account == null
         ? Err(_linkEnded)
-        : await _enter(account, deviceToken);
+        : await enter(account, deviceToken: deviceToken);
   }
 
-  /// Signs in the holder of a one-time link that was just used.
-  Future<ApiResult<NewSession>> _enter(
-    Account account,
+  /// Signs in to an [account] without asking for its password.
+  ///
+  /// Only for whoever has just created it, such as by registering, or has just
+  /// used a one-time link for it. [deviceToken] is as in [signIn].
+  Future<ApiResult<NewSession>> enter(
+    Account account, {
     String? deviceToken,
-  ) async {
+  }) async {
     // Whoever tried to guess the old password no longer matters.
     _failures.clear('email ${account.email}');
     final (:device, accounts: _) = await _recognize(deviceToken);

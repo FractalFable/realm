@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show stderr;
 
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:relic/relic.dart' hide Result;
 
 import 'endpoint_handler.dart';
 import 'json_response.dart';
+import 'socket_route.dart';
 
 /// Tells every connected screen that something has changed.
 ///
@@ -89,31 +89,13 @@ class LiveHub({
 /// Lets screens listen to a [LiveHub].
 extension LiveRoute on RelicApp {
   /// Serves [hub] as a WebSocket at [path] to those that [authenticator] lets
-  /// through (401 or 403), if they come from the server's own pages (403).
+  /// through, as [SocketRoute.serveSocket] does.
   void serveLive<P>(String path, LiveHub hub, Authenticator<P> authenticator) =>
-      get(path, (request) async {
-        // A browser lets any site open a socket here, with the session cookie.
-        if (!isSameOrigin(request)) {
-          return jsonError(403, 'forbidden', 'Only the app itself can listen.');
-        }
-        try {
-          if (await authenticator.authenticate(request) case Err(
-            :final error,
-          )) {
-            return jsonError(
-              error.code == .forbidden ? 403 : 401,
-              error.code.name,
-              error.message,
-            );
-          }
-        } on Object catch (e, stack) {
-          // The message could hold user data or secrets, so log only the type.
-          stderr.writeln('$path: ${e.runtimeType}\n$stack');
-          return jsonError(500, 'internalError', 'Something went wrong.');
-        }
-        if (!hub.hasRoom) {
-          return jsonError(503, 'serviceUnavailable', 'Too many screens.');
-        }
-        return WebSocketUpgrade(hub._add);
-      });
+      serveSocket(
+        path,
+        authenticator,
+        (_, _) => hub.hasRoom
+            ? WebSocketUpgrade(hub._add)
+            : jsonError(503, 'serviceUnavailable', 'Too many screens.'),
+      );
 }

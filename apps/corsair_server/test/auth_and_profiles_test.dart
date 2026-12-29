@@ -86,6 +86,38 @@ void main() {
     },
   );
 
+  test('registering signs out whoever used the browser before', () async {
+    final server = await openCorsairServer(postgres);
+    final browser = server.openBrowser();
+    Future<(String session, String device)> register(String name) async {
+      final result = await browser.call(
+        registerPlayer,
+        RegisterPlayerRequest(
+          email: '$name@example.com',
+          password: testPassword,
+          handle: name,
+        ),
+      );
+      expect(result.valueOrNull?.email, '$name@example.com');
+      String cookie(String name) => browser.lastSetCookies
+          .singleWhere((cookie) => cookie.name == name)
+          .value;
+      return (
+        cookie('__Secure-realm_session'),
+        cookie('__Secure-realm_device'),
+      );
+    }
+
+    final (first, device) = await register('ana');
+    final (second, sameDevice) = await register('bor');
+    expect(sameDevice, device);
+    expect(await server.database.auth.resume(first), isNull);
+    expect(
+      (await server.database.auth.resume(second))?.details.email,
+      'bor@example.com',
+    );
+  });
+
   test('open registration creates session cookies, enforces uniqueness, and validates passwords', () async {
     final server = await openCorsairServer(postgres);
     final browser = server.openBrowser();

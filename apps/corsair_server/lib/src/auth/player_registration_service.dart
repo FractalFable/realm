@@ -30,12 +30,9 @@ final _handlePattern = RegExp(r'^[A-Za-z0-9 _-]+$');
 /// row, then issues a fresh session and device token.
 class PlayerRegistrationService(
   final Pool<void> _pool,
-  final AuthRepository _authRepository,
+  final AuthService _auth,
   final PlayerInviteRepository _invites, {
   required final RegistrationMode registrationMode,
-
-  /// How long the session lasts that starts here.
-  required final Duration _sessionLength,
   final PasswordHasher hasher = const PasswordHasher(),
   HashQueue? hashes,
   final DateTime Function() clock = DateTime.now,
@@ -174,39 +171,11 @@ RETURNING account_id'''),
       );
     }
 
-    final now = clock();
-    final device = await _resolveDevice(deviceToken, now);
-    final sessionToken = newSecretToken();
-    final idHash = hashSecretToken(sessionToken);
-    final started = await _authRepository.createSession(
-      created,
-      idHash: idHash,
-      deviceHash: hashSecretToken(device),
-      now: now,
-      expiresAt: now.add(_sessionLength),
-      deviceExpiresAt: now.add(AuthService.deviceMemory),
-    );
-    final session = started
-        ? await _authRepository.useSession(idHash, now)
-        : null;
-    if (session == null) {
-      return Err(sessionEnded);
+    final started = await _auth.enter(created, deviceToken: deviceToken);
+    if (started.isOk) {
+      attempt.succeed();
     }
-    attempt.succeed();
-    return Ok(
-      NewSession(session: session, token: sessionToken, deviceToken: device),
-    );
-  }
-
-  Future<String> _resolveDevice(String? deviceToken, DateTime now) async {
-    if (deviceToken == null) {
-      return newSecretToken();
-    }
-    final accounts = await _authRepository.accountsOnDevice(
-      hashSecretToken(deviceToken),
-      now,
-    );
-    return accounts.isEmpty ? newSecretToken() : deviceToken;
+    return started;
   }
 }
 
