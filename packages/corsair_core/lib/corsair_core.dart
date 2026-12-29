@@ -9,6 +9,7 @@ export 'src/arena/arena_run.dart';
 export 'src/bot_network.dart';
 export 'src/bot_player.dart';
 export 'src/bot_style.dart';
+export 'src/bot_thinker.dart';
 export 'src/bot_thoughts.dart';
 export 'src/card_catalog.dart';
 export 'src/card_facts.dart';

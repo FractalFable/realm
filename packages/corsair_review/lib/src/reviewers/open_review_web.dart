@@ -87,6 +87,7 @@ Stream<ReviewNews> _worker(JSString cards, ReviewJob job) {
           }).toJS
           ..onerror = ((Event _) => lose('The browser could not run it.')).toJS
           ..postMessage(cards)
+          ..postMessage(''.toJS)
           ..postMessage(jsonEncode(job).toJS);
       } on Object catch (error) {
         lose('$error');

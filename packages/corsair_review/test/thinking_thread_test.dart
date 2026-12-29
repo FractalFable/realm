@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_review/corsair_review.dart';
-import 'package:corsair_review/src/coach/thread_coach.dart';
+import 'package:corsair_review/src/thread/thinking_thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support.dart';
+import 'support.dart';
 
 void main() {
   final record = playedMatch(actions: 12);
@@ -41,6 +41,52 @@ void main() {
     expect((await answers[2])!.toJson(), expected);
     // The other player has nothing to choose.
     expect(await coach.advise(record, seat.opponent), isNull);
+  });
+
+  group('a bot', () {
+    const kind = (difficulty: BotDifficulty.planning, style: BotStyle.balanced);
+    final move = MatchBot(catalog).decideIn(record, seat, kind).toJson();
+
+    test('makes the same move on another thread', () async {
+      final bot = openBotThinker(catalog);
+      addTearDown(bot.close);
+      final wrong = bot.decide(broken, .p1, kind);
+      unawaited(expectLater(wrong, throwsStateError));
+      expect((await bot.decide(record, seat, kind)).toJson(), move);
+    });
+
+    test('starts its thread at once, and does without if it must', () async {
+      late void Function(String reason) lose;
+      final asked = <ThreadQuestion>[];
+      final bot = ThreadBot(catalog, ({required onAnswer, required onLost}) {
+        lose = onLost;
+        return (ask: asked.add, close: () {});
+      });
+      addTearDown(bot.close);
+      lose('gone');
+      expect((await bot.decide(record, seat, kind)).toJson(), move);
+      expect(asked, isEmpty);
+      final none = ThreadBot(
+        catalog,
+        ({required onAnswer, required onLost}) => throw UnsupportedError('no'),
+      );
+      addTearDown(none.close);
+      expect((await none.decide(record, seat, kind)).toJson(), move);
+    });
+
+    test('a question keeps all that it asks', () {
+      final question = ThreadQuestion(
+        record: record,
+        seat: .p2,
+        kind: (difficulty: .planning, style: .aggressive),
+      ).toJson();
+      final read = ThreadQuestion.fromJson(question);
+      expect(read.toJson(), question);
+      expect(read.kind, (
+        difficulty: BotDifficulty.planning,
+        style: BotStyle.aggressive,
+      ));
+    });
   });
 
   test('does the work of a lost thread itself', () async {

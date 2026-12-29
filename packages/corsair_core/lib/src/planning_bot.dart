@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
@@ -176,7 +177,21 @@ class const PlanningWeights({
   ];
 
   /// Rounds all numbers, because more digits say nothing.
-  Map<String, Object?> toJson() {
+  Map<String, Object?> toJson() => _toJson(withNetwork: true);
+
+  /// [toJson] as text. See [CardCatalog.jsonPieces].
+  Iterable<String> get jsonPieces sync* {
+    final rest = jsonEncode(_toJson(withNetwork: false));
+    if (network case final network?) {
+      yield '{"network":';
+      yield* network.jsonPieces;
+      yield ',${rest.substring(1)}';
+    } else {
+      yield rest;
+    }
+  }
+
+  Map<String, Object?> _toJson({required bool withNetwork}) {
     double round(double value) => (value * 1000).round() / 1000;
     return {
       'features': {
@@ -193,7 +208,7 @@ class const PlanningWeights({
           for (final MapEntry(:key, :value) in cards.entries)
             key: [round(value.hand), round(value.play)],
         },
-      'network': ?network?.toJson(),
+      if (withNetwork) 'network': ?network?.toJson(),
       'judge': ?judge?.toJson(),
       if (isFree) 'isFree': true,
     };

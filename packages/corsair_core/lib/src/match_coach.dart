@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'bot_thoughts.dart';
 import 'card_catalog.dart';
 import 'deck.dart';
+import 'followed_match.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 import 'planning_bot.dart';
@@ -60,7 +61,7 @@ class const CoachIdea({
   @override
   bool operator ==(Object other) =>
       other is CoachIdea &&
-      MatchCoach._isSame(other.action, action) &&
+      isSameAction(other.action, action) &&
       other.move == move &&
       other.chance == chance;
 
@@ -149,70 +150,16 @@ class MatchCoach {
   /// A win in this turn that is less likely is not worth a word.
   static const _leastToWin = 0.5;
 
-  (ReplayRecord, GameState)? _last;
+  late final _match = FollowedMatch(_engine);
 
   /// How many actions [adviseIn] has played so far.
   @visibleForTesting
-  int replayed = 0;
+  int get replayed => _match.replayed;
 
   /// [advise] after all actions of [record]. If it goes on from the one before,
   /// only the new actions are played.
-  CoachAdvice? adviseIn(ReplayRecord record, PlayerSeat seat) {
-    final state = _stateAfter(record);
-    _last = (record, state);
-    return advise(state, seat);
-  }
-
-  GameState _stateAfter(ReplayRecord record) {
-    final (state, done) = switch (_last) {
-      (final last, final state) when _goesOnFrom(last, record) => (
-        state,
-        last.actions.length,
-      ),
-      _ => (
-        _engine
-            .createMatch(
-              matchId: record.matchId,
-              p1Deck: record.p1Deck,
-              p2Deck: record.p2Deck,
-              seed: record.seed,
-              terms: record.terms,
-            )
-            .valueOrNull,
-        0,
-      ),
-    };
-    var now = state;
-    for (final ReplayActionEntry(:actor, :action) in record.actions.skip(
-      done,
-    )) {
-      replayed++;
-      now = now == null
-          ? null
-          : _engine.applyAction(now, actor, action).valueOrNull;
-    }
-    return now ?? (throw StateError('The match cannot be played again.'));
-  }
-
-  static bool _goesOnFrom(ReplayRecord last, ReplayRecord record) =>
-      last.matchId == record.matchId &&
-      last.seed == record.seed &&
-      last.terms == record.terms &&
-      _isSameDeck(last.p1Deck, record.p1Deck) &&
-      _isSameDeck(last.p2Deck, record.p2Deck) &&
-      last.actions.length <= record.actions.length &&
-      last.actions.indexed.every(
-        (entry) =>
-            entry.$2.actor == record.actions[entry.$1].actor &&
-            _isSame(entry.$2.action, record.actions[entry.$1].action),
-      );
-
-  /// Another thread gets a copy of the record with each question.
-  static bool _isSameDeck(DeckList a, DeckList b) =>
-      identical(a, b) || a.toJson().toString() == b.toJson().toString();
-
-  static bool _isSame(GameAction a, GameAction b) =>
-      identical(a, b) || a.toJson().toString() == b.toJson().toString();
+  CoachAdvice? adviseIn(ReplayRecord record, PlayerSeat seat) =>
+      advise(_match.after(record), seat);
 
   /// What the player at [seat] could do in [state], or `null` if they have
   /// nothing to choose. The same state always gives the same advice.
@@ -246,7 +193,7 @@ class MatchCoach {
     final finish = canWin ? _rules.chooseLethal(state, seat, legal) : null;
     if (finish != null) {
       moves
-        ..removeWhere((move) => _isSame(move, finish))
+        ..removeWhere((move) => isSameAction(move, finish))
         ..insert(0, finish);
     }
     final compared = moves.take(mostIdeas).toList();
@@ -304,7 +251,7 @@ class MatchCoach {
       final allowed = _rules.withoutWaste(legal, state, seat);
       useful = [
         for (final move in liked)
-          if (allowed.any((action) => _isSame(action, move))) move,
+          if (allowed.any((action) => isSameAction(action, move))) move,
       ];
       if (useful.isEmpty) useful = allowed;
     } else {

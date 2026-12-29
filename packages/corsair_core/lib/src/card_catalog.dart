@@ -2062,7 +2062,27 @@ class CardPackManifest {
   final List<StarterDeck> starterDecks;
 
   /// Encodes this manifest to JSON.
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson() => _toJson(isWhole: true);
+
+  /// [toJson] as text. See [CardCatalog.jsonPieces].
+  Iterable<String> get jsonPieces sync* {
+    yield '{"cards":[';
+    const most = 100;
+    for (var from = 0; from < cards.length; from += most) {
+      yield [for (final card in cards.skip(from).take(most)) jsonEncode(card)]
+          .join(',');
+      if (from + most < cards.length) yield ',';
+    }
+    yield ']';
+    if (bot case final bot?) {
+      yield ',"bot":';
+      yield* bot.jsonPieces;
+    }
+    yield ',${jsonEncode(_toJson(isWhole: false)).substring(1)}';
+  }
+
+  /// Without the parts that take long, unless it [isWhole].
+  Map<String, Object?> _toJson({required bool isWhole}) => {
     'packId': packId,
     'name': name,
     'version': version,
@@ -2070,14 +2090,14 @@ class CardPackManifest {
     if (resourceLabel != (rules?.words ?? const GameWords()).energy)
       'resourceLabel': resourceLabel,
     if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
-    'cards': [for (final c in cards) c.toJson()],
+    if (isWhole) 'cards': [for (final c in cards) c.toJson()],
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
     if (formats.isNotEmpty) 'formats': [for (final f in formats) f.toJson()],
     if (voyage case final voyage?) 'voyage': voyage.toJson(),
     if (learning.isNotEmpty)
       'learning': [for (final path in learning) path.toJson()],
-    'bot': ?bot?.toJson(),
+    if (isWhole) 'bot': ?bot?.toJson(),
     'results': ?results?.toJson(),
     'prices': ?prices?.toJson(),
     'rules': ?rules?.toJson(),
@@ -2214,6 +2234,21 @@ class CardCatalog {
     'resourceLabel': manifest.resourceLabel,
     if (!identical(rules, GameRules.builtIn)) 'rules': rules.toJson(),
   };
+
+  /// [toJson] as text, in pieces that each take only a moment. A page can do
+  /// other things between them, which is why each is made when it is asked for.
+  Iterable<String> get jsonPieces sync* {
+    yield '{"packs":[';
+    for (final (i, pack) in packs.indexed) {
+      if (i > 0) yield ',';
+      yield* pack.jsonPieces;
+    }
+    final rest = jsonEncode({
+      'resourceLabel': manifest.resourceLabel,
+      if (!identical(rules, GameRules.builtIn)) 'rules': rules.toJson(),
+    });
+    yield '],${rest.substring(1)}';
+  }
 
   /// This catalog, in which [card] can be looked up too: a stand-in for one
   /// that a player cannot see.
