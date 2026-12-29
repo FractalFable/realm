@@ -82,7 +82,8 @@ Widget _actionButton(
   );
 }
 
-/// What an option means that the engine calls [label]: some do nothing.
+/// What an option means that the engine calls [label]. Its ways to do nothing
+/// are No, None, and none of a number, such as 'No Energy'.
 InkButtonKind _kindOfOption(String label) =>
     label == 'No' || label == 'None' || label.startsWith('No ') ? .no : .go;
 

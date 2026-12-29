@@ -346,6 +346,61 @@ void main() {
     );
   });
 
+  testWidgets('every kind of answer has its color', (tester) async {
+    Future<void> expectKinds(
+      PendingPrompt prompt,
+      Map<String, InkButtonKind> kinds,
+    ) async {
+      // A phone has all of them in its bar.
+      await show(
+        tester,
+        start.copyWith(pendingPrompt: prompt),
+        size: const Size(390, 844),
+      );
+      for (final MapEntry(:key, :value) in kinds.entries) {
+        expect(tester.widget<InkButton>(_key(key)).kind, value, reason: key);
+      }
+    }
+
+    await expectKinds(const ChooseTurnOrderPrompt(player: .p1), const {
+      'corsair_go_first': .go,
+      'corsair_go_second': .other,
+    });
+    await expectKinds(const MulliganPrompt(player: .p1), const {
+      'corsair_keep_hand': .go,
+      'corsair_mulligan': .other,
+    });
+    await expectKinds(
+      ChooseOptionPrompt(
+        player: .p1,
+        controller: .p1,
+        sourceInstanceId: leader,
+        abilityId: 'a',
+        labels: const ['2 Energy', '1 Energy', 'No Energy'],
+        howMany: true,
+      ),
+      const {
+        'corsair_option_0': .go,
+        'corsair_option_1': .go,
+        'corsair_option_2': .no,
+      },
+    );
+    await expectKinds(search.pendingPrompt!, const {
+      'corsair_take_none': .no,
+      'corsair_pick_confirm': .go,
+    });
+    // Nothing is chosen yet.
+    final take = _key('corsair_pick_confirm');
+    Color plate() => tester
+        .widget<InkPlate>(
+          find.descendant(of: take, matching: find.byType(InkPlate)),
+        )
+        .color;
+    expect(plate(), InkColors.ink);
+    await tap(tester, 'corsair_pick_${revealed[1].instanceId}');
+    expect(plate(), InkColors.yellow);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('a question has a color for each answer in $brightness', (
       tester,
@@ -534,7 +589,7 @@ void main() {
       );
     }
 
-    final first = _key('corsair_pick_${revealed.first.instanceId}');
+    final first = _key('corsair_pick_${revealed[1].instanceId}');
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
