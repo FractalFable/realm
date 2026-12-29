@@ -54,6 +54,27 @@ enum CardType {
   }
 }
 
+/// How hard a card is to find in packs, from the most common on. The rules of a
+/// match never look at it.
+enum CardRarity {
+  common,
+  uncommon,
+  rare,
+  superRare,
+  secretRare;
+
+  /// Parses a [CardRarity] case-insensitively from [name].
+  static CardRarity fromName(String name) {
+    final lower = name.trim().toLowerCase();
+    for (final value in values) {
+      if (value.name.toLowerCase() == lower) {
+        return value;
+      }
+    }
+    throw ArgumentError.value(name, 'rarity', 'Unknown CardRarity.');
+  }
+}
+
 /// Core keyword abilities recognized natively by the combat engine.
 enum CardKeyword {
   rush,
@@ -242,6 +263,7 @@ class CardDefinition {
     List<CardAbility> abilities = const [],
     String? imagePath,
     String setCode = '',
+    CardRarity? rarity,
     bool isUnfinished = false,
     CardChanges? changes,
   }) {
@@ -308,6 +330,7 @@ class CardDefinition {
       abilities: List.unmodifiable(abilities),
       imagePath: imagePath,
       setCode: setCode.isEmpty ? _inferSetCode(cleanId) : setCode,
+      rarity: rarity,
       isUnfinished: isUnfinished,
       changes: changes,
     );
@@ -331,6 +354,7 @@ class CardDefinition {
     required this.abilities,
     required this.imagePath,
     required this.setCode,
+    required this.rarity,
     required this.isUnfinished,
     this.changes,
   });
@@ -366,6 +390,10 @@ class CardDefinition {
       ],
       imagePath: json['imagePath'] as String?,
       setCode: (json['setCode'] as String?) ?? '',
+      rarity: switch (json['rarity']) {
+        null => null,
+        final name => CardRarity.fromName(name as String),
+      },
       isUnfinished: (json['unfinished'] as bool?) ?? false,
     );
   }
@@ -374,7 +402,7 @@ class CardDefinition {
   static const Set<String> jsonKeys = {
     'id', 'name', 'type', 'colors', 'cost', 'power', 'life', 'counter', //
     'attributes', 'traits', 'keywords', 'effectText', 'triggerText',
-    'abilities', 'imagePath', 'setCode', 'unfinished',
+    'abilities', 'imagePath', 'setCode', 'rarity', 'unfinished',
   };
 
   /// Unique printing ID (e.g. `SET01-001` or `SET01-001_p1`).
@@ -428,6 +456,10 @@ class CardDefinition {
   /// Expansion/set code (e.g. `EX01`, `EX01`, `SET01`).
   final String setCode;
 
+  /// How hard it is to find, or `null` if its pack does not say, as for a card
+  /// that is not in packs.
+  final CardRarity? rarity;
+
   /// Whether the [abilities] leave out something that the card says. The table
   /// tells the players when it is played.
   final bool isUnfinished;
@@ -463,6 +495,7 @@ class CardDefinition {
     abilities: abilities,
     imagePath: imagePath,
     setCode: setCode,
+    rarity: rarity,
     isUnfinished: isUnfinished,
     changes: CardChanges(pictured: pictured),
   );
@@ -1625,6 +1658,7 @@ class CardDefinition {
       'abilities': [for (final a in abilities) a.toJson()],
     if (imagePath != null) 'imagePath': imagePath,
     'setCode': setCode,
+    'rarity': ?rarity?.name,
     if (isUnfinished) 'unfinished': true,
   };
 
