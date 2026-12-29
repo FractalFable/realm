@@ -344,6 +344,12 @@ class _TavernGuestAppState extends State<TavernGuestApp> {
                 ],
                 body: MenuScreen(
                   language: _language,
+                  // Nothing goes from a cart without a word. Whoever orders it
+                  // hears why it is gone.
+                  canTake: canOrder
+                      ? (context, menu) =>
+                            context.read<CartCubit>().isSameWith(menu)
+                      : null,
                   itemAction: canOrder
                       ? (menu, item) => switch (menu.groupsOf(item)) {
                           [] => QuantityButtons(

@@ -181,6 +181,9 @@ class CartCubit extends Cubit<CartState> {
     }
   }
 
+  /// Whether everything in the cart is on [menu] at the same price.
+  bool isSameWith(MenuDto menu) => state.cart.withMenu(menu) == state.cart;
+
   /// Takes over what [menu] says about the items in the cart.
   void updateMenu(MenuDto menu) {
     _menu = menu;

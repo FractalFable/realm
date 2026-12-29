@@ -52,6 +52,27 @@ class WeeklyHoursDto({
     });
   }
 
+  /// These hours as text, such as `Mon–Fri 11:00–15:00`, with short names of the
+  /// days from Monday in [names].
+  String describe(List<String> names) {
+    final runs = <List<int>>[];
+    for (final Weekday(:index) in days) {
+      if (runs.isNotEmpty && runs.last.last == index - 1) {
+        runs.last.add(index);
+      } else {
+        runs.add([index]);
+      }
+    }
+    final when = [
+      for (final run in runs)
+        if (run.length > 2)
+          '${names[run.first]}–${names[run.last]}'
+        else
+          for (final day in run) names[day],
+    ].join(', ');
+    return '$when ${hours.opens}–${hours.closes}';
+  }
+
   /// Serializes this to JSON.
   Map<String, Object?> toJson() => {
     'days': [for (final day in days) day.name],

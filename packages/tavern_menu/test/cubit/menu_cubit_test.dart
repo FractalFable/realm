@@ -55,6 +55,54 @@ void main() {
     ],
   );
 
+  group('a refresh', () {
+    final other = MenuDto(categories: [sampleMenu.categories.last]);
+    final newer = Future.value(Ok<MenuDto, ApiError>(other));
+
+    blocTest<MenuCubit, MenuState>(
+      'replaces the menu without a spinner, and keeps the filter',
+      build: () => MenuCubit(FakeMenuRepository([ok, newer])),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.toggleAvoided(.milk);
+        await cubit.refresh();
+      },
+      skip: 3,
+      expect: () => [
+        MenuReady(other, avoided: const {.milk}),
+      ],
+    );
+
+    blocTest<MenuCubit, MenuState>(
+      'changes nothing if it fails, or the answer is no',
+      build: () => MenuCubit(
+        FakeMenuRepository([ok, Future.value(Err(offline)), newer]),
+      ),
+      act: (cubit) async {
+        await cubit.refresh(); // There is nothing to replace yet.
+        await cubit.load();
+        await cubit.refresh();
+        await cubit.refresh(canTake: (menu) => menu != other);
+      },
+      expect: () => [const MenuLoading(), MenuReady(sampleMenu)],
+    );
+
+    test('that is late does not undo a newer answer', () async {
+      final late = Completer<ApiResult<MenuDto>>();
+      final cubit = MenuCubit(FakeMenuRepository([ok, late.future, newer]));
+      addTearDown(cubit.close);
+      await cubit.load();
+      final refreshing = cubit.refresh();
+      await cubit.refresh(); // One at a time.
+      await cubit.load();
+      late.complete(Ok(sampleMenu));
+      await refreshing;
+      expect(cubit.state, MenuReady(other));
+      await cubit.refresh(); // The next one still works.
+      expect(cubit.state, MenuReady(other));
+    });
+  });
+
   test('keeps hiding the allergen after the menu is fetched again', () async {
     final cubit = MenuCubit(FakeMenuRepository([ok, ok]));
     addTearDown(cubit.close);

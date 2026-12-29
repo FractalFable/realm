@@ -84,6 +84,23 @@ void main() {
     }
   });
 
+  test('have a short text', () {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    for (final (days, text) in <(Set<Weekday>, String)>[
+      ({.monday}, 'Mon'),
+      ({.saturday, .sunday}, 'Sat, Sun'),
+      ({.monday, .tuesday, .wednesday, .friday}, 'Mon–Wed, Fri'),
+      ({.sunday, .monday}, 'Mon, Sun'),
+      ({...Weekday.values}, 'Mon–Sun'),
+    ]) {
+      final hours = WeeklyHoursDto(
+        days: days,
+        hours: .parse(opens: '22:00', closes: '02:00'),
+      );
+      expect(hours.describe(names), '$text 22:00–02:00');
+    }
+  });
+
   test('a category has only so many', () {
     final category = _menu.categories.first;
     List<WeeklyHoursDto> some(int count) => .filled(count, _lunch.first);

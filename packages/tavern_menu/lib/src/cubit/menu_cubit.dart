@@ -46,12 +46,15 @@ final class MenuReady extends MenuState {
   /// Allergens the guest wants to avoid.
   final Set<Allergen> avoided;
 
-  /// Categories that still have items after filtering.
+  /// Categories that still have items after filtering. Those that are served now
+  /// come first.
   late final List<MenuCategoryDto> visibleCategories = [
-    for (final category in menu.categories)
-      if (category.items.where(_isAllowed).toList() case final items
-          when items.isNotEmpty)
-        category.copyWith(items: items),
+    for (final isServedNow in [true, false])
+      for (final category in menu.categories)
+        if (category.isServedNow == isServedNow)
+          if (category.items.where(_isAllowed).toList() case final items
+              when items.isNotEmpty)
+            category.copyWith(items: items),
   ];
 
   /// Allergens that appear on the menu, in legal order.
@@ -76,7 +79,7 @@ final class MenuReady extends MenuState {
     bool isFree(Set<Allergen> allergens) =>
         allergens.intersection(avoided).isEmpty;
     // An item that is sold out stays, so there the sold-out options count too.
-    final isSoldOut = !menu.canOrder(item);
+    final isSoldOut = !menu.canOrder(item, atAnyTime: true);
     return isFree(item.allergens) &&
         menu
             .groupsOf(item)
@@ -111,6 +114,7 @@ class MenuCubit extends Cubit<MenuState> {
 
   final MenuRepository _repository;
   int _latestLoad = 0;
+  bool _isRefreshing = false;
   Set<Allergen> _avoided = const {};
 
   /// Fetches the menu again, keeping the avoided allergens. If called again meanwhile, only the last call counts.
@@ -127,6 +131,25 @@ class MenuCubit extends Cubit<MenuState> {
         onErr: MenuFailure.new,
       ),
     );
+  }
+
+  /// Fetches the menu again behind the one that the guest sees, because things
+  /// come and go with the time of day. A menu that did not arrive changes
+  /// nothing, and neither does one that [canTake] says no to.
+  Future<void> refresh({bool Function(MenuDto menu)? canTake}) async {
+    if (_isRefreshing || state is! MenuReady) {
+      return;
+    }
+    _isRefreshing = true;
+    final lastLoad = _latestLoad;
+    final result = await _repository.fetch();
+    _isRefreshing = false;
+    if (isClosed || lastLoad != _latestLoad) {
+      return;
+    }
+    if (result case Ok(value: final menu) when canTake?.call(menu) ?? true) {
+      emit(MenuReady(menu, avoided: _avoided));
+    }
   }
 
   /// Starts or stops hiding items that contain [allergen].

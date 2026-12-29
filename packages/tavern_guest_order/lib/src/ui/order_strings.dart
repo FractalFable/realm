@@ -39,6 +39,9 @@ enum OrderStrings {
         'We did not get an answer, so your order may or may not have arrived. '
         'Send it again to find out. You will not get it twice.',
     sendAgain: 'Send again',
+    notServed:
+        'Something in your order is not served at this time. '
+        'Please check your order and place it again.',
     menuChanged:
         'The menu has changed: something is sold out or has a new price. '
         'Please check your order and place it again.',
@@ -121,6 +124,9 @@ enum OrderStrings {
         'Odgovora nismo dobili, zato ne vemo, ali je naročilo prispelo. '
         'Pošljite ga znova, da preverite. Ne boste ga dobili dvakrat.',
     sendAgain: 'Pošlji znova',
+    notServed:
+        'Nekaj v vašem naročilu ob tem času ni na voljo. '
+        'Preverite naročilo in ga oddajte znova.',
     menuChanged:
         'Meni se je spremenil: nekaj je razprodano ali ima novo ceno. '
         'Preverite naročilo in ga oddajte znova.',
@@ -204,6 +210,9 @@ enum OrderStrings {
         'Bestellung angekommen ist. Senden Sie sie noch einmal, um es zu '
         'erfahren. Sie bekommen sie nicht doppelt.',
     sendAgain: 'Noch einmal senden',
+    notServed:
+        'Etwas in Ihrer Bestellung gibt es um diese Zeit nicht. '
+        'Bitte prüfen Sie Ihre Bestellung und schicken Sie sie noch einmal.',
     menuChanged:
         'Die Karte hat sich geändert: Etwas ist ausverkauft oder hat einen '
         'neuen Preis. Bitte prüfen Sie Ihre Bestellung und schicken Sie sie '
@@ -306,6 +315,9 @@ enum OrderStrings {
         'è arrivato. Invialo di nuovo per scoprirlo. Non lo riceverai due '
         'volte.',
     sendAgain: 'Invia di nuovo',
+    notServed:
+        'Qualcosa nel tuo ordine non è disponibile a quest’ora. '
+        'Controlla il tuo ordine e invialo di nuovo.',
     menuChanged:
         'Il menù è cambiato: qualcosa è esaurito o ha un nuovo prezzo. '
         'Controlla il tuo ordine e invialo di nuovo.',
@@ -393,6 +405,9 @@ enum OrderStrings {
         'Nismo dobili odgovor pa ne znamo je li narudžba stigla. Pošaljite je '
         'ponovno da provjerite. Nećete je dobiti dvaput.',
     sendAgain: 'Pošalji ponovno',
+    notServed:
+        'Nešto u vašoj narudžbi trenutačno nije dostupno. '
+        'Provjerite narudžbu i pošaljite je ponovno.',
     menuChanged:
         'Jelovnik se promijenio: nešto je rasprodano ili ima novu cijenu. '
         'Provjerite narudžbu i pošaljite je ponovno.',
@@ -470,6 +485,7 @@ enum OrderStrings {
     required this.sending,
     required this.unsure,
     required this.sendAgain,
+    required this.notServed,
     required this.menuChanged,
     required this.tableGone,
     required this.takeawayBusy,
@@ -581,6 +597,9 @@ enum OrderStrings {
 
   /// Label of the button that sends the same order again.
   final String sendAgain;
+
+  /// Shown when the order came too early or too late for something in it.
+  final String notServed;
 
   /// Shown when the menu is not what the guest saw.
   final String menuChanged;
@@ -858,6 +877,7 @@ enum OrderStrings {
     ApiError(fieldErrors: {'venueCode': 'missing'}) => badCode,
     ApiError(fieldErrors: {'venueCode': 'blocked'}) => codeBlocked,
     ApiError(fieldErrors: {'venueCode': _}) => wrongCode,
+    ApiError(fieldErrors: {'items': 'notServed'}) => notServed,
     ApiError(code: .conflict) => menuChanged,
     ApiError(code: .notFound) => tableGone,
     _ => refused,

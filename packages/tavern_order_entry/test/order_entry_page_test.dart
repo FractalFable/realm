@@ -68,10 +68,22 @@ void main() {
     repository.menu = all.copyWith(
       categories: [
         for (final category in all.categories)
-          category.copyWith(isServedNow: false),
+          category.copyWith(
+            hours: [
+              WeeklyHoursDto(
+                days: const {.saturday, .sunday},
+                hours: .parse(opens: '11:00', closes: '15:00'),
+              ),
+            ],
+            isServedNow: false,
+          ),
       ],
     );
     await pump(tester);
+    expect(
+      find.text('Guests cannot order this now · Sat, Sun 11:00–15:00'),
+      findsOneWidget,
+    );
     await tap(tester, 'item_lager');
     expect(cubit.state.cart.count, 1);
     await cubit.loadMenu();
