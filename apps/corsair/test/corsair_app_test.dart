@@ -288,6 +288,9 @@ void main() {
     await tried.read<TableCubit>().concede();
     await tester.pump(const Duration(seconds: 1));
     expect(logs.ids, hasLength(1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(key('corsair_match_end_close'));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(key('corsair_back_to_review'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Match review: '), findsOneWidget);

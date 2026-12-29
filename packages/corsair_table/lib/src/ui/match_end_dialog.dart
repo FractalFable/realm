@@ -15,7 +15,7 @@ import 'banner_letters.dart';
 import 'checkpoint_dialog.dart';
 
 /// Tells the player that the match of [active] has just ended, a moment after
-/// the last blow was seen on [child].
+/// the last blow was seen on the table.
 ///
 /// A match that is already over when it opens has been told before, and the end
 /// of a replay is none.
@@ -31,7 +31,10 @@ class const MatchEndNotice({
   /// How much of a page of some size is on the right of the table. The news is
   /// over the middle of the table, not of the page.
   required final double Function(Size page) besidesTable,
-  required final Widget child,
+
+  /// Builds the table. While `isNews`, the player has yet to read about the end
+  /// and close that, so the table does not tell it first.
+  required final Widget Function({required bool isNews}) builder,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -40,6 +43,9 @@ class const MatchEndNotice({
 
 class _MatchEndNoticeState extends State<MatchEndNotice> {
   Timer? _soon;
+
+  /// Whether the match has ended, and the player has not closed the news yet.
+  bool _isNews = false;
 
   /// Whether the table is still there. The news fades out after it.
   bool _isHere = true;
@@ -67,11 +73,13 @@ class _MatchEndNoticeState extends State<MatchEndNotice> {
     final after = widget.active;
     if (!_isEndOf(after, after.projectedState.matchId)) {
       _soon?.cancel();
+      _isNews = false;
     } else if (before.mode == after.mode &&
         before.projectedState.matchId == after.projectedState.matchId &&
         !before.projectedState.isGameOver) {
       _soon?.cancel();
-      _soon = Timer(matchEndDelay, _show);
+      _isNews = true;
+      _soon = Timer(matchEndDelay, () => unawaited(_show()));
     }
   }
 
@@ -81,27 +89,26 @@ class _MatchEndNoticeState extends State<MatchEndNotice> {
     super.dispose();
   }
 
-  void _show() {
+  Future<void> _show() async {
     final cubit = context.read<TableCubit>();
-    unawaited(
-      showRealmDialog<void>(
-        context: context,
-        builder: (_) => BlocProvider.value(
-          value: cubit,
-          child: _MatchEndDialog(
-            end: widget.active,
-            table: context,
-            exitLabel: widget.exitLabel,
-            onExit: widget.onExit,
-            besidesTable: _besidesTable,
-          ),
+    await showRealmDialog<void>(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: cubit,
+        child: _MatchEndDialog(
+          end: widget.active,
+          table: context,
+          exitLabel: widget.exitLabel,
+          onExit: widget.onExit,
+          besidesTable: _besidesTable,
         ),
       ),
     );
+    if (mounted) setState(() => _isNews = false);
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => widget.builder(isNews: _isNews);
 }
 
 /// Whether [state] still shows the end of the match [matchId].

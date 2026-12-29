@@ -19,6 +19,10 @@ Finder _title(String text) =>
 
 const _bot = 'TheLongestHandleOfAll';
 
+/// What the table itself says about the end, and its buttons.
+final _bar = find.byKey(const ValueKey('corsair_game_over_banner'));
+final _review = find.byKey(const ValueKey('corsair_watch_local_replay'));
+
 void main() {
   final catalog = buildStarterCatalog();
   late FakeMatchSessionRepository server;
@@ -136,12 +140,17 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await startSolo();
       await pumpTable(tester, size: size, brightness: brightness, seed: seed);
+      expect(_bar, findsNothing);
       await cubit.concede();
-      // The table is seen first.
+      // The table is seen first, and does not tell the end before the news.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(_key(''), findsNothing);
+      expect(_bar, findsNothing);
+      expect(_review, findsNothing);
       await wait(tester);
+      expect(_bar, findsNothing);
+      expect(_review, findsNothing);
       expect(_title('You lost'), findsOneWidget);
       expect(find.text('You conceded.'), findsOneWidget);
       expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
@@ -150,9 +159,12 @@ void main() {
       expect(_key(''), findsNothing);
       expect(table().projectedState.isGameOver, isTrue);
       expect(exits, 0);
+      expect(_bar, findsOneWidget);
+      expect(_review, findsOneWidget);
       // Once is enough.
       await wait(tester);
       expect(_key(''), findsNothing);
+      expect(_bar, findsOneWidget);
     });
   }
 
@@ -230,9 +242,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key(''), findsOneWidget);
     expect(exits, 0);
+    expect(_bar, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(_key(''), findsNothing);
+    expect(_bar, findsOneWidget);
     expect(exits, 0);
   });
 
@@ -255,6 +269,8 @@ void main() {
     cubit.stepReplay(1000);
     await wait(tester);
     expect(_key(''), findsNothing);
+    // The end of a replay is no news, so the table says it at once.
+    expect(_bar, findsOneWidget);
   });
 
   testWidgets('a try leads back to where it came from', (tester) async {
@@ -268,7 +284,17 @@ void main() {
     await wait(tester);
     expect(find.textContaining('does not count'), findsOneWidget);
     expect(_key('_exit'), findsNothing);
+    expect(_bar, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_bar, findsOneWidget);
+    expect(find.textContaining('Try over'), findsOneWidget);
+    cubit.tryAgain();
+    await tester.pumpAndSettle();
+    await cubit.concede();
+    await wait(tester);
     await tap(tester, '_try_again');
+    expect(_bar, findsNothing);
     expect(table().isPlaying, isTrue);
     expect(table().isTry, isTrue);
     await cubit.concede();
@@ -281,8 +307,10 @@ void main() {
     await cubit.joinOnlineMatch(matchId: 'online-1');
     server.emit(snapshot(match(isOver: true, winner: .p1, reason: .concede)));
     await pumpTable(tester);
+    expect(_bar, findsOneWidget);
     await wait(tester);
     expect(_key(''), findsNothing);
+    expect(_bar, findsOneWidget);
   });
 
   for (final (viewer, winner, reason, title, why) in const [
@@ -336,6 +364,9 @@ void main() {
       await wait(tester);
       expect(_title(title), findsOneWidget);
       if (why != null) expect(find.text(why), findsOneWidget);
+      expect(_bar, findsNothing);
+      await tap(tester, '_close');
+      expect(_bar, findsOneWidget);
     });
   }
 
@@ -363,6 +394,7 @@ void main() {
     Finder inPopup(String text) =>
         find.descendant(of: _key(''), matching: find.text(text));
     expect(inPopup('Rematch'), findsOneWidget);
+    expect(find.text('Rematch'), findsOneWidget);
     server.emit(message(opponentAsked: true));
     await tester.pumpAndSettle();
     expect(inPopup('$_bot wants a rematch.'), findsOneWidget);

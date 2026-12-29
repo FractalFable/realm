@@ -564,6 +564,7 @@ class const _TableEdges({
     final isTurn = status.key == const ValueKey('corsair_turn_status');
     if (isHolding ||
         isOnPanel ||
+        status.key == _endingKey ||
         isTurn &&
             !hasChosen &&
             status.badges.isEmpty &&

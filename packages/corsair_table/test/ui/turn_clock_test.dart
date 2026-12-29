@@ -103,6 +103,11 @@ void main() {
         ),
       );
       expect(clock, findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('corsair_match_end_close')));
+      await tester.pumpAndSettle();
+      expect(clock, findsNothing);
       expect(find.textContaining('Out of Time'), findsOneWidget);
       expect(tester.takeException(), isNull);
       semantics.dispose();
