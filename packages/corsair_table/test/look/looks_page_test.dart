@@ -150,6 +150,43 @@ void main() {
     expect(preview().isSure, isTrue);
   });
 
+  for (final size in const [Size(1280, 800), Size(390, 844)]) {
+    testWidgets('the arrow comes from the side that is changed at $size', (
+      tester,
+    ) async {
+      await open(tester, size: size);
+      void expectAttack({required bool ofMine, required bool isSure}) {
+        final arrow = tester
+            .widgetList<AttackArrow>(find.byType(AttackArrow))
+            .singleWhere((arrow) => arrow.sample == null);
+        final (from, to) = (arrow.from()!, arrow.to()!);
+        // The own side is the lower one.
+        expect(from.top > to.bottom, ofMine);
+        expect(to.top > from.bottom, !ofMine);
+        // A character attacks the Leader.
+        expect(from.left, greaterThan(to.right));
+        expect(arrow.isSure, isSure);
+      }
+
+      expectAttack(ofMine: true, isSure: true);
+      await tap(tester, 'theirs');
+      expectAttack(ofMine: false, isSure: true);
+      await tap(tester, 'arrow_ray');
+      await tap(tester, 'arrow_color_pink');
+      expectAttack(ofMine: false, isSure: true);
+      // Only the player aims.
+      await tap(tester, 'aim_color_blue');
+      expectAttack(ofMine: true, isSure: false);
+      await tap(tester, 'arrow_color_red');
+      expectAttack(ofMine: false, isSure: true);
+      await tap(tester, 'aim_color_gold');
+      await tap(tester, 'theirs');
+      expectAttack(ofMine: false, isSure: true);
+      await tap(tester, 'mine');
+      expectAttack(ofMine: true, isSure: true);
+    });
+  }
+
   testWidgets('an own picture is added and deleted', (tester) async {
     await open(tester);
     await tap(tester, 'mat_add');
