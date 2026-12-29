@@ -100,19 +100,36 @@ class const EnergyPoolArt({
   );
 }
 
-/// One Energy that was taken from a pool.
+/// One Energy of a pool.
 class const EnergyPieceArt({
   required final EnergyGiving look,
 
   /// Which one it is, so that no two berries are turned the same way.
   required final int index,
+
+  /// Whether it is used up: without its colors, and turned like a rested card.
+  final bool isRested = false,
   super.key,
 }) extends StatelessWidget {
+  static const _gray = ColorFilter.matrix([
+    0.21, 0.72, 0.07, 0, 0, //
+    0.21, 0.72, 0.07, 0, 0, //
+    0.21, 0.72, 0.07, 0, 0, //
+    0, 0, 0, 0.7, 0, //
+  ]);
+
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _PiecePainter(look: look, index: index),
-    size: .infinite,
-  );
+  Widget build(BuildContext context) {
+    final piece = CustomPaint(
+      painter: _PiecePainter(look: look, index: index),
+      size: .infinite,
+    );
+    if (!isRested) return piece;
+    return ColorFiltered(
+      colorFilter: _gray,
+      child: RotatedBox(quarterTurns: 1, child: piece),
+    );
+  }
 }
 
 /// What is seen for a moment when Energy lands on a card.
