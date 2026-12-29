@@ -823,10 +823,7 @@ class NetworkInput {
       }
       if (state.findInPlay(battle.targetInstanceId) case (_, final card)) {
         _addCard(.attacked, card.cardId);
-        put(
-          .leaderIsAttacked,
-          catalog.require(card.cardId).type == .leader ? 1 : 0,
-        );
+        put(.leaderIsAttacked, catalog.of(card).type == .leader ? 1 : 0);
       }
     }
     switch (state.pendingPrompt) {
@@ -893,39 +890,55 @@ class NetworkInput {
     SelectFromRevealedPrompt(:final sourceInstanceId) ||
     ArrangeCardsPrompt(
       :final sourceInstanceId,
-    ) => _openCards(state)[sourceInstanceId]?.cardId,
+    ) => _openCard(state, sourceInstanceId)?.cardId,
     _ => null,
   };
 
-  /// All cards that the player who chooses can see, by instance.
-  Map<String, CardInstance> _openCards(GameState state) {
+  /// The card [id], if the player who chooses can see it.
+  CardInstance? _openCard(GameState state, String? id) {
+    if (id == null) {
+      return null;
+    }
+    CardInstance? among(List<CardInstance> cards) {
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].instanceId == id) {
+          return cards[i];
+        }
+      }
+      return null;
+    }
+
     final prompt = state.pendingPrompt;
-    final chooser = prompt?.player;
-    return {
-      for (final seat in PlayerSeat.values)
-        for (final card in [
-          ...state.cardsInPlay(seat),
-          ...state.boardOf(seat).trash,
-          if (seat == chooser) ...state.boardOf(seat).hand,
-          for (final card in state.boardOf(seat).life)
-            if (card.faceUp) card,
-        ])
-          card.instanceId: card,
-      for (final card in switch (prompt) {
-        SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
-        ArrangeCardsPrompt(:final cards) => cards,
-        _ => const <CardInstance>[],
-      })
-        card.instanceId: card,
+    final shown = switch (prompt) {
+      SelectFromRevealedPrompt(:final revealedCards) => among(revealedCards),
+      ArrangeCardsPrompt(:final cards) => among(cards),
+      _ => null,
     };
+    if (shown != null) {
+      return shown;
+    }
+    for (final seat in PlayerSeat.values) {
+      final board = state.boardOf(seat);
+      final found =
+          among(board.inPlay) ??
+          among(board.trash) ??
+          (seat == prompt?.player ? among(board.hand) : null) ??
+          switch (among(board.life)) {
+            final card? when card.faceUp => card,
+            _ => null,
+          };
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
   }
 
   /// The power that the Event [card] can give to the attacked card.
   int _eventPower(GameState state, CardInstance card) {
     final attacked = state.battle?.targetInstanceId;
     var power = 0;
-    for (final ability
-        in catalog.require(card.cardId).abilitiesFor(.counter).take(1)) {
+    for (final ability in catalog.of(card).abilitiesFor(.counter).take(1)) {
       for (final step in ability.effects) {
         if (step is ModifyPowerEffect &&
             step.delta > 0 &&
@@ -975,11 +988,15 @@ class NetworkInput {
     final own = state.boardOf(seat);
     final other = state.boardOf(seat.opponent);
     final asking = _askingIn(state);
-    final open = state.pendingPrompt == null
-        ? const <String, CardInstance>{}
-        : _openCards(state);
-    CardInstance inHand(String id) =>
-        own.hand.firstWhere((card) => card.instanceId == id);
+    CardInstance inHand(String id) {
+      for (final card in own.hand) {
+        if (card.instanceId == id) {
+          return card;
+        }
+      }
+      throw StateError('$id is not in the hand.');
+    }
+
     final lead = state.battle == null ? null : _leadOf(state);
     for (final move in moves) {
       moveStarts.add(moveFeatures.length);
@@ -1017,7 +1034,7 @@ class NetworkInput {
           final card = inHand(handInstanceId);
           final cost = state.playCost(seat, card, catalog);
           about(.play, card.cardId);
-          add(switch (catalog.require(card.cardId).type) {
+          add(switch (catalog.of(card).type) {
             .event => .playEvent,
             .stage => .playStage,
             _ => .playCharacter,
@@ -1110,7 +1127,10 @@ class NetworkInput {
             // Instances start with the seat that owned them from the start.
             final isOwn = id.startsWith(seat.name);
             add(isOwn ? .chooseOwn : .chooseTheirs);
-            about(isOwn ? .chooseOwn : .chooseTheirs, open[id]?.cardId);
+            about(
+              isOwn ? .chooseOwn : .chooseTheirs,
+              _openCard(state, id)?.cardId,
+            );
             if (state.findInPlay(id) case (final owner, final card)) {
               final power = state.effectivePower(owner, card, catalog) / 5000;
               if (owner == seat) {
@@ -1131,7 +1151,7 @@ class NetworkInput {
           }
         case SelectRevealedCardAction(:final chosenInstanceId):
           add(chosenInstanceId == null ? .takeNothing : .take);
-          about(.take, open[chosenInstanceId]?.cardId);
+          about(.take, _openCard(state, chosenInstanceId)?.cardId);
         case ConfirmAbilityAction(:final use, :final index):
           add(use ? .use : .refuse);
           about(use ? .use : .refuse, switch (state.pendingPrompt) {
@@ -1168,10 +1188,10 @@ class NetworkInput {
         case ArrangeCardsAction(:final top, :final bottom):
           // What comes sooner counts more.
           for (final (i, id) in top.indexed) {
-            about(.top, open[id]?.cardId, 1 / (1 + i));
+            about(.top, _openCard(state, id)?.cardId, 1 / (1 + i));
           }
           for (final id in bottom) {
-            about(.bottom, open[id]?.cardId);
+            about(.bottom, _openCard(state, id)?.cardId);
           }
         case EndMainPhaseAction():
           add(.endTurn);
@@ -1191,14 +1211,24 @@ class NetworkInput {
 /// Runs a [BotNetwork] forward for a [NetworkInput], and keeps the sums for the
 /// trainer.
 class NetworkRun {
-  NetworkRun(this.network);
+  /// [isFixed] promises that nobody changes the numbers of [network] any more.
+  /// It is faster then, and works out exactly the same.
+  NetworkRun(this.network, {bool isFixed = false})
+    : _pairs = isFixed && _NumberPairs.canHold(network.layout)
+          ? _NumberPairs(network)
+          : null;
 
   final BotNetwork network;
+  final _NumberPairs? _pairs;
   late final Float64List firstSums = Float64List(network.layout.first);
   late final Float64List secondSums = Float64List(network.layout.second);
 
   /// Works out both layers for the state in [input].
   void readState(NetworkInput input) {
+    if (_pairs case final pairs?) {
+      pairs.readState(input, firstSums, secondSums);
+      return;
+    }
     final NetworkLayout(:first, :second) = network.layout;
     final values = network.values;
     final layout = network.layout;
@@ -1260,31 +1290,244 @@ class NetworkRun {
   /// about three times as likely to be the best.
   Float64List scoresOf(NetworkInput input) {
     final layout = network.layout;
-    final second = layout.second;
+    final NetworkLayout(:second, :moveAt, :mixAt, :topAt) = layout;
     final values = network.values;
     final result = Float64List(input.moveCount);
-    final mixed = Float64List(second);
+    final mixed = _mixed;
+    // The others would only add 0.
+    final active = _active;
+    var activeCount = 0;
+    for (var j = 0; j < second; j++) {
+      if (secondSums[j] != 0) {
+        active[activeCount++] = j;
+      }
+    }
+    final pairs = _pairs;
+    // Most moves have features in common.
+    _round++;
+    final starts = input.moveStarts;
+    final features = input.moveFeatures;
+    final amounts = input.moveAmounts;
     for (var m = 0; m < result.length; m++) {
       var sum = 0.0;
-      mixed.setAll(0, secondSums);
-      for (var f = input.moveStarts[m]; f < input.moveStarts[m + 1]; f++) {
-        final amount = input.moveAmounts[f];
-        final row = layout.moveRow(input.moveFeatures[f]);
-        final mixRow = layout.mixRow(input.moveFeatures[f]);
-        var part = values[row + second];
-        for (var j = 0; j < second; j++) {
-          part += secondSums[j] * values[row + j];
-          mixed[j] += amount * values[mixRow + j];
-        }
-        sum += part * amount;
+      if (pairs == null) {
+        mixed.setAll(0, secondSums);
       }
+      for (var f = starts[m]; f < starts[m + 1]; f++) {
+        final amount = amounts[f];
+        final feature = features[f];
+        if (_roundOf[feature] != _round) {
+          _roundOf[feature] = _round;
+          final row = moveAt + feature * (second + 1);
+          var part = values[row + second];
+          for (var a = 0; a < activeCount; a++) {
+            final j = active[a];
+            part += secondSums[j] * values[row + j];
+          }
+          _partOf[feature] = part;
+        }
+        if (pairs == null) {
+          final mixRow = mixAt + feature * second;
+          for (var j = 0; j < second; j++) {
+            mixed[j] += amount * values[mixRow + j];
+          }
+        }
+        sum += _partOf[feature] * amount;
+      }
+      pairs?.mix(input, m, secondSums, mixed);
       for (var j = 0; j < second; j++) {
         if (mixed[j] > 0) {
-          sum += mixed[j] * values[layout.topAt + j];
+          sum += mixed[j] * values[topAt + j];
         }
       }
       result[m] = sum;
     }
     return result;
+  }
+
+  late final Float64List _mixed = Float64List(network.layout.second);
+  late final Int32List _active = Int32List(network.layout.second);
+
+  /// What each feature of a move adds by itself, and in which call of
+  /// [scoresOf] that was worked out.
+  late final Float64List _partOf = Float64List(network.layout.moves);
+  late final Int32List _roundOf = Int32List(network.layout.moves);
+  int _round = 0;
+}
+
+/// The numbers of both layers of a [BotNetwork], two in one, because a processor
+/// can add and multiply two at a time.
+///
+/// Every sum is added up in the same order as one by one, so the results are
+/// the same to the last bit. A browser has nothing like that.
+class _NumberPairs {
+  _NumberPairs(BotNetwork network)
+    : _first = network.layout.first ~/ 2,
+      _second = network.layout.second ~/ 2,
+      _denseAt = network.layout.denseAt,
+      _rows = _pairsOf(network.values, 0, network.layout.hiddenAt),
+      _hidden = _pairsOf(
+        network.values,
+        network.layout.hiddenAt,
+        network.layout.valueAt,
+      ),
+      _network = network;
+
+  static const _isWeb = identical(0, 0.0);
+
+  /// Both layers are worked out in steps of eight sums.
+  static bool canHold(NetworkLayout layout) =>
+      !_isWeb && layout.first % 8 == 0 && layout.second % 8 == 0;
+
+  static Float64x2List _pairsOf(Float32List values, int from, int to) {
+    final result = Float64x2List((to - from) ~/ 2);
+    for (var i = 0; i < result.length; i++) {
+      result[i] = Float64x2(values[from + 2 * i], values[from + 2 * i + 1]);
+    }
+    return result;
+  }
+
+  final int _first;
+  final int _second;
+  final int _denseAt;
+
+  /// The rows of the cards and of the dense numbers.
+  final Float64x2List _rows;
+
+  /// What each first sum adds to the second ones, and then what is added to
+  /// each of those anyway.
+  final Float64x2List _hidden;
+
+  final BotNetwork _network;
+
+  /// What each feature of a move adds to each second sum. One that only judges
+  /// tables never needs it.
+  late final Float64x2List _mixes = _pairsOf(
+    _network.values,
+    _network.layout.mixAt,
+    _network.layout.topAt,
+  );
+
+  /// Where the rows are that count now, and how much.
+  final Int32List _places = Int32List(NetworkLayout.dense);
+  final Float64x2List _amounts = Float64x2List(NetworkLayout.dense);
+  late final Int32List _hiddenPlaces = Int32List(_first * 2);
+  late final Float64x2List _hiddenAmounts = Float64x2List(_first * 2);
+
+  void readState(NetworkInput input, Float64List first, Float64List second) {
+    final numbers = _rows;
+    final rows = input.rows;
+    final rowCount = input.rowCount;
+    final dense = input.dense;
+    var count = 0;
+    for (var i = 0; i < dense.length; i++) {
+      if (dense[i] != 0) {
+        _places[count] = _denseAt ~/ 2 + i * _first;
+        _amounts[count++] = Float64x2.splat(dense[i]);
+      }
+    }
+    for (var at = 0; at < _first; at += 4) {
+      var a = Float64x2.zero();
+      var b = Float64x2.zero();
+      var c = Float64x2.zero();
+      var d = Float64x2.zero();
+      for (var r = 0; r < rowCount; r++) {
+        final row = (rows[r] >> 1) + at;
+        a += numbers[row];
+        b += numbers[row + 1];
+        c += numbers[row + 2];
+        d += numbers[row + 3];
+      }
+      for (var i = 0; i < count; i++) {
+        final row = _places[i] + at;
+        final amount = _amounts[i];
+        a += amount * numbers[row];
+        b += amount * numbers[row + 1];
+        c += amount * numbers[row + 2];
+        d += amount * numbers[row + 3];
+      }
+      _write(first, 2 * at, a, b, c, d);
+    }
+
+    final hidden = _hidden;
+    count = 0;
+    for (var i = 0; i < first.length; i++) {
+      if (first[i] > 0) {
+        _hiddenPlaces[count] = i * _second;
+        _hiddenAmounts[count++] = Float64x2.splat(first[i]);
+      }
+    }
+    final added = first.length * _second;
+    final none = Float64x2.zero();
+    for (var at = 0; at < _second; at += 4) {
+      var a = hidden[added + at];
+      var b = hidden[added + at + 1];
+      var c = hidden[added + at + 2];
+      var d = hidden[added + at + 3];
+      for (var i = 0; i < count; i++) {
+        final row = _hiddenPlaces[i] + at;
+        final amount = _hiddenAmounts[i];
+        a += amount * hidden[row];
+        b += amount * hidden[row + 1];
+        c += amount * hidden[row + 2];
+        d += amount * hidden[row + 3];
+      }
+      _write(
+        second,
+        2 * at,
+        a.max(none),
+        b.max(none),
+        c.max(none),
+        d.max(none),
+      );
+    }
+  }
+
+  /// Adds what the features of [move] say to the sums in [second], in [mixed].
+  void mix(
+    NetworkInput input,
+    int move,
+    Float64List second,
+    Float64List mixed,
+  ) {
+    final mixes = _mixes;
+    final features = input.moveFeatures;
+    final amounts = input.moveAmounts;
+    final from = input.moveStarts[move];
+    final to = input.moveStarts[move + 1];
+    for (var at = 0; at < _second; at += 4) {
+      var a = Float64x2(second[2 * at], second[2 * at + 1]);
+      var b = Float64x2(second[2 * at + 2], second[2 * at + 3]);
+      var c = Float64x2(second[2 * at + 4], second[2 * at + 5]);
+      var d = Float64x2(second[2 * at + 6], second[2 * at + 7]);
+      for (var f = from; f < to; f++) {
+        final row = features[f] * _second + at;
+        final amount = Float64x2.splat(amounts[f]);
+        a += amount * mixes[row];
+        b += amount * mixes[row + 1];
+        c += amount * mixes[row + 2];
+        d += amount * mixes[row + 3];
+      }
+      _write(mixed, 2 * at, a, b, c, d);
+    }
+  }
+
+  @pragma('vm:prefer-inline')
+  static void _write(
+    Float64List to,
+    int at,
+    Float64x2 a,
+    Float64x2 b,
+    Float64x2 c,
+    Float64x2 d,
+  ) {
+    to[at] = a.x;
+    to[at + 1] = a.y;
+    to[at + 2] = b.x;
+    to[at + 3] = b.y;
+    to[at + 4] = c.x;
+    to[at + 5] = c.y;
+    to[at + 6] = d.x;
+    to[at + 7] = d.y;
   }
 }

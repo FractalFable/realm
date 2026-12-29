@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -12,7 +13,9 @@ const _maxWorkers = 24;
 /// Something that plays many matches with the cards of [catalog] as fast as
 /// this device can: on all cores but one, which the app itself needs.
 PairPlayer openPairPlayer(CardCatalog catalog) {
-  final cards = catalog.toJson();
+  // A text is shared. Anything else would be copied for each worker, and the app
+  // could not draw for all that time.
+  final cards = jsonEncode(catalog);
   final cores = Platform.numberOfProcessors;
   return PooledPairPlayer(catalog, [
     for (var i = 0; i < math.min(math.max(cores - 1, 1), _maxWorkers); i++)
@@ -21,9 +24,8 @@ PairPlayer openPairPlayer(CardCatalog catalog) {
 }
 
 /// Plays in an isolate, which first gets the cards and then one [MatchPair]
-/// after the other. All of them travel as JSON.
-class _IsolatePairWorker(final Map<String, Object?> _cards)
-    implements PairWorker {
+/// after the other. All of them travel as JSON, the cards as text.
+class _IsolatePairWorker(final String _cards) implements PairWorker {
   final _messages = ReceivePort();
   Isolate? _isolate;
   SendPort? _pairs;
@@ -88,9 +90,11 @@ class _IsolatePairWorker(final Map<String, Object?> _cards)
 
 /// The program of the isolate. It answers with the port for the pairs, and then
 /// each pair with its [MatchupRecord], or with a text if that failed.
-void _playPairs((SendPort, Map<String, Object?>) start) {
+void _playPairs((SendPort, String) start) {
   final (app, cards) = start;
-  final catalog = CardCatalog.fromJson(cards);
+  final catalog = CardCatalog.fromJson(
+    jsonDecode(cards) as Map<String, Object?>,
+  );
   final pairs = ReceivePort();
   app.send(pairs.sendPort);
   pairs.listen((json) {
