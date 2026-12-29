@@ -139,6 +139,17 @@ class const SetCheckpointRequest({
   static const maxPerMatch = 20;
 }
 
+/// Request to end a running match of the player, who loses it.
+@immutable
+class const GiveUpMatchRequest({required final String matchId}) {
+  /// Decodes a [GiveUpMatchRequest] from JSON.
+  factory GiveUpMatchRequest.fromJson(Map<String, Object?> json) =>
+      GiveUpMatchRequest(matchId: json['matchId']! as String);
+
+  /// Encodes this request to JSON.
+  Map<String, Object?> toJson() => {'matchId': matchId};
+}
+
 /// Full deterministic replay payload for playback in `corsair_table`.
 @immutable
 class const MatchReplayResponse({
@@ -725,6 +736,16 @@ const setCheckpoint = Endpoint<SetCheckpointRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// Ends a match of the signed-in player from outside its table: the opponent
+/// wins. One that is over already stays as it is, and that is no error.
+const giveUpMatch = Endpoint<GiveUpMatchRequest, EmptyPayload>.post(
+  '/api/v1/matches/give-up',
+  decodeRequest: GiveUpMatchRequest.fromJson,
+  encodeRequest: _encodeGiveUpMatch,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
 /// Builds the match WebSocket path for [matchId].
 String matchWebSocketPath(String matchId) => '/api/v1/matches/$matchId/ws';
 
@@ -738,6 +759,7 @@ Map<String, Object?> _encodeLiveMatchList(LiveMatchListResponse v) =>
 Map<String, Object?> _encodeActiveMatch(ActiveMatchResponse v) => v.toJson();
 Map<String, Object?> _encodeMatchResults(MatchResultsResponse v) => v.toJson();
 Map<String, Object?> _encodeReplayList(ReplayListResponse v) => v.toJson();
+Map<String, Object?> _encodeGiveUpMatch(GiveUpMatchRequest v) => v.toJson();
 Map<String, Object?> _encodeSetCheckpoint(SetCheckpointRequest v) => v.toJson();
 Map<String, Object?> _encodeGetReplay(GetReplayRequest v) => v.toJson();
 Map<String, Object?> _encodeMatchReplay(MatchReplayResponse v) => v.toJson();

@@ -396,6 +396,19 @@ try {
   for (const player of players) await player.seesNot('Rematch');
   await playUntil(players, 1);
 
+  // Whoever has left can end the match for good, and is asked first.
+  await ana.tap('corsair_back');
+  await ana.tap('corsair_lobby_close_match_button');
+  await ana.sees('Close this match?');
+  await ana.shot('close');
+  await ana.tap('corsair_close_match_confirm');
+  await ana.seesNot('Active Match in Progress');
+  await ana.shot('closed');
+  await ben.until('the end', (things) => things.some(({ id }) => id === 'corsair_match_end_exit'));
+  await ben.tap('corsair_match_end_exit');
+  await ben.sees('Lobby');
+  await ben.seesNot('Active Match in Progress');
+
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));
   console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, and played again');

@@ -679,6 +679,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       onCancelRoom: _roomFor == null
           ? null
           : () => setState(() => _roomFor = null),
+      onLeave: widget.onBack,
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
       isOnPanel: panel != null,

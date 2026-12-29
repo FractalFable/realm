@@ -126,6 +126,9 @@ void main() {
     expect(server.isConnected, isFalse);
   });
 
+  var timesLeft = 0;
+  setUp(() => timesLeft = 0);
+
   Future<void> pumpTable(
     WidgetTester tester, {
     Size size = const Size(1280, 800),
@@ -141,7 +144,10 @@ void main() {
         title: 'Example Realm',
         branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
         brightness: brightness,
-        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+        home: BlocProvider.value(
+          value: cubit,
+          child: GameTableScreen(onBack: () => timesLeft++),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -213,6 +219,16 @@ void main() {
       );
       expect(_key('corsair_rematch'), findsNothing);
       expect(find.text('TheLongestHandleOfAll has left.'), findsOneWidget);
+
+      // On a phone, only the arrow leaves.
+      final close = _key('corsair_close_match');
+      expect(close, size.width < 640 ? findsNothing : findsOneWidget);
+      if (size.width >= 640) {
+        await tester.ensureVisible(close);
+        await tester.pumpAndSettle();
+        await tester.tap(close);
+        expect(timesLeft, 1);
+      }
 
       await hear(
         const MatchRematchMessage(

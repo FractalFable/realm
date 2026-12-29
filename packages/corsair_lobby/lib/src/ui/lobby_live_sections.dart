@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../cubit/lobby_cubit.dart';
 import 'lobby_panel.dart';
 
 /// Formats a raw match [mode] identifier into a user-facing label.
@@ -65,6 +69,48 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
 
   /// Invoked when the player taps Rejoin Match.
   final void Function(String matchId) onRejoin;
+
+  /// Ends the match for good, once the player has said that they mean it.
+  Future<void> _close(BuildContext context) async {
+    // The banner can go while this asks or waits, such as when the match ends.
+    final cubit = context.read<LobbyCubit>();
+    final toasts = RealmToasts.of(context);
+    final isSure = await showRealmDialog<bool>(
+      context: context,
+      builder: (dialogContext) => RealmDialog(
+        key: const ValueKey('corsair_close_match_dialog'),
+        title: const Text('Close this match?'),
+        content: Text(
+          'It is still going on. If you close it, you give up, and '
+          '${activeMatch.opponentHandle} wins.',
+        ),
+        actions: [
+          Semantics(
+            identifier: 'corsair_close_match_cancel',
+            child: RealmButton.quiet(
+              key: const ValueKey('corsair_close_match_cancel'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep It'),
+            ),
+          ),
+          Semantics(
+            identifier: 'corsair_close_match_confirm',
+            child: RealmButton(
+              key: const ValueKey('corsair_close_match_confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Give Up and Close'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (isSure != true || cubit.isClosed) {
+      return;
+    }
+    if (await cubit.giveUpMatch(activeMatch.matchId) case final problem?) {
+      toasts.show('The match did not close. $problem');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +197,14 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
         child: const Text('Rejoin Match'),
       ),
     );
+    final closeButton = Semantics(
+      identifier: 'corsair_lobby_close_match_button',
+      child: RealmButton.outline(
+        key: const ValueKey('corsair_lobby_close_match_button'),
+        onPressed: () => unawaited(_close(context)),
+        child: const Text('Close Match'),
+      ),
+    );
 
     return Semantics(
       liveRegion: true,
@@ -172,7 +226,11 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                   spacing: 12,
                   children: [
                     infoRow,
-                    Align(alignment: .centerStart, child: rejoinButton),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [rejoinButton, closeButton],
+                    ),
                   ],
                 );
               }
@@ -180,6 +238,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                 spacing: 12,
                 children: [
                   Expanded(child: infoRow),
+                  closeButton,
                   rejoinButton,
                 ],
               );

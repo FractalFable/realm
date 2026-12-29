@@ -310,11 +310,12 @@ class MatchService(
   }
 
   /// Applies [action] submitted by [accountId] if authorized, sequence-matched,
-  /// and legal under [GameEngine].
+  /// and legal under [GameEngine]. Without an [expectedSequence], it counts
+  /// whatever has happened meanwhile.
   Future<MatchActionOutcome> submitAction({
     required String matchId,
     required String accountId,
-    required int expectedSequence,
+    required int? expectedSequence,
     required GameAction action,
   }) async {
     final match = await loadMatch(matchId);
@@ -348,7 +349,8 @@ class MatchService(
           ),
         );
       }
-      if (expectedSequence != match.state.sequence) {
+      if (expectedSequence != null &&
+          expectedSequence != match.state.sequence) {
         return MatchActionRejected(
           MatchActionRejectedMessage(
             code: .wrongPhase,
@@ -388,6 +390,38 @@ class MatchService(
           return MatchActionAccepted(match);
       }
     });
+  }
+
+  /// Lets [accountId] give up [matchId], also when nobody is at the table.
+  /// Returns the match, or `null` if it was over already.
+  Future<ApiResult<ActiveMatch?>> giveUp({
+    required String matchId,
+    required String accountId,
+  }) async {
+    final row = await _repository.findById(matchId);
+    if (row == null ||
+        (row.p1AccountId != accountId && row.p2AccountId != accountId)) {
+      return Err(ApiError(code: .notFound, message: 'Match not found.'));
+    }
+    // One that ended with the old cards may not load with the new ones.
+    if (row.isFinished) {
+      return const Ok(null);
+    }
+    final outcome = await submitAction(
+      matchId: matchId,
+      accountId: accountId,
+      expectedSequence: null,
+      action: const ConcedeAction(),
+    );
+    return switch (outcome) {
+      MatchActionAccepted(:final match) => Ok(match),
+      MatchActionRejected(message: MatchActionRejectedMessage(:final code))
+          when code == .matchAlreadyOver =>
+        const Ok(null),
+      MatchActionRejected(:final message) => Err(
+        ApiError(code: .conflict, message: message.message),
+      ),
+    };
   }
 
   /// Keeps that the player at [seat] asked the bot for advice, also after a
