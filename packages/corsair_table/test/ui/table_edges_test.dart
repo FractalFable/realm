@@ -422,12 +422,11 @@ void main() {
     tester,
   ) async {
     final give = _key('corsair_attach_energy');
-    Color paper() =>
-        tester
-            .widget<InkPlate>(
-              find.descendant(of: give, matching: find.byType(InkPlate)),
-            )
-            .color;
+    Color paper() => tester
+        .widget<InkPlate>(
+          find.descendant(of: give, matching: find.byType(InkPlate)),
+        )
+        .color;
     const look = PlayerLook(energyGiving: .button);
     await show(
       tester,
