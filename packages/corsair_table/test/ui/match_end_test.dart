@@ -284,7 +284,17 @@ void main() {
     await wait(tester);
     expect(find.textContaining('does not count'), findsOneWidget);
     expect(_key('_exit'), findsNothing);
+    expect(_bar, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_bar, findsOneWidget);
+    expect(find.textContaining('Try over'), findsOneWidget);
+    cubit.tryAgain();
+    await tester.pumpAndSettle();
+    await cubit.concede();
+    await wait(tester);
     await tap(tester, '_try_again');
+    expect(_bar, findsNothing);
     expect(table().isPlaying, isTrue);
     expect(table().isTry, isTrue);
     await cubit.concede();
