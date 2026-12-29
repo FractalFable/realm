@@ -163,7 +163,7 @@ void main() {
     final (from, to) = (middleOf(other), middleOf(own));
     expect((from.dx - to.dx).abs(), lessThan(1));
     for (final style in ArrowStyle.values) {
-      looks.look = PlayerLook(arrow: style);
+      looks.look = PlayerLook(theirArrow: style);
       await tester.pump(const Duration(milliseconds: 500));
       await _takePicture(tester, 'windows-arrow-${style.name}');
       final layer = tester.renderObject<RenderRepaintBoundary>(

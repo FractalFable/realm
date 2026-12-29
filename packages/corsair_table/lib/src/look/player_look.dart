@@ -302,11 +302,15 @@ class const PlayerLook({
   /// Whether places without a card can be seen.
   final bool showsPlaces = true,
 
-  /// The arrow of every attack, of both players.
+  /// The arrow of the attacks from the side of [mine].
   final ArrowStyle arrow = .map,
 
-  /// The color of an arrow that is on its target.
+  /// The color of [arrow] when it is on its target.
   final ArrowColor arrowColor = .red,
+
+  /// The arrow of the attacks from the side of [theirs], and its color.
+  final ArrowStyle theirArrow = .map,
+  final ArrowColor theirArrowColor = .red,
 
   /// The color of an arrow while the player looks for a target.
   final ArrowColor aimColor = .gold,
@@ -332,6 +336,14 @@ class const PlayerLook({
     showsPlaces: json['places'] != false,
     arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
     arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
+    // There was one arrow for both sides before.
+    theirArrow:
+        ArrowStyle.values.asNameMap()[json['theirArrow'] ?? json['arrow']] ??
+        .map,
+    theirArrowColor:
+        ArrowColor.values.asNameMap()[json['theirArrowColor'] ??
+            json['arrowColor']] ??
+        .red,
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
@@ -349,6 +361,8 @@ class const PlayerLook({
     'places': showsPlaces,
     'arrow': arrow.name,
     'arrowColor': arrowColor.name,
+    'theirArrow': theirArrow.name,
+    'theirArrowColor': theirArrowColor.name,
     'aimColor': aimColor.name,
     'energyGiving': energyGiving.name,
     'appColor': ?appColor?.name,
@@ -359,6 +373,22 @@ class const PlayerLook({
   double get veil => (maxStrength - matStrength) * 0.08;
 
   SideLook side({required bool isMine}) => isMine ? mine : theirs;
+
+  /// The arrow of the attacks from one side.
+  ArrowStyle arrowOf({required bool isMine}) => isMine ? arrow : theirArrow;
+
+  /// The color of [arrowOf] when it is on its target.
+  ArrowColor arrowColorOf({required bool isMine}) =>
+      isMine ? arrowColor : theirArrowColor;
+
+  /// The same with another arrow or color of it for one side.
+  PlayerLook withArrow({
+    required bool isMine,
+    ArrowStyle? style,
+    ArrowColor? color,
+  }) => isMine
+      ? copyWith(arrow: style, arrowColor: color)
+      : copyWith(theirArrow: style, theirArrowColor: color);
 
   /// The same with [look] on one side.
   PlayerLook withSide(SideLook look, {required bool isMine}) =>
@@ -383,6 +413,8 @@ class const PlayerLook({
     bool? showsPlaces,
     ArrowStyle? arrow,
     ArrowColor? arrowColor,
+    ArrowStyle? theirArrow,
+    ArrowColor? theirArrowColor,
     ArrowColor? aimColor,
     EnergyGiving? energyGiving,
     LookColor? Function()? appColor,
@@ -395,6 +427,8 @@ class const PlayerLook({
     showsPlaces: showsPlaces ?? this.showsPlaces,
     arrow: arrow ?? this.arrow,
     arrowColor: arrowColor ?? this.arrowColor,
+    theirArrow: theirArrow ?? this.theirArrow,
+    theirArrowColor: theirArrowColor ?? this.theirArrowColor,
     aimColor: aimColor ?? this.aimColor,
     energyGiving: energyGiving ?? this.energyGiving,
     appColor: appColor == null ? this.appColor : appColor(),
@@ -411,6 +445,8 @@ class const PlayerLook({
       other.showsPlaces == showsPlaces &&
       other.arrow == arrow &&
       other.arrowColor == arrowColor &&
+      other.theirArrow == theirArrow &&
+      other.theirArrowColor == theirArrowColor &&
       other.aimColor == aimColor &&
       other.energyGiving == energyGiving &&
       other.appColor == appColor &&
@@ -425,6 +461,8 @@ class const PlayerLook({
     showsPlaces,
     arrow,
     arrowColor,
+    theirArrow,
+    theirArrowColor,
     aimColor,
     energyGiving,
     appColor,

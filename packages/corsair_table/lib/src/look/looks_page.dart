@@ -42,12 +42,9 @@ class _LooksPageState extends State<_LooksPage> {
   PlayerLooks get _looks => widget.looks;
   PlayerLook get _look => _looks.look;
 
-  /// An attack of the side that is being changed. Only the player aims.
-  Widget get _preview => _Preview(
-    look: _look,
-    isAiming: _isAiming,
-    isMyAttack: _isMine || _isAiming,
-  );
+  /// An attack of the side that is being changed.
+  Widget get _preview =>
+      _Preview(look: _look, isAiming: _isAiming, isMyAttack: _isMine);
 
   void _choose(LookKind kind, LookDesign? design) {
     setState(() => _problem = null);
@@ -302,7 +299,10 @@ class _LooksPageState extends State<_LooksPage> {
         _heading(context, 'Sleeves'),
         ..._designs(context, .sleeve),
         _heading(context, 'Attack arrow'),
-        Text('For the attacks of both players.', style: soft),
+        Text(
+          _isMine ? 'For your own attacks.' : "For your opponent's attacks.",
+          style: soft,
+        ),
         Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -313,12 +313,12 @@ class _LooksPageState extends State<_LooksPage> {
                 label: 'Attack arrow: ${style.label}',
                 text: style.label,
                 size: const Size(108, 62),
-                isChosen: _look.arrow == style,
+                isChosen: _look.arrowOf(isMine: _isMine) == style,
                 onPressed: () {
                   setState(() => _isAiming = false);
-                  _looks.look = _look.copyWith(arrow: style);
+                  _looks.look = _look.withArrow(isMine: _isMine, style: style);
                 },
-                child: _ArrowSample(style),
+                child: _ArrowSample(style, isMine: _isMine),
               ),
           ],
         ),
@@ -326,22 +326,25 @@ class _LooksPageState extends State<_LooksPage> {
         ArrowColors(
           name: 'arrow',
           label: 'Color on a target',
-          chosen: _look.arrowColor,
+          chosen: _look.arrowColorOf(isMine: _isMine),
           onChosen: (color) {
             setState(() => _isAiming = false);
-            _looks.look = _look.copyWith(arrowColor: color);
+            _looks.look = _look.withArrow(isMine: _isMine, color: color);
           },
         ),
-        const Text('Color while you aim'),
-        ArrowColors(
-          name: 'aim',
-          label: 'Color while you aim',
-          chosen: _look.aimColor,
-          onChosen: (color) {
-            setState(() => _isAiming = true);
-            _looks.look = _look.copyWith(aimColor: color);
-          },
-        ),
+        // How the opponent aims is not seen.
+        if (_isMine) ...[
+          const Text('Color while you aim'),
+          ArrowColors(
+            name: 'aim',
+            label: 'Color while you aim',
+            chosen: _look.aimColor,
+            onChosen: (color) {
+              setState(() => _isAiming = true);
+              _looks.look = _look.copyWith(aimColor: color);
+            },
+          ),
+        ],
         const OwnCardPicturesList(),
       ],
     );
@@ -576,8 +579,9 @@ class const _Tile({
   }
 }
 
-/// A small arrow of one style.
-class const _ArrowSample(final ArrowStyle style) extends StatelessWidget {
+/// A small arrow of one style, in the color of one side.
+class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: context.colors.sunken,
@@ -590,6 +594,7 @@ class const _ArrowSample(final ArrowStyle style) extends StatelessWidget {
           to: () => const Rect.fromLTWH(128, -30, 100, 140),
           progress: kAlwaysCompleteAnimation,
           moves: kAlwaysCompleteAnimation,
+          isMine: isMine,
           sample: style,
         ),
       ),
@@ -667,6 +672,7 @@ class _PreviewState extends State<_Preview> {
                     to: () => _rectOf(_target),
                     progress: kAlwaysCompleteAnimation,
                     moves: kAlwaysCompleteAnimation,
+                    isMine: widget.isMyAttack,
                     isSure: !widget.isAiming,
                   ),
                 ],

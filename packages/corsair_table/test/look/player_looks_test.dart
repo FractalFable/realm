@@ -78,6 +78,8 @@ void main() {
       showsPlaces: false,
       arrow: .fire,
       arrowColor: .blue,
+      theirArrow: .brush,
+      theirArrowColor: .green,
       aimColor: .white,
       appColor: .rose,
       brightness: .dark,
@@ -99,6 +101,8 @@ void main() {
       'matStrength': 99,
       'arrow': 'laser',
       'arrowColor': 'ultraviolet',
+      'theirArrow': 'laser',
+      'theirArrowColor': 4,
       'aimColor': 5,
       'appColor': 'infrared',
       'brightness': 3,
@@ -114,6 +118,27 @@ void main() {
     storage.texts['look.pictures'] = '[{"id":1},{"id":"x","kind":"hat"},2]';
     expect(open(storage).look, const PlayerLook());
     expect(open(storage).pictures, isEmpty);
+  });
+
+  test('the one arrow of before is that of both sides', () {
+    final storage = MemoryAppStorage();
+    storage.texts['look'] = jsonEncode({
+      'arrow': 'fire',
+      'arrowColor': 'pink',
+      'aimColor': 'blue',
+    });
+    final looks = open(storage);
+    const both = PlayerLook(
+      arrow: .fire,
+      arrowColor: .pink,
+      theirArrow: .fire,
+      theirArrowColor: .pink,
+      aimColor: .blue,
+    );
+    expect(looks.look, both);
+    // From then on, each one is on its own.
+    looks.look = both.withArrow(isMine: true, style: .brush, color: .red);
+    expect(open(storage).look, both.copyWith(arrow: .brush, arrowColor: .red));
   });
 
   test('keeps own pictures, and forgets a deleted one everywhere', () async {

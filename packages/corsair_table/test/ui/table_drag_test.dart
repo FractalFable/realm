@@ -236,7 +236,10 @@ void main() {
   }
 
   testWidgets('an attack is aimed with the chosen arrow', (tester) async {
-    final cubit = await pumpTurn3(tester, look: const PlayerLook(arrow: .fire));
+    final cubit = await pumpTurn3(
+      tester,
+      look: const PlayerLook(arrow: .fire, theirArrow: .brush),
+    );
     ArrowStyle style() => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)

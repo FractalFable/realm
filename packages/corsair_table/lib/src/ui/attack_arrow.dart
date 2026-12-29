@@ -53,6 +53,9 @@ class const AttackArrow({
   /// Tells when one of the ends has moved.
   required final Listenable moves,
 
+  /// Whether the side at the bottom attacks. Each side has its own arrow.
+  required final bool isMine,
+
   /// Whether it points at a card that can be attacked. Until then, it has
   /// another color.
   final bool isSure = true,
@@ -79,8 +82,8 @@ class const AttackArrow({
           moves: moves,
           clock: isStill ? null : customFrameClock,
           isSure: isSure,
-          style: sample ?? look.arrow,
-          color: isSure ? look.arrowColor : look.aimColor,
+          style: sample ?? look.arrowOf(isMine: isMine),
+          color: isSure ? look.arrowColorOf(isMine: isMine) : look.aimColor,
           pixelRatio: MediaQuery.devicePixelRatioOf(context),
         ),
       ),

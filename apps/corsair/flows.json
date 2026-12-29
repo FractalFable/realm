@@ -314,7 +314,9 @@
         "--expect",
         "Look of the table",
         "--expect",
-        "Opponent's side"
+        "Opponent's side",
+        "--expect",
+        "For your opponent's attacks."
       ]
     },
     {
