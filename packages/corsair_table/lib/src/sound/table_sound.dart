@@ -129,7 +129,7 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
         if (after.mode != .replay && seat == now.viewer.seat) {
           others.add(.yourTurn);
         }
-      case AttackEnded():
+      case AttackEnded() || CardsRevealed():
         break;
     }
   }

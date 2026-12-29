@@ -417,6 +417,7 @@ void main() {
                 'attack ${target.id} $landed',
               TurnPassed(:final seat, :final another) =>
                 '${another ? 'another ' : ''}turn ${seat.name}',
+              CardsRevealed(:final cards) => 'revealed $cards',
             },
         ];
 

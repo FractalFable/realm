@@ -1847,6 +1847,7 @@ extension _Effects on GameEngine {
     message:
         '${seat.name.toUpperCase()} revealed '
         '${[for (final c in cards) catalog.require(c.cardId).nameWithId].join(', ')}.',
+    revealed: cards,
   );
 
   /// Whether an earlier effect keeps [controller] from doing [step].
@@ -2109,6 +2110,7 @@ extension _Effects on GameEngine {
           '${seat.name.toUpperCase()} showed '
           '${catalog.require(card.cardId).nameWithId} and used its '
           '[${catalog.words.trigger}].',
+      revealed: [card],
     );
     return _react(
       next.copyWith(

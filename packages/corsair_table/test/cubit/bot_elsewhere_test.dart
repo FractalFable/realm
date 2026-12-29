@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/table_effects.dart' show timeToRead;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 
@@ -318,9 +319,17 @@ void main() {
       expect(shown(), first);
       await tester.pump(interval - const Duration(milliseconds: 1));
       expect(shown(), first);
+      // Cards that it reveals take longer to read.
+      var waits = 0;
       for (var i = 0; i < 60 && table(cubit).opponentActing; i++) {
         final before = shown();
-        await tester.pump(interval);
+        final state = table(cubit).projectedState;
+        await tester.pump(interval * (1 + waits));
+        waits = 0;
+        final toRead = timeToRead(state, table(cubit).projectedState);
+        if (toRead > Duration.zero) {
+          waits = (toRead.inMilliseconds / interval.inMilliseconds).ceil() - 1;
+        }
         expect(shown() > before || !table(cubit).opponentActing, isTrue);
       }
       expect(table(cubit).isInteractive, isTrue);

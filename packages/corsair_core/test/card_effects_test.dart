@@ -925,6 +925,40 @@ void main() {
       expect(_ids(next.p1.deck), ['top4']);
     });
 
+    test('shows the card that it takes, if it asks for certain ones', () {
+      GameLogEntry entry(Map<String, Object?> how, [String pick = 'top0']) =>
+          GameLogEntry.fromJson(
+            search(how, [
+              pick,
+            ]).log.lastWhere((e) => e.type == 'searchResolved').toJson(),
+          );
+      for (final more in const [
+        {'maxCost': 6},
+        {
+          'cardTypes': ['character'],
+        },
+      ]) {
+        final shown = entry({'filter': _at('deckTop', more: more)});
+        expect(shown.revealedCardIds, ['GREETER']);
+        expect(shown.seenBy(.p2)!.message, contains('GREETER'));
+        expect(shown.seenBy(.p2)!.revealedCardIds, ['GREETER']);
+      }
+      // One that takes any card has nothing to prove.
+      final secret = entry(const {});
+      expect(secret.revealedCardIds, isEmpty);
+      expect(
+        secret.seenBy(.p2)!.message,
+        'P1 added a card to hand, and put 3 cards at the bottom of the deck.',
+      );
+      expect(secret.seenBy(.p1)!.message, contains('GREETER (GREETER)'));
+      expect(secret.seenBy(null)!.message, isNot(contains('GREETER')));
+      // Whoever has seen all of them has seen this one.
+      expect(entry(const {'reveal': true}).revealedCardIds, ['GREETER']);
+      // It can be seen on the board.
+      expect(entry(const {'to': 'play'}).revealedCardIds, isEmpty);
+      expect(entry(const {'to': 'lifeTop'}).revealedCardIds, isEmpty);
+    });
+
     test('can put a card into play', () {
       final next = search(const {'to': 'play', 'rest': 'deckTop'}, ['top0']);
       expect(_ids(next.p1.characters), ['seeker', 'top0']);
