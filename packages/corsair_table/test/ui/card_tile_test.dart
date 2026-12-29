@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/color_wheel.dart';
+import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -889,6 +890,20 @@ void main() {
       }
       expect(find.text('5000'), findsOneWidget);
       expect(find.text('Blocker'), findsOneWidget);
+
+      // On top of the trash, too.
+      await pump(
+        CardPile(
+          label: 'Trash',
+          count: 1,
+          words: const GameWords(),
+          width: 80,
+          height: 120,
+          top: baseChar,
+        ),
+      );
+      expect(find.text(baseChar.nameWithId), findsOneWidget);
+      expect(_key('corsair_custom_border'), findsNothing);
 
       // Nothing is left from the picture of another card, and what a card got
       // still looks new.

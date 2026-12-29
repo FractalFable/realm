@@ -91,9 +91,14 @@ class _LifeAreaState extends State<LifeArea> {
             child: switch (faces[i]) {
               final card? => PreviewOnHover(
                 card: PreviewedCard(definition: card, words: words),
-                child: CardFace(card: card, isMine: isMine, isMarked: true),
+                child: CardFace(
+                  card: card,
+                  isMine: isMine,
+                  words: words,
+                  isMarked: true,
+                ),
               ),
-              null => CardFace(isMine: isMine),
+              null => CardFace(isMine: isMine, words: words),
             },
           ),
       ],
