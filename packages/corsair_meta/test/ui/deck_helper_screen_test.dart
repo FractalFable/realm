@@ -220,7 +220,9 @@ void main() {
   });
 
   testWidgets('can use only owned cards, once there are any', (tester) async {
-    final none = await pump(tester, ready);
+    await pump(tester, ready);
+    expect(find.textContaining('Your card lists are not loaded'), findsOne);
+    final none = await pump(tester, ready.copyWith(owned: () => const {}));
     expect(find.textContaining('Enter your cards first'), findsOne);
     await tester.tap(key('corsair_helper_owned'));
     expect(none.state.isOwnedOnly, isFalse);
@@ -238,7 +240,7 @@ void main() {
     final card = DeckForge(catalog).cardsFor(leader).first;
     final cubit = await pump(
       tester,
-      fromLeader.copyWith(owned: {card.baseCardId: 2}),
+      fromLeader.copyWith(owned: () => {card.baseCardId: 2}),
     );
     await tester.tap(key('corsair_helper_owned'));
     await tester.pump();
@@ -269,7 +271,7 @@ void main() {
         tester,
         ready.copyWith(
           advice: advice,
-          owned: {inId: copies, 'EX01-999': 1},
+          owned: () => {inId: copies, 'EX01-999': 1},
           isOwnedOnly: true,
         ),
       );
@@ -400,7 +402,7 @@ void main() {
             ),
           ))
           .state
-          .copyWith(owned: {'EX01-002': 1}, isOwnedOnly: true),
+          .copyWith(owned: () => {'EX01-002': 1}, isOwnedOnly: true),
     ),
     ('advice', advised.copyWith(advice: advice)),
     ('running', running),

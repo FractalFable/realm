@@ -125,7 +125,7 @@ class _OwnedOnly extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasCards = state.owned.isNotEmpty;
+    final hasCards = state.hasOwned;
     final leader = cubit.catalog[state.deck?.leaderId ?? ''];
     final problem = lacking == 0
         ? null
@@ -143,7 +143,10 @@ class _OwnedOnly extends StatelessWidget {
             padding: .zero,
             title: const Text('Only add cards that I own'),
             subtitle: Text(
-              !hasCards
+              state.owned == null
+                  ? 'Your card lists are not loaded. Open "My Lists" in the '
+                        'catalog to see why.'
+                  : !hasCards
                   ? 'Enter your cards first: in the catalog, under "My Lists".'
                   : state.isFromLeader
                   ? 'As many copies as your list of owned cards has.'
@@ -159,7 +162,7 @@ class _OwnedOnly extends StatelessWidget {
         if (state.isOwnedOnly &&
             hasCards &&
             leader != null &&
-            !state.owned.containsKey(leader.baseCardId))
+            !state.owned!.containsKey(leader.baseCardId))
           Text(
             '${leader.nameWithId} is not on your list of owned cards.',
             style: context.texts.small,

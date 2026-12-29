@@ -121,7 +121,7 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
     final owned = [
       if (state.isOwnedOnly)
         for (final leader in all)
-          if (state.owned.containsKey(leader.baseCardId)) leader,
+          if (state.owned?.containsKey(leader.baseCardId) ?? false) leader,
     ];
     final whole = [
       for (final leader in owned)
@@ -144,12 +144,15 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
         : choices[SeededRng(_newSeed()).nextInt(choices.length).$1];
   }
 
+  /// What a new deck for [leader] would lack. What the player does not want in
+  /// the open deck is no wish for another one.
   int _lackingFor(CardDefinition leader, GameFormat? format) => _lacking(
     DeckList(name: leader.name, leaderId: leader.id, mainDeck: const []),
     format,
+    const {},
   );
 
-  int _lacking(DeckList deck, GameFormat? format) {
+  int _lacking(DeckList deck, GameFormat? format, Set<String> avoid) {
     final missing = catalog.rules.minDeckSize - deck.mainDeckCount;
     return missing <= 0
         ? 0
@@ -159,7 +162,7 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
                 DeckForge(catalog).roomFor(
                   deck,
                   format: format,
-                  avoid: state.avoid,
+                  avoid: avoid,
                   owned: state.ownedLimit,
                 ),
           );
@@ -168,13 +171,14 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
   /// How many cards the deck would still lack with all that may come in. Above
   /// 0, [help] does nothing.
   int get lackingCards => switch (state.deck) {
-    final deck? when state.canRun => _lacking(deck, state.format),
+    final deck? when state.canRun => _lacking(deck, state.format, state.avoid),
     _ => 0,
   };
 
-  /// The cards that the player owns, by base ID. A run goes on with those that
-  /// it began with.
-  void setOwned(Map<String, int> owned) => emit(state.copyWith(owned: owned));
+  /// The cards that the player owns, by base ID, or `null` while nobody knows. A
+  /// run goes on with those that it began with.
+  void setOwned(Map<String, int>? owned) =>
+      emit(state.copyWith(owned: () => owned));
 
   /// Whether only cards that the player owns may come into the deck.
   void setOwnedOnly({required bool isOwnedOnly}) {

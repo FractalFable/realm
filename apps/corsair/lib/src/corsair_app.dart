@@ -867,7 +867,7 @@ class _CorsairAppState extends State<CorsairApp> {
     );
     void tell(CardListsState state) => helper.setOwned(switch (state) {
       CardListsReady(:final lists) => lists.ownedByBase,
-      CardListsLoading() || CardListsFailure() => const {},
+      CardListsLoading() || CardListsFailure() => null,
     });
     tell(_cardListsCubit.state);
     unawaited(_ownedSubscription?.cancel());

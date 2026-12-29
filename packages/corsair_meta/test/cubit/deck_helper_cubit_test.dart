@@ -183,7 +183,22 @@ void main() {
     cubit
       ..setOwned(owned)
       ..reset();
-    expect(cubit.state.owned, isEmpty);
+    expect(cubit.state.owned, isNull);
+  });
+
+  test('what one deck must not have says nothing about a new one', () async {
+    final cubit = build()
+      ..setOwned({
+        for (final leader in leaders) leader: 1,
+        for (final entry in green.mainDeck) entry.cardId: entry.count,
+      })
+      ..setOwnedOnly(isOwnedOnly: true)
+      ..open(red)
+      ..setAvoided(green.mainDeck.first.cardId, isAvoided: true);
+    await cubit.build();
+    expect(cubit.state.deck!.leaderId, green.leaderId);
+    expect(cubit.lackingCards, 0);
+    expect(cubit.state.advice, isNotNull);
   });
 
   test('a list that changes meanwhile does not disturb a run', () async {
