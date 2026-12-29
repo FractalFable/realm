@@ -254,6 +254,7 @@ class _SignInFirstState extends State<_SignInFirst> {
     child: RealmApp.still(
       title: widget.branding.name,
       branding: widget.branding,
+      finish: .ink,
       // For the text fields. It leaves the address of the page alone, which the
       // app opens afterwards. It gets its page anew when that changes.
       still: Navigator(

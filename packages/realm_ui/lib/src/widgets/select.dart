@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../icons/realm_icons.dart';
-import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 import 'field.dart';
 import 'menu.dart';
@@ -116,7 +115,7 @@ class _RealmSelectState<T> extends State<RealmSelect<T>> {
         onPressed: isEnabled ? () => _open(form.context).ignore() : null,
         builder: (context, states) => PressTint(
           states: states.difference({WidgetState.focused}),
-          corners: Leaf.control,
+          part: .control,
           child: Semantics(
             label: widget.label,
             child: FieldFrame(

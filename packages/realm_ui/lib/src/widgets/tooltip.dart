@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 
 /// Says what [child] is when the mouse rests on it, after a long press, and to
@@ -33,9 +32,11 @@ class RealmTooltip extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 280),
           margin: const .all(8),
           padding: const .symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
+          decoration: style.plate(
+            .small,
             color: style.colors.night,
-            borderRadius: Leaf.small,
+            under: style.colors.splash,
+            reach: 2,
           ),
           child: Text(
             message,

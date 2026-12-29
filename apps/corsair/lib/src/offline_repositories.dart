@@ -22,7 +22,7 @@ import 'mode_match.dart';
 /// Default neutral white-label branding used when no runtime branding override
 /// is supplied.
 AppBranding defaultCorsairBranding() =>
-    AppBranding(name: 'Corsair', primaryColorArgb: 0xFF1D4ED8);
+    AppBranding(name: 'Corsair', primaryColorArgb: 0xFFE8261C);
 
 /// Tracks whether a player is currently signed in so offline-fallback
 /// repositories avoid unauthenticated requests and open live sockets only when

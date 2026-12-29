@@ -11,7 +11,7 @@ class const CorsairServerConfig({
   final String? cardPackUrl,
   final String resourceLabel = 'Energy',
   final String name = 'Corsair',
-  final int primaryColorArgb = 0xFF1D4ED8,
+  final int primaryColorArgb = 0xFFE8261C,
 
   /// How long each player may think in a turn of an online match. Without it, as
   /// long as they want.
@@ -44,7 +44,7 @@ class const CorsairServerConfig({
     final name = _readName(settings);
     final primaryColorArgb = settings.readColor(
       'CORSAIR_COLOR',
-      ifUnset: 0xFF1D4ED8,
+      ifUnset: 0xFFE8261C,
     );
     final turnLimit = _readTurnLimit(settings);
     final databaseUrl = readSecret(environment, 'DATABASE_URL');

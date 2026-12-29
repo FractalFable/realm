@@ -40,13 +40,31 @@ class const AppLookOptions({required final PlayerLooks looks, super.key})
             ],
           ),
           const SizedBox(height: 4),
-          const Text('Color of buttons and links'),
-          LookColors(
-            name: 'app',
-            chosen: look.appColor,
-            hasDefault: true,
-            onChosen: (color) =>
-                looks.look = look.copyWith(appColor: () => color),
+          const Text('Colors of the app'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 10,
+            children: [
+              _Palette(
+                id: 'corsair_look_app_color_default',
+                label: 'Standard color',
+                text: 'Standard',
+                color: StandardColor.of(context),
+                isChosen: look.appColor == null,
+                onPressed: () =>
+                    looks.look = look.copyWith(appColor: () => null),
+              ),
+              for (final color in LookColor.values)
+                _Palette(
+                  id: 'corsair_look_app_color_${color.name}',
+                  label: color.label,
+                  text: color.label,
+                  color: color.vivid,
+                  isChosen: look.appColor == color,
+                  onPressed: () =>
+                      looks.look = look.copyWith(appColor: () => color),
+                ),
+            ],
           ),
         ],
       );
@@ -54,28 +72,135 @@ class const AppLookOptions({required final PlayerLooks looks, super.key})
   );
 }
 
+/// The color of the operator, which the app has until the player chooses one.
+class const StandardColor({
+  required final Color color,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
+  /// The color around [context]. Without one, the color that the app has now.
+  static Color of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StandardColor>()?.color ??
+      context.colors.splash;
+
+  @override
+  bool updateShouldNotify(StandardColor oldWidget) => color != oldWidget.color;
+}
+
+/// The colors of the whole app, as a small page.
+class const _Palette({
+  required final String id,
+  required final String label,
+  required final String text,
+  required final Color color,
+  required final bool isChosen,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final style = RealmStyle.of(context);
+    // As the app would look with it.
+    final page = RealmColors.of(color, style.brightness, finish: style.finish);
+    // The name belongs to the control.
+    return MergeSemantics(
+      child: Semantics(
+        identifier: id,
+        label: label,
+        child: RealmPressable(
+          key: ValueKey(id),
+          onPressed: onPressed,
+          selected: isChosen,
+          part: .small,
+          child: Padding(
+            padding: const .all(4),
+            child: ExcludeSemantics(
+              child: Column(
+                spacing: 4,
+                children: [
+                  DecoratedBox(
+                    decoration: style.plate(
+                      .small,
+                      color: page.ground,
+                      line: isChosen
+                          ? style.colors.ink
+                          : style.colors.lineStrong,
+                      width: isChosen ? 3 : 1,
+                    ),
+                    child: SizedBox(
+                      width: 76,
+                      height: 44,
+                      child: CustomPaint(
+                        painter: _PalettePainter(page),
+                        child: isChosen
+                            ? Align(
+                                alignment: const Alignment(0.6, 0.5),
+                                child: Icon(
+                                  RealmIcons.check,
+                                  size: 20,
+                                  color: page.onSplash,
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    text,
+                    style: style.texts.small.copyWith(
+                      color: style.colors.ink,
+                      fontWeight: .w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A shard of the color on its page, and a line of text.
+class const _PalettePainter(final RealmColors page) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = (Offset.zero & size).deflate(5);
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(box.left + box.width * 0.62, box.top)
+          ..lineTo(box.right, box.top)
+          ..lineTo(box.right - 1, box.bottom)
+          ..lineTo(box.left + box.width * 0.36, box.bottom)
+          ..close(),
+        Paint()..color = page.splash,
+      )
+      ..drawRect(
+        .fromLTWH(box.left + 3, box.top + 6, box.width * 0.36, 4),
+        Paint()..color = page.ink,
+      )
+      ..drawRect(
+        .fromLTWH(box.left + 3, box.top + 14, box.width * 0.24, 4),
+        Paint()..color = page.brand,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_PalettePainter oldDelegate) => page != oldDelegate.page;
+}
+
 /// Every [LookColor] to choose from.
 class const LookColors({
   /// Part of what tests find the colors by.
   required final String name,
-  required final LookColor? chosen,
-  required final ValueChanged<LookColor?> onChosen,
-
-  /// Whether there is also `null`, for the color of the operator.
-  final bool hasDefault = false,
+  required final LookColor chosen,
+  required final ValueChanged<LookColor> onChosen,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     children: [
-      if (hasDefault)
-        _Swatch(
-          id: 'corsair_look_${name}_color_default',
-          label: 'Standard color',
-          color: null,
-          isChosen: chosen == null,
-          onPressed: () => onChosen(null),
-        ),
       for (final color in LookColor.values)
         _Swatch(
           id: 'corsair_look_${name}_color_${color.name}',
@@ -118,11 +243,11 @@ class const ArrowColors({
 Widget _marked(String id, Widget Function(Key key) build) =>
     Semantics(identifier: id, child: build(ValueKey(id)));
 
-/// One color to choose. Without a [color], it is that of the operator.
+/// One color to choose.
 class const _Swatch({
   required final String id,
   required final String label,
-  required final Color? color,
+  required final Color color,
   required final bool isChosen,
   required final VoidCallback onPressed,
 }) extends StatelessWidget {
@@ -149,7 +274,7 @@ class const _Swatch({
                   height: 34,
                   decoration: BoxDecoration(
                     shape: .circle,
-                    color: color ?? colors.sunken,
+                    color: color,
                     border: Border.all(
                       color: isChosen ? colors.ink : colors.lineStrong,
                       width: isChosen ? 3 : 1,
@@ -159,18 +284,9 @@ class const _Swatch({
                       ? Icon(
                           RealmIcons.check,
                           size: 18,
-                          color: switch (color) {
-                            null => colors.ink,
-                            final color when color.computeLuminance() > 0.3 =>
-                              const Color(0xFF14060A),
-                            _ => const Color(0xFFFFFFFF),
-                          },
-                        )
-                      : color == null
-                      ? Icon(
-                          RealmIcons.prohibit,
-                          size: 18,
-                          color: colors.inkSoft,
+                          color: color.computeLuminance() > 0.3
+                              ? const Color(0xFF14060A)
+                              : const Color(0xFFFFFFFF),
                         )
                       : null,
                 ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/leaf.dart';
+import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 
 /// Picks a whole number between 0 and [max] by moving a leaf along a line.
@@ -107,11 +108,21 @@ class RealmSlider extends StatelessWidget {
                       child: Container(
                         width: _thumb,
                         height: _thumb,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: Leaf.radius(14),
-                          border: Border.all(color: colors.surface, width: 2),
-                        ),
+                        decoration: RealmStyle.of(context).isInk
+                            ? InkDecoration(
+                                cut: .small,
+                                color: color,
+                                under: colors.ink,
+                                reach: 2,
+                              )
+                            : BoxDecoration(
+                                color: color,
+                                borderRadius: Leaf.radius(14),
+                                border: Border.all(
+                                  color: colors.surface,
+                                  width: 2,
+                                ),
+                              ),
                       ),
                     ),
                   ],

@@ -17,6 +17,7 @@ import 'package:http/testing.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 /// A server for one browser, which shows its [pack] only to players.
 class _Server {
@@ -211,6 +212,11 @@ void main() {
     await start(tester, address: CorsairRoutes.profile);
     expect(app, findsNothing);
     expect(signInPage, findsOneWidget);
+    expect(
+      RealmStyle.of(tester.element(signInPage)).isInk,
+      isTrue,
+      reason: 'the same look as in the game',
+    );
     expect(find.textContaining('Example'), findsWidgets);
     expect(
       find.byKey(const ValueKey('corsair_auth_solo_button')),

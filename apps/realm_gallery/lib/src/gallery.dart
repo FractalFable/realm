@@ -17,13 +17,21 @@ const brands = [
 /// Shows everything that `realm_ui` has.
 class Gallery extends StatefulWidget {
   /// Creates the gallery.
-  const Gallery({super.key, this.brightness, this.brand = 0});
+  const Gallery({
+    super.key,
+    this.brightness,
+    this.brand = 0,
+    this.finish = .leaf,
+  });
 
   /// Light or dark to start with, or `null` to follow the device.
   final Brightness? brightness;
 
   /// Which of the [brands] to start with.
   final int brand;
+
+  /// What everything is made of to start with.
+  final RealmFinish finish;
 
   @override
   State<Gallery> createState() => _GalleryState();
@@ -32,6 +40,7 @@ class Gallery extends StatefulWidget {
 class _GalleryState extends State<Gallery> {
   late int _brand = widget.brand;
   late Brightness? _brightness = widget.brightness;
+  late RealmFinish _finish = widget.finish;
 
   @override
   Widget build(BuildContext context) => RealmApp(
@@ -41,6 +50,7 @@ class _GalleryState extends State<Gallery> {
       primaryColorArgb: brands[_brand].$2,
     ),
     brightness: _brightness,
+    finish: _finish,
     home: Builder(builder: _page),
   );
 
@@ -93,6 +103,8 @@ class _GalleryState extends State<Gallery> {
                 _Look(
                   brand: _brand,
                   brightness: _brightness,
+                  finish: _finish,
+                  onFinish: (finish) => setState(() => _finish = finish),
                   onBrand: (brand) => setState(() => _brand = brand),
                   onBrightness: (brightness) =>
                       setState(() => _brightness = brightness),
@@ -133,14 +145,18 @@ class _Look extends StatelessWidget {
   const _Look({
     required this.brand,
     required this.brightness,
+    required this.finish,
     required this.onBrand,
     required this.onBrightness,
+    required this.onFinish,
   });
 
   final int brand;
   final Brightness? brightness;
+  final RealmFinish finish;
   final ValueChanged<int> onBrand;
   final ValueChanged<Brightness?> onBrightness;
+  final ValueChanged<RealmFinish> onFinish;
 
   @override
   Widget build(BuildContext context) => Section(
@@ -163,6 +179,15 @@ class _Look extends StatelessWidget {
         selected: brightness,
         onSelected: onBrightness,
       ),
+      RealmSegments(
+        segments: const [
+          RealmSegment(value: RealmFinish.leaf, child: Text('Leaves')),
+          RealmSegment(value: RealmFinish.ink, child: Text('Ink')),
+        ],
+        selected: finish,
+        onSelected: onFinish,
+      ),
+      if (finish == .ink) const InkTitle(child: Text('A title on paper')),
       Wrap(
         spacing: 8,
         children: [

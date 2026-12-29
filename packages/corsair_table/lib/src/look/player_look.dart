@@ -31,17 +31,17 @@ enum LookKind {
 
 /// The colors to choose from.
 enum LookColor {
-  ocean('Ocean', Color(0xFF1F4E79), Color(0xFF7DB9E6)),
-  teal('Lagoon', Color(0xFF125A5E), Color(0xFF6CCBCB)),
-  forest('Forest', Color(0xFF1F5238), Color(0xFF7CC79A)),
-  amber('Amber', Color(0xFF80560F), Color(0xFFF0C36A)),
-  crimson('Crimson', Color(0xFF7A1F2B), Color(0xFFE58A8F)),
-  rose('Rose', Color(0xFF7D2D5C), Color(0xFFEB9CCB)),
-  violet('Violet', Color(0xFF4A2F7A), Color(0xFFB49BE8)),
-  slate('Slate', Color(0xFF37424D), Color(0xFFA6B4C2)),
-  night('Night', Color(0xFF10141F), Color(0xFF8C9AC2));
+  ocean('Ocean', Color(0xFF1F4E79), Color(0xFF7DB9E6), Color(0xFF1D6FE8)),
+  teal('Lagoon', Color(0xFF125A5E), Color(0xFF6CCBCB), Color(0xFF0FA3A3)),
+  forest('Forest', Color(0xFF1F5238), Color(0xFF7CC79A), Color(0xFF1FA34A)),
+  amber('Amber', Color(0xFF80560F), Color(0xFFF0C36A), Color(0xFFFFC21A)),
+  crimson('Crimson', Color(0xFF7A1F2B), Color(0xFFE58A8F), Color(0xFFC4123A)),
+  rose('Rose', Color(0xFF7D2D5C), Color(0xFFEB9CCB), Color(0xFFF0288C)),
+  violet('Violet', Color(0xFF4A2F7A), Color(0xFFB49BE8), Color(0xFF7B3FF2)),
+  slate('Slate', Color(0xFF37424D), Color(0xFFA6B4C2), Color(0xFF8494A3)),
+  night('Night', Color(0xFF10141F), Color(0xFF8C9AC2), Color(0xFF3A46C8));
 
-  new(this.label, this.base, this.accent);
+  new(this.label, this.base, this.accent, this.vivid);
 
   final String label;
 
@@ -50,6 +50,9 @@ enum LookColor {
 
   /// The lines on it.
   final Color accent;
+
+  /// The same color at full strength, for the whole app.
+  final Color vivid;
 }
 
 /// The drawn designs.

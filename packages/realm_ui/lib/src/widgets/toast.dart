@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 
 /// Shows short messages near the bottom of the screen, such as "Saved". They
@@ -124,9 +123,10 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                 key: const ValueKey('realm_toast'), // For tests.
                 constraints: const BoxConstraints(maxWidth: 560),
                 padding: const .symmetric(horizontal: 20, vertical: 14),
-                decoration: BoxDecoration(
+                decoration: widget.style.plate(
+                  .control,
                   color: colors.night,
-                  borderRadius: Leaf.control,
+                  under: colors.splash,
                 ),
                 child: Text(
                   widget.message,

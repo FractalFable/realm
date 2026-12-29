@@ -1370,11 +1370,15 @@ class _CorsairAppState extends State<CorsairApp> {
                       pictureOf: (card) =>
                           own?.imageOf(CardPictures.numberOf(card)),
                       actionsFor: (card) => CardPictureActions(card: card),
-                      child: RealmApp.router(
-                        title: branding.name,
-                        branding: _colored(branding, look.appColor),
-                        brightness: look.brightness ?? widget.brightness,
-                        routerConfig: _router,
+                      child: StandardColor(
+                        color: Color(branding.primaryColorArgb),
+                        child: RealmApp.router(
+                          title: branding.name,
+                          branding: _colored(branding, look.appColor),
+                          brightness: look.brightness ?? widget.brightness,
+                          finish: .ink,
+                          routerConfig: _router,
+                        ),
                       ),
                     );
                   },
@@ -1398,7 +1402,7 @@ AppBranding _colored(AppBranding branding, LookColor? color) => color == null
     ? branding
     : AppBranding(
         name: branding.name,
-        primaryColorArgb: color.base.toARGB32(),
+        primaryColorArgb: color.vivid.toARGB32(),
         tagline: branding.tagline,
         logoUrl: branding.logoUrl,
       );

@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../icons/realm_icons.dart';
-import '../theme/leaf.dart';
 import '../theme/realm_theme.dart';
 import 'pressable.dart';
 import 'tooltip.dart';
@@ -49,7 +48,8 @@ class RealmChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final isSelected = selected ?? false;
     final press = switch (onSelected) {
       final onSelected? => () => onSelected(!isSelected),
@@ -62,6 +62,11 @@ class RealmChip extends StatelessWidget {
         colors.lineStrong,
       ),
       null => (colors.surface, colors.inkSoft, colors.line),
+      _ when isSelected && style.isInk => (
+        colors.splash,
+        colors.onSplash,
+        colors.ink,
+      ),
       _ when isSelected => (colors.brandSoft, colors.onBrandSoft, colors.brand),
       _ => (colors.surface, colors.ink, colors.lineStrong),
     };
@@ -81,15 +86,17 @@ class RealmChip extends StatelessWidget {
             padding: const .symmetric(vertical: 6),
             child: PressTint(
               states: states,
-              corners: Leaf.small,
+              part: .small,
               color: foreground,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 36),
                 padding: const .symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
+                decoration: style.plate(
+                  .small,
                   color: background,
-                  borderRadius: Leaf.small,
-                  border: Border.all(color: line),
+                  line: style.isInk ? null : line,
+                  under: line,
+                  reach: isSelected ? 3 : 1.5,
                 ),
                 child: IconTheme.merge(
                   data: IconThemeData(color: foreground, size: 18),
@@ -164,7 +171,7 @@ class RealmTag extends StatelessWidget {
     };
     return Container(
       padding: const .symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: background, borderRadius: Leaf.small),
+      decoration: RealmStyle.of(context).plate(.small, color: background),
       child: IconTheme.merge(
         data: IconThemeData(color: foreground, size: 16),
         child: DefaultTextStyle(
@@ -238,10 +245,8 @@ class RealmSegments<T> extends StatelessWidget {
     return Padding(
       padding: const .symmetric(vertical: 2),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.sunken,
-          borderRadius: Leaf.control,
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.control, color: colors.sunken),
         child: Row(
           mainAxisSize: .min,
           children: [
@@ -283,7 +288,8 @@ class _SegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final style = RealmStyle.of(context);
+    final colors = style.colors;
     final (background, foreground, line) = switch (onPressed) {
       null when isSelected => (
         colors.surface,
@@ -291,6 +297,11 @@ class _SegmentButton extends StatelessWidget {
         colors.lineStrong,
       ),
       null => (null, colors.inkSoft, null),
+      _ when isSelected && style.isInk => (
+        colors.splash,
+        colors.onSplash,
+        colors.ink,
+      ),
       _ when isSelected => (colors.brandSoft, colors.onBrandSoft, colors.brand),
       _ => (null, colors.ink, null),
     };
@@ -301,15 +312,16 @@ class _SegmentButton extends StatelessWidget {
         selected: isSelected,
         builder: (context, states) => PressTint(
           states: states,
-          corners: Leaf.control,
+          part: style.isInk ? .small : .control,
           color: foreground,
           child: Container(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             padding: const .symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: Leaf.control,
+            decoration: style.plate(
+              .control,
               color: background,
-              border: line == null ? null : Border.all(color: line),
+              line: style.isInk ? null : line,
+              under: line,
             ),
             child: IconTheme.merge(
               data: IconThemeData(color: foreground, size: 18),
