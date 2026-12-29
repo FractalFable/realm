@@ -133,7 +133,7 @@ void main() {
       ];
       await expectLater(load(), refuses('"minSize" of "deck" of the rules'));
       answers = [(200, ' ' * (maxCardPackBytes + 1))];
-      await expectLater(load(), refuses('larger than 8 MB'));
+      await expectLater(load(), refuses('larger than 32 MB'));
       await host.close(force: true);
       await expectLater(load(), refuses('could not be read'));
     });
