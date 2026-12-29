@@ -71,9 +71,20 @@ class const PlayHero({
   /// The room beside the label of a quiet button, which nobody sees.
   static const _linkInset = 14.0;
 
+  /// How much of the card the picture takes in ink.
+  static const _inkPicture = 0.66;
+
+  /// Where the slab of ink ends at its narrow lower edge, on a card of [width].
+  /// No text may go farther to the right.
+  @visibleForTesting
+  static double slabEnd(double width) =>
+      width * (1 - _inkPicture + _inkPicture * _SlabPainter._bottom);
+
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
+    final RealmStyle(:colors, :texts, :brightness, :isInk) = RealmStyle.of(
+      context,
+    );
     final deck = this.deck;
     final accent = switch (leader?.colors.firstOrNull) {
       final color? => soloColorAccent(color, brightness),
@@ -106,7 +117,16 @@ class const PlayHero({
           top: -1,
           right: -1,
           bottom: -1,
-          child: DecoratedBox(decoration: BoxDecoration(gradient: fade)),
+          child: isInk
+              ? CustomPaint(
+                  painter: _SlabPainter(
+                    color: colors.surface,
+                    accent: colors.splash,
+                    edge: colors.ink,
+                    isNarrow: isNarrow,
+                  ),
+                )
+              : DecoratedBox(decoration: BoxDecoration(gradient: fade)),
         ),
       ],
     );
@@ -136,7 +156,11 @@ class const PlayHero({
                   child: Text(
                     deck?.name ?? 'Play',
                     key: const ValueKey('corsair_lobby_deck_name'),
-                    style: isNarrow ? texts.title : texts.display,
+                    style: switch (isNarrow) {
+                      true => texts.title,
+                      false when isInk => texts.display.copyWith(fontSize: 68),
+                      false => texts.display,
+                    },
                   ),
                 ),
                 if (deck == null)
@@ -155,7 +179,7 @@ class const PlayHero({
     return RealmCard(
       key: const ValueKey('corsair_lobby_deck_card'),
       child: ColoredBox(
-        color: base,
+        color: isInk ? colors.surface : base,
         child: isNarrow
             ? Column(
                 crossAxisAlignment: .stretch,
@@ -172,7 +196,7 @@ class const PlayHero({
                     Positioned.fill(
                       child: FractionallySizedBox(
                         alignment: .centerRight,
-                        widthFactor: 0.64,
+                        widthFactor: isInk ? _inkPicture : 0.64,
                         child: picture,
                       ),
                     ),
@@ -183,6 +207,58 @@ class const PlayHero({
       ),
     );
   }
+}
+
+/// The slab of ink that the text stands on. It cuts into the picture beside it,
+/// or below it if there is little room.
+class const _SlabPainter({
+  required final Color color,
+  required final Color accent,
+  required final Color edge,
+  required final bool isNarrow,
+}) extends CustomPainter {
+  /// The lower end of the slab, as a part of the picture. The text is in the
+  /// left half of the card, so the slab goes a little farther.
+  static const _bottom = 0.245;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Size(width: w, height: h) = size;
+    Path slab(double out) {
+      // Only the front one goes to the edges, or the others shine through there.
+      final edge = out == 0 ? -6.0 : 4.0;
+      return Path()..addPolygon(
+        isNarrow
+            ? [
+                Offset(-6, h * 0.72 - out * 0.6),
+                Offset(w + 6, h * 0.92 - out * 1.4),
+                Offset(w + 6, h - edge),
+                Offset(-6, h - edge),
+              ]
+            : [
+                Offset(edge, 0),
+                Offset(w * 0.4 + out * 1.9, 0),
+                Offset(w * _bottom + out * 0.8, h),
+                Offset(edge, h),
+              ],
+        true,
+      );
+    }
+
+    final large = isNarrow ? 0.5 : 1.0;
+    canvas
+      ..drawPath(slab(20 * large), Paint()..color = const Color(0xFF14090A))
+      ..drawPath(slab(16 * large), Paint()..color = edge)
+      ..drawPath(slab(10 * large), Paint()..color = accent)
+      ..drawPath(slab(0), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SlabPainter old) =>
+      old.color != color ||
+      old.accent != accent ||
+      old.edge != edge ||
+      old.isNarrow != isNarrow;
 }
 
 /// The artwork of a Leader, or a ship in its color.
@@ -341,15 +417,25 @@ class const ModeTile({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final style = RealmStyle.of(context);
+    final RealmStyle(:colors, :texts, :isInk) = style;
+    final place = PanelPlace.of(context);
+    final cut = InkCut.panel(
+      pictureHeight == null ? 0 : 12,
+      left: !place.isFirst,
+      right: !place.isLast,
+    );
     final text = Padding(
-      padding: const .fromLTRB(16, 12, 16, 14),
+      padding: isInk
+          ? .fromLTRB(pictureHeight == null ? 20 : 18, 10, 20, 14)
+          : const .fromLTRB(16, 12, 16, 14),
       child: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .start,
         spacing: 2,
         children: [
-          Text(label, style: texts.heading),
+          if (!isInk || pictureHeight == null)
+            Text(label, style: texts.heading),
           Text(hint, style: texts.small),
         ],
       ),
@@ -374,21 +460,60 @@ class const ModeTile({
           );
           return Container(
             clipBehavior: .antiAlias,
-            decoration: BoxDecoration(
+            decoration: style.plate(
+              .card,
+              cut: cut,
               color: colors.surface,
-              borderRadius: Leaf.card,
+              under: isTouched ? colors.splash : colors.ink,
+              reach: isTouched ? 6 : 2,
             ),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: Leaf.card,
-              border: Border.all(color: isTouched ? colors.brand : colors.line),
-            ),
+            foregroundDecoration: isInk
+                ? null
+                : BoxDecoration(
+                    borderRadius: Leaf.card,
+                    border: Border.all(
+                      color: isTouched ? colors.brand : colors.line,
+                    ),
+                  ),
             child: PressTint(
               states: states,
               child: switch (pictureHeight) {
                 final height? => Column(
                   crossAxisAlignment: .stretch,
                   children: [
-                    SizedBox(height: height, child: picture),
+                    SizedBox(
+                      height: height,
+                      child: isInk
+                          ? Stack(
+                              fit: .expand,
+                              clipBehavior: .none,
+                              children: [
+                                // Up to the slanted side.
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  right: place.isLast ? 0 : -12,
+                                  child: picture,
+                                ),
+                                Positioned(
+                                  left: 14,
+                                  right: place.isLast ? 14 : 24,
+                                  bottom: 8,
+                                  child: Align(
+                                    alignment: .bottomLeft,
+                                    heightFactor: 1,
+                                    // One line, however long the name is.
+                                    child: FittedBox(
+                                      fit: .scaleDown,
+                                      child: InkTitle(child: Text(label)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : picture,
+                    ),
                     text,
                   ],
                 ),
@@ -410,6 +535,28 @@ class const ModeTile({
       ),
     );
   }
+}
+
+/// Where a panel is in its row, because the outer sides of a row are straight.
+class const PanelPlace({
+  /// Whether nothing is to the left of it.
+  required final bool isFirst,
+
+  /// Whether nothing is to the right of it.
+  required final bool isLast,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
+  /// The place of the panel around [context]. One alone fills its row.
+  static ({bool isFirst, bool isLast}) of(BuildContext context) =>
+      switch (context.dependOnInheritedWidgetOfExactType<PanelPlace>()) {
+        final place? => (isFirst: place.isFirst, isLast: place.isLast),
+        null => (isFirst: true, isLast: true),
+      };
+
+  @override
+  bool updateShouldNotify(PanelPlace old) =>
+      old.isFirst != isFirst || old.isLast != isLast;
 }
 
 /// [tiles] in rows that are all full, with as many in one as fit.
@@ -435,8 +582,14 @@ class const ModeTiles({
               crossAxisAlignment: .stretch,
               spacing: 16,
               children: [
-                for (final tile in tiles.skip(at).take(perRow))
-                  Expanded(child: tile),
+                for (var i = at; i < tiles.length && i < at + perRow; i++)
+                  Expanded(
+                    child: PanelPlace(
+                      isFirst: i == at,
+                      isLast: i == tiles.length - 1 || i == at + perRow - 1,
+                      child: tiles[i],
+                    ),
+                  ),
               ],
             ),
           ),

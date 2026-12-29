@@ -49,7 +49,7 @@ class const LobbyScenePicture({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :brightness) = RealmStyle.of(context);
+    final RealmStyle(:colors, :brightness, :isInk) = RealmStyle.of(context);
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
@@ -59,12 +59,17 @@ class const LobbyScenePicture({
             colors,
             tint ??
                 switch (scene) {
+                  .route || .harbor || .mirror when isInk => _inkGreen,
+                  .goldfish || .summit || .arena when isInk => _inkYellow,
+                  .replay when isInk => _inkPink,
+                  _ when isInk => colors.splash,
                   .voyage || .duel || .lighthouse => colors.brand,
                   .route || .harbor || .mirror => colors.leaf,
                   .goldfish || .summit || .arena => colors.ember,
                   .replay => colors.rare,
                 },
             isNight: brightness == .dark,
+            isInk: isInk,
           ),
         ),
       ),
@@ -72,18 +77,31 @@ class const LobbyScenePicture({
   }
 }
 
+/// The colors of cheap print. They are the same by day and by night, because
+/// each picture is all of what is around them.
+const _inkGreen = Color(0xFF5FD37A);
+const _inkYellow = Color(0xFFFFD23C);
+const _inkPink = Color(0xFFFF7FC4);
+const _ink = Color(0xFF14090A);
+
 class const _ScenePainter(
   final LobbyScene scene,
   final RealmColors colors,
   final Color tint, {
   required final bool isNight,
+  required final bool isInk,
 }) extends CustomPainter {
   /// [tint] on the surface, as strong as [strength] says.
-  Color _tone(double strength) => Color.lerp(colors.surface, tint, strength)!;
+  Color _tone(double strength) => isInk
+      ? Color.lerp(tint, _ink, strength < 0.2 ? 0 : strength * 0.9)!
+      : Color.lerp(colors.surface, tint, strength)!;
 
   /// The moon or the sun, and what shines in its light.
-  Color get _pale =>
-      isNight ? Color.lerp(tint, colors.ink, 0.75)! : _tone(0.07);
+  Color get _pale => isInk
+      ? const Color(0xFFFFFFFF)
+      : isNight
+      ? Color.lerp(tint, colors.ink, 0.75)!
+      : _tone(0.07);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -101,6 +119,7 @@ class const _ScenePainter(
             colors: [_tone(0.42), _tone(0.14)],
           ).createShader(area),
       );
+    if (isInk) _paintRays(canvas, size);
     switch (scene) {
       case .voyage:
         _paintVoyage(canvas, size);
@@ -123,7 +142,29 @@ class const _ScenePainter(
       case .arena:
         _paintArena(canvas, size);
     }
+    if (isInk) {
+      paintHalftone(canvas, area, _ink.withValues(alpha: 0.55), reach: 0.5);
+    }
     canvas.restore();
+  }
+
+  /// Something happens here: rays from where the eye should go.
+  void _paintRays(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = tint);
+    final from = Offset(size.width * 0.55, size.height * 0.42);
+    final far = size.width + size.height;
+    final rays = Path();
+    const count = 17;
+    for (var i = 0; i < count; i++) {
+      final turn = i * 2 * math.pi / count + 0.1;
+      final wide = 0.07 + 0.05 * math.sin(i * 2.7);
+      rays.addPolygon([
+        from,
+        from + Offset.fromDirection(turn - wide, far),
+        from + Offset.fromDirection(turn + wide, far),
+      ], true);
+    }
+    canvas.drawPath(rays, Paint()..color = Color.lerp(tint, _ink, 0.22)!);
   }
 
   void _paintVoyage(Canvas canvas, Size size) {
@@ -222,8 +263,11 @@ class const _ScenePainter(
   }
 
   /// What stands dark in front of the light.
-  Color get _dark =>
-      isNight ? Color.lerp(colors.ground, tint, 0.08)! : _tone(0.92);
+  Color get _dark => isInk
+      ? _ink
+      : isNight
+      ? Color.lerp(colors.ground, tint, 0.08)!
+      : _tone(0.92);
 
   void _paintHarbor(Canvas canvas, Size size) {
     final Size(:width, :height) = size;
@@ -431,7 +475,12 @@ class const _ScenePainter(
       ..color = wood.color
       ..style = .stroke
       ..strokeWidth = 0.022;
-    final cloth = Paint()..color = Color.lerp(_pale, tint, 0.1)!;
+    final cloth = Paint()..color = Color.lerp(_pale, tint, isInk ? 0 : 0.1)!;
+    final edge = Paint()
+      ..color = _ink
+      ..style = .stroke
+      ..strokeJoin = .round
+      ..strokeWidth = 0.02;
     canvas
       ..save()
       ..translate(foot.dx, foot.dy)
@@ -454,16 +503,15 @@ class const _ScenePainter(
         (top + 0.36, -0.25, 0.15),
       ]) {
         final middle = (from + to) / 2;
-        canvas.drawPath(
-          Path()
-            ..moveTo(x - wide, from)
-            ..lineTo(x + wide, from)
-            ..quadraticBezierTo(x + wide + 0.09, middle, x + wide, to)
-            ..quadraticBezierTo(x + 0.03, to - 0.05, x - wide, to)
-            ..quadraticBezierTo(x - wide + 0.08, middle, x - wide, from)
-            ..close(),
-          cloth,
-        );
+        final sail = Path()
+          ..moveTo(x - wide, from)
+          ..lineTo(x + wide, from)
+          ..quadraticBezierTo(x + wide + 0.09, middle, x + wide, to)
+          ..quadraticBezierTo(x + 0.03, to - 0.05, x - wide, to)
+          ..quadraticBezierTo(x - wide + 0.08, middle, x - wide, from)
+          ..close();
+        canvas.drawPath(sail, cloth);
+        if (isInk) canvas.drawPath(sail, edge);
       }
     }
     canvas
@@ -521,7 +569,7 @@ class const _ScenePainter(
       final middle = (from.dx + to.dx) / 2;
       route.cubicTo(middle, from.dy, middle, to.dy, to.dx, to.dy);
     }
-    final dot = Paint()..color = colors.ink;
+    final dot = Paint()..color = isInk ? _pale : colors.ink;
     for (final metric in route.computeMetrics()) {
       final gap = height * 0.075;
       for (var at = 0.0; at < metric.length - gap; at += gap) {
@@ -539,7 +587,7 @@ class const _ScenePainter(
         goal,
         goal - Offset(0, pole),
         Paint()
-          ..color = colors.ink
+          ..color = isInk ? _ink : colors.ink
           ..strokeCap = .round
           ..strokeWidth = height * 0.018,
       )
@@ -549,7 +597,7 @@ class const _ScenePainter(
           ..lineTo(goal.dx - pole * 0.62, goal.dy - pole * 0.78)
           ..lineTo(goal.dx, goal.dy - pole * 0.52)
           ..close(),
-        Paint()..color = colors.ember,
+        Paint()..color = isInk ? _pale : colors.ember,
       );
   }
 
@@ -598,12 +646,12 @@ class const _ScenePainter(
           ..cubicTo(-0.14, -0.2, 0.2, -0.26, 0.44, -0.02)
           ..cubicTo(0.26, 0.2, -0.1, 0.2, -0.3, 0)
           ..close(),
-        Paint()..color = _tone(0.95),
+        Paint()..color = isInk ? _pale : _tone(0.95),
       )
       ..drawCircle(
         const Offset(0.29, -0.05),
         0.026,
-        Paint()..color = colors.surface,
+        Paint()..color = isInk ? _ink : colors.surface,
       )
       ..restore();
     for (final (x, y, r) in const [
@@ -665,5 +713,6 @@ class const _ScenePainter(
       old.scene != scene ||
       old.colors != colors ||
       old.tint != tint ||
-      old.isNight != isNight;
+      old.isNight != isNight ||
+      old.isInk != isInk;
 }

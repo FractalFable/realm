@@ -190,10 +190,8 @@ class _CatalogReadyView extends StatelessWidget {
                   identifier: 'corsair_catalog_custom_pack_banner',
                   child: DecoratedBox(
                     key: const ValueKey('corsair_catalog_custom_pack_banner'),
-                    decoration: BoxDecoration(
-                      color: colors.leafSoft,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                    decoration: RealmStyle.of(context)
+                        .plate(.control, color: colors.leafSoft),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -220,10 +218,8 @@ class _CatalogReadyView extends StatelessWidget {
               if (state.importError case final error?)
                 DecoratedBox(
                   key: const ValueKey('corsair_catalog_import_error'),
-                  decoration: BoxDecoration(
-                    color: colors.dangerSoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                  decoration: RealmStyle.of(context)
+                      .plate(.control, color: colors.dangerSoft),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
                     child: Row(

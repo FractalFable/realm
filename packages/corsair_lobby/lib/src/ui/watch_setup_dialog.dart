@@ -181,11 +181,8 @@ class const _BotFields({
       container: true,
       label: 'Bot $number',
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.line),
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.card, color: colors.surface, line: colors.line),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

@@ -206,6 +206,7 @@ class const _MatchEndDialog({
             primaryColorArgb: RealmStyle.of(context).brand.toARGB32(),
           ),
           brightness: .dark,
+          finish: RealmStyle.of(context).finish,
         ),
         child: SafeArea(
           child: LayoutBuilder(

@@ -224,10 +224,7 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
     return Container(
       key: const ValueKey('corsair_lists_paste_unread'),
       padding: const .symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.emberSoft,
-        borderRadius: Leaf.small,
-      ),
+      decoration: RealmStyle.of(context).plate(.small, color: colors.emberSoft),
       child: Column(
         crossAxisAlignment: .start,
         spacing: 4,

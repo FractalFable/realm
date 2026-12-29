@@ -339,14 +339,16 @@ class _DeckPicker extends StatelessWidget {
           onPressed: state.isSaving ? null : () => _open(context).ignore(),
           builder: (context, states) => PressTint(
             states: states,
-            corners: Leaf.control,
+            part: .control,
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
               padding: const .symmetric(horizontal: 14, vertical: 4),
-              decoration: BoxDecoration(
+              decoration: RealmStyle.of(context).plate(
+                .control,
                 color: colors.surface,
-                borderRadius: Leaf.control,
-                border: Border.all(color: colors.lineStrong),
+                line: context.isInk ? null : colors.lineStrong,
+                under: colors.lineStrong,
+                reach: 1.5,
               ),
               child: Row(
                 spacing: 8,

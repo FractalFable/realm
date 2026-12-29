@@ -126,10 +126,8 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.brand,
-              borderRadius: Leaf.small,
-            ),
+            decoration: RealmStyle.of(context)
+                .plate(.small, color: colors.brand),
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Icon(
@@ -156,10 +154,8 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                   ),
                   DecoratedBox(
                     key: const ValueKey('corsair_lobby_rejoin_status_tag'),
-                    decoration: BoxDecoration(
-                      color: colors.brand,
-                      borderRadius: Leaf.small,
-                    ),
+                    decoration: RealmStyle.of(context)
+                        .plate(.small, color: colors.brand),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -213,11 +209,8 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
       label: 'Active match in progress',
       child: DecoratedBox(
         key: const ValueKey('corsair_lobby_rejoin_banner'),
-        decoration: BoxDecoration(
-          color: colors.brandSoft,
-          borderRadius: Leaf.card,
-          border: Border.all(color: colors.brand),
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.card, color: colors.brandSoft, line: colors.brand),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: LayoutBuilder(
@@ -476,11 +469,8 @@ class _LeaderboardRow extends StatelessWidget {
         children: [
           DecoratedBox(
             key: ValueKey('corsair_lobby_leaderboard_rank_${entry.accountId}'),
-            decoration: BoxDecoration(
-              color: palette.bg,
-              borderRadius: Leaf.small,
-              border: Border.all(color: palette.border),
-            ),
+            decoration: RealmStyle.of(context)
+                .plate(.small, color: palette.bg, line: palette.border),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 42),
               child: Padding(

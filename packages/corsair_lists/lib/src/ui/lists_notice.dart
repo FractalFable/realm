@@ -49,10 +49,7 @@ class ListsNotice extends StatelessWidget {
           : Container(
               key: const ValueKey('corsair_lists_notice'),
               padding: const .symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: ground,
-                borderRadius: Leaf.small,
-              ),
+              decoration: RealmStyle.of(context).plate(.small, color: ground),
               child: Row(
                 spacing: 8,
                 children: [

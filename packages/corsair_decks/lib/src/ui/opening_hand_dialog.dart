@@ -297,18 +297,16 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
     return Semantics(
       identifier: 'corsair_decks_hand_card_$i',
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: RealmStyle.of(context).plate(
+          .small,
           color: isSelected ? cs.raised : cs.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? cs.brand : cs.line,
-            width: isSelected ? 2 : 1,
-          ),
+          line: isSelected ? cs.brand : cs.line,
+          width: isSelected ? 2 : 1,
         ),
         child: RealmPressable(
           key: ValueKey('corsair_decks_hand_card_$i'),
           selected: isSelected,
-          corners: BorderRadius.circular(9),
+          part: .small,
           onPressed: () =>
               setState(() => _selectedIndex = isSelected ? null : i),
           child: ConstrainedBox(
@@ -388,11 +386,8 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
       child: Container(
         key: const ValueKey('corsair_decks_hand_selected_detail'),
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: cs.sunken,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: cs.line),
-        ),
+        decoration: RealmStyle.of(context)
+            .plate(.small, color: cs.sunken, line: cs.line),
         child: RealmSelectionArea(
           child: Column(
             mainAxisSize: .min,

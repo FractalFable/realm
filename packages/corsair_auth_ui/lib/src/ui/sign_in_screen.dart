@@ -212,10 +212,8 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
             if (needsInvite)
               DecoratedBox(
                 key: const ValueKey('corsair_auth_invite_only_note'),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                decoration: RealmStyle.of(context)
+                    .plate(.small, color: colors.sunken),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(
@@ -354,10 +352,8 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                 liveRegion: true,
                 child: DecoratedBox(
                   key: const ValueKey('corsair_auth_error_banner'),
-                  decoration: BoxDecoration(
-                    color: colors.dangerSoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  decoration: RealmStyle.of(context)
+                      .plate(.small, color: colors.dangerSoft),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
