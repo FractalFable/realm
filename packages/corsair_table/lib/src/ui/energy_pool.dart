@@ -240,22 +240,30 @@ class const HeldEnergyLayer({
 
   static const _numberHeight = 36.0;
 
+  /// From one piece to the next, so that they just overlap.
+  static const _step = 29.0;
+
   /// How far the pieces lie from the middle, for a mouse.
   static double reachOf(int count) => count > 6
-      ? 70
+      ? _step * math.sqrt(3)
       : count > 1
-      ? 38
+      ? _step / (2 * math.sin(math.pi / count))
       : 0;
 
-  Offset _around(int index, int shown) {
-    if (shown == 1) return .zero;
-    final isInner = index < 6;
-    final inRing = isInner ? math.min(shown, 6) : shown - 6;
-    final turn =
-        -math.pi / 2 +
-        (isInner ? index : index - 6) * 2 * math.pi / inRing +
-        (isInner ? 0 : 0.5);
-    return Offset.fromDirection(turn, isInner ? 38 : 70);
+  /// The first six are a ring, and each other one lies in a gap outside of it.
+  static Offset _around(int index, int shown) {
+    if (index >= 6) {
+      const gaps = [0, 3, 1, 4];
+      return Offset.fromDirection(
+        (gaps[index - 6] - 1) * math.pi / 3,
+        reachOf(shown),
+      );
+    }
+    final inRing = math.min(shown, 6);
+    return Offset.fromDirection(
+      index * 2 * math.pi / inRing - math.pi / 2,
+      reachOf(inRing),
+    );
   }
 
   @override
@@ -357,11 +365,7 @@ class const HeldEnergyLayer({
             child: Center(child: number),
           )
         else
-          Positioned(
-            left: at.dx + math.max(reach, 38) + 12,
-            top: at.dy - 62,
-            child: number,
-          ),
+          Positioned(left: at.dx + 48, top: at.dy - 56, child: number),
       ],
     );
   }
