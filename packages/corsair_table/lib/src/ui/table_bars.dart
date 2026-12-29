@@ -933,7 +933,7 @@ class const _InkButton({
         ),
       );
       return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 80),
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 80),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,

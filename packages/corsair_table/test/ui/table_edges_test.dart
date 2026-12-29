@@ -441,7 +441,7 @@ void main() {
     await emit(tester, main.copyWith(p1: main.p1.copyWith(activeEnergy: 2)));
     await tester.pumpAndSettle();
     expect(paper(), InkColors.yellow);
-    expect(tester.getSize(give).height, greaterThanOrEqualTo(44));
+    expect(tester.getSize(give).height, greaterThanOrEqualTo(48));
     expect(
       find.bySemanticsLabel('Give ${catalog.words.energy}'),
       findsOneWidget,
