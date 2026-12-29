@@ -8,7 +8,8 @@ import 'package:web/web.dart';
 
 import 'review_job.dart';
 
-final String _script = ui_web.assetManager.getAssetUrl(
+/// Where `review_worker.dart` is.
+final String workerScript = ui_web.assetManager.getAssetUrl(
   'packages/corsair_review/assets/review_worker.js',
 );
 
@@ -68,7 +69,7 @@ Stream<ReviewNews> _worker(JSString cards, ReviewJob job) {
     ..onListen = () {
       try {
         waitForIt();
-        worker = Worker(_script.toJS)
+        worker = Worker(workerScript.toJS)
           ..onmessage = ((MessageEvent event) {
             if (news.isClosed) {
               return;

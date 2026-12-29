@@ -1,0 +1,95 @@
+import 'dart:async';
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_review/src/coach/thread_coach.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support.dart';
+
+void main() {
+  final record = playedMatch(actions: 12);
+  final state = replayToStep(catalog, record, 12).valueOrNull!;
+  final seat = state.waitsFor!;
+  final expected = MatchCoach(catalog).adviseIn(record, seat)!.toJson();
+  final broken = ReplayRecord(
+    matchId: 'm',
+    packVersion: '1',
+    seed: 5,
+    p1Deck: record.p1Deck,
+    p2Deck: record.p2Deck,
+    actions: const [
+      ReplayActionEntry(
+        seq: 1,
+        actor: .p1,
+        action: PlayCardAction(handInstanceId: 'nothing'),
+      ),
+    ],
+  );
+
+  test('another thread says the same, and goes on after a failure', () async {
+    final coach = openCoach(catalog);
+    addTearDown(coach.close);
+    // Asked before the thread is there, and answered in this order.
+    final answers = [
+      coach.advise(record, seat),
+      coach.advise(broken, .p1),
+      coach.advise(record, seat),
+    ];
+    unawaited(expectLater(answers[1], throwsStateError));
+    expect((await answers[0])!.toJson(), expected);
+    expect((await answers[2])!.toJson(), expected);
+    // The other player has nothing to choose.
+    expect(await coach.advise(record, seat.opponent), isNull);
+  });
+
+  test('does the work of a lost thread itself', () async {
+    late void Function(String reason) lose;
+    var (opened, closed) = (0, 0);
+    final coach = ThreadCoach(catalog, ({required onAnswer, required onLost}) {
+      opened++;
+      lose = onLost;
+      return (ask: (_) {}, close: () => closed++);
+    });
+    addTearDown(coach.close);
+    final open = coach.advise(record, seat);
+    lose('gone');
+    lose('gone');
+    expect((await open)!.toJson(), expected);
+    expect((await coach.advise(record, seat))!.toJson(), expected);
+    expect((opened, closed), (1, 1));
+  });
+
+  test('does it also if the thread cannot start or stays silent', () async {
+    final none = ThreadCoach(
+      catalog,
+      ({required onAnswer, required onLost}) => throw UnsupportedError('no'),
+    );
+    addTearDown(none.close);
+    expect((await none.advise(record, seat))!.toJson(), expected);
+    final silent = ThreadCoach(
+      catalog,
+      ({required onAnswer, required onLost}) => (ask: (_) {}, close: () {}),
+      patience: const Duration(milliseconds: 10),
+    );
+    addTearDown(silent.close);
+    expect((await silent.advise(record, seat))!.toJson(), expected);
+  });
+
+  test('says nothing more once it is closed', () async {
+    late void Function(Map<String, Object?> answer) say;
+    late void Function(String reason) lose;
+    final coach = ThreadCoach(catalog, ({required onAnswer, required onLost}) {
+      (say, lose) = (onAnswer, onLost);
+      return (ask: (_) {}, close: () {});
+    });
+    var hasAnswer = false;
+    unawaited(coach.advise(record, seat).whenComplete(() => hasAnswer = true));
+    coach.close();
+    say({'advice': expected});
+    lose('gone');
+    await pumpEventQueue();
+    expect(hasAnswer, isFalse);
+    expect(() => coach.advise(record, seat), throwsStateError);
+  });
+}
