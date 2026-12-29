@@ -2199,6 +2199,8 @@ class TableCubit extends Cubit<TableState> {
             ),
           );
         }
+      // Nothing here asks the coach yet.
+      case CoachAnswerMessage():
       case MatchPongMessage():
         break;
       case MatchRematchMessage():
