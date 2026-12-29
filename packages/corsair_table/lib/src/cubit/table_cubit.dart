@@ -1665,8 +1665,9 @@ class TableCubit extends Cubit<TableState> {
   /// Asks the server what the viewer of an online match could do now, after
   /// action [sequence]. Everybody at the table sees that they did.
   ///
-  /// `null` if they have nothing to choose. Fails if there is no advice, and also
-  /// for an older question that is still open.
+  /// `null` if they have nothing to choose, and for a question that is off: the
+  /// connection is lost, the player left, or they asked again. Fails if there is
+  /// no advice.
   Future<CoachAdvice?> askOnlineCoach(int sequence) async {
     final repository = _onlineRepository;
     if (repository == null) {
@@ -1685,10 +1686,13 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Whether an online match is connected, or tries to be again.
+  bool get isOnline => _activeMatchId != null;
+
   void _dropCoachQuestion() {
     final question = _coachQuestion;
     _coachQuestion = null;
-    question?.answer.completeError(StateError('The question is off.'));
+    question?.answer.complete();
   }
 
   static MatchEmote? _botAnswerTo(MatchEmote emote) => switch (emote) {

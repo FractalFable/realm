@@ -177,6 +177,42 @@ void main() {
       await pumpEventQueue();
       expect(coach.state.adviceFor(shown())!.best.move, 'again');
     });
+
+    test('is still when the connection is lost for good', () async {
+      final errors = <Object>[];
+      Bloc.observer = _Errors(errors);
+      addTearDown(() => Bloc.observer = _Errors([]));
+      storage.write('coach_online', 'on');
+      coach = open();
+      await sit(snapshot());
+      expect(asked(), hasLength(1));
+      server
+        ..connectError = Exception('gone')
+        ..emitDisconnect();
+      await pumpEventQueue(times: 100);
+      expect(shown().reconnecting, isFalse);
+      expect(shown().errorBanner, contains('The connection is lost'));
+      expect(asked(), hasLength(1));
+      expect(coach.state, isA<CoachWaits>());
+      expect(errors, isEmpty);
+    });
+
+    test('an answer that comes too late is no error', () async {
+      final errors = <Object>[];
+      Bloc.observer = _Errors(errors);
+      addTearDown(() => Bloc.observer = _Errors([]));
+      storage.write('coach_online', 'on');
+      coach = open();
+      await sit(snapshot());
+      final before = match.sequence;
+      play();
+      server.emit(snapshot(viewer: mover.opponent));
+      await pumpEventQueue();
+      server.emit(CoachAnswerMessage(sequence: before, failed: true));
+      await pumpEventQueue();
+      expect(errors, isEmpty);
+      expect(coach.state, isNot(isA<CoachFailed>()));
+    });
   });
 
   test('what the player has chosen stays when the opponent asks', () async {

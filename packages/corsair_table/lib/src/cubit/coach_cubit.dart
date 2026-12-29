@@ -151,7 +151,9 @@ class CoachCubit extends Cubit<CoachState> {
     if (seat == null) return null;
     if (_isOnline) {
       // It is asked again after the connection was lost.
-      return table.reconnecting || _seatToMove(table.projectedState) != seat
+      return !_table.isOnline ||
+              table.reconnecting ||
+              _seatToMove(table.projectedState) != seat
           ? null
           : (
               record: null,
@@ -204,7 +206,12 @@ class CoachCubit extends Cubit<CoachState> {
       // Whatever it is, the match goes on without the coach.
       // ignore: avoid_catches_without_on_clauses
     } catch (error, trace) {
-      if (!isClosed && identical(question, _question)) addError(error, trace);
+      // An answer that comes too late says nothing.
+      if (!isClosed &&
+          identical(question, _question) &&
+          decision.id == _decision?.id) {
+        addError(error, trace);
+      }
       answer = const CoachFailed();
     }
     // Turned off meanwhile, and maybe on again.
