@@ -208,9 +208,42 @@ String moveInWords(
             '${targetId == null ? '' : ' for ${cards([targetId])}'}',
       _ => 'choose option ${index + 1}',
     },
-    ArrangeCardsAction(:final top, :final bottom) =>
-      'put on top ${cards(top)}, and below ${cards(bottom)}',
+    ArrangeCardsAction(:final top, :final bottom) => _arrangedInWords(
+      state,
+      top: top,
+      bottom: bottom,
+      cards: cards,
+    ),
     EndMainPhaseAction() => 'end the phase',
     ConcedeAction() => 'give up',
   };
+}
+
+/// Names only the places that get a card, and none if nothing can change.
+String _arrangedInWords(
+  GameState state, {
+  required List<String> top,
+  required List<String> bottom,
+  required String Function(Iterable<String> ids) cards,
+}) {
+  final all = [...top, ...bottom];
+  switch (state.pendingPrompt) {
+    case ArrangeCardsPrompt(atBottom: true):
+      return 'put at the bottom, the last one lowest: ${cards(all)}';
+    case ArrangeCardsPrompt(firstToDeck: true):
+      final rest = all.skip(1);
+      return 'put ${cards(all.take(1))} on top of the deck'
+          '${rest.isEmpty ? '' : ', and back from the top: ${cards(rest)}'}';
+    case ArrangeCardsPrompt(:final owner, :final life)
+        when all.length == 1 &&
+            (life ? state.boardOf(owner).life : state.boardOf(owner).deck)
+                    .length ==
+                1:
+      return 'leave ${cards(all)} where it is';
+    default:
+      return [
+        if (top.isNotEmpty) 'put on top: ${cards(top)}',
+        if (bottom.isNotEmpty) 'put at the bottom: ${cards(bottom)}',
+      ].join(', and ');
+  }
 }
