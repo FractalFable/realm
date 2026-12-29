@@ -307,6 +307,7 @@ class BoardCardTile extends StatelessWidget {
               // The match waits for these, and they are all over the table.
               isOn: glows || cue == .block,
               reach: width * 0.16,
+              shape: cue == .block ? LookScope.of(context).blockShape : .card,
               corners: .circular(10),
               child: CustomFrameLight(
                 shape: faded || dimmed ? null : frame,

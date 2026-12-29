@@ -266,18 +266,19 @@ void main() {
         );
       }
 
-      bool pulses(String id) => tester
+      WaitingRing ring(String id) => tester
           .widgetList<WaitingRing>(
             find.descendant(
               of: find.byKey(ValueKey('corsair_card_$id')),
               matching: find.byType(WaitingRing),
             ),
           )
-          .single
-          .isOn;
+          .single;
+      bool pulses(String id) => ring(id).isOn;
 
       await show(at(.block));
       expect(pulses('p1_ready'), isTrue);
+      expect(ring('p1_ready').shape, BlockShape.shield);
       expect(pulses('p1_rested'), isFalse);
       expect(pulses('p1_other'), isFalse);
       expect(pulses(start.p1.leader.instanceId), isFalse);
@@ -543,6 +544,57 @@ void main() {
       final (rest, outsideRest) = await look();
       expect(rest(148, 120), greaterThan(80));
       expect(outsideRest, 0);
+    });
+  }
+
+  for (final still in const [false, true]) {
+    testWidgets('a shield is around the child, still: $still', (tester) async {
+      final picture = GlobalKey();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: still),
+          child: Center(
+            child: RepaintBoundary(
+              key: picture,
+              child: const Padding(
+                padding: EdgeInsets.all(50),
+                child: WaitingRing(
+                  color: Color(0xFF00FF00),
+                  corners: .all(.circular(10)),
+                  reach: 16,
+                  shape: .shield,
+                  child: SizedBox(width: 100, height: 140),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      final bytes = (await tester.runAsync(() async {
+        final image =
+            await (picture.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage();
+        final data = await image.toByteData();
+        image.dispose();
+        return data!.buffer.asUint8List();
+      }))!;
+
+      /// The strongest light around a place.
+      int lightAt(int x, int y) => [
+        for (var dy = -2; dy <= 2; dy++)
+          for (var dx = -2; dx <= 2; dx++)
+            bytes[((y + dy) * 200 + x + dx) * 4 + 3],
+      ].reduce((a, b) => a > b ? a : b);
+
+      // Its sides, and its tip below the middle of the child.
+      expect(lightAt(43, 110), greaterThan(80));
+      expect(lightAt(156, 110), greaterThan(80));
+      expect(lightAt(100, 202), greaterThan(80));
+      // It is narrow at the bottom: there, it lies in front of the child.
+      expect(lightAt(100, 140), 0);
+      expect(lightAt(74, 184), greaterThan(80));
     });
   }
 

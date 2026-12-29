@@ -15,18 +15,26 @@ typedef _Spot = ({Offset at, Offset out, double way});
 sealed class GlowPaint {
   /// Paint of [style] that shines up to about [reach] out of [edge]. With a
   /// [reach] of 0, all of it stays inside, for what is cut off at its edge.
+  /// A [shape] of a shield is about as large as [edge] and lies in front of it.
   factory GlowPaint(
     GlowStyle style, {
     required RRect edge,
     required Color color,
     required double reach,
-  }) => switch (style) {
-    .lights => _RunningLights(edge, color, reach),
-    .flames => _Flames(edge, color, reach),
-    .waves => _Waves(edge, color, reach),
-  };
+    BlockShape shape = .card,
+  }) {
+    final spots = switch (shape) {
+      .card => _around(edge),
+      .shield => _shieldOn(edge.outerRect),
+    };
+    return switch (style) {
+      .lights => _RunningLights(edge, color, reach, spots),
+      .flames => _Flames(edge, color, reach, spots),
+      .waves => _Waves(edge, color, reach, spots),
+    };
+  }
 
-  GlowPaint._(this._edge, this._line, this._reach) : _spots = _around(_edge) {
+  GlowPaint._(this._edge, this._line, this._reach, this._spots) {
     // A dark color of the light theme would look like dirt, not like light.
     final hsl = HSLColor.fromColor(_line);
     final bright = hsl
@@ -194,12 +202,91 @@ sealed class GlowPaint {
     add(inner.topLeft, -math.pi / 2, 0);
     return spots;
   }
+
+  /// Places all around a shield on [card], as [_around] has them for the card.
+  /// It is a little larger than the card, and only the lower corners stick out.
+  static List<_Spot> _shieldOn(Rect card) {
+    final unit = card.width;
+    final top = card.top - unit * 0.07;
+    final side = card.right + unit * 0.07;
+    final tip = card.bottom + unit * 0.13;
+    final middle = card.center.dx;
+    final corner = unit * 0.1;
+    final bend = card.top + card.height * 0.5;
+
+    // The right half, from the middle of the top to the tip.
+    final half = <(Offset, Offset)>[];
+    void line(Offset from, Offset to, Offset out, int count) {
+      for (var i = 0; i < count; i++) {
+        half.add((Offset.lerp(from, to, i / count)!, out));
+      }
+    }
+
+    line(
+      Offset(middle, top),
+      Offset(side - corner, top),
+      const Offset(0, -1),
+      10,
+    );
+    for (var i = 0; i < 6; i++) {
+      final out = Offset.fromDirection((i / 6 - 1) * math.pi / 2);
+      half.add((Offset(side - corner, top + corner) + out * corner, out));
+    }
+    line(
+      Offset(side, top + corner),
+      Offset(side, bend),
+      const Offset(1, 0),
+      14,
+    );
+    final points = [
+      Offset(side, bend),
+      Offset(side, bend + (tip - bend) * 0.5),
+      Offset(middle + (side - middle) * 0.5, tip - (tip - bend) * 0.17),
+      Offset(middle, tip),
+    ];
+    const steps = 22;
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final s = 1 - t;
+      final at =
+          points[0] * (s * s * s) +
+          points[1] * (3 * s * s * t) +
+          points[2] * (3 * s * t * t) +
+          points[3] * (t * t * t);
+      final along =
+          (points[1] - points[0]) * (s * s) +
+          (points[2] - points[1]) * (2 * s * t) +
+          (points[3] - points[2]) * (t * t);
+      half.add((at, Offset(along.dy, -along.dx) / along.distance));
+    }
+    // Light is round further out of the tip.
+    final last = half.last.$2.direction;
+    for (var i = 1; i <= 4; i++) {
+      final angle = last + (math.pi / 2 - last) * i / 4;
+      half.add((points.last, Offset.fromDirection(angle)));
+    }
+
+    final all = [
+      ...half,
+      for (final (at, out) in half.reversed.skip(1))
+        (Offset(2 * middle - at.dx, at.dy), Offset(-out.dx, out.dy)),
+    ];
+    final ways = [0.0];
+    for (var i = 1; i < all.length; i++) {
+      ways.add(ways.last + (all[i].$1 - all[i - 1].$1).distance);
+    }
+    return [
+      for (final (i, (at, out)) in all.indexed)
+        (at: at, out: out, way: ways[i] / ways.last),
+    ];
+  }
 }
 
 /// Two lights that run around the edge, each with a tail and sparks that fall
 /// off it.
 class _RunningLights extends GlowPaint {
-  _RunningLights(super._edge, super._line, super._reach) : super._();
+  _RunningLights(super._edge, super._line, super._reach, super._spots)
+    : super._();
 
   /// How much of the way around each light runs in a beat. Together they pass
   /// every place.
@@ -264,7 +351,7 @@ class _RunningLights extends GlowPaint {
 
 /// Fire that burns out of the edge, with embers that rise.
 class _Flames extends GlowPaint {
-  _Flames(super._edge, super._line, super._reach) : super._() {
+  _Flames(super._edge, super._line, super._reach, super._spots) : super._() {
     final width = _isInside ? 26.0 : math.max(12, _reach);
     final around = 2 * (_edge.width + _edge.height);
     // Whole numbers, so that the last flame meets the first.
@@ -340,7 +427,7 @@ class _Flames extends GlowPaint {
 /// Rings of light that leave the edge with each beat, stars that fly off, and a
 /// gleam that passes over what is inside.
 class _Waves extends GlowPaint {
-  _Waves(super._edge, super._line, super._reach) : super._();
+  _Waves(super._edge, super._line, super._reach, super._spots) : super._();
 
   static const _stars = 14;
 
