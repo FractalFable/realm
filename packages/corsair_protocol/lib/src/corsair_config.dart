@@ -95,6 +95,23 @@ class const CardPackResponse({
   };
 }
 
+/// Names the cards of the server.
+@immutable
+class const CardVersionResponse({
+  /// [CardCatalog.fingerprint] of all cards on the server.
+  required final String catalogFingerprint,
+}) {
+  /// Decodes a [CardVersionResponse] from JSON.
+  factory CardVersionResponse.fromJson(Map<String, Object?> json) =>
+      switch (json['catalogFingerprint']) {
+        final String value => CardVersionResponse(catalogFingerprint: value),
+        final other => throw ArgumentError.value(other, 'catalogFingerprint'),
+      };
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {'catalogFingerprint': catalogFingerprint};
+}
+
 /// Fetches the server's custom card pack. The server reads it from where the
 /// owner keeps it, so that the client needs to reach only the server.
 ///
@@ -107,6 +124,16 @@ const getCardPack = Endpoint<EmptyPayload, CardPackResponse>.get(
   encodeResponse: _encodeCardPack,
 );
 
+/// Which cards the server plays with, without the cards themselves, which can be
+/// several megabytes. Whoever may see the pack may ask.
+const getCardVersion = Endpoint<EmptyPayload, CardVersionResponse>.get(
+  '/api/v1/corsair/card-version',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: CardVersionResponse.fromJson,
+  encodeResponse: _encodeCardVersion,
+);
+
 /// Whether the sender may see the files in the server's branding folder, such
 /// as the pictures of its cards. The proxy that serves them asks this first.
 const checkBrandingAccess = Endpoint<EmptyPayload, EmptyPayload>.get(
@@ -117,6 +144,8 @@ const checkBrandingAccess = Endpoint<EmptyPayload, EmptyPayload>.get(
   encodeResponse: _encodeEmpty,
 );
 
+Map<String, Object?> _encodeCardVersion(CardVersionResponse value) =>
+    value.toJson();
 Map<String, Object?> _encodeCardPack(CardPackResponse value) => value.toJson();
 Map<String, Object?> _encodeEmpty(EmptyPayload value) => value.toJson();
 Map<String, Object?> _encodeConfig(CorsairConfigDto value) => value.toJson();

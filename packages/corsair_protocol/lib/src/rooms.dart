@@ -52,6 +52,9 @@ class const RoomSummaryDto({
   required final DateTime createdAt,
   final String? guestHandle,
   final String? matchId,
+
+  /// Whether whoever asked has opened it.
+  final bool isHost = false,
 }) {
   /// Decodes a [RoomSummaryDto] from JSON.
   factory RoomSummaryDto.fromJson(Map<String, Object?> json) => RoomSummaryDto(
@@ -64,6 +67,7 @@ class const RoomSummaryDto({
     guestHandle: json['guestHandle'] as String?,
     allowSpectators: json['allowSpectators']! as bool,
     matchId: json['matchId'] as String?,
+    isHost: (json['isHost'] as bool?) ?? false,
     createdAt: DateTime.parse(json['createdAt']! as String).toUtc(),
   );
 
@@ -78,6 +82,7 @@ class const RoomSummaryDto({
     if (guestHandle != null) 'guestHandle': guestHandle,
     'allowSpectators': allowSpectators,
     if (matchId != null) 'matchId': matchId,
+    'isHost': isHost,
     'createdAt': createdAt.toUtc().toIso8601String(),
   };
 }

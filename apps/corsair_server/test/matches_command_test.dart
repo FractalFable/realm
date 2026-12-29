@@ -38,7 +38,7 @@ void main() {
         )).$2.accountId,
     ];
     final matches = server.database.matchRepository;
-    final row = await matches.createMatch(
+    final row = (await matches.createMatch(
       mode: 'casual',
       p1AccountId: ids.first,
       p2AccountId: ids.last,
@@ -48,7 +48,7 @@ void main() {
       p2Deck: buildStarterDeck(.blue),
       allowSpectators: true,
       startedAt: DateTime.utc(2026),
-    );
+    ))!;
     final catalog = buildDefaultCorsairCatalog();
     final engine = GameEngine(catalog);
     var state = engine

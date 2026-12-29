@@ -2317,6 +2317,21 @@ class CardCatalog {
   /// alone.
   List<StarterDeck> get starterDecks => _starterDecks[this] ??= _findStarters();
 
+  /// [starterDecks] by the ID that they have among the decks of a player. The
+  /// server takes these IDs for a match, too, so that nobody has to build a deck
+  /// first.
+  ///
+  /// The pack is in front, so that what a player changed about a built-in deck
+  /// does not take the place of one of another game.
+  Map<String, DeckList> get readyDecks {
+    final prefix = packs.any((pack) => pack.starterDecks.isNotEmpty)
+        ? 'starter-${manifest.packId}-'
+        : 'starter-';
+    return {
+      for (final StarterDeck(:id, :deck) in starterDecks) '$prefix$id': deck,
+    };
+  }
+
   static final _starterDecks = Expando<List<StarterDeck>>();
 
   List<StarterDeck> _findStarters() {

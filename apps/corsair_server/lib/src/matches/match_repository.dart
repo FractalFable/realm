@@ -101,9 +101,31 @@ enum CheckpointOutcome { added, noSuchMatch, noSuchMoment, full }
 
 /// Persistence layer for `matches` and `match_actions`.
 class MatchRepository(final Pool<void> _pool) {
-  /// Inserts a new active match row on [session] (which may be a transaction).
+  /// Lets only one match start at a time, until the end of [tx]. A player can be
+  /// in several rooms, in the queue, and at a rematch, so matches that start at
+  /// once would otherwise wait for each other's rows, or both get the player.
+  /// Whoever starts one calls this before anything else.
+  static Future<void> lockStarts(TxSession tx) => tx.execute(
+    "SELECT pg_advisory_xact_lock(hashtext('corsair_match_start'))",
+  );
+
+  /// Whether any of [accountIds] is in a match. After [lockStarts], this stays
+  /// so until the end of the transaction.
+  static Future<bool> arePlaying(TxSession tx, List<String> accountIds) async {
+    final rows = await tx.execute(
+      Sql.named('''
+SELECT 1 FROM matches
+WHERE status = 'active'
+  AND (p1_account_id = ANY(@ids:_uuid) OR p2_account_id = ANY(@ids:_uuid))
+LIMIT 1'''),
+      parameters: {'ids': accountIds},
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Inserts a new active match row on [session], after [lockStarts].
   Future<MatchRow> insertMatch(
-    Session session, {
+    TxSession session, {
     required String mode,
     required String p1AccountId,
     required String p2AccountId,
@@ -114,6 +136,21 @@ class MatchRepository(final Pool<void> _pool) {
     required bool allowSpectators,
     required DateTime startedAt,
   }) async {
+    // Whoever plays does not wait for others any more, or somebody could join
+    // them in the middle of this match. The room that led here gets its match
+    // right after, and matchmaking changes its own tickets.
+    await session.execute(
+      Sql.named('''
+WITH closed AS (
+  UPDATE rooms SET status = 'finished'
+  WHERE status = 'waiting' AND host_account_id IN (@p1:uuid, @p2:uuid)
+)
+DELETE FROM matchmaking_queue
+WHERE @mode:text = 'room'
+  AND matched_match_id IS NULL
+  AND account_id IN (@p1:uuid, @p2:uuid)'''),
+      parameters: {'mode': mode, 'p1': p1AccountId, 'p2': p2AccountId},
+    );
     final rows = await session.execute(
       Sql.named('''
 INSERT INTO matches (
@@ -143,8 +180,9 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     return _matchFromRow(rows.single);
   }
 
-  /// Inserts a new active match using the repository's own pool.
-  Future<MatchRow> createMatch({
+  /// Inserts a new active match in a transaction of its own, or returns `null`
+  /// if it [mustBeFree] for both players and one is in another match.
+  Future<MatchRow?> createMatch({
     required String mode,
     required String p1AccountId,
     required String p2AccountId,
@@ -154,18 +192,25 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
     required DeckList p2Deck,
     required bool allowSpectators,
     required DateTime startedAt,
-  }) => insertMatch(
-    _pool,
-    mode: mode,
-    p1AccountId: p1AccountId,
-    p2AccountId: p2AccountId,
-    seed: seed,
-    packVersion: packVersion,
-    p1Deck: p1Deck,
-    p2Deck: p2Deck,
-    allowSpectators: allowSpectators,
-    startedAt: startedAt,
-  );
+    bool mustBeFree = false,
+  }) => _pool.runTx((tx) async {
+    await lockStarts(tx);
+    if (mustBeFree && await arePlaying(tx, [p1AccountId, p2AccountId])) {
+      return null;
+    }
+    return await insertMatch(
+      tx,
+      mode: mode,
+      p1AccountId: p1AccountId,
+      p2AccountId: p2AccountId,
+      seed: seed,
+      packVersion: packVersion,
+      p1Deck: p1Deck,
+      p2Deck: p2Deck,
+      allowSpectators: allowSpectators,
+      startedAt: startedAt,
+    );
+  });
 
   /// Finds a match row by [matchId], or `null` if absent.
   Future<MatchRow?> findById(String matchId) async {

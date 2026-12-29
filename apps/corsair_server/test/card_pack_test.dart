@@ -184,6 +184,13 @@ void main() {
             .fingerprint,
         reason: 'the same as in the app, which gets the pack this way',
       );
+      expect(
+        (await browser.call(
+          getCardVersion,
+          const EmptyPayload(),
+        )).valueOrNull?.catalogFingerprint,
+        answer.valueOrNull?.catalogFingerprint,
+      );
       final saved = await browser.call(
         saveDeck,
         SaveDeckRequest(
@@ -202,6 +209,10 @@ void main() {
       Future<List<ApiErrorCode?>> refusals(TestBrowser browser) async => [
         (await browser.call(
           getCardPack,
+          const EmptyPayload(),
+        )).errorOrNull?.code,
+        (await browser.call(
+          getCardVersion,
           const EmptyPayload(),
         )).errorOrNull?.code,
         (await browser.call(

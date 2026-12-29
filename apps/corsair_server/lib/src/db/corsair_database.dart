@@ -190,7 +190,7 @@ final class CorsairDatabase._(
       await _roomRepository.markMatchFinished(matchId);
       live.publish(CorsairLiveEvents.roomsChanged);
     },
-    onRematchStarted: () => live.publish(CorsairLiveEvents.roomsChanged),
+    onRematchStarted: _publishLobby,
   );
 
   /// Public and private game rooms.
@@ -201,7 +201,7 @@ final class CorsairDatabase._(
     profiles,
     staleRoomTtl: _staleRoomTtl,
     clock: _clock,
-    onChanged: () => live.publish(CorsairLiveEvents.roomsChanged),
+    onChanged: _publishLobby,
   );
 
   /// Casual and Ranked matchmaking queues.
@@ -211,8 +211,16 @@ final class CorsairDatabase._(
     matches,
     profiles,
     clock: _clock,
-    onUpdated: () => live.publish(CorsairLiveEvents.matchmakingUpdated),
+    onUpdated: _publishLobby,
   );
+
+  /// A match that starts closes rooms and queue tickets of both players,
+  /// wherever they found each other, so both lists can have changed.
+  void _publishLobby() {
+    live
+      ..publish(CorsairLiveEvents.roomsChanged)
+      ..publish(CorsairLiveEvents.matchmakingUpdated);
+  }
 
   /// Live lobby/matchmaking hint hub (`/api/v1/ws`).
   late final LiveHub live = LiveHub(clock: _clock);

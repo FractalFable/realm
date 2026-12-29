@@ -26,7 +26,8 @@ SELECT r.id::text, r.code, r.title, r.visibility, r.status,
   g.handle,
   r.allow_spectators,
   r.match_id::text,
-  r.created_at
+  r.created_at,
+  r.host_account_id = @accountId:uuid
 FROM rooms r
 LEFT JOIN player_profiles h ON h.account_id = r.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = r.guest_account_id
@@ -73,7 +74,8 @@ SELECT i.id::text, i.code, i.title, i.visibility, i.status,
   NULL::text,
   i.allow_spectators,
   i.match_id::text,
-  i.created_at
+  i.created_at,
+  true
 FROM inserted i
 LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
         parameters: {
@@ -109,6 +111,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
     })
     createMatchInTx,
   }) => _pool.runTx((tx) async {
+    await MatchRepository.lockStarts(tx);
     final rows = await tx.execute(
       Sql.named('''
 SELECT id::text, code, title, visibility, status, host_account_id::text,
@@ -141,6 +144,14 @@ FOR UPDATE'''),
     if (hostAccountId == guestAccountId) {
       return Err(
         ApiError(code: .badRequest, message: 'You cannot join your own room.'),
+      );
+    }
+    if (await MatchRepository.arePlaying(tx, [hostAccountId, guestAccountId])) {
+      return Err(
+        ApiError(
+          code: .conflict,
+          message: 'One of you is in another match already.',
+        ),
       );
     }
 
@@ -176,7 +187,8 @@ SELECT u.id::text, u.code, u.title, u.visibility, u.status,
   g.handle,
   u.allow_spectators,
   u.match_id::text,
-  u.created_at
+  u.created_at,
+  false
 FROM updated u
 LEFT JOIN player_profiles h ON h.account_id = u.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = u.guest_account_id'''),
@@ -258,7 +270,11 @@ WHERE id = @id:uuid AND status = 'waiting' '''),
       Sql.named('''
 UPDATE rooms
 SET status = 'finished'
-WHERE status = 'waiting' AND created_at < @cutoff:timestamptz'''),
+WHERE id IN (
+  SELECT id FROM rooms
+  WHERE status = 'waiting' AND created_at < @cutoff:timestamptz
+  FOR UPDATE SKIP LOCKED
+)'''),
       parameters: {'cutoff': cutoff.toUtc()},
     );
     return result.affectedRows;
@@ -298,4 +314,5 @@ RoomSummaryDto _summaryFromRow(ResultRow row) => RoomSummaryDto(
   allowSpectators: row[7]! as bool,
   matchId: row[8] as String?,
   createdAt: (row[9]! as DateTime).toUtc(),
+  isHost: row[10]! as bool,
 );
