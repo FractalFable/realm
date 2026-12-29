@@ -103,8 +103,18 @@ def migration_clashes(mine: list[str], own: int | None, open_prs: dict[int, list
     ]
 
 
+def merged_clashes(mine: list[str], merged: list[str]) -> list[str]:
+    """New migrations whose number a file on `develop` has by now."""
+    names = {match[1]: path for path in merged if (match := MIGRATION_RE.match(path))}
+    return [
+        f"develop already has {names[match[1]]}"
+        for path in mine
+        if (match := MIGRATION_RE.match(path)) and names.get(match[1], path) != path
+    ]
+
+
 def check_migrations(pulls: str, own: int | None) -> None:
-    added = git("diff", "--name-only", "--no-renames", "--diff-filter=A", "origin/develop", "HEAD").splitlines()
+    added = git("diff", "--name-only", "--no-renames", "--diff-filter=A", "origin/develop...HEAD").splitlines()
     if not any(MIGRATION_RE.match(path) for path in added):
         return
     open_prs = {
@@ -114,10 +124,12 @@ def check_migrations(pulls: str, own: int | None) -> None:
         for pr in api(f"{pulls}?state=open&base=develop&per_page=100")
         if pr["number"] == own or not pr["draft"]
     }
-    if clashes := migration_clashes(added, own, open_prs):
+    git("fetch", "-q", "origin", "develop")
+    merged = git("ls-tree", "-r", "--name-only", "origin/develop").splitlines()
+    if clashes := merged_clashes(added, merged) + migration_clashes(added, own, open_prs):
         stop(
             "\n".join(clashes)
-            + "\nWait until it merges, then give yours the next free number and ship again"
+            + "\nOnce that has merged, give yours the next free number and ship again"
         )
 
 
@@ -180,6 +192,8 @@ def main() -> int:
         stop("`flutter pub get` changed files; commit them")
     print(run("./scripts/check.sh", "--quiet", "--changed").stdout.strip())
     print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
+    # Again, because the tests take minutes, and another PR can open or merge meanwhile.
+    check_migrations(pulls, open_prs[0]["number"] if open_prs else None)
     run("./scripts/reserved_names.py", "--unpushed")  # Every commit, because all of them get public.
 
     report = classify(files)
