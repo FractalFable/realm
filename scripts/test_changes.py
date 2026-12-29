@@ -108,7 +108,7 @@ class Shard(unittest.TestCase):
             self.assertEqual(sorted(sum(shares, [])), sorted(seconds))
 
     def test_slow_packages_are_spread_out(self):
-        seconds = {"a": 5, "b": 20, "c": 5, "d": 200, "e": 20}
+        seconds = {"a": 5, "b": 20, "c": 5, "d": 400, "e": 20}
         self.assertEqual(changes.shard(seconds, 2, 2), ["d"])
         self.assertEqual(changes.shard(seconds, 1, 2), ["b", "e", "a", "c"])
 

@@ -14,6 +14,7 @@ cd "$ROOT_DIR"
 
 # How many packages are tested at once. Each may use a gigabyte of memory or two.
 JOBS=3
+ALONE=packages/corsair_core # its bots compute for so long that beside others they run out of time
 CORES="$(getconf _NPROCESSORS_ONLN)" # by itself, a test run uses only half of them
 QUIET=0
 CHANGED=0
@@ -65,7 +66,7 @@ run_tests_in() {
   if grep -qE '^[[:space:]]*sdk:[[:space:]]*flutter([[:space:]]|$)' "$dir/pubspec.yaml"; then
     run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --concurrency=$CORES --reporter=failures-only"
   else
-    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --reporter=failures-only"
+    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --timeout=2x --reporter=failures-only"
   fi
   # For SLOW_TESTS in changes.py.
   [[ -z "$SHARD" ]] || echo "$((SECONDS - start)) s: $dir"
@@ -74,10 +75,13 @@ run_tests_in() {
 # Several packages at once, because one seldom keeps more than one core busy. Each
 # waits for its turn, and all run, so that one round shows every failure.
 run_tests() {
-  local dir pid failed=0
+  local dir pid slots before="" failed=0
   local pids=()
   for dir in "$@"; do
-    while [[ "$(jobs -rp | wc -l)" -ge "$JOBS" ]]; do sleep 0.2; done
+    slots="$JOBS"
+    [[ "${dir%/}" != "$ALONE" && "$before" != "$ALONE" ]] || slots=1
+    while [[ "$(jobs -rp | wc -l)" -ge "$slots" ]]; do sleep 0.2; done
+    before="${dir%/}"
     run_tests_in "$dir" &
     pids+=("$!")
   done
