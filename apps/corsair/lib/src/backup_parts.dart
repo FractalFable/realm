@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_backup/corsair_backup.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
@@ -28,6 +29,7 @@ List<BackupPart> corsairBackupParts({
   required CardPictures cardPictures,
 }) => [
   VoyageBackup(storage),
+  ArenaBackup(storage),
   LearningBackup(storage, packId: learningPackOf(catalog)),
   MatchesBackup(MatchLogStore(storage)),
   UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
@@ -206,6 +208,116 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
       .added when isSame => 'The unfinished fight of your voyage is back.',
       _ when isSame => null,
       _ => 'The voyage that was under way is back.',
+    };
+  }
+}
+
+/// The arena run that goes on, its unfinished match, and the best result.
+final class ArenaBackup(final AppStorage _storage) implements BackupPart {
+  static const _otherRun =
+      'The arena run in the backup was left out, because you are in another one '
+      'now. Finish that first, and restore again.';
+
+  late final _store = ArenaStore(_storage);
+  late final _matches = LocalMatchStore(_storage, slot: arenaSlot);
+
+  @override
+  String get name => 'arena';
+
+  @override
+  String get label => 'Arena';
+
+  static ArenaRun? _going(ArenaRun? run) =>
+      run == null || run.isOver ? null : run;
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final best = _store.loadBest();
+    final run = _going(_store.load());
+    if (run == null && best == null) {
+      return const Ok(null);
+    }
+    return Ok({
+      'best': ?best,
+      'run': ?run?.toJson(),
+      if (run != null)
+        'match': ?_keep(_matches, .soloBot, MatchLogStore(_storage)),
+    });
+  }
+
+  @override
+  String? describe(Object json) {
+    final {'best': best, 'run': going} = {
+      'best': null,
+      'run': null,
+      ...json as _Json,
+    };
+    final run = _tryRead(going, ArenaRun.fromJson);
+    String goingText(ArenaRun run) =>
+        'one under way with ${_count(run.wins, 'win')} and '
+        '${_count(run.losses, 'loss', 'losses')}';
+    final parts = [
+      if (best is int) 'best run with ${_count(best, 'win')}',
+      if (_going(run.value) case final run?) goingText(run),
+      if (run.isDamaged || best is! int?) 'partly damaged',
+    ];
+    return parts.isEmpty ? null : 'Arena: ${parts.join(', ')}';
+  }
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final parts = json as _Json;
+    final best = parts['best'];
+    final run = _tryRead(parts['run'], ArenaRun.fromJson);
+    final match = _tryRead(parts['match'], _keptOf);
+    final news = [
+      ?_restoreBest(best is int ? best : null),
+      ?_restoreRun(_going(run.value), match.value),
+      if (run.isDamaged || match.isDamaged || best is! int?)
+        'Arena: a part of it is damaged in the backup.',
+    ];
+    return news.isEmpty ? const ['Arena: all of it was here.'] : news;
+  }
+
+  String? _restoreBest(int? best) =>
+      best == null || best <= (_store.loadBest() ?? -1)
+      ? null
+      : _store.saveBest(best)
+      ? 'Your best result in the arena is back.'
+      : 'This device has no room for your best result in the arena.';
+
+  String? _restoreRun(ArenaRun? run, _Kept? match) {
+    if (run == null) {
+      return null;
+    }
+    final kept = _store.load();
+    final here = _going(kept);
+    final isSame = jsonEncode(here) == jsonEncode(run);
+    if (kept != null && !isSame) {
+      if (kept.seed == run.seed && kept.leaderId == run.leaderId) {
+        return null; // It has gone on since, or is over.
+      }
+      if (here != null) {
+        return _otherRun;
+      }
+    }
+    if (here == null) {
+      if (!_store.save(run)) {
+        return 'This device has no room for the arena run that was under way.';
+      }
+      // A match that is still here belongs to a run that is gone.
+      _matches.forgetAll();
+    }
+    final result = match == null
+        ? null
+        : _restoreMatch(match, _matches, MatchLogStore(_storage));
+    return switch (result) {
+      .noRoom =>
+        'This device has no room for the unfinished match of your arena run. '
+            'It starts again.',
+      .added when isSame => 'The unfinished match of your arena run is back.',
+      _ when isSame => null,
+      _ => 'The arena run that was under way is back.',
     };
   }
 }

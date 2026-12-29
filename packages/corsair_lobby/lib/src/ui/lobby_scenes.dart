@@ -31,6 +31,9 @@ enum LobbyScene {
 
   /// A ship above its own picture in the water.
   mirror,
+
+  /// Three cards of which one is chosen, in front of round arches.
+  arena,
 }
 
 /// A drawn picture of a [scene] in the colors of the theme.
@@ -58,7 +61,7 @@ class const LobbyScenePicture({
                 switch (scene) {
                   .voyage || .duel || .lighthouse => colors.brand,
                   .route || .harbor || .mirror => colors.leaf,
-                  .goldfish || .summit => colors.ember,
+                  .goldfish || .summit || .arena => colors.ember,
                   .replay => colors.rare,
                 },
             isNight: brightness == .dark,
@@ -117,6 +120,8 @@ class const _ScenePainter(
         _paintSummit(canvas, size);
       case .mirror:
         _paintMirror(canvas, size);
+      case .arena:
+        _paintArena(canvas, size);
     }
     canvas.restore();
   }
@@ -128,6 +133,78 @@ class const _ScenePainter(
     _paintShip(canvas, Offset(width * 0.56, height * 0.79), height * 0.66);
     _paintWaves(canvas, size, y: 0.76, strength: 0.42, phase: 2.1);
     _paintWaves(canvas, size, y: 0.88, strength: 0.56, phase: 4);
+  }
+
+  void _paintArena(Canvas canvas, Size size) {
+    final Size(:width, :height) = size;
+    final wall = Paint()..color = _tone(0.5);
+    final step = height * 0.36;
+    final count = (width / step).ceil() + 1;
+    // Two rows of arches, as wide as the picture is.
+    for (final (top, high) in const [(0.1, 0.26), (0.42, 0.34)]) {
+      final row = Path()
+        ..fillType = .evenOdd
+        ..addRect(
+          Rect.fromLTRB(0, height * (top - 0.04), width, height * (top + high)),
+        );
+      for (var i = 0; i < count; i++) {
+        final middle = width / 2 + (i - count ~/ 2) * step;
+        row.addRRect(
+          RRect.fromRectAndCorners(
+            Rect.fromLTRB(
+              middle - step * 0.3,
+              height * (top + 0.04),
+              middle + step * 0.3,
+              height * (top + high),
+            ),
+            topLeft: .circular(step * 0.3),
+            topRight: .circular(step * 0.3),
+          ),
+        );
+      }
+      canvas.drawPath(row, wall);
+    }
+    canvas.drawRect(
+      Rect.fromLTRB(0, height * 0.76, width, height),
+      Paint()..color = _tone(0.3),
+    );
+    final shape = Leaf.radius(height * 0.07);
+    for (final (x, lift, isChosen) in const [
+      (-0.42, 0.0, false),
+      (0.42, 0.0, false),
+      (0.0, 0.1, true),
+    ]) {
+      final card = shape.toRRect(
+        Rect.fromCenter(
+          center: Offset(width / 2 + x * height, height * (0.62 - lift)),
+          width: height * 0.36,
+          height: height * 0.52,
+        ),
+      );
+      canvas
+        ..drawRRect(card, Paint()..color = isChosen ? _pale : _dark)
+        ..drawRRect(
+          card,
+          Paint()
+            ..style = .stroke
+            ..strokeWidth = height * 0.018
+            ..color = isChosen ? colors.rare : _tone(0.6),
+        );
+      if (isChosen) {
+        final Offset(:dx, :dy) = card.center;
+        final star = height * 0.13;
+        canvas.drawPath(
+          Path()
+            ..moveTo(dx, dy - star)
+            ..quadraticBezierTo(dx, dy, dx + star, dy)
+            ..quadraticBezierTo(dx, dy, dx, dy + star)
+            ..quadraticBezierTo(dx, dy, dx - star, dy)
+            ..quadraticBezierTo(dx, dy, dx, dy - star)
+            ..close(),
+          Paint()..color = colors.rare,
+        );
+      }
+    }
   }
 
   void _paintDuel(Canvas canvas, Size size) {

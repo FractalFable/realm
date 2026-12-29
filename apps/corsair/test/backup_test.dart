@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:corsair/src/backup_parts.dart';
 import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_backup/corsair_backup.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
@@ -41,6 +42,7 @@ class _Device {
   late final looksPart = parts.whereType<LooksBackup>().single;
   late final voyages = VoyageStore(storage);
   late final voyageFights = LocalMatchStore(storage, slot: 'voyage');
+  late final arena = ArenaStore(storage);
   late final logs = MatchLogStore(storage);
 
   /// What a file would have.
@@ -68,6 +70,18 @@ class _Device {
     final leader = engine.startLeaders(seed).first;
     final run = engine.sail(engine.start(seed: seed, leaderId: leader.id), 0);
     voyages.save(run);
+    return run;
+  }
+
+  /// Drafts a whole deck for the arena.
+  ArenaRun draft(int seed) {
+    final engine = ArenaEngine(catalog);
+    var run = ArenaRun(seed: seed);
+    run = engine.chooseLeader(run, engine.leaderOffers(run).first.id);
+    while (engine.stageOf(run) == .draft) {
+      run = engine.pick(run, engine.offerIn(run)!.cards.first.id);
+    }
+    arena.save(run);
     return run;
   }
 
@@ -131,6 +145,9 @@ class _Device {
     sail(5);
     voyages.saveProgress(VoyageProgress(won: 2, leaders: const {'CUSTOM'}));
     await play('fight', slot: 'voyage');
+    draft(5);
+    arena.saveBest(3);
+    await play('bout', slot: 'arena');
     await play('lesson', slot: 'learning');
     LearningStore(storage).save(
       LearningProgress(
@@ -166,8 +183,9 @@ void main() {
     expect(json.keys, [for (final part in old.parts) part.name]);
     expect(old.describe(json), [
       startsWith('Voyage: won on level 2, 1 special Leader beaten, one under'),
+      'Arena: best run with 3 wins, one under way with 0 wins and 0 losses',
       'Learning Path: 3 steps done',
-      '4 past matches, 1 result for your win rates',
+      '5 past matches, 1 result for your win rates',
       '1 unfinished match',
       '1 deck',
       '2 cards on your lists',
@@ -180,9 +198,11 @@ void main() {
     expect(await fresh.restore(json), [
       'What you reached on your voyages is back.',
       'The voyage that was under way is back.',
+      'Your best result in the arena is back.',
+      'The arena run that was under way is back.',
       'Your progress on the Learning Path is back.',
       'Your unfinished match there is back.',
-      '4 past matches are back.',
+      '5 past matches are back.',
       '1 result for your win rates is back.',
       '1 unfinished match is back.',
       '1 deck is back.',
@@ -211,8 +231,9 @@ void main() {
     final before = {...device.storage.texts};
     expect(await device.restore(json), [
       'Voyage: all of it was here.',
+      'Arena: all of it was here.',
       'Learning Path: all of it was here.',
-      '4 past matches were still here.',
+      '5 past matches were still here.',
       '1 deck was still here.',
       'Card lists: all of it was here.',
       'Look of the table: all of it was here.',
@@ -230,6 +251,9 @@ void main() {
     final run = now.sail(6);
     now.voyages.saveProgress(VoyageProgress(won: 1, leaders: const {'OTHER'}));
     await now.play('other fight', slot: 'voyage');
+    final draft = now.draft(6);
+    now.arena.saveBest(5);
+    await now.play('other bout', slot: 'arena');
     await now.play('other');
     // The same deck, changed in another way.
     await now.saveDeck('Mine', less: 2);
@@ -239,9 +263,10 @@ void main() {
     expect(await now.restore(json), [
       'What you reached on your voyages is back.',
       startsWith('The voyage in the backup was left out'),
+      startsWith('The arena run in the backup was left out'),
       'Your progress on the Learning Path is back.',
       'Your unfinished match there is back.',
-      '4 past matches are back.',
+      '5 past matches are back.',
       '1 result for your win rates is back.',
       '1 unfinished match left out, for another one here.',
       '1 deck is back.',
@@ -257,7 +282,10 @@ void main() {
     String? open(String? slot) =>
         LocalMatchStore(now.storage, slot: slot).load(.soloBot)?.record.matchId;
     expect((open('voyage'), open(null)), ('other fight', 'other'));
-    expect(now.logs.ids, hasLength(6));
+    expect(open('arena'), 'other bout');
+    expect(jsonEncode(now.arena.load()), jsonEncode(draft));
+    expect(now.arena.loadBest(), 5);
+    expect(now.logs.ids, hasLength(8));
     expect(now.decks.ownDecks, hasLength(2));
     final lists = (await now.lists.load()).valueOrNull!.lists;
     expect(lists['EX01-003'], const CardCounts(owned: 1));
@@ -272,6 +300,31 @@ void main() {
     final before = {...device.storage.texts};
     expect(await device.restore(json), ['Voyage: all of it was here.']);
     expect(device.storage.texts, before);
+  });
+
+  test('an arena run that has ended since stays over', () async {
+    final device = _Device();
+    final run = device.draft(5);
+    final json = await device.backUp();
+    device.arena.save(run.copyWith(losses: 3));
+    final before = {...device.storage.texts};
+    expect(await device.restore(json), ['Arena: all of it was here.']);
+    expect(device.storage.texts, before);
+  });
+
+  test('a damaged arena run does not take the best result along', () async {
+    final old = _Device()
+      ..draft(5)
+      ..arena.saveBest(4);
+    final json = await old.backUp();
+    (json['arena']! as Map<String, Object?>)['run'] = 3;
+    final fresh = _Device();
+    expect(await fresh.restore(json), [
+      'Your best result in the arena is back.',
+      'Arena: a part of it is damaged in the backup.',
+    ]);
+    expect(fresh.arena.loadBest(), 4);
+    expect(fresh.arena.load(), isNull);
   });
 
   test('a voyage that is over makes room, with its fight', () async {
@@ -397,12 +450,14 @@ void main() {
     final open = json['unfinished']! as Map<String, Object?>;
     open['goldfish'] = {'mode': 'goldfish'};
     final news = await _Device().restore(json);
-    expect(news.take(7), [
+    expect(news.take(9), [
       'What you reached on your voyages is back.',
       'Voyage: a part of it is damaged in the backup.',
+      'Your best result in the arena is back.',
+      'The arena run that was under way is back.',
       'Your progress on the Learning Path is back.',
       'Learning Path: a part of it is damaged in the backup.',
-      '4 past matches are back.',
+      '5 past matches are back.',
       '1 result for your win rates is back.',
       '1 unfinished match is back.',
     ]);
@@ -418,7 +473,7 @@ void main() {
     (matches['results']! as List<Object?>).add({'id': 3});
     (json['decks']! as List<Object?>).add(3);
     final news = await _Device().restore(json);
-    expect(news, contains('3 past matches are back.'));
+    expect(news, contains('4 past matches are back.'));
     expect(
       news,
       contains('1 past match cannot be read by this version of the app.'),

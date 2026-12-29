@@ -41,10 +41,13 @@ class const ModeMatch({
 const Duration opponentStepInterval = Duration(milliseconds: 900);
 
 /// The slots of all solo modes. Their matches go when the player signs out.
-const List<String> modeSlots = [voyageSlot, learningSlot];
+const List<String> modeSlots = [voyageSlot, learningSlot, arenaSlot];
 
 /// The slot of voyages.
 const String voyageSlot = 'voyage';
+
+/// The slot of the arena.
+const String arenaSlot = 'arena';
 
 /// The slot of the learning path.
 const String learningSlot = 'learning';
