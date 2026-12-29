@@ -1374,9 +1374,6 @@ class const _HandCount({
 
   /// Whether there is a line for it, with the back of each card.
   required final bool isLarge,
-
-  /// Whether these backs have a line of their own, below the number.
-  final bool isNarrow = false,
 }) extends StatelessWidget {
   static const _back = Size(28, 39);
 
@@ -1429,27 +1426,14 @@ class const _HandCount({
       label: 'Hand: $count',
       excludeSemantics: true,
       child: isLarge
-          ? isNarrow
-                ? Column(
-                    crossAxisAlignment: .stretch,
-                    spacing: 2,
-                    children: [
-                      FittedBox(
-                        fit: .scaleDown,
-                        alignment: .centerLeft,
-                        child: Row(spacing: 8, children: [label, number]),
-                      ),
-                      backs,
-                    ],
-                  )
-                : Row(
-                    spacing: 8,
-                    children: [
-                      label,
-                      number,
-                      Expanded(child: backs),
-                    ],
-                  )
+          ? Row(
+              spacing: 8,
+              children: [
+                label,
+                number,
+                Expanded(child: backs),
+              ],
+            )
           : DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.leafSoft,

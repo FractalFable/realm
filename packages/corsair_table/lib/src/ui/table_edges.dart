@@ -110,8 +110,8 @@ class const _RoundButton({
   /// What it is about, which gives it its color.
   required final _Tone tone,
 
-  /// Puts the name on something that it can be read on.
-  required final Widget Function(Widget name) onPlate,
+  /// How far the burst around it reaches from its middle.
+  required final double reach,
 }) extends StatefulWidget {
   static const size = 72.0;
 
@@ -174,7 +174,7 @@ class _RoundButtonState extends State<_RoundButton>
     final (background, foreground) = onPressed == null
         ? (colors.sunken, colors.inkSoft)
         : isAnswer
-        ? (widget.tone.ringIn(context), colors.ground)
+        ? (widget.tone.ringIn(context), InkColors.ink)
         : (colors.brand, colors.onBrand);
     return Semantics(
       identifier: id,
@@ -183,7 +183,7 @@ class _RoundButtonState extends State<_RoundButton>
         onPressed: onPressed == null ? null : _press,
         builder: (context, states) => Column(
           mainAxisSize: .min,
-          spacing: 4,
+          spacing: 14,
           children: [
             AnimatedBuilder(
               animation: _change,
@@ -193,41 +193,41 @@ class _RoundButtonState extends State<_RoundButton>
                     : 0.8 + 0.2 * Curves.easeOutBack.transform(_change.value),
                 child: child,
               ),
-              child: WaitingRing(
-                // A question has a ring of its own, or its card has.
-                isOn:
-                    isAnswer &&
-                    (widget.tone == .battle || widget.tone == .safe),
-                color: widget.tone.ringIn(context),
-                corners: .circular(_RoundButton.size / 2),
-                child: Container(
-                  width: _RoundButton.size,
-                  height: _RoundButton.size,
-                  decoration: BoxDecoration(
-                    shape: .circle,
-                    color: background,
-                    border: Border.all(color: colors.ground, width: 3),
-                    boxShadow: [
-                      BoxShadow(
-                        color: onPressed == null ? colors.line : background,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: PressTint(
-                    states: states,
-                    corners: BorderRadius.circular(_RoundButton.size / 2),
-                    child: Icon(icon, size: 32, color: foreground),
+              child: CustomPaint(
+                painter: onPressed == null
+                    ? null
+                    : InkBurst(reach: widget.reach),
+                child: WaitingRing(
+                  // A question has a ring of its own, or its card has.
+                  isOn:
+                      isAnswer &&
+                      (widget.tone == .battle || widget.tone == .safe),
+                  color: widget.tone.ringIn(context),
+                  corners: .circular(_RoundButton.size / 2),
+                  child: Container(
+                    width: _RoundButton.size,
+                    height: _RoundButton.size,
+                    decoration: BoxDecoration(
+                      shape: .circle,
+                      color: background,
+                      border: Border.all(color: InkColors.ink, width: 4),
+                    ),
+                    child: PressTint(
+                      states: states,
+                      corners: BorderRadius.circular(_RoundButton.size / 2),
+                      child: Icon(icon, size: 34, color: foreground),
+                    ),
                   ),
                 ),
               ),
             ),
-            widget.onPlate(
-              Text(
+            InkPlate.right(
+              accent: onPressed == null ? colors.lineStrong : background,
+              child: Text(
                 label,
                 textAlign: .center,
                 maxLines: 2,
-                style: context.texts.small.copyWith(
+                style: context.texts.label.copyWith(
                   color: onPressed == null ? colors.inkSoft : colors.ink,
                   fontWeight: .w700,
                   height: 1.15,
@@ -288,6 +288,12 @@ class const _TableEdges({
   static const _coachLeast = 250.0;
   static const _noticeLeast = 150.0;
 
+  /// Whether a board is so low that all beside it has to be smaller.
+  bool get _isTight => middle < 280;
+
+  /// How far the burst around the button reaches.
+  double get _burst => math.min(60, width / 2 + 2);
+
   /// Two rows of icons, or three with the one of the coach.
   double get _iconsHeight =>
       icons.onToggleCoach != null && icons.active.hasReactions ? 144 : 96;
@@ -305,22 +311,13 @@ class const _TableEdges({
         _ => null,
       };
 
-  /// What is written on a board has a color of the theme below it where a
-  /// design is, which can be any picture.
-  Widget _onPlate(BuildContext context, Widget child, {required bool isMine}) {
+  /// The color of a side: that of its mat, or else one of the app.
+  Color _accentOf(BuildContext context, {required bool isMine}) {
     final look = LookScope.of(context);
-    final mat = look.isOneMat ? look.mine.mat : look.side(isMine: isMine).mat;
-    if (mat == null) return child;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: child,
-      ),
-    );
+    return switch (look.side(isMine: isMine).mat) {
+      DrawnDesign(:final color) when !look.isOneMat => color.accent,
+      _ => isMine ? context.colors.brand : InkColors.coral,
+    };
   }
 
   /// What the treasures of the opponent do, below the icons. `null` where only
@@ -329,7 +326,7 @@ class const _TableEdges({
     final seat = active.topBoard.seat;
     final all = treasures[seat] ?? const <Treasure>[];
     final rows = TreasureList.narrowRowsFor(
-      middle - _RoundButton.size / 2 - _iconsHeight - 8,
+      middle - _burst - _iconsHeight - 24,
       textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
     );
     return switch (onOpenTreasures) {
@@ -344,10 +341,60 @@ class const _TableEdges({
     };
   }
 
+  /// The name of a player. The number of a card has a line of its own, so that
+  /// the name of that card stays in one piece.
+  Widget _name(BuildContext context, String handle, {required bool hasTurn}) {
+    final color = hasTurn ? InkColors.ink : context.colors.ink;
+    final style = context.texts.name.copyWith(color: color, height: 1.2);
+    final parts = RegExp(r'^(.+) (\([^()]+\))$').firstMatch(handle);
+    if (parts == null) {
+      return Text(
+        handle,
+        maxLines: 2,
+        overflow: .ellipsis,
+        textAlign: .center,
+        style: style,
+      );
+    }
+    return Semantics(
+      label: handle,
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: .min,
+        children: [
+          FittedBox(
+            fit: .scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width * 1.5),
+              child: Text(
+                parts[1]!,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: style,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: .scaleDown,
+            child: Text(
+              parts[2]!,
+              style: context.texts.small.copyWith(color: color, height: 1.2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _player(BuildContext context, {required bool isBottom}) {
     final board = isBottom ? active.bottomBoard : active.topBoard;
     final handle = isBottom ? active.bottomHandle : active.topHandle;
     final hasTurn = active.projectedState.activePlayer == board.seat;
+    final look = LookScope.of(context).energyGiving;
+    final attached = [
+      board.leader,
+      ...board.characters,
+    ].fold(0, (sum, card) => sum + card.attachedEnergy);
     final energy = EffectAnchor(
       place: .energy(board.seat),
       child:
@@ -356,53 +403,61 @@ class const _TableEdges({
             board: board,
             label: catalog.words.energy,
             isLarge: width > 120,
+            // The same as the own pool, but small.
+            picture: look.hasPool && catalog.rules.uses(.attach)
+                ? SizedBox(
+                    width: _isTight ? 44 : 56,
+                    height: _isTight ? 30 : 40,
+                    child: EnergyPoolArt(
+                      look: look,
+                      count: board.activeEnergy,
+                      total: board.activeEnergy + board.restedEnergy + attached,
+                    ),
+                  )
+                : null,
           ),
+    );
+    final accent = _accentOf(context, isMine: isBottom);
+    // Whoever has the turn has the bright one.
+    final name = InkPlate.left(
+      accent: hasTurn ? InkColors.white : accent,
+      color: hasTurn ? accent : InkColors.ink,
+      child: NameWithCoach(
+        active: active,
+        seat: board.seat,
+        name: _name(context, handle, hasTurn: hasTurn),
+      ),
     );
     return ReactionBubbleArea(
       seat: board.seat,
       handle: handle,
       reaction: active.emotes[board.seat],
-      child: _onPlate(
-        context,
-        isMine: isBottom,
-        Column(
-          mainAxisSize: .min,
-          crossAxisAlignment: isBottom ? .center : .start,
-          spacing: 6,
-          children: [
-            NameWithCoach(
-              active: active,
-              seat: board.seat,
-              name: Text(
-                handle,
-                maxLines: 2,
-                overflow: .ellipsis,
-                textAlign: isBottom ? .center : null,
-                style: context.texts.name.copyWith(
-                  color: hasTurn ? context.colors.brand : null,
-                ),
+      child: Column(
+        mainAxisSize: .min,
+        spacing: _isTight ? 5 : 10,
+        children: [
+          Align(alignment: .centerLeft, heightFactor: 1, child: name),
+          if (board.visibleHand == null)
+            EffectAnchor(
+              place: .hand(board.seat),
+              child: HandFan(
+                count: board.handCount,
+                isMine: isBottom,
+                isSmall: _isTight,
               ),
             ),
-            if (board.visibleHand == null)
-              EffectAnchor(
-                place: .hand(board.seat),
-                child: _HandCount(
-                  count: board.handCount,
-                  isMine: isBottom,
-                  isLarge: true,
-                  isNarrow: true,
-                ),
-              ),
-            FittedBox(fit: .scaleDown, child: energy),
-            if (isBottom && pool == null && active.isPlaying)
-              if (_giveButton(context, active, catalog, isShort: true)
-                  case final give?)
-                SizedBox(width: width - 8, child: give),
-            if (_treasureCount(board.seat) case final count?
-                when isBottom || _treasureList(context) == null)
-              FittedBox(fit: .scaleDown, child: count),
-          ],
-        ),
+          FittedBox(fit: .scaleDown, child: energy),
+          if (isBottom && pool == null && active.isPlaying)
+            if (_giveButton(context, active, catalog, isShort: true)
+                case final give?)
+              SizedBox(width: width - 8, child: give),
+          if (_treasureCount(board.seat) case final count?
+              when isBottom || _treasureList(context) == null)
+            FittedBox(
+              fit: .scaleDown,
+              child: InkPlate.tag(child: count),
+            ),
+        ],
       ),
     );
   }
@@ -446,6 +501,32 @@ class const _TableEdges({
     );
   }
 
+  /// What counts in a battle, on a piece of paper of its own.
+  Widget _inkBadge(BuildContext context, _HeaderBadge badge) {
+    final (color, foreground) = switch (badge.key) {
+      const ValueKey('corsair_battle_lethal_badge') => (
+        InkColors.red,
+        InkColors.white,
+      ),
+      const ValueKey('corsair_battle_outcome_badge') => (
+        status.tone == .safe ? InkColors.green : InkColors.yellow,
+        InkColors.ink,
+      ),
+      _ => (InkColors.white, InkColors.ink),
+    };
+    return InkPlate.paper(
+      key: badge.key,
+      color: color,
+      child: Text(
+        badge.label,
+        style: context.texts.label.copyWith(
+          color: foreground,
+          fontWeight: .w700,
+        ),
+      ),
+    );
+  }
+
   /// What is asked or chosen, with what can be done about it. `null` while
   /// there is nothing to say.
   Widget? _caption(BuildContext context) {
@@ -466,39 +547,47 @@ class const _TableEdges({
             !active.opponentActing) {
       return null;
     }
-    final (background, foreground) = status.tone.colorsIn(context);
+    final colors = context.colors;
+    final foreground = colors.ink;
     final texts = context.texts;
     final title = isTurn && inHand != null
         ? catalog.require(inHand.cardId).nameWithId
         : status.title;
     final small = texts.small.copyWith(color: foreground);
-    return WaitingRing(
-      isOn: status.isWaiting,
-      color: status.tone.ringIn(context),
-      corners: .circular(12),
-      child: Container(
-        key: isTurn ? null : status.key,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-        ),
+    if (status.powers case final sides?) {
+      return Row(
+        key: status.key,
+        mainAxisSize: .min,
+        spacing: 14,
+        children: [
+          BattlePlate(
+            attack: sides.isTopAttacking ? sides.top : sides.bottom,
+            defense: sides.isTopAttacking ? sides.bottom : sides.top,
+            label: status.title,
+          ),
+          for (final badge in status.badges)
+            if (badge is _HeaderBadge) _inkBadge(context, badge) else badge,
+          ...status.buttons,
+          if (hasChosen) chosen,
+          if (active.opponentActing) _skipButton(context),
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: InkPlate(
+        isWaiting: status.isWaiting,
+        accent: switch (status.tone) {
+          .asked || .battle || .safe => status.tone.ringIn(context),
+          .quiet || .own || .over => colors.brand,
+        },
         child: Row(
+          key: isTurn ? null : status.key,
           mainAxisSize: .min,
-          spacing: 10,
+          spacing: 12,
           children: [
-            if (status.powers case final sides?)
-              _Powers(
-                sides: sides,
-                label: status.title,
-                style: texts.name.copyWith(
-                  color: foreground,
-                  fontWeight: .w700,
-                  height: 1.1,
-                ),
-              )
             // Whose turn it is stands at the round button.
-            else if (!isTurn || inHand != null)
+            if (!isTurn || inHand != null)
               Flexible(
                 child: Semantics(
                   liveRegion: true,
@@ -535,7 +624,13 @@ class const _TableEdges({
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      InkTheme(builder: (ink) => _build(ink, page: context));
+
+  /// What is on the table has the colors of ink, at [context]. What has a place
+  /// of its own has those of the [page].
+  Widget _build(BuildContext context, {required BuildContext page}) {
+    final asOnPage = InheritedTheme.capture(from: page, to: null).wrap;
     final small = context.texts.small.copyWith(color: context.colors.ink);
     final isOver = active.projectedState.isGameOver;
     final isTurn = status.key == const ValueKey('corsair_turn_status');
@@ -556,6 +651,10 @@ class const _TableEdges({
       ],
     );
     final caption = _caption(context);
+    final list = _treasureList(context);
+    final buttons = icons.build(context);
+    // Below each other if they end above the button.
+    final isColumn = list == null && 8 + buttons.length * 48 <= middle - _burst;
     // They share the line with the question, because cards are all around it.
     final notices = [
       if (active.reconnecting) const _ReconnectingBanner(),
@@ -569,14 +668,15 @@ class const _TableEdges({
     return Stack(
       children: [
         Positioned(
-          left: 8,
-          top: 4,
-          width: width - 16,
+          left: 0,
+          top: 0,
+          width: width - 6,
           child: Column(
             crossAxisAlignment: .start,
-            spacing: 6,
+            spacing: _isTight ? 4 : 8,
             children: [
-              ?_backButton(context, active, onBack),
+              if (_backButton(context, active, onBack) case final back?)
+                InkPlate.back(child: back),
               _player(context, isBottom: false),
               if (_offlineChip(context, active, nowMs) case final chip?)
                 FittedBox(fit: .scaleDown, child: chip),
@@ -584,27 +684,28 @@ class const _TableEdges({
           ),
         ),
         Positioned(
-          left: 4,
+          left: 0,
           top: middle,
           height: middle,
-          width: width - 8,
+          width: width - 6,
           child: Center(child: _player(context, isBottom: true)),
         ),
         Positioned(
-          right: 4,
-          top: 4,
-          width: width - 8,
+          right: 0,
+          top: 0,
+          width: width,
           child: Column(
             crossAxisAlignment: .end,
-            spacing: 4,
+            spacing: 12,
             children: [
-              _onPlate(
-                context,
-                isMine: false,
-                Wrap(alignment: .end, children: icons.build(context)),
+              InkPlate.corner(
+                accent: _accentOf(context, isMine: false),
+                isNarrow: !isColumn,
+                child: isColumn
+                    ? Column(mainAxisSize: .min, children: buttons)
+                    : Wrap(alignment: .end, children: buttons),
               ),
-              if (_treasureList(context) case final list?)
-                _onPlate(context, isMine: false, list),
+              if (list != null) InkPlate.tag(child: list),
             ],
           ),
         ),
@@ -618,8 +719,8 @@ class const _TableEdges({
               children: [
                 _RoundButton(
                   tone: status.tone,
+                  reach: _burst,
                   refusal: active.errorBanner,
-                  onPlate: (name) => _onPlate(context, name, isMine: true),
                   action: _mainActionOf(
                     context,
                     active,
@@ -627,10 +728,8 @@ class const _TableEdges({
                     isOnPanel: isOnPanel,
                   ),
                 ),
-                _onPlate(
-                  context,
-                  isMine: true,
-                  Column(
+                InkPlate.tag(
+                  child: Column(
                     children: [
                       turn,
                       ?_turnClock(active, nowMs, style: small),
@@ -663,7 +762,7 @@ class const _TableEdges({
           bottom: 4,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: width - 8),
-            child: FittedBox(fit: .scaleDown, child: _sortButton()),
+            child: asOnPage(FittedBox(fit: .scaleDown, child: _sortButton())),
           ),
         ),
         if (caption != null || notices.isNotEmpty || coach != null)
@@ -690,7 +789,7 @@ class const _TableEdges({
                       Flexible(
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: notice,
+                          child: asOnPage(notice),
                         ),
                       ),
                     if (coach != null)
@@ -698,7 +797,7 @@ class const _TableEdges({
                         flex: 2,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 520),
-                          child: coach,
+                          child: asOnPage(coach),
                         ),
                       ),
                     if (caption != null)
@@ -716,7 +815,9 @@ class const _TableEdges({
                           fit: .scaleDown,
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
-                              maxWidth: math.max(box.maxWidth, 900),
+                              maxWidth: status.powers == null
+                                  ? math.max(box.maxWidth, 900)
+                                  : double.infinity,
                             ),
                             child: caption,
                           ),

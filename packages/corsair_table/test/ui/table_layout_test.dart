@@ -1128,8 +1128,19 @@ void main() {
       Size(320, 568),
     ]) {
       await pump(tester, size);
-      expect(find.text('Hand').hitTestable(), findsOneWidget, reason: '$size');
-      expect(find.bySemanticsLabel('Hand: 4'), findsOneWidget);
+      final hand = find.bySemanticsLabel('Hand: 4');
+      expect(hand, findsOneWidget);
+      // The number is always there, and the word where there are no cards.
+      expect(
+        find.descendant(of: hand, matching: find.text('4')).hitTestable(),
+        findsOneWidget,
+        reason: '$size',
+      );
+      expect(
+        find.text('Hand').hitTestable(),
+        size.width > 1000 ? findsNothing : findsOneWidget,
+        reason: '$size',
+      );
       if (size.width > 1000) {
         // A back for each card, beside the ones that are elsewhere.
         final backs = find.descendant(
@@ -1421,9 +1432,9 @@ void main() {
       final ground = rectOf(tester, 'corsair_table_ground');
       final ways = <String, Future<void> Function(String card)>{
         'beside the cards': (_) =>
-            tester.tapAt(ground.topLeft + const Offset(1, 1)),
+            tester.tapAt(ground.bottomLeft + const Offset(1, -1)),
         'right-click beside the cards': (_) => tester.tapAt(
-          ground.topLeft + const Offset(1, 1),
+          ground.bottomLeft + const Offset(1, -1),
           buttons: kSecondaryButton,
         ),
         'right-click on it': (card) =>
