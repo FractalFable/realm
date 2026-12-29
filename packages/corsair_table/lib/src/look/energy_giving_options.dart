@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/energy_pool_art.dart';
+import '../ui/table_zones.dart';
 import 'player_look.dart';
 import 'player_looks.dart';
 
@@ -15,6 +16,9 @@ class const EnergyGivingOptions({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // There, the table has a button that puts it back.
+    final isPhone = !TableMetrics.hasRoomyRail(MediaQuery.sizeOf(context));
+    final click = isPhone ? 'tap' : 'click';
     final soft = context.texts.body.copyWith(color: context.colors.inkSoft);
     return ListenableBuilder(
       listenable: looks,
@@ -40,14 +44,14 @@ class const EnergyGivingOptions({
             Text(
               chosen.hasPool
                   ? 'Press the pool to take one $label, or hold on to take '
-                        'more. Then click a card. A right-click puts all of it '
-                        'back.'
-                  : 'Press the button, click a card, and choose how much '
+                        'more. Then $click a card. '
+                        '${isPhone ? '"Put Back"' : 'A right-click, or a click next to the cards,'} puts all '
+                        'of it back.'
+                  : 'Press the button, $click a card, and choose how much '
                         '$label it gets. You can also drag the button onto a '
                         'card.',
               style: soft,
             ),
-            Text('A phone always has the button.', style: soft),
           ],
         );
       },

@@ -210,28 +210,40 @@ class _EnergyPoolState extends State<EnergyPool> {
   }
 }
 
-/// The Energy in the hand of the player, around the pointer.
+/// Where the player points on the page, and whether with a finger, which hides
+/// what is below it.
+typedef HoldingPointer = ({Offset at, bool isTouch});
+
+/// The Energy in the hand of the player: around the mouse, or above a finger.
 class const HeldEnergyLayer({
   required final EnergyGiving look,
   required final int count,
 
   /// Where the pointer is.
-  required final ValueNotifier<Offset> pointer,
+  required final ValueNotifier<HoldingPointer> pointer,
 
   /// Where the pool is, from which each piece comes.
   required final Rect? pool,
 
   /// How much was in the pool before.
   required final int before,
+
+  /// How much of the page on the right has buttons, which what waits at the pool
+  /// must not cover.
+  required final double besides,
   super.key,
 }) extends StatelessWidget {
-  static const _size = 40.0;
-
   /// More of them would hide the table, and the number says how many.
   static const _most = 10;
 
-  /// How far the pieces lie from the pointer.
-  static double reachOf(int count) => count > 6 ? 70 : 38;
+  static const _numberHeight = 36.0;
+
+  /// How far the pieces lie from the middle, for a mouse.
+  static double reachOf(int count) => count > 6
+      ? 70
+      : count > 1
+      ? 38
+      : 0;
 
   Offset _around(int index, int shown) {
     if (shown == 1) return .zero;
@@ -245,78 +257,110 @@ class const HeldEnergyLayer({
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (_, page) => ValueListenableBuilder(
+          valueListenable: pointer,
+          builder: (context, pointer, _) =>
+              _pieces(context, page.biggest, pointer),
+        ),
+      ),
+    ),
+  );
+
+  Widget _pieces(BuildContext context, Size page, HoldingPointer pointer) {
     final shown = math.min(count, _most);
     final isStill = MediaQuery.disableAnimationsOf(context);
     final pool = this.pool;
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: ValueListenableBuilder(
-          valueListenable: pointer,
-          builder: (context, at, _) => Stack(
-            clipBehavior: .none,
-            children: [
-              for (var i = 0; i < shown; i++)
-                TweenAnimationBuilder<double>(
-                  key: ValueKey('corsair_held_energy_$i'),
-                  tween: Tween(begin: isStill || pool == null ? 1 : 0, end: 1),
-                  duration: const Duration(milliseconds: 130),
-                  curve: Curves.easeOut,
-                  builder: (_, part, child) {
-                    final goal = at + _around(i, shown);
-                    final from = pool == null
-                        ? goal
-                        : pool.topLeft +
-                              energyPieceIn(look, pool.size, before - 1 - i);
-                    final here = Offset.lerp(from, goal, part)!;
-                    return Positioned(
-                      left: here.dx - _size / 2,
-                      top: here.dy - _size / 2,
-                      width: _size,
-                      height: _size,
-                      child: child!,
-                    );
-                  },
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: .circle,
-                      boxShadow: [
-                        BoxShadow(color: Color(0x99FFD65A), blurRadius: 12),
-                      ],
-                    ),
-                    child: EnergyPieceArt(look: look, index: i),
-                  ),
-                ),
-              Positioned(
-                left: at.dx + reachOf(shown) + 12,
-                top: at.dy - 62,
-                child: Container(
-                  key: const ValueKey('corsair_held_energy_count'),
-                  constraints: const BoxConstraints(minWidth: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  height: 36,
-                  alignment: .center,
-                  decoration: BoxDecoration(
-                    color: context.colors.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: context.colors.ink, width: 2),
-                  ),
-                  child: Text(
-                    '$count',
-                    textScaler: .noScaling,
-                    style: context.texts.name.copyWith(
-                      color: context.colors.ink,
-                      fontSize: 20,
-                      height: 1,
-                      fontWeight: .w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    final (:at, :isTouch) = pointer;
+    // Smaller on a phone, whose cards are, too.
+    final scale = isTouch ? 0.7 : 1.0;
+    final size = 40 * scale;
+    final reach = reachOf(shown) * scale;
+    final around = reach + size / 2;
+    final middle = isTouch
+        ? Offset(
+            at.dx.clamp(
+              around,
+              math.max(around, page.width - besides - around),
+            ),
+            math.max(at.dy - 28 - around, around + _numberHeight),
+          )
+        : at;
+    final number = Container(
+      key: const ValueKey('corsair_held_energy_count'),
+      constraints: const BoxConstraints(minWidth: 36),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      height: _numberHeight,
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: context.colors.ink, width: 2),
+      ),
+      // Only as wide as the number.
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          '$count',
+          textScaler: .noScaling,
+          style: context.texts.name.copyWith(
+            color: context.colors.ink,
+            fontSize: 20,
+            height: 1,
+            fontWeight: .w800,
           ),
         ),
       ),
+    );
+    return Stack(
+      clipBehavior: .none,
+      children: [
+        for (var i = 0; i < shown; i++)
+          TweenAnimationBuilder<double>(
+            key: ValueKey('corsair_held_energy_$i'),
+            tween: Tween(begin: isStill || pool == null ? 1 : 0, end: 1),
+            duration: const Duration(milliseconds: 130),
+            curve: Curves.easeOut,
+            builder: (_, part, child) {
+              final goal = middle + _around(i, shown) * scale;
+              final from = pool == null
+                  ? goal
+                  : pool.topLeft +
+                        energyPieceIn(look, pool.size, before - 1 - i);
+              final here = Offset.lerp(from, goal, part)!;
+              return Positioned(
+                left: here.dx - size / 2,
+                top: here.dy - size / 2,
+                width: size,
+                height: size,
+                child: child!,
+              );
+            },
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                shape: .circle,
+                boxShadow: [
+                  BoxShadow(color: Color(0x99FFD65A), blurRadius: 12),
+                ],
+              ),
+              child: EnergyPieceArt(look: look, index: i),
+            ),
+          ),
+        if (isTouch)
+          Positioned(
+            left: middle.dx - 40,
+            top: middle.dy - around - _numberHeight,
+            width: 80,
+            child: Center(child: number),
+          )
+        else
+          Positioned(
+            left: at.dx + math.max(reach, 38) + 12,
+            top: at.dy - 62,
+            child: number,
+          ),
+      ],
     );
   }
 }

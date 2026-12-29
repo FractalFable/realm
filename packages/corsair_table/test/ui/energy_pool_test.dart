@@ -539,6 +539,10 @@ void main() {
       (Size(1366, 650), Brightness.dark, 0xFF6B2D5C),
       (Size(844, 390), Brightness.light, 0xFF6B2D5C),
       (Size(1280, 800), Brightness.dark, 0xFF00695C),
+      (Size(390, 700), Brightness.dark, 0xFF00695C),
+      (Size(360, 640), Brightness.light, 0xFF6B2D5C),
+      (Size(280, 653), Brightness.light, 0xFF00695C),
+      (Size(820, 1180), Brightness.dark, 0xFF6B2D5C),
     ]) {
       testWidgets('the ${giving.name} fits at $size', (tester) async {
         await show(
@@ -572,10 +576,116 @@ void main() {
     }
   }
 
-  testWidgets('a phone has the button whatever was chosen', (tester) async {
-    await show(tester, 5, size: const Size(390, 844), giving: .chest);
-    expect(_pool, findsNothing);
-    expect(_key('corsair_attach_energy'), findsOneWidget);
+  group('on a phone', () {
+    const phone = Size(390, 700);
+
+    testWidgets('the pool replaces the button only if it was chosen', (
+      tester,
+    ) async {
+      await show(tester, 5, size: phone, giving: .chest);
+      expect(_pool, findsOneWidget);
+      expect(_key('corsair_attach_energy'), findsNothing);
+      looks.look = looks.look.copyWith(energyGiving: .button);
+      await tester.pumpAndSettle();
+      expect(_pool, findsNothing);
+      expect(_key('corsair_attach_energy'), findsOneWidget);
+    });
+
+    testWidgets('holding on takes more, and letting go on a card gives it', (
+      tester,
+    ) async {
+      await show(tester, 6, size: phone);
+      final before = tester.getRect(_pool);
+      final press = await tester.startGesture(tester.getCenter(_pool));
+      // The bar shows something else now, and the press goes on.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(held(tester), 3);
+      expect(tester.getRect(_pool), before);
+      await press.moveTo(cardOf(tester));
+      await tester.pump();
+      expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
+      // The finger does not hide them.
+      final number = tester.getRect(_key('corsair_held_energy_count'));
+      expect(number.bottom, lessThan(cardOf(tester).dy - 28));
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(given(), [(charactersOf(.p1)[1].instanceId, 3)]);
+    });
+
+    testWidgets('what is let go beside the cards waits at the pool', (
+      tester,
+    ) async {
+      await show(tester, 6, size: phone);
+      final press = await tester.startGesture(tester.getCenter(_pool));
+      await tester.pump();
+      final atPool = tester.getRect(_key('corsair_held_energy_count'));
+      await press.moveTo(cardOf(tester));
+      await tester.pump();
+      await press.moveTo(
+        tester.getCenter(_key('corsair_card_${start.p2.leader.instanceId}')),
+      );
+      await tester.pump();
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(held(tester), 1);
+      expect(given(), isEmpty);
+      expect(find.byType(EnergyFill), findsNothing);
+      final waiting = tester.getRect(_key('corsair_held_energy_count'));
+      expect((waiting.center - atPool.center).distance, lessThan(30));
+    });
+
+    for (final size in const [phone, Size(844, 390)]) {
+      testWidgets('a button puts all of it back at $size', (tester) async {
+        await show(tester, 5, size: size);
+        expect(_key('corsair_put_back'), findsNothing);
+        await tester.tap(_pool);
+        await tester.tap(_pool);
+        await tester.pumpAndSettle();
+        // Nothing that the player holds covers it.
+        final button = tester.getRect(_key('corsair_put_back'));
+        for (final piece in const ['0', '1', 'count']) {
+          final held = tester.getRect(_key('corsair_held_energy_$piece'));
+          expect(held.overlaps(button), isFalse);
+        }
+        final at = button.center;
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+        expect((held(tester), inPool(tester)), (0, 5));
+        expect((cubit.state as TableActive).attachingEnergy, isFalse);
+        expect(_key('corsair_put_back'), findsNothing);
+        // A second tap does nothing else, such as to end the turn.
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+        expect(
+          repo.sentMessages.whereType<SubmitMatchActionMessage>(),
+          isEmpty,
+        );
+      });
+    }
+
+    testWidgets('large text fits, too', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await show(tester, 10, size: const Size(320, 640), giving: .fruit);
+      final before = tester.getRect(_pool);
+      await tester.tap(_pool);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(_pool), before);
+      await tester.tap(_key('corsair_put_back'));
+      await tester.pumpAndSettle();
+      expect(held(tester), 0);
+    });
+  });
+
+  testWidgets('beside a wide table, no button puts it back', (tester) async {
+    await show(tester, 5);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    expect(held(tester), 1);
+    expect(_key('corsair_put_back'), findsNothing);
   });
 
   testWidgets('a screen reader can take it and knows how much there is', (
@@ -616,4 +726,33 @@ void main() {
       expect(PlayerLook.fromJson(looks.look.toJson()).energyGiving, giving);
     }
   });
+
+  for (final (size, back) in const [
+    (Size(390, 700), 'Then tap a card. "Put Back" puts'),
+    (Size(844, 390), 'Then tap a card. "Put Back" puts'),
+    (
+      Size(1920, 945),
+      'Then click a card. A right-click, or a click next to the cards, puts',
+    ),
+  ]) {
+    testWidgets('the settings say how to put it back at $size', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      final looks = PlayerLooks(MemoryAppStorage());
+      addTearDown(looks.dispose);
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF00695C,
+          ),
+          home: EnergyGivingOptions(looks: looks, label: 'Spark'),
+        ),
+      );
+      expect(find.textContaining(back), findsOneWidget);
+    });
+  }
 }

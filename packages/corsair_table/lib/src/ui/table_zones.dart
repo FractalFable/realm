@@ -111,6 +111,13 @@ class const TableMetrics._({
   static int placesFor({required int allowed, int inPlay = 0}) =>
       math.min(allowed, math.max(inPlay + 1, maxPlaces));
 
+  /// Whether a [page] is so wide that what is no card goes beside the table.
+  static bool hasRail(Size page) =>
+      page.width >= 640 && page.width > page.height * 1.15;
+
+  /// Whether that column is high enough to show a card, or the log.
+  static bool hasRoomyRail(Size page) => hasRail(page) && page.height >= 600;
+
   double get cardHeight => BoardCardTile.heightFor(cardWidth);
 
   /// How high a board is, with its edges.
