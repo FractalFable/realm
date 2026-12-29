@@ -170,6 +170,8 @@ void main() {
               name: name,
               slot: 'test',
               catalog: buildDefaultCorsairCatalog(),
+              appCatalog: buildDefaultCorsairCatalog(),
+              mode: .learning,
               deck: buildStarterDeck(.red),
               opponentDeck: buildStarterDeck(.blue),
               opponentName: 'Rival',
@@ -271,6 +273,8 @@ void main() {
             name: 'fight-1',
             slot: 'test',
             catalog: buildDefaultCorsairCatalog(),
+            appCatalog: buildDefaultCorsairCatalog(),
+            mode: .learning,
             // So few cards that the player soon has none to draw, which ends
             // the match when the bot ends its turn.
             deck: DeckList(
@@ -349,6 +353,8 @@ void main() {
             name: 'fight-1',
             slot: 'test',
             catalog: buildDefaultCorsairCatalog(),
+            appCatalog: buildDefaultCorsairCatalog(),
+            mode: .learning,
             deck: buildStarterDeck(.red),
             opponentDeck: buildStarterDeck(.blue),
             opponentName: 'Rival',

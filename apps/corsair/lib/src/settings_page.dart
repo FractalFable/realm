@@ -31,6 +31,7 @@ class const _SettingsPage({
     final looks = LookScope.maybeOf(context);
     final sounds = SoundScope.maybeOf(context);
     final window = AppWindowScope.maybeOf(context);
+    final sharing = MatchSharingScope.maybeOf(context);
     final first = [
       if (window != null)
         _Section(
@@ -85,6 +86,11 @@ class const _SettingsPage({
         _Section(
           title: 'Sound',
           children: [SoundOptions(sounds: sounds)],
+        ),
+      if (sharing != null)
+        _Section(
+          title: 'Spectators',
+          children: [MatchSharingOption(sharing: sharing)],
         ),
       _Section(
         title: 'More',

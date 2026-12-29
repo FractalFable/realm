@@ -1172,6 +1172,10 @@ class const _TableIcons({
           child: RealmMenuButton<VoidCallback>(
             key: const ValueKey('corsair_table_menu'),
             tooltip: 'More',
+            icon: switch (WatchersScope.of(context)) {
+              0 => const Icon(RealmIcons.moreVertical),
+              final count => WatchedMenuIcon(count: count),
+            },
             onSelected: (run) => run(),
             options: options,
           ),
@@ -1196,6 +1200,17 @@ class const _TableIcons({
       child: Text(label),
     );
     return [
+      // Whether others may watch is in the settings.
+      if ((WatchersScope.of(context), onOpenSettings) case (
+        final count && > 0,
+        final onOpen?,
+      ))
+        option(
+          'corsair_watchers',
+          watchersText(count),
+          () => onOpen(context),
+          icon: RealmIcons.eye,
+        ),
       if (onToggleCoach case final onToggle? when !hasCoachButton)
         option('corsair_coach', _coachLabel, onToggle, icon: RealmIcons.robot),
       if (onOpenTreasures case final onOpen?)

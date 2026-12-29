@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart' show SharedMatchMode;
 import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
@@ -29,6 +30,10 @@ class const ModeMatch({
   required final String opponentName,
   required final BotDifficulty difficulty,
   required final MatchTerms terms,
+
+  /// The [catalog] of the app, for those who watch: they have the same.
+  required final CardCatalog appCatalog,
+  required final SharedMatchMode mode,
 
   /// What the player and the opponent have for the whole match.
   final List<Treasure> treasures = const [],
@@ -150,6 +155,10 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     openBotThinker: widget.openBotThinker,
     opponentStepInterval: opponentStepInterval,
   );
+  late final _treasures = {
+    PlayerSeat.p1: _match.treasures,
+    PlayerSeat.p2: _match.opponentTreasures,
+  };
   bool _hasEnded = false;
 
   @override
@@ -204,20 +213,28 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     child: BlocListener<TableCubit, TableState>(
       listener: _onTable,
       child: MatchReviewScope(
-        child: GameTableScreen(
-          onBack: widget.onLeave,
-          exitLabel: widget.leaveLabel,
-          treasures: {.p1: _match.treasures, .p2: _match.opponentTreasures},
-          storage: widget.storage,
-          reviewBuilder: buildMatchReview,
-          openCoach: openCoach,
-          onOpenSettings: (context) =>
-              unawaited(showSettingsPage(context, catalog: _match.catalog)),
-          cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-            card: card,
-            tint: CardArtTint.maybeOf(context),
-            catalog: _match.catalog,
-            fallback: fallback,
+        child: SharesMatch(
+          mode: _match.mode,
+          cards: [
+            for (final card in _match.catalog.byId.values)
+              if (_match.appCatalog[card.id] == null) card,
+          ],
+          treasures: _treasures,
+          child: GameTableScreen(
+            onBack: widget.onLeave,
+            exitLabel: widget.leaveLabel,
+            treasures: _treasures,
+            storage: widget.storage,
+            reviewBuilder: buildMatchReview,
+            openCoach: openCoach,
+            onOpenSettings: (context) =>
+                unawaited(showSettingsPage(context, catalog: _match.catalog)),
+            cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+              card: card,
+              tint: CardArtTint.maybeOf(context),
+              catalog: _match.catalog,
+              fallback: fallback,
+            ),
           ),
         ),
       ),

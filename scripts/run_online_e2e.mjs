@@ -4,8 +4,9 @@
 // their decks until the friend joins with the code, the first moves, advice for
 // one of them, a connection that says nothing any more, one that breaks,
 // leaving the table and coming back, the end, and another match. Each sees the
-// playmat and sleeves that the other one has chosen. Real app, real server, and
-// an empty Postgres that is gone afterwards.
+// playmat and sleeves that the other one has chosen. Somebody else watches them,
+// and then the voyage of one of the two. Real app, real server, and an empty
+// Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
@@ -240,6 +241,8 @@ class Player {
     const node = this.page
       .locator(`[flt-semantics-identifier="${name}"], flt-semantics[role=button]:text-is("${name}"), [aria-label="${name}"]`)
       .last();
+    // The preview of a card below the pointer could cover it.
+    await this.page.mouse.move(0, 0);
     await node.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await pause(300);
     await node.click({ timeout: 10_000 });
@@ -292,6 +295,46 @@ async function playUntil(players, turn) {
     if (!moved) await pause(300);
   }
   throw new Error(`the match did not get to turn ${turn}`);
+}
+
+/** Somebody watches the voyage of `ana`, who loses the connection and leaves. */
+async function watchVoyage(cleo, ana) {
+  await ana.open('/lobby');
+  for (const step of ['corsair_mode_voyage_button', 'corsair_voyage_start_0', 'corsair_voyage_place_0_0', 'corsair_voyage_fight']) {
+    await ana.tap(step);
+  }
+  await ana.until('the fight', isInMatch);
+  await cleo.until('the voyage in the list', (things) => things.some(({ label }) => /Spectate Ana vs /.test(label)));
+  await cleo.page.mouse.move(960, 540);
+  await cleo.page.mouse.wheel(0, 3000);
+  await pause(800);
+  await cleo.shot('lobby');
+  await cleo.tap('Spectate');
+  await cleo.until('the fight of Ana', isInMatch);
+  await ana.sees('1 person is watching this match');
+  await ana.shot('watched');
+  // What Ana does is there at once, and nothing that Cleo could do.
+  for (let tries = 0; roundOf(await cleo.things()) < 2; tries++) {
+    assert(tries < 120, 'Cleo does not see the voyage go on');
+    if (!(await ana.move())) await pause(200);
+  }
+  assert(!(await cleo.things()).some(({ id }) => id === 'corsair_end_turn'), 'Cleo could end the turn of Ana');
+  await pause(2000); // The words of the new turn go.
+  await cleo.shot('watches_voyage');
+  await ana.shot('voyage');
+
+  // A connection that is gone comes back by itself.
+  ana.line.cut();
+  await pause(2000);
+  ana.line.back();
+  await cleo.seesNot('Reconnecting', 30);
+  await ana.tap('corsair_table_menu');
+  await ana.sees('1 person is watching this match', 30);
+  await ana.shot('menu');
+  await ana.page.keyboard.press('Escape');
+  await ana.tap('corsair_back');
+  await cleo.sees('Ana has left the table');
+  await cleo.shot('watches_left');
 }
 
 if (!process.argv.includes('--no-build') || !existsSync(webDir)) {
@@ -428,6 +471,12 @@ try {
   await playUntil(players, 1);
   await seesLooks();
 
+  const cleo = await enter('Cleo', { viewport: { width: 1920, height: 1080 } });
+  await cleo.tap('Spectate');
+  await cleo.until('the match of both', isInMatch);
+  for (const { name } of players.slice(0, 2)) await cleo.sees(name);
+  await cleo.shot('watches_online');
+
   // Whoever has left can end the match for good, and is asked first.
   await ana.tap('corsair_back');
   await ana.tap('corsair_lobby_close_match_button');
@@ -440,10 +489,15 @@ try {
   await ben.tap('corsair_match_end_exit');
   await ben.sees('Lobby');
   await ben.seesNot('Active Match in Progress');
+  await cleo.sees('Ben won');
+  await cleo.shot('watches_online_end');
+  await cleo.open('/lobby');
+
+  await watchVoyage(cleo, ana);
 
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));
-  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, and played again');
+  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, and played again, while a third watched');
 } catch (error) {
   for (const player of players) await player.shot('failed').catch(() => {});
   console.error(`ONLINE_E2E_FAILED: ${[error.message, ...players.flatMap(({ problems }) => problems)].join('\n')}`);

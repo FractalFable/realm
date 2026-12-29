@@ -239,10 +239,7 @@ void main() {
         find.byKey(const ValueKey('corsair_lobby_live_matches_count')),
         findsNothing,
       );
-      expect(
-        find.text('No live matches open for spectating right now.'),
-        findsOneWidget,
-      );
+      expect(find.text('No games to watch right now.'), findsOneWidget);
       expect(
         tester.getSize(find.byType(LiveMatchesSection)).height,
         lessThan(130),

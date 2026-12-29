@@ -65,6 +65,7 @@ final class CorsairDependencies {
     this.initialCatalog,
     this.matchRepository,
     this.matchReplays,
+    this.sharedMatches,
     this.localMatches,
     this.matchLogs,
     this.openBot,
@@ -88,6 +89,8 @@ final class CorsairDependencies {
     ResultRepository? resultRepository,
     MatchSessionRepository? matchRepository,
     MatchReplayRepository? matchReplays,
+    SharedMatchRepository? sharedMatches,
+    CorsairSessionStatus? sessionStatus,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
     AppStorage? storage,
@@ -113,6 +116,8 @@ final class CorsairDependencies {
       resultRepository: resultRepository,
       matchRepository: fakeMatch,
       matchReplays: matchReplays,
+      sharedMatches: sharedMatches,
+      sessionStatus: sessionStatus,
       localMatches: localMatches,
       matchLogs: matchLogs,
       storage: storage,
@@ -202,6 +207,12 @@ final class CorsairDependencies {
       ),
       matchRepository: matchRepository,
       matchReplays: ApiMatchReplayRepository(api),
+      sharedMatches: ApiSharedMatchRepository(
+        api,
+        config,
+        connect: session.connect,
+        beforeWatching: cards.check,
+      ),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
       openBot: openBotThinker,
@@ -245,6 +256,10 @@ final class CorsairDependencies {
 
   /// The checkpoints and replays of online matches, or `null` without a server.
   final MatchReplayRepository? matchReplays;
+
+  /// Lets others watch the matches on this device, and the player theirs, or
+  /// `null` without a server. It needs a [sessionStatus].
+  final SharedMatchRepository? sharedMatches;
 
   /// Where an unfinished solo match stays when the page closes, or `null` to
   /// forget it.

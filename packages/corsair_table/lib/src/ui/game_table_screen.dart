@@ -17,6 +17,7 @@ import '../look/design_paint.dart';
 import '../look/match_look.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import '../sharing/match_sharing.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';

@@ -33,6 +33,7 @@ import 'page_exit/ask_before_page_exit.dart'
     if (dart.library.js_interop) 'page_exit/ask_before_page_exit_web.dart';
 import 'routes.dart';
 import 'settings_page.dart';
+import 'shared_match.dart';
 
 export 'offline_repositories.dart'
     show
@@ -100,6 +101,18 @@ class _CorsairAppState extends State<CorsairApp> {
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
   late final PlayerLooks _looks = PlayerLooks(_modeStorage);
+
+  /// `null` without a server.
+  late final MatchSharing? _sharing = switch (widget.dependencies) {
+    CorsairDependencies(:final sharedMatches?, :final sessionStatus?) =>
+      MatchSharing(
+        _modeStorage,
+        sharedMatches,
+        session: sessionStatus,
+        isSignedIn: () => sessionStatus.isSignedIn,
+      ),
+    _ => null,
+  };
   late final CardPictures _cardPictures = CardPictures(
     widget.dependencies.cardPictures ?? MemoryCardPictureStore(),
     nameOf: (number) => _activeCatalog[number]?.name,
@@ -460,22 +473,35 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
       GoRoute(
         path: CorsairRoutes.matchPattern,
-        builder: (context, state) => _TableRouteScreen(
-          launch: _OnlineMatchLaunch(
-            matchId: state.pathParameters['matchId'] ?? '',
-          ),
-          resolveDefaultDeck: _resolveActiveDeck,
-          resolvePlayerHandle: _resolvePlayerHandle,
-          storage: _modeStorage,
-          onBack: _exitTable,
-          onLeft: () => unawaited(_lobbyCubit.refreshActiveMatch()),
-          // Instead of the match that is over, so that the browser's way back
-          // does not lead there and forward again.
-          onRematch: (matchId) => Router.neglect(
-            context,
-            () => _router.go(CorsairRoutes.match(matchId)),
-          ),
-        ),
+        builder: (context, state) {
+          final matchId = state.pathParameters['matchId'] ?? '';
+          if (widget.dependencies
+              case CorsairDependencies(:final sharedMatches?)
+              when isSharedMatchId(matchId)) {
+            return WatchedMatchScreen(
+              key: ValueKey(matchId),
+              matchId: matchId,
+              repository: sharedMatches,
+              catalog: _activeCatalog,
+              storage: _modeStorage,
+              onBack: _exitTable,
+            );
+          }
+          return _TableRouteScreen(
+            launch: _OnlineMatchLaunch(matchId: matchId),
+            resolveDefaultDeck: _resolveActiveDeck,
+            resolvePlayerHandle: _resolvePlayerHandle,
+            storage: _modeStorage,
+            onBack: _exitTable,
+            onLeft: () => unawaited(_lobbyCubit.refreshActiveMatch()),
+            // Instead of the match that is over, so that the browser's way back
+            // does not lead there and forward again.
+            onRematch: (matchId) => Router.neglect(
+              context,
+              () => _router.go(CorsairRoutes.match(matchId)),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: CorsairRoutes.replay,
@@ -780,6 +806,8 @@ class _CorsairAppState extends State<CorsairApp> {
       match: ModeMatch(
         name: match.name,
         slot: learningSlot,
+        mode: .learning,
+        appCatalog: _activeCatalog,
         catalog: _activeCatalog,
         deck: match.deck,
         opponentDeck: match.opponentDeck,
@@ -828,6 +856,8 @@ class _CorsairAppState extends State<CorsairApp> {
       match: ModeMatch(
         name: fight.id,
         slot: voyageSlot,
+        mode: .voyage,
+        appCatalog: _activeCatalog,
         catalog: fight.catalog,
         deck: fight.playerDeck,
         opponentDeck: fight.opponentDeck,
@@ -876,6 +906,8 @@ class _CorsairAppState extends State<CorsairApp> {
       match: ModeMatch(
         name: match.id,
         slot: arenaSlot,
+        mode: .arena,
+        appCatalog: _activeCatalog,
         catalog: arena.engine.catalog,
         deck: match.deck,
         opponentDeck: match.opponentDeck,
@@ -961,6 +993,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _lifecycle.dispose();
     _stopAskingBeforeExit();
     _router.dispose();
+    _sharing?.dispose();
     _sounds.dispose();
     _looks.dispose();
     _cardPictures.dispose();
@@ -1238,28 +1271,30 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
           BlocProvider<ArenaCubit>.value(value: _arenaCubit),
         ],
-        child: SoundScope(
-          sounds: _sounds,
-          child: LookScope(
-            looks: _looks,
-            child: CardPicturesScope(
-              pictures: _cardPictures,
-              child: Builder(
-                builder: (context) {
-                  final look = LookScope.of(context);
-                  final own = CardPicturesScope.maybeOf(context);
-                  return OwnCardPictures(
-                    pictureOf: (card) =>
-                        own?.imageOf(CardPictures.numberOf(card)),
-                    actionsFor: (card) => CardPictureActions(card: card),
-                    child: RealmApp.router(
-                      title: branding.name,
-                      branding: _colored(branding, look.appColor),
-                      brightness: look.brightness ?? widget.brightness,
-                      routerConfig: _router,
-                    ),
-                  );
-                },
+        child: _withSharing(
+          SoundScope(
+            sounds: _sounds,
+            child: LookScope(
+              looks: _looks,
+              child: CardPicturesScope(
+                pictures: _cardPictures,
+                child: Builder(
+                  builder: (context) {
+                    final look = LookScope.of(context);
+                    final own = CardPicturesScope.maybeOf(context);
+                    return OwnCardPictures(
+                      pictureOf: (card) =>
+                          own?.imageOf(CardPictures.numberOf(card)),
+                      actionsFor: (card) => CardPictureActions(card: card),
+                      child: RealmApp.router(
+                        title: branding.name,
+                        branding: _colored(branding, look.appColor),
+                        brightness: look.brightness ?? widget.brightness,
+                        routerConfig: _router,
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -1267,6 +1302,11 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
     );
   }
+
+  Widget _withSharing(Widget child) => switch (_sharing) {
+    final sharing? => MatchSharingScope(sharing: sharing, child: child),
+    null => child,
+  };
 }
 
 /// [branding] in the [color] that the player likes, if there is one.
@@ -2024,22 +2064,24 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
       }
     },
     child: MatchReviewScope(
-      child: GameTableScreen(
-        onBack: widget.onBack,
-        storage: widget.storage,
-        reviewBuilder: buildMatchReview,
-        openCoach: openCoach,
-        onOpenSettings: (context) => unawaited(
-          showSettingsPage(
-            context,
-            catalog: context.read<TableCubit>().catalog,
+      child: SharesMatch(
+        child: GameTableScreen(
+          onBack: widget.onBack,
+          storage: widget.storage,
+          reviewBuilder: buildMatchReview,
+          openCoach: openCoach,
+          onOpenSettings: (context) => unawaited(
+            showSettingsPage(
+              context,
+              catalog: context.read<TableCubit>().catalog,
+            ),
           ),
-        ),
-        cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-          card: card,
-          tint: CardArtTint.maybeOf(context),
-          catalog: context.read<TableCubit>().catalog,
-          fallback: fallback,
+          cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+            card: card,
+            tint: CardArtTint.maybeOf(context),
+            catalog: context.read<TableCubit>().catalog,
+            fallback: fallback,
+          ),
         ),
       ),
     ),
