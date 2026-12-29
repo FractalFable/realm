@@ -83,7 +83,7 @@ class RoomService(
           createdAt: clock().toUtc(),
         );
         onChanged?.call();
-        return Ok(created);
+        return created;
     }
   }
 

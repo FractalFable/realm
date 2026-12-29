@@ -23,6 +23,12 @@ Usage:
   corsair_server invite cancel <id or link>... | all
                                 Stops these links, or all of them, from
                                 working.
+  corsair_server players list   Lists who has an account.
+  corsair_server players remove <email or player name>
+                                Signs a player out everywhere, and refuses them
+                                from now on.
+  corsair_server players restore <email or player name>
+                                Lets a removed player in again.
   corsair_server matches export <match id>... | all
                                 Prints the private logs of online matches, with
                                 the hidden cards of both players.
@@ -52,6 +58,13 @@ Future<void> main(List<String> args) async {
       ]),
       ['invite', 'cancel'] => throw const FormatException(_usage),
       ['invite', final count] => _invite(count),
+      ['players', 'list'] => _listPlayers(),
+      ['players', 'remove', final first, ...final others] => _removePlayer(
+        [first, ...others].join(' '),
+      ),
+      ['players', 'restore', final first, ...final others] => _restorePlayer(
+        [first, ...others].join(' '),
+      ),
       ['matches', 'export', final first, ...final others] => _exportMatches([
         first,
         ...others,
@@ -220,6 +233,74 @@ Future<void> _cancelAllInvites() => _withDatabase((config, database) async {
   stdout.writeln('Invite links cancelled: $count');
   _noteOpenRegistration(config);
 });
+
+Future<void> _listPlayers() => _withDatabase((config, database) async {
+  final players = await database.access.list();
+  if (players.isEmpty) {
+    stdout.writeln('Nobody has an account yet.');
+  }
+  for (final player in players) {
+    stdout.writeln(
+      '${player.handle ?? 'No name yet'} (${player.email}), since '
+      '${_minute(player.joinedAt)}'
+      '${switch (player.removedAt) {
+        final time? => ', REMOVED ${_minute(time)}',
+        null => '',
+      }}',
+    );
+  }
+  await _noteWhoElseCanJoin(config, database);
+});
+
+Future<void> _removePlayer(String emailOrHandle) =>
+    _withDatabase((config, database) async {
+      switch (await database.access.remove(emailOrHandle)) {
+        case Err(:final error):
+          _fail(error.message);
+        case Ok(value: final player):
+          stdout.writeln(
+            '${player.handle ?? 'The player'} (${player.email}) is signed out '
+            'everywhere and cannot come back. A match that is open ends within '
+            'a few minutes. "players restore" lets them in again.',
+          );
+          await _noteWhoElseCanJoin(config, database);
+      }
+    });
+
+Future<void> _restorePlayer(String emailOrHandle) => _withDatabase((
+  config,
+  database,
+) async {
+  switch (await database.access.restore(emailOrHandle)) {
+    case Err(:final error):
+      _fail(error.message);
+    case Ok(value: final player):
+      stdout.writeln(
+        '${player.handle ?? 'The player'} (${player.email}) can sign in '
+        'again${player.hasPassword ? ', with the same password.' : ', after '
+                  '"reset-password", because there is no password.'}',
+      );
+  }
+});
+
+/// Somebody who was removed could make a new account in these ways.
+Future<void> _noteWhoElseCanJoin(
+  CorsairServerConfig config,
+  CorsairDatabase database,
+) async {
+  if (config.registrationMode == .open) {
+    stdout.writeln(
+      'Registration is open, so anyone can create an account. Set '
+      'CORSAIR_REGISTRATION_MODE=inviteOnly to choose who can.',
+    );
+  } else if (await database.invites.list() case final invites
+      when invites.isNotEmpty) {
+    stdout.writeln(
+      'Whoever has an unused invite link can still create an account. There '
+      'are ${invites.length}: see "invite list".',
+    );
+  }
+}
 
 Future<void> _exportMatches(List<String> ids) =>
     _withDatabase((config, database) async {

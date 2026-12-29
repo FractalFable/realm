@@ -44,17 +44,22 @@ ORDER BY r.created_at DESC'''),
   }
 
   /// Creates a new waiting room with a secure 6-character join code.
-  Future<RoomSummaryDto> create({
+  Future<ApiResult<RoomSummaryDto>> create({
     required String hostAccountId,
     required String title,
     required RoomVisibility visibility,
     required DeckList hostDeck,
     required bool allowSpectators,
     required DateTime createdAt,
-  }) async {
+  }) => _pool.runTx((tx) async {
+    await MatchRepository.lockStarts(tx);
+    if (await MatchRepository.whyRemoved(tx, [hostAccountId])
+        case final error?) {
+      return Err(error);
+    }
     for (var attempt = 0; attempt < 10; attempt++) {
       final code = _generateCode();
-      final rows = await _pool.execute(
+      final rows = await tx.execute(
         Sql.named('''
 WITH inserted AS (
   INSERT INTO rooms (
@@ -89,11 +94,11 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
         },
       );
       if (rows.isNotEmpty) {
-        return _summaryFromRow(rows.single);
+        return Ok(_summaryFromRow(rows.single));
       }
     }
     throw StateError('Failed to allocate a unique room code.');
-  }
+  });
 
   /// Joins a waiting room by [code] and atomically inserts the authoritative
   /// match row via [createMatchInTx].
@@ -146,7 +151,11 @@ FOR UPDATE'''),
         ApiError(code: .badRequest, message: 'You cannot join your own room.'),
       );
     }
-    if (await MatchRepository.arePlaying(tx, [hostAccountId, guestAccountId])) {
+    final players = [hostAccountId, guestAccountId];
+    if (await MatchRepository.whyRemoved(tx, players) case final error?) {
+      return Err(error);
+    }
+    if (await MatchRepository.arePlaying(tx, players)) {
       return Err(
         ApiError(
           code: .conflict,

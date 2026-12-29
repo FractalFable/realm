@@ -34,6 +34,11 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
 - **Invite links**: `docker compose exec corsair_server /app/bin/corsair_server invite` prints a link that lets one new player create an account, once, within 7 days. `invite 5` prints five. Send each link only to the person it is for.
   - `invite list`, in place of `invite`, shows the links that nobody has used yet: the ID that was printed in front of the link, when it was made, and until when it works. The links themselves are not kept, so they cannot be shown again.
   - `invite cancel <ID>` stops a link from working. The whole link does in place of the ID, and `invite cancel all` stops every one. Accounts that were made with a link stay.
+- **Remove a player**: `docker compose exec corsair_server /app/bin/corsair_server players remove mara@example.com` signs that player out everywhere and refuses them from then on. Their player name does in place of the email address.
+  - `players list` shows everyone who has an account, and who was removed. `players restore mara@example.com` lets a player in again, with the same password, decks, and results. If you had made a link for a new password for them, make another one.
+  - A match that the player is in ends within a few minutes, and the opponent wins. With `CORSAIR_TURN_MINUTES=0`, the opponent may have to concede it if the player was not connected.
+  - They could make a new account with an unused invite link, so cancel those they may have. With `CORSAIR_REGISTRATION_MODE=open`, they could do that at any time.
+  - Cards that their device has already downloaded stay on it.
 - **Forgotten password**: `docker compose exec corsair_server /app/bin/corsair_server reset-password mara@example.com` prints a link that lets that player choose a new password, once, within 24 hours. Their player name does in place of the email address.
   - The old password stops working at once, and the player is signed out everywhere. Decks, lists, and results stay.
   - Whoever has the link gets the account. So be sure who is asking, and send it only to them. The server sends no emails.
@@ -57,6 +62,18 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
        caddy:
          volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
      ```
+
+### Who can get in
+
+With `CORSAIR_REGISTRATION_MODE=inviteOnly`, only the people you send an invite link. Set it before the first start, because accounts that were made while it was `open` stay.
+
+These parts answer everyone, because the app needs them before anybody is signed in:
+
+- the files of the web app, without your cards and pictures,
+- the name, the color, and the public settings of the server (`/api/v1/bootstrap`, `/api/v1/manifest.json`, `/api/v1/corsair/config`),
+- signing in, and the forms behind the links for an invite, a new password, and the first admin. Without a valid link, the forms do nothing.
+
+Everything else needs an account: cards, pictures, decks, rooms, matches, replays, the leaderboard, and both live connections.
 
 ## Your own cards
 

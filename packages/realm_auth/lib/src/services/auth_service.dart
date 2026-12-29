@@ -200,6 +200,16 @@ class AuthService(
     return session == null ? null : CurrentSession(idHash, session);
   }
 
+  /// Whether [session] has not ended since. It does not count as use of it.
+  /// For connections that stay open, which cannot show their token again.
+  Future<bool> isStillOpen(CurrentSession session) async =>
+      await _repository.useSession(
+        session.idHash,
+        _clock(),
+        inBackground: true,
+      ) !=
+      null;
+
   /// A new token for the link that creates the first admin, or `null` if there
   /// is an admin already. It works once, for [setupLife], and replaces the
   /// previous one.

@@ -156,6 +156,37 @@ RETURNING id::text'''),
     });
   }
 
+  /// Like [setDisabled], without an admin. For members only: whoever took over
+  /// an admin's account is stopped with `AuthService.resetAdmins`.
+  ///
+  /// Only for someone with access to the server itself.
+  Future<ApiResult<void>> setDisabledFromHost(
+    String email, {
+    required bool isDisabled,
+  }) async {
+    final address = normalizeEmail(email);
+    if (address == null) {
+      return Err(invalidEmail);
+    }
+    return await _database.runTx((tx) async {
+      await lockAccounts(tx);
+      final rows = await tx.execute(
+        Sql.named('''
+UPDATE accounts SET disabled_at = CASE WHEN @disabled:boolean
+  THEN coalesce(disabled_at, @now:timestamptz) END
+WHERE email = @email AND role = 'member' RETURNING id::text'''),
+        parameters: {'email': address, 'disabled': isDisabled, 'now': _clock()},
+      );
+      if (rows.isEmpty) {
+        return Err(_notFound);
+      }
+      if (isDisabled) {
+        await signOutEverywhere(tx, rows.single[0]! as String);
+      }
+      return const Ok(null);
+    });
+  }
+
   /// Changes what the account may do, which ends its sessions.
   Future<ApiResult<void>> setRole(
     CurrentSession admin,

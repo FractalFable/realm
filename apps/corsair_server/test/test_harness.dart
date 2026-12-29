@@ -113,6 +113,7 @@ Future<RunningCorsairServer> openCorsairServer(
   int maxInboundBytes = 16 * 1024,
   int maxMessagesPerWindow = 60,
   Duration rateLimitWindow = const Duration(seconds: 5),
+  Duration sessionCheck = const Duration(seconds: 30),
   Duration staleRoomTtl = const Duration(minutes: 30),
   DateTime Function() clock = DateTime.now,
 }) async {
@@ -139,6 +140,7 @@ Future<RunningCorsairServer> openCorsairServer(
     maxInboundBytes: maxInboundBytes,
     maxMessagesPerWindow: maxMessagesPerWindow,
     rateLimitWindow: rateLimitWindow,
+    sessionCheck: sessionCheck,
     staleRoomTtl: staleRoomTtl,
     clock: clock,
   ))!;

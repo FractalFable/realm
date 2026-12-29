@@ -1,10 +1,9 @@
 import 'package:meta/meta.dart';
 import 'package:postgres/postgres.dart';
 import 'package:realm_auth/realm_auth.dart';
-import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
-import 'player_registration_service.dart';
+import 'player_lookup.dart';
 
 /// A link that lets a player choose a new password, and whom it is for.
 @immutable
@@ -30,38 +29,15 @@ class PasswordResetService(
   ///
   /// Their old password, sessions, and earlier links stop working at once.
   Future<ApiResult<PasswordReset>> create(String emailOrHandle) async {
-    final rows = await _pool.execute(
-      Sql.named('''
-SELECT a.email, p.handle, a.role, a.disabled_at IS NOT NULL
-FROM accounts a LEFT JOIN player_profiles p ON p.account_id = a.id
-WHERE a.email = @email:text OR lower(p.handle) = lower(@handle:text)'''),
-      parameters: {
-        // No handle has an @, so at most one of them can match.
-        'email': normalizeEmail(emailOrHandle),
-        'handle': normalizeHandle(emailOrHandle),
-      },
-    );
-    if (rows.isEmpty) {
-      return Err(
-        ApiError(
-          code: .notFound,
-          message:
-              'There is no player with the email address or name '
-              '"$emailOrHandle".',
-        ),
-      );
+    final FoundPlayer player;
+    switch (await findPlayer(_pool, emailOrHandle)) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        player = value;
     }
-    final row = rows.single;
-    final email = row[0]! as String;
-    if (AccountRole.fromName(row[2]! as String) == .admin) {
-      return Err(
-        ApiError(
-          code: .conflict,
-          message: '$email is an admin. Use reset-admin for that.',
-        ),
-      );
-    }
-    if (row[3]! as bool) {
+    final FoundPlayer(:email, :handle, :isDisabled) = player;
+    if (isDisabled) {
       return Err(
         ApiError(code: .conflict, message: 'The account $email is disabled.'),
       );
@@ -69,7 +45,7 @@ WHERE a.email = @email:text OR lower(p.handle) = lower(@handle:text)'''),
     return (await _accounts.inviteAgainFromHost(email)).map(
       (link) => PasswordReset(
         email: email,
-        handle: row[1] as String?,
+        handle: handle,
         token: link.token,
         expiresAt: link.expiresAt,
       ),

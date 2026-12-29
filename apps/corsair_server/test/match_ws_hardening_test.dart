@@ -23,8 +23,13 @@ final class _WsInbox {
       } else {
         _queue.addLast(msg);
       }
-    });
+    }, onDone: _ended.complete);
   }
+
+  final Completer<void> _ended = Completer<void>();
+
+  /// Completes when the server has closed the connection.
+  Future<void> get ended => _ended.future.timeout(const Duration(seconds: 5));
 
   late final StreamSubscription<String> _sub;
   final Queue<MatchServerMessage> _queue = Queue<MatchServerMessage>();
@@ -280,5 +285,45 @@ void main() {
     final away = await inbox.nextOfType<MatchPresenceMessage>();
     expect((away.seat, away.connected), (PlayerSeat.p1, false));
     expect(away.reconnectRemainingMs, 60000);
+  });
+
+  test('who is removed loses an open match, and nobody else does', () async {
+    final server = await openCorsairServer(
+      postgres,
+      sessionCheck: const Duration(milliseconds: 100),
+    );
+    final (matchId, p1, p2, spectator) = await _setupMatch(server, 'Gone');
+    final ws1 = await p1.connectMatch(matchId);
+    final ws2 = await p2.connectMatch(matchId);
+    final wsSpec = await spectator.connectMatch(matchId);
+    final in1 = _WsInbox(ws1);
+    final in2 = _WsInbox(ws2);
+    final inSpec = _WsInbox(wsSpec);
+    addTearDown(() async {
+      await in1.close();
+      await in2.close();
+      await inSpec.close();
+      await ws1.close();
+      await ws2.close();
+      await wsSpec.close();
+    });
+    // Several checks pass, and those who are signed in stay.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((ws1.closeCode, ws2.closeCode), (null, null));
+
+    expect((await server.database.access.remove('GoneP1')).isOk, isTrue);
+    await in1.ended;
+    expect((ws1.closeCode, ws1.closeReason), (4401, 'Signed out.'));
+    await expectLater(
+      p1.connectMatch(matchId),
+      throwsA(isA<WebSocketException>()),
+    );
+    MatchPresenceMessage presence;
+    do {
+      presence = await in2.nextOfType<MatchPresenceMessage>();
+    } while (presence.connected);
+    expect(presence.seat, PlayerSeat.p1);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((ws2.closeCode, wsSpec.closeCode), (null, null));
   });
 }
