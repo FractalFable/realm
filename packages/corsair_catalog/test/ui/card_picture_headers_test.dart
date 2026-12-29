@@ -68,4 +68,28 @@ void main() {
     expect(find.byType(Image), findsNWidgets(2));
     expectHeaders();
   });
+
+  testWidgets('a tint is on the picture itself, and not without one', (
+    tester,
+  ) async {
+    for (final tint in const [null, Color(0x59808080)]) {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: .ltr,
+          child: CorsairCardArt(
+            card: card,
+            catalog: catalog,
+            fallback: const SizedBox(),
+            tint: tint,
+          ),
+        ),
+      );
+      final picture = tester.widget<Image>(find.byType(Image));
+      expect(picture.color, tint);
+      expect(
+        picture.colorBlendMode,
+        tint == null ? null : BlendMode.saturation,
+      );
+    }
+  });
 }

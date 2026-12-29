@@ -21,6 +21,7 @@ class CorsairCardArt extends StatelessWidget {
     this.alignment = .topCenter,
     this.fit = .cover,
     this.loading,
+    this.tint,
     super.key,
   });
 
@@ -42,6 +43,10 @@ class CorsairCardArt extends StatelessWidget {
   /// Shown while a picture loads, if that is not [fallback].
   final Widget? loading;
 
+  /// Changes the color of a picture with [BlendMode.saturation], but not of the
+  /// [fallback].
+  final Color? tint;
+
   @override
   Widget build(BuildContext context) {
     final original = _original(context);
@@ -51,6 +56,8 @@ class CorsairCardArt extends StatelessWidget {
       image: own,
       fit: fit,
       alignment: alignment,
+      color: tint,
+      colorBlendMode: tint == null ? null : .saturation,
       excludeFromSemantics: true,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => original,
@@ -67,6 +74,8 @@ class CorsairCardArt extends StatelessWidget {
       headers: CardPictureHeaders.of(context, uri),
       fit: fit,
       alignment: alignment,
+      color: tint,
+      colorBlendMode: tint == null ? null : .saturation,
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => fallback,
       loadingBuilder: (_, child, progress) =>

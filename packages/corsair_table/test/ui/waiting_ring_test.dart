@@ -3,6 +3,7 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/waiting_ring.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -361,6 +362,63 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(moves(), isFalse);
     }
+  });
+
+  testWidgets('it shines around its child, the strongest at the edge', (
+    tester,
+  ) async {
+    final picture = GlobalKey();
+    const color = Color(0xFF00FF00);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Center(
+          child: RepaintBoundary(
+            key: picture,
+            child: const Padding(
+              padding: EdgeInsets.all(50),
+              child: WaitingRing(
+                color: color,
+                corners: .all(.circular(10)),
+                reach: 20,
+                child: SizedBox(
+                  width: 100,
+                  height: 140,
+                  child: ColoredBox(color: Color(0xFFFFFFFF)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final bytes = (await tester.runAsync(() async {
+      final image =
+          await (picture.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage();
+      final data = await image.toByteData();
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }))!;
+    int alphaAt(int x, int y) => bytes[(y * 200 + x) * 4 + 3];
+    int redAt(int x, int y) => bytes[(y * 200 + x) * 4];
+    // To all four sides, less and less, and then nothing.
+    for (final at in <int Function(int)>[
+      (out) => alphaAt(49 - out, 120),
+      (out) => alphaAt(150 + out, 120),
+      (out) => alphaAt(100, 49 - out),
+      (out) => alphaAt(100, 190 + out),
+    ]) {
+      expect(at(0), greaterThan(180));
+      expect(at(10), inInclusiveRange(80, 160));
+      expect(at(18), inInclusiveRange(5, 60));
+      expect(at(35), 0);
+    }
+    // White has the most red, so the light on the child has less.
+    expect(redAt(60, 120), lessThan(redAt(65, 120)));
+    expect(redAt(65, 120), lessThan(redAt(75, 120)));
+    expect(redAt(100, 120), 255);
   });
 
   testWidgets('rings that start one after the other beat together', (

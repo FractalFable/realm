@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import 'band_mesh.dart';
 import 'custom_frame.dart';
 
 part 'attack_arrow_styles.dart';
@@ -80,6 +81,7 @@ class const AttackArrow({
           isSure: isSure,
           style: sample ?? look.arrow,
           color: isSure ? look.arrowColor : look.aimColor,
+          pixelRatio: MediaQuery.devicePixelRatioOf(context),
         ),
       ),
     );
@@ -99,6 +101,9 @@ class AttackArrowPainter({
   required final bool isSure,
   required final ArrowStyle style,
   required final ArrowColor color,
+
+  /// How many pixels of the screen are one of the app.
+  required final double pixelRatio,
 }) extends CustomPainter {
   this : super(repaint: Listenable.merge([progress, moves, clock]));
 
@@ -120,6 +125,7 @@ class AttackArrowPainter({
       time: clock?.value,
       isSure: isSure,
       color: color,
+      pixel: 1 / pixelRatio,
     ).draw(style);
   }
 
