@@ -736,7 +736,7 @@ void main() {
     await tap('add_lemonade');
     await tester.pump(MenuScreen.refreshEvery);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Not served now'), findsNothing);
+    expect(find.textContaining('Not served now'), findsOneWidget);
     await tap('cart_button');
     orders.errors.add(
       ApiError(

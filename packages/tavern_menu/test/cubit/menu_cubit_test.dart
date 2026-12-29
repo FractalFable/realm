@@ -82,7 +82,7 @@ void main() {
         await cubit.refresh(); // There is nothing to replace yet.
         await cubit.load();
         await cubit.refresh();
-        await cubit.refresh(canTake: (menu) => menu != other);
+        await cubit.refresh(canTake: () => false);
       },
       expect: () => [const MenuLoading(), MenuReady(sampleMenu)],
     );

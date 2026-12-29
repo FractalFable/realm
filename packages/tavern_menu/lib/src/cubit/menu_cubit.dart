@@ -135,8 +135,8 @@ class MenuCubit extends Cubit<MenuState> {
 
   /// Fetches the menu again behind the one that the guest sees, because things
   /// come and go with the time of day. A menu that did not arrive changes
-  /// nothing, and neither does one that [canTake] says no to.
-  Future<void> refresh({bool Function(MenuDto menu)? canTake}) async {
+  /// nothing, and neither does one that comes while [canTake] says no.
+  Future<void> refresh({bool Function()? canTake}) async {
     if (_isRefreshing || state is! MenuReady) {
       return;
     }
@@ -147,7 +147,7 @@ class MenuCubit extends Cubit<MenuState> {
     if (isClosed || lastLoad != _latestLoad) {
       return;
     }
-    if (result case Ok(value: final menu) when canTake?.call(menu) ?? true) {
+    if (result case Ok(value: final menu) when canTake?.call() ?? true) {
       emit(MenuReady(menu, avoided: _avoided));
     }
   }

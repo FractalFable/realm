@@ -241,8 +241,22 @@ void main() {
     });
 
     testWidgets('come and go while the menu is open', (tester) async {
-      await pump(tester, [Ok(at(10)), Ok(at(11))]);
+      await pump(tester, [Ok(at(10)), Ok(at(11)), Ok(at(11))]);
       expect(find.textContaining('Not served now'), findsOneWidget);
+      // What is open above it may still offer something of this menu.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator))
+        ..push(
+          PageRouteBuilder<void>(
+            opaque: false,
+            pageBuilder: (_, _, _) => const SizedBox(),
+          ),
+        );
+      await tester.pumpAndSettle();
+      await tester.pump(MenuScreen.refreshEvery);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not served now'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
       await tester.pump(MenuScreen.refreshEvery);
       await tester.pumpAndSettle();
       expect(find.textContaining('Not served now'), findsNothing);

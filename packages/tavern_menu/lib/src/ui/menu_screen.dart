@@ -12,14 +12,10 @@ import 'menu_strings.dart';
 /// The guest menu. Needs a [MenuCubit] above it.
 class MenuScreen extends StatefulWidget {
   /// Creates the menu screen in [language].
-  const MenuScreen({
-    required this.language,
-    super.key,
-    this.itemAction,
-    this.canTake,
-  });
+  const MenuScreen({required this.language, super.key, this.itemAction});
 
-  /// How often it fetches the menu again while it is open.
+  /// How often it fetches the menu again while it is open, and takes it if
+  /// nothing is open above it, such as the choices for an item of this menu.
   static const refreshEvery = Duration(minutes: 2);
 
   /// Language for the screen and the venue's own texts.
@@ -27,10 +23,6 @@ class MenuScreen extends StatefulWidget {
 
   /// Builds what a guest can do with an item that is not sold out, if anything.
   final Widget Function(MenuDto menu, MenuItemDto item)? itemAction;
-
-  /// Whether a newer menu can replace this one without a word, or `null` for
-  /// always. Asked every [refreshEvery].
-  final bool Function(BuildContext context, MenuDto menu)? canTake;
 
   @override
   State<MenuScreen> createState() => _MenuScreenState();
@@ -46,8 +38,7 @@ class _MenuScreenState extends State<MenuScreen> {
       MenuScreen.refreshEvery,
       (_) => unawaited(
         context.read<MenuCubit>().refresh(
-          canTake: (menu) =>
-              mounted && (widget.canTake?.call(context, menu) ?? true),
+          canTake: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
         ),
       ),
     );
