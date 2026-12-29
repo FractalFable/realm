@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
 /// Cards that are not on the table, large and on top of it, with what is asked
@@ -312,13 +313,13 @@ class _CardPickerState extends State<CardPicker> {
             child: SingleChildScrollView(
               child: read == null
                   ? null
-                  : Text(
-                      [
-                        read.nameWithId,
-                        if (read.effectText.isNotEmpty) read.effectText,
-                        if (read.triggerText.isNotEmpty)
-                          triggerTextOf(read, words),
-                      ].join(' · '),
+                  : BriefCardText(
+                      card: read,
+                      separator: ' · ',
+                      before: read.nameWithId,
+                      after: read.triggerText.isEmpty
+                          ? null
+                          : triggerTextOf(read, words),
                       key: const ValueKey('corsair_pick_text'),
                       textAlign: .center,
                       style: context.texts.small.copyWith(

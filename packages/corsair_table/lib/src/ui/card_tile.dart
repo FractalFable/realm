@@ -633,6 +633,7 @@ class CardMarks extends StatelessWidget {
     required this.scale,
     required this.isReadable,
     this.showsShield = false,
+    this.explains = false,
   });
 
   final _Marks _marks;
@@ -648,6 +649,10 @@ class CardMarks extends StatelessWidget {
 
   /// How much larger its words are than usual.
   final double scale;
+
+  /// Whether it says what each upgrade does, where there is room. A card in play
+  /// has only their names.
+  final bool explains;
 
   /// Whether there is a shield, because the card can block now.
   final bool showsShield;
@@ -686,11 +691,52 @@ class CardMarks extends StatelessWidget {
         isStruck: isLost,
       ),
     );
+    final names = definition.changes?.names ?? const <String>[];
+    // The printed text begins at about 0.6 of it.
+    final height = BoardCardTile.heightFor(width);
+    final explained = [
+      // The text that covers a wrong picture has them already.
+      if (explains && isReadable && pictured == null && !_marks.isBare)
+        for (final note in definition.upgradeNotes)
+          if (names.contains(note.name)) note,
+    ];
     // Right at the frame of a card that has one: above them, the printed numbers
     // that they cover would peek out.
     final inset = definition.changes == null
         ? DrawnCard.inset
         : CustomFrameShape.overlapFor(width);
+    // Below the numbers in the corners, which stay where they cover printed ones.
+    final pills = [
+      if (_marks.showsCounter)
+        _StatPill(
+          key: const ValueKey('corsair_tile_changed_counter_pill'),
+          icon: RealmIcons.shieldCheck,
+          label: _formatCounterPill(counter),
+          background: colors.emberSoft,
+          foreground: colors.onEmberSoft,
+          borderColor: colors.ember,
+        ),
+      for (final keyword in _marks.newKeywords)
+        pill(
+          key: ValueKey('corsair_granted_keyword_${keyword.name}'),
+          '${_marks.isOnlyNamed(keyword) ? '' : '+'}'
+          '${cardKeywordLabel(keyword, words)}',
+        ),
+      if (explained.isEmpty)
+        for (final name in names) pill(name, icon: RealmIcons.sparkle),
+      for (final keyword in _marks.lostKeywords)
+        pill(
+          key: ValueKey('corsair_lost_keyword_${keyword.name}'),
+          cardKeywordLabel(keyword, words),
+          isLost: true,
+        ),
+      if (_marks.lostTrigger)
+        pill(
+          key: const ValueKey('corsair_lost_trigger'),
+          words.trigger,
+          isLost: true,
+        ),
+    ];
     // Nothing but a cover for a number that the card does not have.
     Widget cover(String name) =>
         ColoredBox(key: ValueKey('corsair_lost_$name'), color: colors.surface);
@@ -717,84 +763,72 @@ class CardMarks extends StatelessWidget {
           top: inset,
           left: inset,
           right: inset,
-          child: _Changes(
-            left: [
-              if (_marks.showsCost)
-                _StatPill.number(
-                  context,
-                  key: const ValueKey('corsair_tile_cost_pill'),
-                  value: cost!,
-                  printed: printed.cost,
-                  isLowGood: true,
-                  isRefused: _marks.lacksEnergy,
-                  fontSize: 14,
-                  covers: Size(width * 0.2, width * 0.16),
-                )
-              else if (_marks.showsLife)
-                _StatPill.number(
-                  context,
-                  key: const ValueKey('corsair_tile_changed_life_pill'),
-                  icon: RealmIcons.heart,
-                  value: definition.life!,
-                  printed: printed.life,
-                )
-              else if (cost != null || definition.type == .leader)
-                // The printed number stays free.
-                SizedBox(height: math.max(width * 0.16, 20 * scale)),
-              if (_marks.showsCounter)
-                _StatPill(
-                  key: const ValueKey('corsair_tile_changed_counter_pill'),
-                  icon: RealmIcons.shieldCheck,
-                  label: _formatCounterPill(counter),
-                  background: colors.emberSoft,
-                  foreground: colors.onEmberSoft,
-                  borderColor: colors.ember,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: explained.isEmpty ? .infinity : height * 0.58,
+            ),
+            child: Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
+              spacing: 3,
+              children: [
+                _Changes(
+                  left: [
+                    if (_marks.showsCost)
+                      _StatPill.number(
+                        context,
+                        key: const ValueKey('corsair_tile_cost_pill'),
+                        value: cost!,
+                        printed: printed.cost,
+                        isLowGood: true,
+                        isRefused: _marks.lacksEnergy,
+                        fontSize: 14,
+                        covers: Size(width * 0.2, width * 0.16),
+                      )
+                    else if (_marks.showsLife)
+                      _StatPill.number(
+                        context,
+                        key: const ValueKey('corsair_tile_changed_life_pill'),
+                        icon: RealmIcons.heart,
+                        value: definition.life!,
+                        printed: printed.life,
+                      )
+                    else if (cost != null || definition.type == .leader)
+                      // The printed number stays free.
+                      SizedBox(height: math.max(width * 0.16, 20 * scale)),
+                    if (explained.isEmpty) ...pills,
+                  ],
+                  right: [
+                    if (_marks.showsPower)
+                      _StatPill.number(
+                        context,
+                        key: _marks.powerModified
+                            ? const ValueKey('corsair_tile_power_pill')
+                            : null,
+                        value: power!,
+                        printed: printed.power,
+                        fontSize: 16,
+                        // The printed number, which is longer on some other cards.
+                        covers: pictured == null
+                            ? Size(width * 0.38, width * 0.12)
+                            : Size(width * 0.46, width * 0.15),
+                      ),
+                    if (attachedEnergy > 0)
+                      _StatPill(
+                        key: const ValueKey('corsair_tile_energy_pill'),
+                        icon: RealmIcons.lightning,
+                        label: '+$attachedEnergy',
+                        background: colors.brand,
+                        foreground: colors.onBrand,
+                      ),
+                  ],
                 ),
-              for (final keyword in _marks.newKeywords)
-                pill(
-                  key: ValueKey('corsair_granted_keyword_${keyword.name}'),
-                  '${_marks.isOnlyNamed(keyword) ? '' : '+'}'
-                  '${cardKeywordLabel(keyword, words)}',
-                ),
-              for (final name in definition.changes?.names ?? const <String>[])
-                pill(name, icon: RealmIcons.sparkle),
-              for (final keyword in _marks.lostKeywords)
-                pill(
-                  key: ValueKey('corsair_lost_keyword_${keyword.name}'),
-                  cardKeywordLabel(keyword, words),
-                  isLost: true,
-                ),
-              if (_marks.lostTrigger)
-                pill(
-                  key: const ValueKey('corsair_lost_trigger'),
-                  words.trigger,
-                  isLost: true,
-                ),
-            ],
-            right: [
-              if (_marks.showsPower)
-                _StatPill.number(
-                  context,
-                  key: _marks.powerModified
-                      ? const ValueKey('corsair_tile_power_pill')
-                      : null,
-                  value: power!,
-                  printed: printed.power,
-                  fontSize: 16,
-                  // The printed number, which is longer on some other cards.
-                  covers: pictured == null
-                      ? Size(width * 0.38, width * 0.12)
-                      : Size(width * 0.46, width * 0.15),
-                ),
-              if (attachedEnergy > 0)
-                _StatPill(
-                  key: const ValueKey('corsair_tile_energy_pill'),
-                  icon: RealmIcons.lightning,
-                  label: '+$attachedEnergy',
-                  background: colors.brand,
-                  foreground: colors.onBrand,
-                ),
-            ],
+                if (explained.isNotEmpty)
+                  Flexible(
+                    child: _Explained(pills: pills, notes: explained),
+                  ),
+              ],
+            ),
           ),
         ),
         // Below the power and the Energy, where no other sign ever is, and above
@@ -944,6 +978,70 @@ class const _Changes({
   );
 }
 
+/// The [pills] of a card, and below them what its upgrades do, on a large picture.
+/// All of it gets smaller where there is not enough height.
+class const _Explained({
+  required final List<Widget> pills,
+  required final List<UpgradeNote> notes,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.texts.tiny.copyWith(
+      color: colors.onEmberSoft,
+      fontSize: 7,
+      height: 1.2,
+    );
+    final name = style.copyWith(fontSize: 9.5, fontWeight: .w700, height: 1.1);
+    return LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        fit: .scaleDown,
+        alignment: .topLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth),
+          child: Column(
+            crossAxisAlignment: .start,
+            spacing: 3,
+            children: [
+              if (pills.isNotEmpty)
+                Wrap(spacing: 3, runSpacing: 2, children: pills),
+              for (final (name: title, :text) in notes)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.emberSoft,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: colors.ember),
+                  ),
+                  child: Padding(
+                    padding: const .symmetric(horizontal: 5, vertical: 2),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Row(
+                          mainAxisSize: .min,
+                          spacing: 2,
+                          children: [
+                            Icon(
+                              RealmIcons.sparkle,
+                              size: MediaQuery.textScalerOf(context).scale(10),
+                              color: colors.onEmberSoft,
+                            ),
+                            Flexible(child: Text(title, style: name)),
+                          ],
+                        ),
+                        Text(text, style: style),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// On each Character that can block now.
 class const _Shield({required final double size}) extends StatelessWidget {
   @override
@@ -1073,6 +1171,7 @@ class const LargeCard({
                         width: width - framePadding.horizontal,
                         scale: scale,
                         isReadable: CardMarks._isReadable(width),
+                        explains: true,
                       ),
                     ),
                     if (frame != null)

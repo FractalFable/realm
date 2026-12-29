@@ -22,7 +22,7 @@ class const CustomFrameShape({
 
   /// How much smaller the card is in its frame. The frame lies on the very edge
   /// of the picture, which has a border of its own, but on no number.
-  double get padding => depth - overlapFor(width);
+  double get padding => math.max(0, depth - overlapFor(width));
 
   /// How much of the edge of the picture is below the frame.
   static double overlapFor(double width) => width * 0.022;

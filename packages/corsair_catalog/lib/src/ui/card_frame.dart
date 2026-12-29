@@ -962,15 +962,20 @@ class CardDetailSheet extends StatelessWidget {
                       title: 'Traits',
                       child: Text(card.traits.join(' • '), style: texts.body),
                     ),
-                  if (card.effectText.isNotEmpty)
+                  if (card.ownText.isNotEmpty)
                     _DetailSection(
                       title: 'Effect',
-                      child: Text(card.effectText, style: texts.body),
+                      child: Text(card.ownText, style: texts.body),
                     ),
                   if (card.triggerText.isNotEmpty)
                     _DetailSection(
                       title: words.trigger,
                       child: Text(card.triggerText, style: texts.body),
+                    ),
+                  for (final (:name, :text) in card.upgradeNotes)
+                    _DetailSection(
+                      title: 'Upgrade: $name',
+                      child: Text(text, style: texts.body),
                     ),
                 ],
               ),

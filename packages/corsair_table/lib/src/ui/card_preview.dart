@@ -9,6 +9,7 @@ import 'ability_labels.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
+import 'upgrade_notes.dart';
 
 /// A card and what it counts at the moment, for [CardPreview].
 @immutable
@@ -99,16 +100,13 @@ class const CardPreview({
               fontWeight: .w700,
             ),
           ),
-        if (definition.effectText.isNotEmpty)
-          Text(
-            definition.effectText,
-            maxLines: isReading ? null : (wide ? 5 : 12),
-            overflow: isReading ? null : .ellipsis,
-            style: isReading
-                ? reading
-                : wide
-                ? texts.small.copyWith(color: colors.ink)
-                : texts.body,
+        if (isReading && definition.ownText.isNotEmpty)
+          Text(definition.ownText, style: reading),
+        if (!isReading && definition.effectText.isNotEmpty)
+          BriefCardText(
+            card: definition,
+            maxLines: wide ? 5 : 12,
+            style: wide ? texts.small.copyWith(color: colors.ink) : texts.body,
           ),
         if (definition.triggerText.isNotEmpty)
           Text(
@@ -118,6 +116,11 @@ class const CardPreview({
             style: isReading
                 ? reading.copyWith(color: colors.inkSoft)
                 : texts.small,
+          ),
+        if (isReading && definition.upgradeNotes.isNotEmpty)
+          Padding(
+            padding: const .only(top: 4),
+            child: UpgradeNotes(card: definition, style: reading),
           ),
         if (actions case final actions?)
           Padding(padding: const EdgeInsets.only(top: 4), child: actions),

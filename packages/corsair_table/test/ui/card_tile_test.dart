@@ -1118,4 +1118,113 @@ void main() {
       });
     }
   });
+
+  group('a large picture says what upgrades do', () {
+    final plain = CardDefinition(
+      id: 'TST-001',
+      name: 'Beacon Keeper',
+      type: .character,
+      colors: const {.blue},
+      cost: 4,
+      power: 5000,
+    );
+    CardUpgrade standard(String id) =>
+        standardUpgrades.firstWhere((upgrade) => upgrade.id == id);
+    final rally = standard('rally');
+
+    Widget large(CardDefinition card, double width) =>
+        LargeCard(definition: card, words: const GameWords(), width: width);
+
+    testWidgets('and one in play only names them', (tester) async {
+      final card = upgradedCard(plain, [rally, standard('power')]);
+      await _pumpTile(tester, large(card, 300));
+      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.text), findsOneWidget);
+      // Its number says that one.
+      expect(find.text(standard('power').text), findsNothing);
+      await _pumpTile(
+        tester,
+        BoardCardTile(definition: card, words: const GameWords(), width: 200),
+      );
+      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.text), findsNothing);
+      // Too small to read it.
+      await _pumpTile(tester, large(card, 92));
+      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.text), findsNothing);
+    });
+
+    testWidgets('also on a Leader', (tester) async {
+      final leader = buildDefaultCorsairCatalog().require('EX01-001');
+      const treasure = CardUpgrade(
+        id: 'plans',
+        name: 'Old Plans',
+        text: 'Add 1 more each turn.',
+        abilities: [
+          CardAbility(
+            id: 'plans',
+            trigger: .activateMain,
+            effects: [DrawCardsEffect(1)],
+          ),
+        ],
+      );
+      await _pumpTile(tester, large(upgradedCard(leader, [treasure]), 300));
+      expect(find.text(treasure.text), findsOneWidget);
+    });
+
+    testWidgets('but not where all of its text is on it', (tester) async {
+      final card = upgradedCard(plain.asCustom(pictured: plain), [rally]);
+      await _pumpTile(tester, large(card, 300));
+      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.text), findsNothing);
+    });
+
+    testWidgets('and more signs move no number from its corner', (
+      tester,
+    ) async {
+      Future<List<Rect>> corners(List<String> ids, double width) async {
+        final upgrades = [rally, for (final id in ids) standard(id)];
+        await _pumpTile(tester, large(upgradedCard(plain, upgrades), width));
+        return [
+          for (final name in ['cost', 'power'])
+            tester.getRect(find.byKey(ValueKey('corsair_tile_${name}_pill'))),
+        ];
+      }
+
+      for (final width in [160.0, 240.0]) {
+        expect(
+          await corners([
+            'cost', 'power', 'counter', 'rush', 'double', 'blocker', //
+            'evasive', 'steadfast', 'weaken', 'draw',
+          ], width),
+          await corners(['cost', 'power'], width),
+        );
+      }
+    });
+
+    for (final width in [160.0, 240.0, 435.0]) {
+      testWidgets('and leaves the printed text free at $width', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        for (final upgrades in [
+          [rally, standard('weaken'), standard('draw')],
+          // Those that are only signs need height, too.
+          [
+            for (final id in ['cost', 'counter', 'rush', 'double', 'power'])
+              standard(id),
+            rally,
+          ],
+        ]) {
+          await _pumpTile(tester, large(upgradedCard(plain, upgrades), width));
+          expect(tester.takeException(), isNull);
+          final card = tester.getRect(find.byType(LargeCard));
+          for (final upgrade in upgrades.where((u) => u.abilities.isNotEmpty)) {
+            final text = tester.getRect(find.text(upgrade.text));
+            expect(card.expandToInclude(text), card);
+            expect(text.bottom, lessThan(card.top + card.height * 0.6));
+          }
+        }
+      });
+    }
+  });
 }
