@@ -155,6 +155,29 @@ void main() {
       }
     });
 
+    test('that are missing never make a rare offer normal', () {
+      // Secret rares are the only rare cards, and there are many of them.
+      final other = ArenaEngine(
+        _withRarities((index) => index.isEven ? .secretRare : .common),
+      );
+      for (var seed = 1; seed <= 20; seed++) {
+        var run = begin(seed, other);
+        while (other.stageOf(run) == .draft) {
+          final offer = other.offerIn(run)!;
+          if (run.steps % picksPerRareOffer == 0) {
+            expect(offer.tier, ArenaTier.secretRare);
+          }
+          run = other.pick(run, offer.cards.last.id);
+        }
+        run = other.finishMatch(
+          run,
+          matchId: other.matchIdOf(run)!,
+          hasWon: true,
+        );
+        expect(other.offerIn(run)!.tier, ArenaTier.secretRare);
+      }
+    });
+
     test('come from a pack and go back into it', () {
       final json = catalog.manifest.cards.first.toJson();
       expect(json.containsKey('rarity'), isFalse);
@@ -312,6 +335,39 @@ void main() {
       expect(engine.repaired(run.copyWith(leaderId: 'GONE-001')), isNull);
       expect(engine.repaired(run.copyWith(leaderId: 'EX01-003')), isNull);
     });
+  });
+
+  test('one card in any number is no choice for a draft', () {
+    final cards = catalog.packs.first.cards;
+    final leader = cards.firstWhere((card) => card.type == .leader);
+    final others = cards
+        .where((c) => c.type != .leader && catalog.allowsInDeck(c, leader))
+        .take(5);
+    final few = CardCatalog.fromManifest(
+      CardPackManifest(
+        packId: 'few',
+        name: 'Few',
+        version: '1',
+        cards: [
+          leader,
+          ...others.take(4),
+          CardDefinition.fromJson({
+            ...others.last.toJson(),
+            'abilities': [
+              {
+                'id': 'any-number',
+                'trigger': 'continuous',
+                'effects': [
+                  {'kind': 'anyNumberInDeck'},
+                ],
+              },
+            ],
+          }),
+        ],
+      ),
+    );
+    expect(few.require(others.last.id).isUnlimited, isTrue);
+    expect(ArenaEngine(few).leaders, isEmpty);
   });
 
   test('cards that are too few have no arena', () {

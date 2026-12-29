@@ -97,8 +97,14 @@ class ArenaEngine {
   late final List<CardDefinition> leaders = [
     for (final leader in _forge.leadersFor(null))
       if (deckSize > catalog.rules.dealt(leader.life!) &&
-          // Enough for the last pick and the trades to be a choice, too.
-          _forge.cardsFor(leader).fold(0, (sum, card) => sum + _most(card)) >=
+          // Enough different ones for the last pick and the trades to be a
+          // choice, too. Many copies of one card are none.
+          _forge
+                  .cardsFor(leader)
+                  .fold(
+                    0,
+                    (sum, card) => sum + min(_most(card), catalog.rules.copies),
+                  ) >=
               deckSize * 1.25)
         leader,
   ];
@@ -153,11 +159,13 @@ class ArenaEngine {
         if ((run.deck[card.id] ?? 0) < _most(card)) card,
     ];
     // With too few cards of that tier, lower ones fill the offer, and then
-    // higher ones.
+    // higher ones. In a rare offer, normal cards come last.
     final cards = <CardDefinition>[];
     for (final next in [
-      for (var index = tier.index; index >= 0; index--) ArenaTier.values[index],
+      for (var index = tier.index; index > 0; index--) ArenaTier.values[index],
+      if (!isRare) ArenaTier.normal,
       ...ArenaTier.values.skip(tier.index + 1),
+      if (isRare) ArenaTier.normal,
     ]) {
       final fitting = [
         for (final card in open)
