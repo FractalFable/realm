@@ -235,8 +235,9 @@ void main() {
       ..look = const PlayerLook(
         arrow: .brush,
         arrowColor: .blue,
-        theirArrow: .fire,
-        theirArrowColor: .green,
+        // Only for the bot.
+        theirArrow: .ray,
+        theirArrowColor: .pink,
       );
     addTearDown(looks.dispose);
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
@@ -296,12 +297,23 @@ void main() {
 
     // It is about who sits at the bottom, not about the seat.
     for (final seenBy in PlayerSeat.values) {
+      repo.emit(
+        MatchLooksMessage(
+          looks: {
+            seenBy.opponent: const MatchLook(
+              arrow: 'fire',
+              arrowColor: 'green',
+            ),
+          },
+        ),
+      );
       await attack(seenBy, seenBy: seenBy);
       expect(seen(), (ArrowStyle.brush, ArrowColor.blue), reason: '$seenBy');
       await attack(seenBy.opponent, seenBy: seenBy);
       expect(seen(), (ArrowStyle.fire, ArrowColor.green), reason: '$seenBy');
     }
-    looks.look = looks.look.copyWith(theirArrow: .map, theirArrowColor: .red);
+    repo.emit(const MatchLooksMessage(looks: {}));
+    await tester.pump();
     await tester.pump();
     expect(seen(), (ArrowStyle.map, ArrowColor.red));
   });

@@ -185,6 +185,86 @@ enum MatchEmote {
       (throw ArgumentError.value(name, 'emote', 'Unknown MatchEmote.'));
 }
 
+/// A drawn playmat or sleeve, by the names of its pattern and its color. What
+/// they look like is up to the app, which can be older or newer than that of the
+/// other player.
+@immutable
+class const MatchDesign({
+  required final String pattern,
+  required final String color,
+}) {
+  /// Decodes a [MatchDesign] from JSON.
+  factory MatchDesign.fromJson(Map<String, Object?> json) => MatchDesign(
+    pattern: _lookName(json['pattern'])!,
+    color: _lookName(json['color'])!,
+  );
+
+  /// Encodes this design to JSON.
+  Map<String, Object?> toJson() => {'pattern': pattern, 'color': color};
+
+  @override
+  bool operator ==(Object other) =>
+      other is MatchDesign && other.pattern == pattern && other.color == color;
+
+  @override
+  int get hashCode => Object.hash(pattern, color);
+}
+
+/// How the side of a player looks to everybody at the table. What is missing
+/// looks as the app comes.
+@immutable
+class const MatchLook({
+  final MatchDesign? mat,
+  final MatchDesign? sleeve,
+
+  /// The arrow of their attacks, and its color on a target.
+  final String? arrow,
+  final String? arrowColor,
+}) {
+  /// Decodes a [MatchLook] from JSON.
+  factory MatchLook.fromJson(Map<String, Object?> json) => MatchLook(
+    mat: _design(json['mat']),
+    sleeve: _design(json['sleeve']),
+    arrow: _lookName(json['arrow']),
+    arrowColor: _lookName(json['arrowColor']),
+  );
+
+  static MatchDesign? _design(Object? json) => json == null
+      ? null
+      : MatchDesign.fromJson(Map<String, Object?>.from(json as Map));
+
+  /// Encodes this look to JSON.
+  Map<String, Object?> toJson() => {
+    'mat': ?mat?.toJson(),
+    'sleeve': ?sleeve?.toJson(),
+    'arrow': ?arrow,
+    'arrowColor': ?arrowColor,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MatchLook &&
+      other.mat == mat &&
+      other.sleeve == sleeve &&
+      other.arrow == arrow &&
+      other.arrowColor == arrowColor;
+
+  @override
+  int get hashCode => Object.hash(mat, sleeve, arrow, arrowColor);
+}
+
+final _lookNamePattern = RegExp(r'^[A-Za-z0-9]{1,24}$');
+
+/// A name in a look. The server passes it on without knowing it, so it must not
+/// be a text that somebody could read.
+String? _lookName(Object? json) {
+  final name = json as String?;
+  if (name != null && !_lookNamePattern.hasMatch(name)) {
+    throw ArgumentError.value(name, 'look', 'Not a name.');
+  }
+  return name;
+}
+
 /// Client-to-server WebSocket message on `/api/v1/matches/<matchId>/ws`.
 @immutable
 sealed class MatchClientMessage {
@@ -205,6 +285,11 @@ sealed class MatchClientMessage {
           emote: MatchEmote.fromName(json['emote']! as String),
         ),
         'rematch' => const AskForRematchMessage(),
+        'look' => SetMatchLookMessage(
+          look: MatchLook.fromJson(
+            Map<String, Object?>.from(json['look']! as Map),
+          ),
+        ),
         'askCoach' => AskCoachMessage(sequence: json['sequence']! as int),
         final other => throw ArgumentError.value(
           other,
@@ -259,6 +344,15 @@ final class const SendEmoteMessage({required final MatchEmote emote})
 final class const AskForRematchMessage() extends MatchClientMessage {
   @override
   Map<String, Object?> toJson() => {'type': 'rematch'};
+}
+
+/// Tells everybody at the table how the side of this player looks. Only for a
+/// server that has sent a [MatchLooksMessage], because an older one refuses it.
+@immutable
+final class const SetMatchLookMessage({required final MatchLook look})
+    extends MatchClientMessage {
+  @override
+  Map<String, Object?> toJson() => {'type': 'look', 'look': look.toJson()};
 }
 
 /// Asks the bot what the player could do after action [sequence]. Only where
@@ -325,6 +419,15 @@ sealed class MatchServerMessage {
           sentAtMs: json['sentAtMs']! as int,
         ),
         'pong' => const MatchPongMessage(),
+        'looks' => MatchLooksMessage(
+          looks: {
+            for (final MapEntry(:key, :value)
+                in (json['looks']! as Map).entries)
+              PlayerSeat.fromName(key as String): MatchLook.fromJson(
+                Map<String, Object?>.from(value as Map),
+              ),
+          },
+        ),
         'rematch' => MatchRematchMessage(
           asked: json['asked']! as bool,
           opponentAsked: json['opponentAsked']! as bool,
@@ -519,6 +622,24 @@ final class const MatchRematchMessage({
     nextMatchId,
     problem,
   );
+}
+
+/// How the sides of the players look. Everybody gets it first of all when they
+/// come to the table, and again whenever a player changes something. Apps that
+/// do not know it leave it out.
+@immutable
+final class const MatchLooksMessage({
+  /// Without those who have not said it, for example with an older app.
+  required final Map<PlayerSeat, MatchLook> looks,
+}) extends MatchServerMessage {
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'looks',
+    'looks': {
+      for (final MapEntry(:key, :value) in looks.entries)
+        key.name: value.toJson(),
+    },
+  };
 }
 
 /// Keepalive reply from the server.

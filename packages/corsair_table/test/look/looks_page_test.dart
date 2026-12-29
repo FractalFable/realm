@@ -123,7 +123,7 @@ void main() {
     await tap(tester, 'arrow_ray');
     await tap(tester, 'arrow_color_pink');
     await tap(tester, 'theirs');
-    expect(find.text("For your opponent's attacks."), findsOneWidget);
+    expect(find.text("For the bot's attacks."), findsOneWidget);
     // The other side is still as it comes.
     expect(
       (preview().style, preview().color),

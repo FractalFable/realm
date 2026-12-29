@@ -3,8 +3,9 @@
 // with a ready deck, a private room, a host who reloads the page and looks at
 // their decks until the friend joins with the code, the first moves, advice for
 // one of them, a connection that says nothing any more, one that breaks,
-// leaving the table and coming back, the end, and another match. Real app, real
-// server, and an empty Postgres that is gone afterwards.
+// leaving the table and coming back, the end, and another match. Each sees the
+// playmat and sleeves that the other one has chosen. Real app, real server, and
+// an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
@@ -162,7 +163,15 @@ async function startLine(serverPort) {
 /** Somebody who plays, with a browser of their own. */
 class Player {
   constructor(name, page, line) {
-    Object.assign(this, { name, page, line, problems: [] });
+    Object.assign(this, { name, page, line, problems: [], looks: {} });
+    // Nothing on the page says in words what the other side looks like.
+    page.on('websocket', (socket) => {
+      if (socket.url().includes('/matches/')) this.looks = {};
+      socket.on('framereceived', ({ payload }) => {
+        const message = String(payload).startsWith('{"type":"looks"') && JSON.parse(payload);
+        if (message) this.looks = message.looks;
+      });
+    });
     page.on('pageerror', (error) => this.problems.push(error.message));
     page.on('console', (message) => {
       const text = message.text();
@@ -311,6 +320,18 @@ try {
   const ana = await enter('Ana', { viewport: { width: 1280, height: 800 } });
   const ben = await enter('Ben', { viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
 
+  // Each has a look of their own, and another one for the bot.
+  for (const [player, mat, sleeve] of [[ana, 'waves', 'stars'], [ben, 'rays', 'scales']]) {
+    await player.tap('corsair_settings_button');
+    await player.tap('corsair_settings_looks');
+    await player.tap(`corsair_look_mat_${mat}`);
+    await player.tap(`corsair_look_mat_color_${mat === 'waves' ? 'teal' : 'crimson'}`);
+    await player.tap(`corsair_look_sleeve_${sleeve}`);
+    await player.tap('corsair_look_theirs');
+    await player.tap('corsair_look_mat_planks');
+    await player.open('/lobby');
+  }
+
   // A new account has made no deck yet.
   await ana.tap('Create Room');
   await ana.type('corsair_lobby_room_title_field', 'Friday');
@@ -329,6 +350,13 @@ try {
   await ben.tap('Join');
   for (const player of players) await player.until('the match', isInMatch);
   await playUntil(players, 3);
+  const seesLooks = async () => {
+    for (const player of players) {
+      await player.until('the looks of both', () =>
+        ['rays', 'waves'].every((mat) => Object.values(player.looks).some((look) => look.mat?.pattern === mat)));
+    }
+  };
+  await seesLooks();
   for (const player of players) await player.shot('match');
 
   // The one who asks gets the advice, and both see that there was some.
@@ -360,6 +388,8 @@ try {
   ben.line.back();
   await ben.seesNot('Reconnecting');
   await ana.seesNot('Opponent offline');
+  await seesLooks();
+  await ben.shot('back');
   await playUntil(players, 7);
 
   // Whoever leaves the table finds the way back, in the lobby and elsewhere.
@@ -383,6 +413,7 @@ try {
   await ana.shot('left');
   await ana.open('/meta');
   await ana.until('the match again', isInMatch);
+  await seesLooks();
   await playUntil(players, 9);
 
   await ben.tap('corsair_table_menu');
@@ -395,6 +426,7 @@ try {
   for (const player of players) await player.tap('corsair_match_end_rematch');
   for (const player of players) await player.seesNot('Rematch');
   await playUntil(players, 1);
+  await seesLooks();
 
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));

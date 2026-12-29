@@ -33,6 +33,8 @@ Finder _paint(LookDesign design, {Finder? inside}) {
 void main() {
   final catalog = buildStarterCatalog();
   late PlayerLooks looks;
+  late FakeMatchSessionRepository repo;
+  late TableCubit cubit;
 
   /// A table in the first main phase, seen by [viewer].
   Future<void> pump(
@@ -41,6 +43,7 @@ void main() {
     ViewerRole viewer = .p1,
     Brightness brightness = .light,
     GameState Function(GameState state)? change,
+    Map<PlayerSeat, MatchLook>? online,
   }) async {
     final engine = GameEngine(catalog);
     var state = engine
@@ -60,18 +63,35 @@ void main() {
           .applyAction(state, state.pendingPrompt!.player, action)
           .valueOrNull!;
     }
-    final repo = FakeMatchSessionRepository();
+    repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
-    final cubit = TableCubit(catalog: catalog, onlineRepository: repo);
+    cubit = TableCubit(catalog: catalog, onlineRepository: repo);
     addTearDown(cubit.close);
-    await cubit.joinOnlineMatch(matchId: 'look');
-    repo.emit(
-      MatchSnapshotMessage(
-        state: projectGameState(change?.call(state) ?? state, viewer),
-        p1Handle: 'Alpha',
-        p2Handle: 'Beta',
-      ),
-    );
+    if (online == null) {
+      // Against the bot, this has the look that the player chose for it.
+      cubit.emit(
+        TableActive(
+          mode: .soloBot,
+          projectedState: projectGameState(
+            change?.call(state) ?? state,
+            viewer,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+    } else {
+      await cubit.joinOnlineMatch(matchId: 'look');
+      repo
+        ..emit(MatchLooksMessage(looks: online))
+        ..emit(
+          MatchSnapshotMessage(
+            state: projectGameState(change?.call(state) ?? state, viewer),
+            p1Handle: 'Alpha',
+            p2Handle: 'Beta',
+          ),
+        );
+    }
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     looks = PlayerLooks(MemoryAppStorage(), files: FakePictureFiles())
@@ -117,6 +137,108 @@ void main() {
       expect(_paint(_theirSleeve, inside: hand), findsNWidgets(5));
     });
   }
+
+  const other = MatchLook(
+    mat: MatchDesign(pattern: 'rays', color: 'teal'),
+    sleeve: MatchDesign(pattern: 'compass', color: 'rose'),
+  );
+  const otherMat = DrawnDesign(.rays, .teal);
+  const otherSleeve = DrawnDesign(.compass, .rose);
+
+  for (final viewer in const [ViewerRole.p1, ViewerRole.p2]) {
+    testWidgets('online, ${viewer.name} sees the look of the opponent', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        viewer: viewer,
+        online: {viewer.seat!.opponent: other},
+      );
+      expect(
+        tester.getRect(_paint(_myMat)).top,
+        tester.getRect(_paint(otherMat)).bottom,
+      );
+      final decks = find.byType(CardPile);
+      expect(_paint(otherSleeve, inside: decks.at(0)), findsOneWidget);
+      expect(_paint(_mySleeve, inside: decks.at(2)), findsOneWidget);
+      expect(_paint(_theirMat), findsNothing);
+      expect(_paint(_theirSleeve), findsNothing);
+
+      // Each has their own mat, so the own one does not cover the other.
+      looks.look = _look.copyWith(isOneMat: true);
+      await tester.pumpAndSettle();
+      expect(_paint(otherMat), findsOneWidget);
+      expect(_paint(_myMat), findsOneWidget);
+
+      // The opponent changes it during the match, to one that is not known.
+      repo.emit(
+        MatchLooksMessage(
+          looks: {
+            viewer.seat!.opponent: const MatchLook(
+              mat: MatchDesign(pattern: 'planks', color: 'forest'),
+              sleeve: MatchDesign(pattern: 'hologram', color: 'rose'),
+              arrow: 'laser',
+            ),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_paint(const DrawnDesign(.planks, .forest)), findsOneWidget);
+      expect(_paint(otherSleeve), findsNothing);
+    });
+  }
+
+  testWidgets('an opponent who says nothing looks as the app comes', (
+    tester,
+  ) async {
+    await pump(tester, online: const {});
+    expect(_paint(_myMat), findsOneWidget);
+    expect(_paint(_theirMat), findsNothing);
+    expect(_paint(_theirSleeve), findsNothing);
+  });
+
+  testWidgets('who only watches sees the looks of both players', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      viewer: .spectator,
+      online: const {
+        .p1: MatchLook(
+          mat: MatchDesign(pattern: 'plain', color: 'night'),
+        ),
+        .p2: other,
+      },
+    );
+    expect(
+      tester.getRect(_paint(const DrawnDesign(.plain, .night))).top,
+      tester.getRect(_paint(otherMat)).bottom,
+    );
+    expect(_paint(_myMat), findsNothing);
+    expect(_paint(_mySleeve), findsNothing);
+  });
+
+  testWidgets('the arrow of an attack is that of the player who attacks', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      online: const {.p2: MatchLook(arrow: 'fire', arrowColor: 'blue')},
+    );
+    looks.look = _look.copyWith(
+      arrow: .ray,
+      arrowColor: .green,
+      theirArrow: .brush,
+      theirArrowColor: .pink,
+    );
+    final look = LookScope.of(tester.element(find.byType(CardPile).first));
+    expect((look.arrow, look.arrowColor), (ArrowStyle.ray, ArrowColor.green));
+    expect(
+      (look.theirArrow, look.theirArrowColor),
+      (ArrowStyle.fire, ArrowColor.blue),
+    );
+  });
 
   testWidgets('one playmat can lie below both sides', (tester) async {
     for (final size in const [Size(1920, 945), Size(390, 844)]) {

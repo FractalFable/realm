@@ -521,6 +521,7 @@ class _CorsairAppState extends State<CorsairApp> {
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
       openBotThinker: deps.openBot,
+      playerLooks: _looks,
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
@@ -1015,6 +1016,7 @@ class _CorsairAppState extends State<CorsairApp> {
       matchLogs: deps.matchLogs,
       appVersion: appVersion,
       openBotThinker: deps.openBot,
+      playerLooks: _looks,
       opponentStepInterval: opponentStepInterval,
     );
     setState(() {
@@ -1990,6 +1992,8 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
                   : handle == replay.summary.p2Handle
                   ? .p2
                   : .spectator,
+              // People played it, but nobody kept what it looked like.
+              looks: const {},
             ),
           );
         } else if (played != null) {

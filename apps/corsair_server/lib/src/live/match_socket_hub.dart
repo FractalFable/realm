@@ -136,6 +136,7 @@ class MatchSocketHub(
       );
     }
 
+    _send(peer, MatchLooksMessage(looks: room.looks));
     _send(peer, _snapshotFor(match, room, viewer));
     for (final seat in PlayerSeat.values) {
       if (room.graceLeft(seat, clock().toUtc()) case final left?) {
@@ -257,6 +258,13 @@ class MatchSocketHub(
             sentAtMs: now.millisecondsSinceEpoch,
           ),
         );
+      case SetMatchLookMessage(:final look):
+        final seat = peer.viewer.seat;
+        if (seat == null || room.looks[seat] == look) {
+          return;
+        }
+        room.looks[seat] = look;
+        _broadcast(room, MatchLooksMessage(looks: room.looks));
       case AskForRematchMessage():
         await _onRematchAsked(match, room, peer);
       case AskCoachMessage(:final sequence):
@@ -671,6 +679,9 @@ final class _MatchRoom {
   final Map<PlayerSeat, Timer> _graceTimers = {};
   final Map<PlayerSeat, DateTime> _graceEnds = {};
   final Map<PlayerSeat, DateTime> _lastEmoteBySeat = {};
+
+  /// How the sides of the players look. A player who comes back says it again.
+  final Map<PlayerSeat, MatchLook> looks = {};
 
   /// Who wants to play again, now that the match is over.
   final Set<PlayerSeat> rematchAskedBy = {};

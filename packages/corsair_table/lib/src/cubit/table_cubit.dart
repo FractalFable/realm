@@ -6,6 +6,8 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart' show Err, Ok;
 
+import '../look/match_look.dart';
+import '../look/player_looks.dart';
 import '../repositories/local_match_store.dart';
 import '../repositories/match_log_store.dart';
 import '../repositories/match_replay_repository.dart';
@@ -55,6 +57,9 @@ typedef _OpenReplay = ({
 
   /// See [TableActive.replayOwnSeat].
   PlayerSeat? own,
+
+  /// See [TableActive.looks].
+  Map<PlayerSeat, MatchLook>? looks,
 });
 
 /// Coordinates solo bot, goldfish, both sides, online WebSocket, and deterministic replay
@@ -71,6 +76,8 @@ class TableCubit extends Cubit<TableState> {
   /// `appVersion` is the build of the app, for those logs. Tests can give
   /// another [engine].
   ///
+  /// The `playerLooks` are what the opponent sees in an online match.
+  ///
   /// With `openBotThinker`, the bot of a match plans its moves there, so that the
   /// table stays free. Otherwise all of them are made at once.
   TableCubit({
@@ -81,6 +88,7 @@ class TableCubit extends Cubit<TableState> {
     this._matchLogs,
     this._appVersion,
     this._openBotThinker,
+    this._playerLooks,
     GameEngine? engine,
     this.replayStepInterval = const Duration(milliseconds: 900),
     this.emoteDisplayDuration = const Duration(seconds: 3),
@@ -93,7 +101,9 @@ class TableCubit extends Cubit<TableState> {
        _engine = engine ?? GameEngine(catalog),
        _bot = SoloBot(catalog),
        _reconnectDelay = reconnectDelay ?? Future<void>.delayed,
-       super(const TableIdle());
+       super(const TableIdle()) {
+    _playerLooks?.addListener(_tellLook);
+  }
 
   final CardCatalog _catalog;
   final GameEngine _engine;
@@ -104,6 +114,7 @@ class TableCubit extends Cubit<TableState> {
   final MatchLogStore? _matchLogs;
   final String? _appVersion;
   final OpenBotThinker? _openBotThinker;
+  final PlayerLooks? _playerLooks;
   BotThinker? _botThinker;
   MatchLogger? _logger;
   final Future<void> Function(Duration delay) _reconnectDelay;
@@ -205,6 +216,13 @@ class TableCubit extends Cubit<TableState> {
   int? _p2ReconnectDeadlineMs;
   bool _emotesMuted = false;
 
+  /// How the sides of the online match look, or `null` if the server of this
+  /// connection has not said it.
+  Map<PlayerSeat, MatchLook>? _looks;
+
+  /// What this connection has told the server about the look of the player.
+  MatchLook? _toldLook;
+
   /// Active card catalog used to render cards and resolve rules.
   CardCatalog get catalog => _catalog;
 
@@ -304,6 +322,7 @@ class TableCubit extends Cubit<TableState> {
           p1Handle: table.p1Handle,
           p2Handle: table.p2Handle,
           viewer: table.projectedState.viewer,
+          looks: table.looks,
         );
         return null;
     }
@@ -473,6 +492,7 @@ class TableCubit extends Cubit<TableState> {
     style: _bot.style,
     bots: null,
     own: _localMode == .bothSides ? null : _localSeat,
+    looks: null,
   );
 
   /// Whether [playFromHere] works at the step of the replay that is shown.
@@ -826,6 +846,7 @@ class TableCubit extends Cubit<TableState> {
     _p1Connected = _p2Connected = true;
     _p1ReconnectDeadlineMs = _p2ReconnectDeadlineMs = null;
     _emotesMuted = false;
+    _looks = _toldLook = null;
     emit(TableConnecting(matchId: matchId));
     _onlineSubscription = repository.messages.listen(
       _handleServerMessage,
@@ -863,7 +884,7 @@ class TableCubit extends Cubit<TableState> {
   /// match, without a difficulty if people played it, and [isGoldfish] says that
   /// the opponent only passed. With [hadBothSides], one player had both, and
   /// otherwise the player had [ownSeat], or that of [viewer]. The [checkpoints] are still there after a try
-  /// from this replay.
+  /// from this replay. The [looks] are those of [TableActive.looks].
   Future<void> loadReplay({
     required ReplayRecord record,
     String p1Handle = 'Player 1',
@@ -876,6 +897,7 @@ class TableCubit extends Cubit<TableState> {
     bool hadBothSides = false,
     PlayerSeat? ownSeat,
     List<Checkpoint> checkpoints = const [],
+    Map<PlayerSeat, MatchLook>? looks,
   }) => _openReplay(
     (
       record: record,
@@ -890,6 +912,7 @@ class TableCubit extends Cubit<TableState> {
       style: style,
       bots: null,
       own: hadBothSides ? null : ownSeat ?? viewer.seat,
+      looks: looks,
     ),
     viewer: viewer,
     initialStep: initialStep,
@@ -950,6 +973,7 @@ class TableCubit extends Cubit<TableState> {
         style: .balanced,
         bots: (p1: p1, p2: p2),
         own: null,
+        looks: null,
       ),
       viewer: .spectator,
       openHands: true,
@@ -1008,6 +1032,7 @@ class TableCubit extends Cubit<TableState> {
             replayTotalSteps: total,
             replayRecord: record,
             replayOwnSeat: replay.own,
+            looks: replay.looks,
             replayGoesOn: !(_watched?.head.isGameOver ?? true),
           ),
         );
@@ -1080,6 +1105,7 @@ class TableCubit extends Cubit<TableState> {
         style: replay.style,
         bots: replay.bots,
         own: replay.own,
+        looks: replay.looks,
       );
     }
     return table.copyWith(
@@ -1742,6 +1768,28 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
+  /// Tells everybody at the table of an online match how the side of the player
+  /// looks, unless they know. An older server cannot take it.
+  void _tellLook() {
+    final repository = _onlineRepository;
+    final current = state;
+    final look = _playerLooks?.look.shownToOthers;
+    if (isClosed ||
+        repository == null ||
+        look == null ||
+        look == _toldLook ||
+        _looks == null ||
+        _reconnecting ||
+        current is! TableActive ||
+        current.mode != .online ||
+        current.projectedState.viewer.seat == null) {
+      return;
+    }
+    _toldLook = look;
+    // Without a connection, the next one says it.
+    repository.send(SetMatchLookMessage(look: look)).ignore();
+  }
+
   /// Whether an online match is connected, or tries to be again.
   bool get isOnline => _activeMatchId != null;
 
@@ -1840,6 +1888,7 @@ class TableCubit extends Cubit<TableState> {
 
   @override
   Future<void> close() async {
+    _playerLooks?.removeListener(_tellLook);
     _stopSessionTimers();
     _closeBotThinker();
     await _disconnectOnline();
@@ -2379,6 +2428,7 @@ class TableCubit extends Cubit<TableState> {
             legalHints: TableLegalHints.fromProjectedState(projected, _catalog),
             allowsCoach: allowsCoach,
             coachedSeats: coachedSeats,
+            looks: _looks ?? const {},
             // The match has not gone on, for example when the opponent asks the
             // coach, so the player goes on with what they do.
             selectedHandInstanceId: same?.selectedHandInstanceId,
@@ -2386,6 +2436,7 @@ class TableCubit extends Cubit<TableState> {
             attachingEnergy: same?.attachingEnergy ?? false,
           ),
         );
+        _tellLook();
       case CoachAnswerMessage(:final sequence, :final advice, :final failed):
         if (_coachQuestion case (sequence: final asked, :final answer)?
             when asked == sequence) {
@@ -2438,6 +2489,12 @@ class TableCubit extends Cubit<TableState> {
         }
       case MatchPongMessage():
         break;
+      case MatchLooksMessage(:final looks):
+        _looks = looks;
+        if (state case final TableActive table when table.mode == .online) {
+          emit(table.copyWith(looks: looks));
+          _tellLook();
+        }
       case MatchRematchMessage():
         if (state case final TableActive table when table.mode == .online) {
           emit(table.copyWith(rematch: message));
@@ -2466,6 +2523,7 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     _reconnecting = true;
+    _toldLook = null;
     _dropCoachQuestion();
     final current = state;
     if (current is TableActive && !current.reconnecting) {
