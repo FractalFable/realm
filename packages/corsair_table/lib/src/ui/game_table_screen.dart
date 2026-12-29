@@ -834,7 +834,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                       catalog: catalog,
                       status: status,
                       pool: _energyPool(page),
-                      isHolding: _held > 0,
+                      onPutBack: _held > 0 ? _putEnergyBack : null,
                     ),
                   ],
                 ),
