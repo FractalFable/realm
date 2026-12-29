@@ -14,7 +14,8 @@ class RoomRepository(final Pool<void> _pool) {
   final Random _random = Random.secure();
 
   /// Lists public waiting/active rooms plus any waiting/active rooms that
-  /// [accountId] hosts or joined.
+  /// [accountId] hosts or joined. A room whose match is over is not active,
+  /// even if the server stopped before it could say so in the room.
   Future<List<RoomSummaryDto>> listVisibleFor(String accountId) async {
     if (!isUuid(accountId)) {
       return const [];
@@ -32,7 +33,9 @@ SELECT r.id::text, r.code, r.title, r.visibility, r.status,
 FROM rooms r
 LEFT JOIN player_profiles h ON h.account_id = r.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = r.guest_account_id
+LEFT JOIN matches m ON m.id = r.match_id
 WHERE r.status IN ('waiting', 'active')
+  AND m.status IS DISTINCT FROM 'finished'
   AND (
     r.visibility = 'publicRoom'
     OR r.host_account_id = @accountId:uuid

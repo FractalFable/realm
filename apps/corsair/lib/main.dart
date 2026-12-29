@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
@@ -26,6 +27,10 @@ ClientEndpointConfig _resolveEndpointConfig() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    // A right click belongs to the game. Texts then show the app's own menu.
+    await BrowserContextMenu.disableContextMenu();
+  }
   final config = _resolveEndpointConfig();
   final storage = openAppStorage('corsair');
   final session = openServerSession(config, storage);

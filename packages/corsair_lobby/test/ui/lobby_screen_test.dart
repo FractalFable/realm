@@ -664,6 +664,48 @@ void main() {
       },
     );
 
+    testWidgets('closing a match asks first, and says if it did not work', (
+      tester,
+    ) async {
+      repo
+        ..activeMatch = ActiveMatchSummaryDto(
+          matchId: 'match-active-9',
+          seat: .p2,
+          mode: 'casual',
+          opponentHandle: 'Quartermaster',
+          startedAt: fixedNow,
+        )
+        ..giveUpMatchError = ApiError(code: .networkError, message: 'Offline.');
+      await cubit.load();
+      await pumpLobby(tester, cubit: cubit, decks: sampleDecks());
+      Future<void> tap(String key) async {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+
+      final banner = find.byKey(const ValueKey('corsair_lobby_rejoin_banner'));
+      await tap('corsair_lobby_close_match_button');
+      expect(find.textContaining('Quartermaster wins'), findsOneWidget);
+      await tap('corsair_close_match_cancel');
+      expect(repo.givenUpMatchIds, isEmpty);
+
+      await tap('corsair_lobby_close_match_button');
+      await tester.tap(
+        find.byKey(const ValueKey('corsair_close_match_confirm')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('The match did not close. Offline.'), findsOneWidget);
+      expect(banner, findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      repo.giveUpMatchError = null;
+      await tap('corsair_lobby_close_match_button');
+      await tap('corsair_close_match_confirm');
+      expect(repo.givenUpMatchIds, ['match-active-9', 'match-active-9']);
+      expect(banner, findsNothing);
+    });
+
     testWidgets(
       'live matches section lists spectatable games and handles empty state',
       (tester) async {

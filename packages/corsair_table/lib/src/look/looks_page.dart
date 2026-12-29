@@ -260,14 +260,17 @@ class _LooksPageState extends State<_LooksPage> {
                     _isAiming = false;
                     _problem = null;
                   }),
-                  child: Text(isMine ? 'My side' : "Opponent's side"),
+                  child: Text(isMine ? 'My side' : "Bot's side"),
                 ),
               ),
           ],
         ),
         Text(
-          'This is how the table looks for you. Opponents online do not see it.',
-          style: soft,
+          _isMine
+              ? 'Opponents online see this side, too, but not your own '
+                    'pictures.'
+              : 'For the other side when no other person plays it. Opponents '
+                    'online have their own look.',
         ),
         _heading(context, 'Playmat'),
         if (!_isMine && _look.isOneMat)
@@ -277,6 +280,7 @@ class _LooksPageState extends State<_LooksPage> {
         _switch(
           'corsair_look_one_mat',
           'My playmat covers the whole table',
+          note: 'Not online, where your opponent has their own.',
           value: _look.isOneMat,
           onChanged: (value) => _looks.look = _look.copyWith(isOneMat: value),
         ),
@@ -302,7 +306,7 @@ class _LooksPageState extends State<_LooksPage> {
         ..._designs(context, .sleeve),
         _heading(context, 'Attack arrow'),
         Text(
-          _isMine ? 'For your own attacks.' : "For your opponent's attacks.",
+          _isMine ? 'For your own attacks.' : "For the bot's attacks.",
           style: soft,
         ),
         Wrap(
@@ -334,7 +338,7 @@ class _LooksPageState extends State<_LooksPage> {
             _looks.look = _look.withArrow(isMine: _isMine, color: color);
           },
         ),
-        // How the opponent aims is not seen.
+        // How the bot aims is not seen.
         if (_isMine) ...[
           const Text('Color while you aim'),
           ArrowColors(
@@ -401,12 +405,14 @@ class _LooksPageState extends State<_LooksPage> {
     String label, {
     required bool value,
     required ValueChanged<bool> onChanged,
+    String? note,
   }) => _marked(
     id,
     (key) => RealmSwitchTile(
       key: key,
       padding: .zero,
       title: Text(label),
+      subtitle: note == null ? null : Text(note),
       value: value,
       onChanged: onChanged,
     ),

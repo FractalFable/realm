@@ -65,6 +65,9 @@ abstract interface class LobbyRepository {
   /// Fetches the signed-in player's active match for rejoin prompts, if any.
   Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch();
 
+  /// Ends the player's own match [matchId], which the opponent then wins.
+  Future<ApiResult<EmptyPayload>> giveUpMatch(String matchId);
+
   /// Emits live hints from `/api/v1/ws` so clients know when to refetch rooms
   /// or matchmaking status.
   Stream<LiveSignal> liveSignals();
@@ -139,6 +142,10 @@ final class const ApiLobbyRepository({
         protocol.getMyActiveMatch,
         const EmptyPayload(),
       )).map((response) => response.match);
+
+  @override
+  Future<ApiResult<EmptyPayload>> giveUpMatch(String matchId) =>
+      api.call(protocol.giveUpMatch, GiveUpMatchRequest(matchId: matchId));
 
   @override
   Stream<LiveSignal> liveSignals() =>
@@ -366,6 +373,12 @@ class FakeLobbyRepository implements LobbyRepository {
 
   /// Number of times [listLiveMatches] was called.
   int listLiveMatchesCalls = 0;
+
+  /// Optional error returned by [giveUpMatch].
+  ApiError? giveUpMatchError;
+
+  /// The matches that [giveUpMatch] was called for.
+  final List<String> givenUpMatchIds = [];
 
   /// Number of times [getMyActiveMatch] was called.
   int getMyActiveMatchCalls = 0;
@@ -628,6 +641,18 @@ class FakeLobbyRepository implements LobbyRepository {
       return Err(error);
     }
     return Ok(activeMatch);
+  }
+
+  @override
+  Future<ApiResult<EmptyPayload>> giveUpMatch(String matchId) async {
+    givenUpMatchIds.add(matchId);
+    if (giveUpMatchError case final error?) {
+      return Err(error);
+    }
+    if (activeMatch?.matchId == matchId) {
+      activeMatch = null;
+    }
+    return const Ok(EmptyPayload());
   }
 
   @override

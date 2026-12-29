@@ -93,6 +93,9 @@ void main() {
     final it2 = StreamIterator<String>(ws2.cast<String>());
     final itSpec = StreamIterator<String>(wsSpec.cast<String>());
 
+    for (final guest in [it1, it2, itSpec]) {
+      expect((await _nextMessage(guest)).$2, isA<MatchLooksMessage>());
+    }
     final (raw1, msg1) = await _nextMessage(it1);
     final (_, msg2) = await _nextMessage(it2);
     final (_, msgSpec) = await _nextMessage(itSpec);

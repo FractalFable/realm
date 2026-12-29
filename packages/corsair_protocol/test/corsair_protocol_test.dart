@@ -86,6 +86,41 @@ void main() {
     expect(decodedClient.action, isA<ChooseTurnOrderAction>());
   });
 
+  test('looks survive the wire, but no text that somebody could read', () {
+    const look = MatchLook(
+      mat: MatchDesign(pattern: 'waves', color: 'ocean'),
+      sleeve: MatchDesign(pattern: 'aNewOne', color: 'rose'),
+      arrow: 'fire',
+      arrowColor: 'blue',
+    );
+    final sent = MatchClientMessage.fromJson(
+      const SetMatchLookMessage(look: look).toJson(),
+    );
+    expect((sent as SetMatchLookMessage).look, look);
+    for (final looks in [
+      <PlayerSeat, MatchLook>{},
+      {PlayerSeat.p1: look, PlayerSeat.p2: const MatchLook()},
+    ]) {
+      final got = MatchServerMessage.fromJson(
+        MatchLooksMessage(looks: looks).toJson(),
+      );
+      expect((got as MatchLooksMessage).looks, looks);
+    }
+    for (final bad in [
+      {'arrow': 'you lose'},
+      {'arrowColor': ''},
+      {'arrow': 'a' * 25},
+      {
+        'mat': {'pattern': 'https://example.com', 'color': 'rose'},
+      },
+      {
+        'sleeve': {'pattern': 'waves\n', 'color': 'rose'},
+      },
+    ]) {
+      expect(() => MatchLook.fromJson(bad), throwsArgumentError);
+    }
+  });
+
   test('SetCheckpointRequest round-trips JSON and rejects bad input', () {
     const request = SetCheckpointRequest(matchId: 'm-1', sequence: 7);
     final decoded = setCheckpoint.decodeRequest(
@@ -95,6 +130,17 @@ void main() {
     expect(decoded.sequence, 7);
     expect(
       () => setCheckpoint.decodeRequest(const {'matchId': 'm-1'}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  test('GiveUpMatchRequest round-trips JSON and rejects bad input', () {
+    final decoded = giveUpMatch.decodeRequest(
+      giveUpMatch.encodeRequest(const GiveUpMatchRequest(matchId: 'm-1')),
+    );
+    expect(decoded.matchId, 'm-1');
+    expect(
+      () => giveUpMatch.decodeRequest(const {}),
       throwsA(isA<TypeError>()),
     );
   });

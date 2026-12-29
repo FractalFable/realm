@@ -1024,6 +1024,14 @@ final class OfflineFallbackLobbyRepository({
   }
 
   @override
+  Future<ApiResult<EmptyPayload>> giveUpMatch(String matchId) {
+    if (!sessionStatus.isSignedIn) {
+      return Future.value(Err(_signInRequired));
+    }
+    return remote.giveUpMatch(matchId);
+  }
+
+  @override
   Future<ApiResult<MatchmakingStatusDto>> enqueue(
     EnqueueMatchmakingRequest request,
   ) => _withDeck(

@@ -104,6 +104,9 @@ _Status _statusOf(
   required VoidCallback onConfirm,
   required VoidCallback? onCancelRoom,
 
+  /// Leaves the table.
+  required VoidCallback? onLeave,
+
   /// Whether the card that gets Energy is chosen, and only the amount is not.
   required bool isGiving,
 
@@ -123,7 +126,13 @@ _Status _statusOf(
   final turn =
       'Turn ${projected.turnNumber} · ${_phaseLabel(projected, catalog)}';
   if (projected.isGameOver) {
-    return _gameOverStatus(context, active, catalog, isPhone: isPhone);
+    return _gameOverStatus(
+      context,
+      active,
+      catalog,
+      isPhone: isPhone,
+      onLeave: onLeave,
+    );
   }
 
   if (projected.pendingPrompt case final prompt?) {
@@ -492,6 +501,7 @@ _Status _gameOverStatus(
   TableActive active,
   CardCatalog catalog, {
   required bool isPhone,
+  required VoidCallback? onLeave,
 }) {
   final projected = active.projectedState;
   final winner = switch (projected.winner) {
@@ -604,6 +614,18 @@ _Status _gameOverStatus(
           label: 'Review Match',
           icon: RealmIcons.eye,
           onPressed: () => unawaited(_reviewOnlineMatch(context, cubit)),
+          isMain: false,
+        ),
+      // A phone has no room for a third one beside the arrow that leaves.
+      if (onLeave != null &&
+          active.mode == .online &&
+          active.ownSeat != null &&
+          !isPhone)
+        button(
+          id: 'corsair_close_match',
+          label: 'Close Match',
+          icon: RealmIcons.signOut,
+          onPressed: onLeave,
           isMain: false,
         ),
     ],
