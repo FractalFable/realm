@@ -24,7 +24,7 @@ On a phone, the sections that do not fit at the bottom are under **More**.
 
 ## 3. Add your menu, tables, and staff
 
-**Menu**: use **Add category**, then **Add item** in the menu button of that category. For each category, **Made by** decides whether its orders go to the bar's or the kitchen's display. For a long menu, [import a spreadsheet](TAVERN_MENU_SPREADSHEET.md) instead. Check the allergens of every item, because guests rely on them. **Choices and extras**, at the bottom of the page, holds things like the kind of milk.
+**Menu**: use **Add category**, then **Add item** in the menu button of that category. For each category, **Made by** decides whether its orders go to the bar's or the kitchen's display. **Add hours** in the same form is for what guests can order only at some times, such as lunch from Monday to Friday, 11:00 to 15:00. Outside these hours they still see it, and staff can still order it. This needs your time zone, which you set under **Settings → Features** when you turn on something that needs a clock, such as **Happy hour**. For a long menu, [import a spreadsheet](TAVERN_MENU_SPREADSHEET.md) instead. Check the allergens of every item, because guests rely on them. **Choices and extras**, at the bottom of the page, holds things like the kind of milk.
 
 **Tables**: use **Add table** for each one, with an area such as Terrace if you like. **Print all cards** opens the QR cards in a new tab, so allow pop-ups. The venue's name is on the cards, so print them only once it is right. **Floor plan** is optional: drag the tables to where they stand.
 

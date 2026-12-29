@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -5,7 +6,9 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 import 'package:tavern_texts/tavern_texts.dart';
 
+import 'hours_fields.dart';
 import 'menu_admin_strings.dart';
+import 'serving_hours_strings.dart';
 
 /// Asks whether to delete [name], after saying in [text] what that does.
 Future<bool> confirmDelete(
@@ -388,10 +391,12 @@ class MenuTextField extends StatelessWidget {
   );
 }
 
-/// Sends the name of a category, and who makes the items in it.
+/// Sends the name of a category, who makes the items in it, and when guests can
+/// order them, or `null` if that is as before.
 typedef SendCategory = Future<ApiResult<void>> Function(
   LocalizedText name,
   PrepStation station,
+  List<WeeklyHoursDto>? hours,
 );
 
 /// Asks for the details of a category, and saves them with [send].
@@ -429,18 +434,38 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   late final _languages = menuLanguages(widget.menu);
   late final _name = TextEditors(widget.current?.name);
   late PrepStation _station = widget.current?.station ?? .bar;
+  late final _hours = [
+    for (final hours in widget.current?.hours ?? const <WeeklyHoursDto>[])
+      HoursEditor(hours),
+  ];
+
+  /// They stay until the form closes, because their fields use them until they
+  /// are gone from the screen.
+  final _removed = <HoursEditor>[];
 
   @override
   void dispose() {
     _name.dispose();
+    for (final hours in [..._hours, ..._removed]) {
+      hours.dispose();
+    }
     super.dispose();
+  }
+
+  Future<ApiResult<void>> _send() {
+    final hours = [for (final editor in _hours) editor.value];
+    // Somebody else may have changed them since this form is open.
+    final isSame = listEquals(hours, widget.current?.hours ?? const []);
+    return widget.send(_name.value!, _station, isSame ? null : hours);
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = MenuAdminStrings.of(context);
+    final serving = ServingHoursStrings.of(context);
     return SaveDialog(
       title: widget.title,
+      explain: serving.explain,
       fields: [
         ...nameFields(strings, _name, languages: _languages),
         MoreLanguages(
@@ -468,8 +493,63 @@ class _CategoryDialogState extends State<_CategoryDialog> {
             onChanged: (station) => setState(() => _station = station),
           ),
         ),
+        Column(
+          crossAxisAlignment: .start,
+          spacing: 4,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(serving.title, style: context.texts.name),
+            ),
+            Text(_hours.isEmpty ? serving.always : serving.hint),
+          ],
+        ),
+        for (final (index, editor) in _hours.indexed)
+          Column(
+            key: ObjectKey(editor),
+            crossAxisAlignment: .stretch,
+            spacing: 8,
+            children: [
+              if (index > 0) const RealmDivider(space: 8),
+              HoursFields(editor: editor, prefix: 'hours_${index}_'),
+              _button(
+                'hours_${index}_remove_button',
+                text: serving.remove,
+                icon: RealmIcons.delete,
+                onPressed: () => setState(() {
+                  _hours.remove(editor);
+                  _removed.add(editor);
+                }),
+              ),
+            ],
+          ),
+        if (_hours.length < maxServingHours)
+          _button(
+            'add_hours_button',
+            text: serving.add,
+            icon: RealmIcons.add,
+            onPressed: () => setState(() => _hours.add(HoursEditor())),
+          ),
       ],
-      send: () => widget.send(_name.value!, _station),
+      send: _send,
     );
   }
+
+  static Widget _button(
+    String id, {
+    required String text,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) => Align(
+    alignment: .centerLeft,
+    child: Semantics(
+      identifier: 'tavern_menu_admin_$id',
+      child: RealmButton.quiet(
+        key: ValueKey('tavern_menu_admin_$id'),
+        icon: Icon(icon),
+        onPressed: onPressed,
+        child: Text(text),
+      ),
+    ),
+  );
 }

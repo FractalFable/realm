@@ -3,7 +3,7 @@
 
     ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
 
-Rebases on develop, checks that no open PR takes the same migration number, runs check.sh and pr_gate.py, pushes, opens or updates the PR,
+Rebases on develop, checks that no open PR takes the same migration number, runs pr_gate.py and check.sh, pushes, opens or updates the PR,
 and enables auto-merge. Stops at the first problem; safe to run again.
 
 Stacked work: keep one commit per PR, each on its own local branch on top of the
@@ -190,9 +190,10 @@ def main() -> int:
     run("flutter", "pub", "get")
     if git("status", "--porcelain"):
         stop("`flutter pub get` changed files; commit them")
+    run("./scripts/pr_gate.py", str(body))  # So that a wrong line in the text does not wait for the tests.
     print(run("./scripts/check.sh", "--quiet", "--changed").stdout.strip())
+    # Again, because the tests take minutes, and another PR can open or merge meanwhile, or the text change.
     print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
-    # Again, because the tests take minutes, and another PR can open or merge meanwhile.
     check_migrations(pulls, open_prs[0]["number"] if open_prs else None)
     run("./scripts/reserved_names.py", "--unpushed")  # Every commit, because all of them get public.
 
