@@ -177,6 +177,28 @@ void main() {
     }
   });
 
+  testWidgets('a blocker has a shield until another shape is chosen', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(looks.look.blockShape, BlockShape.shield);
+    for (final shape in const [BlockShape.card, BlockShape.shield]) {
+      await tap(tester, 'block_${shape.name}');
+      expect(looks.look, PlayerLook(blockShape: shape));
+    }
+    // The samples have the glow that the player chose.
+    await tap(tester, 'glow_flames');
+    for (final shape in BlockShape.values) {
+      final sample = tester.widget<WaitingRing>(
+        find.descendant(
+          of: _key('block_${shape.name}'),
+          matching: find.byType(WaitingRing),
+        ),
+      );
+      expect((sample.shape, sample.sample), (shape, GlowStyle.flames));
+    }
+  });
+
   testWidgets('every kind of particles can be chosen', (tester) async {
     await open(tester);
     expect(looks.look.sparks, SparkStyle.colors);

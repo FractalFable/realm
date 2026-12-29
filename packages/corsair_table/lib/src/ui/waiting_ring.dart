@@ -27,6 +27,9 @@ class const WaitingRing({
   /// Leave it at 0 where something cuts off what is outside of the [child].
   final double reach = 0,
 
+  /// The shape of the light: the [child] itself, or a shield in front of it.
+  final BlockShape shape = .card,
+
   /// Shows this style, and not the one that the player chose.
   final GlowStyle? sample,
   super.key,
@@ -39,18 +42,19 @@ class const WaitingRing({
       // A new color is news, so it does not wait for the next pulse.
       news: this.color,
       builder: (context, pulse) {
-        if (isOn && pulse != null) {
-          return CustomPaint(
-            foregroundPainter: _GlowPainter(
-              style: sample ?? LookScope.of(context).glow,
-              pulse: pulse,
-              color: color,
-              corners: corners,
-              reach: reach,
-            ),
-            child: child,
-          );
-        }
+        // Without a pulse, only the line of it is there.
+        CustomPaint glow(Animation<double> pulse) => CustomPaint(
+          foregroundPainter: _GlowPainter(
+            style: sample ?? LookScope.of(context).glow,
+            shape: shape,
+            pulse: pulse,
+            color: color,
+            corners: corners,
+            reach: reach,
+          ),
+          child: child,
+        );
+        if (isOn && pulse != null) return glow(pulse);
         _RingPainter? painter({required bool isBehind}) => isOn
             ? _RingPainter(
                 color: color,
@@ -62,7 +66,9 @@ class const WaitingRing({
         return CustomPaint(
           painter: reach > 0 ? painter(isBehind: true) : null,
           foregroundPainter: painter(isBehind: false),
-          child: child,
+          child: isOn && shape == .shield
+              ? glow(kAlwaysDismissedAnimation)
+              : child,
         );
       },
     );
@@ -162,6 +168,7 @@ class _WaitingPulseState extends State<WaitingPulse>
 
 class _GlowPainter({
   required final GlowStyle style,
+  required final BlockShape shape,
   required final Animation<double> pulse,
   required final Color color,
   required final BorderRadius corners,
@@ -180,6 +187,7 @@ class _GlowPainter({
       _size = size;
       _glow = GlowPaint(
         style,
+        shape: shape,
         edge: corners.toRRect(Offset.zero & size),
         color: color,
         reach: reach,
@@ -191,6 +199,7 @@ class _GlowPainter({
   @override
   bool shouldRepaint(_GlowPainter old) =>
       old.style != style ||
+      old.shape != shape ||
       old.pulse != pulse ||
       old.color != color ||
       old.corners != corners ||

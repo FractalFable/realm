@@ -427,6 +427,8 @@
         "--tap",
         "corsair_look_glow_flames",
         "--tap",
+        "corsair_look_block_card",
+        "--tap",
         "corsair_look_sparks_ribbons",
         "--expect",
         "Look of the table",

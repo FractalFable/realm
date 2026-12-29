@@ -376,6 +376,28 @@ class _LooksPageState extends State<_LooksPage> {
               ),
           ],
         ),
+        _heading(context, 'Blockers'),
+        Text(
+          'The shape of the glow around a card that can block.',
+          style: soft,
+        ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final shape in BlockShape.values)
+              _Tile(
+                id: 'corsair_look_block_${shape.name}',
+                label: 'Blockers: ${shape.label}',
+                text: shape.label,
+                size: const Size(108, 108),
+                isChosen: _look.blockShape == shape,
+                onPressed: () =>
+                    _looks.look = _look.copyWith(blockShape: shape),
+                child: _GlowSample(_look.glow, shape: shape),
+              ),
+          ],
+        ),
         _heading(context, 'Particles'),
         Text('Over a card with a button on it.', style: soft),
         Wrap(
@@ -654,13 +676,15 @@ class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
 }
 
 /// A small card that glows in one style.
-class const _GlowSample(final GlowStyle style) extends StatelessWidget {
+class const _GlowSample(final GlowStyle style, {final BlockShape shape = .card})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: context.colors.sunken,
     child: Center(
       child: WaitingRing(
         sample: style,
+        shape: shape,
         reach: 10,
         corners: .circular(5),
         child: const CardBackTile(width: 48, height: 67),

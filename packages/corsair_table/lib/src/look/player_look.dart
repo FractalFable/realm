@@ -119,6 +119,16 @@ enum GlowStyle(final String label) {
   waves('Waves and stars'),
 }
 
+/// Which shape the glow has around a card that can block. The first one is how
+/// the app comes.
+enum BlockShape(final String label) {
+  /// A shield as large as the card.
+  shield('Shield'),
+
+  /// The card itself, as for everything else that waits.
+  card('Like other cards'),
+}
+
 /// What rises over a card while the player can use it. The first one is how the
 /// app comes.
 enum SparkStyle(final String label) {
@@ -403,6 +413,9 @@ class const PlayerLook({
   /// How the cards and panels glow that wait for the player.
   final GlowStyle glow = .lights,
 
+  /// The shape of [glow] around a card that can block.
+  final BlockShape blockShape = .shield,
+
   /// The particles over a card that the player can use.
   final SparkStyle sparks = .colors,
 
@@ -441,6 +454,7 @@ class const PlayerLook({
         .red,
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
+    blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
@@ -472,6 +486,7 @@ class const PlayerLook({
     'theirArrowColor': theirArrowColor.name,
     'aimColor': aimColor.name,
     'glow': glow.name,
+    'blockShape': blockShape.name,
     'sparks': sparks.name,
     'energyGiving': energyGiving.name,
     'oneTap': {
@@ -541,6 +556,7 @@ class const PlayerLook({
     ArrowColor? theirArrowColor,
     ArrowColor? aimColor,
     GlowStyle? glow,
+    BlockShape? blockShape,
     SparkStyle? sparks,
     EnergyGiving? energyGiving,
     Set<TapChoice>? oneTap,
@@ -559,6 +575,7 @@ class const PlayerLook({
     theirArrowColor: theirArrowColor ?? this.theirArrowColor,
     aimColor: aimColor ?? this.aimColor,
     glow: glow ?? this.glow,
+    blockShape: blockShape ?? this.blockShape,
     sparks: sparks ?? this.sparks,
     energyGiving: energyGiving ?? this.energyGiving,
     oneTap: oneTap ?? this.oneTap,
@@ -581,6 +598,7 @@ class const PlayerLook({
       other.theirArrowColor == theirArrowColor &&
       other.aimColor == aimColor &&
       other.glow == glow &&
+      other.blockShape == blockShape &&
       other.sparks == sparks &&
       other.energyGiving == energyGiving &&
       setEquals(other.oneTap, oneTap) &&
@@ -601,6 +619,7 @@ class const PlayerLook({
     theirArrowColor,
     aimColor,
     glow,
+    blockShape,
     sparks,
     energyGiving,
     Object.hashAllUnordered(oneTap),
