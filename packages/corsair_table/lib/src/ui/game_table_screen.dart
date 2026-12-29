@@ -1516,7 +1516,8 @@ class _BoardZoneSection extends StatelessWidget {
       onPressed: () => unawaited(
         showTrashViewerDialog(
           context,
-          title: '$handle ${words.trash}',
+          title:
+              '${active.ownSeat == board.seat ? 'Your' : handle} ${words.trash}',
           cards: board.trash,
           catalog: catalog,
           artBuilder: CardArtScope.maybeOf(context),

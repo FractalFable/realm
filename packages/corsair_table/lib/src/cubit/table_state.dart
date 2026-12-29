@@ -55,6 +55,18 @@ final class const TableConnecting({final String? matchId}) extends TableState {
   int get hashCode => Object.hash(TableConnecting, matchId);
 }
 
+/// What a player without an account is called. It is no name to put in a
+/// sentence: see [TableActive.ownSeat] and [TableActive.ownerOf].
+const namelessPlayer = 'You';
+
+/// Where the [namelessPlayer] sits, if one of these is.
+PlayerSeat? seatWithoutName(String p1Handle, String p2Handle) =>
+    p1Handle == namelessPlayer
+    ? .p1
+    : p2Handle == namelessPlayer
+    ? .p2
+    : null;
+
 /// Active playmat state for solo, goldfish, online, or replay viewing.
 @immutable
 final class const TableActive({
@@ -97,7 +109,7 @@ final class const TableActive({
   /// the moment before the table turns to the other side.
   final bool opponentActing = false,
 
-  /// Whether this is the replay of a match in which one player had both sides.
+  /// Whether no side of this replay is "you": one player had both, or bots did.
   final bool hadBothSides = false,
 
   /// The step of the replay from which this match goes on, or `null` for a match
@@ -135,9 +147,20 @@ final class const TableActive({
   String handleOf(PlayerSeat seat) => seat == .p1 ? p1Handle : p2Handle;
 
   /// The side that is "you" to the player, or `null` if there is none: for
-  /// somebody who only watches, and for one who plays both sides.
-  PlayerSeat? get ownSeat =>
-      mode == .bothSides || hadBothSides ? null : projectedState.viewer.seat;
+  /// somebody who only watches, and for one who plays both sides. In a replay,
+  /// it stays the same from whichever side it is seen.
+  PlayerSeat? get ownSeat {
+    if (mode == .bothSides || hadBothSides) return null;
+    // Online, somebody else can have that as a name.
+    final nameless = mode == .replay
+        ? seatWithoutName(p1Handle, p2Handle)
+        : null;
+    return nameless ?? projectedState.viewer.seat;
+  }
+
+  /// What starts a sentence about something of [seat]: "Your" or a name.
+  String ownerOf(PlayerSeat seat) =>
+      seat == ownSeat ? 'Your' : "${handleOf(seat)}'s";
 
   /// Whether the viewer plays in a match that is still going on.
   bool get isPlaying =>

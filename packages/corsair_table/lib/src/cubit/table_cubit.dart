@@ -585,7 +585,7 @@ class TableCubit extends Cubit<TableState> {
     BotDifficulty difficulty = .standard,
     BotStyle style = .balanced,
     int seed = 42,
-    String playerHandle = 'You',
+    String playerHandle = namelessPlayer,
     String botHandle = 'Solo Bot',
     bool replacesKept = true,
     MatchTerms terms = .standard,
@@ -614,7 +614,7 @@ class TableCubit extends Cubit<TableState> {
   Future<void> startGoldfish({
     required DeckList playerDeck,
     int seed = 42,
-    String playerHandle = 'You',
+    String playerHandle = namelessPlayer,
     String goldfishHandle = 'Goldfish',
     bool replacesKept = true,
   }) async {
@@ -967,7 +967,7 @@ class TableCubit extends Cubit<TableState> {
             replayStep: clamped,
             replayTotalSteps: total,
             replayRecord: record,
-            hadBothSides: replay.mode == .bothSides,
+            hadBothSides: replay.mode == .bothSides || replay.bots != null,
             replayGoesOn: !(_watched?.head.isGameOver ?? true),
           ),
         );

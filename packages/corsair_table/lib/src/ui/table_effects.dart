@@ -710,17 +710,17 @@ class _TableEffectsState extends State<TableEffects> {
             ),
           );
         case TurnPassed(:final seat, :final another):
+          final active = widget.active;
           final own =
-              widget.active.mode != .replay &&
-              seat == widget.active.projectedState.viewer.seat;
+              seat == active.ownSeat ||
+              active.mode == .bothSides &&
+                  seat == active.projectedState.viewer.seat;
           // A short turn can end before its words are gone.
           _running.removeWhere((widget) => widget is _TurnBanner);
           _running.add(
             _TurnBanner(
               key: UniqueKey(),
-              text:
-                  '${own && widget.active.ownSeat != null ? 'Your' : "${widget.active.handleOf(seat)}'s"} '
-                  '${another ? 'extra ' : ''}turn',
+              text: '${active.ownerOf(seat)} ${another ? 'extra ' : ''}turn',
               own: own,
               boards: boards,
               onDone: _onDone,

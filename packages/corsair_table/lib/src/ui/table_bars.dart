@@ -115,7 +115,9 @@ _Status _statusOf(
     if (asked == null) {
       return _Status(
         key: const ValueKey('corsair_waiting_prompt_banner'),
-        title: 'Waiting for ${active.handleOf(prompt.player)}',
+        title:
+            'Waiting for '
+            '${prompt.player == active.ownSeat ? 'you' : active.handleOf(prompt.player)}',
         turn: turn,
       );
     }
@@ -213,9 +215,7 @@ _Status _statusOf(
       !context.read<TableCubit>().isWatchingBots;
   return _Status(
     key: const ValueKey('corsair_turn_status'),
-    title: active.ownSeat == projected.activePlayer
-        ? 'Your turn'
-        : "${active.handleOf(projected.activePlayer)}'s turn",
+    title: '${active.ownerOf(projected.activePlayer)} turn',
     turn: turn,
     tone: mine ? .own : .quiet,
     badges: [
