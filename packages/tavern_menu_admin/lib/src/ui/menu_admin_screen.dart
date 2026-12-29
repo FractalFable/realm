@@ -18,6 +18,7 @@ import 'menu_dialogs.dart';
 import 'menu_import_dialog.dart';
 import 'menu_item_dialog.dart';
 import 'option_groups_section.dart';
+import 'serving_hours_strings.dart';
 
 /// The menu for staff. Everyone can mark items as sold out, and admins can
 /// change the rest.
@@ -173,10 +174,15 @@ class MenuAdminScreen extends StatelessWidget {
                   context,
                   title: strings.addCategory,
                   menu: menu,
-                  send: (name, station) =>
+                  send: (name, station, hours) =>
                       context.read<MenuAdminCubit>().change(
                         (menu) => menu.saveCategory(
-                          .new(id: null, name: name, station: station),
+                          .new(
+                            id: null,
+                            name: name,
+                            station: station,
+                            hours: hours,
+                          ),
                         ),
                       ),
                 ),
@@ -250,6 +256,12 @@ class _Category extends StatelessWidget {
               ),
           ],
         ),
+        if (category.hours.isNotEmpty)
+          Text(
+            ServingHoursStrings.of(context).describe(category.hours),
+            key: ValueKey('tavern_menu_admin_hours_${category.id}'),
+            style: texts.body.copyWith(color: context.colors.inkSoft),
+          ),
         const RealmDivider(space: 8),
         if (category.items.isEmpty) Text(strings.noItems),
         for (final (index, item) in category.items.indexed)
@@ -284,9 +296,10 @@ class _Category extends StatelessWidget {
           title: strings.editCategory,
           menu: menu,
           current: category,
-          send: (name, station) => cubit.change(
-            (menu) =>
-                menu.saveCategory(.new(id: id, name: name, station: station)),
+          send: (name, station, hours) => cubit.change(
+            (menu) => menu.saveCategory(
+              .new(id: id, name: name, station: station, hours: hours),
+            ),
           ),
         );
       case .up || .down:

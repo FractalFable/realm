@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_menu_admin/tavern_menu_admin.dart';
@@ -311,6 +312,123 @@ void main() {
     expect(repository.menu.categories.last.name.resolve('en'), 'Snacks');
   });
 
+  testWidgets('says when guests can order from a category', (tester) async {
+    List<WeeklyHoursDto> hours() => repository.menu.categories.first.hours;
+    final lunch = WeeklyHoursDto(
+      days: const {.monday, .tuesday, .wednesday},
+      hours: .parse(opens: '11:00', closes: '15:00'),
+    );
+    final late = WeeklyHoursDto(
+      days: const {.saturday},
+      hours: .parse(opens: '22:00', closes: '02:00'),
+    );
+    Future<void> open() async {
+      await tap(tester, 'category_menu_drinks');
+      await tap(tester, 'edit');
+    }
+
+    await pump(tester);
+    await open();
+    expect(find.textContaining('All the time'), findsOneWidget);
+    await tap(tester, 'add_hours_button');
+    await tap(tester, 'save_button');
+    expect(find.text('Choose at least one day.'), findsOneWidget);
+    expect(find.text('Enter a time such as 17:00.'), findsNWidgets(2));
+    for (final day in lunch.days) {
+      await tap(tester, 'hours_0_day_${day.name}');
+    }
+    await type(tester, 'hours_0_starts', '11');
+    await type(tester, 'hours_0_ends', '15.00');
+    await tap(tester, 'add_hours_button');
+    await tap(tester, 'hours_1_day_saturday');
+    await type(tester, 'hours_1_starts', '22:00');
+    await type(tester, 'hours_1_ends', '2');
+    expect(find.text('It ends on the next day.'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(hours(), [lunch, late]);
+    expect(find.text('Mon–Wed 11:00–15:00; Sat 22:00–02:00'), findsOneWidget);
+
+    // The first one goes, and the second keeps what is in it.
+    await open();
+    await tap(tester, 'hours_0_remove_button');
+    await tap(tester, 'save_button');
+    expect(hours(), [late]);
+    await open();
+    await tap(tester, 'hours_0_remove_button');
+    await tap(tester, 'save_button');
+    expect(hours(), isEmpty);
+  });
+
+  testWidgets('a new category can have hours from the start', (tester) async {
+    await pump(tester);
+    await tap(tester, 'add_category_button');
+    await type(tester, 'name_en', 'Lunch');
+    await tap(tester, 'add_hours_button');
+    await tap(tester, 'hours_0_day_friday');
+    await type(tester, 'hours_0_starts', '11:00');
+    await type(tester, 'hours_0_ends', '15:00');
+    await tap(tester, 'save_button');
+    expect(repository.menu.categories.last.hours, hasLength(1));
+  });
+
+  testWidgets('hours need a time zone, and nothing typed gets lost', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'category_menu_drinks');
+    await tap(tester, 'edit');
+    await tap(tester, 'add_hours_button');
+    await tap(tester, 'hours_0_day_friday');
+    await type(tester, 'hours_0_starts', '11:00');
+    await type(tester, 'hours_0_ends', '15:00');
+    repository.errors.add(
+      ApiError(
+        code: .validationFailed,
+        message: 'Check hours.',
+        fieldErrors: const {'hours': 'timeZone'},
+      ),
+    );
+    await tap(tester, 'save_button');
+    expect(find.textContaining('does not know your time zone'), findsOneWidget);
+    expect(find.text('11:00'), findsOneWidget);
+    await tap(tester, 'save_button');
+    expect(repository.menu.categories.first.hours, hasLength(1));
+  });
+
+  testWidgets('a rename leaves hours that somebody else has set', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tap(tester, 'category_menu_drinks');
+    await tap(tester, 'edit');
+    final lunch = WeeklyHoursDto(
+      days: const {.monday},
+      hours: .parse(opens: '11:00', closes: '15:00'),
+    );
+    final [drinks, ...others] = repository.menu.categories;
+    repository.menu = repository.menu.copyWith(
+      categories: [
+        drinks.copyWith(hours: [lunch]),
+        ...others,
+      ],
+    );
+    await type(tester, 'name_en', 'Cold drinks');
+    await tap(tester, 'save_button');
+    final now = repository.menu.categories.first;
+    expect(now.name.resolve('en'), 'Cold drinks');
+    expect(now.hours, [lunch]);
+  });
+
+  testWidgets('there are only so many hours', (tester) async {
+    await pump(tester);
+    await tap(tester, 'category_menu_drinks');
+    await tap(tester, 'edit');
+    for (var i = 0; i < maxServingHours; i++) {
+      await tap(tester, 'add_hours_button');
+    }
+    expect(_key('add_hours_button'), findsNothing);
+  });
+
   testWidgets('moves and deletes items', (tester) async {
     await pump(tester);
     await tap(tester, 'item_menu_lager');
@@ -602,6 +720,13 @@ void main() {
       await tap(tester, 'cancel_button');
       await tap(tester, 'item_menu_lemonade');
       await tap(tester, 'delete');
+      await check();
+      await tap(tester, 'cancel_button');
+      await tap(tester, 'category_menu_drinks');
+      await tap(tester, 'edit');
+      await tap(tester, 'add_hours_button');
+      await tap(tester, 'hours_0_day_friday');
+      await tap(tester, 'save_button'); // Shows an error.
       await check();
       await tap(tester, 'cancel_button');
       await tap(tester, 'group_menu_milk');

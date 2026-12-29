@@ -295,7 +295,11 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
         (categories) => [
           for (final category in categories)
             if (category.id == request.id)
-              category.copyWith(name: request.name, station: request.station)
+              category.copyWith(
+                name: request.name,
+                station: request.station,
+                hours: request.hours,
+              )
             else
               category,
           if (request.id == null)
@@ -304,6 +308,7 @@ final class FakeMenuAdminRepository implements MenuAdminRepository {
               name: request.name,
               station: request.station ?? .bar,
               items: const [],
+              hours: request.hours ?? const [],
             ),
         ],
       );

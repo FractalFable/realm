@@ -16,7 +16,7 @@
 // and lets a guest reserve a table, who gets the answer by email. In between, a guest asks for a song, and a
 // waiter takes an order for a table, removes one item from it, and takes one by
 // name for somebody without a table. The admin then finds all of that in the
-// activity log. Real apps, real server, an empty Postgres that is gone afterwards, and something that plays
+// activity log. A category can be ordered only at some hours. Real apps, real server, an empty Postgres that is gone afterwards, and something that plays
 // Besteron, the language model and the service that delivers emails.
 //
 // Usage: node scripts/run_order_e2e.mjs [--no-build]
@@ -1264,6 +1264,56 @@ async function haveHappyHour(browser, guestUrl, staff) {
   await staff.seesNo('−50 %');
 }
 
+/** Guests can order drinks only on another day, also those who have one in the cart, until the admin takes that back. */
+async function serveOnlySometimes(browser, guestUrl, staff) {
+  const shoot = (who, name) => who.page.screenshot({ path: join(outDir, `serving_${name}.png`) });
+  const { tables } = await staff.page.evaluate(() => fetch('/api/v1/tables').then((r) => r.json()));
+  const guest = await open(browser, 'guest too late', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });
+  await guest.tap('tavern_order_add_lager');
+
+  const editDrinks = async () => {
+    await staff.tap('tavern_menu_admin_category_menu_drinks');
+    await staff.tap('tavern_menu_admin_edit');
+  };
+  // Two days before or after today is another day in every time zone.
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const other = days[(new Date().getUTCDay() + 3) % 7];
+  await staff.page.reload(); // Back to the top.
+  await staff.start();
+  await staff.tap('tavern_staff_nav_menu');
+  await editDrinks();
+  await staff.tap('tavern_menu_admin_add_hours_button');
+  await staff.tap(`tavern_menu_admin_hours_0_day_${other}`);
+  await staff.type('tavern_menu_admin_hours_0_starts_field', '11:00');
+  await staff.type('tavern_menu_admin_hours_0_ends_field', '15:00');
+  await shoot(staff, 'form');
+  await staff.tap('tavern_menu_admin_save_button');
+  await staff.sees('11:00–15:00');
+  await shoot(staff, 'admin');
+
+  await guest.tap('tavern_order_cart_button');
+  const { capabilities } = await guest.page.evaluate(() => fetch('/api/v1/bootstrap').then((r) => r.json()));
+  if (capabilities.venueCodeEnabled) await guest.type('tavern_order_code_field', await venueCode(staff));
+  await guest.tap('tavern_order_place_button');
+  await guest.sees('is not served at this time');
+  await shoot(guest, 'refused');
+  // The browser reports the refusal too, and only that one is fine.
+  const refusal = problems.findIndex((problem) => problem.startsWith('guest too late: ') && problem.includes('status of 409'));
+  if (refusal >= 0) problems.splice(refusal, 1);
+  await guest.page.goBack();
+  await guest.sees('Not served now');
+  await guest.page.mouse.move(195, 600);
+  await guest.page.mouse.wheel(0, 10000); // What is not served now comes last.
+  await guest.page.waitForTimeout(500);
+  await shoot(guest, 'guest');
+  await guest.page.close();
+
+  await editDrinks();
+  await staff.tap('tavern_menu_admin_hours_0_remove_button');
+  await staff.tap('tavern_menu_admin_save_button');
+  await staff.seesNo('11:00–15:00');
+}
+
 const outDir = join(root, 'build/preview/order_e2e');
 mkdirSync(outDir, { recursive: true });
 let browser;
@@ -1770,6 +1820,7 @@ try {
   await switchFeatures(browser, guestUrl, staff);
   await reserveTable(browser, guestUrl, staff, messages.emails);
   await haveHappyHour(browser, guestUrl, staff);
+  await serveOnlySometimes(browser, guestUrl, staff);
   await lookAtMenuChanges(staff);
   await lookAtOtherChanges(staff);
 
