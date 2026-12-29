@@ -48,12 +48,13 @@ void main() {
       .map((text) => text.text.toPlainText());
 
   /// The replay of a match against the bot, from its beginning.
-  Future<TableCubit> replay() async {
+  Future<TableCubit> replay({String name = 'You'}) async {
     final cubit = TableCubit(catalog: buildDefaultCorsairCatalog());
     addTearDown(cubit.close);
     await cubit.startSoloBot(
       playerDeck: buildStarterDeck(.red),
       botDeck: buildStarterDeck(.blue),
+      playerHandle: name,
     );
     for (var i = 0; i < 60 && table(cubit).projectedState.turnNumber < 7; i++) {
       final prompt = table(cubit).projectedState.pendingPrompt;
@@ -81,11 +82,15 @@ void main() {
     return cubit;
   }
 
-  for (final viewer in ViewerRole.values) {
-    testWidgets('a replay says "your turn", seen as ${viewer.name}', (
+  // Also whoever has an account is "you" there, whichever side is seen.
+  for (final (viewer, name) in [
+    for (final viewer in ViewerRole.values) (viewer, 'You'),
+    (ViewerRole.p2, 'Ana'),
+  ]) {
+    testWidgets('a replay of $name says "your turn", seen as ${viewer.name}', (
       tester,
     ) async {
-      final cubit = await replay();
+      final cubit = await replay(name: name);
       cubit.setReplayViewer(viewer);
       await show(tester, cubit);
       final seen = <String>{};
@@ -161,33 +166,52 @@ void main() {
   });
 
   test('a copied log calls only the player without a name "you"', () {
-    String copied(String p1Handle) => formatActionLogText(
-      entries: const [
-        GameLogEntry(
-          sequence: 1,
-          turnNumber: 1,
-          actor: .p1,
-          type: 'turnStarted',
-          message: "Turn 1 started. It is P1's turn.",
-        ),
-      ],
-      p1Handle: p1Handle,
-      p2Handle: 'Solo Bot',
-      words: const GameWords(),
-    );
+    String copied(String p1Handle, {PlayerSeat? viewer = .p1}) =>
+        formatActionLogText(
+          entries: const [
+            GameLogEntry(
+              sequence: 1,
+              turnNumber: 1,
+              actor: .p1,
+              type: 'turnStarted',
+              message: "Turn 1 started. It is P1's turn.",
+            ),
+          ],
+          p1Handle: p1Handle,
+          p2Handle: 'Bo',
+          words: const GameWords(),
+          viewerSeat: viewer,
+        );
     expect(copied('You'), endsWith('It is your turn.'));
     expect(copied('Ana'), endsWith("It is Ana's turn."));
+    // A stranger with that name.
+    expect(copied('You', viewer: .p2), endsWith("It is You's turn."));
   });
 
-  test('online, a stranger can have "You" as a name', () async {
-    final cubit = TableCubit(catalog: buildDefaultCorsairCatalog());
-    addTearDown(cubit.close);
-    await cubit.startSoloBot(
-      playerDeck: buildStarterDeck(.red),
-      botDeck: buildStarterDeck(.blue),
-      playerHandle: 'Ana',
-      botHandle: 'You',
+  test('a stranger with the name "You" is not the player', () async {
+    final local = await replay();
+    final record = table(local).replayRecord!;
+    await local.loadReplay(
+      record: record,
+      p1Handle: 'You',
+      p2Handle: 'Ana',
+      viewer: .p2,
     );
-    expect(table(cubit).copyWith(mode: .online).ownSeat, PlayerSeat.p1);
+    expect(table(local).ownSeat, PlayerSeat.p2);
+    local.setReplayViewer(.p1);
+    expect(table(local).ownSeat, PlayerSeat.p2);
+    // And whoever only watches is nobody there.
+    await local.loadReplay(record: record, p1Handle: 'You', p2Handle: 'Ana');
+    expect(table(local).ownSeat, isNull);
+  });
+
+  testWidgets('a hand of the player is "your" hand', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final cubit = await replay();
+    cubit.setReplayViewer(.spectator, openHands: true);
+    await show(tester, cubit);
+    expect(find.bySemanticsLabel('Your hand'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hand of Solo Bot'), findsOneWidget);
+    semantics.dispose();
   });
 }

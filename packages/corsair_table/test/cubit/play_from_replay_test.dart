@@ -153,7 +153,7 @@ void main() {
     expectBothSides();
 
     await cubit.backToReplay();
-    expect(table(cubit).hadBothSides, isFalse);
+    expect(table(cubit).ownSeat, isNotNull);
     expect(table(cubit).p1Handle, 'Ana');
     cubit.playFromHere(bothSides: false);
     expect(table(cubit).mode, TableMode.soloBot);

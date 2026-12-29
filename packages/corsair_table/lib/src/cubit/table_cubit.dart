@@ -49,6 +49,9 @@ typedef _OpenReplay = ({
 
   /// Who plays, if both are bots. Then there is no `difficulty`.
   ({BotPlayer p1, BotPlayer p2})? bots,
+
+  /// See [TableActive.replayOwnSeat].
+  PlayerSeat? own,
 });
 
 /// Coordinates solo bot, goldfish, both sides, online WebSocket, and deterministic replay
@@ -441,6 +444,7 @@ class TableCubit extends Cubit<TableState> {
     difficulty: _localMode == .bothSides ? null : _bot.difficulty,
     style: _bot.style,
     bots: null,
+    own: _localMode == .bothSides ? null : _localSeat,
   );
 
   /// Whether [playFromHere] works at the step of the replay that is shown.
@@ -828,7 +832,8 @@ class TableCubit extends Cubit<TableState> {
   ///
   /// For [playFromHere], [difficulty] and [style] are those of the bot in this
   /// match, without a difficulty if people played it, and [isGoldfish] says that
-  /// the opponent only passed. With [hadBothSides], one player had both. The [checkpoints] are still there after a try
+  /// the opponent only passed. With [hadBothSides], one player had both, and
+  /// otherwise the player had [ownSeat], or that of [viewer]. The [checkpoints] are still there after a try
   /// from this replay.
   Future<void> loadReplay({
     required ReplayRecord record,
@@ -840,6 +845,7 @@ class TableCubit extends Cubit<TableState> {
     BotStyle style = .balanced,
     bool isGoldfish = false,
     bool hadBothSides = false,
+    PlayerSeat? ownSeat,
     List<Checkpoint> checkpoints = const [],
   }) => _openReplay(
     (
@@ -854,6 +860,7 @@ class TableCubit extends Cubit<TableState> {
       difficulty: difficulty,
       style: style,
       bots: null,
+      own: hadBothSides ? null : ownSeat ?? viewer.seat,
     ),
     viewer: viewer,
     initialStep: initialStep,
@@ -868,6 +875,8 @@ class TableCubit extends Cubit<TableState> {
     p1Handle: played.p1Handle,
     p2Handle: played.p2Handle,
     viewer: .p1,
+    // In a try, the player can have had the other side.
+    ownSeat: played.p2Handle == namelessPlayer ? .p2 : .p1,
     hadBothSides: played.mode == TableMode.bothSides.name,
     isGoldfish: played.mode == TableMode.goldfish.name,
     difficulty: BotDifficulty.values
@@ -911,6 +920,7 @@ class TableCubit extends Cubit<TableState> {
         difficulty: null,
         style: .balanced,
         bots: (p1: p1, p2: p2),
+        own: null,
       ),
       viewer: .spectator,
       openHands: true,
@@ -967,7 +977,7 @@ class TableCubit extends Cubit<TableState> {
             replayStep: clamped,
             replayTotalSteps: total,
             replayRecord: record,
-            hadBothSides: replay.mode == .bothSides || replay.bots != null,
+            replayOwnSeat: replay.own,
             replayGoesOn: !(_watched?.head.isGameOver ?? true),
           ),
         );
@@ -1039,6 +1049,7 @@ class TableCubit extends Cubit<TableState> {
         difficulty: replay.difficulty,
         style: replay.style,
         bots: replay.bots,
+        own: replay.own,
       );
     }
     return table.copyWith(

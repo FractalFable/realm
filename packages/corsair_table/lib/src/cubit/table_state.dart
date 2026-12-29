@@ -59,14 +59,6 @@ final class const TableConnecting({final String? matchId}) extends TableState {
 /// sentence: see [TableActive.ownSeat] and [TableActive.ownerOf].
 const namelessPlayer = 'You';
 
-/// Where the [namelessPlayer] sits, if one of these is.
-PlayerSeat? seatWithoutName(String p1Handle, String p2Handle) =>
-    p1Handle == namelessPlayer
-    ? .p1
-    : p2Handle == namelessPlayer
-    ? .p2
-    : null;
-
 /// Active playmat state for solo, goldfish, online, or replay viewing.
 @immutable
 final class const TableActive({
@@ -109,8 +101,9 @@ final class const TableActive({
   /// the moment before the table turns to the other side.
   final bool opponentActing = false,
 
-  /// Whether no side of this replay is "you": one player had both, or bots did.
-  final bool hadBothSides = false,
+  /// Where the player sat in the match of this replay. `null` if they had both
+  /// sides, or none.
+  final PlayerSeat? replayOwnSeat,
 
   /// The step of the replay from which this match goes on, or `null` for a match
   /// from its beginning.
@@ -149,14 +142,11 @@ final class const TableActive({
   /// The side that is "you" to the player, or `null` if there is none: for
   /// somebody who only watches, and for one who plays both sides. In a replay,
   /// it stays the same from whichever side it is seen.
-  PlayerSeat? get ownSeat {
-    if (mode == .bothSides || hadBothSides) return null;
-    // Online, somebody else can have that as a name.
-    final nameless = mode == .replay
-        ? seatWithoutName(p1Handle, p2Handle)
-        : null;
-    return nameless ?? projectedState.viewer.seat;
-  }
+  PlayerSeat? get ownSeat => switch (mode) {
+    .replay => replayOwnSeat,
+    .bothSides => null,
+    _ => projectedState.viewer.seat,
+  };
 
   /// What starts a sentence about something of [seat]: "Your" or a name.
   String ownerOf(PlayerSeat seat) =>
@@ -262,7 +252,7 @@ final class const TableActive({
     replaySpeed: replaySpeed ?? this.replaySpeed,
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
-    hadBothSides: hadBothSides,
+    replayOwnSeat: replayOwnSeat,
     triedFrom: triedFrom,
     rematch: clearRematch ? null : (rematch ?? this.rematch),
   );
@@ -294,7 +284,7 @@ final class const TableActive({
           other.replaySpeed == replaySpeed &&
           other.legalHints == legalHints &&
           other.opponentActing == opponentActing &&
-          other.hadBothSides == hadBothSides &&
+          other.replayOwnSeat == replayOwnSeat &&
           other.triedFrom == triedFrom &&
           other.rematch == rematch);
 
@@ -324,7 +314,13 @@ final class const TableActive({
     replayPlaying,
     replaySpeed,
     legalHints,
-    Object.hash(opponentActing, hadBothSides, triedFrom, rematch, replayGoesOn),
+    Object.hash(
+      opponentActing,
+      replayOwnSeat,
+      triedFrom,
+      rematch,
+      replayGoesOn,
+    ),
   );
 }
 

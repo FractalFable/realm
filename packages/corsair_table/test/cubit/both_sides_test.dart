@@ -232,7 +232,7 @@ void main() {
       expect(table(cubit).p2Handle, 'Blue (Bot)');
       expect(cubit.botDifficulty, BotDifficulty.planning);
       await cubit.backToReplay();
-      expect(table(cubit).hadBothSides, isTrue);
+      expect(table(cubit).ownSeat, isNull);
     }
   });
 

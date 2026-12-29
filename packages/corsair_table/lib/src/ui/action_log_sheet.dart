@@ -102,6 +102,7 @@ String formatActionLogText({
   required String p1Handle,
   required String p2Handle,
   required GameWords words,
+  PlayerSeat? viewerSeat,
 }) {
   if (entries.isEmpty) {
     return '';
@@ -122,7 +123,11 @@ String formatActionLogText({
       final text = entry.textFor(
         p1Handle: p1Handle,
         p2Handle: p2Handle,
-        you: seatWithoutName(p1Handle, p2Handle),
+        you: switch (viewerSeat) {
+          .p1 when p1Handle == namelessPlayer => .p1,
+          .p2 when p2Handle == namelessPlayer => .p2,
+          _ => null,
+        },
       );
       final line = '[#${entry.sequence}] $kindLabel ($actor): $text';
       if (g < groups.length - 1 || i < turnEntries.length - 1) {
@@ -299,6 +304,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
           p1Handle: widget.p1Handle,
           p2Handle: widget.p2Handle,
           words: widget.words,
+          viewerSeat: widget.viewerSeat,
         ),
       ),
     );
