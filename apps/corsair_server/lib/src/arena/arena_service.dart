@@ -265,9 +265,13 @@ class ArenaService(
         tier: offer?.tier ?? .normal,
       ),
       best: row.best,
-      waitedMs: switch (row.waitingSince) {
-        null => null,
-        final since => max(0, clock().difference(since).inMilliseconds),
+      // An app that was closed while it searched does not go on with that when
+      // it opens much later.
+      waitedMs: switch (row) {
+        ArenaRow(:final waitingSince?, :final askedAt?)
+            when clock().difference(askedAt) <= patience =>
+          max(0, clock().difference(waitingSince).inMilliseconds),
+        _ => null,
       },
       matchId: row.matchId,
     );
