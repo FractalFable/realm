@@ -806,6 +806,7 @@ void main() {
         final legal = PlanningBot.freeMoves(
           engine.legalActions(state, seat),
           state,
+          catalog,
         );
         final distinct = PlanningBot.distinctMoves(
           state,

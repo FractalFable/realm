@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
+import 'ability.dart';
 import 'bot_network.dart';
 import 'bot_style.dart';
 import 'card_catalog.dart';
@@ -475,24 +476,135 @@ class PlanningBot {
 
   bool get _isFree => weights.isFree && weights.network != null;
 
-  /// The moves of [legal] that a free network chooses from: all but to concede,
-  /// and to use an ability again in this turn that costs nothing. A bot that
-  /// likes such an ability would use it without end.
-  static List<GameAction> freeMoves(List<GameAction> legal, GameState state) =>
-      [
-        for (final action in legal)
-          if (switch (action) {
-            ConcedeAction() => false,
-            ActivateAbilityAction(:final sourceInstanceId, :final abilityId) =>
-              !state
-                  .findInPlay(sourceInstanceId)!
-                  .$2
-                  .usedOncePerTurnAbilityIds
-                  .contains(abilityId),
-            _ => true,
-          })
-            action,
-      ];
+  /// The moves that a free network chooses from: those of [legal] but to
+  /// concede, and to use an ability again in this turn that costs nothing. A bot
+  /// that likes such an ability would use it without end. Who may choose several
+  /// targets also gets all the ways to do that, of which [legal] has only a few.
+  static List<GameAction> freeMoves(
+    List<GameAction> legal,
+    GameState state,
+    CardCatalog catalog,
+  ) => [
+    for (final action in legal)
+      if (switch (action) {
+        ConcedeAction() => false,
+        ActivateAbilityAction(:final sourceInstanceId, :final abilityId) =>
+          !state
+              .findInPlay(sourceInstanceId)!
+              .$2
+              .usedOncePerTurnAbilityIds
+              .contains(abilityId),
+        SelectTargetsAction(:final targetInstanceIds) =>
+          targetInstanceIds.length < 2,
+        _ => true,
+      })
+        action,
+    if (state.pendingPrompt case final SelectTargetsPrompt prompt
+        when prompt.maxTargets > 1 && legal.isNotEmpty)
+      ..._severalTargets(state, prompt, catalog),
+  ];
+
+  /// More ways to choose than this are only there for a part of them.
+  static const _mostChoices = 1000;
+
+  /// How many sets of cards to look at for them, also those that do not fit.
+  static const _mostSets = 20000;
+
+  /// Every choice of two or more cards that answers [prompt], from the smallest
+  /// on. Copies of a card out of play are the same.
+  static List<GameAction> _severalTargets(
+    GameState state,
+    SelectTargetsPrompt prompt,
+    CardCatalog catalog,
+  ) {
+    final copies = _outOfPlay(state, prompt.player);
+    final groups = <String, List<String>>{};
+    for (final id in prompt.candidateInstanceIds) {
+      (groups[copies[id] ?? id] ??= []).add(id);
+    }
+    final cards = groups.values.toList();
+    final target = switch (prompt.pendingEffect) {
+      // This is about who makes room.
+      PlayCardEffect(chosenId: _?) => null,
+      TargetedEffect(:final target) => target,
+      _ => null,
+    };
+    bool fits(List<String> ids) =>
+        target == null || state.fitTogether(target, ids, catalog);
+    // One more card can bring a total down again only if its power is below 0.
+    final staysTooMuch = target?.maxTotalPower == null;
+
+    final found = <GameAction>[];
+    var sets = 0;
+    bool isTooMuch() => found.length >= _mostChoices || sets >= _mostSets;
+    void walk(int group, int left, List<String> chosen) {
+      if (left == 0) {
+        if (fits(chosen)) {
+          found.add(SelectTargetsAction(targetInstanceIds: chosen));
+        }
+        return;
+      }
+      for (var i = group; i < cards.length; i++) {
+        for (var n = 1; n <= math.min(left, cards[i].length); n++) {
+          final more = [...chosen, ...cards[i].take(n)];
+          sets++;
+          if (isTooMuch() || staysTooMuch && !fits(more)) {
+            break;
+          }
+          walk(i + 1, left - n, more);
+        }
+      }
+    }
+
+    final least = math.max(2, prompt.minTargets);
+    final most = math.min(
+      prompt.maxTargets,
+      prompt.candidateInstanceIds.length,
+    );
+    for (var size = least; size <= most; size++) {
+      walk(0, size, const []);
+    }
+    if (!isTooMuch()) {
+      return found;
+    }
+    // The first ones would always leave out the same cards.
+    var rng = SeededRng(state.rngState ^ state.sequence);
+    final some = <String, GameAction>{};
+    for (var i = 0; i < _mostChoices; i++) {
+      final (mixed, next) = rng.shuffle(prompt.candidateInstanceIds);
+      rng = next;
+      final size = least + i % (most - least + 1);
+      final chosen = <String>[];
+      for (final id in mixed) {
+        if (chosen.length < size && fits([...chosen, id])) {
+          chosen.add(id);
+        }
+      }
+      if (chosen.length >= least) {
+        final names = [for (final id in chosen) copies[id] ?? id]..sort();
+        some[names.join(' ')] ??= SelectTargetsAction(
+          targetInstanceIds: chosen,
+        );
+      }
+    }
+    return some.values.toList();
+  }
+
+  /// The card ID of each instance of which a copy is just as good.
+  static Map<String, String> _outOfPlay(GameState state, PlayerSeat seat) {
+    final board = state.boardOf(seat);
+    return {
+      for (final card in [
+        ...board.hand,
+        ...board.trash,
+        ...switch (state.pendingPrompt) {
+          SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
+          _ => const <CardInstance>[],
+        },
+      ])
+        card.instanceId: card.cardId,
+    };
+  }
 
   /// Selects a legal action for [seat] in [state]. The same state always gives
   /// the same action.
@@ -504,7 +616,7 @@ class PlanningBot {
     _meet(state);
     final all = _engine.legalActions(state, seat);
     final legal = _isFree
-        ? freeMoves(all, state)
+        ? freeMoves(all, state, catalog)
         : _policy.withoutWaste(all, state, seat);
     if (legal.length == 1) {
       return PlannedMove([legal.first], const [0], why: .onlyMove);
@@ -787,7 +899,7 @@ class PlanningBot {
       return all.first;
     }
     final legal = _isFree
-        ? freeMoves(all, state)
+        ? freeMoves(all, state, catalog)
         : _policy.withoutVoid(all, state, seat);
     final usual = _isFree ? null : _policy.chooseFrom(legal, state, seat);
     if (_sense == null || legal.length == 1) {
@@ -811,18 +923,7 @@ class PlanningBot {
     List<GameAction> legal,
     GameAction usual,
   ) {
-    final board = state.boardOf(seat);
-    final cards = {
-      for (final card in [
-        ...board.hand,
-        ...board.trash,
-        ...switch (state.pendingPrompt) {
-          SelectFromRevealedPrompt(:final revealedCards) => revealedCards,
-          _ => const <CardInstance>[],
-        },
-      ])
-        card.instanceId: card.cardId,
-    };
+    final cards = _outOfPlay(state, seat);
     String nameOf(GameAction action) => switch (action) {
       PlayCardAction(:final handInstanceId, :final trashCharacterInstanceId) =>
         'play ${cards[handInstanceId]} $trashCharacterInstanceId',
