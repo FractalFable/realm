@@ -249,6 +249,9 @@ class const CardPicker({
   /// More than how many are chosen, beside the title.
   final String? note,
 
+  /// What to say about a card besides its text, by ID.
+  final Map<String, String> captions = const {},
+
   /// What the button does that takes the chosen cards.
   final String confirmLabel = 'Choose',
 
@@ -410,7 +413,10 @@ class _CardPickerState extends State<CardPicker> {
                   : BriefCardText(
                       card: read,
                       separator: ' · ',
-                      before: read.nameWithId,
+                      before: [
+                        read.nameWithId,
+                        ?widget.captions[_read],
+                      ].join(' · '),
                       after: read.triggerText.isEmpty
                           ? null
                           : triggerTextOf(read, words),

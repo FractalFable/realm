@@ -111,7 +111,7 @@ class MatchReviewer {
         break;
       }
       _states.add(state);
-      state = _engine.applyAction(state, actor, action).valueOrNull;
+      state = _engine.replayAction(state, actor, action).valueOrNull;
     }
     if (state != null) {
       _states.add(state);

@@ -680,10 +680,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         ? CardButtonsRoom.on(metrics.cardWidth, textScale: textScale)
         : null;
     final answersOn = cardButtons == null
-        ? null
-        : _answersOn(active, cardButtons);
+        ? const <String>{}
+        : _answersOn(active, cardButtons, catalog.words);
     final panel = _panel(
-      isRoomy: hasEdges ? answersOn != null : isRoomy,
+      isRoomy: hasEdges ? answersOn.isNotEmpty : isRoomy,
+      isOnCard: answersOn.isNotEmpty,
       isTall: !hasEdges && page.height >= 760,
     );
     final status = _statusOf(
@@ -705,7 +706,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
       isOnPanel: panel != null,
-      isOnCard: answersOn != null,
+      isOnCard: answersOn.isNotEmpty,
       isPhone: !hasRail,
       hasRoundButton: hasEdges,
     );
@@ -907,7 +908,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   Widget _buildTable({
     required TableMetrics pageMetrics,
     required bool hasCardButtons,
-    required String? answersOn,
+    required Set<String> answersOn,
     required bool isCompact,
     required bool hasTray,
     required double edge,
@@ -1204,7 +1205,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
 
   /// The cards that the match asks about and that are not on the table. Where
   /// nothing beside the table can show it, also the card that asks.
-  Widget? _panel({required bool isRoomy, required bool isTall}) {
+  Widget? _panel({
+    required bool isRoomy,
+    required bool isTall,
+    required bool isOnCard,
+  }) {
     final active = widget.active;
     final catalog = widget.catalog;
     final words = catalog.words;
@@ -1304,11 +1309,39 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         card: catalog.require(lifeCard.cardId),
         isTrigger: true,
       ),
-      ConfirmAbilityPrompt(:final trigger) when !isRoomy => _question(
-        prompt,
-        key: key,
-        card: catalog.require(trigger.sourceCardId),
-      ),
+      ConfirmAbilityPrompt(:final all, others: [_, ...], :final canRefuseAny)
+          when !isOnCard =>
+        CardPicker(
+          key: key,
+          title: _whichFirst,
+          catalog: catalog,
+          // One card can have several of them.
+          cards: {
+            for (final (index, trigger) in all.indexed)
+              '$index': CardInstance(
+                instanceId: '$index',
+                cardId: trigger.sourceCardId,
+              ),
+          },
+          captions: {
+            for (final (index, trigger) in all.indexed)
+              '$index': _whichOf(active, all, trigger, words),
+          },
+          eligible: {for (var i = 0; i < all.length; i++) '$i'},
+          min: 1,
+          max: 1,
+          confirmLabel: 'Activate',
+          onConfirm: (ids) => submit(
+            ConfirmAbilityAction(use: true, index: int.parse(ids.single)),
+          ),
+          skip: canRefuseAny ? _skipAllButton(context) : null,
+        ),
+      ConfirmAbilityPrompt(:final trigger, others: []) when !isRoomy =>
+        _question(
+          prompt,
+          key: key,
+          card: catalog.require(trigger.sourceCardId),
+        ),
       ChooseOptionPrompt(:final sourceInstanceId, :final abilityId)
           when !isRoomy =>
         switch (_cardIn(active.projectedState, sourceInstanceId)) {
@@ -1345,6 +1378,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         revealedCards.length,
         1,
       ),
+      ConfirmAbilityPrompt(:final all) => (all.length, 1),
       // Each pile has a place at its end. A single card has only buttons.
       final ArrangeCardsPrompt prompt =>
         prompt.cards.length > 1 &&
@@ -1684,7 +1718,7 @@ class _BoardZoneSection extends StatelessWidget {
 
   /// The card with the buttons that answer the question of the match. It can be
   /// one of the opponent.
-  final String? answersOn;
+  final Set<String> answersOn;
   final bool isBottom;
 
   /// How much room the cards leave on each side. If there is any, they also
@@ -1956,7 +1990,7 @@ class _BoardZoneSection extends StatelessWidget {
         buttons: _buttonsOn(context, card),
         colors: catalog.require(card.cardId).colors,
         place: .card(card.instanceId),
-        isAsked: answersOn == card.instanceId,
+        isAsked: answersOn.contains(card.instanceId),
         isChosen: active.selectedAttackerInstanceId == card.instanceId,
         rested: card.rested,
         child: _playCardTile(context, card),
@@ -1965,15 +1999,22 @@ class _BoardZoneSection extends StatelessWidget {
   /// What can be done with [card] or has to be answered about it.
   List<CardButton> _buttonsOn(BuildContext context, CardInstance card) {
     final cubit = context.read<TableCubit>();
-    if (answersOn == card.instanceId) {
+    if (answersOn.contains(card.instanceId)) {
       return switch (_askedOf(active)) {
-        ConfirmAbilityPrompt() => [
-          CardButton(
-            id: 'corsair_use_ability',
-            label: 'Activate',
-            kind: .go,
-            onPressed: () => _useOffered(context),
-          ),
+        final ConfirmAbilityPrompt asked => [
+          for (final (index, label) in _offersOn(
+            asked,
+            card.instanceId,
+            catalog.words,
+          ))
+            CardButton(
+              id: index == 0
+                  ? 'corsair_use_ability'
+                  : 'corsair_use_ability_$index',
+              label: label,
+              kind: .go,
+              onPressed: () => _useOffered(context, index),
+            ),
         ],
         ChooseOptionPrompt(:final labels) => [
           for (final (index, label) in labels.indexed)
@@ -2027,12 +2068,28 @@ class _BoardZoneSection extends StatelessWidget {
     ];
   }
 
-  /// Uses the ability that the match offers.
-  void _useOffered(BuildContext context) => unawaited(
-    context.read<TableCubit>().submitAction(
-      const ConfirmAbilityAction(use: true),
-    ),
-  );
+  /// Uses the ability [index] of those that the match offers.
+  void _useOffered(BuildContext context, int index) {
+    final isOrder = switch (_askedOf(active)) {
+      ConfirmAbilityPrompt(others: [_, ...]) => true,
+      _ => false,
+    };
+    unawaited(
+      context.read<TableCubit>().submitAction(
+        ConfirmAbilityAction(use: true, index: isOrder ? index : null),
+      ),
+    );
+  }
+
+  /// Which ability a tap on the card [id] uses, if it is the only one there.
+  int? _offeredOn(String id) => switch (_askedOf(active)) {
+    final ConfirmAbilityPrompt asked when answersOn.contains(id) =>
+      switch (_offersOn(asked, id, catalog.words)) {
+        [(final index, _)] => index,
+        _ => null,
+      },
+    _ => null,
+  };
 
   Widget _playCardTile(BuildContext context, CardInstance card) {
     final projected = active.projectedState;
@@ -2085,18 +2142,19 @@ class _BoardZoneSection extends StatelessWidget {
             _isChoosing,
         cannotAttack: _cannotAttack(card, def),
         inBattle: inBattle || isAimed,
-        isWaiting: answersOn == card.instanceId,
+        isWaiting: answersOn.contains(card.instanceId),
         isAbout:
-            answersOn != card.instanceId && _aboutOf(active) == card.instanceId,
+            !answersOn.contains(card.instanceId) &&
+            _aboutOf(active) == card.instanceId,
         isBlocker: projected.isBlocker(card, catalog),
         isIdea: ideaCards.contains(card.instanceId),
         onTap: !active.isInteractive
             ? null
-            : answersOn == card.instanceId &&
-                  _askedOf(active) is ConfirmAbilityPrompt
-            // All of the card is as good as the word on it.
-            ? () => _useOffered(context)
-            : () => onBoardTap(card.instanceId),
+            : switch (_offeredOn(card.instanceId)) {
+                // All of the card is as good as the word on it.
+                final index? => () => _useOffered(context, index),
+                null => () => onBoardTap(card.instanceId),
+              },
         onInspect: () => unawaited(
           showCardInspectorDialog(
             context,
@@ -2654,26 +2712,93 @@ String? _aboutOf(TableActive active) => switch (_askedOf(active)) {
   _ => null,
 };
 
-/// The card in play that a question is about, if its answers fit on it.
-String? _answersOn(TableActive active, CardButtonsRoom room) {
-  final (id, labels) = switch (_askedOf(active)) {
-    ConfirmAbilityPrompt(:final trigger) => (
-      trigger.sourceInstanceId,
-      const ['Activate'],
-    ),
+/// The cards in play that have the answers to a question on them, or none if
+/// they do not all fit there.
+Set<String> _answersOn(
+  TableActive active,
+  CardButtonsRoom room,
+  GameWords words,
+) {
+  final labels = switch (_askedOf(active)) {
+    final ConfirmAbilityPrompt asked => {
+      for (final trigger in asked.all)
+        trigger.sourceInstanceId: [
+          for (final (_, label) in _offersOn(
+            asked,
+            trigger.sourceInstanceId,
+            words,
+          ))
+            label,
+        ],
+    },
     ChooseOptionPrompt(
       :final sourceInstanceId,
       :final targetId,
       :final labels,
     ) =>
-      (targetId ?? sourceInstanceId, labels),
-    _ => (null, const <String>[]),
+      {targetId ?? sourceInstanceId: labels},
+    _ => const <String, List<String>>{},
   };
-  return id != null &&
-          active.projectedState.findInPlay(id) != null &&
-          room.fits(labels)
-      ? id
-      : null;
+  return labels.entries.every(
+        (card) =>
+            active.projectedState.findInPlay(card.key) != null &&
+            room.fits(card.value),
+      )
+      ? labels.keys.toSet()
+      : const {};
+}
+
+const _whichFirst = 'Which ability goes first?';
+
+/// The abilities of the card [id] that [asked] offers, by their place in it, with
+/// what their buttons say.
+List<(int, String)> _offersOn(
+  ConfirmAbilityPrompt asked,
+  String id,
+  GameWords words,
+) {
+  final here = [
+    for (final (index, trigger) in asked.all.indexed)
+      if (trigger.sourceInstanceId == id) (index, trigger.trigger),
+  ];
+  final isSame = here.map((offer) => offer.$2).toSet().length < here.length;
+  return [
+    for (final (place, (index, trigger)) in here.indexed)
+      (
+        index,
+        here.length == 1
+            ? 'Activate'
+            : '${_abilityTriggerLabel(trigger, words)}'
+                  '${isSame ? ' ${place + 1}' : ''}',
+      ),
+  ];
+}
+
+/// What tells [trigger] from the others of [all] that look the same.
+String _whichOf(
+  TableActive active,
+  List<PendingTrigger> all,
+  PendingTrigger trigger,
+  GameWords words,
+) {
+  final label = _abilityTriggerLabel(trigger.trigger, words);
+  final same = [
+    for (final t in all)
+      if (t.sourceCardId == trigger.sourceCardId) t,
+  ];
+  if (same.length == 1) return label;
+  final place = active.projectedState
+      .boardOf(trigger.controller)
+      .characters
+      .indexWhere((card) => card.instanceId == trigger.sourceInstanceId);
+  final isTwice = same.any(
+    (t) =>
+        !identical(t, trigger) &&
+        t.sourceInstanceId == trigger.sourceInstanceId,
+  );
+  return place < 0 || isTwice
+      ? '$label · ${same.indexOf(trigger) + 1} of ${same.length}'
+      : '$label · Place ${place + 1} on the table';
 }
 
 /// Whether the card [instanceId] is one of the deck of [seat]. The engine names

@@ -43,7 +43,7 @@ class FollowedMatch {
       replayed++;
       now = now == null
           ? null
-          : _engine.applyAction(now, actor, action).valueOrNull;
+          : _engine.replayAction(now, actor, action).valueOrNull;
     }
     if (now == null) throw StateError('The match cannot be played again.');
     _last = (record, now);

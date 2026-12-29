@@ -827,13 +827,19 @@ void main() {
     });
 
     test('does not even do what was already waiting', () {
-      int drawn(List<String> own) => _do(
-        _state(own: [for (final id in own) _one(id)]),
+      int drawn(List<String> own, int first) => _do(
+        _do(
+          _state(own: [for (final id in own) _one(id)]),
+          .p1,
+          const EndMainPhaseAction(),
+        ),
         .p1,
-        const EndMainPhaseAction(),
+        ConfirmAbilityAction(use: true, index: first),
       ).p1.hand.length;
-      expect(drawn(['DREAMER', 'MUTER']), 1);
-      expect(drawn(['MUTER', 'DREAMER']), 0);
+      expect(drawn(['DREAMER', 'MUTER'], 0), 1);
+      expect(drawn(['DREAMER', 'MUTER'], 1), 0);
+      expect(drawn(['MUTER', 'DREAMER'], 0), 0);
+      expect(drawn(['MUTER', 'DREAMER'], 1), 1);
     });
 
     test('can be so for as long as another card is in play', () {

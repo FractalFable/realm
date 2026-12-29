@@ -219,10 +219,19 @@ extension _Triggers on GameEngine {
       },
       pendingTriggers: detached(state.pendingTriggers),
     );
-    next = _enqueueTriggers(
-      next,
-      _collectCardTriggers(next, controller, card, .onPlay),
-    );
+    next = _enqueueTriggers(next, [
+      for (final trigger in _collectCardTriggers(
+        next,
+        controller,
+        card,
+        .onPlay,
+      ))
+        // What reacts to an Event waits until the Event is done.
+        if (catalog.require(card.cardId).type == .event)
+          trigger.asNext
+        else
+          trigger,
+    ]);
     return switch (catalog.require(card.cardId).type) {
       .character => _react(
         next,
@@ -547,10 +556,130 @@ extension _Triggers on GameEngine {
           pendingTriggers: [...state.pendingTriggers, ...triggers],
         );
 
-  GameState _resolveNextTrigger(GameState state) => _resolveTrigger(
-    state.copyWith(pendingTriggers: state.pendingTriggers.sublist(1)),
-    state.pendingTriggers.first,
-    ask: state.pendingTriggers.first.optional,
+  /// Those that wait at the same time for one player come in the order that this
+  /// player likes, if it can make a difference.
+  GameState _resolveNextTrigger(GameState state) {
+    final waiting = state.pendingTriggers;
+    final first = waiting.first;
+    final together = first.isNext
+        ? const <PendingTrigger>[]
+        : [
+            for (final t in waiting.takeWhile(
+              (t) => t.controller == first.controller && !t.isNext,
+            ))
+              if (_whySkipped(state, t) == null) t,
+          ];
+    if (_orderMatters(together)) {
+      return state.copyWith(
+        pendingTriggers: [
+          for (final t in waiting)
+            if (!identical(t, together.first)) t,
+        ],
+        pendingPrompt: ConfirmAbilityPrompt(
+          together.first,
+          others: List.unmodifiable(together.skip(1)),
+        ),
+      );
+    }
+    // Another one may still make those possible that are not.
+    final next = together.firstOrNull ?? first;
+    return _resolveTrigger(
+      state.copyWith(
+        pendingTriggers: [
+          for (final t in waiting)
+            if (!identical(t, next)) t,
+        ],
+      ),
+      next,
+      ask: next.optional,
+    );
+  }
+
+  /// Whether a player has to be asked for the order of [triggers]. Not if they
+  /// all are the same, or do nothing but to draw cards and to gain Energy.
+  bool _orderMatters(List<PendingTrigger> triggers) {
+    if (triggers.length < 2) {
+      return false;
+    }
+    if (triggers.any((t) => t.optional)) {
+      return true;
+    }
+    final first = triggers.first;
+    if (triggers.every(
+      (t) =>
+          t.sourceCardId == first.sourceCardId &&
+          t.abilityId == first.abilityId,
+    )) {
+      return false;
+    }
+    // Active or rested matters if only one is left.
+    final gained = <bool>{};
+    return !triggers.every(
+      (t) =>
+          t.costs.isEmpty &&
+          t.conditions.isEmpty &&
+          t.effects.every(
+            (step) => switch (step) {
+              DrawCardsEffect(:final upTo, :final upToHand, :final per) =>
+                !upTo && upToHand == null && per == null,
+              AddEnergyEffect(:final active, :final upTo) =>
+                !upTo && (gained..add(active)).length == 1,
+              _ => false,
+            },
+          ),
+    );
+  }
+
+  /// Why nothing would come of [trigger] now, or `null` if something would.
+  String? _whySkipped(GameState state, PendingTrigger trigger) {
+    final inPlay = state.findInPlay(trigger.sourceInstanceId);
+    final requiresInPlay =
+        !trigger.delayed &&
+        trigger.trigger != .onKO &&
+        trigger.trigger != .lifeTrigger &&
+        trigger.trigger != .counter &&
+        trigger.trigger != .onPlay;
+    if (requiresInPlay && inPlay == null) {
+      return 'it has left play';
+    }
+    final source = inPlay?.$2 ?? _sourceOutOfPlay(trigger);
+    if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
+      return 'too little ${catalog.words.energy} is attached';
+    }
+    if (inPlay != null &&
+        !trigger.delayed &&
+        // Another card gave it.
+        trigger.sourceCardId == source.cardId &&
+        state.hasKeyword(source, .silenced, catalog)) {
+      return 'it is silenced';
+    }
+    if (trigger.oncePerTurn &&
+        source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
+      return 'it was used in this turn';
+    }
+    if (!state.conditionsMet(
+      trigger.controller,
+      trigger.conditions,
+      catalog,
+      sourceInstanceId: source.instanceId,
+    )) {
+      return 'its conditions no longer hold';
+    }
+    return _canPayCosts(
+              state,
+              trigger.controller,
+              source,
+              trigger.costs,
+              saves: trigger.saves,
+            ) !=
+            null
+        ? 'its cost can no longer be paid'
+        : null;
+  }
+
+  CardInstance _sourceOutOfPlay(PendingTrigger trigger) => CardInstance(
+    instanceId: trigger.sourceInstanceId,
+    cardId: trigger.sourceCardId,
   );
 
   GameState _resolveTrigger(
@@ -559,59 +688,12 @@ extension _Triggers on GameEngine {
     bool ask = false,
   }) {
     var next = state;
-    GameState skipped(String why) {
+    if (_whySkipped(next, trigger) case final why?) {
       _note(next, trigger.sourceCardId, trigger.abilityId, why);
       return next;
     }
-
     final inPlay = next.findInPlay(trigger.sourceInstanceId);
-    final requiresInPlay =
-        !trigger.delayed &&
-        trigger.trigger != .onKO &&
-        trigger.trigger != .lifeTrigger &&
-        trigger.trigger != .counter &&
-        trigger.trigger != .onPlay;
-    if (requiresInPlay && inPlay == null) {
-      return skipped('it has left play');
-    }
-    final source =
-        inPlay?.$2 ??
-        CardInstance(
-          instanceId: trigger.sourceInstanceId,
-          cardId: trigger.sourceCardId,
-        );
-    if (requiresInPlay && source.attachedEnergy < trigger.energyRequired) {
-      return skipped('too little ${catalog.words.energy} is attached');
-    }
-    if (inPlay != null &&
-        !trigger.delayed &&
-        // Another card gave it.
-        trigger.sourceCardId == source.cardId &&
-        next.hasKeyword(source, .silenced, catalog)) {
-      return skipped('it is silenced');
-    }
-    if (trigger.oncePerTurn &&
-        source.usedOncePerTurnAbilityIds.contains(trigger.abilityId)) {
-      return skipped('it was used in this turn');
-    }
-    if (!next.conditionsMet(
-      trigger.controller,
-      trigger.conditions,
-      catalog,
-      sourceInstanceId: source.instanceId,
-    )) {
-      return skipped('its conditions no longer hold');
-    }
-    if (_canPayCosts(
-          next,
-          trigger.controller,
-          source,
-          trigger.costs,
-          saves: trigger.saves,
-        ) !=
-        null) {
-      return skipped('its cost can no longer be paid');
-    }
+    final source = inPlay?.$2 ?? _sourceOutOfPlay(trigger);
     if (ask) {
       return next.copyWith(pendingPrompt: ConfirmAbilityPrompt(trigger));
     }

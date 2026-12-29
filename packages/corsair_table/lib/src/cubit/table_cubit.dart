@@ -1202,7 +1202,7 @@ class TableCubit extends Cubit<TableState> {
     final turns = [state?.turnNumber ?? 0];
     for (final ReplayActionEntry(:actor, :action) in record.actions) {
       if (state != null) {
-        state = engine.applyAction(state, actor, action).valueOrNull;
+        state = engine.replayAction(state, actor, action).valueOrNull;
       }
       turns.add(state?.turnNumber ?? turns.last);
     }
@@ -2526,7 +2526,13 @@ class TableCubit extends Cubit<TableState> {
         LifeTriggerPrompt() => const ResolveLifeTriggerAction(
           activateTrigger: false,
         ),
-        ConfirmAbilityPrompt() => const ConfirmAbilityAction(use: false),
+        ConfirmAbilityPrompt(canRefuse: true) => const ConfirmAbilityAction(
+          use: false,
+        ),
+        ConfirmAbilityPrompt() => const ConfirmAbilityAction(
+          use: true,
+          index: 0,
+        ),
         ChooseOptionPrompt(:final labels) => ChooseOptionAction(
           labels.length - 1,
         ),
