@@ -891,19 +891,38 @@ void main() {
       expect(find.text('5000'), findsOneWidget);
       expect(find.text('Blocker'), findsOneWidget);
 
-      // On top of the trash, too.
-      await pump(
-        CardPile(
-          label: 'Trash',
-          count: 1,
-          words: const GameWords(),
-          width: 80,
-          height: 120,
-          top: baseChar,
-        ),
-      );
-      expect(find.text(baseChar.nameWithId), findsOneWidget);
-      expect(_key('corsair_custom_border'), findsNothing);
+      // On top of the trash and in Life that is face up, too. Only a card of a
+      // voyage has a frame.
+      for (final isMarked in [true, false]) {
+        pictures.mark(number, isMarked: isMarked);
+        for (final face in [
+          CardPile(
+            label: 'Trash',
+            count: 1,
+            words: const GameWords(),
+            width: 80,
+            height: 120,
+            top: baseChar,
+          ),
+          SizedBox(
+            width: 80,
+            height: 112,
+            child: CardFace(
+              card: baseChar,
+              isMine: true,
+              isMarked: true,
+              words: const GameWords(),
+            ),
+          ),
+        ]) {
+          await pump(face);
+          expect(
+            find.text(baseChar.nameWithId),
+            isMarked ? findsOneWidget : findsNothing,
+          );
+          expect(_key('corsair_custom_border'), findsNothing);
+        }
+      }
 
       // Nothing is left from the picture of another card, and what a card got
       // still looks new.
