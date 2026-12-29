@@ -260,6 +260,9 @@ class const _TableEdges({
   /// Where the player takes Energy from, if not with a button.
   required final Widget? pool,
 
+  /// Takes all of the [pool] at once. `null` while there is nothing to take.
+  required final VoidCallback? onTakeAll,
+
   /// Shows the treasures of both, and how many each of them has.
   required final VoidCallback? onOpenTreasures,
   required final Map<PlayerSeat, List<Treasure>> treasures,
@@ -450,9 +453,24 @@ class const _TableEdges({
                 isSmall: _isTight,
               ),
             ),
-          FittedBox(fit: .scaleDown, child: energy),
+          // On a low page, the pool gives up some of its room for its button.
+          if (isBottom)
+            Flexible(
+              child: FittedBox(fit: .scaleDown, child: energy),
+            )
+          else
+            FittedBox(fit: .scaleDown, child: energy),
           if (isBottom && pool == null && active.isPlaying)
             ?_giveButton(context, active, catalog, isInk: true),
+          // Always there and as high, so that nothing moves.
+          if (isBottom && pool != null)
+            SizedBox(
+              height: 48,
+              child: FittedBox(
+                fit: .scaleDown,
+                child: _takeAllButton(onTakeAll),
+              ),
+            ),
           if (_treasureCount(board.seat) case final count?
               when isBottom || _treasureList(context) == null)
             FittedBox(

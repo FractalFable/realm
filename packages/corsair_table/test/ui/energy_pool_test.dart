@@ -267,6 +267,68 @@ void main() {
     expect(given(), isEmpty);
   });
 
+  testWidgets('one click takes all, and the next one gives it to a card', (
+    tester,
+  ) async {
+    await show(tester, 8);
+    final all = _key('corsair_take_all_energy');
+    final place = tester.getCenter(all);
+    final pool = tester.getRect(_pool);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (8, 0));
+    // A few sounds stand for all of them, and the last one is the highest.
+    expect(
+      heard.sounds.where((sound) => sound != TableSound.tap),
+      List.filled(5, TableSound.poolBoom),
+    );
+    expect(heard.all.last.$2, takePitchOf(8));
+    // Nothing has moved.
+    expect(tester.getCenter(all), place);
+    expect(tester.getRect(_pool), pool);
+    // There is nothing more to take, and nothing is lost by trying.
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(held(tester), 8);
+    await tester.tapAt(cardOf(tester));
+    await tester.pumpAndSettle();
+    expect(given(), [(charactersOf(.p1)[1].instanceId, 8)]);
+  });
+
+  testWidgets('the key A takes what is left, and Escape puts it back', (
+    tester,
+  ) async {
+    await show(tester, 6);
+    await tester.tap(_pool);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (6, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect((held(tester), inPool(tester)), (0, 6));
+    expect(given(), isEmpty);
+  });
+
+  testWidgets('all of it cannot be taken when there is none, or no pool', (
+    tester,
+  ) async {
+    await show(tester, 0);
+    await tester.tap(_key('corsair_take_all_energy'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect(held(tester), 0);
+    expect((cubit.state as TableActive).attachingEnergy, isFalse);
+    answer(5);
+    looks.look = looks.look.copyWith(energyGiving: .button);
+    await tester.pumpAndSettle();
+    expect(_key('corsair_take_all_energy'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect((cubit.state as TableActive).attachingEnergy, isFalse);
+  });
+
   testWidgets('what is held is one close group, and all of it can be seen', (
     tester,
   ) async {
@@ -716,6 +778,22 @@ void main() {
           repo.sentMessages.whereType<SubmitMatchActionMessage>(),
           isEmpty,
         );
+      });
+    }
+
+    for (final size in const [phone, Size(844, 390), Size(280, 653)]) {
+      testWidgets('a button takes the rest at $size', (tester) async {
+        await show(tester, 7, size: size);
+        final all = _key('corsair_take_all_energy');
+        expect(all, findsNothing);
+        await tester.tap(_pool);
+        await tester.pumpAndSettle();
+        await tester.tap(all);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect((held(tester), inPool(tester)), (7, 0));
+        expect(all, findsNothing);
+        expect(_key('corsair_put_back'), findsOneWidget);
       });
     }
 
