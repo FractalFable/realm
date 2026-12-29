@@ -46,7 +46,7 @@ void main() {
             child: ArenaScreen(
               cardBuilder: (card) => const SizedBox(height: 80),
               onPlay: (_) {},
-              onSaveDeck: (_) {},
+              onSaveDeck: (_) async => true,
             ),
           ),
         ),

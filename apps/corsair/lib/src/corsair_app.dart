@@ -243,7 +243,7 @@ class _CorsairAppState extends State<CorsairApp> {
                 catalog: _activeCatalog,
               ),
               onPlay: _openArenaMatch,
-              onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
+              onSaveDeck: (deck) => _saveDeck(context, deck),
             ),
           ),
           GoRoute(
@@ -822,7 +822,9 @@ class _CorsairAppState extends State<CorsairApp> {
         catalog: arena.engine.catalog,
         deck: match.deck,
         opponentDeck: match.opponentDeck,
-        opponentName: match.opponentDeck.name,
+        opponentName: arena.engine.catalog
+            .require(match.opponentDeck.leaderId)
+            .nameWithId,
         difficulty: match.difficulty,
         terms: match.terms,
         seed: match.seed,
@@ -839,7 +841,8 @@ class _CorsairAppState extends State<CorsairApp> {
     );
   }
 
-  Future<void> _saveDeck(BuildContext context, DeckList deck) async {
+  /// Returns whether it worked, which the player sees either way.
+  Future<bool> _saveDeck(BuildContext context, DeckList deck) async {
     final toasts = RealmToasts.of(context);
     final problem = await _deckBuilderCubit.addDeck(deck);
     toasts.show(
@@ -847,6 +850,7 @@ class _CorsairAppState extends State<CorsairApp> {
           ? '"${deck.name}" is in your decks.'
           : 'The deck was not saved. $problem',
     );
+    return problem == null;
   }
 
   static DeckHelperCubit _newDeckHelperCubit(DeckBuilderCubit decks) =>

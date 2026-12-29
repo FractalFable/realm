@@ -57,33 +57,39 @@ Future<void> chooseWhatLeaves(
         Text(
           '${takes.nameWithId} takes its place, with as many copies as leave.',
         ),
-        ArenaGrid(
-          children: [
-            for (final (card, count) in deckRows(engine.catalog, run.deck))
-              if (copies(card) > 0)
-                ArenaCard(
-                  picture: cardBuilder(card),
-                  tier: engine.tierOf(run, card.id),
-                  captions: ['You have ${counted(count, 'copy', 'copies')}'],
-                  button: ArenaButton(
-                    name: 'corsair_arena_give_${card.id}',
-                    label: 'Replace ${copies(card)}',
-                    semanticsLabel:
-                        'Replace ${counted(copies(card), 'copy', 'copies')} '
-                        'of ${card.nameWithId}',
-                    kind: RealmButton.soft,
-                    onPressed: () {
-                      cubit.act(
-                        // Only for the offer that the player has seen.
-                        (now) => now.steps == run.steps
-                            ? engine.trade(now, takes: takes.id, gives: card.id)
-                            : now,
-                      );
-                      Navigator.pop(context);
-                    },
+        Appearing(
+          child: ArenaGrid(
+            children: [
+              for (final (card, count) in deckRows(engine.catalog, run.deck))
+                if (copies(card) > 0)
+                  ArenaCard(
+                    picture: cardBuilder(card),
+                    tier: engine.tierOf(run, card.id),
+                    captions: ['You have ${counted(count, 'copy', 'copies')}'],
+                    button: ArenaButton(
+                      name: 'corsair_arena_give_${card.id}',
+                      label: 'Replace ${copies(card)}',
+                      semanticsLabel:
+                          'Replace ${counted(copies(card), 'copy', 'copies')} '
+                          'of ${card.nameWithId}',
+                      kind: RealmButton.soft,
+                      onPressed: () {
+                        cubit.act(
+                          // Only for the offer that the player has seen.
+                          (now) => now.steps == run.steps
+                              ? engine.trade(
+                                  now,
+                                  takes: takes.id,
+                                  gives: card.id,
+                                )
+                              : now,
+                        );
+                        Navigator.pop(context);
+                      },
+                    ),
                   ),
-                ),
-          ],
+            ],
+          ),
         ),
       ],
     );

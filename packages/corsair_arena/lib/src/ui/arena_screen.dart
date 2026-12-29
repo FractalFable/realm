@@ -21,7 +21,7 @@ class const ArenaScreen({
   required final void Function(ArenaMatch match) onPlay,
 
   /// Puts the deck of a run into the decks of the player.
-  required final void Function(DeckList deck) onSaveDeck,
+  required final Future<bool> Function(DeckList deck) onSaveDeck,
 
   /// The ID of the match that the player has left in the middle, if any.
   final String? unfinishedMatch,

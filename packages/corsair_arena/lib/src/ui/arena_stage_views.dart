@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -163,41 +165,48 @@ class const ArenaOfferView({
         ),
         Appearing(
           key: ValueKey('${run.seed}/${run.steps}'),
-          child: ArenaGrid(
-            isChoice: true,
-            widest: 330,
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 16,
             children: [
-              for (final (index, card) in offer.cards.indexed)
-                ArenaCard(
-                  picture: cardBuilder(card),
-                  tier: engine.tierOf(run, card.id),
-                  captions: [
-                    if (run.deck[card.id] case final count?)
-                      'You have ${counted(count, 'copy', 'copies')}',
-                  ],
-                  button: ArenaButton(
-                    name: 'corsair_arena_take_$index',
-                    label: 'Take ${engine.copiesOf(run, card.id)}',
-                    semanticsLabel:
-                        'Take ${counted(engine.copiesOf(run, card.id), 'copy', 'copies')} of ${card.nameWithId}',
-                    kind: RealmButton.new,
-                    onPressed: () => _take(context, card),
+              ArenaGrid(
+                isChoice: true,
+                widest: 330,
+                children: [
+                  for (final (index, card) in offer.cards.indexed)
+                    ArenaCard(
+                      picture: cardBuilder(card),
+                      tier: engine.tierOf(run, card.id),
+                      captions: [
+                        if (run.deck[card.id] case final count?)
+                          'You have ${counted(count, 'copy', 'copies')}',
+                      ],
+                      button: ArenaButton(
+                        name: 'corsair_arena_take_$index',
+                        label: 'Take ${engine.copiesOf(run, card.id)}',
+                        semanticsLabel:
+                            'Take ${counted(engine.copiesOf(run, card.id), 'copy', 'copies')} of ${card.nameWithId}',
+                        kind: RealmButton.new,
+                        onPressed: () => _take(context, card),
+                      ),
+                    ),
+                ],
+              ),
+              if (!isDraft)
+                Center(
+                  child: ArenaButton(
+                    name: 'corsair_arena_skip',
+                    label: 'Take None of Them',
+                    kind: RealmButton.quiet,
+                    onPressed: () => cubit.act(
+                      (now) =>
+                          now.steps == run.steps ? engine.skipTrade(now) : now,
+                    ),
                   ),
                 ),
             ],
           ),
         ),
-        if (!isDraft)
-          Center(
-            child: ArenaButton(
-              name: 'corsair_arena_skip',
-              label: 'Take None of Them',
-              kind: RealmButton.quiet,
-              onPressed: () => cubit.act(
-                (now) => now.steps == run.steps ? engine.skipTrade(now) : now,
-              ),
-            ),
-          ),
       ],
     );
     final deck = DeckPanel(
@@ -313,7 +322,7 @@ class const ArenaOverView({
   required final ArenaCubit cubit,
   required final ArenaUnderway state,
   required final ArenaCardBuilder cardBuilder,
-  required final void Function(DeckList deck) onSaveDeck,
+  required final Future<bool> Function(DeckList deck) onSaveDeck,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -350,11 +359,9 @@ class const ArenaOverView({
             ),
             // An unfinished draft is no deck that anybody could play with.
             if (leader != null && run.deckSize >= engine.deckSize)
-              ArenaButton(
-                name: 'corsair_arena_save_deck',
-                label: 'Save to My Decks',
-                icon: RealmIcons.save,
-                onPressed: () => onSaveDeck(
+              _SaveButton(
+                key: ValueKey(run.seed),
+                onSave: () => onSaveDeck(
                   engine.deckOf(run, name: 'Arena: ${leader.nameWithId}'),
                 ),
               ),
@@ -378,4 +385,42 @@ class const ArenaOverView({
       ],
     );
   }
+}
+
+/// Saves the deck once, however often it is tapped.
+class const _SaveButton({
+  /// Returns whether it worked.
+  required final Future<bool> Function() onSave,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends State<_SaveButton> {
+  bool _isBusy = false;
+  bool _isSaved = false;
+
+  Future<void> _save() async {
+    setState(() => _isBusy = true);
+    var isSaved = false;
+    try {
+      isSaved = await widget.onSave();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+          _isSaved = isSaved;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ArenaButton(
+    name: 'corsair_arena_save_deck',
+    label: _isSaved ? 'Saved to My Decks' : 'Save to My Decks',
+    icon: RealmIcons.save,
+    onPressed: _isBusy || _isSaved ? null : () => unawaited(_save()),
+  );
 }

@@ -68,7 +68,10 @@ void main() {
             child: ArenaScreen(
               cardBuilder: (card) => Text(card.name),
               onPlay: played.add,
-              onSaveDeck: saved.add,
+              onSaveDeck: (deck) async {
+                saved.add(deck);
+                return true;
+              },
               unfinishedMatch: unfinishedMatch,
             ),
           ),
@@ -157,6 +160,31 @@ void main() {
     expect(runOf(cubit).deckSize, 50);
   });
 
+  testWidgets('a double tap skips one offer, not two', (tester) async {
+    final cubit = await pump(
+      tester,
+      run: after(engine, drafted(engine), hasWon: false),
+    );
+    await tester.tap(byName('corsair_arena_skip'));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(byName('corsair_arena_skip'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(runOf(cubit).trades, 2);
+  });
+
+  testWidgets('a double tap on a card trades nothing yet', (tester) async {
+    final cubit = await pump(
+      tester,
+      run: after(engine, drafted(engine), hasWon: false),
+    );
+    await tester.tap(byName('corsair_arena_take_0'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 190));
+    await tester.tap(find.textContaining('Replace').first, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(runOf(cubit).trades, 3);
+  });
+
   testWidgets('a match in the middle goes on', (tester) async {
     final run = drafted(engine);
     await pump(tester, run: run);
@@ -175,6 +203,9 @@ void main() {
     expect(runOf(cubit).isOver, isTrue);
 
     await tap(tester, 'corsair_arena_save_deck');
+    await tester.tap(byName('corsair_arena_save_deck'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Saved to My Decks'), findsOneWidget);
     expect(validateDeck(saved.single, engine.catalog), isEmpty);
     expect(saved.single.name, contains('(${runOf(cubit).leaderId})'));
     await tap(tester, 'corsair_arena_again');

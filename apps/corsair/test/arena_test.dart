@@ -81,6 +81,10 @@ void main() {
     expect(active.projectedState.matchId, match.id);
     expect(active.projectedState.p1.leader.cardId, before.leaderId);
     expect(active.projectedState.p2.leader.cardId, match.opponentDeck.leaderId);
+    expect(
+      find.textContaining('(${match.opponentDeck.leaderId})'),
+      findsWidgets,
+    );
 
     // Leaving is not losing, and the same match goes on after a reload.
     await tap(tester, 'corsair_back');
