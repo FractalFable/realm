@@ -126,6 +126,11 @@ class MatchSocketHub(
     }
 
     _send(peer, _snapshotFor(match, room, viewer));
+    for (final seat in PlayerSeat.values) {
+      if (room.graceLeft(seat, clock().toUtc()) case final left?) {
+        _send(peer, _awayFor(seat, left));
+      }
+    }
     if (viewer.seat != null && match.state.isGameOver) {
       unawaited(_onReturnAfterEnd(match, room));
     }
@@ -362,18 +367,11 @@ class MatchSocketHub(
         room.rematchAskedBy.remove(seat);
         _announceRematch(current, room);
       } else if (!room.isSeatConnected(seat)) {
-        final deadline = clock().toUtc().add(disconnectGrace);
-        _broadcast(
-          room,
-          MatchPresenceMessage(
-            seat: seat,
-            connected: false,
-            reconnectDeadlineMs: deadline.millisecondsSinceEpoch,
-          ),
-        );
+        _broadcast(room, _awayFor(seat, disconnectGrace));
         room.startGraceTimer(
           seat,
           disconnectGrace,
+          clock().toUtc(),
           () => unawaited(_onGraceExpired(match.meta.id, seat)),
         );
       }
@@ -381,6 +379,13 @@ class MatchSocketHub(
 
     _dropIfEmpty(match.meta.id, room);
   }
+
+  static MatchPresenceMessage _awayFor(PlayerSeat seat, Duration left) =>
+      MatchPresenceMessage(
+        seat: seat,
+        connected: false,
+        reconnectRemainingMs: left.inMilliseconds,
+      );
 
   void _dropIfEmpty(String matchId, _MatchRoom room) {
     if (room.isEmpty) {
@@ -440,6 +445,7 @@ class MatchSocketHub(
     }
     room.cancelAllTimers();
     _broadcastSnapshots(match, room);
+    _announceRematch(match, room);
     _dropIfEmpty(matchId, room);
   }
 
@@ -573,6 +579,7 @@ final class _MatchRoom {
 
   final Set<_ConnectedPeer> peers = {};
   final Map<PlayerSeat, Timer> _graceTimers = {};
+  final Map<PlayerSeat, DateTime> _graceEnds = {};
   final Map<PlayerSeat, DateTime> _lastEmoteBySeat = {};
 
   /// Who wants to play again, now that the match is over.
@@ -600,10 +607,21 @@ final class _MatchRoom {
   void startGraceTimer(
     PlayerSeat seat,
     Duration delay,
+    DateTime now,
     void Function() onExpired,
   ) {
     _graceTimers[seat]?.cancel();
+    _graceEnds[seat] = now.add(delay);
     _graceTimers[seat] = Timer(delay, onExpired);
+  }
+
+  /// How long [seat] may still take to come back, or `null` if nobody waits.
+  Duration? graceLeft(PlayerSeat seat, DateTime now) {
+    final end = _graceTimers.containsKey(seat) ? _graceEnds[seat] : null;
+    if (end == null) {
+      return null;
+    }
+    return now.isBefore(end) ? end.difference(now) : Duration.zero;
   }
 
   void cancelGraceTimer(PlayerSeat seat) {

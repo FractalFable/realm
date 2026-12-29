@@ -96,7 +96,7 @@ void main() {
         ..connectError = Exception('gone')
         ..emitDisconnect();
       await pumpEventQueue();
-      expect(table().errorBanner, contains('Connection lost'));
+      expect(table().errorBanner, contains('The connection is lost'));
       expect(table().rematch, isNull);
     });
   });

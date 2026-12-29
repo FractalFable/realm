@@ -398,7 +398,7 @@ Future<int> _runMatch({
         final off1 = await v1.nextPresence(connected: false);
         final offSpec = await vSpec.nextPresence(connected: false);
         expect(off1.seat, PlayerSeat.p2);
-        expect(off1.reconnectDeadlineMs, isNotNull);
+        expect(off1.reconnectRemainingMs, isNotNull);
         expect(offSpec.seat, PlayerSeat.p2);
 
         await v2.reconnect();
@@ -567,7 +567,7 @@ void main() {
     final off1 = await v1.nextPresence(connected: false);
     final offSpec = await vSpec.nextPresence(connected: false);
     expect(off1.seat, PlayerSeat.p2);
-    expect(off1.reconnectDeadlineMs, isNotNull);
+    expect(off1.reconnectRemainingMs, isNotNull);
     expect(offSpec.seat, PlayerSeat.p2);
 
     final (_, forfeit1) = await v1.nextSnapshot();

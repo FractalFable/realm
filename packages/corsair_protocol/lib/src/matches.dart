@@ -291,7 +291,7 @@ sealed class MatchServerMessage {
         'presence' => MatchPresenceMessage(
           seat: PlayerSeat.fromName(json['seat']! as String),
           connected: json['connected']! as bool,
-          reconnectDeadlineMs: json['reconnectDeadlineMs'] as int?,
+          reconnectRemainingMs: json['reconnectRemainingMs'] as int?,
         ),
         'emote' => MatchEmoteMessage(
           seat: PlayerSeat.fromName(json['seat']! as String),
@@ -385,14 +385,17 @@ final class const MatchActionRejectedMessage({
 final class const MatchPresenceMessage({
   required final PlayerSeat seat,
   required final bool connected,
-  final int? reconnectDeadlineMs,
+
+  /// How long they may still take to come back, from when the message was sent.
+  /// Not a point in time, because the clocks of devices differ.
+  final int? reconnectRemainingMs,
 }) extends MatchServerMessage {
   @override
   Map<String, Object?> toJson() => {
     'type': 'presence',
     'seat': seat.name,
     'connected': connected,
-    if (reconnectDeadlineMs != null) 'reconnectDeadlineMs': reconnectDeadlineMs,
+    'reconnectRemainingMs': ?reconnectRemainingMs,
   };
 }
 
