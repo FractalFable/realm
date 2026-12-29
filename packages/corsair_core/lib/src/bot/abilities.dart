@@ -130,7 +130,7 @@ extension _BotAbilities on SoloBot {
     }
     final remainingEnergy = board.activeEnergy - energySpent;
     for (final card in board.hand) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       if (state.playCost(seat, card, catalog) > remainingEnergy) {
         continue;
       }
@@ -206,7 +206,7 @@ extension _BotAbilities on SoloBot {
       }
     }
     for (final card in [board.leader, ...board.characters, ?board.stage]) {
-      for (final ability in catalog.require(card.cardId).abilities) {
+      for (final ability in catalog.of(card).abilities) {
         if (ability.trigger == .activateMain &&
             ability.oncePerTurn &&
             ability.costs.isEmpty) {
@@ -243,7 +243,7 @@ extension _BotAbilities on SoloBot {
     };
     var returns = false;
     for (final card in board.hand) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final cost = state.playCost(seat, card, catalog);
       if (def.type == .character &&
           cost > board.activeEnergy &&
@@ -279,7 +279,7 @@ extension _BotAbilities on SoloBot {
               state,
               seat,
               source.instanceId,
-              catalog.require(source.cardId),
+              catalog.of(source),
               ability.effects,
             ),
             sourceInstanceId: source.instanceId,

@@ -726,7 +726,7 @@ String cardsChecksum(CardCatalog catalog, Iterable<DeckList> decks) {
 /// This makes a match log useful without the cards it was played with.
 Map<String, Object?> describeTable(CardCatalog catalog, GameState state) {
   final engine = GameEngine(catalog, writesLog: false);
-  String name(CardInstance card) => catalog.require(card.cardId).nameWithId;
+  String name(CardInstance card) => catalog.of(card).nameWithId;
   String inPlay(PlayerSeat seat, CardInstance card) =>
       '${name(card)} [${card.instanceId}], '
       '${state.effectivePower(seat, card, catalog)} power, '

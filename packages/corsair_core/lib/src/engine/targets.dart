@@ -43,7 +43,7 @@ extension _Targets on GameEngine {
       KoTargetEffect() => [
         for (final id in found)
           if (state.findInPlay(id) case (_, final card)
-              when catalog.require(card.cardId).type == .character &&
+              when catalog.of(card).type == .character &&
                   (effect.target.onlyIds != null ||
                       !state.hasKeyword(card, .steadfast, catalog)))
             id,
@@ -74,8 +74,8 @@ extension _Targets on GameEngine {
           for (final card in state.boardOf(controller).trash) (card, false),
         ])
           if (found.contains(card.instanceId) &&
-              catalog.require(card.cardId).type == .event &&
-              catalog.require(card.cardId).abilitiesFor(.onPlay).isNotEmpty &&
+              catalog.of(card).type == .event &&
+              catalog.of(card).abilitiesFor(.onPlay).isNotEmpty &&
               state.mayPlay(controller, card, catalog, fromHand: inHand))
             card.instanceId,
       ],
@@ -183,7 +183,7 @@ extension _Targets on GameEngine {
   /// The end of a sentence that says which card it is about, if [id] is one.
   String _forCard(GameState state, String? id) =>
       switch (id == null ? null : _findCard(state, id)) {
-        (_, final card) => ' for ${catalog.require(card.cardId).nameWithId}',
+        (_, final card) => ' for ${catalog.of(card).nameWithId}',
         null => '',
       };
 
@@ -206,7 +206,7 @@ extension _Targets on GameEngine {
     String abilityId,
   ) => switch (_findCard(state, sourceInstanceId)) {
     (final owner, final card)
-        when catalog.require(card.cardId).type == .character &&
+        when catalog.of(card).type == .character &&
             !_isLifeTrigger(card, sourceInstanceId, abilityId) =>
       owner,
     _ => null,
@@ -223,7 +223,7 @@ extension _Targets on GameEngine {
       steps,
       ids,
       cost: cards.fold(0, (sum, c) => sum + state.effectiveCost(c, catalog)),
-      colors: {for (final c in cards) ...catalog.require(c.cardId).colors},
+      colors: {for (final c in cards) ...catalog.of(c).colors},
     );
   }
 
@@ -236,10 +236,7 @@ extension _Targets on GameEngine {
     steps,
     ids.length,
     ids: ids,
-    names: {
-      for (final card in _cardsOf(state, ids))
-        ...catalog.require(card.cardId).names,
-    },
+    names: {for (final card in _cardsOf(state, ids)) ...catalog.of(card).names},
   );
 
   /// The card [id] that [effect] could play. Only one that says so looks at the

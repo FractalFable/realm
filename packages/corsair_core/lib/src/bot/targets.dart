@@ -276,7 +276,7 @@ extension _BotTargets on SoloBot {
         ...state.boardOf(prompt.controller).hand,
         ...state.boardOf(prompt.controller).trash,
       ])
-        card.instanceId: catalog.require(card.cardId),
+        card.instanceId: catalog.of(card),
     };
     final source = cards[prompt.sourceInstanceId];
     if (source == null) {
@@ -334,7 +334,7 @@ extension _BotTargets on SoloBot {
         if (card == null) {
           continue;
         }
-        final def = catalog.require(card.cardId);
+        final def = catalog.of(card);
         total += (def.cost ?? 0) * 1000 + def.counter + (def.power ?? 0) ~/ 10;
       }
       if (total < lowestValue) {
@@ -349,7 +349,7 @@ extension _BotTargets on SoloBot {
   List<String> _byWorth(GameState state, PlayerSeat seat, List<String> ids) {
     final board = state.boardOf(seat);
     int worth(CardInstance card) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       return (def.cost ?? 0) * 1200 + (def.power ?? 0) ~/ 10;
     }
 
@@ -382,7 +382,7 @@ extension _BotTargets on SoloBot {
       if (card == null) {
         continue;
       }
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final score =
           (def.cost ?? 0) * 1200 +
           (def.power ?? 0) ~/ 10 +
@@ -462,7 +462,7 @@ extension _BotTargets on SoloBot {
     CardInstance card,
     EffectStep effect,
   ) {
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     final power = state.effectivePower(seat, card, catalog);
     bool has(CardKeyword keyword) => state.hasKeyword(card, keyword, catalog);
     final canAttack = _canAttackThisTurn(state, card);

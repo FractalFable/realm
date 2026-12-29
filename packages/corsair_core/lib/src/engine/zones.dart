@@ -131,10 +131,19 @@ extension _Zones on GameEngine {
   /// [state] without [card] in the hand, trash, Life, or play area of [owner].
   GameState _take(GameState state, PlayerSeat owner, CardInstance card) {
     final b = state.boardOf(owner);
-    List<CardInstance> without(List<CardInstance> cards) => [
-      for (final c in cards)
-        if (c.instanceId != card.instanceId) c,
-    ];
+    // `null` where it is not, so that this place stays as it is.
+    List<CardInstance>? without(List<CardInstance> cards) {
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].instanceId == card.instanceId) {
+          return [
+            for (final c in cards)
+              if (c.instanceId != card.instanceId) c,
+          ];
+        }
+      }
+      return null;
+    }
+
     return state.withBoard(
       owner,
       b.copyWith(
@@ -207,7 +216,7 @@ extension _Zones on GameEngine {
       state.mayPlay(controller, card, catalog, fromHand: fromHand) &&
       !(fromHand &&
           state.hasKeywordWhereItIs(card, .notPlayedByEffects, catalog)) &&
-      switch (catalog.require(card.cardId).type) {
+      switch (catalog.of(card).type) {
         .character =>
           _rules.fullBoard == .replace ||
               state.boardOf(controller).characters.length + others <
@@ -234,12 +243,12 @@ extension _Zones on GameEngine {
       turnPlayed: next.turnNumber,
       rested:
           rested ||
-          catalog.require(card.cardId).type == .character &&
+          catalog.of(card).type == .character &&
               next.leaderHas(controller, .playsRested, catalog),
       attachedEnergy: 0,
       usedOncePerTurnAbilityIds: const {},
     );
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     next = next.withBoard(
       controller,
       def.type == .stage
@@ -360,7 +369,7 @@ extension _Zones on GameEngine {
         kind: 'play',
         sourceInstanceId: played.instanceId,
         message:
-            '${controller.name.toUpperCase()} played ${catalog.require(played.cardId).nameWithId} from ${catalog.words.trash}.',
+            '${controller.name.toUpperCase()} played ${catalog.of(played).nameWithId} from ${catalog.words.trash}.',
         explained: {played.instanceId},
       );
       next = _asNewCard(next, played);
@@ -458,7 +467,7 @@ extension _Zones on GameEngine {
         continue;
       }
       final (seat, card) = found;
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       if (def.type != .character) {
         continue;
       }
@@ -489,7 +498,7 @@ extension _Zones on GameEngine {
         kind: 'ko',
         targetInstanceIds: [card.instanceId],
         message:
-            "${seat.name.toUpperCase()}'s ${catalog.require(card.cardId).nameWithId} "
+            "${seat.name.toUpperCase()}'s ${catalog.of(card).nameWithId} "
             "was K.O.'d.",
         explained: {card.instanceId},
       );

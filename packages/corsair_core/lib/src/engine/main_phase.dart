@@ -81,7 +81,7 @@ extension _MainPhase on GameEngine {
       targetInstanceIds: [target.instanceId],
       message:
           '${actor.name.toUpperCase()} attached ${action.amount} '
-          '${catalog.words.energy} to ${catalog.require(target.cardId).nameWithId}'
+          '${catalog.words.energy} to ${catalog.of(target).nameWithId}'
           '${_powerNow(next, target.instanceId)}.',
       explainsEnergy: true,
     );
@@ -104,7 +104,7 @@ extension _MainPhase on GameEngine {
     }
 
     final card = board.hand[handIdx];
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     if (!state.mayPlay(actor, card, catalog, fromHand: true)) {
       return EngineErr(
         RuleError(
@@ -271,7 +271,7 @@ extension _MainPhase on GameEngine {
       );
     }
     final card = found.$2;
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     CardAbility? ability;
     for (final candidate in def.abilitiesFor(.activateMain)) {
       if (candidate.id == action.abilityId) {

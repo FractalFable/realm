@@ -42,7 +42,7 @@ extension _BotPrompts on SoloBot {
     var oddCostCount = 0;
     var evenCostCount = 0;
     for (final card in board.deck) {
-      final cost = catalog.require(card.cardId).cost ?? 0;
+      final cost = catalog.of(card).cost ?? 0;
       if (cost <= 0) {
         continue;
       }
@@ -70,7 +70,7 @@ extension _BotPrompts on SoloBot {
     final board = state.boardOf(seat);
     var hasEarlyPlay = false;
     for (final card in board.hand) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final cost = def.cost ?? 99;
       if ((def.type == .character || def.type == .stage) && cost <= 3) {
         hasEarlyPlay = true;
@@ -211,8 +211,7 @@ extension _BotPrompts on SoloBot {
     final owner = state.boardOf(prompt.owner);
     final energy = owner.totalEnergy - owner.energyDeck;
     final cards = {
-      for (final card in prompt.cards)
-        card.instanceId: catalog.require(card.cardId),
+      for (final card in prompt.cards) card.instanceId: catalog.of(card),
     };
     int worth(CardDefinition def, {required bool asLife}) =>
         _cardWorth(def, energy) +
@@ -279,7 +278,7 @@ extension _BotPrompts on SoloBot {
               state,
               controller,
               source.instanceId,
-              catalog.require(source.cardId),
+              catalog.of(source),
               effects,
             ),
             sourceInstanceId: source.instanceId,
@@ -308,7 +307,7 @@ extension _BotPrompts on SoloBot {
       ...state.cardsInPlay(seat),
       ...state.boardOf(seat).trash,
     ]) {
-      if (catalog.require(card.cardId).cost case final cost?) {
+      if (catalog.of(card).cost case final cost?) {
         seen[cost] = (seen[cost] ?? 0) + 1;
       }
     }
@@ -468,7 +467,7 @@ extension _BotPrompts on SoloBot {
 
   int _worthOf(GameState state, PlayerSeat seat, CardInstance card) =>
       state.effectivePower(seat, card, catalog) +
-      (catalog.require(card.cardId).cost ?? 0) * 1200;
+      (catalog.of(card).cost ?? 0) * 1200;
 
   /// What [seat] loses to pay for [trigger], which keeps [saved].
   int _priceOf(
@@ -542,7 +541,7 @@ extension _BotPrompts on SoloBot {
       if (card == null) {
         continue;
       }
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       for (final ability in def.abilitiesFor(.lifeTrigger)) {
         if (!state.conditionsMet(
               seat,
@@ -813,7 +812,7 @@ extension _BotPrompts on SoloBot {
     CardInstance lifeCard,
     List<GameAction> legal,
   ) {
-    final def = catalog.require(lifeCard.cardId);
+    final def = catalog.of(lifeCard);
     final triggers = def.abilitiesFor(.lifeTrigger);
     final shouldActivate =
         triggers.isNotEmpty &&
@@ -869,7 +868,7 @@ extension _BotPrompts on SoloBot {
       if (card == null) {
         continue;
       }
-      final worth = _cardWorth(catalog.require(card.cardId), totalEnergy);
+      final worth = _cardWorth(catalog.of(card), totalEnergy);
       final score = isLost ? -worth : worth;
       if (score > (bestScore ?? (isLost ? score - 1 : -1))) {
         bestScore = score;

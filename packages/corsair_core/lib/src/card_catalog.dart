@@ -7,6 +7,7 @@ import 'card_prices.dart';
 import 'deck.dart';
 import 'ex02_pack.dart';
 import 'game_rules.dart';
+import 'game_state.dart' show CardInstance;
 import 'game_words.dart';
 import 'json_fields.dart';
 import 'learning/learning_path.dart';
@@ -391,7 +392,7 @@ class CardDefinition {
     );
   }
 
-  const CardDefinition._({
+  CardDefinition._({
     required this.id,
     required this.baseCardId,
     required this.name,
@@ -575,14 +576,17 @@ class CardDefinition {
 
   /// The [id] without the upgrades of a voyage: `EX01-003` for
   /// `EX01-003+SHARP`.
-  String get printedId => id.split('+').first;
+  late final String printedId = id.split('+').first;
 
   /// The [name] and the [printedId], because many cards have the same name.
-  String get nameWithId => '$name ($printedId)';
+  late final String nameWithId = '$name ($printedId)';
 
   /// Its [name], and those that it has, too.
-  Iterable<String> get names => [name]
-      .followedBy(rules.whereType<AlsoNamedEffect>().expand((e) => e.names));
+  late final List<String> names = List.unmodifiable([
+    name,
+    for (final rule in rules)
+      if (rule is AlsoNamedEffect) ...rule.names,
+  ]);
 
   /// The rules that this card brings along, whatever happens in a match.
   Iterable<CardRuleEffect> get rules => abilities
@@ -609,8 +613,6 @@ class CardDefinition {
     TargetFilter filter, {
     Set<CardAttribute> moreAttributes = const {},
   }) {
-    bool has(CardAttribute? attribute) =>
-        attributes.contains(attribute) || moreAttributes.contains(attribute);
     if (filter.cardTypes.isNotEmpty && !filter.cardTypes.contains(type) ||
         filter.requiredColor != null &&
             !colors.contains(filter.requiredColor) ||
@@ -620,28 +622,33 @@ class CardDefinition {
         filter.names.isNotEmpty && !names.any(filter.names.contains) ||
         filter.excludedNames.isNotEmpty &&
             names.any(filter.excludedNames.contains) ||
-        filter.withoutColors.any(colors.contains) ||
-        filter.requiredAttribute != null && !has(filter.requiredAttribute) ||
+        filter.withoutColors.isNotEmpty &&
+            filter.withoutColors.any(colors.contains) ||
+        filter.requiredAttribute != null &&
+            !attributes.contains(filter.requiredAttribute) &&
+            !moreAttributes.contains(filter.requiredAttribute) ||
         filter.hasLifeTrigger != null &&
             hasLifeTrigger != filter.hasLifeTrigger ||
         filter.withoutEffect && hasEffect ||
         filter.withoutCounter && counter > 0 ||
         filter.withoutTrigger != null &&
             abilitiesFor(filter.withoutTrigger!).isNotEmpty ||
-        filter.withoutAttribute != null && has(filter.withoutAttribute) ||
+        filter.withoutAttribute != null &&
+            (attributes.contains(filter.withoutAttribute) ||
+                moreAttributes.contains(filter.withoutAttribute)) ||
         filter.multicolored && colors.length < 2) {
       return false;
     }
-    if (filter.traitContains case final text?
-        when !traits.any((trait) => trait.contains(text))) {
+    if (filter.traitContains case final text? when !_hasTraitWith(text)) {
       return false;
     }
-    if (filter.withoutTraitContains case final text?
-        when traits.any((trait) => trait.contains(text))) {
+    if (filter.withoutTraitContains case final text? when _hasTraitWith(text)) {
       return false;
     }
     return _isWithin(cost, filter.minBaseCost, filter.maxBaseCost);
   }
+
+  bool _hasTraitWith(String text) => traits.any((t) => t.contains(text));
 
   /// Whether a deck can have as many copies as fit.
   bool get isUnlimited => rules.any((e) => e is AnyNumberInDeckEffect);
@@ -651,11 +658,11 @@ class CardDefinition {
       effectText.trim().isNotEmpty && abilities.isEmpty && keywords.isEmpty;
 
   /// Whether this card may do something when it is lost as Life.
-  bool get hasLifeTrigger =>
+  late final bool hasLifeTrigger =
       triggerText.trim().isNotEmpty || abilitiesFor(.lifeTrigger).isNotEmpty;
 
   /// Whether this card has any rules text besides a life trigger.
-  bool get hasEffect =>
+  late final bool hasEffect =
       effectText.trim().isNotEmpty ||
       keywords.isNotEmpty ||
       abilities.any((a) => a.trigger != .lifeTrigger);
@@ -679,7 +686,12 @@ class CardDefinition {
   };
 
   /// Returns whether this card has [keyword].
-  bool hasKeyword(CardKeyword keyword) => keywords.contains(keyword);
+  bool hasKeyword(CardKeyword keyword) => _hasKeyword[keyword.index];
+
+  /// [keywords] by position, because a bot asks for them millions of times.
+  late final List<bool> _hasKeyword = [
+    for (final keyword in CardKeyword.values) keywords.contains(keyword),
+  ];
 
   /// Whether any ability on this card matches [trigger].
   bool hasAbilityFor(AbilityTrigger trigger) {
@@ -692,12 +704,26 @@ class CardDefinition {
   }
 
   /// Returns all abilities on this card matching [trigger].
-  List<CardAbility> abilitiesFor(AbilityTrigger trigger) => [
-    for (final ability in abilities) ...[
-      if (ability.trigger == trigger) ability,
-      if (ability.orTrigger == trigger) ?ability.other,
-    ],
-  ];
+  List<CardAbility> abilitiesFor(AbilityTrigger trigger) => abilities.isEmpty
+      ? const []
+      : _abilitiesFor[trigger.index] ??= List.unmodifiable([
+          for (final ability in abilities) ...[
+            if (ability.trigger == trigger) ability,
+            if (ability.orTrigger == trigger) ?ability.other,
+          ],
+        ]);
+
+  /// What [abilitiesFor] has found, by the position of the trigger. A bot asks
+  /// for it millions of times.
+  late final List<List<CardAbility>?> _abilitiesFor = List.filled(
+    AbilityTrigger.values.length,
+    null,
+  );
+
+  /// The abilities that count all the time.
+  late final List<CardAbility> continuousAbilities = List.unmodifiable(
+    abilities.where((ability) => ability.trigger == .continuous),
+  );
 
   /// [conditions] and those within them.
   static Iterable<AbilityCondition> _flatten(
@@ -2298,7 +2324,7 @@ class CardCatalog {
     rules: json.containsKey('rules') ? GameRules.fromJson(json['rules']) : null,
   );
 
-  const CardCatalog._({
+  CardCatalog._({
     required this.manifest,
     required this.rules,
     required this.packs,
@@ -2410,14 +2436,14 @@ class CardCatalog {
       leader.rules.whereType<FaceUpLifeEffect>().firstOrNull?.to ?? .hand;
 
   /// Whether any card asks if a hand was trashed in this turn.
-  bool get remembersTrashedHands => _trashedHands[this] ??= byId.values.any(
+  late final bool remembersTrashedHands = byId.values.any(
     (card) =>
         jsonEncode([for (final ability in card.abilities) ability.toJson()])
             .contains('"handTrashedThisTurn"'),
   );
 
   /// What cards here ask about the turn, so that a match remembers it.
-  Set<TurnEvent> get remembers => _remembers[this] ??= {
+  late final Set<TurnEvent> remembers = {
     for (final card in byId.values)
       for (final ability in card.abilities) ..._turnEventsIn(ability.toJson()),
   };
@@ -2544,20 +2570,14 @@ class CardCatalog {
 
   final Map<String, CardPackManifest> _packByCardId;
 
-  static final _continuous = Expando<bool>();
-  static final _keywordsInUse = Expando<Set<CardKeyword>>();
-  static final _triggersInUse = Expando<Set<AbilityTrigger>>();
-  static final _trashedHands = Expando<bool>();
-  static final _remembers = Expando<Set<TurnEvent>>();
-
   /// Whether any card has a continuous ability. Matches without one skip the
   /// search for them.
-  bool get hasContinuousAbilities => _continuous[this] ??= byId.values.any(
+  late final bool hasContinuousAbilities = byId.values.any(
     (card) => card.abilities.any((a) => a.trigger == .continuous),
   );
 
   /// The keywords that cards here have or can give to others.
-  Set<CardKeyword> get keywordsInUse => _keywordsInUse[this] ??= {
+  late final Set<CardKeyword> keywordsInUse = {
     for (final card in byId.values) ...[
       ...card.keywords,
       for (final ability in card.abilities)
@@ -2566,12 +2586,15 @@ class CardCatalog {
     ],
   };
 
+  /// Whether any card here can take the abilities of others away.
+  late final bool canSilence = keywordsInUse.contains(CardKeyword.silenced);
+
   /// The costs that cards here have, from the lowest.
   List<int> get costs =>
       {for (final card in byId.values) ?card.cost}.toList()..sort();
 
   /// The triggers that abilities here have. A match looks for no others.
-  Set<AbilityTrigger> get triggersInUse => _triggersInUse[this] ??= {
+  late final Set<AbilityTrigger> triggersInUse = {
     for (final card in byId.values)
       for (final ability in card.abilities) ...[
         ability.trigger,
@@ -2601,6 +2624,9 @@ class CardCatalog {
     }
     return null;
   }
+
+  /// The definition of [card], as [require] finds it.
+  CardDefinition of(CardInstance card) => card.definitionIn(this);
 
   /// Looks up a card and throws [StateError] if missing.
   CardDefinition require(String cardId) {

@@ -86,28 +86,30 @@ extension _Log on GameEngine {
           explainsEnergy: explainsEnergy,
         );
 
-  String _namesOf(List<CardInstance> cards) => joinInWords([
-    for (final c in cards) catalog.require(c.cardId).nameWithId,
-  ]);
+  String _namesOf(List<CardInstance> cards) => !writesLog
+      ? ''
+      : joinInWords([for (final c in cards) catalog.of(c).nameWithId]);
 
   /// The card [id] in play with its power, as in "Name (AB01-001, 5000)".
-  String _withPower(GameState state, String id) =>
-      switch (state.findInPlay(id)) {
-        (final seat, final card) => switch (catalog.require(card.cardId)) {
-          final def =>
-            '${def.name} (${def.printedId}, '
-                '${state.effectivePower(seat, card, catalog)})',
-        },
-        null => 'a card',
-      };
+  String _withPower(GameState state, String id) => !writesLog
+      ? ''
+      : switch (state.findInPlay(id)) {
+          (final seat, final card) => switch (catalog.of(card)) {
+            final def =>
+              '${def.name} (${def.printedId}, '
+                  '${state.effectivePower(seat, card, catalog)})',
+          },
+          null => 'a card',
+        };
 
-  String _powerNow(GameState state, String id) =>
-      switch (state.findInPlay(id)) {
-        (final seat, final card) =>
-          '. ${catalog.require(card.cardId).nameWithId} now has '
-              '${state.effectivePower(seat, card, catalog)} power',
-        null => '',
-      };
+  String _powerNow(GameState state, String id) => !writesLog
+      ? ''
+      : switch (state.findInPlay(id)) {
+          (final seat, final card) =>
+            '. ${catalog.of(card).nameWithId} now has '
+                '${state.effectivePower(seat, card, catalog)} power',
+          null => '',
+        };
 
   /// What the log calls an ability with [trigger].
   String _abilityNameOf(AbilityTrigger trigger) => switch (trigger) {

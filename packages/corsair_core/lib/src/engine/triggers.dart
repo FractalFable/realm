@@ -96,7 +96,11 @@ extension _Triggers on GameEngine {
     AbilityTrigger timing, [
     _Happening? event,
   ]) {
-    final def = catalog.require(source.cardId);
+    final def = catalog.of(source);
+    // Most cards have none, and nothing gave them one.
+    if (!def.hasAbilityFor(timing) && state.keywordModifiers.isEmpty) {
+      return const [];
+    }
     final out = <PendingTrigger>[];
     final given = [
       for (final m in state.keywordModifiers)
@@ -181,10 +185,16 @@ extension _Triggers on GameEngine {
     PlayerSeat seat,
     AbilityTrigger timing, [
     _Happening? event,
-  ]) => [
-    for (final source in state.cardsInPlay(seat))
-      ..._collectCardTriggers(state, seat, source, timing, event),
-  ];
+  ]) {
+    List<PendingTrigger>? found;
+    for (final source in state.cardsInPlay(seat)) {
+      final more = _collectCardTriggers(state, seat, source, timing, event);
+      if (more.isNotEmpty) {
+        (found ??= []).addAll(more);
+      }
+    }
+    return found ?? const [];
+  }
 
   /// Queues the abilities in play that react to [event] with [timing].
   GameState _react(GameState state, AbilityTrigger timing, _Happening event) =>
@@ -227,12 +237,9 @@ extension _Triggers on GameEngine {
         .onPlay,
       ))
         // What reacts to an Event waits until the Event is done.
-        if (catalog.require(card.cardId).type == .event)
-          trigger.asNext
-        else
-          trigger,
+        if (catalog.of(card).type == .event) trigger.asNext else trigger,
     ]);
-    return switch (catalog.require(card.cardId).type) {
+    return switch (catalog.of(card).type) {
       .character => _react(
         next,
         .onCharacterPlayed,
@@ -264,7 +271,7 @@ extension _Triggers on GameEngine {
               what: what,
               seat: seat,
               cardId: card.instanceId,
-              cost: catalog.require(card.cardId).cost ?? 0,
+              cost: catalog.of(card).cost ?? 0,
             ),
           },
         );
@@ -744,7 +751,7 @@ extension _Triggers on GameEngine {
       hidden: isPublic
           ? null
           : '${_abilityNameOf(trigger.trigger)} of '
-                '${catalog.require(source.cardId).nameWithId} happened.',
+                '${catalog.of(source).nameWithId} happened.',
       hiddenFor: trigger.controller,
       abilityId: isPublic ? trigger.abilityId : null,
     );
