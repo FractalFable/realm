@@ -278,7 +278,10 @@ extension _Costs on GameEngine {
     required List<EffectStep> effects,
     String? saves,
   }) {
-    final countsCards = areAboutPaidCards(effects);
+    if (costs.isEmpty) {
+      return const [];
+    }
+    late final countsCards = areAboutPaidCards(effects);
     EffectStep fixed(CardsCost cost) {
       final ids = _payable(
         state,

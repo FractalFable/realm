@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:corsair_core/src/ability.dart';
 import 'package:corsair_core/src/card_catalog.dart';
 import 'package:corsair_core/src/deck.dart';
+import 'package:corsair_core/src/game_state.dart';
 import 'package:corsair_core/src/rng.dart';
 import 'package:corsair_core/src/starter_pack.dart';
 import 'package:test/test.dart';
@@ -975,5 +976,33 @@ ${[for (var i = 2; i <= 13; i++) '4xTST-${i.toString().padLeft(3, '0')}'].join('
       expect(shuffled1, isNot(equals(shuffledDiff)));
       expect(List<int>.of(shuffled1)..sort(), equals(input));
     });
+  });
+
+  test('a card is found anew in each catalog, also after one lacks it', () {
+    CardCatalog named(String name, {String id = 'TST-001'}) =>
+        CardCatalog.fromManifest(
+          CardPackManifest(
+            packId: 'test',
+            name: 'Test',
+            version: '1',
+            cards: [
+              CardDefinition(
+                id: id,
+                name: name,
+                type: .character,
+                colors: const {.red},
+                cost: 1,
+                power: 1000,
+              ),
+            ],
+          ),
+        );
+    final card = CardInstance(instanceId: 'a', cardId: 'TST-001');
+    final lacking = named('Other', id: 'TST-002');
+
+    expect(named('First').of(card).name, 'First');
+    expect(() => lacking.of(card), throwsStateError);
+    expect(() => lacking.of(card), throwsStateError);
+    expect(named('Second').of(card.copyWith(rested: true)).name, 'Second');
   });
 }

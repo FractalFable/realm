@@ -261,7 +261,7 @@ extension _Prompts on GameEngine {
   }) {
     var next = _bumpSeq(state).copyWith(clearPrompt: true);
     final board = next.boardOf(defender);
-    final def = catalog.require(lifeCard.cardId);
+    final def = catalog.of(lifeCard);
 
     if (!activateTrigger) {
       final to = _handFromLife(next, defender, lifeCard);
@@ -616,16 +616,16 @@ extension _Prompts on GameEngine {
       ),
     );
     final coming = toPlay
-        .where((card) => catalog.require(card.cardId).type == .character)
+        .where((card) => catalog.of(card).type == .character)
         .length;
     final taken = {
       if (search != null && search.filter.differentNames)
-        for (final card in toPlay) ...catalog.require(card.cardId).names,
+        for (final card in toPlay) ...catalog.of(card).names,
     };
     final eligible = [
       for (final card in others)
         if (prompt.eligibleInstanceIds.contains(card.instanceId) &&
-            !catalog.require(card.cardId).names.any(taken.contains) &&
+            !catalog.of(card).names.any(taken.contains) &&
             (search == null ||
                 !search.play ||
                 _canPutIntoPlay(
@@ -682,9 +682,7 @@ extension _Prompts on GameEngine {
             : b,
       );
     }
-    final name = picked == null
-        ? ''
-        : catalog.require(picked.cardId).nameWithId;
+    final name = picked == null ? '' : catalog.of(picked).nameWithId;
     final intoLife = !toHand && search.to.isLife;
     // The opponent does not see which one goes face down to Life. They see one
     // for the hand only to know that it fits, so not where every card does.

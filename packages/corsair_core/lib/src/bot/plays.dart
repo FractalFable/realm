@@ -113,7 +113,7 @@ extension _BotPlays on SoloBot {
       if (card == null) {
         continue;
       }
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final cost = state.playCost(seat, card, catalog);
 
       if (def.type == .stage) {
@@ -173,7 +173,7 @@ extension _BotPlays on SoloBot {
             continue;
           }
           final victimCard = victim.$2;
-          final victimDef = catalog.require(victimCard.cardId);
+          final victimDef = catalog.of(victimCard);
           final victimCost = victimDef.cost ?? 0;
           if (victimCard.turnPlayed == state.turnNumber ||
               cost < victimCost + 2 ||
@@ -509,7 +509,7 @@ extension _BotPlays on SoloBot {
               action is PlayCardAction || action is ActivateAbilityAction,
         ) ||
         board.hand.any((card) {
-          final def = catalog.require(card.cardId);
+          final def = catalog.of(card);
           return def.type == .event &&
               (def.cost ?? 0) > 0 &&
               def.cost! <= board.activeEnergy &&

@@ -42,7 +42,7 @@ extension _Battle on GameEngine {
         ),
       );
     }
-    final attackerDef = catalog.require(attacker.cardId);
+    final attackerDef = catalog.of(attacker);
     if (attackerDef.type == .character &&
         state.waitsToAttack(attacker, catalog)) {
       return const EngineErr(
@@ -268,7 +268,7 @@ extension _Battle on GameEngine {
         );
       }
       final card = defenderBoard.hand[idx];
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
 
       // Character Counter (+1000 / +2000 from hand)
       final counter = state.counterOf(card, catalog);
@@ -413,7 +413,7 @@ extension _Battle on GameEngine {
       catalog,
     );
 
-    final targetDef = catalog.require(target.cardId);
+    final targetDef = catalog.of(target);
     final hits =
         attackerPower > defenderPower ||
         attackerPower == defenderPower && _rules.tieHits;
@@ -446,7 +446,7 @@ extension _Battle on GameEngine {
     if (targetDef.type == .character) {
       next = _remember(next, .battledCharacter, battle.attackerSeat, attacker);
     }
-    if (catalog.require(attacker.cardId).type == .character) {
+    if (catalog.of(attacker).type == .character) {
       next = _remember(next, .battledCharacter, battle.defenderSeat, target);
     }
     if (!hits || targetDef.type == .character) {

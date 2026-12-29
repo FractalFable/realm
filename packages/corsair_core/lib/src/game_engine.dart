@@ -725,7 +725,7 @@ class const GameEngine(
       if (battle.step == .counter) {
         final actions = <GameAction>[];
         for (final card in defenderBoard.hand) {
-          final def = catalog.require(card.cardId);
+          final def = catalog.of(card);
           if (state.counterOf(card, catalog) > 0) {
             actions.add(PlayCounterCardAction(handInstanceId: card.instanceId));
           } else if (def.type == .event &&
@@ -755,7 +755,7 @@ class const GameEngine(
         in allowed.contains(RulesAction.play)
             ? board.hand
             : const <CardInstance>[]) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final cost = state.playCost(actor, card, catalog);
       if (board.activeEnergy < cost ||
           !state.mayPlay(actor, card, catalog, fromHand: true)) {
@@ -798,7 +798,7 @@ class const GameEngine(
         in allowed.contains(RulesAction.activate)
             ? state.cardsInPlay(actor)
             : const <CardInstance>[]) {
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       for (final ability in def.abilitiesFor(.activateMain)) {
         if (_canActivateAbility(state, actor, card, ability) == null) {
           actions.add(

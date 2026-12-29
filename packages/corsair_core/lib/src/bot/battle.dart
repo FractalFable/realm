@@ -77,7 +77,7 @@ extension _BotBattle on SoloBot {
     var survivingLowestCost = 999;
     for (final (action, blocker) in blockerActions) {
       final blockerPower = state.effectivePower(seat, blocker, catalog);
-      final blockerCost = catalog.require(blocker.cardId).cost ?? 0;
+      final blockerCost = catalog.of(blocker).cost ?? 0;
       if (blockerPower > attackerPower && blockerCost < survivingLowestCost) {
         survivingLowestCost = blockerCost;
         survivingBlocker = action;
@@ -95,7 +95,7 @@ extension _BotBattle on SoloBot {
     DeclareBlockerAction? bestBlocker;
     var bestValue = 1000000;
     for (final (action, blocker) in blockerActions) {
-      final def = catalog.require(blocker.cardId);
+      final def = catalog.of(blocker);
       final cost = def.cost ?? 0;
       if (isValuableCharacter && !isLethal && cost >= (targetDef.cost ?? 0)) {
         continue;
@@ -117,7 +117,7 @@ extension _BotBattle on SoloBot {
   ) {
     if (!state
         .cardsInPlay(seat.opponent)
-        .any((c) => catalog.require(c.cardId).hasAbilityFor(.onBlockerUsed))) {
+        .any((c) => catalog.of(c).hasAbilityFor(.onBlockerUsed))) {
       return legal;
     }
     final engine = GameEngine(catalog, writesLog: false);
@@ -205,7 +205,7 @@ extension _BotBattle on SoloBot {
       if (card == null) {
         continue;
       }
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final counter = state.counterOf(card, catalog);
       if (counter > 0) {
         charCounters.add((action, counter));
@@ -359,7 +359,7 @@ extension _BotBattle on SoloBot {
     if (target == null || card == null || !_givesAbility(card)) {
       return false;
     }
-    final def = catalog.require(target.cardId);
+    final def = catalog.of(target);
     return board.hand.length >= 2 &&
         !state.leaderHas(seat, .givenAbility, catalog) &&
         state.effectivePower(seat, target, catalog) + (def.cost ?? 0) * 1200 >
@@ -400,7 +400,7 @@ extension _BotBattle on SoloBot {
         continue;
       }
       final card = hand[action.handInstanceId]!;
-      final def = catalog.require(card.cardId);
+      final def = catalog.of(card);
       final counter = state.counterOf(card, catalog);
       if (counter > 0) {
         most += counter;

@@ -49,6 +49,9 @@ extension _Effects on GameEngine {
         abilityId: abilityId,
       );
       void note(String why) {
+        if (!writesLog) {
+          return;
+        }
         if (_findCard(next, sourceInstanceId) case (_, final card)?) {
           _note(next, card.cardId, abilityId, '${step.toJson()['kind']}: $why');
         }
@@ -324,7 +327,7 @@ extension _Effects on GameEngine {
             });
           }
           next = _logRevealed(next, seat, sourceInstanceId, [top]);
-          if (catalog.require(top.cardId).cost == cost) {
+          if (catalog.of(top).cost == cost) {
             return resolve([...effects, ...remaining]);
           }
         case ArrangeCardsEffect(atBottom: true, :final count?, :final owner):
@@ -966,10 +969,10 @@ extension _Effects on GameEngine {
                       'and may use its [${catalog.words.trigger}].'
                 : '${seat.name.toUpperCase()} took 1 ${catalog.words.life} '
                       'into ${_nameOf(to)}'
-                      '${to == .hand ? '' : ': ${catalog.require(top.cardId).nameWithId}'}.',
+                      '${to == .hand ? '' : ': ${catalog.of(top).nameWithId}'}.',
             hidden: hasTrigger || to == .hand
                 ? '${seat.name.toUpperCase()} took 1 ${catalog.words.life}: '
-                      '${catalog.require(top.cardId).nameWithId}.'
+                      '${catalog.of(top).nameWithId}.'
                 : null,
             hiddenFor: seat,
             explained: {top.instanceId},
@@ -1264,7 +1267,7 @@ extension _Effects on GameEngine {
             continue;
           }
           final characters = next.boardOf(controller).characters;
-          if (catalog.require(card.cardId).type == .character &&
+          if (catalog.of(card).type == .character &&
               characters.length >= _rules.maxCharacters) {
             return next.copyWith(
               pendingPrompt: SelectTargetsPrompt(
@@ -1852,7 +1855,7 @@ extension _Effects on GameEngine {
     sourceInstanceId: sourceInstanceId,
     message:
         '${seat.name.toUpperCase()} revealed '
-        '${[for (final c in cards) catalog.require(c.cardId).nameWithId].join(', ')}.',
+        '${[for (final c in cards) catalog.of(c).nameWithId].join(', ')}.',
     revealed: cards,
   );
 
@@ -1896,7 +1899,7 @@ extension _Effects on GameEngine {
         if (board is PlayerBoardState) ...[...board.life, ...board.deck],
       ]) {
         if (card.instanceId == instanceId) {
-          return catalog.require(card.cardId).type;
+          return catalog.of(card).type;
         }
       }
     }
@@ -2114,7 +2117,7 @@ extension _Effects on GameEngine {
       kind: 'ability',
       message:
           '${seat.name.toUpperCase()} showed '
-          '${catalog.require(card.cardId).nameWithId} and used its '
+          '${catalog.of(card).nameWithId} and used its '
           '[${catalog.words.trigger}].',
       revealed: [card],
     );
@@ -2164,7 +2167,7 @@ extension _Effects on GameEngine {
       sourceInstanceId: id,
       message:
           '${controller.name.toUpperCase()} used '
-          '${catalog.require(card.cardId).nameWithId}.',
+          '${catalog.of(card).nameWithId}.',
       explained: {card.instanceId},
     );
     next = _asNewCard(next, card);

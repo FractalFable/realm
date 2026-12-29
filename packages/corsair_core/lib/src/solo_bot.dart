@@ -232,7 +232,7 @@ class const SoloBot(
     if (card == null) {
       return false;
     }
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     return def.type == .character &&
         !def.hasKeyword(.rush) &&
         def.abilities.every(
@@ -614,7 +614,7 @@ class _TacticalCtx {
     for (final a in legal.whereType<PlayCounterCardAction>()) {
       final card = hand[a.handInstanceId];
       if (card == null) continue;
-      final d = catalog.require(card.cardId);
+      final d = catalog.of(card);
       final counter = s.counterOf(card, catalog);
       final bonus = counter > 0 || d.type != .event
           ? counter
@@ -722,7 +722,7 @@ class _TacticalCtx {
     for (final a in legal.whereType<PlayCardAction>()) {
       final c = hand[a.handInstanceId];
       if (c == null) continue;
-      final d = catalog.require(c.cardId);
+      final d = catalog.of(c);
       final op = bot._onPlayOf(s, seat, d);
       if ((d.type == .stage && b.stage != null) ||
           (d.type == .event &&
@@ -865,7 +865,7 @@ class _TacticalCtx {
     });
     int unit(PlayerSeat o, CardInstance c, bool isL) {
       bool kw(CardKeyword k) => s.hasKeyword(c, k, catalog);
-      final d = catalog.require(c.cardId);
+      final d = catalog.of(c);
       final p = s.effectivePower(o, c, catalog);
       final lp = o == seat ? oppLP : selfLP;
       final mr = o == seat ? minR : selfLP;
@@ -927,7 +927,7 @@ class _TacticalCtx {
     if (self.life.length <= 3 && self.activeEnergy > 0 && opp.life.isNotEmpty) {
       for (final c in self.hand) {
         if (c.cardId == rid) continue;
-        final d = catalog.require(c.cardId);
+        final d = catalog.of(c);
         if (d.type == .event &&
             bot._counterEventPowerBonus(d) > 0 &&
             s.effectiveCost(c, catalog) <= self.activeEnergy) {
@@ -975,9 +975,9 @@ class _TacticalCtx {
   int _handVal(CardInstance c) => c.cardId == rid
       ? 2800
       : 2400 +
-            (catalog.require(c.cardId).counter >= 2000
+            (catalog.of(c).counter >= 2000
                 ? 1400
-                : (catalog.require(c.cardId).counter >= 1000 ? 700 : 0));
+                : (catalog.of(c).counter >= 1000 ? 700 : 0));
   List<GameAction> _rank(List<(GameAction, int)> r, int lim) => _uniq([
     for (final e in r..sort((a, b) => b.$2.compareTo(a.$2))) e.$1,
   ], lim);

@@ -81,7 +81,7 @@ class const Hindrance(
   /// the turn of its player is still so in the next one, when all of the
   /// opponent's cards are active again.
   int _exposed(CardInstance card) {
-    if (catalog.require(card.cardId).type != .character) {
+    if (catalog.of(card).type != .character) {
       return 0;
     }
     final power = state.effectivePower(owner, card, catalog);
@@ -178,7 +178,7 @@ class const Hindrance(
     };
 
     var loss = tableIn(state) - tableIn(after);
-    for (final ability in catalog.require(card.cardId).abilities) {
+    for (final ability in catalog.of(card).abilities) {
       loss += [
         ability.trigger,
         ?ability.orTrigger,

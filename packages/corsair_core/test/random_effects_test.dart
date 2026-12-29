@@ -134,6 +134,9 @@ String? _play(int seed, Set<String> used) {
       if (sendingProblem(state, catalog) case final problem?) {
         return failed(problem);
       }
+      if (_staleNote(catalog, state) case final card?) {
+        return failed('what the match remembers about $card is out of date');
+      }
       // Whatever goes wrong is what this looks for.
       // ignore: avoid_catches_without_on_clauses
     } catch (error, stack) {
@@ -151,6 +154,27 @@ String? _play(int seed, Set<String> used) {
             _kindsIn(ability.toJson(), used);
           }
         }
+      }
+    }
+  }
+  return null;
+}
+
+/// The first card about which [state] remembers something else than a copy that
+/// has to work it out anew, or `null`. States pass on what they remember.
+String? _staleNote(CardCatalog catalog, GameState state) {
+  final fresh = state.copyWith(turnNumber: state.turnNumber);
+  for (final seat in PlayerSeat.values) {
+    final board = state.boardOf(seat);
+    for (final card in [board.leader, ...board.characters, ...board.hand]) {
+      (int, int, int, String) valuesIn(GameState state) => (
+        state.effectivePower(seat, card, catalog),
+        state.effectiveCost(card, catalog),
+        state.counterOf(card, catalog),
+        [for (final k in state.grantedKeywords(card, catalog)) k.name].join(),
+      );
+      if (valuesIn(state) != valuesIn(fresh)) {
+        return card.cardId;
       }
     }
   }

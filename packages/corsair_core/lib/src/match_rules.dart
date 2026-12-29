@@ -13,17 +13,47 @@ class _Continuous {
   _Continuous(this.catalog);
 
   final CardCatalog? catalog;
-  final power = <String, int>{};
-  final basePower = <String, int>{};
-  final cost = <String, int>{};
-  final counter = <String, int>{};
-  final baseCounter = <String, int>{};
-  final keywords = <String, Set<CardKeyword>>{};
+
+  // `null` for what nothing changes, because most states have little of this.
+  _Amounts? power;
+  _Amounts? basePower;
+  _Amounts? cost;
+  _Amounts? counter;
+  _Amounts? baseCounter;
+  Map<String, Set<CardKeyword>>? keywords;
 
   /// Keywords that are only about some other cards, as which player sees those.
-  final against = <String, List<(CardKeyword, PlayerSeat, TargetFilter)>>{};
+  Map<String, List<(CardKeyword, PlayerSeat, TargetFilter)>>? against;
 
   static final none = _Continuous(null);
+}
+
+/// A number for each of a few cards. There are too few of them for a [Map], which
+/// takes longer to make.
+class _Amounts {
+  _Amounts() : _ids = [], _amounts = [];
+
+  _Amounts.of(_Amounts other)
+    : _ids = [...other._ids],
+      _amounts = [...other._amounts];
+
+  final List<String> _ids;
+  final List<int> _amounts;
+
+  int? operator [](String id) {
+    final at = _ids.indexOf(id);
+    return at < 0 ? null : _amounts[at];
+  }
+
+  void operator []=(String id, int amount) {
+    final at = _ids.indexOf(id);
+    if (at < 0) {
+      _ids.add(id);
+      _amounts.add(amount);
+    } else {
+      _amounts[at] = amount;
+    }
+  }
 }
 
 /// Notes about views that have no place for them.
@@ -34,10 +64,18 @@ extension MatchRules on MatchView {
   /// Finds a card instance currently in play (Leader, Character, or Stage).
   (PlayerSeat, CardInstance)? findInPlay(String instanceId) {
     for (final seat in PlayerSeat.values) {
-      for (final card in cardsInPlay(seat)) {
-        if (card.instanceId == instanceId) {
-          return (seat, card);
+      final board = boardOf(seat);
+      if (board.leader.instanceId == instanceId) {
+        return (seat, board.leader);
+      }
+      final characters = board.characters;
+      for (var i = 0; i < characters.length; i++) {
+        if (characters[i].instanceId == instanceId) {
+          return (seat, characters[i]);
         }
+      }
+      if (board.stage case final stage? when stage.instanceId == instanceId) {
+        return (seat, stage);
       }
     }
     return null;
@@ -46,7 +84,9 @@ extension MatchRules on MatchView {
   /// The Leader, Characters, and Stage of [seat], in that order.
   List<CardInstance> cardsInPlay(PlayerSeat seat) {
     final board = boardOf(seat);
-    return [board.leader, ...board.characters, ?board.stage];
+    return board is PlayerBoardState
+        ? board.inPlay
+        : [board.leader, ...board.characters, ?board.stage];
   }
 
   /// Whether [card] has [keyword], printed or given by an effect.
@@ -63,7 +103,7 @@ extension MatchRules on MatchView {
     _Continuous continuous,
   ) =>
       _isGiven(card, keyword, continuous) ||
-      catalog.require(card.cardId).hasKeyword(keyword) &&
+      catalog.of(card).hasKeyword(keyword) &&
           !_isGiven(card, .silenced, continuous);
 
   /// Like [hasKeyword], but a card that is not in play has only the keywords
@@ -80,8 +120,8 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
   ) => findInPlay(card.instanceId) == null
-      ? catalog.require(card.cardId).hasKeyword(keyword) ||
-            (continuous.keywords[card.instanceId]?.contains(keyword) ?? false)
+      ? catalog.of(card).hasKeyword(keyword) ||
+            (continuous.keywords?[card.instanceId]?.contains(keyword) ?? false)
       : _hasKeyword(card, keyword, catalog, continuous);
 
   /// Whether an effect gives [keyword] to [card].
@@ -97,7 +137,7 @@ extension MatchRules on MatchView {
         return true;
       }
     }
-    return continuous.keywords[card.instanceId]?.contains(keyword) ?? false;
+    return continuous.keywords?[card.instanceId]?.contains(keyword) ?? false;
   }
 
   /// Whether [card] is not K.O.'d in the battle that is going on.
@@ -123,13 +163,17 @@ extension MatchRules on MatchView {
     CardInstance other,
     CardCatalog catalog,
   ) {
-    final type = catalog.require(other.cardId).type;
+    final type = catalog.of(other).type;
+    final always = _continuous(catalog).against?[card.instanceId];
+    if (always == null && keywordModifiers.isEmpty) {
+      return false;
+    }
     return [
       for (final mod in keywordModifiers)
         if (mod.targetInstanceId == card.instanceId)
           if (mod.against case final against?)
             (mod.keyword, mod.sourceSeat, against),
-      ...?_continuous(catalog).against[card.instanceId],
+      ...?always,
     ].any(
       (one) =>
           one.$1 == keyword &&
@@ -203,8 +247,7 @@ extension MatchRules on MatchView {
         if (!ids.contains(card.instanceId)) {
           continue;
         }
-        if (filter.differentNames &&
-            !catalog.require(card.cardId).names.every(names.add)) {
+        if (filter.differentNames && !catalog.of(card).names.every(names.add)) {
           return false;
         }
         // Names are asked for while always-on effects are still counted.
@@ -223,13 +266,13 @@ extension MatchRules on MatchView {
   /// What [card] adds as a Counter from the hand. An Event with an ability for
   /// that does what it says instead.
   int counterOf(CardInstance card, CardCatalog catalog) {
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     if (def.type == .event && def.abilitiesFor(.counter).isNotEmpty) {
       return 0;
     }
     final continuous = _continuous(catalog);
-    final base = continuous.baseCounter[card.instanceId] ?? def.counter;
-    return max(0, base + (continuous.counter[card.instanceId] ?? 0));
+    final base = continuous.baseCounter?[card.instanceId] ?? def.counter;
+    return max(0, base + (continuous.counter?[card.instanceId] ?? 0));
   }
 
   /// Whether nothing keeps [seat] from playing [card].
@@ -250,14 +293,16 @@ extension MatchRules on MatchView {
     PlayerSeat seat,
     CardInstance card,
     CardCatalog catalog,
-  ) => [
-    for (final mod in keywordModifiers)
-      if (mod.keyword == .cheaperNextPlay &&
-          mod.targetInstanceId == boardOf(seat).leader.instanceId &&
-          catalog.require(card.cardId).type != .event &&
-          _isMeant(mod.sourceSeat, mod.against, seat, card, catalog))
-        mod,
-  ];
+  ) => keywordModifiers.isEmpty
+      ? const []
+      : [
+          for (final mod in keywordModifiers)
+            if (mod.keyword == .cheaperNextPlay &&
+                mod.targetInstanceId == boardOf(seat).leader.instanceId &&
+                catalog.of(card).type != .event &&
+                _isMeant(mod.sourceSeat, mod.against, seat, card, catalog))
+              mod,
+        ];
 
   /// What [seat] pays to play [card] from the hand.
   ///
@@ -299,13 +344,15 @@ extension MatchRules on MatchView {
   /// How many cards from their hand a player trashes to attack with [card].
   int attackPrice(CardInstance card) => _counted(card, .paysToAttack);
 
-  int _counted(CardInstance card, CardKeyword keyword) => keywordModifiers.fold(
-    0,
-    (sum, mod) =>
-        mod.keyword == keyword && mod.targetInstanceId == card.instanceId
-        ? sum + (mod.count ?? 0)
-        : sum,
-  );
+  int _counted(CardInstance card, CardKeyword keyword) {
+    var sum = 0;
+    for (final mod in keywordModifiers) {
+      if (mod.keyword == keyword && mod.targetInstanceId == card.instanceId) {
+        sum += mod.count ?? 0;
+      }
+    }
+    return sum;
+  }
 
   bool _canPayAttack(CardInstance card) => switch (attackPrice(card)) {
     0 => true,
@@ -322,7 +369,7 @@ extension MatchRules on MatchView {
       !card.rested &&
       !hasKeyword(card, .cannotAttack, catalog) &&
       !hasKeyword(card, .cannotBeRested, catalog) &&
-      switch (catalog.require(card.cardId).type) {
+      switch (catalog.of(card).type) {
         .leader => true,
         .character => !waitsToAttack(card, catalog),
         .event || .stage => false,
@@ -335,6 +382,15 @@ extension MatchRules on MatchView {
       !hasKeyword(card, .rush, catalog) &&
       !hasKeyword(card, .rushCharacters, catalog);
 
+  bool _hasOneThat(PlayerSeat seat, CardKeyword keyword, CardCatalog catalog) {
+    for (final card in cardsInPlay(seat)) {
+      if (hasKeyword(card, keyword, catalog)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Whether an attack of [attacker] may aim at [card], if it is the
   /// opponent's.
   bool canBeAttacked(
@@ -343,22 +399,19 @@ extension MatchRules on MatchView {
     required CardInstance attacker,
   }) {
     final targets = catalog.rules.attackTargets;
-    if (findInPlay(card.instanceId) case (final owner, _)
-        when _isAgainst(attacker, .cannotAttack, owner, card, catalog)) {
-      return false;
+    if (findInPlay(card.instanceId) case (final owner, _)) {
+      if (_isAgainst(attacker, .cannotAttack, owner, card, catalog) ||
+          !hasKeyword(card, .drawsAttacks, catalog) &&
+              _hasOneThat(owner, .drawsAttacks, catalog)) {
+        return false;
+      }
     }
-    if (!hasKeyword(card, .drawsAttacks, catalog) &&
-        findInPlay(card.instanceId) != null &&
-        cardsInPlay(findInPlay(card.instanceId)!.$1)
-            .any((other) => hasKeyword(other, .drawsAttacks, catalog))) {
-      return false;
-    }
-    return switch (catalog.require(card.cardId).type) {
+    return switch (catalog.of(card).type) {
       .leader =>
         targets.contains(AttackTarget.leader) &&
             (attacker.turnPlayed != turnNumber ||
                 catalog.rules.attacksWhenPlayed ||
-                catalog.require(attacker.cardId).type == .leader ||
+                catalog.of(attacker).type == .leader ||
                 hasKeyword(attacker, .rush, catalog)),
       .character when card.rested => targets.contains(
         AttackTarget.restedCharacters,
@@ -390,8 +443,7 @@ extension MatchRules on MatchView {
   /// attack that can still be blocked, or else the next one. An attack on the card itself
   /// it cannot, and some attackers nobody can.
   bool isBlocker(CardInstance card, CardCatalog catalog) {
-    if (catalog.require(card.cardId).type != .character ||
-        !canBlock(card, catalog)) {
+    if (catalog.of(card).type != .character || !canBlock(card, catalog)) {
       return false;
     }
     final battle = this.battle;
@@ -444,7 +496,7 @@ extension MatchRules on MatchView {
     for (final mod in keywordModifiers)
       if (mod.targetInstanceId == card.instanceId && mod.against == null)
         mod.keyword,
-    ...?_continuous(catalog).keywords[card.instanceId],
+    ...?_continuous(catalog).keywords?[card.instanceId],
   };
 
   /// Computes effective combat power of [card] owned by [owner].
@@ -482,7 +534,7 @@ extension MatchRules on MatchView {
         when _reaches(battle.targetInstanceId, card)) {
       power += battle.counterPowerBonus;
     }
-    return power + (continuous.power[card.instanceId] ?? 0);
+    return power + (continuous.power?[card.instanceId] ?? 0);
   }
 
   /// The printed power of [card], or the highest one that an effect puts in
@@ -492,7 +544,7 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
   ) {
-    var base = continuous.basePower[card.instanceId];
+    var base = continuous.basePower?[card.instanceId];
     for (final mod in powerModifiers) {
       if (mod.isBase &&
           mod.delta > (base ?? mod.delta - 1) &&
@@ -500,7 +552,7 @@ extension MatchRules on MatchView {
         base = mod.delta;
       }
     }
-    return base ?? catalog.require(card.cardId).power;
+    return base ?? catalog.of(card).power;
   }
 
   /// The power that [card] has before anything adds to it, if it has one.
@@ -576,7 +628,7 @@ extension MatchRules on MatchView {
       sourceInstanceId,
     )) {
       if (findInPlay(id) case (final owner, final card)
-          when catalog.require(card.cardId).power != null) {
+          when catalog.of(card).power != null) {
         final power = effect.ofBase
             ? _basePower(card, catalog, continuous) ?? 0
             : _power(owner, card, catalog, continuous);
@@ -598,13 +650,13 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
   ) {
-    var cost = catalog.require(card.cardId).cost ?? 0;
+    var cost = catalog.of(card).cost ?? 0;
     for (final mod in costModifiers) {
       if (_reaches(mod.targetInstanceId, card)) {
         cost += mod.delta;
       }
     }
-    return cost + (continuous.cost[card.instanceId] ?? 0);
+    return cost + (continuous.cost?[card.instanceId] ?? 0);
   }
 
   /// The IDs of the cards that match [filter] for an ability of [controller].
@@ -630,32 +682,51 @@ extension MatchRules on MatchView {
     String sourceInstanceId,
   ) {
     final seats = switch (filter.owner) {
-      .self => [controller],
-      .opponent => [controller.opponent],
-      .any => [controller, controller.opponent],
+      .self =>
+        controller == .p1 ? const [PlayerSeat.p1] : const [PlayerSeat.p2],
+      .opponent =>
+        controller == .p1 ? const [PlayerSeat.p2] : const [PlayerSeat.p1],
+      .any =>
+        controller == .p1
+            ? const [PlayerSeat.p1, PlayerSeat.p2]
+            : const [PlayerSeat.p2, PlayerSeat.p1],
     };
-    // The two zones may overlap.
-    return {
-      for (final seat in seats)
-        for (final zone in filter.zones)
-          for (final card in _pool(boardOf(seat), zone))
-            if (_matches(
-              seat,
-              card,
-              filter,
-              catalog,
-              continuous,
-              sourceInstanceId,
-              controller,
-            ))
-              card.instanceId,
-    }.toList();
+    final orZone = filter.orZone;
+    final found = <String>[];
+    for (final seat in seats) {
+      final board = boardOf(seat);
+      for (
+        TargetZone? zone = filter.zone;
+        zone != null;
+        zone = zone == orZone ? null : orZone
+      ) {
+        for (final card in _pool(board, zone)) {
+          if (_matches(
+            seat,
+            card,
+            filter,
+            catalog,
+            continuous,
+            sourceInstanceId,
+            controller,
+          )) {
+            found.add(card.instanceId);
+          }
+        }
+      }
+    }
+    // Two zones may overlap.
+    return orZone == null ? found : found.toSet().toList();
   }
 
   static List<CardInstance> _pool(BoardView board, TargetZone zone) =>
       switch (zone) {
         .leader => [board.leader],
         .character => board.characters,
+        .leaderOrCharacter || .field
+            when board is PlayerBoardState &&
+                (zone == .field || board.stage == null) =>
+          board.inPlay,
         .leaderOrCharacter => [board.leader, ...board.characters],
         .field => [board.leader, ...board.characters, ?board.stage],
         .hand => board.knownHand,
@@ -725,7 +796,8 @@ extension MatchRules on MatchView {
     if (filter.chosen ||
         filter.paid ||
         filter.namedAsPaid ||
-        filter.excludedIds.contains(card.instanceId) ||
+        filter.excludedIds.isNotEmpty &&
+            filter.excludedIds.contains(card.instanceId) ||
         !(filter.chosenIds?.contains(card.instanceId) ?? true)) {
       return false;
     }
@@ -747,16 +819,17 @@ extension MatchRules on MatchView {
         card.attachedEnergy < filter.minAttachedEnergy) {
       return false;
     }
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     final asksForAttribute =
         filter.requiredAttribute != null || filter.withoutAttribute != null;
     if (!def.fits(
       filter,
-      moreAttributes: {
-        if (asksForAttribute)
-          for (final mod in keywordModifiers)
-            if (_reaches(mod.targetInstanceId, card)) ?mod.attribute,
-      },
+      moreAttributes: asksForAttribute
+          ? {
+              for (final mod in keywordModifiers)
+                if (_reaches(mod.targetInstanceId, card)) ?mod.attribute,
+            }
+          : const {},
     )) {
       return false;
     }
@@ -780,19 +853,24 @@ extension MatchRules on MatchView {
         when _hasWhereItIs(card, keyword, catalog, continuous)) {
       return false;
     }
-    if (filter.anyOf.isNotEmpty &&
-        !filter.anyOf.any(
-          (one) => _matches(
-            owner,
-            card,
-            one,
-            catalog,
-            continuous,
-            sourceInstanceId,
-            controller,
-          ),
-        )) {
-      return false;
+    if (filter.anyOf.isNotEmpty) {
+      var fitsOne = false;
+      for (final one in filter.anyOf) {
+        fitsOne =
+            fitsOne ||
+            _matches(
+              owner,
+              card,
+              one,
+              catalog,
+              continuous,
+              sourceInstanceId,
+              controller,
+            );
+      }
+      if (!fitsOne) {
+        return false;
+      }
     }
     if (filter.maxCostOf case final number?
         when def.type == .leader ||
@@ -866,7 +944,7 @@ extension MatchRules on MatchView {
     }
     // One with several names could keep others from counting.
     int names(String id) => switch (findInPlay(id) ?? _inTrash(id)) {
-      (_, final card) => catalog.require(card.cardId).names.length,
+      (_, final card) => catalog.of(card).names.length,
       null => 1,
     };
     final apart = <String>[];
@@ -900,87 +978,114 @@ extension MatchRules on MatchView {
     CardCatalog catalog,
     _Continuous continuous,
     String sourceInstanceId,
-  ) => conditions.every(
-    (condition) => switch (condition) {
-      LifeAtMostCondition(:final count) =>
-        boardOf(controller).lifeCount <= count,
-      HandAtMostCondition(:final count) =>
-        boardOf(controller).handCount <= count,
-      ControlsTraitCondition(:final trait, :final minCount) =>
-        cardsInPlay(controller)
-                .where((c) => catalog.require(c.cardId).traits.contains(trait))
-                .length >=
-            minCount,
-      OpponentCharactersAtLeastCondition(:final count) =>
-        boardOf(controller.opponent).characters.length >= count,
-      YourTurnCondition() => activePlayer == controller,
-      OpponentTurnCondition() => activePlayer != controller,
-      HandTrashedThisTurnCondition() => handsTrashed.contains(controller),
-      HappenedThisTurnCondition(
-        :final what,
-        :final owner,
-        :final minBaseCost,
-      ) =>
-        remembered.any(
-          (m) =>
-              m.what == what &&
-              (what == .battledCharacter
-                  ? m.cardId == sourceInstanceId
-                  : m.cost >= minBaseCost &&
-                        (owner == .any ||
-                            (m.seat == controller) == (owner == .self))),
-        ),
-      PlayedThisTurnCondition() =>
-        findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
-      TurnCondition(:final min, :final max) => _within(turnNumber, min, max),
-      CountCondition(:final of, :final owner, :final min, :final max) =>
-        _within(_countOf(controller, of, owner, catalog, continuous), min, max),
-      CompareCountCondition(
-        :final of,
-        :final minDifference,
-        :final maxDifference,
-      ) =>
-        _within(
-          _count(controller, of, catalog, continuous) -
-              _count(controller.opponent, of, catalog, continuous),
-          minDifference,
-          maxDifference,
-        ),
-      MatchingCardsCondition(:final filter, :final min, :final max) => _within(
-        _countApart(
-          _find(controller, filter, catalog, continuous, sourceInstanceId),
-          filter,
-          catalog,
-        ),
-        min,
-        max,
-      ),
-      OnlyMatchingCondition(:final filter, :final all) => switch (_find(
+  ) {
+    for (final condition in conditions) {
+      if (!_isMet(
         controller,
-        all,
+        condition,
         catalog,
         continuous,
         sourceInstanceId,
-      ).length) {
-        0 => false,
-        final count =>
-          count ==
-              _find(
-                controller,
-                filter,
-                catalog,
-                continuous,
-                sourceInstanceId,
-              ).length,
-      },
-      AnyOfCondition(:final conditions) => conditions.any(
-        (c) => _allMet(controller, [c], catalog, continuous, sourceInstanceId),
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _isMet(
+    PlayerSeat controller,
+    AbilityCondition condition,
+    CardCatalog catalog,
+    _Continuous continuous,
+    String sourceInstanceId,
+  ) => switch (condition) {
+    LifeAtMostCondition(:final count) => boardOf(controller).lifeCount <= count,
+    HandAtMostCondition(:final count) => boardOf(controller).handCount <= count,
+    ControlsTraitCondition(:final trait, :final minCount) =>
+      cardsInPlay(controller)
+              .where((c) => catalog.of(c).traits.contains(trait))
+              .length >=
+          minCount,
+    OpponentCharactersAtLeastCondition(:final count) =>
+      boardOf(controller.opponent).characters.length >= count,
+    YourTurnCondition() => activePlayer == controller,
+    OpponentTurnCondition() => activePlayer != controller,
+    HandTrashedThisTurnCondition() => handsTrashed.contains(controller),
+    HappenedThisTurnCondition(:final what, :final owner, :final minBaseCost) =>
+      remembered.any(
+        (m) =>
+            m.what == what &&
+            (what == .battledCharacter
+                ? m.cardId == sourceInstanceId
+                : m.cost >= minBaseCost &&
+                      (owner == .any ||
+                          (m.seat == controller) == (owner == .self))),
       ),
+    PlayedThisTurnCondition() =>
+      findInPlay(sourceInstanceId)?.$2.turnPlayed == turnNumber,
+    TurnCondition(:final min, :final max) => _within(turnNumber, min, max),
+    CountCondition(:final of, :final owner, :final min, :final max) => _within(
+      _countOf(controller, of, owner, catalog, continuous),
+      min,
+      max,
+    ),
+    CompareCountCondition(
+      :final of,
+      :final minDifference,
+      :final maxDifference,
+    ) =>
+      _within(
+        _count(controller, of, catalog, continuous) -
+            _count(controller.opponent, of, catalog, continuous),
+        minDifference,
+        maxDifference,
+      ),
+    MatchingCardsCondition(:final filter, :final min, :final max) => _within(
+      _countApart(
+        _find(controller, filter, catalog, continuous, sourceInstanceId),
+        filter,
+        catalog,
+      ),
+      min,
+      max,
+    ),
+    OnlyMatchingCondition(:final filter, :final all) => switch (_find(
+      controller,
+      all,
+      catalog,
+      continuous,
+      sourceInstanceId,
+    ).length) {
+      0 => false,
+      final count =>
+        count ==
+            _find(
+              controller,
+              filter,
+              catalog,
+              continuous,
+              sourceInstanceId,
+            ).length,
     },
-  );
+    AnyOfCondition(:final conditions) => conditions.any(
+      (c) => _isMet(controller, c, catalog, continuous, sourceInstanceId),
+    ),
+  };
 
   static bool _silences(EffectStep effect) =>
       effect is GrantKeywordEffect && effect.keyword == .silenced;
+
+  /// Whether [ability] changes [costs], or else whether it changes anything
+  /// besides those.
+  static bool _hasEffectOn(CardAbility ability, {required bool costs}) {
+    for (final effect in ability.effects) {
+      if ((effect is ModifyCostEffect) == costs) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   static bool _within(int value, int? min, int? max) =>
       value >= (min ?? value) && value <= (max ?? value);
@@ -991,10 +1096,11 @@ extension MatchRules on MatchView {
     TargetOwner owner,
     CardCatalog catalog,
     _Continuous continuous,
-  ) => [
-    if (owner != .opponent) controller,
-    if (owner != .self) controller.opponent,
-  ].fold(0, (sum, seat) => sum + _count(seat, of, catalog, continuous));
+  ) =>
+      (owner == .opponent ? 0 : _count(controller, of, catalog, continuous)) +
+      (owner == .self
+          ? 0
+          : _count(controller.opponent, of, catalog, continuous));
 
   int _count(
     PlayerSeat seat,
@@ -1055,29 +1161,36 @@ extension MatchRules on MatchView {
     // the costs in play, which the others may ask for.
     var seen = _Continuous.none;
     for (final stage in _Stage.values) {
+      if (stage == .silencing && !catalog.canSilence) {
+        continue;
+      }
       for (final seat in PlayerSeat.values) {
         for (final card in cardsInPlay(seat)) {
-          if (stage == .silencing || !_isGiven(card, .silenced, result)) {
+          // Most cards have none.
+          if (catalog.of(card).continuousAbilities.isNotEmpty &&
+              (stage == .silencing || !_isGiven(card, .silenced, result))) {
             _addContinuous(result, seat, card, catalog, seen, stage);
           }
         }
-        for (final card
-            in stage == .others
-                ? boardOf(seat).knownHand
-                : const <CardInstance>[]) {
-          _addContinuous(
-            result,
-            seat,
-            card,
-            catalog,
-            seen,
-            stage,
-            inHand: true,
-          );
+        if (stage == .others) {
+          for (final card in boardOf(seat).knownHand) {
+            if (catalog.of(card).continuousAbilities.isNotEmpty) {
+              _addContinuous(
+                result,
+                seat,
+                card,
+                catalog,
+                seen,
+                stage,
+                inHand: true,
+              );
+            }
+          }
         }
       }
-      if (stage == .costs && result.cost.isNotEmpty) {
-        seen = _Continuous(catalog)..cost.addAll(result.cost);
+      if (stage == .costs && result.cost != null) {
+        // A copy, because cards in hand can still change their own cost.
+        seen = _Continuous(catalog)..cost = _Amounts.of(result.cost!);
       }
     }
     notes.continuous = result;
@@ -1094,15 +1207,12 @@ extension MatchRules on MatchView {
     bool inHand = false,
   }) {
     final silencing = stage == .silencing;
-    bool isNow(EffectStep effect) =>
-        silencing ||
-        inHand ||
-        (effect is ModifyCostEffect) == (stage == .costs);
-    for (final ability in catalog.require(card.cardId).abilities) {
-      if (ability.trigger != .continuous ||
-          silencing != ability.effects.any(_silences) ||
+    final isAlwaysNow = silencing || inHand;
+    final asksForCosts = stage == .costs;
+    for (final ability in catalog.of(card).continuousAbilities) {
+      if (silencing != (catalog.canSilence && ability.effects.any(_silences)) ||
           silencing && _isGiven(card, .silenced, _Continuous.none) ||
-          !ability.effects.any(isNow) ||
+          !isAlwaysNow && !_hasEffectOn(ability, costs: asksForCosts) ||
           card.attachedEnergy < ability.energyRequired ||
           !_allMet(seat, ability.conditions, catalog, seen, card.instanceId)) {
         continue;
@@ -1117,7 +1227,7 @@ extension MatchRules on MatchView {
           _ => null,
         };
         if (target == null ||
-            !isNow(effect) ||
+            !isAlwaysNow && (effect is ModifyCostEffect) != asksForCosts ||
             inHand && !(target.zone == .hand && target.onlySelf)) {
           continue;
         }
@@ -1139,25 +1249,31 @@ extension MatchRules on MatchView {
         for (final id in _find(seat, target, catalog, seen, card.instanceId)) {
           switch (effect) {
             case ModifyPowerEffect(:final delta):
-              result.power[id] = (result.power[id] ?? 0) + delta * times;
+              final power = result.power ??= _Amounts();
+              power[id] = (power[id] ?? 0) + delta * times;
             case SetBasePowerEffect():
               if (base != null) {
-                result.basePower[id] = max(result.basePower[id] ?? base, base);
+                final power = result.basePower ??= _Amounts();
+                power[id] = max(power[id] ?? base, base);
               }
             case ModifyCostEffect(:final delta):
-              result.cost[id] = (result.cost[id] ?? 0) + delta * times;
+              final cost = result.cost ??= _Amounts();
+              cost[id] = (cost[id] ?? 0) + delta * times;
             case ModifyCounterEffect(:final delta, :final value):
-              result.counter[id] = (result.counter[id] ?? 0) + delta;
+              final counter = result.counter ??= _Amounts();
+              counter[id] = (counter[id] ?? 0) + delta;
               if (value != null) {
-                result.baseCounter[id] = max(
-                  result.baseCounter[id] ?? value,
-                  value,
-                );
+                final base = result.baseCounter ??= _Amounts();
+                base[id] = max(base[id] ?? value, value);
               }
             case GrantKeywordEffect(:final keyword, :final against?):
-              (result.against[id] ??= []).add((keyword, seat, against));
+              ((result.against ??= {})[id] ??= []).add((
+                keyword,
+                seat,
+                against,
+              ));
             case GrantKeywordEffect(:final keyword):
-              (result.keywords[id] ??= {}).add(keyword);
+              ((result.keywords ??= {})[id] ??= {}).add(keyword);
             default:
               break;
           }

@@ -67,7 +67,7 @@ extension _BotAttacks on SoloBot {
     if (counter > 0) {
       return counter;
     }
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     return def.type == .event && (def.cost ?? 0) <= energy
         ? _counterEventPowerBonus(def)
         : 0;
@@ -177,7 +177,7 @@ extension _BotAttacks on SoloBot {
       return -1;
     }
     final card = found.$2;
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     final opp = state.boardOf(seat.opponent);
     int powerOf(CardInstance card) =>
         state.effectivePower(seat.opponent, card, catalog);
@@ -259,7 +259,7 @@ extension _BotAttacks on SoloBot {
         continue;
       }
 
-      final attackerDef = catalog.require(attacker.cardId);
+      final attackerDef = catalog.of(attacker);
       final targetIsLeader = target.instanceId == opp.leader.instanceId;
       // Cards from the hand are worth more than most attacks.
       if (state.attackPrice(attacker) > 0 &&

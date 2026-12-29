@@ -117,7 +117,7 @@ extension _Turn on GameEngine {
       if (next.pendingPrompt case final prompt?) {
         final isOnlyOrder =
             prompt is ConfirmAbilityPrompt && prompt.others.isNotEmpty;
-        return next.copyWith(abilitySteps: isOnlyOrder ? steps : 0);
+        return _withSteps(next, isOnlyOrder ? steps : 0);
       }
       next = _writer.catchUp(next);
       if (next.pendingRemovals.isNotEmpty) {
@@ -149,7 +149,7 @@ extension _Turn on GameEngine {
           final point = PhasePoint(phase.id, stepsDone: done + 1);
           next = _runStep(_withPoint(next, point), phase.auto[done]);
         } else if (_waitsForPlayer(next, phase)) {
-          return next.copyWith(abilitySteps: 0);
+          return _withSteps(next, 0);
         } else {
           next = _leavePhase(next);
         }
@@ -157,6 +157,9 @@ extension _Turn on GameEngine {
     }
     return next;
   }
+
+  GameState _withSteps(GameState state, int steps) =>
+      state.abilitySteps == steps ? state : state.copyWith(abilitySteps: steps);
 
   /// The player who has lost because their Life is gone, if the rules say so.
   PlayerSeat? _withoutLife(GameState state) =>

@@ -89,13 +89,13 @@ extension _Life on GameEngine {
         targetInstanceIds: [defenderBoard.leader.instanceId],
         message:
             '${battle.defenderSeat.name.toUpperCase()} lost 1 ${catalog.words.life} to [${catalog.words.keyword(.banish)}]: '
-            '${catalog.require(topLife.cardId).nameWithId} went to ${catalog.words.trash}.',
+            '${catalog.of(topLife).nameWithId} went to ${catalog.words.trash}.',
         explained: {topLife.instanceId},
       );
       return next;
     }
 
-    final lifeDef = catalog.require(topLife.cardId);
+    final lifeDef = catalog.of(topLife);
     if (lifeDef.abilitiesFor(.lifeTrigger).isNotEmpty) {
       next = _appendLog(
         next,

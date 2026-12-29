@@ -5,7 +5,7 @@ extension _BotVoidMoves on SoloBot {
   bool _isVoidPlay(GameState state, PlayerSeat seat, String handInstanceId) {
     final board = state.boardOf(seat);
     final card = board.hand.firstWhere((c) => c.instanceId == handInstanceId);
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     if (def.type != .event ||
         // To have played one can be worth something, whatever it does.
         [board.leader, ...board.characters, ?board.stage].any(
@@ -202,7 +202,7 @@ extension _BotVoidMoves on SoloBot {
         final cost = state.playCost(seat, card, catalog);
         return cost > 0 &&
             cost - effect.count! <= board.activeEnergy &&
-            catalog.require(card.cardId).type != .event &&
+            catalog.of(card).type != .event &&
             state.discountsOf(seat, card, catalog).isEmpty &&
             state.matchesFilter(
               seat,
@@ -232,7 +232,7 @@ extension _BotVoidMoves on SoloBot {
     ActivateAbilityAction action,
   ) {
     final (_, card) = state.findInPlay(action.sourceInstanceId)!;
-    final def = catalog.require(card.cardId);
+    final def = catalog.of(card);
     final ability = def.abilities.firstWhere((a) => a.id == action.abilityId);
     final board = state.boardOf(seat);
     // To pay can be what it is for.

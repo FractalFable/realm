@@ -2,7 +2,7 @@ import 'package:meta/meta.dart';
 
 import 'ability.dart';
 import 'card_catalog.dart'
-    show CardAttribute, CardCatalog, CardKeyword, CardType;
+    show CardAttribute, CardCatalog, CardDefinition, CardKeyword, CardType;
 
 /// A copy of [list] that nobody can change, or [known] if there is no [list].
 /// States share such lists, since most actions leave most of them as they are.
@@ -104,6 +104,8 @@ class const PhasePoint(
 
 /// Concrete physical card instance tracked uniquely within a match.
 @immutable
+// The only fields that change keep what was looked up, which nobody can see.
+// ignore: must_be_immutable
 class CardInstance {
   /// Creates a [CardInstance].
   CardInstance({
@@ -114,7 +116,22 @@ class CardInstance {
     this.turnPlayed = 0,
     this.faceUp = false,
     Set<String> usedOncePerTurnAbilityIds = const {},
-  }) : usedOncePerTurnAbilityIds = Set.unmodifiable(usedOncePerTurnAbilityIds);
+  }) : usedOncePerTurnAbilityIds = usedOncePerTurnAbilityIds.isEmpty
+           ? const {}
+           : Set.unmodifiable(usedOncePerTurnAbilityIds);
+
+  /// Takes the set as it is, because nobody can change it.
+  CardInstance._shared({
+    required this.instanceId,
+    required this.cardId,
+    required this.rested,
+    required this.attachedEnergy,
+    required this.turnPlayed,
+    required this.faceUp,
+    required this.usedOncePerTurnAbilityIds,
+    required this._catalog,
+    required this._definition,
+  });
 
   /// Decodes a [CardInstance] from JSON.
   factory CardInstance.fromJson(Map<String, Object?> json) => CardInstance(
@@ -161,16 +178,36 @@ class CardInstance {
     int? turnPlayed,
     bool? faceUp,
     Set<String>? usedOncePerTurnAbilityIds,
-  }) => CardInstance(
+  }) => CardInstance._shared(
     instanceId: instanceId,
     cardId: cardId,
     rested: rested ?? this.rested,
     attachedEnergy: attachedEnergy ?? this.attachedEnergy,
     turnPlayed: turnPlayed ?? this.turnPlayed,
     faceUp: faceUp ?? this.faceUp,
-    usedOncePerTurnAbilityIds:
-        usedOncePerTurnAbilityIds ?? this.usedOncePerTurnAbilityIds,
+    usedOncePerTurnAbilityIds: usedOncePerTurnAbilityIds == null
+        ? this.usedOncePerTurnAbilityIds
+        : usedOncePerTurnAbilityIds.isEmpty
+        ? const {}
+        : Set.unmodifiable(usedOncePerTurnAbilityIds),
+    catalog: _catalog,
+    definition: _definition,
   );
+
+  /// What [catalog] says about this card. It is only looked up once, because a
+  /// bot asks for it millions of times.
+  @internal
+  CardDefinition definitionIn(CardCatalog catalog) {
+    if (_definition case final known? when identical(_catalog, catalog)) {
+      return known;
+    }
+    final found = catalog.require(cardId);
+    _catalog = catalog;
+    return _definition = found;
+  }
+
+  CardCatalog? _catalog;
+  CardDefinition? _definition;
 
   /// Encodes this instance to JSON.
   Map<String, Object?> toJson() => {
@@ -858,7 +895,7 @@ class PlayerBoardState implements BoardView {
        trash = List.unmodifiable(trash);
 
   /// Takes the lists as they are, because nobody can change them.
-  const PlayerBoardState._shared({
+  PlayerBoardState._shared({
     required this.seat,
     required this.leader,
     required this.characters,
@@ -927,8 +964,26 @@ class PlayerBoardState implements BoardView {
   @override
   List<CardInstance> get knownHand => hand;
 
+  /// The Leader, Characters, and Stage, in that order.
+  ///
+  /// Nobody may change this list, though it lets them.
+  late final List<CardInstance> inPlay = _inPlay();
+
+  List<CardInstance> _inPlay() {
+    final count = characters.length;
+    final stage = this.stage;
+    final cards = List.filled(count + (stage == null ? 1 : 2), leader);
+    for (var i = 0; i < count; i++) {
+      cards[i + 1] = characters[i];
+    }
+    if (stage != null) {
+      cards[count + 1] = stage;
+    }
+    return cards;
+  }
+
   /// Total Energy currently controlled across all zones (should always be 10).
-  int get totalEnergy =>
+  late final int totalEnergy =
       energyDeck +
       activeEnergy +
       restedEnergy +
@@ -1428,7 +1483,8 @@ class GameState implements MatchView {
     this.endReason,
     List<GameLogEntry> log = const [],
     this.mark,
-  }) : powerModifiers = List.unmodifiable(powerModifiers),
+  }) : notes = StateNotes(),
+       powerModifiers = List.unmodifiable(powerModifiers),
        costModifiers = List.unmodifiable(costModifiers),
        keywordModifiers = List.unmodifiable(keywordModifiers),
        restrictions = List.unmodifiable(restrictions),
@@ -1470,6 +1526,7 @@ class GameState implements MatchView {
     required this.endReason,
     required this.log,
     required this.mark,
+    required this.notes,
   });
 
   /// Match identifier.
@@ -1578,7 +1635,7 @@ class GameState implements MatchView {
 
   /// What `MatchRules` has worked out for this state, which never changes.
   @internal
-  final StateNotes notes = StateNotes();
+  final StateNotes notes;
 
   /// Whether this match has ended.
   bool get isGameOver => phase == .gameOver;
@@ -1658,6 +1715,21 @@ class GameState implements MatchView {
     endReason: endReason ?? this.endReason,
     log: _frozenOr(log, this.log),
     mark: clearMark ? null : (mark ?? this.mark),
+    // What is in the notes has nothing to do with the other parts.
+    notes:
+        turnNumber == null &&
+            activePlayer == null &&
+            p1 == null &&
+            p2 == null &&
+            battle == null &&
+            !clearBattle &&
+            powerModifiers == null &&
+            costModifiers == null &&
+            keywordModifiers == null &&
+            handsTrashed == null &&
+            remembered == null
+        ? notes
+        : StateNotes(),
   );
 
   /// Replaces the board for [seat] with [board].

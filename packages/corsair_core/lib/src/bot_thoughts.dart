@@ -162,7 +162,7 @@ String moveInWords(
     ].where((card) => card.instanceId == id).firstOrNull;
     final name = found == null || isHidden(found)
         ? null
-        : catalog.require(found.cardId).nameWithId;
+        : catalog.of(found).nameWithId;
     return seenBy != null ? name ?? 'a card' : [?name, '[$id]'].join(' ');
   }
 

@@ -498,7 +498,7 @@ class const MatchLogWriter(final CardCatalog catalog) {
 
   static String _of(PlayerSeat seat) => seat.name.toUpperCase();
 
-  String _name(CardInstance card) => catalog.require(card.cardId).nameWithId;
+  String _name(CardInstance card) => catalog.of(card).nameWithId;
 
   /// The names of [cards] in a sentence.
   String _names(List<CardInstance> cards) =>
