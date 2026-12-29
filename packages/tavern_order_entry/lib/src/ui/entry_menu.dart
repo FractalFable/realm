@@ -185,7 +185,7 @@ class _EntryMenuState extends State<EntryMenu> {
     required int pieces,
     required bool canChange,
   }) {
-    final canOrder = widget.menu.canOrder(item);
+    final canOrder = widget.menu.canOrder(item, atAnyTime: true);
     final allergens = strings.allergens(item.allergens);
     return entryControl(
       'item_${item.id}',

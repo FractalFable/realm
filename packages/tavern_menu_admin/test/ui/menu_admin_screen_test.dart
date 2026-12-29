@@ -76,6 +76,26 @@ void main() {
     expect(find.text('Sold out'), findsNWidgets(2));
   });
 
+  testWidgets('what is not served at this time is not sold out', (
+    tester,
+  ) async {
+    await pump(tester);
+    final soldOut = find.text('Sold out').evaluate().length;
+    repository.menu = repository.menu.copyWith(
+      categories: [
+        for (final category in repository.menu.categories)
+          category.copyWith(isServedNow: false),
+      ],
+    );
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(find.text('Sold out'), findsNWidgets(soldOut));
+    expect(
+      find.text('Guests cannot order it: too few choices are left'),
+      findsNothing,
+    );
+  });
+
   testWidgets('a switch jumps back if the server says no', (tester) async {
     await pump(tester, isAdmin: false);
     final answer = Completer<void>();

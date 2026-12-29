@@ -368,10 +368,11 @@ class _Item extends StatelessWidget {
                 Text(
                   switch (item.isAvailable) {
                     false => strings.soldOut,
-                    _ when menu.canOrder(item) => strings.onSale,
+                    _ when menu.canOrder(item, atAnyTime: true) =>
+                      strings.onSale,
                     _ => strings.noChoiceLeft,
                   },
-                  style: menu.canOrder(item)
+                  style: menu.canOrder(item, atAnyTime: true)
                       ? muted
                       : muted.copyWith(color: colors.danger),
                 ),

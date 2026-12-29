@@ -174,14 +174,23 @@ class const MenuCategoryDto._({
     PrepStation station = .bar,
     List<WeeklyHoursDto> hours = const [],
     bool isServedNow = true,
-  }) => MenuCategoryDto._(
-    id: _requireId(id),
-    name: name,
-    station: station,
-    items: List.unmodifiable(items),
-    hours: List.unmodifiable(hours),
-    isServedNow: isServedNow,
-  );
+  }) {
+    if (hours.length > maxServingHours) {
+      throw ArgumentError.value(
+        hours.length,
+        'hours',
+        'Expected at most $maxServingHours.',
+      );
+    }
+    return MenuCategoryDto._(
+      id: _requireId(id),
+      name: name,
+      station: station,
+      items: List.unmodifiable(items),
+      hours: List.unmodifiable(hours),
+      isServedNow: isServedNow,
+    );
+  }
 
   /// Decodes and validates a [MenuCategoryDto] from JSON. Without a station,
   /// such as in a menu file from before there were any, it is the bar's.

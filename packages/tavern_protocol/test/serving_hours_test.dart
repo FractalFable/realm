@@ -84,6 +84,22 @@ void main() {
     }
   });
 
+  test('a category has only so many', () {
+    final category = _menu.categories.first;
+    List<WeeklyHoursDto> some(int count) => .filled(count, _lunch.first);
+    final most = category.copyWith(hours: some(maxServingHours));
+    expect(MenuCategoryDto.fromJson(_wire(most.toJson())), most);
+    expect(
+      () => MenuCategoryDto.fromJson({
+        ..._wire(category.toJson()),
+        'hours': [
+          for (final hours in some(maxServingHours + 1)) hours.toJson(),
+        ],
+      }),
+      throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'hours')),
+    );
+  });
+
   test('say what guests can order, and staff can always', () {
     final [soup] = _menu.categories.first.items;
     final [water] = _menu.categories.last.items;
