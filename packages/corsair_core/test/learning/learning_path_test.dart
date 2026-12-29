@@ -301,9 +301,9 @@ void main() {
     expect(two.opponentOf(green, green.growingSteps).path.id, 'blue');
   });
 
-  // While the deck grows, beginners play both sides: this is about the decks.
-  // `planning` wins some of the early ones with the built-in cards far less
-  // often.
+  // While the deck grows, `novice` plays both sides: this is about the decks.
+  // The game plays these steps with `planning`, which this does not cover. Over
+  // 200 matches against itself, it won only 2% of black/3 and 4% of yellow/2.
   test('the decks of every step are fair enough to win', () {
     const games = 24;
     for (final plan in course.plans) {
