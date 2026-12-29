@@ -1,7 +1,9 @@
-/// A small invented game, for the tests of all packages that show or run one.
+/// What the tests of several packages need: a small invented game, and what goes
+/// wrong when a match is sent to a page.
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'corsair_core.dart';
 
@@ -16,6 +18,37 @@ Map<String, Object?> lanternPackJson([
 /// Its pack. See [lanternPackJson].
 CardPackManifest lanternPack([Map<String, Object?> changes = const {}]) =>
     CardPackManifest.parse(jsonEncode(lanternPackJson(changes)));
+
+/// What would go wrong if a server sent [state] to a page that has [catalog],
+/// or `null`. A page ends an online match if a card is missing.
+String? sendingProblem(GameState state, CardCatalog catalog) {
+  for (final role in ViewerRole.values) {
+    final sent = jsonEncode(projectGameState(state, role).toJson());
+    final got = ProjectedGameState.fromJson(
+      jsonDecode(sent) as Map<String, Object?>,
+    );
+    final again = jsonEncode(got.toJson());
+    if (again != sent) {
+      final at = Iterable<int>.generate(sent.length).firstWhere(
+        (i) => i >= again.length || again[i] != sent[i],
+        orElse: () => sent.length,
+      );
+      String near(String json) => json.substring(
+        min(max(0, at - 60), json.length),
+        min(at + 60, json.length),
+      );
+      return '${role.name} gets another match than the server sent:\n'
+          '    sent ${near(sent)}\n'
+          '    got  ${near(again)}';
+    }
+    final unknown = got.unknownCards(catalog);
+    if (unknown.isNotEmpty) {
+      return '${role.name} would look for cards that do not exist: '
+          '${unknown.join(', ')}';
+    }
+  }
+  return null;
+}
 
 /// It differs from the built-in game wherever it can: two chances to play cards
 /// around a phase only for attacks, a hand limit, no blocks or counters,

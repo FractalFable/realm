@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_core/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -16,6 +17,27 @@ void main() {
       for (var i = 0; i < 12; i++) play(simulationSeed(1, i)).turns,
     };
     expect(turns.length, greaterThan(2));
+  });
+
+  test('everybody gets each move of a match from a server', () {
+    final other = CardCatalog.fromManifest(lanternPack());
+    final states = <GameState>[];
+    simulateMatch(
+      catalog,
+      first: blue,
+      second: red,
+      seed: 5,
+      onState: states.add,
+    );
+    expect(states.last.isGameOver, isTrue);
+    expect(states.last.log, isNotEmpty);
+    for (final state in states) {
+      expect(sendingProblem(state, catalog), isNull);
+    }
+    expect(
+      sendingProblem(states.first, other),
+      allOf(contains('do not exist'), contains(blue.leaderId)),
+    );
   });
 
   test('an illegal deck is refused', () {
