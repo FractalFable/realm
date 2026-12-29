@@ -33,7 +33,7 @@ ORDER BY g.position, g.id, o.position, o.id''')) {
     final rows = await tx.execute(
       '''
 SELECT s.id::text, s.name::text, container_ml, in_stock, open_ml, low_at,
-  i.id::text, u.amount
+  i.id::text, u.amount, supplier, fill_to
 FROM stock_items s
 LEFT JOIN (stock_uses u JOIN menu_items i ON i.id = u.item_id
     JOIN menu_categories c ON c.id = i.category_id)
@@ -61,6 +61,10 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
                 StockUseDto(itemId: itemId, amount: row[7]! as int),
           ],
           optionUses: optionUses[id] ?? const [],
+          ordering: StockOrderingDto(
+            supplier: rows.first[8] as String?,
+            fillTo: rows.first[9] as int?,
+          ),
         ),
     ]);
   }
@@ -85,6 +89,8 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
           'name': request.name,
           'container': request.containerMl,
           'low': request.lowAt,
+          'supplier': request.ordering?.supplier,
+          'fill': request.ordering?.fillTo,
         };
         if (id != null) {
           final stock = (await lockStock(tx, [id])).firstOrNull;
@@ -111,8 +117,9 @@ ORDER BY s.name COLLATE "und-x-icu", s.id, c.position, c.id, i.position, i.id'''
         if (id == null) {
           final rows = await tx.execute(
             Sql.named('''
-INSERT INTO stock_items (name, container_ml, low_at)
-VALUES (@name:text, @container:int4, @low:int4) RETURNING id::text'''),
+INSERT INTO stock_items (name, container_ml, low_at, supplier, fill_to)
+VALUES (@name:text, @container:int4, @low:int4, @supplier:text, @fill:int4)
+RETURNING id::text'''),
             parameters: values,
           );
           stockId = rows.single.first! as String;
@@ -121,8 +128,15 @@ VALUES (@name:text, @container:int4, @low:int4) RETURNING id::text'''),
           await tx.execute(
             Sql.named('''
 UPDATE stock_items SET name = @name:text, container_ml = @container:int4,
-  low_at = @low:int4 WHERE id = @id:uuid'''),
-            parameters: {...values, 'id': id},
+  low_at = @low:int4,
+  supplier = CASE WHEN @orders:boolean THEN @supplier:text ELSE supplier END,
+  fill_to = CASE WHEN @orders:boolean THEN @fill:int4 ELSE fill_to END
+WHERE id = @id:uuid'''),
+            parameters: {
+              ...values,
+              'id': id,
+              'orders': request.ordering != null,
+            },
           );
         }
         for (final MapEntry(key: user, value: amounts) in users.entries) {

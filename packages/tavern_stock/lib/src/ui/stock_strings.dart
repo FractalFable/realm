@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:realm_protocol/realm_protocol.dart';
+import 'package:realm_ui/realm_ui.dart' show EnglishDate;
 import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
@@ -60,6 +61,26 @@ enum StockStrings {
     gone: 'Somebody has deleted this already.',
     tooMany: 'That is too many.',
     unreachable: 'We could not reach the server. Please try again.',
+    shoppingList: 'Shopping list',
+    nothingLow: 'Nothing is running low, so there is nothing to get.',
+    noSupplier: 'No supplier entered',
+    shoppingHint: 'An admin can say who delivers something, and how many there should be, under Edit.',
+    copy: 'Copy',
+    copied: 'Copied',
+    printIt: 'Print',
+    cannotCopy:
+        'The browser did not allow copying. Try to print the list instead.',
+    cannotPrint: 'The browser blocked the new tab. Allow pop-ups for this page, and try again.',
+    close: 'Close',
+    howMany: 'How many?',
+    product: 'What',
+    left: 'Left',
+    amount: 'Get',
+    fillPieces: 'Fill up to this many pieces (optional)',
+    fillContainers: 'Fill up to this many full ones (optional)',
+    supplierLabel: 'Supplier (optional)',
+    pickSupplier: 'Choose a supplier',
+    invalidTarget: 'A whole number above the one for the warning',
     failed: 'Something went wrong. Please try again.',
   ),
   sl(
@@ -117,6 +138,26 @@ enum StockStrings {
     gone: 'To je nekdo že izbrisal.',
     tooMany: 'To je preveč.',
     unreachable: 'Strežnik ni dosegljiv. Poskusite znova.',
+    shoppingList: 'Nabavni seznam',
+    nothingLow: 'Ničesar ne zmanjkuje, zato ni treba nič kupiti.',
+    noSupplier: 'Brez dobavitelja',
+    shoppingHint:
+        'Skrbnik lahko pod Uredi vnese, kdo kaj dobavlja in koliko naj ga bo.',
+    copy: 'Kopiraj',
+    copied: 'Kopirano',
+    printIt: 'Natisni',
+    cannotCopy: 'Brskalnik ni dovolil kopiranja. Seznam lahko natisnete.',
+    cannotPrint: 'Brskalnik je blokiral nov zavihek. Dovolite pojavna okna za to stran in poskusite znova.',
+    close: 'Zapri',
+    howMany: 'Koliko?',
+    product: 'Kaj',
+    left: 'Ostalo',
+    amount: 'Kupi',
+    fillPieces: 'Dopolni do toliko kosov (neobvezno)',
+    fillContainers: 'Dopolni do toliko polnih (neobvezno)',
+    supplierLabel: 'Dobavitelj (neobvezno)',
+    pickSupplier: 'Izberi dobavitelja',
+    invalidTarget: 'Celo število, večje od tistega za opozorilo',
     failed: 'Nekaj je šlo narobe. Poskusite znova.',
   );
 
@@ -173,6 +214,25 @@ enum StockStrings {
     required this.gone,
     required this.tooMany,
     required this.unreachable,
+    required this.shoppingList,
+    required this.nothingLow,
+    required this.noSupplier,
+    required this.shoppingHint,
+    required this.copy,
+    required this.copied,
+    required this.printIt,
+    required this.cannotCopy,
+    required this.cannotPrint,
+    required this.close,
+    required this.howMany,
+    required this.product,
+    required this.left,
+    required this.amount,
+    required this.fillPieces,
+    required this.fillContainers,
+    required this.supplierLabel,
+    required this.pickSupplier,
+    required this.invalidTarget,
     required this.failed,
   });
 
@@ -228,6 +288,25 @@ enum StockStrings {
   final String gone;
   final String tooMany;
   final String unreachable;
+  final String shoppingList;
+  final String nothingLow;
+  final String noSupplier;
+  final String shoppingHint;
+  final String copy;
+  final String copied;
+  final String printIt;
+  final String cannotCopy;
+  final String cannotPrint;
+  final String close;
+  final String howMany;
+  final String product;
+  final String left;
+  final String amount;
+  final String fillPieces;
+  final String fillContainers;
+  final String supplierLabel;
+  final String pickSupplier;
+  final String invalidTarget;
   final String failed;
 
   /// The texts in the language of the device, or in English.
@@ -272,6 +351,29 @@ enum StockStrings {
       sl => 'Odprt: $left od $size l',
     };
   }
+
+  /// What to get, such as `2 × Lager keg (50 l)`, or only what it is if nobody
+  /// has said how many.
+  String toGet(StockItemDto item) => [
+    if (item.missing case final count?) '$count ×',
+    nameWithSize(item),
+  ].join(' ');
+
+  /// What it is, such as `Lager keg (50 l)`.
+  String nameWithSize(StockItemDto item) => switch (item.containerMl) {
+    final ml? => '${item.name} (${litres(ml)} l)',
+    null => item.name,
+  };
+
+  /// Names the button that opens the shopping list with [count] things on it.
+  String shoppingListOf(int count) =>
+      count == 0 ? shoppingList : '$shoppingList ($count)';
+
+  /// Writes a date, such as `Dec 26, 2026`.
+  String date(DateTime day) => switch (this) {
+    en => day.englishShort,
+    sl => '${day.day}. ${day.month}. ${day.year}',
+  };
 
   /// What to tell people about [error].
   String explain(ApiError error) => switch (error.code) {

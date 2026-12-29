@@ -84,6 +84,10 @@ The same features are in `.env` on the server, which you can leave as it is. It 
 
 **Stock**, **Recipes**, **Shifts**, **Checklists**, **Cash up**, and, for admins, **Statistics** are always there. You can start with them whenever you like.
 
+### Shopping lists
+
+For everything that you count under **Stock**, an admin can enter who delivers it, and how many there should be after a delivery. **Shopping list** then shows what is running low and how many to get, as one list for each supplier, to copy into a message or to print.
+
 ### Numbers for the accountant
 
 An admin opens **Statistics**, picks a day, a week, or a month, and presses the download button next to **Refresh**. There are three spreadsheets (CSV):

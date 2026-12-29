@@ -876,6 +876,12 @@ CREATE TABLE stock_items (
   in_stock integer NOT NULL DEFAULT 0,
   open_ml integer NOT NULL DEFAULT 0,
   low_at integer NOT NULL CHECK (low_at >= 0),
+  -- Who delivers it, and how many there should be after that. Both are for the
+  -- shopping list, and NULL until an admin says so. The server checks that
+  -- fill_to is above low_at. The database does not, because an older app can
+  -- still raise low_at alone.
+  supplier text CHECK (char_length(supplier) BETWEEN 1 AND 60),
+  fill_to integer CHECK (fill_to BETWEEN 1 AND 100000),
   CHECK (container_ml IS NOT NULL OR open_ml = 0)
 );
 

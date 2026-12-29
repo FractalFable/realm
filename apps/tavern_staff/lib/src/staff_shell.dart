@@ -356,7 +356,9 @@ class _StaffShellState extends State<StaffShell> {
                           'checklists' => ChecklistsScreen(isAdmin: isAdmin),
                           'recipes' => const RecipeSection(),
                           'songs' => const SongRequestsScreen(),
-                          'stock' => const Stock(),
+                          'stock' => Stock(
+                            venueName: widget.bootstrap.branding.name,
+                          ),
                           'assistant' => AssistantScreen(isAdmin: isAdmin),
                           'cash' => CashUp(
                             venueName: widget.bootstrap.branding.name,

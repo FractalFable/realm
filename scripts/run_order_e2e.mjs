@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The one path that has to work: an admin sets up the venue, two tables, their
-// floor plan, and a keg, a guest orders from the QR link with the code that
+// floor plan, and a keg, prints what to buy, a guest orders from the QR link with the code that
 // staff have just changed, the staff see it at once and the keg has less in it,
 // the guest sees how it goes, asks for the bill, moves to another table, and
 // pays. Then the admin counts the cash, plans a shift, writes a recipe and two
@@ -809,6 +809,21 @@ async function orderWithOptions(staff, guest, number) {
   if (soldOut.length !== 1 || soldOut[0].id !== extras[1].id) throw new Error(`staff: sold out is ${JSON.stringify(soldOut)}`);
 }
 
+/** One full keg is few enough to get more, so it is on the brewery's list. */
+async function printShoppingList(staff) {
+  await staff.tap('tavern_stock_shopping_button');
+  await staff.sees('Example Brewery');
+  await staff.sees('3 ×');
+  await staff.page.screenshot({ path: join(outDir, 'shopping_list.png') });
+  const paper = staff.page.waitForEvent('popup');
+  await staff.tap('tavern_stock_print_0');
+  const sheet = await paper;
+  await sheet.getByText('Lager keg (30 l)').waitFor({ timeout: 5000 });
+  await sheet.screenshot({ path: join(outDir, 'shopping_list_paper.png') });
+  await sheet.close();
+  await staff.tap('tavern_stock_close_button');
+}
+
 /** An admin counts one piece of ginger, which the extra with this `optionId` takes. */
 async function stockGinger(staff, optionId) {
   await staff.tap('tavern_staff_nav_stock');
@@ -1292,6 +1307,8 @@ try {
   await staff.type('tavern_stock_name_field', 'Lager keg');
   await staff.type('tavern_stock_container_field', '30');
   await staff.type('tavern_stock_low_field', '1');
+  await staff.type('tavern_stock_fill_field', '4');
+  await staff.type('tavern_stock_supplier_field', 'Example Brewery');
   await staff.tap('tavern_stock_add_use');
   await staff.tap('tavern_stock_use_lager');
   await staff.type('tavern_stock_amount_lager', '0.5');
@@ -1304,6 +1321,7 @@ try {
   await staff.type('tavern_stock_open_field', '20');
   await staff.tap('tavern_stock_save_button');
   await staff.sees('Open: 20 of 30 l');
+  await printShoppingList(staff);
   await staff.tap('tavern_staff_nav_orders');
 
   const guest = await open(browser, 'guest', `${guestUrl}/t/${tables[0].code}`, { width: 390, height: 844 });

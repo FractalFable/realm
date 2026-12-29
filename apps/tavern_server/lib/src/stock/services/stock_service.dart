@@ -17,7 +17,12 @@ class StockService(
   /// Adds something to count, or changes it.
   Future<ApiResult<void>> save(SaveStockItemRequest request) async {
     final SaveStockItemRequest(:id, :containerMl, :lowAt) = request;
-    final optionUses = request.optionUses;
+    final SaveStockItemRequest(:optionUses, :ordering) = request;
+    final fillTo = ordering?.fillTo;
+    final supplier = switch (ordering?.supplier) {
+      final typed? => normalizeStockName(typed),
+      null => null,
+    };
     final uses = [
       [for (final use in request.uses) (use.itemId, use.amount)],
       [
@@ -32,6 +37,9 @@ class StockService(
         'containerMl': 'invalid',
       if (!isStockCount(lowAt)) 'lowAt': 'invalid',
       if (!uses.every(_areUses)) 'uses': 'invalid',
+      if (ordering?.supplier != null && supplier == null) 'supplier': 'invalid',
+      if (fillTo != null && !isStockTarget(fillTo, lowAt: lowAt))
+        'fillTo': 'invalid',
     };
     if (name == null || errors.isNotEmpty) {
       return Err(_invalid(errors));
@@ -49,6 +57,9 @@ class StockService(
           lowAt: lowAt,
           uses: request.uses,
           optionUses: optionUses,
+          ordering: ordering == null
+              ? null
+              : StockOrderingDto(supplier: supplier, fillTo: fillTo),
         ),
       ),
     );

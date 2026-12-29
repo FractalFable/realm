@@ -5,6 +5,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../cubit/stock_cubit.dart';
 import 'count_dialogs.dart';
+import 'shopping_list_dialog.dart';
 import 'stock_controls.dart';
 import 'stock_item_dialog.dart';
 import 'stock_strings.dart';
@@ -13,10 +14,21 @@ import 'stock_strings.dart';
 /// [StockCubit] above it.
 class StockScreen extends StatelessWidget {
   /// Creates the screen.
-  const StockScreen({required this.isAdmin, super.key});
+  const StockScreen({
+    required this.isAdmin,
+    required this.venueName,
+    required this.onPrint,
+    super.key,
+  });
 
   /// Whether to offer what only admins may change.
   final bool isAdmin;
+
+  /// The name on a printed shopping list.
+  final String venueName;
+
+  /// Prints a page, or returns `false` if the browser does not allow it.
+  final bool Function(String html) onPrint;
 
   @override
   Widget build(BuildContext context) {
@@ -110,15 +122,40 @@ class StockScreen extends StatelessWidget {
         header: true,
         child: Text(strings.title, style: context.texts.heading),
       ),
-      if (isAdmin && state is StockReady)
-        stockControl(
-          'add_button',
-          (key) => RealmButton(
-            key: key,
-            icon: const Icon(RealmIcons.add),
-            child: Text(strings.add),
-            onPressed: () => editStockItem(context, null),
-          ),
+      if (state case StockReady(:final stock))
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (stock.items.isNotEmpty)
+              stockControl(
+                'shopping_button',
+                (key) => RealmButton.outline(
+                  key: key,
+                  icon: const Icon(RealmIcons.listChecks),
+                  onPressed: () => showShoppingLists(
+                    context,
+                    venueName: venueName,
+                    onPrint: onPrint,
+                  ),
+                  child: Text(
+                    strings.shoppingListOf(
+                      stock.items.where((item) => item.isLow).length,
+                    ),
+                  ),
+                ),
+              ),
+            if (isAdmin)
+              stockControl(
+                'add_button',
+                (key) => RealmButton(
+                  key: key,
+                  icon: const Icon(RealmIcons.add),
+                  child: Text(strings.add),
+                  onPressed: () => editStockItem(context, null),
+                ),
+              ),
+          ],
         ),
     ],
   );

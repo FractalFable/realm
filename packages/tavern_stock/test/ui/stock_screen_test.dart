@@ -40,7 +40,11 @@ void main() {
         home: RealmPage(
           child: BlocProvider.value(
             value: cubit,
-            child: StockScreen(isAdmin: isAdmin),
+            child: StockScreen(
+              isAdmin: isAdmin,
+              venueName: 'Example Venue',
+              onPrint: (_) => true,
+            ),
           ),
         ),
       ),
@@ -138,6 +142,12 @@ void main() {
     await tester.enterText(_key('name_field'), ' Stout ');
     await tester.enterText(_key('container_field'), '30');
     await tester.enterText(_key('low_field'), '2');
+    await tester.enterText(_key('fill_field'), '2');
+    await tap(tester, 'save_button');
+    expect(find.textContaining('above the one for the warning'), findsOne);
+    await tester.enterText(_key('fill_field'), '6');
+    await tester.enterText(_key('supplier_field'), ' Brewery ');
+    expect(_key('pick_supplier'), findsNothing); // There is none yet.
     for (final (id, litres) in [('lager', '0.5'), ('small-lager', '0,3')]) {
       await tap(tester, 'add_use');
       await tap(tester, 'use_$id');
@@ -155,6 +165,7 @@ void main() {
         level: const StockLevel(inStock: 0),
         lowAt: 2,
         uses: const [StockUseDto(itemId: 'small-lager', amount: 300)],
+        ordering: const StockOrderingDto(supplier: 'Brewery', fillTo: 6),
       ),
     );
   });

@@ -20,6 +20,11 @@ const maxStockUse = 10000;
 String? normalizeStockName(String input) =>
     normalizeLine(input, maxLength: maxStockNameLength);
 
+/// Whether the venue can want [fillTo] pieces or full containers of something
+/// that runs low at [lowAt]. With fewer, it would run low again at once.
+bool isStockTarget(int fillTo, {required int lowAt}) =>
+    isStockCount(fillTo) && fillTo > lowAt;
+
 /// Whether [count] can be a number of pieces or full containers.
 bool isStockCount(int count) => count >= 0 && count <= maxStockCount;
 

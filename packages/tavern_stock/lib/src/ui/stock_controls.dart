@@ -98,6 +98,8 @@ class StockNumberField extends StatelessWidget {
     required this.isValid,
     super.key,
     this.isLitres = false,
+    this.isOptional = false,
+    this.mistake,
     this.onSubmitted,
   });
 
@@ -115,6 +117,12 @@ class StockNumberField extends StatelessWidget {
 
   /// Whether people type litres. The code always sees millilitres.
   final bool isLitres;
+
+  /// Whether it can stay empty.
+  final bool isOptional;
+
+  /// What to say if the number is not valid, instead of an example.
+  final String? mistake;
 
   /// Called for the Enter key.
   final VoidCallback? onSubmitted;
@@ -134,14 +142,16 @@ class StockNumberField extends StatelessWidget {
         label: isLarge ? null : label,
         onSubmitted: (_) => onSubmitted?.call(),
         validator: (text) {
+          if (isOptional && (text ?? '').trim().isEmpty) {
+            return null;
+          }
           final value = isLitres
               ? parseLitres(text ?? '')
               : parseCount(text ?? '');
           return value != null && isValid(value)
               ? null
-              : isLitres
-              ? strings.invalidLitres
-              : strings.invalidCount;
+              : mistake ??
+                    (isLitres ? strings.invalidLitres : strings.invalidCount);
         },
       ),
     );

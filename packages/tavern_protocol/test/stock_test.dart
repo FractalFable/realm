@@ -17,15 +17,17 @@ StockItemDto _keg({int inStock = 2, int openMl = 1500, int lowAt = 1}) =>
       lowAt: lowAt,
       uses: const [_use],
       optionUses: const [_optionUse],
+      ordering: const StockOrderingDto(supplier: 'Brewery', fillTo: 4),
     );
 
-StockItemDto _bottles(int inStock) => StockItemDto(
+StockItemDto _bottles(int inStock, {int? fillTo}) => StockItemDto(
   id: 's2',
   name: 'Cola',
   containerMl: null,
   level: StockLevel(inStock: inStock),
   lowAt: 5,
   uses: const [],
+  ordering: StockOrderingDto(fillTo: fillTo),
 );
 
 Map<String, Object?> _wire(Map<String, Object?> json) =>
@@ -54,6 +56,43 @@ void main() {
     expect(_bottles(6).isLow, isFalse);
     expect(_bottles(5).isLow, isTrue);
     expect(_bottles(5).needsNext, isFalse);
+  });
+
+  test('says how many to get', () {
+    expect(_bottles(5).missing, isNull);
+    expect(_bottles(5, fillTo: 24).missing, 19);
+    expect(_bottles(-3, fillTo: 24).missing, 24); // Nobody owes any bottles.
+    expect(_bottles(24, fillTo: 24).missing, isNull);
+    expect(_bottles(5, fillTo: 24), isNot(_bottles(5)));
+    expect(_keg().withLevel(const StockLevel(inStock: 1)).missing, 3);
+  });
+
+  test('works with a server or an app that knows no suppliers', () {
+    final old = _keg().toJson()..remove('ordering');
+    expect(
+      StockItemDto.fromJson(_wire(old)).ordering,
+      const StockOrderingDto(),
+    );
+    for (final ordering in [
+      null,
+      const StockOrderingDto(),
+      const StockOrderingDto(supplier: 'Brewery', fillTo: 4),
+    ]) {
+      final request = SaveStockItemRequest(
+        id: 's1',
+        name: 'Lager',
+        containerMl: 50000,
+        lowAt: 1,
+        uses: const [_use],
+        ordering: ordering,
+      );
+      expect(request.toJson().containsKey('ordering'), ordering != null);
+      expect(_send(saveStockItem, request).ordering, ordering);
+    }
+    expect(
+      () => StockOrderingDto.fromJson(const {'supplier': 1}),
+      throwsArgumentError,
+    );
   });
 
   test('damaged data names the field', () {
