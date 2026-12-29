@@ -183,9 +183,13 @@ void main() {
     await tester.tap(_key('paste_replace'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('1 card that you own now is not'),
+      find.textContaining('1 card that you own now was not found'),
       findsOneWidget,
     );
+    expect(find.textContaining('correct them first'), findsNothing);
+    await paste(tester, '1 EX01-001\nEX01-002 2 2024');
+    expect(find.textContaining('correct them first'), findsOneWidget);
+    await paste(tester, '1 EX01-001');
     expect(lists.remote.lists['EX01-002'].owned, 2);
     await tester.tap(_key('paste_save'));
     await tester.pumpAndSettle(const Duration(seconds: 10));

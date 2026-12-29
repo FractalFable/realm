@@ -13,6 +13,7 @@ void main() {
           {
             ...card! as Map<String, Object?>,
             if ((card as Map)['id'] == 'EX01-003') 'name': 'Unit 7, the "Last"',
+            if (card['id'] == 'EX01-004') 'name': 'Scout MK-2',
           },
       ],
     }),
@@ -52,6 +53,29 @@ void main() {
       ('EX01-003 unit 7, the last', 1),
     ]) {
       expect(read(line).copies, {'EX01-003': copies}, reason: line);
+    }
+  });
+
+  test('a name that looks like a card number is no other card', () {
+    expect(read('3 Scout MK-2 (EX01-004)').copies, {'EX01-004': 3});
+  });
+
+  test('never takes a count in an unknown form for one copy', () {
+    for (final line in [
+      'EX01-001 4pcs',
+      'EX01-001 Qty=4',
+      'EX01-001 *4',
+      '4* EX01-001',
+      'EX01-001 4.',
+      '1. EX01-001 *4',
+      '1 EX01-001 4pcs',
+    ]) {
+      expect(read(line).copies, isEmpty, reason: line);
+      expect(reasons(line), [UnreadReason.unclearCount], reason: line);
+    }
+    for (final line in ['4 EX01-001 EX99-001', '4xEX01-001 4xEX99-001']) {
+      expect(read(line).copies, isEmpty, reason: line);
+      expect(reasons(line), [UnreadReason.severalCards], reason: line);
     }
   });
 

@@ -73,7 +73,6 @@ CardText readCardText(
     final found = <String>{};
     final counts = <int>[];
     final rest = <String>[];
-    var hasUnknown = false;
     for (final word in line.split(_gap)) {
       final joined = _countAndCard.firstMatch(word);
       if (known(word) case final id?) {
@@ -84,7 +83,6 @@ CardText readCardText(
         counts.add(_toInt(joined[1]!));
         rest.add('');
       } else {
-        hasUnknown = hasUnknown || _cardNumber.hasMatch(joined?[2] ?? word);
         rest.add(word);
       }
     }
@@ -97,6 +95,15 @@ CardText readCardText(
         ..add(printing);
     }
 
+    final other = _withoutName(
+      rest.join(' '),
+      found.length == 1 ? catalog[found.single]?.name : null,
+    ).split(_gap);
+    final hasUnknown = other.any(
+      (word) =>
+          _cardNumber.hasMatch(_countAndCard.firstMatch(word)?[2] ?? word),
+    );
+
     if (isFirst && found.isEmpty && !hasUnknown) {
       isFirst = false;
       table = _Table.of(raw);
@@ -105,9 +112,9 @@ CardText readCardText(
       }
     }
     isFirst = false;
-    if (found.length != 1) {
+    if (found.length != 1 || hasUnknown) {
       skip(
-        found.length > 1
+        found.isNotEmpty
             ? .severalCards
             : hasUnknown
             ? .unknownCard
@@ -116,9 +123,7 @@ CardText readCardText(
       continue;
     }
     final cardId = found.single;
-    final count = table == null
-        ? _countIn(rest.join(' '), counts, catalog[cardId]?.name)
-        : table.countIn(raw);
+    final count = table == null ? _countIn(other, counts) : table.countIn(raw);
     if (count == null) {
       skip(.unclearCount);
       continue;
@@ -154,26 +159,30 @@ final _countAndCard = RegExp(r'^(\d+)[xX×](.+)$');
 final _cardNumber = RegExp(r'^[A-Za-z]{1,6}\d{0,3}-\d{1,4}[A-Za-z]?(_\w+)?$');
 final _times = RegExp(r'^(?:(\d+)[xX×]|[xX×](\d+))$');
 final _whole = RegExp(r'^\d+$');
-final _anyNumber = RegExp(r'^[-+]?\d+(\.\d+)?$');
+final _digit = RegExp(r'\d');
+final _oddCount = RegExp(r'^(?:\W\d+|\d+[A-Za-z.*]+)$');
 
 /// Too many for any list if it is too long to be a number.
 int _toInt(String digits) => int.tryParse(digits) ?? maxListedCopies + 1;
 
-/// How many copies a line means, or `null` if that is unclear. [rest] is the
-/// line without the card number, and [counts] what stood right before that.
-int? _countIn(String rest, List<int> counts, String? name) {
-  var text = rest.trim();
-  if (name != null) {
-    // The name can have a number in it.
-    text = text.replaceFirst(
-      RegExp(
-        '(?<!\\w)${name.split(_gap).where((w) => w.isNotEmpty).map(RegExp.escape).join(r'\s+')}(?!\\w)',
-        caseSensitive: false,
-      ),
-      ' ',
-    );
+/// [text] without the [name] of its card, which can have a number in it.
+String _withoutName(String text, String? name) {
+  if (name == null) {
+    return text;
   }
-  final words = text.trim().split(_gap);
+  final words = name.split(_gap).where((word) => word.isNotEmpty);
+  return text.replaceFirst(
+    RegExp(
+      '(?<!\\w)${words.map(RegExp.escape).join(r'\s+')}(?!\\w)',
+      caseSensitive: false,
+    ),
+    ' ',
+  );
+}
+
+/// How many copies a line means, or `null` if that is unclear. [words] are
+/// those besides the card, and [counts] what stood right before its number.
+int? _countIn(List<String> words, List<int> counts) {
   final sure = [
     ...counts,
     for (final word in words)
@@ -184,10 +193,13 @@ int? _countIn(String rest, List<int> counts, String? name) {
     return sure.length == 1 ? sure.single : null;
   }
   final numbers = [...words.where(_whole.hasMatch)];
-  if (numbers.isEmpty) {
-    return words.any(_anyNumber.hasMatch) ? null : 1;
-  }
-  return numbers.length == 1 ? _toInt(numbers.single) : null;
+  // Without a number it is one copy, but not if the line has one in a form that
+  // nobody knows, such as "4pcs".
+  return switch (numbers) {
+    [] => words.any(_digit.hasMatch) ? null : 1,
+    [final number] => words.any(_oddCount.hasMatch) ? null : _toInt(number),
+    _ => null,
+  };
 }
 
 /// A table whose first line says in which column the copies are.

@@ -154,7 +154,8 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
                       'Your lists can hold at most $maxListedCards cards.',
                       style: TextStyle(color: context.colors.danger),
                     ),
-                  if (read.unread.isNotEmpty) _unread(context, read.unread),
+                  if (read.unread.isNotEmpty)
+                    _unread(context, read.unread, replaces: replaces),
                 ],
               ],
             ),
@@ -197,9 +198,9 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
     return [
       'Found ${_copies(read.copies.values)}.',
       if (gone == 1)
-        '1 card that you own now is not in the text and will be removed.'
+        '1 card that you own now was not found and will be removed.'
       else if (gone > 1)
-        '$gone cards that you own now are not in the text and will be removed.',
+        '$gone cards that you own now were not found and will be removed.',
       if (!replaces && before.counts.values.any((c) => c.owned > 0))
         'You will then own ${_copies(after.counts.values.map((c) => c.owned))}.',
     ].join(' ');
@@ -212,7 +213,11 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
         '${owned.length} ${owned.length == 1 ? 'card' : 'cards'}';
   }
 
-  Widget _unread(BuildContext context, List<UnreadLine> lines) {
+  Widget _unread(
+    BuildContext context,
+    List<UnreadLine> lines, {
+    required bool replaces,
+  }) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final style = texts.small.copyWith(color: colors.onEmberSoft);
     final more = lines.length - _mostUnread;
@@ -241,6 +246,12 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
               style: style,
             ),
           if (more > 0) Text('And $more more.', style: style),
+          if (replaces)
+            Text(
+              'If you own cards of these lines, correct them first. Otherwise '
+              'their copies go off your list.',
+              style: texts.label.copyWith(color: colors.onEmberSoft),
+            ),
         ],
       ),
     );
