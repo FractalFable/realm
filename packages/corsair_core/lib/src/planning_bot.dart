@@ -1020,15 +1020,7 @@ class PlanningBot {
     SeededRng rng,
   ) {
     // What a choice shows is known.
-    final known = switch (state.pendingPrompt) {
-      SelectFromRevealedPrompt(:final revealedCards) => {
-        for (final card in revealedCards) card.instanceId,
-      },
-      ArrangeCardsPrompt(:final cards) => {
-        for (final card in cards) card.instanceId,
-      },
-      _ => const <String>{},
-    };
+    final known = cardsShownIn(state.pendingPrompt);
     var random = rng;
     PlayerBoardState mix(PlayerBoardState board, {required bool hideHand}) {
       bool isHidden(CardInstance card) =>
@@ -1164,3 +1156,14 @@ class const PlannedMove(
 }) {
   GameAction get action => moves.first;
 }
+
+/// The instances of the cards that [prompt] shows to the player who chooses.
+Set<String> cardsShownIn(PendingPrompt? prompt) => switch (prompt) {
+  SelectFromRevealedPrompt(:final revealedCards) => {
+    for (final card in revealedCards) card.instanceId,
+  },
+  ArrangeCardsPrompt(:final cards) => {
+    for (final card in cards) card.instanceId,
+  },
+  _ => const {},
+};

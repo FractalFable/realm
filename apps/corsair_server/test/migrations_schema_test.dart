@@ -81,6 +81,46 @@ FROM accounts a''');
     },
   );
 
+  test('rooms and matches from before the coach allow it', () async {
+    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+    addTearDown(() => before.deleteSync(recursive: true));
+    for (final file in _migrations.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0011') < 0) {
+        file.copySync('${before.path}/$name');
+      }
+    }
+    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+    addTearDown(pool.close);
+    Future<void> migrateTo(Directory directory) => migrate(pool, [
+      authMigrations(_authMigrations),
+      MigrationSource.fromDirectory('corsair', directory),
+    ]);
+    // As a server that does not know the column does it.
+    Future<void> insert(String code) async {
+      await pool.execute('''
+INSERT INTO rooms (code, title, visibility, status, host_account_id,
+  host_deck_jsonb)
+SELECT '$code', 'Room', 'publicRoom', 'waiting', id, '{}' FROM accounts''');
+      await pool.execute('''
+INSERT INTO matches (mode, p1_account_id, p2_account_id, seed, pack_version,
+  p1_deck_jsonb, p2_deck_jsonb, status)
+SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
+    }
+
+    await migrateTo(before);
+    await pool.execute(
+      "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+    );
+    await insert('AAAAAA');
+    await migrateTo(_migrations);
+    await insert('BBBBBB');
+    for (final table in ['rooms', 'matches']) {
+      final rows = await pool.execute('SELECT allow_coach FROM $table');
+      expect(rows.map((row) => row.single), [true, true]);
+    }
+  });
+
   test('CorsairServerConfig parses defaults and validates values', () {
     final defaults = CorsairServerConfig.fromEnvironment(const {});
     expect(defaults.registrationMode, RegistrationMode.open);
