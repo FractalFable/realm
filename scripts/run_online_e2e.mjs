@@ -3,10 +3,10 @@
 // with a ready deck, a private room, a host who reloads the page and looks at
 // their decks until the friend joins with the code, the first moves, advice for
 // one of them, a connection that says nothing any more, one that breaks,
-// leaving the table and coming back, the end, and another match. Each sees the
-// playmat and sleeves that the other one has chosen, also a picture from the
-// device of the other. Real app, real server, and an empty Postgres that is gone
-// afterwards.
+// leaving the table and coming back, the end, another match, and one in the
+// arena. Each sees the playmat and sleeves that the other one has chosen, also a
+// picture from the device of the other. Real app, real server, and an empty
+// Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
@@ -269,6 +269,28 @@ class Player {
     assert(status < 300, `${path}: ${status}`);
   }
 
+  /** Drafts the first card of each offer, until the deck in the arena is ready. */
+  async draft() {
+    await this.page.evaluate(async () => {
+      const post = async (path, body) => {
+        const answer = await fetch(`/api/v1/arena/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!answer.ok) throw new Error(`${path}: ${answer.status} ${await answer.text()}`);
+        return (await answer.json()).run;
+      };
+      let run = await post('start', {});
+      while (run.leaderIds.length || run.cardIds.length) {
+        const step = run.leaderIds.length
+          ? { kind: 'leader', leaderId: run.leaderIds[0] }
+          : { kind: 'pick', cardId: run.cardIds[0] };
+        run = await post('step', { runId: run.id, seen: run.run.steps, step });
+      }
+    });
+  }
+
   shot(name) {
     return this.page.screenshot({ path: join(outDir, `${name}_${this.name}.png`) });
   }
@@ -296,6 +318,12 @@ async function playUntil(players, turn) {
     if (!moved) await pause(300);
   }
   throw new Error(`the match did not get to turn ${turn}`);
+}
+
+async function concede(player) {
+  await player.tap('corsair_table_menu');
+  await player.tap('corsair_concede');
+  await player.tap('corsair_concede_confirm');
 }
 
 if (!process.argv.includes('--no-build') || !existsSync(webDir)) {
@@ -430,9 +458,7 @@ try {
   await seesLooks();
   await playUntil(players, 9);
 
-  await ben.tap('corsair_table_menu');
-  await ben.tap('corsair_concede');
-  await ben.tap('corsair_concede_confirm');
+  await concede(ben);
   for (const player of players) {
     await player.until('the end', (things) => things.some(({ id }) => id === 'corsair_match_end_rematch'));
     await player.shot('end');
@@ -455,9 +481,42 @@ try {
   await ben.sees('Lobby');
   await ben.seesNot('Active Match in Progress');
 
+  // Nobody is in a match any more, so both can go to the arena.
+  for (const player of players) {
+    await player.tap('corsair_nav_lobby');
+    await player.tap('corsair_mode_arena_button');
+    await player.tap('corsair_arena_people');
+    await player.tap('corsair_arena_start');
+    await player.until('three Leaders', (things) => things.some(({ id }) => id === 'corsair_arena_leader_2'));
+    await player.shot('arena_leaders');
+    await player.draft();
+    await player.open('/arena/online');
+    await player.sees('Your deck is ready');
+  }
+  await ana.tap('corsair_arena_find');
+  await ana.sees('We look for somebody who has won 0 matches, like you');
+  await ana.shot('arena_waiting');
+  await ana.tap('corsair_nav_decks'); // The match finds her there, too.
+  await ben.tap('corsair_arena_find');
+  for (const player of players) await player.until('the arena match', isInMatch);
+  await playUntil(players, 1);
+  for (const player of players) await player.shot('arena_match');
+  // Whoever closes the match loses it, and both runs go on.
+  await ben.tap('corsair_back');
+  await ben.sees('Your match goes on');
+  await ben.shot('arena_left');
+  await ben.tap('corsair_lobby_close_match_button');
+  await ben.tap('corsair_close_match_confirm');
+  await ana.until('the end', (things) => things.some(({ label }) => label === 'Return to Arena'));
+  assert(!(await ana.things()).some(({ id }) => id === 'corsair_match_end_rematch'), 'the arena has a rematch');
+  await ana.tap('Return to Arena');
+  await ana.sees('You won! Improve your deck');
+  await ben.sees('You lost. Improve your deck');
+  for (const player of players) await player.shot('arena_after');
+
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));
-  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, and played again');
+  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, played again, and met in the arena');
 } catch (error) {
   for (const player of players) await player.shot('failed').catch(() => {});
   console.error(`ONLINE_E2E_FAILED: ${[error.message, ...players.flatMap(({ problems }) => problems)].join('\n')}`);

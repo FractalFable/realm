@@ -265,7 +265,11 @@ WHERE account_id = (SELECT id FROM accounts WHERE email = @email)'''),
     expect((await ask(ada, stopFindingArenaOpponent)).waitedMs, isNull);
     expect((await ask(ben, findArenaOpponent)).matchId, isNull);
 
-    pass(const Duration(minutes: 2));
+    pass(const Duration(seconds: 90));
+    // A page that loads again soon enough goes on.
+    expect((await ask(ben, getOnlineArena)).waitedMs, 90000);
+    pass(const Duration(seconds: 30));
+    expect((await ask(ben, getOnlineArena)).waitedMs, isNull);
     expect((await ask(ada, findArenaOpponent)).matchId, isNull);
     // Who comes back begins to wait anew.
     expect((await ask(ben, findArenaOpponent)).matchId, isNotNull);
