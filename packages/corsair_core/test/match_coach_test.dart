@@ -44,6 +44,112 @@ void main() {
     actions: record.actions.take(step).toList(),
   );
 
+  group('against a person', () {
+    /// [state] as it would be if the opponent of [seat] had only [cardId] in the
+    /// places that [seat] can't see.
+    GameState withOnly(String cardId, GameState state, PlayerSeat seat) {
+      final board = state.boardOf(seat.opponent);
+      List<CardInstance> only(List<CardInstance> place) => [
+        for (final card in place)
+          if (card.faceUp)
+            card
+          else
+            CardInstance(instanceId: card.instanceId, cardId: cardId),
+      ];
+      return state
+          .withBoard(
+            seat.opponent,
+            board.copyWith(
+              hand: only(board.hand),
+              deck: only(board.deck),
+              life: only(board.life),
+            ),
+          )
+          .copyWith(rngState: 99);
+    }
+
+    test('the advice tells nothing about the deck of the opponent', () {
+      final (states, _) = play(4);
+      var compared = 0;
+      for (var i = 3; i < states.length - 1; i += 9) {
+        final state = states[i];
+        final seat = state.waitsFor!;
+        final other = withOnly(
+          (seat == .p1 ? red : blue).mainDeck.first.cardId,
+          state,
+          seat,
+        );
+        CoachAdvice? ask(GameState state) =>
+            MatchCoach(catalog).advise(state, seat, guessesDeck: true);
+        final advice = ask(state);
+        expect(ask(other)?.toJson(), advice?.toJson());
+        if (advice != null) compared++;
+      }
+      expect(compared, greaterThan(3));
+    });
+
+    test('guesses only cards that the opponent can have, one for each', () {
+      final (states, _) = play(4);
+      for (final state in states.where((state) => !state.isGameOver)) {
+        final seat = state.waitsFor!;
+        final guessed = withGuessedDeck(state, seat, catalog);
+        final (before, after) = (
+          state.boardOf(seat.opponent),
+          guessed.boardOf(seat.opponent),
+        );
+        final leader = catalog.require(before.leader.cardId);
+        for (final (own, other) in [
+          (before.hand, after.hand),
+          (before.deck, after.deck),
+          (before.life, after.life),
+        ]) {
+          expect(
+            other.map((card) => card.instanceId),
+            own.map((card) => card.instanceId),
+          );
+          for (final card in other) {
+            final CardDefinition(:type) = catalog.require(card.cardId);
+            expect(type, isNot(CardType.leader));
+            expect(
+              catalog.allowsColors(catalog.require(card.cardId), leader),
+              isTrue,
+            );
+          }
+        }
+        expect(guessed.boardOf(seat), same(state.boardOf(seat)));
+        expect(after.trash, same(before.trash));
+      }
+    });
+
+    test('keeps what a choice has shown, and what lies face up', () {
+      final (states, _) = play(4);
+      final state = states[12];
+      final board = state.p2;
+      final shown = board.deck.first;
+      final up = CardInstance(
+        instanceId: board.life.first.instanceId,
+        cardId: board.life.first.cardId,
+        faceUp: true,
+      );
+      final guessed = withGuessedDeck(
+        state
+            .withBoard(.p2, board.copyWith(life: [up, ...board.life.skip(1)]))
+            .copyWith(
+              pendingPrompt: SelectFromRevealedPrompt(
+                player: .p1,
+                sourceInstanceId: board.leader.instanceId,
+                revealedCards: [shown],
+                eligibleInstanceIds: [shown.instanceId],
+              ),
+            ),
+        .p1,
+        catalog,
+      );
+      expect(guessed.p2.deck.first, same(shown));
+      expect(guessed.p2.life.first, same(up));
+    });
+  });
+
   test('has an idea for each decision, and only ones that the rules allow', () {
     final coach = MatchCoach(catalog);
     final (states, _) = play(4);

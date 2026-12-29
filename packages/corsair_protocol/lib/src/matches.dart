@@ -205,6 +205,7 @@ sealed class MatchClientMessage {
           emote: MatchEmote.fromName(json['emote']! as String),
         ),
         'rematch' => const AskForRematchMessage(),
+        'askCoach' => AskCoachMessage(sequence: json['sequence']! as int),
         final other => throw ArgumentError.value(
           other,
           'type',
@@ -260,6 +261,16 @@ final class const AskForRematchMessage() extends MatchClientMessage {
   Map<String, Object?> toJson() => {'type': 'rematch'};
 }
 
+/// Asks the bot what the player could do after action [sequence]. Only where
+/// [MatchSnapshotMessage.allowsCoach], and from then on, everybody at the table
+/// sees that this player has a coach.
+@immutable
+final class const AskCoachMessage({required final int sequence})
+    extends MatchClientMessage {
+  @override
+  Map<String, Object?> toJson() => {'type': 'askCoach', 'sequence': sequence};
+}
+
 /// Server-to-client WebSocket message on `/api/v1/matches/<matchId>/ws`.
 @immutable
 sealed class MatchServerMessage {
@@ -282,6 +293,21 @@ sealed class MatchServerMessage {
             ),
             _ => null,
           },
+          allowsCoach: (json['allowsCoach'] as bool?) ?? false,
+          coachedSeats: {
+            for (final seat in (json['coachedSeats'] as List<Object?>?) ?? [])
+              PlayerSeat.fromName(seat! as String),
+          },
+        ),
+        'coach' => CoachAnswerMessage(
+          sequence: json['sequence']! as int,
+          advice: switch (json['advice']) {
+            final Map<Object?, Object?> advice => CoachAdvice.fromJson(
+              Map<String, Object?>.from(advice),
+            ),
+            _ => null,
+          },
+          failed: (json['failed'] as bool?) ?? false,
         ),
         'rejected' => MatchActionRejectedMessage(
           code: _ruleErrorCode(json['code']! as String),
@@ -329,6 +355,12 @@ final class const MatchSnapshotMessage({
 
   /// Without it, players can take as long as they want.
   final TurnClockDto? turnClock,
+
+  /// Whether players may ask the bot for advice in this match.
+  final bool allowsCoach = false,
+
+  /// Who has asked it so far.
+  final Set<PlayerSeat> coachedSeats = const {},
 }) extends MatchServerMessage {
   @override
   Map<String, Object?> toJson() => {
@@ -339,6 +371,27 @@ final class const MatchSnapshotMessage({
     'p1Connected': p1Connected,
     'p2Connected': p2Connected,
     'turnClock': ?turnClock?.toJson(),
+    if (allowsCoach) 'allowsCoach': true,
+    if (coachedSeats.isNotEmpty)
+      'coachedSeats': [for (final seat in coachedSeats) seat.name],
+  };
+}
+
+/// What the bot says to an [AskCoachMessage]. Only the player who asked gets it.
+@immutable
+final class const CoachAnswerMessage({
+  required final int sequence,
+
+  /// `null` if the player has nothing to choose, or if it [failed].
+  final CoachAdvice? advice,
+  final bool failed = false,
+}) extends MatchServerMessage {
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'coach',
+    'sequence': sequence,
+    'advice': ?advice?.toJson(),
+    if (failed) 'failed': true,
   };
 }
 

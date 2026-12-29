@@ -107,6 +107,7 @@ class MatchService(
     required DeckList p1Deck,
     required DeckList p2Deck,
     required bool allowSpectators,
+    bool allowCoach = true,
   }) async {
     final p1Issues = validateDeck(p1Deck, _catalog);
     if (p1Issues.isNotEmpty) {
@@ -136,6 +137,7 @@ class MatchService(
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
+      allowCoach: allowCoach,
       startedAt: clock().toUtc(),
     );
     return Ok(row);
@@ -150,6 +152,7 @@ class MatchService(
     required DeckList p1Deck,
     required DeckList p2Deck,
     bool allowSpectators = true,
+    bool allowCoach = true,
     bool mustBeFree = false,
   }) async {
     final p1Issues = validateDeck(p1Deck, _catalog);
@@ -180,6 +183,7 @@ class MatchService(
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
+      allowCoach: allowCoach,
       startedAt: clock().toUtc(),
       mustBeFree: mustBeFree,
     )) {
@@ -215,6 +219,7 @@ class MatchService(
       p1Deck: last.meta.p1Deck,
       p2Deck: last.meta.p2Deck,
       allowSpectators: last.meta.allowSpectators,
+      allowCoach: last.meta.allowCoach,
       mustBeFree: true,
     );
     switch (created) {
@@ -383,6 +388,17 @@ class MatchService(
           return MatchActionAccepted(match);
       }
     });
+  }
+
+  /// Keeps that the player at [seat] asked the bot for advice, also after a
+  /// restart. Returns whether that is new.
+  Future<bool> markCoached(ActiveMatch match, PlayerSeat seat) async {
+    if (match.meta.coachedSeats.contains(seat)) {
+      return false;
+    }
+    await _repository.markCoached(match.meta.id, seat);
+    match.meta = match.meta.coachedAt(seat);
+    return true;
   }
 
   /// Ends an active match because [seat] did not come back in time. Returns

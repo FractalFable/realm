@@ -229,6 +229,60 @@ void main() {
     expect(() => MatchEmote.fromName('unknown'), throwsArgumentError);
   });
 
+  test('what the coach needs survives the wire', () {
+    const ask = AskCoachMessage(sequence: 4);
+    expect(MatchClientMessage.fromJson(ask.toJson()).toJson(), ask.toJson());
+    for (final answer in [
+      const CoachAnswerMessage(sequence: 4, failed: true),
+      const CoachAnswerMessage(
+        sequence: 4,
+        advice: CoachAdvice(
+          ideas: [
+            CoachIdea(
+              action: MulliganAction(keepHand: true),
+              move: 'End the turn',
+              chance: 0.5,
+            ),
+          ],
+        ),
+      ),
+    ]) {
+      final read = MatchServerMessage.fromJson(answer.toJson());
+      expect(read, isA<CoachAnswerMessage>());
+      expect(read.toJson(), answer.toJson());
+    }
+  });
+
+  test('a server that says nothing about the coach has none', () {
+    final room = RoomSummaryDto(
+      id: 'r',
+      code: 'ABCDEF',
+      title: 'Room',
+      visibility: .publicRoom,
+      status: .waiting,
+      hostHandle: 'Host',
+      allowSpectators: true,
+      createdAt: DateTime.utc(2026),
+      allowCoach: true,
+    );
+    expect(RoomSummaryDto.fromJson(room.toJson()).allowCoach, isTrue);
+    final old = room.toJson()..remove('allowCoach');
+    expect(RoomSummaryDto.fromJson(old).allowCoach, isFalse);
+    // An app from before does not say that it wants the coach out.
+    const request = CreateRoomRequest(
+      title: 'Room',
+      visibility: .publicRoom,
+      deckId: 'd',
+      allowCoach: false,
+    );
+    expect(CreateRoomRequest.fromJson(request.toJson()).allowCoach, isFalse);
+    expect(
+      CreateRoomRequest.fromJson(request.toJson()..remove('allowCoach'))
+          .allowCoach,
+      isTrue,
+    );
+  });
+
   test('rematch messages survive the wire', () {
     expect(
       MatchClientMessage.fromJson(const AskForRematchMessage().toJson()),

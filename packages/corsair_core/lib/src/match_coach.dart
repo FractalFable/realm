@@ -9,6 +9,7 @@ import 'game_engine.dart';
 import 'game_state.dart';
 import 'planning_bot.dart';
 import 'projector.dart';
+import 'rng.dart';
 import 'solo_bot.dart';
 
 /// One thing that a player could do now, as a [MatchCoach] sees it.
@@ -215,7 +216,20 @@ class MatchCoach {
 
   /// What the player at [seat] could do in [state], or `null` if they have
   /// nothing to choose. The same state always gives the same advice.
-  CoachAdvice? advise(GameState state, PlayerSeat seat) {
+  ///
+  /// The bot knows both decks, but not where their cards are. Against a person,
+  /// [guessesDeck] keeps the deck of the opponent from it, too: the player does
+  /// not know it, and must not learn of it from the advice.
+  CoachAdvice? advise(
+    GameState state,
+    PlayerSeat seat, {
+    bool guessesDeck = false,
+  }) => _advise(
+    guessesDeck ? withGuessedDeck(state, seat, catalog) : state,
+    seat,
+  );
+
+  CoachAdvice? _advise(GameState state, PlayerSeat seat) {
     final legal = [
       for (final action in _engine.legalActions(state, seat))
         if (action is! ConcedeAction) action,
@@ -316,6 +330,115 @@ class MatchCoach {
     final error = math.sqrt(spread / (leads.length - 1) / leads.length);
     return mean >= _least && mean > 2 * error;
   }
+}
+
+/// [state] with other cards of the opponent in all places that [seat] can't see.
+/// They come from decks that go with what everybody sees of them.
+GameState withGuessedDeck(
+  GameState state,
+  PlayerSeat seat,
+  CardCatalog catalog,
+) {
+  final board = state.boardOf(seat.opponent);
+  final shown = cardsShownIn(state.pendingPrompt);
+  bool isHidden(CardInstance card) =>
+      !card.faceUp && !shown.contains(card.instanceId);
+  final hidden = [
+    ...board.hand,
+    ...board.deck,
+    ...board.life,
+  ].where(isHidden).length;
+  final seen = [
+    ...board.characters,
+    ?board.stage,
+    ...board.trash,
+    ...board.life.where((card) => card.faceUp),
+  ].map((card) => card.cardId).toList();
+  final leader = catalog.require(board.leader.cardId);
+  // Nothing hidden may have a part in this, or the advice could tell of it.
+  var rng = SeededRng(
+    state.matchId.codeUnits.fold(
+      7,
+      (seed, unit) => (seed * 31 + unit) & 0x7fffffff,
+    ),
+  );
+  final guess = <String>[];
+  for (final cards in _decksFor(leader, seen, catalog)) {
+    if (guess.length >= hidden) break;
+    final rest = [...cards];
+    seen.forEach(rest.remove);
+    final (mixed, next) = rng.shuffle(rest);
+    rng = next;
+    guess.addAll(mixed);
+  }
+  if (guess.isEmpty) guess.addAll(seen);
+  // Without a card to go by, there is nothing that the player does not know.
+  if (guess.isEmpty) guess.add(leader.id);
+  var i = 0;
+  List<CardInstance> filled(List<CardInstance> place) => [
+    for (final card in place)
+      if (isHidden(card))
+        CardInstance(
+          instanceId: card.instanceId,
+          cardId: guess[i++ % guess.length],
+        )
+      else
+        card,
+  ];
+  return state
+      .withBoard(
+        seat.opponent,
+        board.copyWith(
+          hand: filled(board.hand),
+          deck: filled(board.deck),
+          life: filled(board.life),
+        ),
+      )
+      .copyWith(rngState: rng.state, log: const []);
+}
+
+/// The cards of decks that someone with [leader] and the [seen] cards could
+/// have, the most likely first: the ready decks with that Leader, then those that
+/// share the most cards, each with only what [leader] allows, and at the end
+/// whatever else it allows.
+Iterable<List<String>> _decksFor(
+  CardDefinition leader,
+  List<String> seen,
+  CardCatalog catalog,
+) sync* {
+  bool isAllowed(CardDefinition? card) =>
+      card != null &&
+      card.type != .leader &&
+      catalog.allowsColors(card, leader) &&
+      leader.allowsInDeck(card);
+  final played = seen.toSet();
+  final decks =
+      [
+        for (final (i, deck) in catalog.readyDecks.values.indexed)
+          (
+            place: i,
+            isSame: deck.leaderId == leader.id,
+            shared: deck.mainDeck
+                .where((entry) => played.contains(entry.cardId))
+                .length,
+            cards: [
+              for (final DeckEntry(:cardId, :count) in deck.mainDeck)
+                if (isAllowed(catalog[cardId]))
+                  for (var n = 0; n < count; n++) cardId,
+            ],
+          ),
+      ]..sort((a, b) {
+        if (a.isSame != b.isSame) return a.isSame ? -1 : 1;
+        final byCards = b.shared.compareTo(a.shared);
+        return byCards != 0 ? byCards : a.place.compareTo(b.place);
+      });
+  for (final deck in decks) {
+    if (deck.cards.isNotEmpty) yield deck.cards;
+  }
+  yield [
+    for (final card in catalog.byId.values)
+      if (isAllowed(card)) card.id,
+  ]..sort();
 }
 
 /// Thinks on the thread that asks, which the app notices for a moment. For where

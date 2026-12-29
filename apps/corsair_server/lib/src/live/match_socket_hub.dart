@@ -14,12 +14,16 @@ import 'package:web_socket/web_socket.dart'
 
 import '../matches/match_service.dart';
 import '../matches/turn_clock.dart';
+import 'coach_desk.dart';
 
 /// Manages authenticated per-match WebSocket connections, seat-projected
 /// snapshots, action dispatch, presence updates, disconnect grace timers, and
 /// the time that players have for their moves.
 class MatchSocketHub(
   final MatchService _matches, {
+
+  /// Without it, nobody gets advice.
+  final CoachDesk? _coach,
   final Duration disconnectGrace = const Duration(seconds: 90),
 
   /// How long each player may think in a turn. Without it, as long as they want.
@@ -273,6 +277,9 @@ class MatchSocketHub(
         );
       case AskForRematchMessage():
         await _onRematchAsked(match, room, peer);
+      case AskCoachMessage(:final sequence):
+        // The player can go on meanwhile.
+        unawaited(_onCoachAsked(match, room, peer, sequence));
       case SubmitMatchActionMessage(:final expectedSequence, :final action):
         if (peer.viewer == .spectator) {
           _send(
@@ -306,6 +313,71 @@ class MatchSocketHub(
             }
         }
     }
+  }
+
+  bool _allowsCoach(ActiveMatch match) =>
+      _coach != null && match.meta.allowCoach;
+
+  Future<void> _onCoachAsked(
+    ActiveMatch match,
+    _MatchRoom room,
+    _ConnectedPeer peer,
+    int sequence,
+  ) async {
+    final seat = peer.viewer.seat;
+    final coach = _coach;
+    final state = match.state;
+    if (seat == null ||
+        coach == null ||
+        !_allowsCoach(match) ||
+        state.isGameOver ||
+        state.sequence != sequence) {
+      _send(peer, CoachAnswerMessage(sequence: sequence, failed: true));
+      return;
+    }
+    if (state.waitsFor != seat) {
+      _send(peer, CoachAnswerMessage(sequence: sequence));
+      return;
+    }
+    // However often the player asks about a choice, and from however many
+    // windows, the bot thinks about it once.
+    final open = room.advice;
+    final asked = open != null && open.$1 == sequence
+        ? open
+        : room.advice = (sequence, _advise(match, room, coach, state, seat));
+    CoachAnswerMessage answer;
+    try {
+      answer = CoachAnswerMessage(sequence: sequence, advice: await asked.$2);
+    } on Object catch (e) {
+      // The next question can try again.
+      if (identical(room.advice, asked)) {
+        room.advice = null;
+        if (match.state.sequence == sequence) {
+          stderr.writeln('match_ws_coach(${match.meta.id}): $e');
+        }
+      }
+      answer = CoachAnswerMessage(sequence: sequence, failed: true);
+    }
+    _send(peer, answer);
+  }
+
+  Future<CoachAdvice?> _advise(
+    ActiveMatch match,
+    _MatchRoom room,
+    CoachDesk coach,
+    GameState state,
+    PlayerSeat seat,
+  ) async {
+    if (await _matches.markCoached(match, seat)) {
+      // Everybody sees it before the player can use the advice.
+      _broadcastSnapshots(match, room);
+    }
+    return await coach.advise(
+      state,
+      seat,
+      isWanted: () =>
+          room.isSeatConnected(seat) && match.state.sequence == state.sequence,
+    );
   }
 
   /// Somebody came to a match that is over. The connection can have been lost
@@ -514,6 +586,8 @@ class MatchSocketHub(
         ),
       _ => null,
     },
+    allowsCoach: _allowsCoach(match),
+    coachedSeats: match.meta.coachedSeats,
   );
 
   void _broadcastSnapshots(ActiveMatch match, _MatchRoom room) {
@@ -609,6 +683,10 @@ final class _MatchRoom {
 
   /// Who wants to play again, now that the match is over.
   final Set<PlayerSeat> rematchAskedBy = {};
+
+  /// What the coach says, or will say, about the choice after action `sequence`.
+  (int sequence, Future<CoachAdvice?>)? advice;
+
   bool startsRematch = false;
   String? nextMatchId;
   String? rematchProblem;
