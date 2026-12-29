@@ -239,6 +239,31 @@ void main() {
     expect(given(), isEmpty);
   });
 
+  testWidgets('what is held is one close group, and all of it can be seen', (
+    tester,
+  ) async {
+    await show(tester, 10);
+    for (var count = 1; count <= 10; count++) {
+      await tester.tap(_pool, kind: .mouse);
+      await tester.pumpAndSettle();
+      final pieces = [
+        for (var i = 0; i < count; i++)
+          tester.getRect(_key('corsair_held_energy_$i')),
+      ];
+      final number = tester.getRect(_key('corsair_held_energy_count'));
+      for (final piece in pieces) {
+        // The picture is smaller than its place.
+        expect(piece.deflate(4).overlaps(number), isFalse, reason: '$count');
+        final others = [
+          for (final other in pieces)
+            if (other != piece) (other.center - piece.center).distance,
+        ]..sort();
+        if (others.isEmpty) continue;
+        expect(others.first, closeTo(29, 0.1), reason: '$count');
+      }
+    }
+  });
+
   testWidgets('they can be dragged from the pool to a card', (tester) async {
     await show(tester, 6);
     final press = await tester.startGesture(tester.getCenter(_pool));
