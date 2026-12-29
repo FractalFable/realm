@@ -115,6 +115,25 @@ void main() {
     ]);
   });
 
+  test('an ability knows the upgrade that it is from', () {
+    final twice = upgradedCard(lookout, [
+      standard('cost'),
+      standard('draw'),
+      standard('draw'),
+    ]);
+    expect(
+      [for (final ability in twice.abilities) twice.upgradeOf(ability)],
+      [
+        for (final _ in lookout.abilities) null,
+        standard('draw').name,
+        standard('draw').name,
+      ],
+    );
+    for (final ability in lookout.abilities) {
+      expect(lookout.upgradeOf(ability), isNull);
+    }
+  });
+
   test('what upgrades say is apart from the text of the card', () {
     expect(lookout.ownText, lookout.effectText);
     expect(lookout.upgradeNotes, isEmpty);

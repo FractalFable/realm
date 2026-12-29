@@ -76,6 +76,7 @@ void main() {
         costs: [cost],
         effects: const [],
       ),
+      card: buildStarterCatalog().require('EX01-002'),
       words: words,
       alreadyUsed: false,
     );
@@ -99,6 +100,80 @@ void main() {
       conditionLabel(const LifeAtMostCondition(2), words: words),
       'Wick <=2',
     );
+  });
+
+  test('ability buttons of an upgraded card say where each is from', () {
+    CardAbility ability(String id, [List<AbilityCost> costs = const []]) =>
+        CardAbility(
+          id: id,
+          trigger: .activateMain,
+          costs: costs,
+          effects: const [DrawCardsEffect(1)],
+        );
+    List<String> labels(
+      List<CardAbility> own,
+      List<CardUpgrade> upgrades, {
+      bool isBrief = false,
+    }) {
+      final card = upgradedCard(
+        CardDefinition(
+          id: 'TEST-LEADER',
+          name: 'Test Leader',
+          type: .leader,
+          colors: const {.red},
+          power: 5000,
+          life: 5,
+          abilities: own,
+        ),
+        upgrades,
+      );
+      return [
+        for (final ability in card.abilitiesFor(.activateMain))
+          activateMainLabel(
+            ability,
+            card: card,
+            words: const GameWords(),
+            alreadyUsed: false,
+            isBrief: isBrief,
+          ),
+      ];
+    }
+
+    final charts = CardUpgrade(
+      id: 'charts',
+      name: 'Old Charts',
+      text: 'Draw.',
+      abilities: [
+        ability('c', const [RestEnergyCost(2)]),
+      ],
+    );
+    const sharper = CardUpgrade(id: 'power', name: 'Sharper', text: '+1000.');
+    final one = [ability('a')];
+    final two = [
+      ability('a', const [RestEnergyCost(1)]),
+      ability('b', const [RestEnergyCost(3)]),
+    ];
+    expect(labels(one, [charts]), [
+      'Leader Effect',
+      'Old Charts (Rest 2 Energy)',
+    ]);
+    expect(labels(one, [charts], isBrief: true), [
+      'Leader Effect',
+      'Old Charts',
+    ]);
+    // The cost still tells apart what is from the same place.
+    expect(labels(two, [charts], isBrief: true), [
+      'Leader Effect (Rest 1 Energy)',
+      'Leader Effect (Rest 3 Energy)',
+      'Old Charts',
+    ]);
+    // With nothing to tell apart, or no upgrade that adds one, all is as ever.
+    expect(labels(one, [sharper]), ['Activate Main']);
+    expect(labels(const [], [charts]), ['Activate (Rest 2 Energy)']);
+    expect(labels(two, [sharper], isBrief: true), [
+      'Activate (Rest 1 Energy)',
+      'Activate (Rest 3 Energy)',
+    ]);
   });
 
   group('the title of a choice says what happens to the cards', () {

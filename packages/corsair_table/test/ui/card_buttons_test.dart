@@ -17,6 +17,36 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 
 const _large = Size(1920, 1080);
 
+const _drum = CardUpgrade(
+  id: 'drum',
+  name: 'War Drum',
+  text: '[Activate: Main] [Once Per Turn] Draw 1 card.',
+  abilities: [
+    CardAbility(
+      id: 'drum',
+      trigger: .activateMain,
+      oncePerTurn: true,
+      effects: [DrawCardsEffect(1)],
+    ),
+  ],
+);
+
+final _tower = CardDefinition(
+  id: 'TEST-TOWER',
+  name: 'Test Tower',
+  type: .stage,
+  colors: const {.blue},
+  cost: 1,
+  abilities: const [
+    CardAbility(
+      id: 'own',
+      trigger: .activateMain,
+      oncePerTurn: true,
+      effects: [DrawCardsEffect(2)],
+    ),
+  ],
+);
+
 void main() {
   final starter = buildStarterCatalog().manifest;
   final catalog = CardCatalog.fromManifest(
@@ -27,6 +57,7 @@ void main() {
       resourceLabel: starter.resourceLabel,
       cards: [
         ...starter.cards,
+        upgradedCard(_tower, const [_drum]),
         CardDefinition(
           id: 'TEST-STAGE',
           name: 'Test Harbor',
@@ -511,6 +542,58 @@ void main() {
     expect(_key('corsair_board_abilities'), findsNothing);
     expectOn(tester, 'stage', 'corsair_board_activate_one');
   });
+
+  for (final (brightness, seed, size) in const [
+    (Brightness.light, 0xFF6B2D5C, _large),
+    (Brightness.dark, 0xFF1B5E20, Size(1366, 768)),
+    // The buttons are not on the card.
+    (Brightness.light, 0xFF6B2D5C, Size(390, 844)),
+  ]) {
+    testWidgets('each button says which effect it is at $size', (tester) async {
+      const own = 'corsair_board_activate_own';
+      const drum = 'corsair_board_activate_drum.0';
+      final stage = CardInstance(
+        instanceId: 'stage',
+        cardId: upgradedCard(_tower, const [_drum]).id,
+      );
+      void expectSays(String button, String label) => expect(
+        find.descendant(of: _key(button), matching: find.text(label)),
+        findsOneWidget,
+      );
+      Future<FakeMatchSessionRepository> choose(CardInstance stage) async {
+        final repo = await pump(
+          tester,
+          stage: stage,
+          size: size,
+          brightness: brightness,
+          seed: seed,
+        );
+        await tester.tapAt(
+          tester.getRect(_key('corsair_card_stage')).topCenter +
+              const Offset(0, 10),
+        );
+        await tester.pumpAndSettle();
+        return repo;
+      }
+
+      final repo = await choose(stage);
+      expectSays(own, 'Stage Effect');
+      expectSays(drum, 'War Drum');
+      await tester.tap(_key(drum));
+      await tester.pumpAndSettle();
+      expect(
+        lastSent(repo),
+        isA<ActivateAbilityAction>().having((a) => a.abilityId, 'id', 'drum.0'),
+      );
+      // The one that is left still says which it is.
+      await choose(stage.copyWith(usedOncePerTurnAbilityIds: const {'drum.0'}));
+      expectSays(own, 'Stage Effect');
+      expectSays(drum, 'War Drum · Used');
+      await choose(stage.copyWith(usedOncePerTurnAbilityIds: const {'own'}));
+      expectSays(own, 'Stage Effect · Used');
+      expectSays(drum, 'War Drum');
+    });
+  }
 
   testWidgets('a button waits until its card has arrived', (tester) async {
     const activate = 'corsair_board_abilities';
