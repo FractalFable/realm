@@ -6,12 +6,13 @@
 //   node scripts/play_corsair_match.mjs play <address>    Prints what `check` needs.
 //   node scripts/play_corsair_match.mjs check <address> <what `play` printed>
 //   node scripts/play_corsair_match.mjs offline <address>  A solo match without the server.
+//   node scripts/play_corsair_match.mjs version <address>  After `offline`: prints the version in the settings.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [mode, address, printed] = process.argv.slice(2);
-assert(['play', 'check', 'offline'].includes(mode) && address, 'see the top of this file');
+assert(['play', 'check', 'offline', 'version'].includes(mode) && address, 'see the top of this file');
 
 const password = 'seven calm harbors';
 const players = [
@@ -19,6 +20,7 @@ const players = [
   { email: 'red@example.com', handle: 'RedCaptain', leader: 1 },
   { email: 'blue@example.com', handle: 'BlueCaptain', leader: 29 },
 ];
+const soloEmail = 'solo@example.com'; // `offline` makes this account, and `version` needs it.
 const card = (number) => `EX01-${String(number).padStart(3, '0')}`;
 
 const browser = await chromium.launch({
@@ -137,7 +139,7 @@ async function check(before) {
 /** Signs in for the owner's cards, loses the connection, and starts a solo match and goes on with it. */
 async function offline() {
   const { page, post } = await open();
-  await post('players/register', { email: 'solo@example.com', handle: 'SoloCaptain', password });
+  await post('players/register', { email: soloEmail, handle: 'SoloCaptain', password });
   // The page shows the sign-in form to guests, and loads the cards after it.
   await page.reload();
   await page.waitForFunction(() => localStorage.getItem('corsair.card_pack')?.includes('OWN-002'));
@@ -159,8 +161,30 @@ async function offline() {
   assert.equal(await page.evaluate(() => fetch('/api/v1/health').then(() => 'there', () => 'gone')), 'gone');
 }
 
+/** The version that a player reads under Settings > More. */
+async function version() {
+  const { page, post } = await open();
+  // Not one of `players`: their match is still going on, so the app would open that.
+  await post('auth/sign-in', { email: soloEmail, password });
+  await page.setViewportSize({ width: 1280, height: 2400 }); // All settings at once.
+  await page.reload();
+  await page.locator('flt-semantics-placeholder').evaluate((button) => button.click());
+  await page.locator('[flt-semantics-identifier="corsair_settings_button"]').first().click({ timeout: 30_000 });
+  await page.locator('[flt-semantics-identifier="corsair_settings_backup"]').first().waitFor({ state: 'attached', timeout: 30_000 });
+  // Flutter puts the words of a tile in its label or in its text.
+  const words = () => {
+    for (const node of document.querySelectorAll('flt-semantics')) {
+      const found = /^Version\n(.+)$/.exec(node.getAttribute('aria-label') ?? node.textContent);
+      if (found) return found[1];
+    }
+    return null;
+  };
+  return (await page.waitForFunction(words, null, { timeout: 10_000 })).jsonValue();
+}
+
 try {
   if (mode === 'offline') await offline();
+  else if (mode === 'version') console.log(await version());
   else if (mode === 'play') console.log(JSON.stringify(await play()));
   else await check(JSON.parse(printed));
 } finally {

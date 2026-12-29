@@ -1,4 +1,3 @@
-.git
 .claude
 **/.dart_tool
 **/build
@@ -6,3 +5,11 @@
 **/.env
 **/secrets
 **/backups
+# Only the commits, for the version of the app. Never .git/config: it can hold a password.
+# Last, so that nothing above leaves out a branch with a name such as fix/build.
+.git/*
+!.git/HEAD
+!.git/objects
+!.git/packed-refs
+!.git/refs
+!.git/shallow
