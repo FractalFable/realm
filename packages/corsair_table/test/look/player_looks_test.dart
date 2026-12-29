@@ -51,6 +51,20 @@ void main() {
   PlayerLooks open(AppStorage storage, [PictureFiles? files]) =>
       PlayerLooks(storage, files: files ?? FakePictureFiles());
 
+  test('how Energy is given is kept, and is the first one by default', () {
+    for (final giving in EnergyGiving.values) {
+      final storage = MemoryAppStorage();
+      open(storage).look = PlayerLook(energyGiving: giving);
+      expect(open(storage).look.energyGiving, giving);
+    }
+    expect(const PlayerLook().energyGiving, EnergyGiving.boom);
+    // What an older or a newer app has kept.
+    for (final kept in [null, 'something else', 3]) {
+      final json = const PlayerLook().toJson()..['energyGiving'] = kept;
+      expect(PlayerLook.fromJson(json).energyGiving, EnergyGiving.boom);
+    }
+  });
+
   test('everything that was chosen is still there the next time', () {
     final storage = MemoryAppStorage();
     const look = PlayerLook(

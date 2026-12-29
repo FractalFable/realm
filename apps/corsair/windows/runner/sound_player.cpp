@@ -7,6 +7,7 @@
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <variant>
 
@@ -67,10 +68,12 @@ SoundPlayer::SoundPlayer(flutter::BinaryMessenger* messenger)
           sound.samples.size() * 1000 / sound.format.nAvgBytesPerSec)));
     } else if (call.method_name() == "play" && name) {
       const auto* volume = Find<double>(call.arguments(), "volume");
+      const auto* pitch = Find<double>(call.arguments(), "pitch");
       const auto sound = sounds_.find(*name);
       if (volume && sound != sounds_.end()) {
         const HRESULT status =
-            Play(sound->second, static_cast<float>(*volume));
+            Play(sound->second, static_cast<float>(*volume),
+                 pitch ? static_cast<float>(*pitch) : 1.0f);
         if (FAILED(status)) {
           // Next time, it tries with the speakers that are there then.
           Close();
@@ -220,13 +223,14 @@ void SoundPlayer::DropVoices(bool all) {
   voices_.erase(ended, voices_.end());
 }
 
-HRESULT SoundPlayer::Play(const Sound& sound, float volume) {
+HRESULT SoundPlayer::Play(const Sound& sound, float volume, float pitch) {
   if (!Open()) {
     return E_FAIL;
   }
   DropVoices(false);
   IXAudio2SourceVoice* voice = nullptr;
-  HRESULT status = engine_->CreateSourceVoice(&voice, &sound.format);
+  HRESULT status = engine_->CreateSourceVoice(
+      &voice, &sound.format, 0, XAUDIO2_DEFAULT_FREQ_RATIO);
   if (FAILED(status)) {
     return status;
   }
@@ -236,6 +240,13 @@ HRESULT SoundPlayer::Play(const Sound& sound, float volume) {
   buffer.AudioBytes = static_cast<UINT32>(sound.samples.size());
   buffer.pAudioData = sound.samples.data();
   status = voice->SetVolume(volume);
+  if (SUCCEEDED(status)) {
+    // Up to an octave higher, which is the most this voice was made for.
+    status = voice->SetFrequencyRatio(
+        std::isfinite(pitch)
+            ? std::clamp(pitch, 1.0f, XAUDIO2_DEFAULT_FREQ_RATIO)
+            : 1.0f);
+  }
   if (SUCCEEDED(status)) {
     status = voice->SubmitSourceBuffer(&buffer);
   }

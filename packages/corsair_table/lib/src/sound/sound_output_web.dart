@@ -38,11 +38,12 @@ final class _BrowserOutput implements SoundOutput {
     TableSound sound, {
     required double volume,
     required Duration after,
+    double pitch = 1,
   }) {
     // A page stays silent until somebody has touched it. What happened before
     // must not all be heard at the first touch.
     if (!_hasBeenTouched) return;
-    unawaited(_play(sound, volume, after));
+    unawaited(_play(sound, volume, after, pitch));
   }
 
   /// Older browsers don't say. Those only let the sound wait for a touch, and
@@ -62,7 +63,12 @@ final class _BrowserOutput implements SoundOutput {
     }
   }
 
-  Future<void> _play(TableSound sound, double volume, Duration after) async {
+  Future<void> _play(
+    TableSound sound,
+    double volume,
+    Duration after,
+    double pitch,
+  ) async {
     try {
       // When one is wanted, the others soon are, too.
       prepare();
@@ -83,6 +89,7 @@ final class _BrowserOutput implements SoundOutput {
           (wait.isNegative ? 0 : wait.inMicroseconds / 1e6);
       final source = context.createBufferSource()
         ..buffer = buffer
+        ..playbackRate.value = pitch
         ..connect(gain)
         ..start(start);
       _sources[source] = start;

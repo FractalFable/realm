@@ -10,11 +10,13 @@ abstract interface class SoundOutput {
   /// Loads all sounds, so that the first one is not late.
   void prepare();
 
-  /// Plays [sound] once, [after] some time. [volume] is between 0 and 1.
+  /// Plays [sound] once, [after] some time. [volume] is between 0 and 1, and a
+  /// [pitch] of 2 is an octave higher, which is the most there is.
   void play(
     TableSound sound, {
     required double volume,
     required Duration after,
+    double pitch = 1,
   });
 
   /// Forgets what is still to come, and ends also what is heard now unless
@@ -53,10 +55,12 @@ class WindowsSoundOutput implements SoundOutput {
     TableSound sound, {
     required double volume,
     required Duration after,
+    double pitch = 1,
   }) {
     prepare();
-    void start() =>
-        unawaited(_call('play', {'name': sound.name, 'volume': volume}));
+    void start() => unawaited(
+      _call('play', {'name': sound.name, 'volume': volume, 'pitch': pitch}),
+    );
     if (after == .zero) return start();
     late final Timer timer;
     timer = Timer(after, () {
@@ -95,6 +99,7 @@ class const _Silence() implements SoundOutput {
     TableSound sound, {
     required double volume,
     required Duration after,
+    double pitch = 1,
   }) {}
 
   @override

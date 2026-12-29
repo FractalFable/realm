@@ -59,11 +59,20 @@ class GameSounds extends ChangeNotifier {
   /// Forgets what is still to come, as when the player leaves the table.
   void forgetWaiting() => _output.stop(onlyWaiting: true);
 
-  /// Plays [sound] once, [after] some time.
-  void play(TableSound sound, {Duration after = Duration.zero}) {
+  /// Plays [sound] once, [after] some time. A [pitch] of 2 is an octave higher.
+  void play(
+    TableSound sound, {
+    Duration after = Duration.zero,
+    double pitch = 1,
+  }) {
     if (!_isOn || _volume == 0) return;
     // People hear loudness in steps that grow, so the middle is a quarter.
     final part = _volume / maxVolume;
-    _output.play(sound, volume: part * part * sound.loudness, after: after);
+    _output.play(
+      sound,
+      volume: part * part * sound.loudness,
+      after: after,
+      pitch: pitch.clamp(1, 2),
+    );
   }
 }

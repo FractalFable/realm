@@ -34,6 +34,15 @@ enum TableSound(
 
   /// The player tried what is not possible.
   refused(0.5),
+
+  /// Energy is taken from its pool, which sounds like what it looks like. They
+  /// are played higher for each one that is already held.
+  poolBoom(0.75),
+  poolCoin(0.4),
+  poolBerry(0.6),
+
+  /// What was taken from the pool lands on a card.
+  poolGive(0.9),
   win(1),
   lose(1);
 

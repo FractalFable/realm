@@ -34,6 +34,7 @@ final class _Heard implements SoundOutput {
     TableSound sound, {
     required double volume,
     required Duration after,
+    double pitch = 1,
   }) => all.add((sound, volume));
 }
 

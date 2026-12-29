@@ -37,6 +37,19 @@ void main() {
     ]);
   });
 
+  testWidgets('says how high a sound is', (tester) async {
+    final heard = <Object?>[];
+    answer((call) async {
+      if (call.arguments case {'pitch': final pitch}) heard.add(pitch);
+      return null;
+    });
+    WindowsSoundOutput()
+      ..play(.poolBoom, volume: 1, after: .zero)
+      ..play(.poolBoom, volume: 1, after: .zero, pitch: 1.5);
+    await tester.pump();
+    expect(heard, [1.0, 1.5]);
+  });
+
   testWidgets('plays at once or later, unless it is stopped', (tester) async {
     const later = Duration(milliseconds: 200);
     final output = WindowsSoundOutput()
