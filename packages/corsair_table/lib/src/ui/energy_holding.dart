@@ -34,6 +34,8 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   /// The last Energy that has landed on a card.
   ({Key key, Rect place, int amount})? _burst;
 
+  bool _hasEdges(Size page);
+
   EnergyGiving get _giving => LookScope.of(context).energyGiving;
 
   bool _usesPool(Size page) =>
@@ -272,7 +274,15 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       count: _inPool,
       total: board.activeEnergy + board.restedEnergy + attached,
       label: widget.catalog.words.energy,
-      size: page.height >= 760 ? _poolSize : const Size(72, 44),
+      isUpright: _hasEdges(page),
+      size: _hasEdges(page)
+          ? Size(
+              _TableEdges.widthFor(page.width) - 16,
+              (_TableEdges.widthFor(page.width) - 16) * 0.68,
+            )
+          : page.height >= 760
+          ? _poolSize
+          : const Size(72, 44),
       onTake: _canTake && (_held > 0 || _inPool > 0) ? _takeEnergy : null,
       onLetGo: (at) {
         if (_cardAt(at) case final id?) _giveHeld(id);

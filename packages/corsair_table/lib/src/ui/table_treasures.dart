@@ -118,6 +118,9 @@ class const TreasureList({
   required final List<Treasure> treasures,
   required final int rows,
   required final VoidCallback onOpen,
+
+  /// Whether each has more lines, and no icon, because they are short.
+  final bool isNarrow = false,
   super.key,
 }) extends StatelessWidget {
   /// How many rows fit beside a table that is [height] high, and leave room for
@@ -128,6 +131,10 @@ class const TreasureList({
   /// Whether the most important thing, what they do, fits into [rows].
   static bool fits(List<Treasure> treasures, int rows) =>
       treasures.isNotEmpty && rows >= math.min(2, treasures.length);
+
+  /// How many narrow rows fit into [height].
+  static int narrowRowsFor(double height, {required double textScale}) =>
+      math.max(0, height ~/ (74 * textScale));
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +161,7 @@ class const TreasureList({
                   crossAxisAlignment: .start,
                   spacing: 6,
                   children: [
-                    _TreasureIcon(treasure, size: 18),
+                    if (!isNarrow) _TreasureIcon(treasure, size: 18),
                     Expanded(
                       child: Text.rich(
                         TextSpan(
@@ -166,7 +173,7 @@ class const TreasureList({
                             TextSpan(text: treasure.text),
                           ],
                         ),
-                        maxLines: 3,
+                        maxLines: isNarrow ? 4 : 3,
                         overflow: .ellipsis,
                         style: style,
                       ),

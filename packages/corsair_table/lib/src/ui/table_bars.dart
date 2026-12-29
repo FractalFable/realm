@@ -101,6 +101,9 @@ _Status _statusOf(
 
   /// Whether this goes into the bar of a phone, which has room for two buttons.
   required bool isPhone,
+
+  /// Whether what passes is on the round button, and not here.
+  required bool hasRoundButton,
 }) {
   final projected = active.projectedState;
   final words = catalog.words;
@@ -129,7 +132,10 @@ _Status _statusOf(
         title: title,
         tone: .asked,
         isAnsweredHere: false,
-        buttons: [if (isOnCard && asked is ConfirmAbilityPrompt) buttons.first],
+        buttons: [
+          if (isOnCard && asked is ConfirmAbilityPrompt && !hasRoundButton)
+            buttons.first,
+        ],
       );
     }
     if (asked case SelectTargetsPrompt(
@@ -149,7 +155,7 @@ _Status _statusOf(
         tone: .asked,
         buttons: [
           ...buttons,
-          if (minTargets == 0) const _SkipTargetsButton(),
+          if (minTargets == 0 && !hasRoundButton) const _SkipTargetsButton(),
           if (maxTargets > 1)
             Semantics(
               identifier: 'corsair_confirm_targets',
@@ -194,7 +200,14 @@ _Status _statusOf(
     );
   }
   if (projected.battle case final battle?) {
-    return _battleStatus(context, active, catalog, battle, turn);
+    return _battleStatus(
+      context,
+      active,
+      catalog,
+      battle,
+      turn,
+      hasRoundButton: hasRoundButton,
+    );
   }
   if (active.mode != .replay) {
     if (active.attachingEnergy) {
@@ -603,8 +616,9 @@ _Status _battleStatus(
   TableActive active,
   CardCatalog catalog,
   ActiveBattle battle,
-  String turn,
-) {
+  String turn, {
+  required bool hasRoundButton,
+}) {
   final colors = context.colors;
   final projected = active.projectedState;
   final words = catalog.words;
@@ -707,7 +721,9 @@ _Status _battleStatus(
           ),
     ],
     buttons: [
-      if (active.isViewerDefending && battle.step == .block)
+      if (hasRoundButton)
+        ...const <Widget>[]
+      else if (active.isViewerDefending && battle.step == .block)
         _actionButton(
           context,
           id: 'corsair_no_block',
@@ -809,6 +825,63 @@ class const _Powers({
   }
 }
 
+/// Skips the steps of the bot.
+Widget _skipButton(BuildContext context) => Semantics(
+  identifier: 'corsair_skip_opponent',
+  child: RealmButton.soft(
+    key: const ValueKey('corsair_skip_opponent'),
+    onPressed: context.read<TableCubit>().skipOpponentSteps,
+    child: const Text('Skip'),
+  ),
+);
+
+/// Gives Energy to a card: pressed before the card, or dragged onto it. `null`
+/// in a game without that.
+Widget? _giveButton(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog, {
+
+  /// Whether the number above it says what is given.
+  bool isShort = false,
+}) {
+  if (!catalog.rules.uses(.attach)) return null;
+  final cubit = context.read<TableCubit>();
+  final canAttach =
+      active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
+  final give = RealmButton.outline(
+    key: const ValueKey('corsair_attach_energy'),
+    onPressed: canAttach ? cubit.toggleAttachEnergyMode : null,
+    child: isShort
+        ? FittedBox(
+            fit: .scaleDown,
+            child: Text('Give', semanticsLabel: 'Give ${catalog.words.energy}'),
+          )
+        : Text('Give ${catalog.words.energy}'),
+  );
+  return Semantics(
+    identifier: 'corsair_attach_energy',
+    child: active.attachingEnergy
+        ? RealmButton.soft(
+            key: const ValueKey('corsair_attach_energy'),
+            onPressed: cubit.toggleAttachEnergyMode,
+            child: const FittedBox(fit: .scaleDown, child: Text('Cancel')),
+          )
+        : canAttach
+        ? Draggable<EnergyTokenDrag>(
+            data: const EnergyTokenDrag(),
+            // What it fills is told by where the pointer itself is.
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: const FractionalTranslation(
+              translation: Offset(-0.5, -0.5),
+              child: EnergyToken(active: true, size: 40),
+            ),
+            child: give,
+          )
+        : give,
+  );
+}
+
 /// The buttons that are there all the time: giving Energy to a card, or
 /// skipping the steps of the bot, and the end of the turn.
 class const _TurnButtons({
@@ -824,46 +897,9 @@ class const _TurnButtons({
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<TableCubit>();
-    final words = catalog.words;
-    final canAttach =
-        active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
-    final give = RealmButton.outline(
-      key: const ValueKey('corsair_attach_energy'),
-      onPressed: canAttach ? cubit.toggleAttachEnergyMode : null,
-      child: Text('Give ${words.energy}'),
-    );
-    final attach = !active.opponentActing && !catalog.rules.uses(.attach)
-        ? null
-        : Semantics(
-            identifier: active.opponentActing
-                ? 'corsair_skip_opponent'
-                : 'corsair_attach_energy',
-            // Not in the place of End Turn, which a late tap would then press.
-            child: active.opponentActing
-                ? RealmButton.soft(
-                    key: const ValueKey('corsair_skip_opponent'),
-                    onPressed: cubit.skipOpponentSteps,
-                    child: const Text('Skip'),
-                  )
-                : active.attachingEnergy
-                ? RealmButton.soft(
-                    key: const ValueKey('corsair_attach_energy'),
-                    onPressed: cubit.toggleAttachEnergyMode,
-                    child: const Text('Cancel'),
-                  )
-                : canAttach
-                ? Draggable<EnergyTokenDrag>(
-                    data: const EnergyTokenDrag(),
-                    // What it fills is told by where the pointer itself is.
-                    dragAnchorStrategy: pointerDragAnchorStrategy,
-                    feedback: const FractionalTranslation(
-                      translation: Offset(-0.5, -0.5),
-                      child: EnergyToken(active: true, size: 40),
-                    ),
-                    child: give,
-                  )
-                : give,
-          );
+    final attach = active.opponentActing
+        ? _skipButton(context)
+        : _giveButton(context, active, catalog);
     // Always as high, so that nothing moves while the bot plays.
     final first = pool == null
         ? attach
@@ -1289,6 +1325,9 @@ class const _HandCount({
 
   /// Whether there is a line for it, with the back of each card.
   required final bool isLarge,
+
+  /// Whether these backs have a line of their own, below the number.
+  final bool isNarrow = false,
 }) extends StatelessWidget {
   static const _back = Size(28, 39);
 
@@ -1309,47 +1348,59 @@ class const _HandCount({
         height: 1.1,
       ),
     );
+    final backs = SizedBox(
+      height: _back.height,
+      child: LayoutBuilder(
+        builder: (_, box) {
+          // Closer to each other the more there are.
+          final step = count < 2
+              ? 0.0
+              : math.min(
+                  _back.width * 0.7,
+                  (box.maxWidth - _back.width) / (count - 1),
+                );
+          return Stack(
+            children: [
+              for (var i = 0; i < count; i++)
+                Positioned(
+                  left: i * step,
+                  child: CardBackTile(
+                    isMine: isMine,
+                    width: _back.width,
+                    height: _back.height,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
     return Semantics(
       container: true,
       label: 'Hand: $count',
       excludeSemantics: true,
       child: isLarge
-          ? Row(
-              spacing: 8,
-              children: [
-                label,
-                number,
-                Expanded(
-                  child: SizedBox(
-                    height: _back.height,
-                    child: LayoutBuilder(
-                      builder: (_, box) {
-                        // Closer to each other the more there are.
-                        final step = count < 2
-                            ? 0.0
-                            : math.min(
-                                _back.width * 0.7,
-                                (box.maxWidth - _back.width) / (count - 1),
-                              );
-                        return Stack(
-                          children: [
-                            for (var i = 0; i < count; i++)
-                              Positioned(
-                                left: i * step,
-                                child: CardBackTile(
-                                  isMine: isMine,
-                                  width: _back.width,
-                                  height: _back.height,
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            )
+          ? isNarrow
+                ? Column(
+                    crossAxisAlignment: .stretch,
+                    spacing: 2,
+                    children: [
+                      FittedBox(
+                        fit: .scaleDown,
+                        alignment: .centerLeft,
+                        child: Row(spacing: 8, children: [label, number]),
+                      ),
+                      backs,
+                    ],
+                  )
+                : Row(
+                    spacing: 8,
+                    children: [
+                      label,
+                      number,
+                      Expanded(child: backs),
+                    ],
+                  )
           : DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.leafSoft,

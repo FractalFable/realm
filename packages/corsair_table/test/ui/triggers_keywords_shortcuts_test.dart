@@ -140,21 +140,23 @@ void main() {
           expect(
             find.descendant(
               of: _key('corsair_trigger_chip_0'),
-              matching: find.text('$p1LeaderName (EX01-001) · When Attacking'),
+              matching: find.textContaining(
+                '$p1LeaderName (EX01-001) · When Attacking',
+              ),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: _key('corsair_trigger_chip_1'),
-              matching: find.text('Hidden trigger'),
+              matching: find.textContaining('Hidden trigger'),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: _key('corsair_trigger_chip_2'),
-              matching: find.text('Hidden trigger'),
+              matching: find.textContaining('Hidden trigger'),
             ),
             findsOneWidget,
           );

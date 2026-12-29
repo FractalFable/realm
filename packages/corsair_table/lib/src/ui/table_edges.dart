@@ -1,0 +1,695 @@
+part of 'game_table_screen.dart';
+
+/// The one thing that goes on with the match without a card: ending the turn,
+/// or passing what was offered.
+@immutable
+class const _MainAction({
+  required final String id,
+  required final String label,
+  required final IconData icon,
+  required final VoidCallback? onPressed,
+
+  /// What tells it from the same button for another question.
+  final Object? about,
+
+  /// Whether the match waits for it, or for a card instead.
+  final bool isAnswer = false,
+});
+
+/// What the round button does now. There is always one, so that it is where the
+/// player looks for it. With [isOnPanel], a panel has all answers.
+_MainAction _mainActionOf(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog, {
+  required bool isOnPanel,
+}) {
+  final cubit = context.read<TableCubit>();
+  final state = active.projectedState;
+  final question = switch (_askedOf(active)) {
+    ConfirmAbilityPrompt(:final trigger) => (
+      trigger.sourceInstanceId,
+      trigger.abilityId,
+      0,
+    ),
+    final SelectTargetsPrompt asked => (
+      asked.sourceInstanceId,
+      asked.abilityId,
+      asked.remainingEffects.length,
+    ),
+    _ => state.battle?.attackerInstanceId,
+  };
+  _MainAction pass(String id, String label, IconData icon, GameAction action) =>
+      _MainAction(
+        id: id,
+        label: label,
+        icon: icon,
+        isAnswer: true,
+        about: (question, state.pendingTriggers.length),
+        onPressed: () => unawaited(cubit.submitAction(action)),
+      );
+  if (!isOnPanel) {
+    final asked = _askedOf(active);
+    if (asked is SelectTargetsPrompt && asked.minTargets == 0) {
+      return pass(
+        'corsair_skip_targets',
+        'Skip',
+        RealmIcons.skipForward,
+        SelectTargetsAction(targetInstanceIds: const []),
+      );
+    }
+    if (asked is ConfirmAbilityPrompt) {
+      return pass(
+        'corsair_skip_ability',
+        'Skip',
+        RealmIcons.skipForward,
+        const ConfirmAbilityAction(use: false),
+      );
+    }
+    if (active.isViewerDefending) {
+      switch (active.projectedState.battle?.step) {
+        case .block:
+          return pass(
+            'corsair_no_block',
+            'No Block',
+            RealmIcons.shieldSlash,
+            const DeclareBlockerAction(),
+          );
+        case .counter:
+          return pass(
+            'corsair_pass_counter',
+            'Pass ${catalog.words.counter}',
+            RealmIcons.skipForward,
+            const PassCounterStepAction(),
+          );
+        case .attack || .damage || null:
+          break;
+      }
+    }
+  }
+  return _MainAction(
+    id: 'corsair_end_turn',
+    label: _endLabel(active, catalog),
+    icon: RealmIcons.check,
+    onPressed: active.isViewerMainPhase
+        ? () => unawaited(cubit.endTurn())
+        : null,
+  );
+}
+
+/// The [action] as a round button with its name below. What it does changes with
+/// the match, so it takes no press just after a change, or while the last one
+/// has no answer: the second click of somebody who skips an ability must not end
+/// their turn.
+class const _RoundButton({
+  required final _MainAction action,
+
+  /// Why the match did not take the last action.
+  required final String? refusal,
+
+  /// What it is about, which gives it its color.
+  required final _Tone tone,
+
+  /// Puts the name on something that it can be read on.
+  required final Widget Function(Widget name) onPlate,
+}) extends StatefulWidget {
+  static const size = 72.0;
+
+  @override
+  State<_RoundButton> createState() => _RoundButtonState();
+}
+
+class _RoundButtonState extends State<_RoundButton>
+    with TickerProviderStateMixin {
+  late final _change = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+    // It is not only for the eye.
+    animationBehavior: .preserve,
+    value: 1,
+  );
+
+  /// Runs from a press until the match answers. An answer that got lost does not
+  /// block the button for longer than this.
+  late final _wait = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+    animationBehavior: .preserve,
+  );
+
+  @override
+  void didUpdateWidget(_RoundButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.action;
+    final now = widget.action;
+    if (before.id != now.id ||
+        before.label != now.label ||
+        before.about != now.about) {
+      _change.forward(from: 0);
+      _wait.stop();
+    } else if (widget.refusal != null && oldWidget.refusal == null) {
+      _wait.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _change.dispose();
+    _wait.dispose();
+    super.dispose();
+  }
+
+  void _press() {
+    if (_change.isAnimating || _wait.isAnimating) return;
+    _wait.forward(from: 0);
+    widget.action.onPressed?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _MainAction(:id, :label, :icon, :onPressed, :isAnswer) =
+        widget.action;
+    final colors = context.colors;
+    final isStill = MediaQuery.disableAnimationsOf(context);
+    final (background, foreground) = onPressed == null
+        ? (colors.sunken, colors.inkSoft)
+        : isAnswer
+        ? (widget.tone.ringIn(context), colors.ground)
+        : (colors.brand, colors.onBrand);
+    return Semantics(
+      identifier: id,
+      child: RealmPressable.builder(
+        key: ValueKey(id),
+        onPressed: onPressed == null ? null : _press,
+        builder: (context, states) => Column(
+          mainAxisSize: .min,
+          spacing: 4,
+          children: [
+            AnimatedBuilder(
+              animation: _change,
+              builder: (_, child) => Transform.scale(
+                scale: isStill
+                    ? 1
+                    : 0.8 + 0.2 * Curves.easeOutBack.transform(_change.value),
+                child: child,
+              ),
+              child: WaitingRing(
+                // A question has a ring of its own, or its card has.
+                isOn:
+                    isAnswer &&
+                    (widget.tone == .battle || widget.tone == .safe),
+                color: widget.tone.ringIn(context),
+                corners: .circular(_RoundButton.size / 2),
+                child: Container(
+                  width: _RoundButton.size,
+                  height: _RoundButton.size,
+                  decoration: BoxDecoration(
+                    shape: .circle,
+                    color: background,
+                    border: Border.all(color: colors.ground, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: onPressed == null ? colors.line : background,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: PressTint(
+                    states: states,
+                    corners: BorderRadius.circular(_RoundButton.size / 2),
+                    child: Icon(icon, size: 32, color: foreground),
+                  ),
+                ),
+              ),
+            ),
+            widget.onPlate(
+              Text(
+                label,
+                textAlign: .center,
+                maxLines: 2,
+                style: context.texts.small.copyWith(
+                  color: onPressed == null ? colors.inkSoft : colors.ink,
+                  fontWeight: .w700,
+                  height: 1.15,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What is beside the cards on a wide page, on the mats themselves: the opponent
+/// and the Energy on the left, the icons and the round button on the right. The
+/// middle line says what is asked, and only then.
+class const _TableEdges({
+  required final TableActive active,
+  required final CardCatalog catalog,
+  required final _Status status,
+  required final _TableIcons icons,
+  required final bool isOnPanel,
+
+  /// Whether the player already holds Energy, which says enough.
+  required final bool isHolding,
+  required final CardSort handSort,
+  required final ValueChanged<CardSort> onSortHand,
+  required final ValueChanged<String> onPlay,
+
+  /// Where the player takes Energy from, if not with a button.
+  required final Widget? pool,
+
+  /// Shows the treasures of both, and how many each of them has.
+  required final VoidCallback? onOpenTreasures,
+  required final Map<PlayerSeat, List<Treasure>> treasures,
+
+  /// How wide each side is.
+  required final double width,
+
+  /// Where the two boards meet, and how high the line there is.
+  required final double middle,
+  required final double band,
+  final VoidCallback? onBack,
+  final int Function()? nowMs,
+}) extends StatelessWidget {
+  /// How wide each side is on a page that is [page] wide.
+  /// A page of 1280 pixels keeps cards that two answers fit on.
+  static double widthFor(double page) => (page * 0.075).clamp(108, 150);
+
+  /// The room between the boards for a question.
+  static const bandHeight = 56.0;
+
+  /// Two rows of icons.
+  static const _iconsHeight = 96.0;
+
+  /// Larger text needs the wider column.
+  static bool fits(double textScale) => textScale <= 1.3;
+
+  Widget? _treasureCount(PlayerSeat seat) =>
+      switch ((treasures[seat]?.length ?? 0, onOpenTreasures)) {
+        (final count, final onOpen?) when count > 0 => TreasureCount(
+          seat: seat,
+          count: count,
+          onOpen: onOpen,
+        ),
+        _ => null,
+      };
+
+  /// What is written on a board has a color of the theme below it where a
+  /// design is, which can be any picture.
+  Widget _onPlate(BuildContext context, Widget child, {required bool isMine}) {
+    final look = LookScope.of(context);
+    final mat = look.isOneMat ? look.mine.mat : look.side(isMine: isMine).mat;
+    if (mat == null) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: child,
+      ),
+    );
+  }
+
+  /// What the treasures of the opponent do, below the icons. `null` where only
+  /// their number fits.
+  Widget? _treasureList(BuildContext context) {
+    final seat = active.topBoard.seat;
+    final all = treasures[seat] ?? const <Treasure>[];
+    final rows = TreasureList.narrowRowsFor(
+      middle - _RoundButton.size / 2 - _iconsHeight - 8,
+      textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+    );
+    return switch (onOpenTreasures) {
+      final onOpen? when TreasureList.fits(all, rows) => TreasureList(
+        seat: seat,
+        treasures: all,
+        rows: rows,
+        isNarrow: true,
+        onOpen: onOpen,
+      ),
+      _ => null,
+    };
+  }
+
+  Widget _player(BuildContext context, {required bool isBottom}) {
+    final board = isBottom ? active.bottomBoard : active.topBoard;
+    final handle = isBottom ? active.bottomHandle : active.topHandle;
+    final hasTurn = active.projectedState.activePlayer == board.seat;
+    final energy = EffectAnchor(
+      place: .energy(board.seat),
+      child:
+          (isBottom ? pool : null) ??
+          EnergyCount(
+            board: board,
+            label: catalog.words.energy,
+            isLarge: width > 120,
+          ),
+    );
+    return ReactionBubbleArea(
+      seat: board.seat,
+      handle: handle,
+      reaction: active.emotes[board.seat],
+      child: _onPlate(
+        context,
+        isMine: isBottom,
+        Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: isBottom ? .center : .start,
+          spacing: 6,
+          children: [
+            Text(
+              handle,
+              maxLines: 2,
+              overflow: .ellipsis,
+              textAlign: isBottom ? .center : null,
+              style: context.texts.name.copyWith(
+                color: hasTurn ? context.colors.brand : null,
+              ),
+            ),
+            if (board.visibleHand == null)
+              EffectAnchor(
+                place: .hand(board.seat),
+                child: _HandCount(
+                  count: board.handCount,
+                  isMine: isBottom,
+                  isLarge: true,
+                  isNarrow: true,
+                ),
+              ),
+            FittedBox(fit: .scaleDown, child: energy),
+            if (isBottom && pool == null && active.isPlaying)
+              if (_giveButton(context, active, catalog, isShort: true)
+                  case final give?)
+                SizedBox(width: width - 8, child: give),
+            if (_treasureCount(board.seat) case final count?
+                when isBottom || _treasureList(context) == null)
+              FittedBox(fit: .scaleDown, child: count),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sortButton() {
+    const icon = Icon(RealmIcons.arrowsDownUp);
+    final options = [
+      for (final sort in CardSort.values)
+        RealmOption(
+          key: ValueKey('corsair_hand_sort_${sort.name}'),
+          identifier: 'corsair_hand_sort_${sort.name}',
+          value: sort,
+          child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
+        ),
+    ];
+    return Semantics(
+      identifier: 'corsair_hand_sort',
+      child: handSort == .none
+          ? RealmMenuButton<CardSort>(
+              key: const ValueKey('corsair_hand_sort'),
+              tooltip: 'Sort hand',
+              icon: icon,
+              selected: handSort,
+              onSelected: onSortHand,
+              options: options,
+            )
+          // It stays on, so it says how the hand is sorted.
+          : RealmMenuButton<CardSort>.text(
+              key: const ValueKey('corsair_hand_sort'),
+              icon: icon,
+              selected: handSort,
+              onSelected: onSortHand,
+              options: options,
+              child: Text(
+                handSort.labelIn(catalog.words, unsorted: ''),
+                semanticsLabel:
+                    'Hand sorted by '
+                    '${handSort.labelIn(catalog.words, unsorted: '')}',
+              ),
+            ),
+    );
+  }
+
+  /// What is asked or chosen, with what can be done about it. `null` while
+  /// there is nothing to say.
+  Widget? _caption(BuildContext context) {
+    final chosen = _SelectionActions(
+      active: active,
+      catalog: catalog,
+      onPlay: onPlay,
+      hasCardButtons: true,
+    );
+    final inHand = chosen.handCard;
+    final hasChosen = inHand != null || chosen.boardCard != null;
+    final isTurn = status.key == const ValueKey('corsair_turn_status');
+    if (isHolding ||
+        isOnPanel ||
+        isTurn &&
+            !hasChosen &&
+            status.badges.isEmpty &&
+            !active.opponentActing) {
+      return null;
+    }
+    final (background, foreground) = status.tone.colorsIn(context);
+    final texts = context.texts;
+    final title = isTurn && inHand != null
+        ? catalog.require(inHand.cardId).nameWithId
+        : status.title;
+    final small = texts.small.copyWith(color: foreground);
+    return WaitingRing(
+      isOn: status.isWaiting,
+      color: status.tone.ringIn(context),
+      corners: .circular(12),
+      child: Container(
+        key: isTurn ? null : status.key,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: .min,
+          spacing: 10,
+          children: [
+            if (status.powers case final sides?)
+              _Powers(
+                sides: sides,
+                label: status.title,
+                style: texts.name.copyWith(
+                  color: foreground,
+                  fontWeight: .w700,
+                  height: 1.1,
+                ),
+              )
+            // Whose turn it is stands at the round button.
+            else if (!isTurn || inHand != null)
+              Flexible(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    title,
+                    key: const ValueKey('corsair_prompt_step_title'),
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                    style: texts.name.copyWith(color: foreground, height: 1.15),
+                  ),
+                ),
+              ),
+            if (status.count case final count?)
+              Text(count, style: texts.name.copyWith(color: foreground)),
+            if (status.note case final note?)
+              Flexible(
+                child: Text(
+                  note,
+                  key: const ValueKey('corsair_status_note'),
+                  maxLines: 2,
+                  overflow: .ellipsis,
+                  style: small,
+                ),
+              ),
+            ...status.badges,
+            ...status.buttons,
+            if (hasChosen) chosen,
+            // Never where the round button is, which a late click would press.
+            if (active.opponentActing) _skipButton(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final small = context.texts.small.copyWith(color: context.colors.ink);
+    final isOver = active.projectedState.isGameOver;
+    final isTurn = status.key == const ValueKey('corsair_turn_status');
+    final turn = Column(
+      key: isTurn ? status.key : null,
+      children: [
+        if (isTurn)
+          Semantics(
+            liveRegion: true,
+            child: Text(status.title, textAlign: .center, style: small),
+          ),
+        Text(
+          'Turn ${active.projectedState.turnNumber} · '
+          '${_phaseLabel(active.projectedState, catalog)}',
+          textAlign: .center,
+          style: small.copyWith(color: context.colors.inkSoft),
+        ),
+      ],
+    );
+    final caption = _caption(context);
+    // They share the line with the question, because cards are all around it.
+    final notices = [
+      if (active.reconnecting) const _ReconnectingBanner(),
+      if (active.errorBanner case final message?)
+        _ErrorBanner(
+          message: message,
+          maxLines: 2,
+          onDismiss: context.read<TableCubit>().clearErrorBanner,
+        ),
+    ];
+    return Stack(
+      children: [
+        Positioned(
+          left: 8,
+          top: 4,
+          width: width - 16,
+          child: Column(
+            crossAxisAlignment: .start,
+            spacing: 6,
+            children: [
+              ?_backButton(context, active, onBack),
+              _player(context, isBottom: false),
+              if (_offlineChip(context, active, nowMs) case final chip?)
+                FittedBox(fit: .scaleDown, child: chip),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 4,
+          top: middle,
+          height: middle,
+          width: width - 8,
+          child: Center(child: _player(context, isBottom: true)),
+        ),
+        Positioned(
+          right: 4,
+          top: 4,
+          width: width - 8,
+          child: Column(
+            crossAxisAlignment: .end,
+            spacing: 4,
+            children: [
+              _onPlate(
+                context,
+                isMine: false,
+                Wrap(alignment: .end, children: icons.build(context)),
+              ),
+              if (_treasureList(context) case final list?)
+                _onPlate(context, isMine: false, list),
+            ],
+          ),
+        ),
+        if (!isOver)
+          Positioned(
+            right: 4,
+            top: middle - _RoundButton.size / 2,
+            width: width - 8,
+            child: Column(
+              spacing: 4,
+              children: [
+                _RoundButton(
+                  tone: status.tone,
+                  refusal: active.errorBanner,
+                  onPlate: (name) => _onPlate(context, name, isMine: true),
+                  action: _mainActionOf(
+                    context,
+                    active,
+                    catalog,
+                    isOnPanel: isOnPanel,
+                  ),
+                ),
+                _onPlate(
+                  context,
+                  isMine: true,
+                  Column(
+                    children: [
+                      turn,
+                      ?_turnClock(active, nowMs, style: small),
+                    ],
+                  ),
+                ),
+                if (active.projectedState.pendingTriggers.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      // The button to sort the hand stays free, too.
+                      maxHeight: math.max(
+                        48,
+                        middle - _RoundButton.size / 2 - 100,
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      child: _PendingTriggerQueueTray(
+                        active: active,
+                        catalog: catalog,
+                        compact: true,
+                        isNarrow: true,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Positioned(
+          right: 4,
+          bottom: 4,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width - 8),
+            child: FittedBox(fit: .scaleDown, child: _sortButton()),
+          ),
+        ),
+        if (caption != null || notices.isNotEmpty)
+          Positioned(
+            left: width,
+            right: width,
+            top: middle - band / 2,
+            height: band,
+            child: Row(
+              mainAxisAlignment: .center,
+              spacing: 8,
+              children: [
+                for (final notice in notices)
+                  Flexible(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: notice,
+                    ),
+                  ),
+                if (caption != null)
+                  Flexible(
+                    flex: 2,
+                    // Many buttons get smaller before anything is cut off.
+                    child: LayoutBuilder(
+                      builder: (_, box) => FittedBox(
+                        fit: .scaleDown,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(box.maxWidth, 900),
+                          ),
+                          child: caption,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

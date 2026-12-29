@@ -45,6 +45,7 @@ import 'waiting_ring.dart';
 part 'energy_giving.dart';
 part 'energy_holding.dart';
 part 'table_bars.dart';
+part 'table_edges.dart';
 
 /// Dragging active Energy onto an own Leader or Character. How high up on the
 /// card it is let go says how much of it the card gets.
@@ -494,6 +495,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   static bool _canDockLog(Size page) =>
       _hasRail(page) && page.width >= 1180 && page.height >= 560;
 
+  /// Whether everything that is no card is beside the cards on their mats, and
+  /// not in a column. Who only watches, or steps through a replay, has more to
+  /// read than to do.
+  @override
+  bool _hasEdges(Size page) =>
+      _hasRoomyRail(page) &&
+      _isSeated(widget.active) &&
+      _TableEdges.fits(MediaQuery.textScalerOf(context).scale(10) / 10);
+
   static const _dockedLogWidth = 320.0;
 
   /// How much of the page on the right is not for the table.
@@ -502,7 +512,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     final hasColumn =
         _canDockLog(page) &&
         (_actionLogDocked || _review(isCompact: false) != null);
-    return _SideRail.widthFor(page.width) + (hasColumn ? _dockedLogWidth : 0);
+    return (_hasEdges(page) ? 0 : _SideRail.widthFor(page.width)) +
+        (hasColumn ? _dockedLogWidth : 0);
   }
 
   /// A match that two bots still play has nothing to review yet, and somebody
@@ -562,7 +573,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     // There is only room for one of the two, and the log can be closed.
     final review = canDock && !docksLog ? _review(isCompact: false) : null;
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final panel = _panel(isRoomy: isRoomy, isTall: page.height >= 760);
     final onOpenTreasures = widget.treasures.values.every((own) => own.isEmpty)
         ? null
         : () => unawaited(
@@ -574,6 +584,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                 ),
             ]),
           );
+    // Whoever plays needs no column: what they do is on the cards, and the rest
+    // is beside them.
+    final hasEdges = _hasEdges(page);
     final icons = _TableIcons(
       active: active,
       catalog: catalog,
@@ -584,7 +597,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       // Where there is room beside the table, they are in sight.
       onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,
-      hasMarkButton: hasRail && _SideRail.hasRoomToMark(page.width),
+      hasMarkButton: hasEdges || hasRail && _SideRail.hasRoomToMark(page.width),
     );
     // The bars are always as high, so the cards stay as large.
     final room = hasRail
@@ -593,8 +606,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
             page.width,
             page.height - _TopBar.height - _BottomBar.heightFor(textScale),
           );
+    final edge = hasEdges ? _TableEdges.widthFor(page.width) : 0.0;
+    final besides = 2 * edge;
     final metrics = TableMetrics.fit(
-      room,
+      hasEdges
+          ? Size(room.width - besides, room.height - _TableEdges.bandHeight)
+          : room,
       textScale: textScale,
       isPhone: !hasRail,
       places: TableMetrics.placesFor(allowed: catalog.rules.maxCharacters),
@@ -607,6 +624,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     final answersOn = cardButtons == null
         ? null
         : _answersOn(active, cardButtons);
+    final panel = _panel(
+      isRoomy: hasEdges ? answersOn != null : isRoomy,
+      isTall: !hasEdges && page.height >= 760,
+    );
     final status = _statusOf(
       context,
       active: active,
@@ -620,6 +641,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       isOnPanel: panel != null,
       isOnCard: answersOn != null,
       isPhone: !hasRail,
+      hasRoundButton: hasEdges,
     );
     final table = _buildTable(
       pageMetrics: metrics,
@@ -627,6 +649,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       answersOn: answersOn,
       isCompact: !hasRail,
       hasTray: !isRoomy,
+      edge: edge,
       review: canDock ? null : _review(isCompact: true),
     );
     if (hasRail) {
@@ -639,13 +662,40 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
               child: Stack(
                 children: [
                   Positioned.fill(child: table),
+                  if (hasEdges)
+                    Positioned.fill(
+                      child: _TableEdges(
+                        active: active,
+                        catalog: catalog,
+                        status: status,
+                        icons: icons,
+                        isOnPanel: panel != null,
+                        isHolding: _held > 0,
+                        handSort: _handSort,
+                        onSortHand: _sortHand,
+                        onPlay: _play,
+                        pool: _energyPool(page),
+                        treasures: widget.treasures,
+                        onOpenTreasures: onOpenTreasures,
+                        width: edge,
+                        middle: (page.height - metrics.handCardHeight - 16) / 2,
+                        band: _TableEdges.bandHeight,
+                        onBack: widget.onBack,
+                        nowMs: widget.nowMs,
+                      ),
+                    ),
                   if (panel != null)
                     Positioned(
-                      left: 0,
-                      right: 0,
+                      left: edge,
+                      right: edge,
                       bottom: 0,
                       height:
-                          (isRoomy ? _panelHeight(room, textScale) : null) ??
+                          (isRoomy
+                              ? _panelHeight(
+                                  Size(room.width - besides, room.height),
+                                  textScale,
+                                )
+                              : null) ??
                           room.height,
                       child: AboveTableEffects(child: panel),
                     ),
@@ -671,30 +721,31 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                   ),
                 ),
               ),
-            SizedBox(
-              width: _SideRail.widthFor(page.width),
-              child: _SideRail(
-                active: active,
-                catalog: catalog,
-                status: status,
-                icons: icons,
-                handSort: _handSort,
-                onSortHand: _sortHand,
-                onPlay: _play,
-                pool: _energyPool(page),
-                isRoomy: isRoomy,
-                hasCardButtons: cardButtons != null,
-                isTall: page.height >= 760,
-                treasures: widget.treasures,
-                treasureRows: TreasureList.rowsFor(
-                  page.height,
-                  textScale: textScale,
+            if (!hasEdges)
+              SizedBox(
+                width: _SideRail.widthFor(page.width),
+                child: _SideRail(
+                  active: active,
+                  catalog: catalog,
+                  status: status,
+                  icons: icons,
+                  handSort: _handSort,
+                  onSortHand: _sortHand,
+                  onPlay: _play,
+                  pool: _energyPool(page),
+                  isRoomy: isRoomy,
+                  hasCardButtons: cardButtons != null,
+                  isTall: page.height >= 760,
+                  treasures: widget.treasures,
+                  treasureRows: TreasureList.rowsFor(
+                    page.height,
+                    textScale: textScale,
+                  ),
+                  onOpenTreasures: isRoomy ? onOpenTreasures : null,
+                  onBack: widget.onBack,
+                  nowMs: widget.nowMs,
                 ),
-                onOpenTreasures: isRoomy ? onOpenTreasures : null,
-                onBack: widget.onBack,
-                nowMs: widget.nowMs,
               ),
-            ),
           ],
         ),
       );
@@ -754,6 +805,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     required String? answersOn,
     required bool isCompact,
     required bool hasTray,
+    required double edge,
     required Widget? review,
   }) {
     final active = widget.active;
@@ -772,6 +824,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       hasCardButtons: hasCardButtons,
       answersOn: answersOn,
       isBottom: isBottom,
+      edge: edge,
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
       givingTo: _givingTo,
@@ -805,7 +858,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
         : active.bottomBoard.visibleHand == null
         ? null
         : Padding(
-            padding: const EdgeInsets.all(4),
+            padding: EdgeInsets.symmetric(
+              horizontal: math.max(edge, 4),
+              vertical: 4,
+            ),
             child: _HandCards(
               active: active,
               catalog: catalog,
@@ -864,7 +920,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                 final hands = open.length * OpenHand.heightFor(metrics);
                 final height = math.max(
                   (box.maxHeight - hands) / 2,
-                  metrics.boardHeight,
+                  metrics.boardHeight +
+                      (edge > 0 ? _TableEdges.bandHeight / 2 : 0),
                 );
                 final look = LookScope.of(context);
                 return SingleChildScrollView(
@@ -1445,6 +1502,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.hasCardButtons,
     required this.answersOn,
     required this.isBottom,
+    required this.edge,
     required this.pendingMultiTargets,
     required this.isMakingRoom,
     required this.givingTo,
@@ -1472,6 +1530,10 @@ class _BoardZoneSection extends StatelessWidget {
   /// one of the opponent.
   final String? answersOn;
   final bool isBottom;
+
+  /// How much room the cards leave on each side. If there is any, they also
+  /// leave a line between the boards.
+  final double edge;
   final List<String> pendingMultiTargets;
 
   /// Whether one of the player's Characters has to make room for another one.
@@ -1674,10 +1736,6 @@ class _BoardZoneSection extends StatelessWidget {
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 250),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 6 : 12,
-        vertical: gap,
-      ),
       decoration: BoxDecoration(
         color: mat == null ? ground : ground.withValues(alpha: veil),
         border: Border.symmetric(
@@ -1697,7 +1755,19 @@ class _BoardZoneSection extends StatelessWidget {
           ),
         ),
       ),
-      child: boardRows,
+      // Not above: that would slide there when a match becomes a replay, while
+      // the cards already have their new size.
+      child: Padding(
+        padding: edge > 0
+            ? EdgeInsets.fromLTRB(
+                edge,
+                gap + (isBottom ? _TableEdges.bandHeight / 2 : 0),
+                edge,
+                gap + (isBottom ? 0 : _TableEdges.bandHeight / 2),
+              )
+            : EdgeInsets.symmetric(horizontal: compact ? 6 : 12, vertical: gap),
+        child: boardRows,
+      ),
     );
     final zoneBox = OnMat(design: look.isOneMat ? null : mat, child: zone);
     // An Event has no place of its own, and neither has a Character that needs
@@ -2081,11 +2151,15 @@ class _PendingTriggerQueueTray extends StatelessWidget {
     required this.active,
     required this.catalog,
     required this.compact,
+    this.isNarrow = false,
   });
 
   final TableActive active;
   final CardCatalog catalog;
   final bool compact;
+
+  /// Whether each trigger has more lines, because they are short.
+  final bool isNarrow;
 
   @override
   Widget build(BuildContext context) {
@@ -2158,43 +2232,66 @@ class _PendingTriggerQueueTray extends StatelessWidget {
                           horizontal: 6,
                           vertical: 3,
                         ),
-                        child: Row(
-                          mainAxisSize: .min,
-                          spacing: 4,
-                          children: [
-                            Text(
-                              '#${i + 1}',
-                              style: labelSmall.copyWith(
-                                color: colors.brand,
-                                fontWeight: .w700,
-                              ),
-                            ),
-                            Flexible(
-                              child: Text(
-                                active.handleOf(t.controller),
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: labelSmall.copyWith(
-                                  color: colors.inkSoft,
+                        child: isNarrow
+                            ? Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text:
+                                          '#${i + 1} ${active.handleOf(t.controller)} ',
+                                      style: TextStyle(color: colors.inkSoft),
+                                    ),
+                                    TextSpan(text: text),
+                                  ],
                                 ),
-                              ),
-                            ),
-                            if (hidden)
-                              Icon(RealmIcons.eyeSlash, size: 12, color: fg),
-                            Flexible(
-                              child: Text(
-                                text,
-                                maxLines: 1,
+                                maxLines: 4,
                                 overflow: .ellipsis,
                                 style: labelSmall.copyWith(
                                   color: fg,
-                                  fontWeight: hidden ? .w500 : .w600,
-                                  fontStyle: hidden ? .italic : .normal,
+                                  fontWeight: .w600,
                                 ),
+                              )
+                            : Row(
+                                mainAxisSize: .min,
+                                spacing: 4,
+                                children: [
+                                  Text(
+                                    '#${i + 1}',
+                                    style: labelSmall.copyWith(
+                                      color: colors.brand,
+                                      fontWeight: .w700,
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      active.handleOf(t.controller),
+                                      maxLines: 1,
+                                      overflow: .ellipsis,
+                                      style: labelSmall.copyWith(
+                                        color: colors.inkSoft,
+                                      ),
+                                    ),
+                                  ),
+                                  if (hidden)
+                                    Icon(
+                                      RealmIcons.eyeSlash,
+                                      size: 12,
+                                      color: fg,
+                                    ),
+                                  Flexible(
+                                    child: Text(
+                                      text,
+                                      maxLines: 1,
+                                      overflow: .ellipsis,
+                                      style: labelSmall.copyWith(
+                                        color: fg,
+                                        fontWeight: hidden ? .w500 : .w600,
+                                        fontStyle: hidden ? .italic : .normal,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
                       ),
                     );
                   },

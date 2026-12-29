@@ -266,7 +266,7 @@
         "--tap",
         "corsair_energy_pool",
         "--expect",
-        "Which card gets Energy?"
+        "0 of 1"
       ]
     },
     {

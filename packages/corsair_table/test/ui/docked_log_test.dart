@@ -73,8 +73,8 @@ void main() {
         lessThanOrEqualTo(sheet.left),
       );
       expect(
-        tester.getRect(_key('corsair_end_turn')).left,
-        greaterThanOrEqualTo(sheet.right),
+        tester.getRect(_key('corsair_end_turn')).right,
+        lessThanOrEqualTo(sheet.left),
       );
 
       await answerPrompt(cubit);

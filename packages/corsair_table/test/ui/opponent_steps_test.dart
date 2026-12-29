@@ -248,8 +248,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(outlined(), isEmpty);
 
-    // On a wide page, the column beside the boards does not count.
+    // On a wide page, the log beside the boards does not count.
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_combat_log'));
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_end_turn'));
     await tester.pump();

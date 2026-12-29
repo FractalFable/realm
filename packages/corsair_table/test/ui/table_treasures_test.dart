@@ -103,10 +103,38 @@ void main() {
     });
   }
 
+  for (final size in const [
+    Size(1920, 945),
+    Size(1366, 650),
+    Size(1280, 720),
+  ]) {
+    testWidgets('they leave the button and the cards free at $size', (
+      tester,
+    ) async {
+      for (final theirs in [
+        [quill],
+        fighting.take(2).toList(),
+        fighting,
+      ]) {
+        await pump(tester, size, own: [compass], theirs: theirs);
+        final list = tester.getRect(_key('corsair_treasures_p2'));
+        expect(_key('corsair_treasures_p2').hitTestable(), findsOneWidget);
+        expect(
+          list.overlaps(tester.getRect(_key('corsair_end_turn'))),
+          isFalse,
+        );
+        for (final tile in find.byType(BoardCardTile).evaluate()) {
+          final card = tester.getRect(find.byWidget(tile.widget));
+          expect(card.overlaps(list), isFalse);
+        }
+      }
+    });
+  }
+
   testWidgets('what does not fit is counted, and a tap shows it', (
     tester,
   ) async {
-    await pump(tester, const Size(1280, 800), theirs: fighting);
+    await pump(tester, const Size(1920, 1080), theirs: fighting);
     expect(find.textContaining(RegExp(r'^\+ \d+ more$')), findsOneWidget);
     await tester.tap(_key('corsair_treasures_p2'));
     await tester.pumpAndSettle();
