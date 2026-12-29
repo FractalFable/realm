@@ -33,6 +33,11 @@ class MigrationClashes(unittest.TestCase):
     def test_an_older_pr_that_adds_the_number_later_has_to_wait(self):
         self.assertEqual(len(self.clashes(3, {3: ["apps/a/lib/a.dart"], 4: ["apps/a/migrations/0007_y.sql"]})), 1)
 
+    def test_a_number_that_merged_in_the_meantime(self):
+        merged = ["apps/a/migrations/0006_w.sql", "apps/a/migrations/0007_y.sql", "apps/b/migrations/0007_z.sql"]
+        self.assertEqual(ship.merged_clashes(self.mine, merged), ["develop already has apps/a/migrations/0007_y.sql"])
+        self.assertEqual(ship.merged_clashes(self.mine, [merged[0], *self.mine]), [])
+
 
 class WithRemote(unittest.TestCase):
     """A bare remote, this clone (`me`), and another agent's clone (`other`)."""
