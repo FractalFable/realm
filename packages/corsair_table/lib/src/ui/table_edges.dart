@@ -283,9 +283,10 @@ class const _TableEdges({
   /// The room between the boards for a question.
   static const bandHeight = 56.0;
 
-  /// What a question leaves for the coach, and for notices.
+  /// What a question leaves for the coach, and for each notice, whose button and
+  /// a word of its text have to fit.
   static const _coachLeast = 250.0;
-  static const _noticeLeast = 200.0;
+  static const _noticeLeast = 150.0;
 
   /// Two rows of icons, or three with the one of the coach.
   double get _iconsHeight =>
@@ -703,7 +704,7 @@ class const _TableEdges({
                             0,
                             box.maxWidth -
                                 (coach == null ? 0 : _coachLeast) -
-                                (notices.isEmpty ? 0 : _noticeLeast),
+                                notices.length * _noticeLeast,
                           ),
                         ),
                         // Many buttons get smaller before anything is cut off.
