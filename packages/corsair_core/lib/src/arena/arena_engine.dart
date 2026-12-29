@@ -344,21 +344,13 @@ class ArenaEngine {
       id: id,
       deck: deckOf(run),
       opponentDeck: _opponentDeck(run),
-      difficulty: difficultyAfter(run.wins),
+      difficulty: .planning,
       // Its decks are no decks of the player, so it does not count for the win
       // rates.
       terms: const MatchTerms(freeDecks: true),
       seed: _rng(run, 10 + number).state,
     );
   }
-
-  /// How well opponents play after so many [wins].
-  static BotDifficulty difficultyAfter(int wins) => switch (wins) {
-    0 => .novice,
-    < 3 => .standard,
-    < 5 => .tactical,
-    _ => .planning,
-  };
 
   /// The run after the match with [matchId]. One that was counted already
   /// changes nothing.

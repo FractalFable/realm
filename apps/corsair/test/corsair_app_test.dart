@@ -1207,7 +1207,7 @@ void main() {
         final tableAfterQuick = tester
             .element(find.byType(GameTableScreen))
             .read<TableCubit>();
-        expect(tableAfterQuick.botDifficulty, BotDifficulty.standard);
+        expect(tableAfterQuick.botDifficulty, BotDifficulty.planning);
         expect(find.text('Solo Bot'), findsWidgets);
 
         // Return to Lobby and open Solo Setup dialog.

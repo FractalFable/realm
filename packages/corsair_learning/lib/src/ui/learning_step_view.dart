@@ -135,7 +135,7 @@ class _LearningStepViewState extends State<LearningStepView> {
             Text(
               '${opponent.leader.nameWithId}, ${colorsOf(opponent.leader)}, '
               '${opponentLevel(step.difficulty)}'
-              // Later on, a better bot plays with a simpler deck.
+              // Later on, it plays the deck of a rival.
               '${step.upgrade == null ? ' and knows as much as you' : ''}.',
             ),
             if (surprises.isNotEmpty) ...[

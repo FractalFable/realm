@@ -497,11 +497,11 @@ void main() {
     )!;
     final first = fightAt(1, .fight);
     final last = fightAt(3, .boss);
-    expect(first.difficulty, BotDifficulty.novice);
+    expect(first.difficulty, BotDifficulty.planning);
     expect(first.opponentUpgrades, 0);
     expect(first.opponentTreasures, isEmpty);
     expect(first.terms.p2, const SeatTerms(moreEnergy: 2));
-    expect(last.difficulty, BotDifficulty.tactical);
+    expect(last.difficulty, BotDifficulty.planning);
     expect(last.opponentUpgrades, greaterThan(8));
     expect(last.opponentTreasures.length, greaterThanOrEqualTo(3));
     expect(
@@ -978,9 +978,6 @@ void main() {
       expect(treasuresOf(9), treasuresOf(8) + 1);
       expect(boss(9).opponentTreasures.last.isRare, isTrue);
       expect(lifeOf(boss(6)), lifeOf(boss(5)) + 1);
-      expect(boss(6).difficulty, BotDifficulty.tactical);
-      expect(boss(7).difficulty, BotDifficulty.planning);
-      expect(boss(9).difficulty, BotDifficulty.planning);
     });
 
     test('bring opponents that easier ones do not have', () {

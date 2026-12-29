@@ -214,7 +214,7 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
   CardCatalog? catalog,
   List<DeckList> ownDecks = const [],
   DeckList? initialOpponentDeck,
-  BotDifficulty initialDifficulty = .standard,
+  BotDifficulty initialDifficulty = .planning,
 }) => showRealmDialog<SoloSetupDraft>(
   context: context,
   builder: (_) => _SoloSetupDialog(
@@ -230,7 +230,7 @@ class _SoloSetupDialog extends StatefulWidget {
     this.catalog,
     this.ownDecks = const [],
     this.initialOpponentDeck,
-    this.initialDifficulty = .standard,
+    this.initialDifficulty = .planning,
   });
 
   final CardCatalog? catalog;
@@ -645,7 +645,7 @@ String soloStyleDescription(BotStyle style, GameWords words) => switch (style) {
 
 /// What the bot is called at the table.
 String soloBotName(BotDifficulty difficulty, BotStyle style) => switch ([
-  if (difficulty != .standard) soloDifficultyLabel(difficulty),
+  if (difficulty != .planning) soloDifficultyLabel(difficulty),
   if (style != .balanced) soloStyleLabel(style),
 ]) {
   [] => 'Solo Bot',

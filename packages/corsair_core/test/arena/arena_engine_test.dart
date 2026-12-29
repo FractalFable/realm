@@ -300,13 +300,9 @@ void main() {
       );
     });
 
-    test('play better the more the player has won', () {
-      final levels = [
-        for (var wins = 0; wins < maxArenaWins; wins++)
-          ArenaEngine.difficultyAfter(wins).index,
-      ];
-      expect(levels, [...levels]..sort());
-      expect(levels.toSet(), hasLength(BotDifficulty.values.length));
+    test('are played by the strongest bot from the first match on', () {
+      final run = drafted(begin(11));
+      expect(engine.match(run)!.difficulty, BotDifficulty.planning);
     });
   });
 

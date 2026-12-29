@@ -256,17 +256,16 @@ class const ArenaMatchView({
         RealmTag(child: Text('Match ${run.wins + run.losses + 1}')),
         _Title(leader.nameWithId),
         Text(
-          run.wins == 0
-              ? 'Your opponent has drafted a deck, too, and plays like a '
-                    'beginner.'
-              : 'Your opponent has drafted a deck, too, and has won '
+          'Your opponent has drafted a deck, too'
+          '${run.wins == 0 ? '' : ', and has won '
                     '${counted(run.wins, 'match', 'matches')} with it, like '
-                    'you. They play ${switch (match.difficulty) {
-                      .novice => 'like a beginner',
-                      .standard => 'solidly',
-                      .tactical => 'well',
-                      .planning => 'very well, and plan ahead',
-                    }}.',
+                    'you'}. '
+          'They play ${switch (match.difficulty) {
+            .novice => 'like a beginner',
+            .standard => 'solidly',
+            .tactical => 'well',
+            .planning => 'very well, and plan ahead',
+          }}.',
         ),
         Text(
           run.losses == maxArenaLosses - 1

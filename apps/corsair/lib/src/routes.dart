@@ -187,7 +187,7 @@ enum CorsairTab {
 final class const SoloMatchLaunchArgs({
   final DeckList? playerDeck,
   final DeckList? opponentDeck,
-  final BotDifficulty difficulty = .standard,
+  final BotDifficulty difficulty = .planning,
   final BotStyle style = .balanced,
 });
 
@@ -210,7 +210,7 @@ extension CorsairNavigation on BuildContext {
   void goCorsairPlaySolo({
     DeckList? deck,
     DeckList? opponentDeck,
-    BotDifficulty difficulty = .standard,
+    BotDifficulty difficulty = .planning,
   }) => go(
     CorsairRoutes.playSolo,
     extra: SoloMatchLaunchArgs(
