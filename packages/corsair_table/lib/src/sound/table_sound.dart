@@ -106,7 +106,11 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
     yield _at(sound, sound == .damage || sound == .knockOut ? 180 : 0);
   }
 
-  final effects = tableEffectsBetween(was, now);
+  final effects = tableEffectsBetween(
+    was,
+    now,
+    isWatched: after.mode == .replay,
+  );
   final wait = kinds.contains(TableSound.hit) ? 180 : 0;
   final others = <TableSound>{};
   for (final effect in effects) {

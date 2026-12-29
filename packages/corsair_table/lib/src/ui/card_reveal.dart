@@ -1,5 +1,9 @@
 part of 'table_effects.dart';
 
+/// Something large in the middle that has to be read, so that the next one waits
+/// until it is over.
+abstract class const _ToRead({super.key}) extends StatelessWidget;
+
 /// Cards that a player reveals, large in the middle of both boards for as long
 /// as it takes to read them, with who shows them.
 class const _Reveal({
@@ -18,10 +22,11 @@ class const _Reveal({
   /// From where they come and where they go, if they were taken from a deck.
   required final Rect? from,
   required final Rect? to,
+  required final Duration time,
   required final Duration delay,
   required final ValueChanged<Widget> onDone,
   super.key,
-}) extends StatelessWidget {
+}) extends _ToRead {
   static const _gap = 12.0;
 
   String get _text {
@@ -63,7 +68,6 @@ class const _Reveal({
       least: 24,
       gap: _gap,
     );
-    final time = revealTime(cards.length);
     // How much of the whole time a part of so many milliseconds is.
     double share(int milliseconds) => milliseconds / time.inMilliseconds;
     return _Once(

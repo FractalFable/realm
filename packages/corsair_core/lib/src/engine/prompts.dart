@@ -307,6 +307,7 @@ extension _Prompts on GameEngine {
       message:
           '${defender.name.toUpperCase()} used the '
           '[${catalog.words.trigger}] of ${def.nameWithId}.',
+      revealed: [lifeCard],
       explained: {lifeCard.instanceId},
     );
     final triggers = _collectCardTriggers(

@@ -8,14 +8,19 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/revealed_cards.dart';
 import '../cubit/table_state.dart';
+import 'ability_labels.dart';
 import 'attack_arrow.dart';
+import 'band_mesh.dart';
 import 'banner_letters.dart';
 import 'card_picker.dart';
 import 'card_tile.dart';
+import 'edge_shapes.dart';
+import 'effect_text.dart';
 import 'table_zones.dart';
 
 part 'card_reveal.dart';
 part 'table_drag.dart';
+part 'trigger_reveal.dart';
 
 /// A place on the table from which, or to which, something can move.
 extension type const TablePlace._(String id) {
@@ -149,30 +154,41 @@ CardMoved _drawn(PlayerSeat seat, CardInstance? card) => CardMoved(
   isDrawn: true,
 );
 
-/// What happened between [before] and [after], in the order to show it.
+/// What happened between [before] and [after], in the order to show it. The
+/// viewer has decided nothing in a match that [isWatched].
 List<TableEffect> tableEffectsBetween(
   ProjectedGameState before,
-  ProjectedGameState after,
-) => [
-  ?_blowBetween(before, after),
-  for (final seat in PlayerSeat.values)
-    if (newHandsBetween(before, after).contains(seat))
-      ..._handOf(after.boardOf(seat))
-    else
-      ..._movesOf(
-        before.boardOf(seat),
-        after.boardOf(seat),
-        asked: before.pendingPrompt,
-        damaged: before.battle?.step == .damage,
-      ),
-  ...cardsRevealedBetween(before, after).map(CardsRevealed.new),
-  if (!after.isGameOver)
-    if (before.activePlayer != after.activePlayer)
-      TurnPassed(after.activePlayer)
-    else if (before.nextTurnOf == after.activePlayer &&
-        before.turnNumber < after.turnNumber)
-      TurnPassed(after.activePlayer, another: true),
-];
+  ProjectedGameState after, {
+  bool isWatched = false,
+}) {
+  final reveals = cardsRevealedBetween(before, after, isWatched: isWatched);
+  // They go to the trash from the middle, after they have been read.
+  final triggers = {for (final cards in reveals) ?cards.lifeCardId};
+  bool isRead(TableEffect effect) =>
+      effect is CardMoved &&
+      effect.to == TablePlace.trash(effect.seat) &&
+      triggers.contains(effect.card?.instanceId);
+  return [
+    ?_blowBetween(before, after),
+    for (final seat in PlayerSeat.values)
+      if (newHandsBetween(before, after).contains(seat))
+        ..._handOf(after.boardOf(seat))
+      else
+        ..._movesOf(
+          before.boardOf(seat),
+          after.boardOf(seat),
+          asked: before.pendingPrompt,
+          damaged: before.battle?.step == .damage,
+        ).where((effect) => !isRead(effect)),
+    ...reveals.map(CardsRevealed.new),
+    if (!after.isGameOver)
+      if (before.activePlayer != after.activePlayer)
+        TurnPassed(after.activePlayer)
+      else if (before.nextTurnOf == after.activePlayer &&
+          before.turnNumber < after.turnNumber)
+        TurnPassed(after.activePlayer, another: true),
+  ];
+}
 
 /// How long revealed cards wait for what else is large in the middle.
 Duration _beforeReveals(List<TableEffect> effects) =>
@@ -191,7 +207,7 @@ Duration timeToRead(ProjectedGameState before, ProjectedGameState after) {
       ? .zero
       : reveals.fold(
           _beforeReveals(effects),
-          (sum, reveal) => sum + revealTime(reveal.cards.cardIds.length),
+          (sum, reveal) => sum + revealTime(reveal.cards),
         );
 }
 
@@ -437,7 +453,7 @@ class _TableEffectsState extends State<TableEffects> {
   final List<Widget> _running = [];
 
   /// Revealed cards that come when those before them have been read.
-  final List<_Reveal> _nextReveals = [];
+  final List<_ToRead> _nextReveals = [];
 
   /// Cards that are still on their way to where they already are.
   Set<TablePlace> _arriving = const {};
@@ -562,6 +578,7 @@ class _TableEffectsState extends State<TableEffects> {
       for (final effect in tableEffectsBetween(
         before.projectedState,
         after.projectedState,
+        isWatched: after.mode == .replay,
       ))
         // Those that were missed would cover the match one after the other.
         if (effect is! CardsRevealed || !before.reconnecting) effect,
@@ -758,22 +775,49 @@ class _TableEffectsState extends State<TableEffects> {
             for (final id in cards.cardIds) ?widget.catalog[id],
           ];
           if (definitions.isEmpty) continue;
-          final isRevealing = _running.any((widget) => widget is _Reveal);
-          final reveal = _Reveal(
-            key: UniqueKey(),
-            cards: definitions,
-            words: widget.catalog.words,
-            by: cards.seat == widget.active.ownSeat
-                ? namelessPlayer
-                : widget.active.handleOf(cards.seat),
-            isMine: cards.seat == widget.active.bottomSeat,
-            boards: boards,
-            from: cards.toHand ? _rectOf(.deck(cards.seat)) : null,
-            to: cards.toHand ? _rectOf(.hand(cards.seat)) : null,
-            // The others start when this one is over.
-            delay: isRevealing ? .zero : _beforeReveals(effects),
-            onDone: _onDone,
-          );
+          final isRevealing = _running.any((widget) => widget is _ToRead);
+          final by = cards.seat == widget.active.ownSeat
+              ? namelessPlayer
+              : widget.active.handleOf(cards.seat);
+          final isMine = cards.seat == widget.active.bottomSeat;
+          final time = revealTime(cards);
+          // The others start when this one is over.
+          final wait = isRevealing ? Duration.zero : _beforeReveals(effects);
+          final reveal = cards.reason == .trigger
+              ? _TriggerReveal(
+                  key: UniqueKey(),
+                  card: definitions.first,
+                  words: widget.catalog.words,
+                  by: by,
+                  isMine: isMine,
+                  boards: boards,
+                  from: _rectOf(
+                    cards.lifeCardId == null
+                        ? .hand(cards.seat)
+                        : .life(cards.seat),
+                  ),
+                  to: _placeAfterTrigger(cards),
+                  time: time,
+                  delay: wait,
+                  onDone: _onDone,
+                )
+              : _Reveal(
+                  key: UniqueKey(),
+                  cards: definitions,
+                  words: widget.catalog.words,
+                  by: by,
+                  isMine: isMine,
+                  boards: boards,
+                  from: cards.reason == .taken
+                      ? _rectOf(.deck(cards.seat))
+                      : null,
+                  to: cards.reason == .taken
+                      ? _rectOf(.hand(cards.seat))
+                      : null,
+                  time: time,
+                  delay: wait,
+                  onDone: _onDone,
+                );
           isRevealing ? _nextReveals.add(reveal) : _running.add(reveal);
         case TurnPassed(:final seat, :final another):
           final active = widget.active;
@@ -802,6 +846,18 @@ class _TableEffectsState extends State<TableEffects> {
     };
   }
 
+  /// Where the card is whose trigger was used, if both players may know it.
+  Rect? _placeAfterTrigger(RevealedCards cards) {
+    final id = cards.lifeCardId;
+    if (id == null) return _rectOf(.hand(cards.seat));
+    final state = widget.active.projectedState;
+    return state.findInPlay(id) != null
+        ? _rectOf(.card(id))
+        : state.boardOf(cards.seat).trash.any((card) => card.instanceId == id)
+        ? _rectOf(.trash(cards.seat))
+        : null;
+  }
+
   bool _isFlyingTo(TablePlace place) =>
       _running.any((widget) => widget is _Flight && widget.move.to == place);
 
@@ -809,7 +865,7 @@ class _TableEffectsState extends State<TableEffects> {
     if (!mounted) return;
     setState(() {
       _running.removeWhere((widget) => widget.key == done.key);
-      if (done is _Reveal && _nextReveals.isNotEmpty) {
+      if (done is _ToRead && _nextReveals.isNotEmpty) {
         _running.add(_nextReveals.removeAt(0));
       }
       _arriving = {
