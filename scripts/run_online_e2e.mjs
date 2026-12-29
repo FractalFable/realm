@@ -4,9 +4,9 @@
 // their decks until the friend joins with the code, the first moves, advice for
 // one of them, a connection that says nothing any more, one that breaks,
 // leaving the table and coming back, the end, and another match. Each sees the
-// playmat and sleeves that the other one has chosen. Somebody else watches them,
-// and then the voyage of one of the two. Real app, real server, and an empty
-// Postgres that is gone afterwards.
+// playmat and sleeves that the other one has chosen, also a picture from the
+// device of the other. Somebody else watches them, and then the voyage of one of
+// the two. Real app, real server, and an empty Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
@@ -164,7 +164,10 @@ async function startLine(serverPort) {
 /** Somebody who plays, with a browser of their own. */
 class Player {
   constructor(name, page, line) {
-    Object.assign(this, { name, page, line, problems: [], looks: {} });
+    Object.assign(this, { name, page, line, problems: [], looks: {}, pictures: 0 });
+    page.on('response', (response) => {
+      if (response.url().endsWith('/matches/pictures/get') && response.ok()) this.pictures++;
+    });
     // Nothing on the page says in words what the other side looks like.
     page.on('websocket', (socket) => {
       if (socket.url().includes('/matches/')) this.looks = {};
@@ -370,6 +373,13 @@ try {
     await player.tap(`corsair_look_mat_${mat}`);
     await player.tap(`corsair_look_mat_color_${mat === 'waves' ? 'teal' : 'crimson'}`);
     await player.tap(`corsair_look_sleeve_${sleeve}`);
+    if (player === ben) {
+      // A picture of his own, which only the server can bring to Ana.
+      const chooser = ben.page.waitForEvent('filechooser');
+      await ben.tap('corsair_look_sleeve_add');
+      await (await chooser).setFiles({ name: 'mine.png', mimeType: 'image/png', buffer: await ben.page.screenshot() });
+      await ben.tap('corsair_crop_done');
+    }
     await player.tap('corsair_look_theirs');
     await player.tap('corsair_look_mat_planks');
     await player.open('/lobby');
@@ -396,10 +406,13 @@ try {
   const seesLooks = async () => {
     for (const player of players) {
       await player.until('the looks of both', () =>
-        ['rays', 'waves'].every((mat) => Object.values(player.looks).some((look) => look.mat?.pattern === mat)));
+        ['rays', 'waves'].every((mat) => Object.values(player.looks).some((look) => look.mat?.pattern === mat)) &&
+        Object.values(player.looks).some((look) => look.sleevePicture));
     }
   };
   await seesLooks();
+  await pause(1000); // The picture itself comes after its name.
+  assert(ana.pictures > 0, 'Ana did not get the picture of Ben');
   for (const player of players) await player.shot('match');
 
   // The one who asks gets the advice, and both see that there was some.

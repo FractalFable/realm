@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -152,6 +155,73 @@ class const GiveUpMatchRequest({required final String matchId}) {
   Map<String, Object?> toJson() => {'matchId': matchId};
 }
 
+/// Gives the server a picture for the own side of a match, for as long as
+/// somebody is at the table. It takes the place of the last one of its [kind].
+/// A [MatchLook] can name it from then on.
+@immutable
+class const SetMatchPictureRequest({
+  required final String matchId,
+  required final MatchPictureKind kind,
+  required final String id,
+
+  /// A JPEG or PNG file.
+  required final Uint8List file,
+}) {
+  /// Decodes a [SetMatchPictureRequest] from JSON.
+  factory SetMatchPictureRequest.fromJson(Map<String, Object?> json) =>
+      SetMatchPictureRequest(
+        matchId: json['matchId']! as String,
+        kind: MatchPictureKind.fromName(json['kind']! as String),
+        id: _lookName(json['id'])!,
+        file: base64Decode(json['file']! as String),
+      );
+
+  /// Encodes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'kind': kind.name,
+    'id': id,
+    'file': base64Encode(file),
+  };
+}
+
+/// Asks for the picture [id] that the player in [seat] has for [kind].
+@immutable
+class const GetMatchPictureRequest({
+  required final String matchId,
+  required final PlayerSeat seat,
+  required final MatchPictureKind kind,
+  required final String id,
+}) {
+  /// Decodes a [GetMatchPictureRequest] from JSON.
+  factory GetMatchPictureRequest.fromJson(Map<String, Object?> json) =>
+      GetMatchPictureRequest(
+        matchId: json['matchId']! as String,
+        seat: PlayerSeat.fromName(json['seat']! as String),
+        kind: MatchPictureKind.fromName(json['kind']! as String),
+        id: _lookName(json['id'])!,
+      );
+
+  /// Encodes this request to JSON.
+  Map<String, Object?> toJson() => {
+    'matchId': matchId,
+    'seat': seat.name,
+    'kind': kind.name,
+    'id': id,
+  };
+}
+
+/// The file of a picture.
+@immutable
+class const MatchPictureResponse({required final Uint8List file}) {
+  /// Decodes a [MatchPictureResponse] from JSON.
+  factory MatchPictureResponse.fromJson(Map<String, Object?> json) =>
+      MatchPictureResponse(file: base64Decode(json['file']! as String));
+
+  /// Encodes this response to JSON.
+  Map<String, Object?> toJson() => {'file': base64Encode(file)};
+}
+
 /// Full deterministic replay payload for playback in `corsair_table`.
 @immutable
 class const MatchReplayResponse({
@@ -223,12 +293,85 @@ class const MatchDesign({
   int get hashCode => Object.hash(pattern, color);
 }
 
+/// The places of a look where a player can have a picture of their own.
+enum MatchPictureKind {
+  mat(maxBytes: 1024 * 1024),
+  sleeve(maxBytes: 300 * 1024);
+
+  new({required this.maxBytes});
+
+  /// How large the file is at most.
+  final int maxBytes;
+
+  /// How many pixels each side has at most.
+  static const maxSide = 2048;
+
+  /// Parses a [MatchPictureKind] from its wire [name].
+  static MatchPictureKind fromName(String name) =>
+      values.asNameMap()[name] ??
+      (throw ArgumentError.value(name, 'kind', 'Unknown MatchPictureKind.'));
+}
+
+/// A picture of a player at the table: which one, what is in the middle of its
+/// place, and how close it is. The file itself comes with [getMatchPicture].
+@immutable
+class const MatchPicture({
+  required final String id,
+
+  /// From the left at 0 to the right at 1.
+  final double x = 0.5,
+
+  /// From the top at 0 to the bottom at 1.
+  final double y = 0.5,
+
+  /// How much larger the picture is than it has to be, up to [maxZoom].
+  final double zoom = 1,
+}) {
+  /// Decodes a [MatchPicture] from JSON.
+  factory MatchPicture.fromJson(Map<String, Object?> json) => MatchPicture(
+    id: _lookName(json['id'])!,
+    x: _within(json['x'], 0, 1),
+    y: _within(json['y'], 0, 1),
+    zoom: _within(json['zoom'], 1, maxZoom),
+  );
+
+  static double _within(Object? json, double min, double max) {
+    final value = (json! as num).toDouble();
+    // This also leaves out what is no number.
+    if (!(value >= min && value <= max)) {
+      throw ArgumentError.value(value, 'picture', 'Not from $min to $max.');
+    }
+    return value;
+  }
+
+  static const maxZoom = 4.0;
+
+  /// Encodes this picture to JSON.
+  Map<String, Object?> toJson() => {'id': id, 'x': x, 'y': y, 'zoom': zoom};
+
+  @override
+  bool operator ==(Object other) =>
+      other is MatchPicture &&
+      other.id == id &&
+      other.x == x &&
+      other.y == y &&
+      other.zoom == zoom;
+
+  @override
+  int get hashCode => Object.hash(id, x, y, zoom);
+}
+
 /// How the side of a player looks to everybody at the table. What is missing
 /// looks as the app comes.
 @immutable
 class const MatchLook({
   final MatchDesign? mat,
   final MatchDesign? sleeve,
+
+  /// In place of [mat] and [sleeve]. Apart from them, because an app that knows
+  /// no pictures leaves these out.
+  final MatchPicture? matPicture,
+  final MatchPicture? sleevePicture,
 
   /// The arrow of their attacks, and its color on a target.
   final String? arrow,
@@ -238,6 +381,8 @@ class const MatchLook({
   factory MatchLook.fromJson(Map<String, Object?> json) => MatchLook(
     mat: _design(json['mat']),
     sleeve: _design(json['sleeve']),
+    matPicture: _picture(json['matPicture']),
+    sleevePicture: _picture(json['sleevePicture']),
     arrow: _lookName(json['arrow']),
     arrowColor: _lookName(json['arrowColor']),
   );
@@ -246,10 +391,41 @@ class const MatchLook({
       ? null
       : MatchDesign.fromJson(Map<String, Object?>.from(json as Map));
 
+  static MatchPicture? _picture(Object? json) => json == null
+      ? null
+      : MatchPicture.fromJson(Map<String, Object?>.from(json as Map));
+
+  /// The picture of [kind], if there is one.
+  MatchPicture? pictureOf(MatchPictureKind kind) => switch (kind) {
+    .mat => matPicture,
+    .sleeve => sleevePicture,
+  };
+
+  /// The same with only the pictures that [isThere] says are there.
+  MatchLook withPictures(
+    bool Function(MatchPictureKind kind, String id) isThere,
+  ) {
+    MatchPicture? keep(MatchPictureKind kind) {
+      final picture = pictureOf(kind);
+      return picture != null && isThere(kind, picture.id) ? picture : null;
+    }
+
+    return MatchLook(
+      mat: mat,
+      sleeve: sleeve,
+      matPicture: keep(.mat),
+      sleevePicture: keep(.sleeve),
+      arrow: arrow,
+      arrowColor: arrowColor,
+    );
+  }
+
   /// Encodes this look to JSON.
   Map<String, Object?> toJson() => {
     'mat': ?mat?.toJson(),
     'sleeve': ?sleeve?.toJson(),
+    'matPicture': ?matPicture?.toJson(),
+    'sleevePicture': ?sleevePicture?.toJson(),
     'arrow': ?arrow,
     'arrowColor': ?arrowColor,
   };
@@ -259,11 +435,14 @@ class const MatchLook({
       other is MatchLook &&
       other.mat == mat &&
       other.sleeve == sleeve &&
+      other.matPicture == matPicture &&
+      other.sleevePicture == sleevePicture &&
       other.arrow == arrow &&
       other.arrowColor == arrowColor;
 
   @override
-  int get hashCode => Object.hash(mat, sleeve, arrow, arrowColor);
+  int get hashCode =>
+      Object.hash(mat, sleeve, matPicture, sleevePicture, arrow, arrowColor);
 }
 
 final _lookNamePattern = RegExp(r'^[A-Za-z0-9]{1,24}$');
@@ -877,6 +1056,25 @@ const giveUpMatch = Endpoint<GiveUpMatchRequest, EmptyPayload>.post(
   encodeResponse: _encodeEmpty,
 );
 
+/// Gives the server a picture of the player for a match.
+const setMatchPicture = Endpoint<SetMatchPictureRequest, EmptyPayload>.post(
+  '/api/v1/matches/pictures',
+  decodeRequest: SetMatchPictureRequest.fromJson,
+  encodeRequest: _encodeSetMatchPicture,
+  decodeResponse: EmptyPayload.fromJson,
+  encodeResponse: _encodeEmpty,
+);
+
+/// Fetches a picture of a player at a table.
+const getMatchPicture =
+    Endpoint<GetMatchPictureRequest, MatchPictureResponse>.post(
+      '/api/v1/matches/pictures/get',
+      decodeRequest: GetMatchPictureRequest.fromJson,
+      encodeRequest: _encodeGetMatchPicture,
+      decodeResponse: MatchPictureResponse.fromJson,
+      encodeResponse: _encodeMatchPicture,
+    );
+
 /// Builds the match WebSocket path for [matchId].
 ///
 /// A match that somebody shares from their device ([isSharedMatchId]) has its
@@ -897,5 +1095,10 @@ Map<String, Object?> _encodeMatchResults(MatchResultsResponse v) => v.toJson();
 Map<String, Object?> _encodeReplayList(ReplayListResponse v) => v.toJson();
 Map<String, Object?> _encodeGiveUpMatch(GiveUpMatchRequest v) => v.toJson();
 Map<String, Object?> _encodeSetCheckpoint(SetCheckpointRequest v) => v.toJson();
+Map<String, Object?> _encodeSetMatchPicture(SetMatchPictureRequest v) =>
+    v.toJson();
+Map<String, Object?> _encodeGetMatchPicture(GetMatchPictureRequest v) =>
+    v.toJson();
+Map<String, Object?> _encodeMatchPicture(MatchPictureResponse v) => v.toJson();
 Map<String, Object?> _encodeGetReplay(GetReplayRequest v) => v.toJson();
 Map<String, Object?> _encodeMatchReplay(MatchReplayResponse v) => v.toJson();

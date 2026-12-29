@@ -17,6 +17,13 @@ class const DesignPaint({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    Widget show(ImageProvider image, PictureCrop crop) => LoadedPicture(
+      image: image,
+      fallback: fallback,
+      builder: (picture) => RepaintBoundary(
+        child: CustomPaint(painter: _PicturePainter(picture, crop)),
+      ),
+    );
     switch (design) {
       case DrawnDesign(:final pattern, :final color):
         return RepaintBoundary(
@@ -26,15 +33,9 @@ class const DesignPaint({
         final looks = LookScope.maybeOf(context);
         final image = looks?.imageOf(id);
         if (looks == null || image == null) return fallback;
-        return LoadedPicture(
-          image: image,
-          fallback: fallback,
-          builder: (picture) => RepaintBoundary(
-            child: CustomPaint(
-              painter: _PicturePainter(picture, looks.cropOf(id)),
-            ),
-          ),
-        );
+        return show(image, looks.cropOf(id));
+      case SharedPicture(:final file, :final crop):
+        return show(MemoryImage(file), crop);
     }
   }
 }

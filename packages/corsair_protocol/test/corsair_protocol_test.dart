@@ -90,6 +90,7 @@ void main() {
     const look = MatchLook(
       mat: MatchDesign(pattern: 'waves', color: 'ocean'),
       sleeve: MatchDesign(pattern: 'aNewOne', color: 'rose'),
+      sleevePicture: MatchPicture(id: 'k1', x: 0.25, y: 1, zoom: 4),
       arrow: 'fire',
       arrowColor: 'blue',
     );
@@ -115,6 +116,19 @@ void main() {
       },
       {
         'sleeve': {'pattern': 'waves\n', 'color': 'rose'},
+      },
+      for (final (x, y, zoom) in const [
+        (-0.1, 0.5, 1),
+        (0.5, 1.1, 1),
+        (0.5, 0.5, 0.9),
+        (0.5, 0.5, 5),
+        (double.nan, 0.5, 1),
+      ])
+        {
+          'matPicture': {'id': 'a', 'x': x, 'y': y, 'zoom': zoom},
+        },
+      {
+        'matPicture': {'id': '../a', 'x': 0.5, 'y': 0.5, 'zoom': 1},
       },
     ]) {
       expect(() => MatchLook.fromJson(bad), throwsArgumentError);

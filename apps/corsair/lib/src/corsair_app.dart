@@ -548,6 +548,7 @@ class _CorsairAppState extends State<CorsairApp> {
       appVersion: appVersion,
       openBotThinker: deps.openBot,
       playerLooks: _looks,
+      matchPictures: deps.matchPictures,
       opponentStepInterval: opponentStepInterval,
     );
     _metaCubit = _newMetaCubit(_deckBuilderCubit);
@@ -1050,6 +1051,7 @@ class _CorsairAppState extends State<CorsairApp> {
       appVersion: appVersion,
       openBotThinker: deps.openBot,
       playerLooks: _looks,
+      matchPictures: deps.matchPictures,
       opponentStepInterval: opponentStepInterval,
     );
     setState(() {
