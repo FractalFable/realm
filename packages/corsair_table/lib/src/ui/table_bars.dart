@@ -68,26 +68,30 @@ Widget _actionButton(
   required String id,
   required String label,
   required GameAction action,
-  bool isMain = true,
+  InkButtonKind kind = .go,
 }) {
   void send() => unawaited(context.read<TableCubit>().submitAction(action));
   return Semantics(
     identifier: id,
-    child: isMain
-        ? RealmButton(key: ValueKey(id), onPressed: send, child: Text(label))
-        : RealmButton.outline(
-            key: ValueKey(id),
-            onPressed: send,
-            child: Text(label),
-          ),
+    child: InkButton(
+      key: ValueKey(id),
+      kind: kind,
+      onPressed: send,
+      child: Text(label),
+    ),
   );
 }
+
+/// What an option means that the engine calls [label]: some do nothing.
+InkButtonKind _kindOfOption(String label) =>
+    label == 'No' || label == 'None' || label.startsWith('No ') ? .no : .go;
 
 /// Puts the Energy in the hand of the player back into the pool.
 Widget _putBackButton(VoidCallback onPressed) => Semantics(
   identifier: 'corsair_put_back',
-  child: RealmButton.outline(
+  child: InkButton(
     key: const ValueKey('corsair_put_back'),
+    kind: .other,
     onPressed: onPressed,
     child: const Text('Put Back'),
   ),
@@ -181,7 +185,7 @@ _Status _statusOf(
           if (maxTargets > 1)
             Semantics(
               identifier: 'corsair_confirm_targets',
-              child: RealmButton(
+              child: InkButton(
                 key: const ValueKey('corsair_confirm_targets'),
                 onPressed: chosen.length >= minTargets && chosen.isNotEmpty
                     ? onConfirm
@@ -212,8 +216,9 @@ _Status _statusOf(
       buttons: [
         Semantics(
           identifier: 'corsair_cancel_room',
-          child: RealmButton.outline(
+          child: InkButton(
             key: const ValueKey('corsair_cancel_room'),
+            kind: .no,
             onPressed: onCancelRoom,
             child: const Text('Cancel'),
           ),
@@ -291,7 +296,7 @@ _Status _statusOf(
             id: 'corsair_go_second',
             label: 'Go Second',
             action: const ChooseTurnOrderAction(goFirst: false),
-            isMain: false,
+            kind: .other,
           ),
           _actionButton(
             context,
@@ -313,7 +318,7 @@ _Status _statusOf(
             id: 'corsair_mulligan',
             label: 'Mulligan',
             action: const MulliganAction(keepHand: false),
-            isMain: false,
+            kind: .other,
           ),
           _actionButton(
             context,
@@ -348,7 +353,7 @@ _Status _statusOf(
             id: 'corsair_skip_ability',
             label: 'Skip',
             action: const ConfirmAbilityAction(use: false),
-            isMain: false,
+            kind: .no,
           ),
           _actionButton(
             context,
@@ -381,7 +386,7 @@ _Status _statusOf(
               id: 'corsair_option_$index',
               label: label,
               action: ChooseOptionAction(index),
-              isMain: false,
+              kind: _kindOfOption(label),
             ),
         ],
       );
@@ -394,7 +399,7 @@ _Status _statusOf(
             id: 'corsair_add_to_hand',
             label: 'Add to Hand',
             action: const ResolveLifeTriggerAction(activateTrigger: false),
-            isMain: false,
+            kind: .other,
           ),
           _actionButton(
             context,
@@ -937,11 +942,10 @@ Widget? _giveButton(
       active.allows(.attach, catalog) && active.bottomBoard.activeEnergy > 0;
   final onGive = canAttach ? cubit.toggleAttachEnergyMode : null;
   final give = isInk
-      ? _InkButton(
+      ? InkButton(
           key: const ValueKey('corsair_attach_energy'),
-          label: 'Give',
-          semanticsLabel: 'Give ${catalog.words.energy}',
           onPressed: onGive,
+          child: Text('Give', semanticsLabel: 'Give ${catalog.words.energy}'),
         )
       : RealmButton.outline(
           key: const ValueKey('corsair_attach_energy'),
@@ -952,11 +956,11 @@ Widget? _giveButton(
     identifier: 'corsair_attach_energy',
     child: active.attachingEnergy
         ? isInk
-              ? _InkButton(
+              ? InkButton(
                   key: const ValueKey('corsair_attach_energy'),
-                  label: 'Cancel',
-                  color: InkColors.white,
+                  kind: .other,
                   onPressed: cubit.toggleAttachEnergyMode,
+                  child: const Text('Cancel'),
                 )
               : RealmButton.soft(
                   key: const ValueKey('corsair_attach_energy'),
@@ -978,61 +982,6 @@ Widget? _giveButton(
             child: give,
           )
         : give,
-  );
-}
-
-/// A button of paper and ink, for the mat.
-class const _InkButton({
-  required final String label,
-  required final VoidCallback? onPressed,
-  final String? semanticsLabel,
-  final Color color = InkColors.yellow,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => RealmPressable.builder(
-    onPressed: onPressed,
-    builder: (context, states) {
-      final text = Text(
-        label,
-        semanticsLabel: semanticsLabel,
-        style: context.texts.label.copyWith(
-          color: onPressed == null ? context.colors.inkSoft : InkColors.ink,
-          fontWeight: .w700,
-        ),
-      );
-      return Container(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 80),
-        // The same as around the pool, for who plays with the keyboard.
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            width: 2,
-            color: context.colors.ink.withValues(
-              alpha: states.contains(WidgetState.focused) ? 1 : 0,
-            ),
-          ),
-        ),
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: onPressed == null
-              ? InkPlate.tag(child: text)
-              : InkPlate.paper(
-                  color: states.isEmpty
-                      ? color
-                      : Color.lerp(
-                          color,
-                          color == InkColors.white
-                              ? InkColors.blue
-                              : InkColors.white,
-                          states.contains(WidgetState.pressed) ? 0.6 : 0.4,
-                        )!,
-                  child: text,
-                ),
-        ),
-      );
-    },
   );
 }
 

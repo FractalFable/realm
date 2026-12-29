@@ -8,6 +8,7 @@ import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 import 'coach.dart';
+import 'edge_shapes.dart';
 import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
@@ -51,17 +52,23 @@ class _CardPanelState extends State<CardPanel> {
     );
     final toggle = Semantics(
       identifier: 'corsair_panel_toggle',
-      child: RealmButton.outline(
+      child: InkButton(
         key: const ValueKey('corsair_panel_toggle'),
+        kind: .other,
         onPressed: () => setState(() => _isAside = !_isAside),
-        icon: widget.isLow
-            ? null
-            : Icon(_isAside ? RealmIcons.cards : RealmIcons.eye),
-        child: Stack(
-          alignment: .center,
+        child: Row(
+          mainAxisSize: .min,
+          spacing: 8,
           children: [
-            label(widget.isLow ? 'Hide' : 'Table', isShown: !_isAside),
-            label(widget.isLow ? 'Show' : 'Cards', isShown: _isAside),
+            if (!widget.isLow)
+              Icon(_isAside ? RealmIcons.cards : RealmIcons.eye, size: 20),
+            Stack(
+              alignment: .center,
+              children: [
+                label(widget.isLow ? 'Hide' : 'Table', isShown: !_isAside),
+                label(widget.isLow ? 'Show' : 'Cards', isShown: _isAside),
+              ],
+            ),
           ],
         ),
       ),
@@ -72,13 +79,7 @@ class _CardPanelState extends State<CardPanel> {
           padding: _padding,
           child: _belowCoach(
             _buttons([
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.raised,
-                  borderRadius: Leaf.card,
-                ),
-                child: WaitingRing(corners: Leaf.control, child: toggle),
-              ),
+              WaitingRing(corners: Leaf.control, child: toggle),
               // They keep their room, so that the toggle stays where it is and a
               // second tap on the same spot brings the cards back.
               for (final action in widget.actions)
@@ -94,10 +95,10 @@ class _CardPanelState extends State<CardPanel> {
         ),
       );
     }
-    final panel = DecoratedBox(
+    Widget panel(BuildContext context) => DecoratedBox(
       key: const ValueKey('corsair_card_panel'),
       decoration: BoxDecoration(
-        color: colors.ground,
+        color: widget.isLow ? InkColors.ink : colors.ground,
         border: Border(top: BorderSide(color: colors.ember, width: 2)),
         boxShadow: widget.isLow
             ? const [BoxShadow(color: Color(0x40000000), blurRadius: 16)]
@@ -115,10 +116,13 @@ class _CardPanelState extends State<CardPanel> {
               crossAxisAlignment: .center,
               spacing: 10,
               children: [
-                Text(
-                  widget.title,
-                  key: const ValueKey('corsair_prompt_step_title'),
-                  style: context.texts.name,
+                InkPlate.caption(
+                  child: Text(
+                    widget.title,
+                    key: const ValueKey('corsair_prompt_step_title'),
+                    textAlign: .center,
+                    style: context.texts.name.copyWith(color: InkColors.ink),
+                  ),
                 ),
                 if (widget.note case final note?)
                   Text(
@@ -135,7 +139,10 @@ class _CardPanelState extends State<CardPanel> {
         ),
       ),
     );
-    final waiting = WaitingRing(child: panel);
+    final waiting = WaitingRing(
+      // On ink where it is seen on the table, as all that is beside the cards.
+      child: widget.isLow ? InkTheme(builder: panel) : Builder(builder: panel),
+    );
     return widget.isLow ? _place(waiting) : waiting;
   }
 
@@ -301,7 +308,7 @@ class _CardPickerState extends State<CardPicker> {
         ?widget.skip,
         Semantics(
           identifier: 'corsair_pick_confirm',
-          child: RealmButton(
+          child: InkButton(
             key: const ValueKey('corsair_pick_confirm'),
             onPressed: _chosen.isEmpty || _chosen.length < widget.min
                 ? null
