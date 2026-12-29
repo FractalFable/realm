@@ -120,6 +120,18 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         if (await confirmLeavingDeck(context) && context.mounted) {
           context.read<DeckBuilderCubit>().createNewDeck(starter);
         }
+      case NewEmptyDeck():
+        final leaderId = await showLeaderPickerDialog(
+          context,
+          catalog: cubit.catalog,
+          selectedLeaderId: '',
+        );
+        if (leaderId != null &&
+            context.mounted &&
+            await confirmLeavingDeck(context) &&
+            context.mounted) {
+          context.read<DeckBuilderCubit>().createEmptyDeck(leaderId);
+        }
       case NewDeckFromBot(:final picksLeader):
         // The open deck stays as it is.
         final leaderId = picksLeader

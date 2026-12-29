@@ -80,6 +80,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       !(open.activeDeckId == null &&
           newDeckChoices(catalog)
               .map(_newDraftFrom)
+              .followedBy([_emptyDraftFor(open.leaderId)])
               .any(
                 (fresh) =>
                     fresh.name == open.draftName &&
@@ -166,9 +167,22 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
 
   /// Starts a new unsaved deck with the cards of [starter], one of the
   /// [newDeckChoices].
-  void createNewDeck(StarterDeck starter) {
+  void createNewDeck(StarterDeck starter) => _startDraft(
+    _newDraftFrom(starter),
+    switch (CardColor.values.asNameMap()[starter.id]) {
+      final color? => 'Started new ${color.name} deck.',
+      null => 'Started new deck from "${starter.deck.name}".',
+    },
+  );
+
+  /// Starts a new unsaved deck with no cards for the Leader [leaderId].
+  void createEmptyDeck(String leaderId) {
+    final draft = _emptyDraftFor(leaderId);
+    _startDraft(draft, 'Started an empty deck for ${draft.name}.');
+  }
+
+  void _startDraft(DeckList draft, String message) {
     if (state case final DeckBuilderReady ready) {
-      final draft = _newDraftFrom(starter);
       final issues = _validate(
         draft.name,
         draft.leaderId,
@@ -182,11 +196,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           leaderId: draft.leaderId,
           entries: draft.mainDeck,
           validationIssues: issues,
-          statusMessage: () =>
-              switch (CardColor.values.asNameMap()[starter.id]) {
-                final color? => 'Started new ${color.name} deck.',
-                null => 'Started new deck from "${starter.deck.name}".',
-              },
+          statusMessage: () => message,
         ),
       );
     }
@@ -810,6 +820,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     name: 'New ${starter.deck.name}',
     leaderId: starter.deck.leaderId,
     mainDeck: starter.deck.mainDeck,
+  );
+
+  DeckList _emptyDraftFor(String leaderId) => DeckList(
+    name: catalog[leaderId]?.nameWithId ?? leaderId,
+    leaderId: leaderId,
+    mainDeck: const [],
   );
 
   List<DeckValidationIssue> _validate(

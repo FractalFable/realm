@@ -571,6 +571,27 @@ void main() {
         expect(cubit.hasWorkToLose, isTrue);
       });
 
+      test('an empty deck has only its Leader, and is saved as a new one, '
+          'also before it is legal', () async {
+        final cubit = await build();
+        final saved = ready(cubit).decks.length;
+        cubit.createEmptyDeck('EX01-015');
+        expect(ready(cubit).activeDeckId, isNull);
+        expect(ready(cubit).leaderId, 'EX01-015');
+        expect(ready(cubit).entries, isEmpty);
+        expect(ready(cubit).isLegal, isFalse);
+        expect(ready(cubit).draftName, contains('(EX01-015)'));
+        expect(cubit.hasWorkToLose, isFalse);
+
+        final card = ready(cubit).filteredPool(catalog).first;
+        cubit.addCard(card.id);
+        expect(cubit.hasWorkToLose, isTrue);
+        expect(await cubit.saveActiveDeck(), isTrue);
+        expect(ready(cubit).decks, hasLength(saved + 1));
+        expect(ready(cubit).entries.single.cardId, card.id);
+        expect(cubit.hasWorkToLose, isFalse);
+      });
+
       test('stay when the decks load again', () async {
         final cubit = await build();
         final id = ready(cubit).activeDeckId;

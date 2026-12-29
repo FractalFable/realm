@@ -139,6 +139,31 @@ void main() {
     expect(ready(cubit).activeDeckId, isNull);
   });
 
+  testWidgets('an empty deck asks first, once its Leader is picked', (
+    tester,
+  ) async {
+    final (cubit, _) = await pumpEdited(tester, size: const Size(1280, 900));
+    Future<void> startEmpty() async {
+      await tap(tester, 'corsair_decks_more_button');
+      await tap(tester, 'corsair_decks_new_button');
+      await tap(tester, 'corsair_decks_new_empty');
+    }
+
+    await startEmpty();
+    await tap(tester, 'corsair_decks_leader_cancel');
+    expect(_key('corsair_decks_leave_dialog'), findsNothing);
+    expect(ready(cubit).totalMainDeckCards, 49);
+
+    for (final (answer, cards) in [('cancel', 49), ('discard', 0)]) {
+      await startEmpty();
+      await tap(tester, 'corsair_decks_leader_option_EX01-015');
+      await tap(tester, 'corsair_decks_leave_$answer');
+      expect(ready(cubit).totalMainDeckCards, cards);
+    }
+    expect(ready(cubit).leaderId, 'EX01-015');
+    expect(ready(cubit).activeDeckId, isNull);
+  });
+
   testWidgets('an import asks first, but only once', (tester) async {
     final (cubit, _) = await pumpEdited(tester, size: const Size(1280, 900));
     final leader = ready(cubit).leaderId;
