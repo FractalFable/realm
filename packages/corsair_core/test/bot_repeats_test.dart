@@ -94,6 +94,7 @@ void main() {
   bool triesFreely(GameState state) => PlanningBot.freeMoves(
     match.engine.legalActions(state, .p1),
     state,
+    match.catalog,
   ).any((action) => action is ActivateAbilityAction);
 
   test('no bot uses a free ability when it does nothing more', () {
