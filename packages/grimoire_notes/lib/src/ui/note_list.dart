@@ -18,6 +18,7 @@ class NoteList extends StatelessWidget {
     required this.showsTrash,
     required this.onShowTrash,
     required this.onExport,
+    required this.onImport,
     super.key,
   });
 
@@ -50,6 +51,9 @@ class NoteList extends StatelessWidget {
 
   /// Saves all notes as a file, if that is possible here.
   final VoidCallback? onExport;
+
+  /// Makes notes of files, if that is possible here.
+  final VoidCallback? onImport;
 
   static String _firstLine(NoteDocument note) => note.blocks
       .whereType<RichTextBlock>()
@@ -193,6 +197,18 @@ class NoteList extends StatelessWidget {
               icon: const Icon(RealmIcons.delete),
               onPressed: onShowTrash,
               child: Text('Trash (${state.trash.length})'),
+            ),
+          ),
+        ],
+        if (onImport != null) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            identifier: 'grimoire_import_button',
+            child: RealmButton.quiet(
+              key: const ValueKey('grimoire_import_button'),
+              icon: const Icon(RealmIcons.fileArrowUp),
+              onPressed: onImport,
+              child: const Text('Import notes'),
             ),
           ),
         ],

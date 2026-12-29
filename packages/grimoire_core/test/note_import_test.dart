@@ -347,6 +347,7 @@ tags: [Moc]
     final long = 'a' * (maxNoteBytes - 100);
     final import = read([
       const ImportFile(path: 'gone.md', bytes: null),
+      const ImportFile(path: 'huge.zip', bytes: null, isTooLarge: true),
       ImportFile(path: 'picture.md', bytes: Uint8List.fromList([0xff, 0xd8])),
       file('empty.zip', 'no zip'),
       file('long.md', '${'a' * maxNoteBytes}a'),
@@ -365,6 +366,7 @@ tags: [Moc]
       {for (final (:name, :problem) in import.problems) name: problem},
       {
         'gone.md': ImportProblem.unreadable,
+        'huge.zip': ImportProblem.tooLong,
         'picture.md': ImportProblem.unreadable,
         'empty.zip': ImportProblem.unreadable,
         'long.md': ImportProblem.tooLong,

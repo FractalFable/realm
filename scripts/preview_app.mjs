@@ -6,6 +6,7 @@
 // Usage: node scripts/preview_app.mjs <app> [options]
 //   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
 //   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
+//   --pick <id>=<path>  Click a node that asks for a file, and give it this file or folder; repeatable
 //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
 //   --absent <text>    Fail if this text is in the semantics tree at the end; repeatable
 //   --api <url>        Forward /api/ to this running server, as Caddy does in production
@@ -46,6 +47,11 @@ while (args.length) {
     const [id, ...text] = value().split('=');
     if (!id || !text.length) fail('--type needs <id>=<text>');
     opts.steps.push({ id, text: text.join('=') });
+  } else if (arg === '--pick') {
+    const [id, ...path] = value().split('=');
+    const file = resolve(root, path.join('='));
+    if (!id || !path.length || !existsSync(file)) fail('--pick needs <id>=<path of a file or folder>');
+    opts.steps.push({ id, file });
   } else if (arg === '--expect') opts.expect.push(value());
   else if (arg === '--absent') opts.absent.push(value());
   else if (arg === '--api') opts.api = value();
@@ -174,8 +180,10 @@ try {
       await enable.evaluate((node) => node.click());
       const node = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
       await page.locator('flt-semantics').first().waitFor({ state: 'attached', timeout: 10000 });
-      for (const { id, text } of opts.steps) {
+      for (const { id, text, file } of opts.steps) {
         const target = node(id);
+        const chooser = file && page.waitForEvent('filechooser', { timeout: 15000 });
+        chooser?.catch(() => {}); // Reported below, unless the tap failed first.
         await target.waitFor({ state: 'attached', timeout: 5000 }).catch(() => {
           throw new Error(`identifier not found: ${id} (see --list)`);
         });
@@ -187,6 +195,14 @@ try {
         if (text !== undefined) {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
+        }
+        if (file) {
+          const chosen = await chooser;
+          // Chrome cancels the choice of a folder on a page as narrow as a phone.
+          const isWidened = width < 600 && statSync(file).isDirectory();
+          if (isWidened) await page.setViewportSize({ width: 600, height });
+          await chosen.setFiles(file);
+          if (isWidened) await page.setViewportSize({ width, height });
         }
         // Something new takes no tap for up to 400 ms, so that nobody chooses it by a double tap.
         await page.waitForTimeout(500);

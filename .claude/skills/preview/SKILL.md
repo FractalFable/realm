@@ -15,7 +15,7 @@ node scripts/preview_app.mjs <app> --no-build --large           # only full HD, 
 ```
 
 - `<app>` is a folder in `apps/` with `web/index.html`. A build takes about 30 seconds. Drop `--no-build` after any Dart change, or you will test the old code.
-- `--tap` and `--type` find controls by their `Semantics(identifier: ...)`. If a control is missing from `--list`, add the identifier to the widget instead of clicking coordinates.
+- `--tap` and `--type` find controls by their `Semantics(identifier: ...)`. If a control is missing from `--list`, add the identifier to the widget instead of clicking coordinates. `--pick <id>=<path>` taps one that asks for a file or a folder, and gives it that.
 - `PREVIEW_OK` means every step worked with no console errors, exceptions, or layout overflows. It does not judge looks: Read the one or two PNGs in `build/preview/<app>/` that show the change, and check icons, clipping, and contrast. Don't read all of them by default, because images cost tokens.
 
 - `--all` repeats `--tap` and `--type` at each size against the same server, so leave out steps that save something.

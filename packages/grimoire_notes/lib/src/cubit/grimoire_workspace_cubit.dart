@@ -289,6 +289,14 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Notes with changes that the store does not have yet.
   final Set<String> _changed = {};
 
+  /// Those of [_changed] that come from [addNotes]. There may be thousands, so
+  /// what the person types goes first.
+  final Set<String> _importing = {};
+
+  /// Imported notes that are saved, but not yet on the screen like that.
+  final Set<String> _imported = {};
+  void Function(int count)? _onImported;
+
   /// Notes that the server does not take as they are.
   final Set<String> _refused = {};
 
@@ -386,7 +394,9 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       );
 
   NoteSaving get _savingNow => switch (_vaultStore) {
-    _ when _changed.isNotEmpty || _saving != null => .saving,
+    _ when _saving != null || _changed.any((id) => !_importing.contains(id)) =>
+      .saving,
+    _ when _importing.isNotEmpty => .unstored,
     LocalVaultStore(:final unstoredNoteIds) when unstoredNoteIds.isNotEmpty =>
       .unstored,
     _ when _refused.isNotEmpty => .refused,
@@ -639,6 +649,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       return;
     }
     _changed.addAll(changed);
+    _importing.removeAll(changed);
     // Search and backlinks follow once it is saved, not with every letter.
     emit(
       current.copyWith(notes: notes, saving: .saving, clearStatusMessage: true),
@@ -672,23 +683,47 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       _saving = null;
       _retryLater();
       if (state case final GrimoireWorkspaceReady ready) {
-        _show(ready);
+        _show(
+          ready,
+          all: _imported.isEmpty
+              ? null
+              : [
+                  for (final note in _allOf(ready))
+                    _withSaved(
+                      note,
+                      // It may have been changed and saved once more by now.
+                      _imported.contains(note.id) ? _stored[note.id] : null,
+                    ),
+                ],
+        );
+        _imported.clear();
       }
     });
   }
 
   Future<void> _saveAll() async {
+    var isCutOff = false;
     while (true) {
-      final id = _changed.difference(_deleting).firstOrNull;
+      final waiting = _changed.where((id) => !_deleting.contains(id));
+      final id =
+          waiting.where((id) => !_importing.contains(id)).firstOrNull ??
+          (isCutOff ? null : waiting.firstOrNull);
       if (id == null) {
         return;
       }
+      final isImported = _importing.contains(id);
       _changed.remove(id);
       final note = _lateCopies.remove(id) ?? _note(id);
       if (note != null && !await _save(note)) {
         _changed.add(id);
         return;
       }
+      // Each of the others would wait just as long for an answer, and the
+      // device has no room for all of them. They wait here for the next try.
+      isCutOff |=
+          isImported &&
+          _vaultStore.unsentNoteIds.contains(id) &&
+          !_refused.contains(id);
     }
   }
 
@@ -734,22 +769,27 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   /// Builds the next change on [saved], and leaves newer text as it is.
   void _follow(NoteDocument saved) {
     _stored[saved.id] = saved;
+    if (_importing.remove(saved.id)) {
+      // To show each of a thousand notes would take longer than to save it.
+      _imported.add(saved.id);
+      _onImported?.call(_imported.length);
+      return;
+    }
     if (state case final GrimoireWorkspaceReady ready) {
       _show(
         ready,
         all: [
           for (final note in _allOf(ready))
-            if (note.id == saved.id)
-              note.copyWith(
-                revision: saved.revision,
-                updatedAt: saved.updatedAt,
-              )
-            else
-              note,
+            _withSaved(note, note.id == saved.id ? saved : null),
         ],
       );
     }
   }
+
+  static NoteDocument _withSaved(NoteDocument note, NoteDocument? saved) =>
+      saved == null
+      ? note
+      : note.copyWith(revision: saved.revision, updatedAt: saved.updatedAt);
 
   /// Another device was faster. Its version takes the place of the note, and
   /// the person goes on in the copy that has their own text, [sent] and later.
@@ -994,6 +1034,55 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
     );
   }
 
+  /// Reads [files] as notes that are not here yet. [addNotes] saves them.
+  NoteImport readFiles(
+    List<ImportFile> files, {
+    required bool excludeFromCloudAi,
+  }) => readImport(
+    files,
+    now: _now(),
+    excludeFromCloudAi: excludeFromCloudAi,
+    existing: switch (state) {
+      GrimoireWorkspaceReady(:final notes) => notes,
+      _ => const [],
+    },
+  );
+
+  /// How many more notes the vault can have.
+  int get room => switch (state) {
+    final GrimoireWorkspaceReady ready =>
+      maxNotes - _allOf(ready).length - ready.unreadableCount,
+    _ => 0,
+  };
+
+  /// Shows [notes] on top of the list, and saves them. [onSaved] gets how many
+  /// are done. Returns how many the server does not have yet, which are sent
+  /// later if this page stays open.
+  Future<int> addNotes(
+    List<NoteDocument> notes, {
+    void Function(int count)? onSaved,
+  }) async {
+    final ready = state;
+    if (ready is! GrimoireWorkspaceReady || isClosed) {
+      return notes.length;
+    }
+    // The last one saved is the first one in the list, also the next time.
+    final ids = [for (final note in notes.reversed) note.id];
+    _importing.addAll(ids);
+    _changed.addAll(ids);
+    _onImported = onSaved;
+    _show(
+      ready.copyWith(clearStatusMessage: true),
+      all: [...notes, ..._allOf(ready)],
+    );
+    await flush();
+    _onImported = null;
+    final unsent = _vaultStore.unsentNoteIds;
+    return ids
+        .where((id) => _changed.contains(id) || unsent.contains(id))
+        .length;
+  }
+
   /// Takes a note out of the trash, and selects it. It stays there if it is
   /// being deleted for good already.
   Future<void> restoreNote(String noteId) async {
@@ -1060,6 +1149,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
   Future<void> _replace(NoteDocument changed, {bool selects = false}) async {
     if (state case final GrimoireWorkspaceReady ready) {
       _changed.add(changed.id);
+      _importing.remove(changed.id);
       _show(
         ready.copyWith(
           selectedNoteId: selects ? changed.id : null,
@@ -1108,6 +1198,7 @@ class GrimoireWorkspaceCubit extends Cubit<GrimoireWorkspaceState> {
       }
       await _vaultStore.deleteNote(noteId, seen: _stored[noteId]);
       _changed.remove(noteId);
+      _importing.remove(noteId);
       _refused.remove(noteId);
       _stored.remove(noteId);
       if (state case final GrimoireWorkspaceReady ready) {

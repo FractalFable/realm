@@ -110,6 +110,22 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
+  static Future<List<ImportFile>> _pickImport({required bool isFolder}) async =>
+      [
+        for (final file in await device.pickFiles(
+          accept: '.md,.markdown,.txt,.zip,.json',
+          isFolder: isFolder,
+          reads: canImport,
+          maxBytes: maxImportBytes,
+        ))
+          ImportFile(
+            path: file.path,
+            bytes: file.bytes,
+            modified: file.modified,
+            isTooLarge: file.isTooLarge,
+          ),
+      ];
+
   @override
   Widget build(BuildContext context) => BlocProvider.value(
     value: _cubit,
@@ -129,6 +145,8 @@ class _WorkspaceState extends State<Workspace> {
       actions: widget.actions,
       banner: widget.banner,
       saveFile: device.saveFile,
+      pickImport: device.canPickFiles ? _pickImport : null,
+      canPickFolder: device.canPickFolder,
     ),
   );
 }
