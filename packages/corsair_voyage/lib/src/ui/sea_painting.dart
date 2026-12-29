@@ -88,6 +88,7 @@ class SeaPainter extends CustomPainter {
     required this.routes,
     required this.clearance,
     required this.rose,
+    required this.roseSize,
   });
 
   /// Of the edge of the sea.
@@ -107,6 +108,9 @@ class SeaPainter extends CustomPainter {
 
   /// Where the compass rose is.
   final Offset rose;
+
+  /// From the middle of the compass rose to its tips.
+  final double roseSize;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,7 +170,7 @@ class SeaPainter extends CustomPainter {
   }
 
   void _paintRose(Canvas canvas) {
-    const radius = 34.0;
+    final radius = roseSize;
     final line = Paint()
       ..color = colors.route
       ..style = .stroke
@@ -237,7 +241,8 @@ class SeaPainter extends CustomPainter {
       old.colors != colors ||
       old.seed != seed ||
       old.routes != routes ||
-      old.rose != rose;
+      old.rose != rose ||
+      old.roseSize != roseSize;
 }
 
 /// Paints a light on the water below an island that matters now, and the rings
