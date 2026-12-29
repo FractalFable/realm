@@ -188,7 +188,8 @@ try {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
         }
-        await page.waitForTimeout(300);
+        // Something new takes no tap for up to 400 ms, so that nobody chooses it by a double tap.
+        await page.waitForTimeout(500);
       }
       await page.waitForTimeout(500);
       const readTree = () =>

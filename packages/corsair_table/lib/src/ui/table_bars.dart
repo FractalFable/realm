@@ -817,6 +817,9 @@ class const _TurnButtons({
 
   /// Below each other, as wide as the column.
   final bool stacked = false,
+
+  /// Where the player takes Energy from, instead of the button that gives it.
+  final Widget? pool,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -861,6 +864,16 @@ class const _TurnButtons({
                   )
                 : give,
           );
+    // Always as high, so that nothing moves while the bot plays.
+    final first = pool == null
+        ? attach
+        : SizedBox(
+            height: stacked ? _poolSize.height + 4 : null,
+            child: Center(
+              widthFactor: 1,
+              child: active.opponentActing ? attach : pool,
+            ),
+          );
     final endTurn = Semantics(
       identifier: 'corsair_end_turn',
       child: RealmButton(
@@ -875,11 +888,11 @@ class const _TurnButtons({
         ? Column(
             crossAxisAlignment: .stretch,
             spacing: 6,
-            children: [?attach, endTurn],
+            children: [?first, endTurn],
           )
         : FittedBox(
             fit: .scaleDown,
-            child: Row(spacing: 6, children: [?attach, endTurn]),
+            child: Row(spacing: 6, children: [?first, endTurn]),
           );
   }
 }
@@ -1670,6 +1683,9 @@ class const _SideRail({
   required final ValueChanged<CardSort> onSortHand,
   required final ValueChanged<String> onPlay,
 
+  /// Where the player takes Energy from, if not with a button.
+  required final Widget? pool,
+
   /// Whether it is high enough to show a card.
   required final bool isRoomy,
 
@@ -1892,7 +1908,12 @@ class const _SideRail({
                 besideEnergy: _treasureCount(active.bottomSeat),
               ),
               if (seated && !active.projectedState.isGameOver)
-                _TurnButtons(active: active, catalog: catalog, stacked: isTall),
+                _TurnButtons(
+                  active: active,
+                  catalog: catalog,
+                  stacked: isTall,
+                  pool: pool,
+                ),
             ],
           ),
         ),

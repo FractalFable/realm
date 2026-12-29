@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../with_energy_button.dart';
+
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 const _large = Size(1920, 1080);
@@ -124,11 +126,16 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
-      RealmApp(
-        title: 'Example Realm',
-        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+      withEnergyButton(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+          home: BlocProvider.value(
+            value: cubit,
+            child: const GameTableScreen(),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();

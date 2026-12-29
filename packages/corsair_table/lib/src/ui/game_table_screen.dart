@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,6 +13,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../look/design_paint.dart';
+import '../look/player_look.dart';
 import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
@@ -26,6 +28,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'energy_gauge.dart';
+import 'energy_pool.dart';
 import 'hand_row.dart';
 import 'life_area.dart';
 import 'match_end_dialog.dart';
@@ -40,6 +43,7 @@ import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 
 part 'energy_giving.dart';
+part 'energy_holding.dart';
 part 'table_bars.dart';
 
 /// Dragging active Energy onto an own Leader or Character. How high up on the
@@ -300,7 +304,7 @@ class _ActivePlaymat extends StatefulWidget {
   State<_ActivePlaymat> createState() => _ActivePlaymatState();
 }
 
-class _ActivePlaymatState extends State<_ActivePlaymat> {
+class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
   final List<String> _pendingMultiTargets = [];
   int? _lastPromptSequence;
 
@@ -357,7 +361,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     }
     if (!attachingEnergy) {
       _givingTo = null;
-    } else if (!oldWidget.active.attachingEnergy) {
+    } else if (!oldWidget.active.attachingEnergy && _held == 0) {
       // Whoever has chosen a card already means that one.
       final chosen = oldWidget.active.selectedAttackerInstanceId;
       _givingTo = chosen != null && _canGive(chosen) ? chosen : null;
@@ -516,17 +520,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   Widget _buildScaffold(BuildContext context) => RealmPage(
     child: SafeArea(
       child: LayoutBuilder(
-        builder: (context, page) => Stack(
-          children: [
-            Positioned.fill(child: _page(page.biggest)),
-            if (_givingTo case final id?)
-              Positioned.fill(
-                child: AboveTableEffects(
-                  child: _energyGauge(id) ?? const SizedBox.shrink(),
-                ),
+        builder: (context, page) => _withHeldEnergy([
+          Positioned.fill(child: _page(page.biggest)),
+          if (_givingTo case final id?)
+            Positioned.fill(
+              child: AboveTableEffects(
+                child: _energyGauge(id) ?? const SizedBox.shrink(),
               ),
-          ],
-        ),
+            ),
+        ]),
       ),
     ),
   );
@@ -629,7 +631,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
     );
     if (hasRail) {
       return CardPreviewHost(
-        isEnabled: !active.attachingEnergy,
+        isEnabled: _canPreview,
         child: Row(
           crossAxisAlignment: .stretch,
           children: [
@@ -679,6 +681,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
                 handSort: _handSort,
                 onSortHand: _sortHand,
                 onPlay: _play,
+                pool: _energyPool(page),
                 isRoomy: isRoomy,
                 hasCardButtons: cardButtons != null,
                 isTall: page.height >= 760,
@@ -697,7 +700,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       );
     }
     return CardPreviewHost(
-      isEnabled: !active.attachingEnergy,
+      isEnabled: _canPreview,
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
@@ -772,6 +775,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       pendingMultiTargets: _pendingMultiTargets,
       isMakingRoom: _roomFor != null,
       givingTo: _givingTo,
+      held: _held,
+      heldOver: _heldOver,
       drag: _drag,
       onDragStart: _startDrag,
       onDropAttack: _dropAttack,
@@ -945,6 +950,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
 
   void _onEnergyShortcut() {
     if (_isTextInputFocused()) return;
+    if (_usesPool(context.size ?? .zero)) {
+      _takeEnergy();
+      return;
+    }
     context.read<TableCubit>().toggleAttachEnergyMode();
   }
 
@@ -966,6 +975,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
   /// Ends whatever the player has begun with a card, without doing it.
   void _letGo() {
     if (_drag.isHeld) return _drag.goBack();
+    if (_held > 0) return _putEnergyBack();
     if (_roomFor != null) setState(() => _roomFor = null);
     context.read<TableCubit>().clearSelection();
   }
@@ -1226,6 +1236,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> {
       }
       return;
     }
+    if (_held > 0) return _giveHeld(instanceId);
     if (active.attachingEnergy) {
       final hints = _resolveHints(active, widget.catalog);
       if (!hints.energyTargetIds.contains(instanceId)) return;
@@ -1437,6 +1448,8 @@ class _BoardZoneSection extends StatelessWidget {
     required this.pendingMultiTargets,
     required this.isMakingRoom,
     required this.givingTo,
+    required this.held,
+    required this.heldOver,
     required this.drag,
     required this.onDragStart,
     required this.onDropAttack,
@@ -1466,6 +1479,10 @@ class _BoardZoneSection extends StatelessWidget {
 
   /// The card for which the player is choosing how much Energy it gets.
   final String? givingTo;
+
+  /// How much Energy the player holds, and the card that the pointer is on.
+  final int held;
+  final String? heldOver;
 
   /// The card that the player drags.
   final TableDrag drag;
@@ -1876,6 +1893,8 @@ class _BoardZoneSection extends StatelessWidget {
     final canAttackFrom =
         isBottom &&
         active.isViewerMainPhase &&
+        // A click that slips a little still gives it to the card.
+        held == 0 &&
         hints.attackTargetsByAttacker.containsKey(card.instanceId);
     final wrappedSource = canAttackFrom
         ? DragSource(
@@ -1898,6 +1917,7 @@ class _BoardZoneSection extends StatelessWidget {
       hints: hints,
       card: card,
       isOwn: isBottom,
+      held: heldOver == card.instanceId ? held : 0,
       child: wrappedSource,
     );
   }

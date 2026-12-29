@@ -1,0 +1,376 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import '../look/player_look.dart';
+import '../sound/table_sound.dart';
+import 'energy_pool_art.dart';
+
+/// What is heard when Energy is taken from a pool of this look.
+TableSound takeSoundOf(EnergyGiving look) => switch (look) {
+  .boom || .button => .poolBoom,
+  .chest => .poolCoin,
+  .fruit => .poolBerry,
+};
+
+/// How high the sound is of the Energy that is the [count]th in the hand.
+double takePitchOf(int count) =>
+    math.pow(2, (count.clamp(1, 10) - 1) / 9).toDouble();
+
+/// The active Energy of the player, to take it into the hand: a press takes one,
+/// and holding on takes more and more.
+class const EnergyPool({
+  required final EnergyGiving look,
+
+  /// How much is in it, and how much there could be.
+  required final int count,
+  required final int total,
+
+  /// What the operator calls Energy.
+  required final String label,
+
+  /// How large the picture is, and what to find it by.
+  required final Size size,
+  required final GlobalKey artKey,
+
+  /// Takes one, and says whether another one may follow. `null` while Energy
+  /// cannot be given.
+  required final bool Function()? onTake,
+
+  /// The player held on, left the pool, and let go at this place on the page.
+  required final ValueChanged<Offset> onLetGo,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<EnergyPool> createState() => _EnergyPoolState();
+}
+
+class _EnergyPoolState extends State<EnergyPool> {
+  /// A press that is longer than this takes more.
+  static const _patience = Duration(milliseconds: 380);
+  static const _pace = Duration(milliseconds: 220);
+
+  Timer? _more;
+  int? _pointer;
+  bool _isFocused = false;
+
+  @override
+  void didUpdateWidget(EnergyPool oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // It also ends when Energy was put back during the press.
+    if (widget.onTake == null || widget.count > oldWidget.count) {
+      _more?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _more?.cancel();
+    super.dispose();
+  }
+
+  void _take([Duration? next]) {
+    final more = widget.onTake?.call() ?? false;
+    if (more && next != null) _more = Timer(next, () => _take(_pace));
+  }
+
+  void _press(PointerDownEvent event) {
+    if (_pointer != null || event.buttons != kPrimaryButton) return;
+    setState(() => _pointer = event.pointer);
+    _more?.cancel();
+    _take(_patience);
+  }
+
+  bool _isInside(PointerEvent event) =>
+      (context.findRenderObject()! as RenderBox).paintBounds.contains(
+        event.localPosition,
+      );
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    // Another button of the mouse puts everything back.
+    if (event.buttons != kPrimaryButton || !_isInside(event)) _more?.cancel();
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _more?.cancel();
+    setState(() => _pointer = null);
+    if (event is PointerUpEvent && !_isInside(event)) {
+      widget.onLetGo(event.position);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnabled = widget.onTake != null;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 90);
+    final number = context.texts.title.copyWith(
+      fontFamily: context.texts.name.fontFamily,
+      color: context.colors.ink,
+      fontWeight: .w800,
+      height: 1.1,
+    );
+    void take(Intent _) => _take();
+    return Semantics(
+      identifier: 'corsair_energy_pool',
+      container: true,
+      button: true,
+      enabled: isEnabled,
+      label: 'Take ${widget.label}',
+      value: '${widget.count} of ${widget.total}',
+      onTap: isEnabled ? _take : null,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        enabled: isEnabled,
+        mouseCursor: isEnabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onShowFocusHighlight: (value) => setState(() => _isFocused = value),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: take),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: take,
+          ),
+        },
+        child: Listener(
+          onPointerDown: _press,
+          onPointerMove: _move,
+          onPointerUp: _release,
+          onPointerCancel: _release,
+          // Nothing below or around it takes the press for itself.
+          child: GestureDetector(
+            behavior: .opaque,
+            excludeFromSemantics: true,
+            onTap: () {},
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  width: 2,
+                  color: context.colors.ink.withValues(
+                    alpha: _isFocused ? 1 : 0,
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: .min,
+                spacing: 8,
+                children: [
+                  AnimatedOpacity(
+                    opacity: isEnabled ? 1 : 0.55,
+                    duration: duration,
+                    child: AnimatedScale(
+                      scale: _pointer != null && isEnabled ? 0.92 : 1,
+                      alignment: .bottomCenter,
+                      duration: duration,
+                      child: SizedBox.fromSize(
+                        key: widget.artKey,
+                        size: widget.size,
+                        child: EnergyPoolArt(
+                          look: widget.look,
+                          count: widget.count,
+                          total: widget.total,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // As wide as the longest number, so that nothing moves.
+                  Stack(
+                    alignment: .centerLeft,
+                    children: [
+                      Visibility.maintain(
+                        visible: false,
+                        child: Text('${widget.total}', style: number),
+                      ),
+                      Text(
+                        '${widget.count}',
+                        key: const ValueKey('corsair_energy_pool_count'),
+                        style: number,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Energy in the hand of the player, around the pointer.
+class const HeldEnergyLayer({
+  required final EnergyGiving look,
+  required final int count,
+
+  /// Where the pointer is.
+  required final ValueNotifier<Offset> pointer,
+
+  /// Where the pool is, from which each piece comes.
+  required final Rect? pool,
+
+  /// How much was in the pool before.
+  required final int before,
+  super.key,
+}) extends StatelessWidget {
+  static const _size = 40.0;
+
+  /// More of them would hide the table, and the number says how many.
+  static const _most = 10;
+
+  /// How far the pieces lie from the pointer.
+  static double reachOf(int count) => count > 6 ? 70 : 38;
+
+  Offset _around(int index, int shown) {
+    if (shown == 1) return .zero;
+    final isInner = index < 6;
+    final inRing = isInner ? math.min(shown, 6) : shown - 6;
+    final turn =
+        -math.pi / 2 +
+        (isInner ? index : index - 6) * 2 * math.pi / inRing +
+        (isInner ? 0 : 0.5);
+    return Offset.fromDirection(turn, isInner ? 38 : 70);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = math.min(count, _most);
+    final isStill = MediaQuery.disableAnimationsOf(context);
+    final pool = this.pool;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: ValueListenableBuilder(
+          valueListenable: pointer,
+          builder: (context, at, _) => Stack(
+            clipBehavior: .none,
+            children: [
+              for (var i = 0; i < shown; i++)
+                TweenAnimationBuilder<double>(
+                  key: ValueKey('corsair_held_energy_$i'),
+                  tween: Tween(begin: isStill || pool == null ? 1 : 0, end: 1),
+                  duration: const Duration(milliseconds: 130),
+                  curve: Curves.easeOut,
+                  builder: (_, part, child) {
+                    final goal = at + _around(i, shown);
+                    final from = pool == null
+                        ? goal
+                        : pool.topLeft +
+                              energyPieceIn(look, pool.size, before - 1 - i);
+                    final here = Offset.lerp(from, goal, part)!;
+                    return Positioned(
+                      left: here.dx - _size / 2,
+                      top: here.dy - _size / 2,
+                      width: _size,
+                      height: _size,
+                      child: child!,
+                    );
+                  },
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: .circle,
+                      boxShadow: [
+                        BoxShadow(color: Color(0x99FFD65A), blurRadius: 12),
+                      ],
+                    ),
+                    child: EnergyPieceArt(look: look, index: i),
+                  ),
+                ),
+              Positioned(
+                left: at.dx + reachOf(shown) + 12,
+                top: at.dy - 62,
+                child: Container(
+                  key: const ValueKey('corsair_held_energy_count'),
+                  constraints: const BoxConstraints(minWidth: 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  height: 36,
+                  alignment: .center,
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: context.colors.ink, width: 2),
+                  ),
+                  child: Text(
+                    '$count',
+                    textScaler: .noScaling,
+                    style: context.texts.name.copyWith(
+                      color: context.colors.ink,
+                      fontSize: 20,
+                      height: 1,
+                      fontWeight: .w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A bang where Energy has landed on the card at [place], louder the more it
+/// was.
+class const EnergyBurst({
+  required final Rect place,
+  required final int amount,
+  required final VoidCallback onEnd,
+  super.key,
+}) extends StatelessWidget {
+  static final Animatable<double> _scale = TweenSequence([
+    TweenSequenceItem(tween: Tween(begin: 0.3, end: 1.18), weight: 18),
+    TweenSequenceItem(tween: Tween(begin: 1.18, end: 1), weight: 14),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 1.03), weight: 43),
+    TweenSequenceItem(tween: Tween(begin: 1.03, end: 1.15), weight: 25),
+  ]);
+  static final Animatable<double> _opacity = TweenSequence([
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 12),
+    TweenSequenceItem(tween: ConstantTween(1), weight: 63),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 25),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final width = place.width * (1.2 + 0.05 * math.min(amount, 10));
+    final height = width / EnergyBurstArt.aspectRatio;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Stack(
+          clipBehavior: .none,
+          children: [
+            Positioned.fromRect(
+              rect: Rect.fromCenter(
+                center: place.center + Offset(0, place.height * 0.06),
+                width: width,
+                height: height,
+              ),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                onEnd: onEnd,
+                builder: (_, time, child) => Opacity(
+                  opacity: _opacity.transform(time),
+                  child: Transform.rotate(
+                    angle: -0.05,
+                    child: Transform.scale(
+                      scale: _scale.transform(time),
+                      child: child,
+                    ),
+                  ),
+                ),
+                child: const EnergyBurstArt(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

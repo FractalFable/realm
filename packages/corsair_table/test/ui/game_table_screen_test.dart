@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../with_energy_button.dart';
+
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 /// What takes the taps, on a card as well as in the column beside the table.
@@ -39,13 +41,15 @@ void main() {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      RealmApp(
-        title: 'Example Realm',
-        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-        brightness: brightness,
-        home: BlocProvider.value(
-          value: cubit,
-          child: GameTableScreen(onBack: onBack),
+      withEnergyButton(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+          brightness: brightness,
+          home: BlocProvider.value(
+            value: cubit,
+            child: GameTableScreen(onBack: onBack),
+          ),
         ),
       ),
     );
