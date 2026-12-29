@@ -96,22 +96,28 @@ class DeckService(
   /// Whether [deck] can be played with the server's active [CardCatalog].
   bool isLegal(DeckList deck) => validateDeck(deck, _catalog).isEmpty;
 
-  /// Loads a deck owned by [accountId] and verifies it is currently legal
+  /// Loads a deck owned by [accountId], or one of [CardCatalog.readyDecks],
+  /// which everyone can play, and verifies it is currently legal
   /// against the server's active [CardCatalog].
   Future<ApiResult<DeckList>> loadValidOwnedDeck(
     String accountId,
     String deckId,
   ) async {
-    final existing = await _repository.findById(deckId);
-    if (existing == null) {
-      return Err(ApiError(code: .notFound, message: 'Deck not found.'));
+    final DeckList deckList;
+    if (_catalog.readyDecks[deckId] case final ready?) {
+      deckList = ready;
+    } else {
+      final existing = await _repository.findById(deckId);
+      if (existing == null) {
+        return Err(ApiError(code: .notFound, message: 'Deck not found.'));
+      }
+      if (existing.ownerAccountId != accountId) {
+        return Err(
+          ApiError(code: .forbidden, message: 'You do not own this deck.'),
+        );
+      }
+      deckList = existing.deck.toDeckList();
     }
-    if (existing.ownerAccountId != accountId) {
-      return Err(
-        ApiError(code: .forbidden, message: 'You do not own this deck.'),
-      );
-    }
-    final deckList = existing.deck.toDeckList();
     final issues = validateDeck(deckList, _catalog);
     if (issues.isNotEmpty) {
       return Err(

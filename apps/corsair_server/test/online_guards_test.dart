@@ -134,14 +134,19 @@ void main() {
     );
     final hostDeck = await saveStarterDeck(host);
     final guestDeck = await saveStarterDeck(guest, color: .blue);
+    final (other, _) = await registerTestPlayer(
+      server,
+      email: 'stale-other@example.com',
+      handle: 'StaleOther',
+    );
 
     // Create a waiting room and an active room at t=0.
-    final waitingList = (await host.call(
+    final waitingList = (await other.call(
       createRoom,
-      CreateRoomRequest(
+      const CreateRoomRequest(
         title: 'Stale on List',
         visibility: .publicRoom,
-        deckId: hostDeck.id,
+        deckId: 'starter-red',
       ),
     )).valueOrNull!;
     final activeRoom = (await host.call(
@@ -223,5 +228,86 @@ void main() {
       isNot(contains(waitingCreate.id)),
     );
     expect(finalRooms.rooms.map((r) => r.id), [fresh.id]);
+  });
+
+  test('whoever starts to play waits for nobody else', () async {
+    final server = await openCorsairServer(postgres);
+    Future<TestBrowser> register(String name) async =>
+        (await registerTestPlayer(
+          server,
+          email: 'busy-$name@example.com',
+          handle: 'Busy$name',
+        )).$1;
+    final [host, guest, third] = [
+      for (final name in ['Host', 'Guest', 'Third']) await register(name),
+    ];
+    Future<RoomSummaryDto> open(TestBrowser player) async => (await player.call(
+      createRoom,
+      const CreateRoomRequest(
+        title: 'Table',
+        visibility: .publicRoom,
+        deckId: 'starter-red',
+      ),
+    )).valueOrNull!;
+    Future<ApiResult<RoomSummaryDto>> join(TestBrowser player, String code) =>
+        player.call(
+          joinRoom,
+          JoinRoomRequest(code: code, deckId: 'starter-blue'),
+        );
+
+    final forgotten = [await open(host), await open(guest)];
+    final room = await open(host);
+    await guest.call(
+      enqueueMatchmaking,
+      const EnqueueMatchmakingRequest(mode: .casual, deckId: 'starter-blue'),
+    );
+    expect((await join(guest, room.code)).valueOrNull?.matchId, isNotNull);
+
+    for (final RoomSummaryDto(:code) in forgotten) {
+      expect(
+        (await join(third, code)).errorOrNull?.code,
+        ApiErrorCode.conflict,
+      );
+    }
+    // Nobody is matched with the guest, who looked for a match before.
+    final alone = await third.call(
+      enqueueMatchmaking,
+      const EnqueueMatchmakingRequest(mode: .casual, deckId: 'starter-red'),
+    );
+    expect(alone.valueOrNull?.matchedMatchId, isNull);
+    expect(alone.valueOrNull?.inQueue, isTrue);
+  });
+
+  test('the ready decks are for everyone, and rooms know their host', () async {
+    final server = await openCorsairServer(postgres);
+    final (host, _) = await registerTestPlayer(
+      server,
+      email: 'ready-host@example.com',
+      handle: 'ReadyHost',
+    );
+    final (guest, _) = await registerTestPlayer(
+      server,
+      email: 'ready-guest@example.com',
+      handle: 'ReadyGuest',
+    );
+    Future<ApiResult<RoomSummaryDto>> open(String deckId) => host.call(
+      createRoom,
+      CreateRoomRequest(
+        title: 'First match',
+        visibility: .publicRoom,
+        deckId: deckId,
+      ),
+    );
+    expect(
+      (await open('starter-unknown')).errorOrNull?.code,
+      ApiErrorCode.notFound,
+    );
+    expect((await open('starter-red')).valueOrNull?.isHost, isTrue);
+    Future<bool> isHost(TestBrowser player) async => (await player.call(
+      listRooms,
+      const EmptyPayload(),
+    )).valueOrNull!.rooms.single.isHost;
+    expect(await isHost(host), isTrue);
+    expect(await isHost(guest), isFalse);
   });
 }

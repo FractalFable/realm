@@ -25,12 +25,16 @@ class MatchmakingRepository(final Pool<void> _pool) {
     })
     createMatchInTx,
   }) => _pool.runTx((tx) async {
-    await tx.execute(
-      Sql.named(
-        "SELECT pg_advisory_xact_lock(hashtext('corsair_mm:' || @mode))",
-      ),
-      parameters: {'mode': mode.name},
-    );
+    await MatchRepository.lockStarts(tx);
+    if (await MatchRepository.arePlaying(tx, [accountId])) {
+      return Err(
+        ApiError(
+          code: .conflict,
+          message:
+              'Finish or rejoin your active match before starting another.',
+        ),
+      );
+    }
     final opponentRows = await tx.execute(
       Sql.named('''
 SELECT account_id::text, deck_jsonb, enqueued_at

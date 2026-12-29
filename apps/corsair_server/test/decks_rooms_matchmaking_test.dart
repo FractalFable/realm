@@ -146,6 +146,8 @@ void main() {
 
     expect(await liveEvents.moveNext(), isTrue);
     expect(liveEvents.current, CorsairLiveEvents.roomsChanged);
+    expect(await liveEvents.moveNext(), isTrue);
+    expect(liveEvents.current, CorsairLiveEvents.matchmakingUpdated);
 
     // Bob sees the public room and joins by code -> authoritative match created.
     final listed = await bob.call(listRooms, const EmptyPayload());
@@ -163,6 +165,8 @@ void main() {
 
     expect(await liveEvents.moveNext(), isTrue);
     expect(liveEvents.current, CorsairLiveEvents.roomsChanged);
+    expect(await liveEvents.moveNext(), isTrue);
+    expect(liveEvents.current, CorsairLiveEvents.matchmakingUpdated);
 
     // Finish the room match so Alice and Bob can enter Ranked matchmaking.
     await server.database.matches.forfeitDisconnected(joined.matchId!, .p2);
@@ -196,4 +200,70 @@ void main() {
     expect(cancelled.valueOrNull?.inQueue, isFalse);
     expect(cancelled.valueOrNull?.matchedMatchId, isNull);
   });
+
+  test(
+    'matches that start at once do not block each other or share a player',
+    () async {
+      final server = await openCorsairServer(postgres);
+      final players = [
+        for (final name in ['Ada', 'Ben', 'Cleo'])
+          (await registerTestPlayer(
+            server,
+            email: '$name@example.com',
+            handle: name,
+          )).$1,
+      ];
+      final [ada, ben, cleo] = players;
+
+      Future<String> host(TestBrowser player) async => (await player.call(
+        createRoom,
+        const CreateRoomRequest(
+          title: 'Table',
+          visibility: .privateRoom,
+          deckId: 'starter-red',
+        ),
+      )).valueOrNull!.code;
+      Future<ApiResult<Object>> join(TestBrowser player, String code) => player
+          .call(joinRoom, JoinRoomRequest(code: code, deckId: 'starter-blue'));
+      Future<ApiResult<Object>> queue(TestBrowser player) => player.call(
+        enqueueMatchmaking,
+        const EnqueueMatchmakingRequest(mode: .casual, deckId: 'starter-blue'),
+      );
+
+      // Each round is a race, so one that goes well by chance proves little.
+      for (var round = 0; round < 8; round++) {
+        final (adas, bens) = (await host(ada), await host(ben));
+        if (round.isOdd) {
+          await queue(cleo);
+        }
+        final results = await Future.wait([
+          join(ada, bens),
+          join(ben, adas),
+          if (round.isOdd) queue(ada) else join(cleo, adas),
+        ]);
+        for (final result in results) {
+          expect(
+            result.errorOrNull?.code,
+            anyOf(isNull, ApiErrorCode.conflict, ApiErrorCode.notFound),
+          );
+        }
+
+        final active = await server.database.matchRepository.listActiveIds();
+        expect(active, hasLength(1), reason: 'round $round');
+        await server.database.matches.forfeitDisconnected(active.single, .p2);
+        await cleo.call(cancelMatchmaking, const EmptyPayload());
+        for (final player in players) {
+          final open = (await player.call(
+            listRooms,
+            const EmptyPayload(),
+          )).valueOrNull!.rooms;
+          for (final room in open.where(
+            (r) => r.isHost && r.status == .waiting,
+          )) {
+            await player.call(leaveRoom, LeaveRoomRequest(roomId: room.id));
+          }
+        }
+      }
+    },
+  );
 }

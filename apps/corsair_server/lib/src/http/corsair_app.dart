@@ -23,15 +23,16 @@ import '../profiles/profile_service.dart';
 import '../rooms/room_endpoints.dart';
 import '../rooms/room_service.dart';
 
-/// [getCardPack] for a server that does not need to know who asks.
-final _getCardPackOfAnyone = Endpoint<EmptyPayload, CardPackResponse>.get(
-  getCardPack.path,
-  decodeRequest: getCardPack.decodeRequest,
-  encodeRequest: getCardPack.encodeRequest,
-  decodeResponse: getCardPack.decodeResponse,
-  encodeResponse: getCardPack.encodeResponse,
-  requiresAuth: false,
-);
+/// [endpoint] for a server that does not need to know who asks.
+Endpoint<EmptyPayload, T> _ofAnyone<T>(Endpoint<EmptyPayload, T> endpoint) =>
+    .get(
+      endpoint.path,
+      decodeRequest: endpoint.decodeRequest,
+      encodeRequest: endpoint.encodeRequest,
+      decodeResponse: endpoint.decodeResponse,
+      encodeResponse: endpoint.encodeResponse,
+      requiresAuth: false,
+    );
 
 /// Builds the Corsair [RelicApp] router serving health, bootstrap, public
 /// config, auth, decks, rooms, matchmaking, replays, and live WebSockets.
@@ -84,26 +85,43 @@ RelicApp createCorsairServerApp({
           (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
           limiter: reads(),
         );
+      final fingerprint = buildDefaultCorsairCatalog(customPack: cardPack)
+          .fingerprint;
       final cardPackResponse = CardPackResponse(
         pack: cardPack,
-        catalogFingerprint: buildDefaultCorsairCatalog(customPack: cardPack)
-            .fingerprint,
+        catalogFingerprint: fingerprint,
+      );
+      final cardVersionResponse = CardVersionResponse(
+        catalogFingerprint: fingerprint,
       );
       // The cards of the owner are only for players. Without a pack there is
       // nothing to hide, and without a database there are no players.
       if (cardPack != null && auth != null) {
-        app.handleAs(
-          getCardPack,
-          SessionAuthenticator.inBackground(auth),
-          (_, _, _) => Ok(cardPackResponse),
-          limiter: reads(),
-        );
+        app
+          ..handleAs(
+            getCardPack,
+            SessionAuthenticator.inBackground(auth),
+            (_, _, _) => Ok(cardPackResponse),
+            limiter: reads(),
+          )
+          ..handleAs(
+            getCardVersion,
+            SessionAuthenticator.inBackground(auth),
+            (_, _, _) => Ok(cardVersionResponse),
+            limiter: reads(),
+          );
       } else {
-        app.handle(
-          _getCardPackOfAnyone,
-          (_, _) => Ok(cardPackResponse),
-          limiter: reads(),
-        );
+        app
+          ..handle(
+            _ofAnyone(getCardPack),
+            (_, _) => Ok(cardPackResponse),
+            limiter: reads(),
+          )
+          ..handle(
+            _ofAnyone(getCardVersion),
+            (_, _) => Ok(cardVersionResponse),
+            limiter: reads(),
+          );
       }
 
       if (auth != null) {

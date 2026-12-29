@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:meta/meta.dart';
-import 'package:postgres/postgres.dart' show Session;
+import 'package:postgres/postgres.dart' show TxSession;
 import 'package:realm_protocol/realm_protocol.dart';
 
 import '../profiles/profile_service.dart';
@@ -100,7 +100,7 @@ class MatchService(
   /// Callers should follow up with [loadMatch] (or let the first WebSocket
   /// connect load it) after the enclosing transaction commits.
   Future<ApiResult<MatchRow>> insertValidatedMatch(
-    Session session, {
+    TxSession session, {
     required String mode,
     required String p1AccountId,
     required String p2AccountId,
@@ -141,7 +141,8 @@ class MatchService(
     return Ok(row);
   }
 
-  /// Creates and caches a new authoritative match directly.
+  /// Creates and caches a new authoritative match directly. It can be refused
+  /// if a player is in another one ([mustBeFree]).
   Future<ApiResult<ActiveMatch>> createMatch({
     required String mode,
     required String p1AccountId,
@@ -149,6 +150,7 @@ class MatchService(
     required DeckList p1Deck,
     required DeckList p2Deck,
     bool allowSpectators = true,
+    bool mustBeFree = false,
   }) async {
     final p1Issues = validateDeck(p1Deck, _catalog);
     if (p1Issues.isNotEmpty) {
@@ -178,11 +180,17 @@ class MatchService(
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
       startedAt: clock().toUtc(),
+      mustBeFree: mustBeFree,
     );
+    if (row == null) {
+      return Err(ApiError(code: .conflict, message: _busyMessage));
+    }
     final loaded = await _buildActiveMatch(row, const []);
     // A player can have come to it meanwhile. Both have to see the same one.
     return Ok(_matches[row.id] ??= loaded);
   }
+
+  static const _busyMessage = 'One of you is in another match already.';
 
   /// Starts another match between the players of [last], which is over, with the
   /// same decks and seats, or returns the one that they already have.
@@ -199,16 +207,6 @@ class MatchService(
     if (await findRematch(last) case final started?) {
       return Ok(started);
     }
-    for (final accountId in [p1AccountId, p2AccountId]) {
-      if (await findActiveMatchForAccount(accountId) != null) {
-        return Err(
-          ApiError(
-            code: .conflict,
-            message: 'One of you is in another match already.',
-          ),
-        );
-      }
-    }
     final created = await createMatch(
       mode: 'room',
       p1AccountId: p1AccountId,
@@ -216,6 +214,7 @@ class MatchService(
       p1Deck: last.meta.p1Deck,
       p2Deck: last.meta.p2Deck,
       allowSpectators: last.meta.allowSpectators,
+      mustBeFree: true,
     );
     switch (created) {
       case Err(:final error):
