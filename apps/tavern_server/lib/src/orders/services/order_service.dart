@@ -25,11 +25,13 @@ class OrderService(
   /// are on. Without [hasOptions], items have no choices and extras. If
   /// [checkVenueCode] is not `null`, it gets the venue's code, and says whether
   /// the guest gave the right one. An order that is new gets [refusal], if there
-  /// is one.
+  /// is one. What is not served when the venue's clock shows [localTime] is
+  /// refused too. Without a clock, everything is served.
   Future<ApiResult<OrderDto>> place(
     PlaceOrderRequest request, {
     required bool hasOptions,
     List<HappyHourDto> happyHours = const [],
+    DateTime? localTime,
     ApiError? Function(VenueCode? now)? checkVenueCode,
     ApiError? refusal,
   }) => _place(
@@ -43,13 +45,15 @@ class OrderService(
     expectedTotal: request.expectedTotal,
     hasOptions: hasOptions,
     happyHours: happyHours,
+    localTime: localTime,
     checkVenueCode: checkVenueCode,
     refusal: refusal,
   );
 
   /// Orders for guests at a table or for somebody without one, as the staff
   /// member who is signed in as [current]. The rules for guests' own phones do
-  /// not count for them, but the menu and its prices do.
+  /// not count for them, but the menu and its prices do. They can also order what
+  /// is not served now, such as for guests who asked just in time.
   Future<ApiResult<OrderDto>> take(
     TakeOrderRequest request, {
     required CurrentSession current,
@@ -77,6 +81,7 @@ class OrderService(
     required Money expectedTotal,
     required bool hasOptions,
     List<HappyHourDto> happyHours = const [],
+    DateTime? localTime,
     ApiError? Function(VenueCode? now)? checkVenueCode,
     ApiError? refusal,
     CurrentSession? takenBy,
@@ -99,6 +104,7 @@ class OrderService(
       note: cleanNote,
       hasOptions: hasOptions,
       happyHours: happyHours,
+      localTime: localTime,
       checkVenueCode: checkVenueCode,
       refusal: refusal,
       check: (items) => _check(wanted, items, expected: expectedTotal),
@@ -148,6 +154,9 @@ class OrderService(
         items.any((item) => !item.isAvailable)) {
       return _soldOut;
     }
+    if (items.any((item) => !item.isServedNow)) {
+      return _notServed;
+    }
     final total = items.fold(
       0,
       (sum, item) => sum + item.quantity * item.price.minorUnits,
@@ -165,6 +174,11 @@ final _soldOut = ApiError(
   code: .conflict,
   message: 'Something in this order is not available any more.',
   fieldErrors: const {'items': 'unavailable'},
+);
+final _notServed = ApiError(
+  code: .conflict,
+  message: 'Something in this order is not served at this time.',
+  fieldErrors: const {'items': 'notServed'},
 );
 final _otherPrice = ApiError(
   code: .conflict,

@@ -3,6 +3,7 @@ import 'package:tavern_core/tavern_core.dart';
 import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../stock/repositories/stock_ledger.dart';
+import 'category_hours.dart';
 import 'menu_repository.dart';
 import 'option_groups.dart';
 
@@ -27,6 +28,7 @@ final class PostgresMenuRepository(final Pool<void> _database)
   /// Reads the menu within a transaction.
   static Future<MenuDto> readMenu(TxSession tx) async {
     final groups = await readItemGroups(tx);
+    final hours = await readCategoryHours(tx);
     final rows = await tx.execute('''
 SELECT c.id AS category_id, c.name AS category_name,
   c.station,
@@ -60,6 +62,7 @@ ORDER BY c.position, c.id, i.position, i.id''');
             name: name,
             station: station,
             items: items[id]!,
+            hours: hours[id] ?? const [],
           ),
       ],
       optionGroups: await readOptionGroups(tx),
@@ -111,6 +114,7 @@ VALUES (@id, @position, @name:jsonb, @station:text)'''),
           'station': category.station.name,
         },
       );
+      await saveCategoryHours(tx, category.id, category.hours);
       for (final (position, item) in category.items.indexed) {
         await tx.execute(
           Sql.named('''

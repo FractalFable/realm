@@ -209,7 +209,9 @@ class OrderEntryCubit(
             isWithoutTable: state.isWithoutTable,
             menu: menu,
             // What was sent has to stay the same until it is refused.
-            cart: state.isHere ? state.cart.withMenu(menu) : state.cart,
+            cart: state.isHere
+                ? state.cart.withMenu(menu, atAnyTime: true)
+                : state.cart,
             progress: state.progress,
           ),
         );
@@ -263,7 +265,7 @@ class OrderEntryCubit(
       final changed = cart.withQuantity(item, quantity);
       final menu = state.menu; // Newer than what somebody looks at for a while.
       _emit(
-        cart: menu == null ? changed : changed.withMenu(menu),
+        cart: menu == null ? changed : changed.withMenu(menu, atAnyTime: true),
         progress: const EntryOpen(),
       );
     }
@@ -329,7 +331,9 @@ class OrderEntryCubit(
       case Err(:final error) when _isDefinite(error, isRetry: isRetry):
         final menu = state.menu;
         _emit(
-          cart: menu == null ? state.cart : state.cart.withMenu(menu),
+          cart: menu == null
+              ? state.cart
+              : state.cart.withMenu(menu, atAnyTime: true),
           progress: EntryRefused(error),
         );
         _checkTable(); // It can be gone since the order was sent.

@@ -152,6 +152,10 @@ class const AssistantLookups({
           'description': ?item.description?.resolve('en'),
           'category': category.name.resolve('en'),
           'made_by': category.station.name,
+          if (category.hours.isNotEmpty)
+            'guests_can_order': [
+              for (final hours in category.hours) hours.toJson(),
+            ],
           'price': _amount(item.price),
           'allergens': [for (final allergen in item.allergens) allergen.name],
           'is_available': item.isAvailable,

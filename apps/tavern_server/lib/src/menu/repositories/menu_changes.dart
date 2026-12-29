@@ -27,7 +27,10 @@ SELECT jsonb_build_object(
     FROM menu_item_option_groups WHERE item_id = menu_items.id))
 FROM menu_items'''),
   category(.menuCategoryAdded, .menuCategoryChanged, .menuCategoryDeleted, '''
-SELECT jsonb_build_object('name', name, 'station', station)
+SELECT jsonb_build_object('name', name, 'station', station,
+  'hours', (SELECT jsonb_agg(jsonb_build_array(weekdays, starts_at, ends_at)
+    ORDER BY h.position)
+    FROM menu_category_hours h WHERE category_id = menu_categories.id))
 FROM menu_categories'''),
   optionGroup(.optionGroupAdded, .optionGroupChanged, .optionGroupDeleted, '''
 SELECT jsonb_build_object(

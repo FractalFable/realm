@@ -8,6 +8,7 @@ import 'package:tavern_protocol/tavern_protocol.dart';
 
 import '../../bills/repositories/bill_ledger.dart';
 import '../../db/uuid.dart';
+import '../../menu/repositories/category_hours.dart';
 import '../../menu/repositories/option_groups.dart';
 import '../../push/repositories/order_notice_repository.dart';
 import '../../stock/repositories/stock_ledger.dart';
@@ -25,6 +26,9 @@ typedef OrderedItem = ({
   Money? fullPrice,
   List<MenuOptionDto> options,
   bool isAvailable,
+
+  /// Whether it is within the hours of its category.
+  bool isServedNow,
   int quantity,
   PrepStation station,
 });
@@ -53,7 +57,8 @@ class OrderRepository(final Pool<void> _database) {
   /// [check] sees the items as the menu has them now, without those that are
   /// gone or that guests cannot have with these options, and says what is wrong.
   /// Without [hasOptions], items have no choices and extras. The [happyHours]
-  /// that are on make some of them cheaper.
+  /// that are on make some of them cheaper. [localTime] is what the venue's clock
+  /// shows, and with `null` everything is served.
   ///
   /// [checkVenueCode] sees the venue's code, if there is one yet, and says
   /// whether the guest may order with theirs. It is not asked about an order
@@ -71,6 +76,7 @@ class OrderRepository(final Pool<void> _database) {
     required String? note,
     required bool hasOptions,
     required List<HappyHourDto> happyHours,
+    required DateTime? localTime,
     required ApiError? Function(VenueCode? now)? checkVenueCode,
     required ApiError? refusal,
     required ApiError? Function(List<OrderedItem> items) check,
@@ -132,6 +138,7 @@ class OrderRepository(final Pool<void> _database) {
       wanted,
       hasOptions: hasOptions,
       happyHours: happyHours,
+      localTime: localTime,
     );
     if (check(items) case final error?) {
       return Err(error);
@@ -228,6 +235,7 @@ WHERE b.is_takeaway AND o.status = 'placed' AND o.taken_by IS NULL
     List<OrderItemRequest> wanted, {
     required bool hasOptions,
     required List<HappyHourDto> happyHours,
+    required DateTime? localTime,
   }) async {
     final rows = await tx.execute(
       Sql.named('''
@@ -251,6 +259,9 @@ WHERE i.id = ANY(@ids:_text)'''),
     final groupIds = hasOptions
         ? await readItemGroups(tx)
         : const <String, List<String>>{};
+    final hours = localTime == null
+        ? const <String, List<WeeklyHoursDto>>{}
+        : await readCategoryHours(tx);
     List<MenuOptionDto>? pick(String itemId, Set<String> optionIds) =>
         pickOptions([
           for (final id in groupIds[itemId] ?? const <String>[]) ?groups[id],
@@ -276,6 +287,9 @@ WHERE i.id = ANY(@ids:_text)'''),
                 : withOptions(regular(row), options),
             options: options,
             isAvailable: row[4]! as bool,
+            isServedNow:
+                localTime == null ||
+                (hours[row[6]] ?? const []).areOnAt(localTime),
             quantity: quantity,
             station: .fromName(row[5]! as String),
           ),

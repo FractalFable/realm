@@ -180,6 +180,7 @@ extension ChangeTexts on ActivityStrings {
     .allergens => _in('allergens', 'alergeni'),
     .choices => _in('choices and extras', 'izbire in dodatki'),
     .station => _in('who makes it', 'kdo pripravi'),
+    .hours => _in('when it is served', 'kdaj je na voljo'),
     .range => _in('how many to pick', 'koliko jih gost izbere'),
     .options => _in('what to pick from', 'med čim gost izbira'),
     .color => _in('color', 'barva'),

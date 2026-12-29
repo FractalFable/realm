@@ -63,6 +63,22 @@ void main() {
   bool isEnabled(WidgetTester tester, String name) =>
       tester.widget<RealmButton>(key(name)).onPressed != null;
 
+  testWidgets('takes what guests cannot order at this time', (tester) async {
+    final all = menuOf([lager]);
+    repository.menu = all.copyWith(
+      categories: [
+        for (final category in all.categories)
+          category.copyWith(isServedNow: false),
+      ],
+    );
+    await pump(tester);
+    await tap(tester, 'item_lager');
+    expect(cubit.state.cart.count, 1);
+    await cubit.loadMenu();
+    await tester.pumpAndSettle();
+    expect(cubit.state.cart.count, 1);
+  });
+
   testWidgets('says what things cost in a happy hour', (tester) async {
     repository.menu = menuOf([lager]).during([
       HappyHourDto(

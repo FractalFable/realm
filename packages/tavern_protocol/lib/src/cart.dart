@@ -94,10 +94,13 @@ class Cart {
       ),
   ];
 
-  /// This cart with what [request] asks for, if [menu] still has it like that.
+  /// This cart with what [request] asks for, if guests can still have it like
+  /// that from [menu].
   Cart withRequest(OrderItemRequest request, MenuDto menu) {
     for (final item in menu.categories.expand((category) => category.items)) {
-      if (item.id == request.itemId && item.isAvailable) {
+      if (item.id == request.itemId &&
+          item.isAvailable &&
+          menu.isServedNow(item)) {
         final options = pickOptions(menu.groupsOf(item), request.optionIds);
         return options == null
             ? this
@@ -108,12 +111,14 @@ class Cart {
   }
 
   /// This cart with the names and prices of [menu], without what guests can no
-  /// longer have like that.
-  Cart withMenu(MenuDto menu) {
+  /// longer have like that. With [atAnyTime], as for staff, what is not served
+  /// now stays.
+  Cart withMenu(MenuDto menu, {bool atAnyTime = false}) {
     final items = {
       for (final category in menu.categories)
-        for (final item in category.items)
-          if (item.isAvailable) item.id: item,
+        if (atAnyTime || category.isServedNow)
+          for (final item in category.items)
+            if (item.isAvailable) item.id: item,
     };
     CartItem? renewed(CartItem old) => switch (items[old.item.id]) {
       null => null,

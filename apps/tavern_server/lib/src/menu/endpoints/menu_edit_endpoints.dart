@@ -9,12 +9,14 @@ import '../services/menu_edit_service.dart';
 
 /// Registers the routes that change the menu. All staff can mark an item as
 /// sold out, and admins can do the rest. While the venue does
-/// not have options ([hasOptions]), items have no choices and extras.
+/// not have options ([hasOptions]), items have no choices and extras. While
+/// it has no clock ([localTime] is `null`), categories cannot get hours.
 void registerMenuEditEndpoints(
   RelicApp app,
   MenuEditService menu,
   AuthService auth, {
   required bool Function() hasOptions,
+  required Future<DateTime?> Function() localTime,
 }) {
   void handle<Req>(
     Endpoint<Req, EmptyPayload> endpoint,
@@ -48,7 +50,11 @@ void registerMenuEditEndpoints(
   handle(
     saveMenuCategory,
     admin,
-    (body, by) => menu.saveCategory(body, by: by),
+    (body, by) async => await menu.saveCategory(
+      body,
+      by: by,
+      hasClock: await localTime() != null,
+    ),
   );
   handle(moveMenuCategory, admin, (body, _) => menu.moveCategory(body));
   handle(

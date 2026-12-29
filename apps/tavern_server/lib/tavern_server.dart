@@ -214,7 +214,9 @@ export 'src/weather/weather_provider.dart';
 /// Admins see in [health] whether all of this is working, and turn parts of it
 /// on and off in [features].
 /// [capabilities] says which optional features are on now. The answer can change
-/// while the server runs: what is off then answers with 404. Set [trustProxy] when a
+/// while the server runs: what is off then answers with 404. [localTime] is what
+/// the venue's clock shows, as if that were UTC, and `null` as long as nobody has
+/// said in which time zone it is. Set [trustProxy] when a
 /// reverse proxy sits in front, so rate limits count guests and not the proxy.
 RelicApp createTavernServerApp({
   VenueRepository? venue,
@@ -254,6 +256,7 @@ RelicApp createTavernServerApp({
   ServerHealthService? health,
   FeatureService? features,
   VenueCapabilities Function() capabilities = VenueCapabilities.new,
+  Future<DateTime?> Function()? localTime,
   bool trustProxy = false,
 }) {
   final venues = venue ?? InMemoryVenueRepository();
@@ -264,6 +267,7 @@ RelicApp createTavernServerApp({
   bool hasOptions() => capabilities().itemOptionsEnabled;
   Future<List<HappyHourDto>> happyHoursNow() async =>
       await happyHours?.now() ?? const [];
+  Future<DateTime?> venueTime() async => await localTime?.call();
   TakeawayService? collecting() =>
       canOrder() && capabilities().takeawayEnabled ? takeaway : null;
   // One for as long as the server runs, so that turning the code off and on
@@ -328,6 +332,7 @@ RelicApp createTavernServerApp({
         menu ?? InMemoryMenuRepository(),
         hasOptions: hasOptions,
         happyHours: happyHoursNow,
+        localTime: venueTime,
         limiter: reads(),
       );
       if (onlinePayments != null) {
@@ -358,6 +363,7 @@ RelicApp createTavernServerApp({
             menuEditing,
             staff.auth,
             hasOptions: hasOptions,
+            localTime: venueTime,
           );
         }
         if (happyHours != null) {
@@ -505,6 +511,7 @@ RelicApp createTavernServerApp({
             venueCodeGate: venueCodeGate,
             hasOptions: hasOptions,
             happyHours: happyHoursNow,
+            localTime: venueTime,
             reads: reads(),
             trustProxy: trustProxy,
           );
