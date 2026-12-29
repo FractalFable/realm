@@ -45,6 +45,7 @@ void main() {
             value: cubit,
             child: ArenaScreen(
               cardBuilder: (card) => const SizedBox(height: 80),
+              smallCardBuilder: (card) => const SizedBox(height: 80),
               onPlay: (_) {},
               onSaveDeck: (_) async => true,
             ),

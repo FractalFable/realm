@@ -93,10 +93,22 @@ class const ArenaOfferView({
   required final ArenaRun run,
   required final ArenaOffer offer,
   required final ArenaCardBuilder cardBuilder,
+
+  /// Draws the cards of the deck.
+  required final ArenaCardBuilder smallCardBuilder,
   super.key,
 }) extends StatelessWidget {
   /// From here on, the deck is beside the cards.
   static const double _wide = 940;
+
+  static const double _gap = 24;
+
+  /// The most that a card on offer can be wide.
+  static const double _widestOffer = 330;
+
+  /// How wide the deck is beside the cards: it gets what they leave.
+  static double _deckWidth(double room) =>
+      (room - _gap - 3 * _widestOffer - 2 * ArenaGrid.gap).clamp(340, 480);
 
   void _take(BuildContext context, CardDefinition card) {
     final engine = cubit.engine;
@@ -171,7 +183,7 @@ class const ArenaOfferView({
             children: [
               ArenaGrid(
                 isChoice: true,
-                widest: 330,
+                widest: _widestOffer,
                 children: [
                   for (final (index, card) in offer.cards.indexed)
                     ArenaCard(
@@ -211,8 +223,10 @@ class const ArenaOfferView({
     );
     final deck = DeckPanel(
       catalog: engine.catalog,
+      leader: engine.catalog.require(run.leaderId!),
       deck: run.deck,
       size: engine.deckSize,
+      cardBuilder: smallCardBuilder,
     );
     return LayoutBuilder(
       builder: (context, constraints) => constraints.maxWidth < _wide
@@ -223,10 +237,10 @@ class const ArenaOfferView({
             )
           : Row(
               crossAxisAlignment: .start,
-              spacing: 24,
+              spacing: _gap,
               children: [
                 Expanded(child: offers),
-                SizedBox(width: 340, child: deck),
+                SizedBox(width: _deckWidth(constraints.maxWidth), child: deck),
               ],
             ),
     );

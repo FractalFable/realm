@@ -90,7 +90,8 @@ class const ArenaGrid({
   final bool isChoice = false,
   super.key,
 }) extends StatelessWidget {
-  static const double _gap = 12;
+  /// Between two of them.
+  static const double gap = 12;
 
   /// From here on, a card can be read.
   static const double _narrowest = 200;
@@ -106,18 +107,18 @@ class const ArenaGrid({
         2,
         math.min(
           children.length,
-          (constraints.maxWidth + _gap) ~/ (narrowest + _gap),
+          (constraints.maxWidth + gap) ~/ (narrowest + gap),
         ),
       );
       final width = math.min(
         widest,
-        (constraints.maxWidth - _gap * (columns - 1)) / columns - 0.01,
+        (constraints.maxWidth - gap * (columns - 1)) / columns - 0.01,
       );
       // Side by side, their texts would copy as a jumble.
       return SelectionContainer.disabled(
         child: Wrap(
           alignment: children.length <= columns ? .center : .start,
-          spacing: _gap,
+          spacing: gap,
           runSpacing: 16,
           children: [
             for (final child in children) SizedBox(width: width, child: child),
@@ -197,46 +198,193 @@ class const Appearing({required final Widget child, super.key})
   );
 }
 
-/// The cards of a deck in words, with how many there are of each cost.
+/// The deck at a glance: its Leader, how many cards it has of each cost and with
+/// each counter, and a small picture of each card.
 class const DeckPanel({
   required final CardCatalog catalog,
+  required final CardDefinition leader,
   required final Map<String, int> deck,
 
   /// Cards in a whole deck.
   required final int size,
+
+  /// Draws a small card.
+  required final ArenaCardBuilder cardBuilder,
   super.key,
 }) extends StatelessWidget {
+  static const double _gap = 6;
+
+  /// From here on, a card can be recognized.
+  static const double _narrowest = 72;
+
   @override
   Widget build(BuildContext context) {
     final rows = deckRows(catalog, deck);
     final count = deck.values.fold(0, (sum, count) => sum + count);
+    final title = Semantics(
+      header: true,
+      child: Text('Your deck: $count of $size', style: context.texts.name),
+    );
+    final costs = rows.isEmpty
+        ? Text('The cards that you take go here.', style: context.texts.small)
+        : _Costs(rows: rows);
     return RealmCard(
       key: const ValueKey('corsair_arena_deck_panel'),
       padding: const .all(16),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: 8,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Your deck: $count of $size',
-              style: context.texts.name,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final room = constraints.maxWidth;
+          final columns = math.max(2, (room + _gap) ~/ (_narrowest + _gap));
+          // A little less, or rounding puts the last one on the next line.
+          final width = (room - _gap * (columns - 1)) / columns - 0.01;
+          final leaderCard = SizedBox(
+            key: const ValueKey('corsair_arena_panel_leader'),
+            width: width,
+            child: SelectionContainer.disabled(child: cardBuilder(leader)),
+          );
+          // Large text needs all of the width for the costs.
+          final isNarrow =
+              room < 280 * MediaQuery.textScalerOf(context).scale(1);
+          return Column(
+            crossAxisAlignment: .stretch,
+            spacing: 12,
+            children: [
+              Row(
+                crossAxisAlignment: .start,
+                spacing: 12,
+                children: [
+                  leaderCard,
+                  Expanded(
+                    child: isNarrow
+                        ? title
+                        : Column(
+                            crossAxisAlignment: .stretch,
+                            spacing: 8,
+                            children: [title, costs],
+                          ),
+                  ),
+                ],
+              ),
+              if (isNarrow) costs,
+              if (rows.isNotEmpty) ...[
+                _Counters(rows: rows, word: catalog.words.counter),
+                // Side by side, their texts would copy as a jumble.
+                SelectionContainer.disabled(
+                  child: Wrap(
+                    spacing: _gap,
+                    runSpacing: _gap,
+                    children: [
+                      for (final (card, count) in rows)
+                        SizedBox(
+                          key: ValueKey('corsair_arena_row_${card.id}'),
+                          width: width,
+                          child: _CountedCard(
+                            count: count,
+                            cost: card.cost,
+                            child: cardBuilder(card),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A small card with how many of it there are.
+class const _CountedCard({
+  required final int count,
+  required final int? cost,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Stack(
+      children: [
+        child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Align(
+              // Where it hides neither the cost and power nor the name.
+              alignment: const Alignment(1, 0.1),
+              child: Semantics(
+                label: '${counted(count, 'copy', 'copies')}, cost ${cost ?? 0}',
+                excludeSemantics: true,
+                child: Container(
+                  margin: const .all(3),
+                  padding: const .symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: context.colors.night,
+                    borderRadius: .circular(6),
+                  ),
+                  child: Text(
+                    '$count×',
+                    style: context.texts.label.copyWith(
+                      color: context.colors.onNight,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          if (rows.isEmpty)
-            Text('The cards that you take go here.', style: context.texts.small)
-          else ...[
-            _Costs(rows: rows),
-            for (final (card, count) in rows)
-              Text(
-                '${count}x ${card.nameWithId}, cost ${card.cost}',
-                key: ValueKey('corsair_arena_row_${card.id}'),
-                style: context.texts.small.copyWith(color: context.colors.ink),
+        ),
+      ],
+    ),
+  );
+}
+
+/// How many cards a deck has with each counter, also with none.
+class const _Counters({
+  required final List<(CardDefinition, int)> rows,
+
+  /// What the game calls it.
+  required final String word,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    // The usual ones, also if the deck has none of them yet.
+    final counts = {0: 0, 1000: 0, 2000: 0};
+    for (final (card, count) in rows) {
+      counts[card.counter] = (counts[card.counter] ?? 0) + count;
+    }
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    return Row(
+      spacing: 6,
+      children: [
+        for (final counter in counts.keys.toList()..sort())
+          Expanded(
+            child: Semantics(
+              container: true,
+              label:
+                  '${counted(counts[counter]!, 'card')} with '
+                  '${counter == 0 ? 'no $word' : '$word +$counter'}',
+              excludeSemantics: true,
+              child: Container(
+                key: ValueKey('corsair_arena_counter_$counter'),
+                padding: const .symmetric(horizontal: 4, vertical: 4),
+                decoration: BoxDecoration(
+                  color: colors.sunken,
+                  borderRadius: .circular(6),
+                ),
+                child: Column(
+                  children: [
+                    Text('${counts[counter]}', style: texts.label),
+                    Text(
+                      counter == 0 ? 'No $word' : '$word +$counter',
+                      textAlign: .center,
+                      style: texts.tiny,
+                    ),
+                  ],
+                ),
               ),
-          ],
-        ],
-      ),
+            ),
+          ),
+      ],
     );
   }
 }
