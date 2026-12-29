@@ -247,7 +247,15 @@ class Player {
       .last();
     // The preview of a card below the pointer could cover it.
     await this.page.mouse.move(0, 0);
-    await node.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    // For half a second after the mouse moves, Flutter hides the overflow of a
+    // list and does not follow when it scrolls, so the click would miss.
+    await node.evaluate(async (element) => {
+      const isDeaf = (node) =>
+        node && ((node.scrollHeight > node.clientHeight + 1 && getComputedStyle(node).overflowY === 'hidden') ||
+          isDeaf(node.parentElement));
+      for (let tries = 0; isDeaf(element) && tries < 20; tries++) await new Promise((done) => setTimeout(done, 100));
+      element.scrollIntoView({ block: 'center' });
+    });
     await pause(300);
     await node.click({ timeout: 10_000 });
     await pause(400);
