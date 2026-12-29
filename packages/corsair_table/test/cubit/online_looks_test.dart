@@ -112,6 +112,17 @@ void main() {
     expect((table.state as TableActive).looks, {PlayerSeat.p2: other});
   });
 
+  test('an older server after a lost connection is told nothing', () async {
+    await table.joinOnlineMatch(matchId: 'm');
+    await greet();
+    server.emitDisconnect();
+    await pumpEventQueue();
+    await greet(others: null);
+    looks.look = const PlayerLook();
+    await pumpEventQueue();
+    expect(told(), [mine]);
+  });
+
   test('the next match begins without the look of the last opponent', () async {
     await table.joinOnlineMatch(matchId: 'm');
     await greet(others: const {.p2: MatchLook(arrow: 'ray')});

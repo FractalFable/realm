@@ -2523,7 +2523,8 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     _reconnecting = true;
-    _toldLook = null;
+    // The next connection can lead to another version of the server.
+    _looks = _toldLook = null;
     _dropCoachQuestion();
     final current = state;
     if (current is TableActive && !current.reconnecting) {
