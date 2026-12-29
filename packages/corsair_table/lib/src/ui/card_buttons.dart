@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -50,36 +51,56 @@ class const CardButton({
   required final VoidCallback onPressed,
 });
 
-/// A card in play with [buttons] at its base, in the colors of the card and
-/// above the arrow of an attack. Sparks rise from them over the picture. The
-/// rest of the card can be seen and tapped as always.
+/// A card in play with [buttons] at its base, in the colors of the card. All
+/// that can be done with a card also works on the buttons, apart from a tap: it
+/// can be dragged there, and things can be dropped there.
 class const CardButtons({
   required final List<CardButton> buttons,
 
   /// The colors of the card.
   required final Set<CardColor> colors,
 
+  /// Where the card is. Its buttons come when it is there.
+  required final TablePlace place,
+
+  /// Whether the match waits for one of the [buttons]. Then they lie above the
+  /// arrow of an attack.
+  required final bool isAsked,
+
+  /// Whether the player has chosen this card. For that and a question, sparks
+  /// rise from the buttons. Otherwise they are only something that is possible:
+  /// low, and calm even on many cards.
+  required final bool isChosen,
+
   /// Whether the card leans to the side, and the buttons with it.
   required final bool rested,
   required final Widget child,
   super.key,
 }) extends StatelessWidget {
+  bool get _isLively => isAsked || isChosen;
+
   @override
-  // Always the same tree, so that the card goes on turning while they come.
-  Widget build(BuildContext context) => Stack(
-    children: [
-      child,
-      if (buttons.isNotEmpty)
-        Positioned.fill(
-          child: AboveTableEffects(
-            child: CardTilt(
-              rested: rested,
-              child: LayoutBuilder(builder: _onCard),
-            ),
-          ),
+  // The child stays in its place, so that the card goes on turning while the
+  // buttons come.
+  Widget build(BuildContext context) {
+    final row = _SeeThrough(
+      child: WithArrival(
+        place: place,
+        isTouchable: false,
+        child: CardTilt(
+          rested: rested,
+          child: LayoutBuilder(builder: _onCard),
         ),
-    ],
-  );
+      ),
+    );
+    return Stack(
+      children: [
+        child,
+        if (buttons.isNotEmpty)
+          Positioned.fill(child: isAsked ? AboveTableEffects(child: row) : row),
+      ],
+    );
+  }
 
   Widget _onCard(BuildContext context, BoxConstraints card) {
     final look = CardButtonLook.of(colors);
@@ -89,6 +110,7 @@ class const CardButtons({
         Positioned.fill(
           child: IgnorePointer(
             child: WaitingPulse(
+              isOn: _isLively,
               builder: (context, pulse) => pulse == null
                   ? const SizedBox.shrink()
                   : CustomPaint(
@@ -115,6 +137,7 @@ class const CardButtons({
                     _Button(
                       button: button,
                       look: look,
+                      isLively: _isLively,
                       fontSize: _fontSizeFor(card.maxWidth),
                     ),
                 ],
@@ -124,6 +147,22 @@ class const CardButtons({
         ),
       ],
     );
+  }
+}
+
+/// What is below the [child] is touched as well, such as to drag it. A tap is
+/// only for one of them: the [child], because it is touched first.
+class const _SeeThrough({required super.child})
+    extends SingleChildRenderObjectWidget {
+  @override
+  RenderObject createRenderObject(BuildContext context) => _SeeThroughBox();
+}
+
+class _SeeThroughBox extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    super.hitTest(result, position: position);
+    return false;
   }
 }
 
@@ -177,6 +216,7 @@ class const CardButtonLook._({
 class const _Button({
   required final CardButton button,
   required final CardButtonLook look,
+  required final bool isLively,
   required final double fontSize,
 }) extends StatelessWidget {
   static const _corners = BorderRadius.all(.circular(14));
@@ -193,9 +233,9 @@ class const _Button({
             isPressed ||
             states.contains(WidgetState.hovered) ||
             states.contains(WidgetState.focused);
-        return AnimatedContainer(
+        final face = AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: isLively ? 48 : 34),
           alignment: .center,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
@@ -213,7 +253,13 @@ class const _Button({
               ),
               for (final (index, glow) in look.glows.indexed)
                 BoxShadow(
-                  color: glow.withValues(alpha: isTouched ? 0.95 : 0.6),
+                  color: glow.withValues(
+                    alpha: isTouched
+                        ? 0.95
+                        : isLively
+                        ? 0.6
+                        : 0.25,
+                  ),
                   blurRadius: isPressed ? 8 : 16,
                   // Each color shines on its own side.
                   offset: Offset(look.glows.length < 2 ? 0 : index * 8 - 4, 0),
@@ -231,6 +277,11 @@ class const _Button({
               height: 1.1,
             ),
           ),
+        );
+        // As high for a finger as any other button, however low it looks.
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(alignment: .bottomCenter, heightFactor: 1, child: face),
         );
       },
     ),

@@ -16,7 +16,39 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 const _large = Size(1920, 1080);
 
 void main() {
-  final catalog = buildStarterCatalog();
+  final starter = buildStarterCatalog().manifest;
+  final catalog = CardCatalog.fromManifest(
+    CardPackManifest(
+      packId: starter.packId,
+      name: starter.name,
+      version: starter.version,
+      resourceLabel: starter.resourceLabel,
+      cards: [
+        ...starter.cards,
+        CardDefinition(
+          id: 'TEST-STAGE',
+          name: 'Test Harbor',
+          type: .stage,
+          colors: const {.blue},
+          cost: 1,
+          abilities: const [
+            CardAbility(
+              id: 'one',
+              trigger: .activateMain,
+              costs: [RestSelfCost()],
+              effects: [DrawCardsEffect(1)],
+            ),
+            CardAbility(
+              id: 'two',
+              trigger: .activateMain,
+              oncePerTurn: true,
+              effects: [DrawCardsEffect(2)],
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
   final start = GameEngine(catalog)
       .createMatch(
         matchId: 'buttons',
@@ -52,6 +84,8 @@ void main() {
     double textScale = 1,
     ActiveBattle? battle,
     int energyOnLeader = 0,
+    CardInstance? stage,
+    PlayerSeat turnOf = .p1,
   }) async {
     final repo = FakeMatchSessionRepository();
     addTearDown(repo.dispose);
@@ -64,13 +98,15 @@ void main() {
           start.p1.copyWith(
             leader: start.p1.leader.copyWith(attachedEnergy: energyOnLeader),
             characters: [character],
+            stage: stage,
+            activeEnergy: 2,
             hand: hand,
           ),
         )
         .copyWith(
           phase: .main,
           turnNumber: 3,
-          activePlayer: .p1,
+          activePlayer: turnOf,
           sequence: ++sequence,
           pendingPrompt: prompt,
           clearPrompt: prompt == null,
@@ -349,9 +385,7 @@ void main() {
     }
   });
 
-  testWidgets('a chosen card has the abilities that it can use now', (
-    tester,
-  ) async {
+  testWidgets('a card has the abilities that it can use now', (tester) async {
     const activate = 'corsair_board_activate_ex01_001_main';
     // One that cannot be used is beside the table, and not in the way.
     await pump(tester);
@@ -364,11 +398,23 @@ void main() {
     );
 
     final repo = await pump(tester, energyOnLeader: 1);
-    expect(_key(activate), findsNothing);
+    // It is there before the card is chosen, and nothing moves for it.
+    final sparks = _key('corsair_card_sparks');
+    expectOn(tester, leader, activate);
+    expect(find.text('Activate'), findsOneWidget);
+    expect(sparks, findsNothing);
+    expect(tester.getSize(_key(activate)).height, greaterThanOrEqualTo(48));
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    final before = tester.element(_key(activate));
     await tester.tap(_key('corsair_card_$leader'));
     await tester.pumpAndSettle();
     expectOn(tester, leader, activate);
+    // It grows, and is not another one.
+    expect(tester.element(_key(activate)), same(before));
     expect(find.text('Activate'), findsOneWidget);
+    expect(sparks, findsOneWidget);
     // Nobody waits for that, and another tap on the card lets go of it.
     expect(
       tester.widget<BoardCardTile>(_key('corsair_card_$leader')).isWaiting,
@@ -379,20 +425,157 @@ void main() {
           const Offset(0, 40),
     );
     await tester.pumpAndSettle();
-    expect(_key(activate), findsNothing);
+    expect(sparks, findsNothing);
     expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
-    await tester.tap(_key('corsair_card_$leader'));
-    await tester.pumpAndSettle();
+    // One tap is enough, and the card below does not take it as well.
     await tester.tap(_key(activate));
     await tester.pumpAndSettle();
     expect(
-      lastSent(repo),
+      tester.widget<BoardCardTile>(_key('corsair_card_$leader')).selected,
+      isFalse,
+    );
+    expect(
+      repo.sentMessages.whereType<SubmitMatchActionMessage>().single.action,
       isA<ActivateAbilityAction>().having(
         (a) => a.sourceInstanceId,
         'card',
         leader,
       ),
     );
+  });
+
+  testWidgets('abilities are only on cards while they can be used', (
+    tester,
+  ) async {
+    const buttons = 'corsair_card_buttons';
+    final stage = CardInstance(instanceId: 'stage', cardId: 'TEST-STAGE');
+    await pump(tester, energyOnLeader: 1, stage: stage);
+    expect(_key(buttons), findsNWidgets(2));
+    // Not in the turn of the opponent, nor while something else is asked.
+    await pump(tester, energyOnLeader: 1, stage: stage, turnOf: .p2);
+    expect(_key(buttons), findsNothing);
+    await pump(
+      tester,
+      energyOnLeader: 1,
+      stage: stage,
+      prompt: mayUse(character),
+    );
+    expect(_key(buttons), findsOneWidget);
+    expectOn(tester, 'a1', 'corsair_use_ability');
+    // Nor on a phone, where the cards are too small.
+    await pump(
+      tester,
+      energyOnLeader: 1,
+      stage: stage,
+      size: const Size(390, 844),
+    );
+    expect(_key(buttons), findsNothing);
+
+    // A card that gets Energy is tapped anywhere.
+    await pump(tester, energyOnLeader: 1, stage: stage);
+    await tester.tap(_key('corsair_attach_energy'));
+    await tester.pumpAndSettle();
+    expect(_key(buttons), findsNothing);
+    await tester.tap(_key('corsair_attach_energy'));
+    await tester.pumpAndSettle();
+    expect(_key(buttons), findsNWidgets(2));
+  });
+
+  testWidgets('a card with two abilities asks which one', (tester) async {
+    final stage = CardInstance(instanceId: 'stage', cardId: 'TEST-STAGE');
+    final repo = await pump(tester, stage: stage);
+    expect(find.text('Activate'), findsOneWidget);
+    await tester.tap(_key('corsair_board_abilities'));
+    await tester.pumpAndSettle();
+    expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+    expect(_key('corsair_board_abilities'), findsNothing);
+    expectOn(tester, 'stage', 'corsair_board_activate_one');
+    await tester.tap(_key('corsair_board_activate_two'));
+    await tester.pumpAndSettle();
+    expect(
+      lastSent(repo),
+      isA<ActivateAbilityAction>().having((a) => a.abilityId, 'id', 'two'),
+    );
+    // Once one of them is used up, there is nothing to ask.
+    await pump(
+      tester,
+      stage: stage.copyWith(usedOncePerTurnAbilityIds: const {'two'}),
+    );
+    expect(_key('corsair_board_abilities'), findsNothing);
+    expectOn(tester, 'stage', 'corsair_board_activate_one');
+  });
+
+  testWidgets('a button waits until its card has arrived', (tester) async {
+    const activate = 'corsair_board_abilities';
+    final repo = await pump(tester);
+    void show({required bool isPlayed}) {
+      final card = CardInstance(instanceId: 'p1_new', cardId: 'TEST-STAGE');
+      final state = start
+          .withBoard(
+            .p1,
+            start.p1.copyWith(
+              hand: [...hand, if (!isPlayed) card],
+              stage: isPlayed ? card : null,
+            ),
+          )
+          .copyWith(
+            phase: .main,
+            turnNumber: 3,
+            activePlayer: .p1,
+            sequence: ++sequence,
+            clearPrompt: true,
+          );
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(state, .p1),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+    }
+
+    show(isPlayed: false);
+    await tester.pumpAndSettle();
+    show(isPlayed: true);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(_key(activate), findsOneWidget);
+    expect(_key(activate).hitTestable(), findsNothing);
+    await tester.pumpAndSettle();
+    expect(_key(activate).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a card can be dragged by its button, and gets Energy there', (
+    tester,
+  ) async {
+    const activate = 'corsair_board_activate_ex01_001_main';
+    final repo = await pump(tester, energyOnLeader: 1);
+    await tester.timedDragFrom(
+      tester.getCenter(_key(activate)),
+      tester.getCenter(_key('corsair_card_${start.p2.leader.instanceId}')) -
+          tester.getCenter(_key(activate)),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      lastSent(repo),
+      isA<DeclareAttackAction>().having(
+        (a) => a.attackerInstanceId,
+        'attacker',
+        leader,
+      ),
+    );
+
+    final other = await pump(tester, energyOnLeader: 1);
+    final energy = tester.getCenter(_key('corsair_attach_energy'));
+    await tester.timedDragFrom(
+      energy,
+      tester.getCenter(_key(activate)) - energy,
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(lastSent(other), isA<AttachEnergyAction>());
   });
 
   testWidgets('sparks rise with each beat, unless people want less motion', (
