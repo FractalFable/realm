@@ -20,6 +20,7 @@ class HelperSetup extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = context.texts;
     final isWhole = state.missingCards == 0;
+    final lacking = state.isRunning ? 0 : cubit.lackingCards;
     return MetaSection(
       icon: RealmIcons.magicWand,
       title: isWhole
@@ -71,6 +72,7 @@ class HelperSetup extends StatelessWidget {
             'can use the rest of the app meanwhile.',
             style: texts.small,
           ),
+          _OwnedOnly(cubit: cubit, state: state, lacking: lacking),
           if (state.avoid.isNotEmpty) _Avoided(cubit: cubit, state: state),
           if (state.included.isEmpty && state.opponents.isNotEmpty)
             const Text('Choose at least one deck to play against.'),
@@ -92,7 +94,9 @@ class HelperSetup extends StatelessWidget {
                 : 'Finish the deck',
             icon: RealmIcons.sparkle,
             isMain: true,
-            onPressed: state.canRun ? () => unawaited(cubit.help()) : null,
+            onPressed: state.canRun && lacking == 0
+                ? () => unawaited(cubit.help())
+                : null,
           ),
           if (state.isFromLeader)
             HelperRandomButton(cubit: cubit, state: state),
@@ -104,6 +108,74 @@ class HelperSetup extends StatelessWidget {
   static String _thousands(int number) => number < 1000
       ? '$number'
       : '${number ~/ 1000},${'${number % 1000}'.padLeft(3, '0')}';
+}
+
+/// Whether only cards that the player owns may come in, and what stands in the
+/// way of that.
+class _OwnedOnly extends StatelessWidget {
+  const _OwnedOnly({
+    required this.cubit,
+    required this.state,
+    required this.lacking,
+  });
+
+  final DeckHelperCubit cubit;
+  final DeckHelperState state;
+  final int lacking;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCards = state.owned.isNotEmpty;
+    final leader = cubit.catalog[state.deck?.leaderId ?? ''];
+    final problem = lacking == 0
+        ? null
+        : 'There are $lacking ${lacking == 1 ? 'card' : 'cards'} too few for a '
+              'whole deck'
+              '${state.isOwnedOnly ? ' among those you own' : ''}.';
+    return Column(
+      crossAxisAlignment: .stretch,
+      spacing: 8,
+      children: [
+        Semantics(
+          identifier: 'corsair_helper_owned',
+          child: RealmCheckTile(
+            key: const ValueKey('corsair_helper_owned'),
+            padding: .zero,
+            title: const Text('Only add cards that I own'),
+            subtitle: Text(
+              !hasCards
+                  ? 'Enter your cards first: in the catalog, under "My Lists".'
+                  : state.isFromLeader
+                  ? 'As many copies as your list of owned cards has.'
+                  : 'Cards that the deck has already may stay.',
+            ),
+            value: state.isOwnedOnly,
+            // Whoever has turned it on can always turn it off.
+            onChanged: hasCards || state.isOwnedOnly
+                ? (value) => cubit.setOwnedOnly(isOwnedOnly: value)
+                : null,
+          ),
+        ),
+        if (state.isOwnedOnly &&
+            hasCards &&
+            leader != null &&
+            !state.owned.containsKey(leader.baseCardId))
+          Text(
+            '${leader.nameWithId} is not on your list of owned cards.',
+            style: context.texts.small,
+          ),
+        if (problem != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              problem,
+              key: const ValueKey('corsair_helper_lacking'),
+              style: TextStyle(color: context.colors.danger),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Builds a deck for a Leader that nobody had to choose.

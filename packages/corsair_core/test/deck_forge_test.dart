@@ -111,6 +111,57 @@ void main() {
     );
   });
 
+  test('takes only owned cards, and no more copies than there are', () {
+    final models = [for (final starter in catalog.starterDecks) starter.deck];
+    final leader = leaders.first;
+    final cards = forge.cardsFor(leader);
+    final start = DeckList(
+      name: 'Idea',
+      leaderId: leader.id,
+      // One copy more than the player owns stays.
+      mainDeck: [DeckEntry(cardId: cards.first.id, count: 3)],
+    );
+    final owned = {
+      for (final (i, card) in cards.indexed) card.baseCardId: i % 3 + 2,
+      cards.first.baseCardId: 2,
+      cards[1].baseCardId: 0,
+      cards[2].baseCardId: 99,
+    }..remove(cards[3].baseCardId);
+    final room = forge.roomFor(start, owned: owned);
+    expect(room, greaterThanOrEqualTo(47));
+    final drafts = forge.drafts(start, models: models, owned: owned);
+    expect(drafts.length, greaterThan(1));
+    for (final draft in drafts) {
+      expect(validateDeck(draft, catalog), isEmpty);
+      for (final entry in draft.mainDeck) {
+        expect(
+          entry.count,
+          entry.cardId == cards.first.id
+              ? 3
+              : lessThanOrEqualTo(owned[entry.cardId] ?? 0),
+          reason: entry.cardId,
+        );
+      }
+    }
+  });
+
+  test('says how much room the owned cards leave', () {
+    final leader = leaders.first;
+    final [a, b, c, ...] = forge.cardsFor(leader);
+    final start = DeckList(
+      name: 'Idea',
+      leaderId: leader.id,
+      mainDeck: [DeckEntry(cardId: a.id, count: 1)],
+    );
+    final owned = {a.baseCardId: 3, b.baseCardId: 9, c.baseCardId: 2};
+    expect(
+      forge.roomFor(start, owned: owned),
+      2 + catalog.maxCopiesFor(b.baseCardId) + 2,
+    );
+    expect(forge.roomFor(start, owned: owned, avoid: {b.baseCardId}), 4);
+    expect(() => forge.complete(start, owned: owned), throwsArgumentError);
+  });
+
   test('knows the Leaders for whom the bot can play in a format', () {
     expect(forge.leadersFor(null).toSet(), leaders.toSet());
     final banned = leaders.first.baseCardId;

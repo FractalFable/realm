@@ -138,6 +138,73 @@ void main() {
     }
   });
 
+  test('builds only with owned cards, and says if there are too few', () async {
+    final owned = {
+      green.leaderId: 1,
+      for (final entry in green.mainDeck) entry.cardId: entry.count,
+    };
+    final cubit = build()
+      ..setOwned(owned)
+      ..setOwnedOnly(isOwnedOnly: true);
+    // The only Leader who is owned.
+    await cubit.build();
+    expect(cubit.lackingCards, 0);
+    expect(cubit.state.deck!.leaderId, green.leaderId);
+    expect(deckDifference(cubit.state.advice!.deck, green), isEmpty);
+
+    // Another deck keeps the choice, and the cards that it has.
+    cubit.open(red);
+    expect(cubit.state.isOwnedOnly, isTrue);
+    expect(cubit.lackingCards, 0);
+    await cubit.help();
+    expect(
+      deckDifference(
+        red,
+        cubit.state.advice!.deck,
+      ).entries.where((e) => e.value > 0 && !owned.containsKey(e.key)),
+      isEmpty,
+    );
+
+    cubit.setOwned({...owned}..remove(green.mainDeck.first.cardId));
+    final runs = players.length;
+    await cubit.build();
+    expect(cubit.state.deck!.leaderId, green.leaderId);
+    expect(cubit.lackingCards, green.mainDeck.first.count);
+    expect(cubit.state.hasFailed, isFalse);
+    expect(players.length, runs);
+
+    // Without any list nobody knows what is owned.
+    cubit.setOwned(const {});
+    expect(cubit.state.canRun, isFalse);
+    cubit.setOwnedOnly(isOwnedOnly: false);
+    expect(cubit.state.canRun, isTrue);
+    expect(cubit.lackingCards, 0);
+
+    cubit
+      ..setOwned(owned)
+      ..reset();
+    expect(cubit.state.owned, isEmpty);
+  });
+
+  test('a list that changes meanwhile does not disturb a run', () async {
+    final cubit = build()
+      ..setOwned({for (final entry in red.mainDeck) entry.cardId: 4})
+      ..setOwnedOnly(isOwnedOnly: true)
+      ..open(red);
+    final run = cubit.help();
+    cubit
+      ..setOwned(const {})
+      ..setOwnedOnly(isOwnedOnly: false);
+    expect(cubit.state.isRunning, isTrue);
+    expect(cubit.state.isOwnedOnly, isTrue);
+    await run;
+    expect(cubit.state.advice, isNotNull);
+    expect(
+      deckDifference(red, cubit.state.advice!.deck).keys,
+      everyElement(isIn([for (final entry in red.mainDeck) entry.cardId])),
+    );
+  });
+
   test('a Leader waits while the helper is busy', () async {
     final cubit = build()..open(red);
     final run = cubit.help();

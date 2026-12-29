@@ -74,12 +74,14 @@ class DeckWishes {
     Map<String, int> keep = const {},
     Set<String> avoid = const {},
     this.maxChanges,
+    Map<String, int>? owned,
   }) : keep = Map.unmodifiable({
          for (final MapEntry(:key, :value) in keep.entries)
            normalizeBaseCardId(key): value,
        }),
-       avoid = Set.unmodifiable(avoid.map(normalizeBaseCardId)) {
-    for (final copies in [...keep.values, ?maxChanges]) {
+       avoid = Set.unmodifiable(avoid.map(normalizeBaseCardId)),
+       owned = owned == null ? null : Map.unmodifiable(owned) {
+    for (final copies in [...keep.values, ?maxChanges, ...?owned?.values]) {
       if (copies < 0) {
         throw ArgumentError.value(copies, 'wishes', 'Must not be negative.');
       }
@@ -96,6 +98,14 @@ class DeckWishes {
 
   /// How many cards may be others than at the start, or `null` for any number.
   final int? maxChanges;
+
+  /// If it is there, only these cards may come in, and only until the deck has
+  /// that many copies. Copies that it has already may stay or go.
+  final Map<String, int>? owned;
+
+  /// How many copies of [base] a deck may take, if the rules allow [most].
+  int _most(String base, int most) =>
+      owned == null ? most : math.min(most, owned![base] ?? 0);
 }
 
 /// One change that a [DeckImprover] adopted.
@@ -494,6 +504,7 @@ class DeckImprover {
       if (card.type != .leader &&
           !card.isUnscripted &&
           !wishes.avoid.contains(card.baseCardId) &&
+          wishes._most(card.baseCardId, 1) > 0 &&
           catalog.allowsInDeck(card, leader) &&
           (format == null ||
               format!.packIds.isEmpty ||
@@ -555,7 +566,8 @@ class DeckImprover {
       }
       int room(String base) => wishes.avoid.contains(base)
           ? 0
-          : catalog.maxCopiesFor(base, format: format) - (copies[base] ?? 0);
+          : wishes._most(base, catalog.maxCopiesFor(base, format: format)) -
+                (copies[base] ?? 0);
       // Close to the limit, mostly cards that are new already can go again.
       final changesLeft =
           (wishes.maxChanges ?? result.length) - _changes(original, result);
