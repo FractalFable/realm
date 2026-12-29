@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
@@ -306,7 +307,7 @@ enum PositionFeature {
     PlayerSeat seat,
     CardCatalog catalog,
   ) {
-    final result = List<double>.filled(values.length, 0);
+    final result = Float64List(values.length);
     void add(PositionFeature feature, num amount) =>
         result[feature.index] += amount;
     final board = state.boardOf(seat);
@@ -322,7 +323,7 @@ enum PositionFeature {
     var dearest = 0;
     for (final card in board.hand) {
       counter += state.counterOf(card, catalog);
-      final cost = catalog.require(card.cardId).cost ?? 0;
+      final cost = catalog.of(card).cost ?? 0;
       // Two more Energy cards come before the next turn.
       if (cost <= energy + 2) {
         add(.playable, 1);
@@ -342,7 +343,7 @@ enum PositionFeature {
     var total = 0;
     for (final card in board.characters) {
       final power = state.effectivePower(seat, card, catalog);
-      final cost = catalog.require(card.cardId).cost ?? 0;
+      final cost = catalog.of(card).cost ?? 0;
       add(.characters, 1);
       add(.cost, cost);
       add(.power, power / 1000);
@@ -388,7 +389,7 @@ enum PositionFeature {
     }
     var trashed = 0;
     for (final card in board.trash) {
-      if (catalog.require(card.cardId).type == .character) {
+      if (catalog.of(card).type == .character) {
         trashed++;
       }
     }
@@ -423,15 +424,23 @@ class PlanningBot {
   }) : _engine = GameEngine(catalog, writesLog: false),
        _policy = SoloBot(catalog) {
     if (!_needsCards) {
-      _sense = _senseOf(weights.network, catalog);
-      _judge = _senseOf(weights.judge, catalog);
+      _sense = _senseOf(weights.network, catalog, isFixed: false);
+      _judge = _senseOf(weights.judge, catalog, isFixed: false);
     }
   }
 
-  static _Sense? _senseOf(BotNetwork? network, CardCatalog catalog) =>
-      network == null
+  /// [isFixed] is for a copy that only this bot has. A trainer goes on to change
+  /// its own one.
+  static _Sense? _senseOf(
+    BotNetwork? network,
+    CardCatalog catalog, {
+    required bool isFixed,
+  }) => network == null
       ? null
-      : (input: NetworkInput(network, catalog), run: NetworkRun(network));
+      : (
+          input: NetworkInput(network, catalog),
+          run: NetworkRun(network, isFixed: isFixed),
+        );
 
   final CardCatalog catalog;
   final PlanningEffort effort;
@@ -485,8 +494,16 @@ class PlanningBot {
       return;
     }
     _cards = cards;
-    _sense = _senseOf(weights.network?.forCards(catalog, cards), catalog);
-    _judge = _senseOf(weights.judge?.forCards(catalog, cards), catalog);
+    _sense = _senseOf(
+      weights.network?.forCards(catalog, cards),
+      catalog,
+      isFixed: true,
+    );
+    _judge = _senseOf(
+      weights.judge?.forCards(catalog, cards),
+      catalog,
+      isFixed: true,
+    );
   }
 
   bool get _isFree => weights.isFree && weights.network != null;
@@ -967,7 +984,7 @@ class PlanningBot {
     final board = state.boardOf(seat);
     final costs = {
       for (final card in board.hand)
-        card.instanceId: catalog.require(card.cardId).cost ?? 0,
+        card.instanceId: catalog.of(card).cost ?? 0,
     };
     final others = <(GameAction, int)>[];
     for (final action in distinct.skip(1)) {
@@ -1023,7 +1040,7 @@ class PlanningBot {
         state.effectivePower(seat.opponent, target, catalog);
     return lead < (catalog.rules.tieHits ? 0 : 1)
         ? null
-        : catalog.require(target.cardId).type == .leader
+        : catalog.of(target).type == .leader
         ? 32
         : 31;
   }

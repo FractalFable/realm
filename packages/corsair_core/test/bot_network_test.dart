@@ -105,6 +105,54 @@ void main() {
     }
   });
 
+  test(
+    'a network that nobody changes any more says the same to the last bit',
+    () {
+      final network = random(4);
+      // Some features weigh nothing, and some sums end below 0.
+      network.values.fillRange(
+        network.layout.hiddenAt,
+        network.layout.hiddenAt + 200,
+        -.3,
+      );
+      final plain = NetworkRun(network);
+      final fixed = NetworkRun(network, isFixed: true);
+
+      for (final (state, seat, moves) in choices) {
+        final input = NetworkInput(network, catalog)
+          ..readState(state, seat, seesAll: true)
+          ..readMoves(state, seat, moves, moves.first);
+        plain.readState(input);
+        fixed.readState(input);
+        expect(fixed.firstSums, plain.firstSums);
+        expect(fixed.secondSums, plain.secondSums);
+        expect(fixed.leadOf(input), plain.leadOf(input));
+        expect(fixed.scoresOf(input), plain.scoresOf(input));
+      }
+      expect(plain.secondSums, contains(0));
+    },
+  );
+
+  for (final (first, second) in [(20, 12), (16, 8), (64, 40)]) {
+    test('a network with layers of $first and $second can be used as well', () {
+      final network = BotNetwork.untrained(cards, first: first, second: second);
+      final (state, seat, moves) = choices.first;
+      final input = NetworkInput(network, catalog)
+        ..readState(state, seat, seesAll: false)
+        ..readMoves(state, seat, moves, moves.first);
+
+      final scores = [
+        for (final isFixed in [false, true])
+          (NetworkRun(
+            network,
+            isFixed: isFixed,
+          )..readState(input)).scoresOf(input),
+      ];
+
+      expect(scores.last, scores.first);
+    });
+  }
+
   test('refuses a damaged file', () {
     final json = random(3).toJson();
     for (final broken in [
