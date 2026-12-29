@@ -5,3 +5,5 @@ library;
 export 'src/cubit/arena_cubit.dart';
 export 'src/cubit/arena_state.dart';
 export 'src/repositories/arena_store.dart';
+export 'src/ui/arena_parts.dart' show ArenaCardBuilder;
+export 'src/ui/arena_screen.dart';

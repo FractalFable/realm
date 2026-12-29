@@ -51,6 +51,12 @@ abstract final class CorsairRoutes {
   /// The match of the open step of [learn].
   static const String learnMatch = '/learn/match';
 
+  /// The arena, in which a player drafts a deck.
+  static const String arena = '/arena';
+
+  /// The match that the player of [arena] is about to have.
+  static const String arenaMatch = '/arena/match';
+
   /// Voyage, in which a deck grows from fight to fight.
   static const String voyage = '/voyage';
 

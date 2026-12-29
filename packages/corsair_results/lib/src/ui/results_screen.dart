@@ -151,7 +151,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   static const _counts =
       'Every match that was played to its end counts, also if somebody gave '
-      'up. Practice, replays, the Learning Path, and Voyages do not count.';
+      'up. Practice, replays, the Learning Path, Voyages, and the Arena do '
+      'not count.';
   static const _where =
       'Matches against the bot are only known on the device where you played '
       'them, until you sign out.';

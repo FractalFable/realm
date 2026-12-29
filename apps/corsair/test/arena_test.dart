@@ -1,0 +1,129 @@
+import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair_arena/corsair_arena.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+
+void main() {
+  final engine = ArenaEngine(buildDefaultCorsairCatalog());
+  late MemoryAppStorage storage;
+
+  setUp(() => storage = MemoryAppStorage());
+
+  Finder byName(String name) => find.byKey(ValueKey(name));
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.ensureVisible(byName(name));
+    await tester.pumpAndSettle();
+    await tester.tap(byName(name));
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens the app as if the page was loaded, with what the device kept.
+  Future<void> open(WidgetTester tester, {String? at}) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      CorsairApp(
+        key: UniqueKey(),
+        dependencies: CorsairDependencies.offline(storage: storage),
+        initialLocation: at,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  ArenaRun run() => ArenaStore(storage).load()!;
+
+  /// Keeps a run with a whole deck.
+  ArenaRun draft({int losses = 0}) {
+    var run = ArenaRun(seed: 5);
+    run = engine.chooseLeader(run, engine.leaderOffers(run).first.id);
+    while (engine.stageOf(run) == .draft) {
+      run = engine.pick(run, engine.offerIn(run)!.cards.first.id);
+    }
+    run = run.copyWith(losses: losses);
+    ArenaStore(storage).save(run);
+    return run;
+  }
+
+  TableCubit table(WidgetTester tester) =>
+      tester.element(find.byType(GameTableScreen)).read<TableCubit>();
+
+  testWidgets('from the lobby through the draft, which a reload keeps', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'corsair_mode_arena_button');
+    await tap(tester, 'corsair_arena_leader_0');
+    await tap(tester, 'corsair_arena_take_1');
+    expect(run().deckSize, 2);
+    await open(tester, at: CorsairRoutes.arena);
+    expect(find.text('2 of 50 cards'), findsOneWidget);
+    while (engine.stageOf(run()) == .draft) {
+      await tap(tester, 'corsair_arena_take_0');
+    }
+    expect(byName('corsair_arena_play'), findsOneWidget);
+  });
+
+  testWidgets('a match is played with the drafted decks, and counts', (
+    tester,
+  ) async {
+    final before = draft();
+    final match = engine.match(before)!;
+    await open(tester, at: CorsairRoutes.arena);
+    await tap(tester, 'corsair_arena_play');
+    final active = table(tester).state as TableActive;
+    expect(active.projectedState.matchId, match.id);
+    expect(active.projectedState.p1.leader.cardId, before.leaderId);
+    expect(active.projectedState.p2.leader.cardId, match.opponentDeck.leaderId);
+    expect(
+      find.textContaining('(${match.opponentDeck.leaderId})'),
+      findsWidgets,
+    );
+
+    // Leaving is not losing, and the same match goes on after a reload.
+    await tap(tester, 'corsair_back');
+    expect(find.text('Continue Match'), findsOneWidget);
+    expect(run().losses, 0);
+    await open(tester, at: CorsairRoutes.arenaMatch);
+    await table(tester).concede();
+    await tester.pumpAndSettle();
+    expect((run().losses, run().trades), (1, 3));
+    // It is no result of a deck of the player.
+    expect(MatchLogStore(storage).results(), isEmpty);
+    await tap(tester, 'corsair_back');
+    expect(find.text('You lost. Improve your deck'), findsOneWidget);
+  });
+
+  testWidgets('the deck of a run that is over goes to the decks', (
+    tester,
+  ) async {
+    draft(losses: 2);
+    await open(tester, at: CorsairRoutes.arena);
+    await tap(tester, 'corsair_arena_play');
+    await table(tester).concede();
+    await tester.pumpAndSettle();
+    await tap(tester, 'corsair_back');
+    expect(find.text('Your run is over'), findsOneWidget);
+    await tap(tester, 'corsair_arena_save_deck');
+    final decks = tester
+        .element(byName('corsair_shell_scaffold'))
+        .read<DeckBuilderCubit>();
+    expect(
+      (decks.state as DeckBuilderReady).decks.map((deck) => deck.name),
+      contains(startsWith('Arena: ')),
+    );
+  });
+
+  testWidgets('without a match, its address leads to the arena', (
+    tester,
+  ) async {
+    await open(tester, at: CorsairRoutes.arenaMatch);
+    expect(byName('corsair_arena_leader_0'), findsOneWidget);
+  });
+}
