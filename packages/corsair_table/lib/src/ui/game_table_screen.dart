@@ -33,6 +33,7 @@ import 'energy_gauge.dart';
 import 'energy_pool.dart';
 import 'hand_row.dart';
 import 'life_area.dart';
+import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
 import 'reactions.dart';
@@ -768,6 +769,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
                       p2Handle: active.p2Handle,
                       viewerSeat: active.ownSeat,
                       words: catalog.words,
+                      cards: LogCards(
+                        catalog: catalog,
+                        match: active.projectedState,
+                      ),
                       onClose: () => setState(() => _actionLogDocked = false),
                     ),
                   ),
@@ -1129,16 +1134,17 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
       final active = widget.active;
       await showActionLogSheet(
         context,
-        entries: active.projectedState.log,
+        match: active.projectedState,
         p1Handle: active.p1Handle,
         p2Handle: active.p2Handle,
         viewerSeat: active.ownSeat,
-        words: widget.catalog.words,
+        catalog: widget.catalog,
+        artBuilder: CardArtScope.maybeOf(context),
         updates: context
             .read<TableCubit>()
             .stream
             .where((state) => state is TableActive)
-            .map((state) => (state as TableActive).projectedState.log),
+            .map((state) => (state as TableActive).projectedState),
       );
     } finally {
       _actionLogOpen = false;

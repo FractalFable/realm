@@ -1290,16 +1290,45 @@ class const GameLogEntry({
     required String p1Handle,
     required String p2Handle,
     PlayerSeat? you,
+  }) => partsFor(
+    p1Handle: p1Handle,
+    p2Handle: p2Handle,
+    you: you,
+  ).map((part) => part.text).join();
+
+  /// The same as [textFor] in parts, each with the player that it names, if it
+  /// names one.
+  List<({String text, PlayerSeat? player})> partsFor({
+    required String p1Handle,
+    required String p2Handle,
+    PlayerSeat? you,
   }) {
-    return message.replaceAllMapped(_player, (match) {
+    final parts = <({String text, PlayerSeat? player})>[];
+    var from = 0;
+    void plainUntil(int end) {
+      if (end > from) {
+        parts.add((text: message.substring(from, end), player: null));
+      }
+    }
+
+    for (final match in _player.allMatches(message)) {
+      plainUntil(match.start);
+      from = match.end;
       final seat = match[1] == '1' ? PlayerSeat.p1 : PlayerSeat.p2;
       final owns = match[2] != null;
       if (seat == you) {
         final word = owns ? 'your' : 'you';
-        return match.start == 0 ? 'Y${word.substring(1)}' : word;
+        parts.add((
+          text: match.start == 0 ? 'Y${word.substring(1)}' : word,
+          player: seat,
+        ));
+      } else {
+        parts.add((text: seat == .p1 ? p1Handle : p2Handle, player: seat));
+        if (owns) parts.add((text: "'s", player: null));
       }
-      return '${seat == .p1 ? p1Handle : p2Handle}${owns ? "'s" : ''}';
-    });
+    }
+    plainUntil(message.length);
+    return parts;
   }
 
   /// Encodes this entry to JSON.

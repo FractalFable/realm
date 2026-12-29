@@ -29,6 +29,7 @@ export 'src/ui/card_preview.dart'
     show CardPreviewHost, PreviewOnHover, PreviewedCard;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
+export 'src/ui/log_text.dart' show LogCards;
 export 'src/ui/played_matches_dialog.dart';
 export 'src/ui/report_problem_dialog.dart';
 export 'src/ui/table_dialogs.dart';

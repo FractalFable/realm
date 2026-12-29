@@ -306,6 +306,23 @@ void main() {
       expect(text(null), "P1 attacked Ann's Anchor (5000) with P22 (7000).");
     });
 
+    test('says which parts of a text are players', () {
+      const attack = GameLogEntry(
+        sequence: 1,
+        turnNumber: 1,
+        actor: .p2,
+        type: 'attackDeclared',
+        message: "P2 attacked P1's Anchor.",
+      );
+      expect(attack.partsFor(p1Handle: 'Ann', p2Handle: 'Ben', you: .p2), [
+        (text: 'You', player: PlayerSeat.p2),
+        (text: ' attacked ', player: null),
+        (text: 'Ann', player: PlayerSeat.p1),
+        (text: "'s", player: null),
+        (text: ' Anchor.', player: null),
+      ]);
+    });
+
     test('keeps everything in JSON', () {
       expect(GameLogEntry.fromJson(drawn.toJson()).toJson(), drawn.toJson());
     });
