@@ -19,7 +19,7 @@
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 //   --name <folder>    Save screenshots in build/preview/<app>/<folder>
-// PREVIEW_CHANNEL=chrome uses the installed Chrome instead of Playwright's Chromium.
+// PREVIEW_CHANNEL=chrome uses the installed Chrome, as CI does, instead of Playwright's Chromium.
 import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
@@ -159,7 +159,8 @@ const outDir = join(root, 'build/preview', app, opts.name);
 mkdirSync(outDir, { recursive: true });
 
 const problems = [];
-const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL });
+// The full browser: Playwright's default is a smaller one, which let a flow pass here that failed in CI (#722).
+const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL ?? 'chromium' });
 try {
   for (const { name, width, height, scheme } of shots) {
     const label = `${name}-${scheme}`;
