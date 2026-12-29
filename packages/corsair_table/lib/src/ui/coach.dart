@@ -39,6 +39,9 @@ class CoachScope extends StatelessWidget {
   }
 }
 
+/// Below this, the attacks of the turn can well fail, and the coach says so.
+const _surelyWins = 0.8;
+
 /// How likely something is, without more digits than the bot can know.
 String _percent(double chance) => '${(chance * 100).round()}%';
 
@@ -63,7 +66,7 @@ class CoachLine extends StatelessWidget {
     final (start, text) = switch (coach) {
       _ when table.projectedState.isGameOver => (null, 'The match is over.'),
       CoachSays() when advice != null => (
-        advice.winNow != null
+        advice.winNow != null && advice.winNow! >= _surelyWins
             ? 'Win now: '
             : advice.isClear
             ? 'Best: '

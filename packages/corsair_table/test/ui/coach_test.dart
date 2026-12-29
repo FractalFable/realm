@@ -208,6 +208,7 @@ void main() {
       (attack, 'Maybe: ', 'clearly the best'),
       (() => attack(isClear: true), 'Best: ', 'better than the others'),
       (() => attack(winNow: 0.8), 'Win now: ', 'about 80%'),
+      (() => attack(winNow: 0.5), 'Maybe: ', 'about 50%'),
     ]) {
       await tester.pumpWidget(const SizedBox());
       await show(tester, at: isMainTurn);
@@ -306,20 +307,44 @@ void main() {
       await say(tester, adviceTo('add the card to your hand'));
       expect(_key(_line).hitTestable(), findsOneWidget);
       expect(textOf(tester), contains('add the card to your hand'));
+
+      // Also while the player looks at the table below it.
+      await tester.tap(_key('corsair_panel_toggle'));
+      await settle(tester);
+      expect(_key('corsair_card_panel'), findsNothing);
+      expect(_key(_line).hitTestable(), findsOneWidget);
+      expect(textOf(tester), contains('add the card to your hand'));
+      final toggle = tester.getRect(_key('corsair_panel_toggle'));
+      expect(tester.getRect(_key(_line)).overlaps(toggle), isFalse);
     });
   }
 
-  testWidgets('stays in sight beside a battle', (tester) async {
-    await show(
+  for (final size in const [Size(1024, 768), Size(1280, 720)]) {
+    testWidgets('leaves the question of a battle its room on $size', (
       tester,
-      at: (state) => state.waitsFor == .p1 && state.battle?.step == .counter,
-    );
-    await say(tester, adviceTo('do not counter'));
-    expect(_key(_line).hitTestable(), findsOneWidget);
-    final line = tester.getRect(_key(_line));
-    final battle = tester.getRect(_key('corsair_battle_banner'));
-    expect(line.overlaps(battle), isFalse);
-  });
+    ) async {
+      final widths = <double>[];
+      for (final isOn in [false, true]) {
+        await tester.pumpWidget(const SizedBox());
+        await show(
+          tester,
+          size: size,
+          isOn: isOn,
+          at: (state) =>
+              state.waitsFor == .p1 && state.battle?.step == .counter,
+        );
+        widths.add(tester.getRect(_key('corsair_battle_banner')).width);
+      }
+      await say(tester, adviceTo('do not counter'));
+      expect(_key(_line).hitTestable(), findsOneWidget);
+      final line = tester.getRect(_key(_line));
+      final battle = tester.getRect(_key('corsair_battle_banner'));
+      expect(line.overlaps(battle), isFalse);
+      expect(line.width, greaterThan(200));
+      // It can get a little smaller, but not half as large.
+      expect(widths.last, greaterThan(widths.first * 0.75), reason: '$widths');
+    });
+  }
 
   testWidgets('says so if it fails, and when the match is over', (
     tester,

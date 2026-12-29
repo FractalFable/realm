@@ -70,25 +70,27 @@ class _CardPanelState extends State<CardPanel> {
       return _place(
         Padding(
           padding: _padding,
-          child: _buttons([
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.raised,
-                borderRadius: Leaf.card,
+          child: _belowCoach(
+            _buttons([
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.raised,
+                  borderRadius: Leaf.card,
+                ),
+                child: WaitingRing(corners: Leaf.control, child: toggle),
               ),
-              child: WaitingRing(corners: Leaf.control, child: toggle),
-            ),
-            // They keep their room, so that the toggle stays where it is and a
-            // second tap on the same spot brings the cards back.
-            for (final action in widget.actions)
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: action,
-              ),
-          ]),
+              // They keep their room, so that the toggle stays where it is and a
+              // second tap on the same spot brings the cards back.
+              for (final action in widget.actions)
+                Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: action,
+                ),
+            ]),
+          ),
         ),
       );
     }
@@ -136,6 +138,22 @@ class _CardPanelState extends State<CardPanel> {
     final waiting = WaitingRing(child: panel);
     return widget.isLow ? _place(waiting) : waiting;
   }
+
+  /// The table is what the player looks at to decide, so the advice stays.
+  Widget _belowCoach(Widget buttons) => switch (CoachOnPanel.of(context)) {
+    final line? => Column(
+      mainAxisSize: .min,
+      spacing: 8,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: line,
+        ),
+        buttons,
+      ],
+    ),
+    null => buttons,
+  };
 
   static const _padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
 

@@ -283,6 +283,10 @@ class const _TableEdges({
   /// The room between the boards for a question.
   static const bandHeight = 56.0;
 
+  /// What a question leaves for the coach, and for notices.
+  static const _coachLeast = 250.0;
+  static const _noticeLeast = 200.0;
+
   /// Two rows of icons, or three with the one of the coach.
   double get _iconsHeight =>
       icons.onToggleCoach != null && icons.active.hasReactions ? 144 : 96;
@@ -663,42 +667,59 @@ class const _TableEdges({
             right: width,
             top: middle - band / 2,
             height: band,
-            child: Row(
-              mainAxisAlignment: .center,
-              spacing: 8,
-              children: [
-                for (final notice in notices)
-                  Flexible(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: notice,
-                    ),
-                  ),
-                if (coach case final coach?)
-                  Flexible(
-                    flex: 2,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: coach,
-                    ),
-                  ),
-                if (caption != null)
-                  Flexible(
-                    flex: 2,
-                    // Many buttons get smaller before anything is cut off.
-                    child: LayoutBuilder(
-                      builder: (_, box) => FittedBox(
-                        fit: .scaleDown,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: math.max(box.maxWidth, 900),
-                          ),
-                          child: caption,
+            child: LayoutBuilder(
+              builder: (_, box) {
+                // The question comes first: its buttons only get smaller if it
+                // does not fit beside a narrow coach, and then a notice counts
+                // more, too.
+                final hasQuestion = caption != null;
+                final coach =
+                    hasQuestion && notices.isNotEmpty && box.maxWidth < 1000
+                    ? null
+                    : this.coach;
+                return Row(
+                  mainAxisAlignment: .center,
+                  spacing: 8,
+                  children: [
+                    for (final notice in notices)
+                      Flexible(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: notice,
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                    if (coach != null)
+                      Flexible(
+                        flex: 2,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: coach,
+                        ),
+                      ),
+                    if (caption != null)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(
+                            0,
+                            box.maxWidth -
+                                (coach == null ? 0 : _coachLeast) -
+                                (notices.isEmpty ? 0 : _noticeLeast),
+                          ),
+                        ),
+                        // Many buttons get smaller before anything is cut off.
+                        child: FittedBox(
+                          fit: .scaleDown,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: math.max(box.maxWidth, 900),
+                            ),
+                            child: caption,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
       ],
