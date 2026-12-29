@@ -2442,13 +2442,23 @@ class const _CardQuestionPanel({
     child: Row(
       spacing: 12,
       children: [
-        RealmPressable(
-          key: const ValueKey('corsair_question_card'),
-          onPressed: () =>
-              showCardInspectorDialog(context, definition: card, words: words),
-          child: Semantics(
-            label: 'Inspect ${card.nameWithId}',
-            child: LargeCard(definition: card, words: words, width: cardWidth),
+        PreviewOnHover(
+          card: PreviewedCard(definition: card, words: words),
+          child: RealmPressable(
+            key: const ValueKey('corsair_question_card'),
+            onPressed: () => showCardInspectorDialog(
+              context,
+              definition: card,
+              words: words,
+            ),
+            child: Semantics(
+              label: 'Inspect ${card.nameWithId}',
+              child: LargeCard(
+                definition: card,
+                words: words,
+                width: cardWidth,
+              ),
+            ),
           ),
         ),
         Expanded(
