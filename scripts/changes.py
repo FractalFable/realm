@@ -50,7 +50,7 @@ RULES: list[tuple[int, list[str]]] = [
         # What judges the agents' work: a change always gets a review.
         "scripts/changes.py", "scripts/pr_gate.py", "scripts/ship.py", "scripts/check.sh",
         "scripts/check_hygiene.py", "scripts/reserved_names.*", ".githooks/**", "scripts/run_flows.mjs", "scripts/preview_app.mjs",
-        "scripts/run_order_e2e.mjs", "scripts/test_deploy*", "scripts/test_install.sh", "scripts/release_bundle.py", "scripts/play_corsair_match.mjs", "scripts/write_grimoire_notes.mjs", "scripts/test_offline_worker.mjs", "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
+        "scripts/run_order_e2e.mjs", "scripts/run_online_e2e.mjs", "scripts/test_deploy*", "scripts/test_install.sh", "scripts/release_bundle.py", "scripts/play_corsair_match.mjs", "scripts/write_grimoire_notes.mjs", "scripts/test_offline_worker.mjs", "scripts/evals.py", "scripts/post_edit_format.sh", "evals/**",
     ]),
     (1, ["**/*.md", ".gitignore", "scripts/check_updates.py"]),
 ]
@@ -72,7 +72,7 @@ SLOW_TESTS = {"apps/tavern_server": 210}
 STATIC_SECONDS = 40
 # A change to one of these can break any app flow.
 FLOW_FILES = (
-    "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/preview_app.mjs",
+    "scripts/run_flows.mjs", "scripts/run_order_e2e.mjs", "scripts/run_online_e2e.mjs", "scripts/preview_app.mjs",
     "scripts/changes.py",
     ".github/workflows/check.yml",
 )

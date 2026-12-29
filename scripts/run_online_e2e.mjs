@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+// Two people play Corsair online, each in a browser of their own: new accounts
+// with a ready deck, a private room, a host who reloads the page and looks at
+// their decks until the friend joins with the code, the first moves, a
+// connection that says nothing any more, one that breaks, the end, and another
+// match. Real app, real server, and an empty Postgres that is gone afterwards.
+//
+// Usage: node scripts/run_online_e2e.mjs [--no-build]
+// `--no-build` uses the web build that is there, such as that of run_flows.mjs.
+// Needs the Postgres programs, as the server tests do. Saves screenshots in
+// build/preview/online_e2e.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { createRequire } from 'node:module';
+import { connect, createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+const serverDir = join(root, 'apps/corsair_server');
+const webDir = join(root, 'apps/corsair/build/web');
+const outDir = join(root, 'build/preview/online_e2e');
+const { chromium } = createRequire(import.meta.url)('playwright');
+const cleanUp = [];
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const freePort = () =>
+  new Promise((done) => {
+    const probe = createNetServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+
+/** Starts an empty Postgres and returns its address. As in run_order_e2e.mjs. */
+async function startPostgres() {
+  const versions = '/usr/lib/postgresql';
+  const bin = existsSync(versions)
+    ? join(versions, readdirSync(versions).sort((a, b) => b - a)[0], 'bin')
+    : execFileSync('pg_config', ['--bindir'], { encoding: 'utf8' }).trim();
+  const dir = mkdtempSync(join(tmpdir(), 'realm_e2e_'));
+  cleanUp.push(() => rmSync(dir, { recursive: true, force: true }));
+  // Postgres refuses to run as root, which is who runs this in a container.
+  const isRoot = process.getuid?.() === 0;
+  if (isRoot) execFileSync('chown', ['postgres', dir]);
+  const run = (program, args) => {
+    const command = [join(bin, program), ...args];
+    if (isRoot) command.unshift('runuser', '-u', 'postgres', '--');
+    execFileSync(command[0], command.slice(1), { cwd: dir, stdio: 'ignore' });
+  };
+  const data = join(dir, 'data');
+  const port = await freePort();
+  run('initdb', ['--pgdata', data, '--username', 'postgres', '--auth', 'trust', '--encoding', 'UTF8', '--locale', 'C']);
+  run('pg_ctl', [
+    'start', '--wait', '--pgdata', data, '--log', join(dir, 'log'),
+    '--options', `-p ${port} -c listen_addresses=127.0.0.1 -c fsync=off -c unix_socket_directories=`,
+  ]);
+  cleanUp.push(() => run('pg_ctl', ['stop', '--pgdata', data, '--mode', 'immediate']));
+  return `postgres://postgres@127.0.0.1:${port}/postgres?sslmode=disable`;
+}
+
+/** Starts Corsair's server and returns its port. */
+async function startCorsair(databaseUrl) {
+  mkdirSync(join(root, 'build'), { recursive: true });
+  const exe = join(root, 'build/corsair_server_e2e');
+  execFileSync('dart', ['compile', 'exe', 'bin/corsair_server.dart', '-o', exe], { cwd: serverDir, stdio: 'ignore' });
+  const port = await freePort();
+  const server = spawn(exe, [], {
+    cwd: serverDir,
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      PORT: `${port}`,
+      DATABASE_URL: databaseUrl,
+      MIGRATIONS_DIR: join(serverDir, 'migrations'),
+      AUTH_MIGRATIONS_DIR: join(root, 'packages/realm_auth/migrations'),
+    },
+  });
+  cleanUp.push(() => server.kill());
+  for (let tries = 0; tries < 150; tries++) {
+    if (await fetch(`http://127.0.0.1:${port}/health`).then((answer) => answer.ok, () => false)) return port;
+    await pause(100);
+  }
+  throw new Error('the server did not start');
+}
+
+const types = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
+  '.wasm': 'application/wasm', '.css': 'text/css',
+};
+
+/**
+ * An address with the app and the server for one player, whose connection can
+ * be cut (`cut`), or say nothing any more without closing (`hush`), as when the
+ * Wi-Fi is gone, until it is `back`.
+ */
+async function startLine(serverPort) {
+  let mode = 'up';
+  const pairs = new Set();
+  const server = createServer((req, res) => {
+    if (mode === 'cut') return req.socket.destroy();
+    if (mode === 'silent') return undefined;
+    if (req.url.startsWith('/api/')) {
+      const { url: path, method, headers } = req;
+      const onward = httpRequest({ host: '127.0.0.1', port: serverPort, path, method, headers }, (answer) => {
+        res.writeHead(answer.statusCode, answer.headers);
+        answer.pipe(res);
+      });
+      onward.on('error', () => res.writeHead(502).end());
+      return req.pipe(onward);
+    }
+    let file = resolve(join(webDir, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (!file.startsWith(webDir + sep) || !existsSync(file) || statSync(file).isDirectory()) {
+      file = join(webDir, 'index.html');
+    }
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    return createReadStream(file).pipe(res);
+  });
+  server.on('upgrade', (req, page, head) => {
+    page.on('error', () => {});
+    if (mode === 'cut') return page.destroy();
+    if (mode === 'silent') return undefined; // It hears nothing, not even a refusal.
+    const onward = connect(serverPort, '127.0.0.1');
+    const pair = { ends: [page, onward], isSilent: false };
+    pairs.add(pair);
+    const headers = Object.entries(req.headers).map(([name, value]) => `${name}: ${value}\r\n`);
+    onward.write(`GET ${req.url} HTTP/1.1\r\n${headers.join('')}\r\n`);
+    onward.write(head);
+    for (const [from, to] of [[page, onward], [onward, page]]) {
+      from.on('error', () => {});
+      from.on('data', (data) => pair.isSilent || to.write(data));
+      from.on('close', () => {
+        pairs.delete(pair);
+        if (!pair.isSilent) to.destroy();
+      });
+    }
+    return undefined;
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  cleanUp.push(() => server.close());
+  return {
+    url: `http://localhost:${server.address().port}/`,
+    cut() {
+      mode = 'cut';
+      for (const { ends } of pairs) for (const end of ends) end.destroy();
+    },
+    hush() {
+      mode = 'silent';
+      for (const pair of pairs) pair.isSilent = true;
+    },
+    back() {
+      mode = 'up';
+    },
+  };
+}
+
+/** Somebody who plays, with a browser of their own. */
+class Player {
+  constructor(name, page, line) {
+    Object.assign(this, { name, page, line, problems: [] });
+    page.on('pageerror', (error) => this.problems.push(error.message));
+    page.on('console', (message) => {
+      const text = message.text();
+      // A browser reports each connection that breaks, and here they do.
+      const isLost = /^WebSocket connection to |^Failed to load resource: net::/.test(text);
+      if ((message.type() === 'error' && !isLost) || text.includes('EXCEPTION CAUGHT')) this.problems.push(text);
+    });
+  }
+
+  async open(path) {
+    // By way of another page, since a new #/ alone does not load the app again.
+    await this.page.goto('about:blank');
+    await this.page.goto(`${this.line.url}#${path}`);
+    const button = this.page.locator('flt-semantics-placeholder');
+    await button.waitFor({ state: 'attached', timeout: 60_000 });
+    await button.evaluate((node) => node.click());
+  }
+
+  /** Everything that a screen reader finds. */
+  things() {
+    return this.page.evaluate(() =>
+      [...document.querySelectorAll('flt-semantics-host *')].map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return {
+          id: node.getAttribute('flt-semantics-identifier'),
+          label: node.getAttribute('aria-label') ?? node.innerText ?? '',
+          isButton: node.matches('[role=button], [flt-tappable], input'),
+          isOff: node.getAttribute('aria-disabled') === 'true' || !!node.querySelector('[aria-disabled=true]'),
+          x: x + width / 2,
+          y: y + height / 2,
+        };
+      }),
+    );
+  }
+
+  async until(what, test, seconds = 20) {
+    const end = Date.now() + seconds * 1000;
+    do {
+      const found = test(await this.things());
+      if (found) return found;
+      await pause(150);
+    } while (Date.now() < end);
+    throw new Error(`${this.name} waited ${seconds} seconds for ${what}`);
+  }
+
+  sees(text, seconds) {
+    return this.until(`"${text}"`, (things) => things.some(({ label }) => label.includes(text)), seconds);
+  }
+
+  seesNot(text, seconds) {
+    return this.until(`"${text}" to go`, (things) => !things.some(({ label }) => label.includes(text)), seconds);
+  }
+
+  /** By place, because the preview of a card covers what is below it. */
+  async click({ x, y }) {
+    await this.page.mouse.move(x, y);
+    await pause(50);
+    await this.page.mouse.down();
+    await this.page.mouse.up();
+    await pause(400);
+  }
+
+  /** Taps what has this identifier or label, which can be below the fold. */
+  async tap(name) {
+    await this.until(name, (things) => things.some((thing) => thing.id === name || thing.label === name));
+    const node = this.page
+      .locator(`[flt-semantics-identifier="${name}"], flt-semantics[role=button]:text-is("${name}"), [aria-label="${name}"]`)
+      .last();
+    await node.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await pause(300);
+    await node.click({ timeout: 10_000 });
+    await pause(400);
+  }
+
+  async type(name, text) {
+    await this.tap(name);
+    await this.page.keyboard.insertText(text);
+    await pause(200);
+  }
+
+  async post(path, body) {
+    const status = await this.page.evaluate(
+      async ([path, body]) =>
+        (await fetch(`/api/v1/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })).status,
+      [path, body],
+    );
+    assert(status < 300, `${path}: ${status}`);
+  }
+
+  shot(name) {
+    return this.page.screenshot({ path: join(outDir, `${name}_${this.name}.png`) });
+  }
+
+  /** Answers what the match asks, or ends the turn. Whether there was anything. */
+  async move() {
+    const things = (await this.things()).filter(({ isOff }) => !isOff);
+    const answer = [
+      'go_first', 'keep_hand', 'arrange_done', 'no_block', 'pass_counter', 'take_none', 'skip_targets', 'skip_ability', 'end_turn',
+    ].map((name) => things.find(({ id }) => id === `corsair_${name}`)).find(Boolean);
+    if (answer) await this.click(answer);
+    return Boolean(answer);
+  }
+}
+
+const isInMatch = (things) => things.some(({ id }) => id === 'corsair_table_menu');
+const roundOf = (things) => Number(things.map(({ label }) => label.match(/\bTurn (\d+)/)?.[1]).find(Boolean) ?? 0);
+
+/** Both go on until the match is in `turn`. */
+async function playUntil(players, turn) {
+  for (let tries = 0; tries < 60; tries++) {
+    if (roundOf(await players[0].things()) >= turn) return;
+    let moved = false;
+    for (const player of players) moved = (await player.move()) || moved;
+    if (!moved) await pause(300);
+  }
+  throw new Error(`the match did not get to turn ${turn}`);
+}
+
+if (!process.argv.includes('--no-build') || !existsSync(webDir)) {
+  execFileSync('flutter', ['build', 'web', '--debug', '--no-web-resources-cdn', '--no-wasm-dry-run'], {
+    cwd: join(root, 'apps/corsair'),
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+}
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+
+const players = [];
+let browser;
+try {
+  const port = await startCorsair(await startPostgres());
+  browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL ?? 'chromium' });
+  const enter = async (name, options) => {
+    const page = await (await browser.newContext(options)).newPage();
+    const player = new Player(name, page, await startLine(port));
+    players.push(player);
+    await player.open('/');
+    await player.post('players/register', { email: `${name}@example.com`, handle: name, password: 'seven calm harbors' });
+    await player.open('/lobby');
+    return player;
+  };
+  const ana = await enter('Ana', { viewport: { width: 1280, height: 800 } });
+  const ben = await enter('Ben', { viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+
+  // A new account has made no deck yet.
+  await ana.tap('Create Room');
+  await ana.type('corsair_lobby_room_title_field', 'Friday');
+  await ana.tap('Private');
+  await ana.tap('corsair_lobby_create_confirm_button');
+  await ana.sees('Your friend joins with this code:');
+  await ana.shot('code');
+  // Read letter by letter.
+  const code = (await ana.until('the code', (things) =>
+    things.map(({ label }) => label.match(/with this code:\s+((?:[A-Z0-9] ){5}[A-Z0-9])/)?.[1]).find(Boolean))).replaceAll(' ', '');
+  await ana.open('/lobby');
+  await ana.sees('Your friend joins with this code:');
+  await ana.tap('corsair_nav_decks');
+
+  await ben.type('Join by 6-char code', code);
+  await ben.tap('Join');
+  for (const player of players) await player.until('the match', isInMatch);
+  await playUntil(players, 3);
+  for (const player of players) await player.shot('match');
+
+  // Nobody tells the browser that this connection is gone.
+  ana.line.hush();
+  await ana.sees('Reconnecting', 30);
+  await pause(3000); // Meanwhile it tries, which must not be in the way later.
+  ana.line.back();
+  await ana.seesNot('Reconnecting', 25);
+  await playUntil(players, 5);
+
+  ben.line.cut();
+  await ana.sees('Opponent offline');
+  await ben.sees('Reconnecting');
+  await ben.shot('away');
+  await pause(5000);
+  ben.line.back();
+  await ben.seesNot('Reconnecting');
+  await ana.seesNot('Opponent offline');
+  await playUntil(players, 7);
+
+  await ben.tap('corsair_table_menu');
+  await ben.tap('corsair_concede');
+  await ben.tap('corsair_concede_confirm');
+  for (const player of players) {
+    await player.until('the end', (things) => things.some(({ id }) => id === 'corsair_match_end_rematch'));
+    await player.shot('end');
+  }
+  for (const player of players) await player.tap('corsair_match_end_rematch');
+  for (const player of players) await player.seesNot('Rematch');
+  await playUntil(players, 1);
+
+  const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
+  assert.equal(problems.length, 0, problems.join('\n'));
+  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, and played again');
+} catch (error) {
+  for (const player of players) await player.shot('failed').catch(() => {});
+  console.error(`ONLINE_E2E_FAILED: ${[error.message, ...players.flatMap(({ problems }) => problems)].join('\n')}`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  for (const step of cleanUp.reverse()) step();
+  process.exit(); // The servers here would keep Node alive.
+}

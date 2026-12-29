@@ -132,7 +132,7 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
                 overflow: .ellipsis,
               ),
               Text(
-                'Reconnect before the disconnect grace timer expires.',
+                'Go back soon. Whoever is away for too long loses.',
                 key: const ValueKey('corsair_lobby_rejoin_hint'),
                 style: texts.tiny.copyWith(color: colors.onBrandSoft),
               ),

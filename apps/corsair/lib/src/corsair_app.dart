@@ -108,6 +108,7 @@ class _CorsairAppState extends State<CorsairApp> {
 
   StreamSubscription<CatalogState>? _catalogSubscription;
   StreamSubscription<PlayerAuthState>? _authSubscription;
+  StreamSubscription<LobbyState>? _lobbySubscription;
   String? _lastSignedInAccountId;
 
   /// Another device can have changed the lists while this one was put away.
@@ -493,6 +494,7 @@ class _CorsairAppState extends State<CorsairApp> {
     _catalogCubit = CatalogCubit(deps.catalogRepository);
     _authCubit = PlayerAuthCubit(deps.authRepository);
     _lobbyCubit = LobbyCubit(deps.lobbyRepository);
+    _lobbySubscription = _lobbyCubit.stream.listen(_openFoundMatch);
     _cardListsCubit = CardListsCubit(
       deps.cardListRepository,
       resumeSession: _authCubit.resume,
@@ -530,6 +532,9 @@ class _CorsairAppState extends State<CorsairApp> {
     _catalogSubscription = _catalogCubit.stream.listen(_onCatalogStateChanged);
     _authSubscription = _authCubit.stream.listen(_onAuthStateChanged);
 
+    if (deps.deckRepository case final OfflineFallbackDeckRepository decks) {
+      decks.onMoved = () => unawaited(_deckBuilderCubit.load());
+    }
     unawaited(_catalogCubit.load());
     unawaited(_authCubit.bootstrap());
     unawaited(_deckBuilderCubit.load());
@@ -862,6 +867,12 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_decksSubscription?.cancel());
     _decksSubscription = decks.stream.listen((state) {
       if (state is DeckBuilderReady) {
+        if (widget.dependencies.deckRepository
+            case final OfflineFallbackDeckRepository repository) {
+          for (final MapEntry(:key, :value) in repository.takeMoves().entries) {
+            _lobbyCubit.followDeck(from: key, to: value);
+          }
+        }
         meta.setDecks([
           for (final saved in state.decks)
             (id: saved.id, deck: saved.toDeckList()),
@@ -873,7 +884,12 @@ class _CorsairAppState extends State<CorsairApp> {
 
   @override
   void dispose() {
+    if (widget.dependencies.deckRepository
+        case final OfflineFallbackDeckRepository decks) {
+      decks.onMoved = null;
+    }
     unawaited(_catalogSubscription?.cancel());
+    unawaited(_lobbySubscription?.cancel());
     unawaited(_authSubscription?.cancel());
     unawaited(_decksSubscription?.cancel());
     _lifecycle.dispose();
@@ -984,6 +1000,19 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_deckBuilderCubit.load(keepsChanges: !hadAccount));
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  /// Opens the match of a player who waits for an opponent on another page than
+  /// the lobby, which opens it by itself. Their time already runs.
+  void _openFoundMatch(LobbyState state) {
+    if (state case LobbyReady(activeMatchId: final matchId?)
+        when _router.state.matchedLocation != CorsairRoutes.lobby) {
+      _lobbyCubit.clearActiveMatch();
+      final page = CorsairRoutes.match(matchId);
+      if (_router.state.uri.path != page) {
+        _router.go(page);
+      }
+    }
   }
 
   /// Opens the profile, which is also for signing in, unless the player went

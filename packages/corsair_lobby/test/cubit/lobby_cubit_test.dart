@@ -21,6 +21,7 @@ void main() {
     String? guestHandle,
     bool allowSpectators = true,
     String? matchId,
+    bool isHost = false,
   }) => RoomSummaryDto(
     id: id,
     code: code,
@@ -32,6 +33,7 @@ void main() {
     allowSpectators: allowSpectators,
     matchId: matchId,
     createdAt: fixedNow,
+    isHost: isHost,
   );
 
   ReplaySummaryDto sampleReplaySummary({String matchId = 'match-99'}) =>
@@ -161,10 +163,9 @@ void main() {
           allowSpectators: false,
         );
         expect(created, isNotNull);
-        expect(cubit.hostedRoomId, created!.id);
+        expect(created!.isHost, isTrue);
         final left = await cubit.leaveRoom(created.id);
         expect(left, isTrue);
-        expect(cubit.hostedRoomId, isNull);
       },
       expect: () {
         final created = RoomSummaryDto(
@@ -376,6 +377,7 @@ void main() {
               hostHandle: created.hostHandle,
               guestHandle: 'Challenger',
               matchId: 'match-hosted-7',
+              isHost: true,
             ),
           ])
           ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
@@ -383,9 +385,98 @@ void main() {
 
         final ready = cubit.state as LobbyReady;
         expect(ready.activeMatchId, 'match-hosted-7');
-        expect(cubit.hostedRoomId, isNull);
       },
     );
+
+    test('a room from before a reload leads to its match, once', () async {
+      RoomSummaryDto room(RoomStatus status, {bool isHost = true}) =>
+          RoomSummaryDto(
+            id: isHost ? 'mine' : 'other',
+            code: 'ABC234',
+            title: 'Friday',
+            visibility: .publicRoom,
+            status: status,
+            hostHandle: 'Navigator',
+            allowSpectators: true,
+            matchId: status == .active ? 'match-$isHost' : null,
+            createdAt: DateTime.utc(2026, 12, 29),
+            isHost: isHost,
+          );
+      repo.setRooms([room(.waiting), room(.waiting, isHost: false)]);
+      final cubit = LobbyCubit(repo, initialDeckId: 'deck-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+      String? found() => (cubit.state as LobbyReady).activeMatchId;
+      Future<void> hear(List<RoomSummaryDto> rooms) {
+        repo
+          ..setRooms(rooms)
+          ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+        return pumpEventQueue();
+      }
+
+      await hear([room(.waiting), room(.active, isHost: false)]);
+      expect(found(), isNull, reason: 'others play');
+      await hear([room(.active)]);
+      expect(found(), 'match-true');
+
+      cubit.clearActiveMatch();
+      await hear([room(.active)]);
+      expect(found(), isNull, reason: 'the player has left it');
+
+      final reloaded = LobbyCubit(repo, initialDeckId: 'deck-1');
+      addTearDown(reloaded.close);
+      await reloaded.load();
+      expect(
+        (reloaded.state as LobbyReady).activeMatchId,
+        'match-true',
+        reason: 'the friend can have joined while the page was loading',
+      );
+    });
+
+    test('hears of a friend who joins during the first load', () async {
+      final slow = _SlowActiveMatchRepository();
+      addTearDown(slow.dispose);
+      final cubit = LobbyCubit(slow, initialDeckId: 'deck-1');
+      addTearDown(cubit.close);
+      final loading = cubit.load();
+      await pumpEventQueue();
+      slow
+        ..setRooms([
+          sampleRoom(status: .active, matchId: 'match-7', isHost: true),
+        ])
+        ..emitLiveEvent(CorsairLiveEvents.roomsChanged);
+      await pumpEventQueue();
+      expect(cubit.state, isA<LobbyLoading>());
+      slow.answer.complete();
+      await loading;
+      expect((cubit.state as LobbyReady).activeMatchId, 'match-7');
+    });
+
+    test('the chosen deck stays chosen when it moves to the account', () async {
+      final cubit = LobbyCubit(repo, initialDeckId: 'starter-red');
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit.followDeck(from: 'starter-blue', to: 'other');
+      expect((cubit.state as LobbyReady).selectedDeckId, 'starter-red');
+      cubit.followDeck(from: 'starter-red', to: 'mine');
+      expect((cubit.state as LobbyReady).selectedDeckId, 'mine');
+    });
+
+    test('a match from the queue does not open again', () async {
+      repo.queueStatus = const MatchmakingStatusDto(
+        inQueue: false,
+        matchedMatchId: 'm1',
+      );
+      final cubit = LobbyCubit(repo, initialDeckId: 'deck-1');
+      addTearDown(cubit.close);
+      await cubit.load();
+      expect((cubit.state as LobbyReady).activeMatchId, 'm1');
+      cubit.clearActiveMatch();
+      await cubit.load();
+      repo.emitLiveEvent(CorsairLiveEvents.matchmakingUpdated);
+      await pumpEventQueue();
+      expect((cubit.state as LobbyReady).activeMatchId, isNull);
+    });
 
     test(
       'loadReplay returns payload on success and sets error on miss',
@@ -695,5 +786,16 @@ final class _DelayedLeaderboardRepository extends FakeLobbyRepository {
     final completer = Completer<ApiResult<LeaderboardResponse>>();
     completers[mode] = completer;
     return completer.future;
+  }
+}
+
+/// Answers last which match the player is in.
+final class _SlowActiveMatchRepository extends FakeLobbyRepository {
+  final Completer<void> answer = Completer();
+
+  @override
+  Future<ApiResult<ActiveMatchSummaryDto?>> getMyActiveMatch() async {
+    await answer.future;
+    return await super.getMyActiveMatch();
   }
 }

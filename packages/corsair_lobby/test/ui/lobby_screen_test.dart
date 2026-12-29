@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -435,7 +436,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Private Sparring'), findsOneWidget);
-      final hostedId = cubit.hostedRoomId!;
+      final hostedId = (cubit.state as LobbyReady).rooms
+          .firstWhere((room) => room.title == 'Private Sparring')
+          .id;
       expect(
         find.byKey(ValueKey('corsair_lobby_leave_room_$hostedId')),
         findsOneWidget,
@@ -446,6 +449,67 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Private Sparring'), findsNothing);
+    });
+
+    testWidgets('the host reads and copies the code for a friend', (
+      tester,
+    ) async {
+      await loadRealmFonts();
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await cubit.load();
+      final room = (await repo.createRoom(
+        const CreateRoomRequest(
+          title: 'Friday',
+          visibility: .privateRoom,
+          deckId: 'deck-red',
+        ),
+      )).valueOrNull!;
+      await cubit.load();
+      for (final (width, brightness) in [
+        (320.0, Brightness.light),
+        (1280.0, Brightness.dark),
+      ]) {
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          decks: sampleDecks(),
+          viewport: Size(width, 900),
+          brightness: brightness,
+        );
+        final code = find.byKey(const ValueKey('corsair_lobby_own_room_code'));
+        await tester.ensureVisible(code);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(code).data, room.code);
+        expect(
+          find.byKey(ValueKey('corsair_lobby_join_room_${room.id}')),
+          findsNothing,
+        );
+        copied = null;
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_lobby_copy_code_button')),
+        );
+        await tester.pump();
+        expect(copied, room.code);
+        expect(find.text('Code copied'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      }
     });
 
     testWidgets('joins a room by 6-char code and spectates active room', (

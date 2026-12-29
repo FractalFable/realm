@@ -852,8 +852,6 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     required LobbyReady state,
     required bool hasValidDeck,
   }) {
-    final hostedRoomId = context.read<LobbyCubit>().hostedRoomId;
-
     return LobbyPanel(
       key: const ValueKey('corsair_lobby_rooms_card'),
       scene: .harbor,
@@ -919,7 +917,6 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
               room: room,
               busy: state.busy,
               hasValidDeck: hasValidDeck,
-              isHosted: hostedRoomId == room.id,
             ),
       ],
     );
@@ -930,7 +927,6 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     required RoomSummaryDto room,
     required bool busy,
     required bool hasValidDeck,
-    required bool isHosted,
   }) {
     final colors = context.colors;
     final playersText = room.guestHandle == null
@@ -954,7 +950,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 spacing: 6,
                 runSpacing: 4,
                 children: [
-                  _StatusChip(label: room.code),
+                  if (room.status != .waiting || !room.isHost)
+                    _StatusChip(label: room.code),
                   _StatusChip(
                     label: room.visibility == .publicRoom
                         ? 'Public'
@@ -965,6 +962,8 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
               ),
             ],
           ),
+          if (room.status == .waiting && room.isHost)
+            _RoomCode(code: room.code),
           Wrap(
             alignment: .spaceBetween,
             crossAxisAlignment: .center,
@@ -987,7 +986,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  if (room.status == .waiting && isHosted)
+                  if (room.status == .waiting && room.isHost)
                     Semantics(
                       label: 'Leave room ${room.title}',
                       child: RealmButton.outline(
@@ -1000,7 +999,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                         child: const Text('Leave'),
                       ),
                     ),
-                  if (room.status == .waiting && !isHosted)
+                  if (room.status == .waiting && !room.isHost)
                     Semantics(
                       label: 'Join room ${room.title}',
                       child: RealmButton.soft(
@@ -1127,6 +1126,46 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     .timeLimit => 'Out of Time',
     null => 'Ended early',
   };
+}
+
+/// The code of the player's own room, to give to a friend.
+class const _RoomCode({required final String code}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: .center,
+    spacing: 12,
+    runSpacing: 4,
+    children: [
+      Text('Your friend joins with this code:', style: context.texts.small),
+      Text(
+        code,
+        key: const ValueKey('corsair_lobby_own_room_code'),
+        // Read letter by letter.
+        semanticsLabel: code.split('').join(' '),
+        style: context.texts.body.copyWith(
+          fontSize: 26,
+          fontWeight: .w700,
+          letterSpacing: 3,
+        ),
+      ),
+      Semantics(
+        identifier: 'corsair_lobby_copy_code_button',
+        child: RealmIconButton(
+          key: const ValueKey('corsair_lobby_copy_code_button'),
+          tooltip: 'Copy the code',
+          onPressed: () => unawaited(_copy(context)),
+          icon: const Icon(RealmIcons.copy),
+        ),
+      ),
+    ],
+  );
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (context.mounted) {
+      RealmToasts.of(context).show('Code copied');
+    }
+  }
 }
 
 class _StatusChip extends StatelessWidget {
