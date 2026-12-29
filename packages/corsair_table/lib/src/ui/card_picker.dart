@@ -172,19 +172,21 @@ class _CardPanelState extends State<CardPanel> {
 
 /// The largest width with which [count] cards fit into [room], and no more than
 /// [most]. If they would get too small to tell, they do not fit, and scroll.
+/// Each has something as high as [above] over it.
 double cardWidthFor(
   int count,
   Size room, {
   double most = 320,
   double least = 88,
   double gap = 8,
+  double above = 0,
 }) {
   var best = least;
   for (var columns = 1; columns <= math.max(1, count); columns++) {
     final rows = (count / columns).ceil();
     final byWidth = (room.width - (columns - 1) * gap) / columns;
     final byHeight =
-        (room.height - (rows - 1) * gap) / rows / BoardCardTile.ratio;
+        ((room.height - (rows - 1) * gap) / rows - above) / BoardCardTile.ratio;
     best = math.max(best, math.min(byWidth, byHeight));
   }
   return math.min(best, math.min(most, room.width)).floorToDouble();

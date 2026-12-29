@@ -320,7 +320,7 @@ void main() {
       ),
     );
     expect(find.text('Bottom of Your Deck'), findsOneWidget);
-    expect(find.text('Very bottom last'), findsOneWidget);
+    expect(find.text('Bottom'), findsOneWidget);
     expect(_key('corsair_arrange_end_bottom'), findsNothing);
 
     await show(
@@ -337,10 +337,8 @@ void main() {
     );
     expect(find.text('Your Life'), findsOneWidget);
     expect(find.text('The first card goes on top of the deck'), findsOneWidget);
-    expect(
-      find.text('First to the deck, then Life from the top'),
-      findsOneWidget,
-    );
+    expect(find.text('Deck'), findsOneWidget);
+    expect(find.text('Life 1'), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(360, 640));
     await tester.pumpAndSettle();
     expect(_key('corsair_arrange_done').hitTestable(), findsOneWidget);

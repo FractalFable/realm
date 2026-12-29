@@ -8,13 +8,25 @@ import 'card_tile.dart';
 
 /// Lets a player put the cards of [prompt] in order, and on the top or the
 /// bottom of their pile: by dragging a card to its place, or by tapping the
-/// card and then the place.
+/// card and then the place. A single card has no order, so one button says
+/// where it goes.
 class const ArrangeCards({
   required final ArrangeCardsPrompt prompt,
   required final CardCatalog catalog,
+
+  /// How many cards the pile has, with those of [prompt].
+  required final int pileSize,
   required final ValueChanged<ArrangeCardsAction> onDone,
   super.key,
 }) extends StatefulWidget {
+  /// How high the words above each card are, before the text is scaled.
+  static const captionHeight = 20.0;
+
+  /// Whether the player says which cards go to the bottom. If [prompt] has the
+  /// whole pile of [pileSize] cards, the top and the bottom are only an order.
+  static bool splits(ArrangeCardsPrompt prompt, {required int pileSize}) =>
+      prompt.toBottom && pileSize > prompt.cards.length;
+
   @override
   State<ArrangeCards> createState() => _ArrangeCardsState();
 }
@@ -23,6 +35,9 @@ class _ArrangeCardsState extends State<ArrangeCards> {
   late final List<CardInstance> _top = [...widget.prompt.cards];
   final List<CardInstance> _bottom = [];
   String? _chosen;
+
+  bool get _splits =>
+      ArrangeCards.splits(widget.prompt, pileSize: widget.pileSize);
 
   /// Moves [id] to where [before] is in [pile], or to the end.
   void _move(String id, List<CardInstance> pile, {CardInstance? before}) =>
@@ -87,91 +102,183 @@ class _ArrangeCardsState extends State<ArrangeCards> {
     );
   }
 
-  Widget _pile(String label, List<CardInstance> pile, double width) {
-    final colors = context.colors;
-    final name = identical(pile, _top) ? 'top' : 'bottom';
-    return Column(
-      mainAxisSize: .min,
-      spacing: 4,
-      children: [
-        Text(label, style: context.texts.small),
-        Wrap(
-          alignment: .center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final card in pile) _card(pile, card, width),
-            // The end of the pile, while there is somewhere to go from.
-            if (widget.prompt.toBottom)
-              _place(
-                pile,
-                child: RealmPressable(
-                  key: ValueKey('corsair_arrange_end_$name'),
-                  corners: BorderRadius.circular(10),
-                  onPressed: _chosen == null
-                      ? null
-                      : () => _move(_chosen!, pile),
-                  child: Semantics(
-                    label: 'End of $label',
-                    child: Container(
-                      width: width,
-                      height: BoardCardTile.heightFor(width),
-                      decoration: BoxDecoration(
-                        color: colors.sunken,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _chosen == null ? colors.line : colors.ember,
-                          width: _chosen == null ? 1 : 3,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+  /// What stands above the card at [index] of [pile].
+  String _captionOf(List<CardInstance> pile, int index) {
+    final prompt = widget.prompt;
+    final isLast = index == pile.length - 1;
+    if (prompt.firstToDeck) {
+      return index == 0 ? 'Deck' : '${widget.catalog.words.life} $index';
+    }
+    if (prompt.atBottom || identical(pile, _bottom)) {
+      return isLast ? 'Bottom' : '${widget.pileSize - pile.length + index + 1}';
+    }
+    if (index == 0) return 'Top';
+    return isLast && widget.pileSize == pile.length ? 'Bottom' : '${index + 1}';
+  }
+
+  /// [child] with [caption] above it. Each has the same height.
+  Widget _captioned(String caption, double width, Widget child) => Column(
+    mainAxisSize: .min,
+    children: [
+      SizedBox(
+        width: width,
+        height: MediaQuery.textScalerOf(context)
+            .scale(ArrangeCards.captionHeight),
+        child: FittedBox(
+          fit: .scaleDown,
+          child: Text(caption, style: context.texts.small),
         ),
-      ],
+      ),
+      child,
+    ],
+  );
+
+  /// The place behind the last card of [pile].
+  Widget _end(List<CardInstance> pile, double width) {
+    final colors = context.colors;
+    final isTop = identical(pile, _top);
+    final chosen = _chosen;
+    return _place(
+      pile,
+      child: RealmPressable(
+        key: ValueKey('corsair_arrange_end_${isTop ? 'top' : 'bottom'}'),
+        corners: BorderRadius.circular(10),
+        onPressed: chosen == null ? null : () => _move(chosen, pile),
+        child: Container(
+          width: width,
+          height: BoardCardTile.heightFor(width),
+          padding: const .all(6),
+          decoration: BoxDecoration(
+            color: colors.sunken,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: chosen == null ? colors.line : colors.ember,
+              width: chosen == null ? 1 : 3,
+            ),
+          ),
+          child: FittedBox(
+            fit: .scaleDown,
+            child: Text(
+              isTop ? 'To the\nTop' : 'To the\nBottom',
+              textAlign: .center,
+              style: context.texts.small,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pile(List<CardInstance> pile, double width) => Wrap(
+    alignment: .center,
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final (i, card) in pile.indexed)
+        _captioned(_captionOf(pile, i), width, _card(pile, card, width)),
+      // Within a pile, a card takes the place of another one. So its end is
+      // only for cards of the other pile.
+      if (_splits && (identical(pile, _top) ? _bottom : _top).isNotEmpty)
+        _captioned('', width, _end(pile, width)),
+    ],
+  );
+
+  void _finish({
+    required List<CardInstance> top,
+    List<CardInstance> bottom = const [],
+  }) => widget.onDone(
+    ArrangeCardsAction(
+      top: [for (final card in top) card.instanceId],
+      bottom: [for (final card in bottom) card.instanceId],
+    ),
+  );
+
+  Widget _button(String name, String label, VoidCallback onPressed) =>
+      Semantics(
+        identifier: 'corsair_arrange_$name',
+        child: RealmButton(
+          key: ValueKey('corsair_arrange_$name'),
+          onPressed: onPressed,
+          child: Text(label),
+        ),
+      );
+
+  String get _title {
+    final prompt = widget.prompt;
+    final pile = prompt.life ? widget.catalog.words.life : 'Deck';
+    return '${prompt.atBottom ? 'Bottom of ' : ''}'
+        '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile';
+  }
+
+  /// One card, large, and a button for each place where it can go.
+  Widget _single(CardInstance card) {
+    final prompt = widget.prompt;
+    final definition = widget.catalog.require(card.cardId);
+    final words = widget.catalog.words;
+    return CardPanel(
+      title: _title,
+      note: prompt.firstToDeck
+          ? 'The only card. It goes on top of the deck'
+          : widget.pileSize == 1
+          ? 'The only card, so it stays where it is'
+          : _splits
+          ? 'The top card of ${widget.pileSize}'
+          : 'The top card of ${widget.pileSize}. It stays there',
+      actions: _splits
+          ? [
+              _button('top', 'Keep on Top', () => _finish(top: [card])),
+              _button(
+                'bottom',
+                'Move to Bottom',
+                () => _finish(top: const [], bottom: [card]),
+              ),
+            ]
+          : [
+              _button('done', 'OK', () => _finish(top: [card])),
+            ],
+      child: LayoutBuilder(
+        builder: (context, box) => Center(
+          child: SingleChildScrollView(
+            child: PreviewOnHover(
+              card: PreviewedCard(definition: definition, words: words),
+              child: BoardCardTile(
+                key: ValueKey('corsair_arrange_${card.instanceId}'),
+                definition: definition,
+                words: words,
+                instance: card,
+                width: cardWidthFor(1, box.biggest, least: 64),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final prompt = widget.prompt;
-    final words = widget.catalog.words;
-    final pile = prompt.life ? words.life : 'Deck';
+    if (prompt.cards case [final card]) return _single(card);
+    final splits = _splits;
     return CardPanel(
-      title:
-          '${prompt.atBottom ? 'Bottom of ' : ''}'
-          '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile',
-      note: prompt.firstToDeck
+      title: _title,
+      note: _chosen != null
+          ? 'Now tap its new place'
+          : prompt.firstToDeck
           ? 'The first card goes on top of the deck'
-          : 'Move the cards into order',
+          : 'Drag a card to its new place, or tap both',
       actions: [
-        Semantics(
-          identifier: 'corsair_arrange_done',
-          child: RealmButton(
-            key: const ValueKey('corsair_arrange_done'),
-            onPressed: () => widget.onDone(
-              ArrangeCardsAction(
-                top: [for (final card in _top) card.instanceId],
-                bottom: [for (final card in _bottom) card.instanceId],
-              ),
-            ),
-            child: const Text('Done'),
-          ),
-        ),
+        _button('done', 'Done', () => _finish(top: _top, bottom: _bottom)),
       ],
       child: LayoutBuilder(
         builder: (context, box) {
-          final piles = prompt.toBottom ? 2 : 1;
-          final label = MediaQuery.textScalerOf(context).scale(24);
+          final piles = splits ? 2 : 1;
           final width = cardWidthFor(
-            prompt.cards.length + (prompt.toBottom ? 1 : 0),
-            Size(
-              box.maxWidth,
-              (box.maxHeight - (piles - 1) * 12) / piles - label,
-            ),
+            prompt.cards.length + (splits ? 1 : 0),
+            Size(box.maxWidth, (box.maxHeight - (piles - 1) * 12) / piles),
             least: 64,
+            above: MediaQuery.textScalerOf(context)
+                .scale(ArrangeCards.captionHeight),
           );
           return Center(
             child: SingleChildScrollView(
@@ -179,17 +286,8 @@ class _ArrangeCardsState extends State<ArrangeCards> {
                 mainAxisSize: .min,
                 spacing: 12,
                 children: [
-                  _pile(
-                    switch (prompt) {
-                      ArrangeCardsPrompt(firstToDeck: true) =>
-                        'First to the deck, then ${words.life} from the top',
-                      ArrangeCardsPrompt(atBottom: true) => 'Very bottom last',
-                      _ => 'Top first',
-                    },
-                    _top,
-                    width,
-                  ),
-                  if (prompt.toBottom) _pile('Bottom', _bottom, width),
+                  _pile(_top, width),
+                  if (splits) _pile(_bottom, width),
                 ],
               ),
             ),

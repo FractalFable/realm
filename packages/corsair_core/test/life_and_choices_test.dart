@@ -639,6 +639,43 @@ void main() {
       expect(_use(_state('SEER', life: 0)).p1.hand, hasLength(1));
     });
 
+    test('the coach says only what happens to the cards', () {
+      String told(GameState state, ArrangeCardsAction action) =>
+          moveInWords(_catalog, state, action, seenBy: .p1);
+      const down = ArrangeCardsAction(top: [], bottom: ['p1_l0']);
+      final several = _pick(_use(_state('SEER')), 'Your Life');
+      expect(told(several, down), 'put at the bottom: PLAIN (PLAIN)');
+      expect(
+        told(several, const ArrangeCardsAction(top: ['p1_l0'])),
+        'put on top: PLAIN (PLAIN)',
+      );
+      final only = _pick(_use(_state('SEER', life: 1)), 'Your Life');
+      expect(told(only, down), 'leave PLAIN (PLAIN) where it is');
+      final whole = _use(_state('SCOUT', onDeck: ['GEM'], deck: 1));
+      expect(
+        told(
+          whole,
+          const ArrangeCardsAction(top: [], bottom: ['p1_gem', 'p1_d0']),
+        ),
+        'leave GEM (GEM), PLAIN (PLAIN) where they are',
+      );
+      expect(
+        told(
+          whole,
+          const ArrangeCardsAction(top: ['p1_d0'], bottom: ['p1_gem']),
+        ),
+        'put in order, from the top: PLAIN (PLAIN), GEM (GEM)',
+      );
+      expect(
+        told(
+          _use(_state('SCOUT', onDeck: ['GEM'])),
+          const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_gem', 'p1_d0']),
+        ),
+        'put on top: PLAIN (PLAIN), and put at the bottom: GEM (GEM), '
+        'PLAIN (PLAIN)',
+      );
+    });
+
     test('a whole pile only changes its order', () {
       final asked = _use(_state('SPY', life: 2));
       final wrong = _engine.applyAction(

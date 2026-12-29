@@ -1228,6 +1228,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
         key: key,
         prompt: prompt,
         catalog: catalog,
+        pileSize: _pileSizeOf(prompt),
         onDone: submit,
       ),
       LifeTriggerPrompt(:final lifeCard) when !isRoomy || !isTall => _question(
@@ -1259,6 +1260,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
     };
   }
 
+  /// How many cards the pile has that [prompt] is about.
+  int _pileSizeOf(ArrangeCardsPrompt prompt) {
+    final board = widget.active.projectedState.boardOf(prompt.owner);
+    return prompt.life ? board.lifeCount : board.deckCount;
+  }
+
   /// How high the panel with the cards has to be, so that the table stays in
   /// sight above a few of them. `null` if they need all of the [room].
   double? _panelHeight(Size room, double textScale) {
@@ -1271,16 +1278,19 @@ class _ActivePlaymatState extends State<_ActivePlaymat> with _EnergyHolding {
         revealedCards.length,
         1,
       ),
-      // Each pile has a place at its end.
-      ArrangeCardsPrompt(:final cards, :final toBottom) =>
-        toBottom ? (cards.length + 1, 2) : (cards.length, 1),
+      // Each pile has a place at its end. A single card has only buttons.
+      final ArrangeCardsPrompt prompt =>
+        prompt.cards.length > 1 &&
+                ArrangeCards.splits(prompt, pileSize: _pileSizeOf(prompt))
+            ? (prompt.cards.length + 1, 2)
+            : (prompt.cards.length, 1),
       _ => (0, 0),
     };
     if (count == 0) return null;
     final width = (room.height * 0.21).clamp(120, 320);
     final columns = math.max(1, (room.width - 16) ~/ (width + 8));
     final rows = (count / columns).ceil() * piles;
-    // The title, the text of a card, and the buttons.
+    // The title, the text of a card or the words above each, and the buttons.
     final height =
         rows * (width * BoardCardTile.ratio + 12) + 84 + 100 * textScale;
     return height > room.height * 0.65 ? null : height;
