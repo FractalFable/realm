@@ -529,30 +529,35 @@ class _LooksPageState extends State<_LooksPage> {
           : "For the bot's attacks.",
       style: soft,
     ),
-    Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        for (final style in ArrowStyle.values)
-          _Tile(
-            id: 'corsair_look_arrow_${style.name}',
-            label: 'Attack arrow: ${style.label}',
-            text: style.label,
-            size: const Size(108, 62),
-            isChosen: _part.arrow == style,
-            onPressed: () {
-              setState(() => _isAiming = false);
-              _part = _part.copyWith(arrow: style);
-            },
-            child: _ArrowSample(style, isMine: _isMine),
-          ),
-      ],
-    ),
+    for (final hasPower in const [false, true]) ...[
+      if (hasPower) const Text('Powers'),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final style in ArrowStyle.values)
+            if ((style.power != null) == hasPower)
+              _Tile(
+                id: 'corsair_look_arrow_${style.name}',
+                label: 'Attack arrow: ${style.label}',
+                text: style.label,
+                size: const Size(108, 62),
+                isChosen: _part.arrow == style,
+                onPressed: () {
+                  setState(() => _isAiming = false);
+                  _part = _part.withArrow(style);
+                },
+                child: _ArrowSample(_part.withArrow(style), isMine: _isMine),
+              ),
+        ],
+      ),
+    ],
     const Text('Color on a target'),
     ArrowColors(
       name: 'arrow',
       label: 'Color on a target',
       chosen: _part.arrowColor,
+      hasOwn: _part.arrow.power != null,
       onChosen: (color) {
         setState(() => _isAiming = false);
         _part = _part.copyWith(arrowColor: color);
@@ -829,8 +834,8 @@ class const _Tile({
   }
 }
 
-/// A small arrow of one style, in the color of one side.
-class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
+/// A small arrow of one look.
+class const _ArrowSample(final LeaderLook look, {required final bool isMine})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -845,7 +850,8 @@ class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
           progress: kAlwaysCompleteAnimation,
           moves: kAlwaysCompleteAnimation,
           isMine: isMine,
-          sample: style,
+          sample: look.arrow,
+          sampleColor: look.arrowColor,
         ),
       ),
     ),

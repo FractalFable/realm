@@ -22,10 +22,10 @@ class _ArrowPen({
 
   /// The size of a pixel of the screen.
   required final double pixel,
-}) {
-  static const _white = Color(0xFFFFFFFF);
-  static const _shade = Color(0xFF14060A);
 
+  /// How many places along [line] are known.
+  required final int pieces,
+}) {
   Color get _body => color.body;
   Color get _light => color.light;
 
@@ -38,23 +38,23 @@ class _ArrowPen({
     .fire => _drawFire(),
     .chevrons => _drawChevrons(),
     .brush => _drawBrush(),
+    _ => throw StateError('$style looks like a power.'),
   };
 
   /// Places along [line], because it takes long to ask for each.
   late final List<(Offset, Offset)> _places = [
-    for (var i = 0; i <= _pieces; i++)
-      if (line.getTangentForOffset(line.length * i / _pieces)! case Tangent(
+    for (var i = 0; i <= pieces; i++)
+      if (line.getTangentForOffset(line.length * i / pieces)! case Tangent(
         :final position,
         :final vector,
       ))
         (position, Offset(-vector.dy, vector.dx)),
   ];
-  static const _pieces = 48;
 
   /// The place after [way], and the direction to its side.
   (Offset, Offset) _at(double way) {
-    final place = (way / line.length).clamp(0.0, 1.0) * _pieces;
-    final here = math.min(place.floor(), _pieces - 1);
+    final place = (way / line.length).clamp(0.0, 1.0) * pieces;
+    final here = math.min(place.floor(), pieces - 1);
     final ((from, side), (to, nextSide)) = (_places[here], _places[here + 1]);
     final rest = place - here;
     return (from + (to - from) * rest, side + (nextSide - side) * rest);

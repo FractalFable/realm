@@ -1,19 +1,26 @@
 import 'dart:math' as math;
-import 'dart:ui' show PathMetric, Tangent;
+import 'dart:ui' show PathMetric, PointMode, Tangent;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import '../look/power.dart';
 import 'band_mesh.dart';
 import 'custom_frame.dart';
 
+part 'attack_arrow_powers.dart';
 part 'attack_arrow_styles.dart';
 
 /// The red of an attack. The same in every theme: it is seen on top of pictures,
 /// and the soft red of a dark theme would not be noticed.
 const attackColor = Color(0xFFFF2A2A);
+
+const _white = Color(0xFFFFFFFF);
+
+/// The dark edge around all that lies on pictures.
+const _shade = Color(0xFF14060A);
 
 /// The way of an attack [from] one card [to] another, and how thick it is. It
 /// is bent, so that it is no edge of a card and no line of the table.
@@ -63,6 +70,9 @@ class const AttackArrow({
   /// Another style than the chosen one, to show what it looks like. That one
   /// stands still.
   final ArrowStyle? sample,
+
+  /// The color of [sample], if it is not the chosen one.
+  final ArrowColor? sampleColor,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -83,7 +93,9 @@ class const AttackArrow({
           clock: isStill ? null : customFrameClock,
           isSure: isSure,
           style: sample ?? look.arrowOf(isMine: isMine),
-          color: isSure ? look.arrowColorOf(isMine: isMine) : look.aimColor,
+          color: isSure
+              ? sampleColor ?? look.arrowColorOf(isMine: isMine)
+              : look.aimColor,
           pixelRatio: MediaQuery.devicePixelRatioOf(context),
         ),
       ),
@@ -114,13 +126,28 @@ class AttackArrowPainter({
   void paint(Canvas canvas, Size size) {
     final (from, to) = (this.from(), this.to());
     if (from == null || to == null) return;
-    final (:line, :width) = attackLineBetween(from, to);
+    final power = style.power;
+    final (:line, :width, :corners) = switch (power) {
+      final power? => _powerLineBetween(
+        from,
+        to,
+        power,
+        time: clock?.value ?? 0,
+      ),
+      null => switch (attackLineBetween(from, to)) {
+        (:final line, :final width) => (
+          line: line,
+          width: width,
+          corners: null,
+        ),
+      },
+    };
     final metric = line.computeMetrics().firstOrNull;
     if (metric == null) return;
     final length =
         metric.length * Curves.easeOutCubic.transform(progress.value);
     if (length < 4) return;
-    _ArrowPen(
+    final pen = _ArrowPen(
       canvas: canvas,
       line: metric,
       length: length,
@@ -129,7 +156,12 @@ class AttackArrowPainter({
       isSure: isSure,
       color: color,
       pixel: 1 / pixelRatio,
-    ).draw(style);
+      // Those that wind need more.
+      pieces: power == null ? 48 : 120,
+    );
+    power == null
+        ? pen.draw(style)
+        : _PowerPen(pen, corners: corners).draw(power);
   }
 
   @override

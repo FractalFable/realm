@@ -222,12 +222,29 @@ class const ArrowColors({
   required final String label,
   required final ArrowColor chosen,
   required final ValueChanged<ArrowColor> onChosen,
+
+  /// Whether the arrow has colors of its own.
+  final bool hasOwn = false,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: .center,
     children: [
-      for (final color in ArrowColor.values)
+      if (hasOwn)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: _marked(
+            'corsair_look_${name}_color_own',
+            (key) => RealmChip(
+              key: key,
+              selected: chosen == .own,
+              onSelected: (_) => onChosen(.own),
+              child: Text(ArrowColor.own.label),
+            ),
+          ),
+        ),
+      for (final color in ArrowColor.forAll)
         _Swatch(
           id: 'corsair_look_${name}_color_${color.name}',
           label: '$label: ${color.label}',
