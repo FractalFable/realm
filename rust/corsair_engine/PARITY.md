@@ -25,6 +25,8 @@ before the owner has seen the proof and said so.
 ./scripts/corsair_parity.sh --every-card            # decks made of every card
 ./scripts/corsair_parity.sh --matches 12000 --seed 23 \
     --catalog cards.json --every-card               # a pack's cards
+./scripts/corsair_parity.sh --catalog cards.json \
+    --focus EX01-021 --with EX01-027 --head-starts  # around one card
 ```
 
 1. `packages/corsair_core/tool/record_matches.dart` plays matches with moves
@@ -59,11 +61,19 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
 | :--- | :--- | :--- |
 | 630 with the real decks | 123,940 | all |
 | 20,400 with decks of every card (seeds 5, 11, 23) | 3,158,169 | all |
-| 2,560 with moves that are not allowed (1,235,046 of them) | 404,643 | all |
+| 2,560 with moves that are not allowed | 404,643 | all |
+| 20,200 with decks built around the rarest cards, with head starts (seeds 41, 43, 47, 53) | 3,166,384 | all |
 
-- 3,642 of 3,685 abilities were reached, and 85 kinds of steps, costs and
-  conditions. The 43 that were not need a situation that
-  random play did not produce, such as an opponent with nine cards in hand.
+- 3,710,102 moves that are not allowed were refused in both, with the same
+  code and message.
+- 3,684 of 3,685 abilities were reached, and 85 kinds of steps, costs and
+  conditions. Random play left 43 out. `--focus` reached all but one: it
+  builds one deck with many copies of a card, the cards that it names
+  (`--with` adds more), under a Leader that it asks for, against a deck that
+  removes cards.
+- The one that is left cannot happen in Dart either: the card would trash
+  itself to stay in play, and `costs.dart` refuses that ("A card cannot be
+  trashed to keep itself in play").
 - A rule changed on purpose in Rust was reported at once, with its place.
 
 ## Speed
@@ -80,5 +90,7 @@ steps, one core): Rust about 265,000 steps a second, Dart compiled with
   ported. `// log: <type>` marks each place, and `apply_action` refuses to
   run with `writes_log`. Simulations play without the log; the app and the
   server need it.
+- **The check of decks** (`validateDeck`, `validateFreeDeck`) is not ported:
+  `create_match` takes any deck. Simulations play decks that Dart has checked.
 - The bot, the simulations, and builds for Windows, the server and the
   browser.

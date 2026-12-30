@@ -9,7 +9,8 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 ///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
 ///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
-///         [--every-card] [--wrong] [--time]
+///         [--every-card] [--focus <card>,<card> [--with <card>,<card>]] [--head-starts] [--wrong]
+///         [--time]
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
 /// what `DeckList.toJson` writes. Without them, the built-in cards play.
@@ -49,7 +50,20 @@ void main(List<String> args) {
             DeckList.fromJson(_map(deck)),
         ];
   // Decks of any cards, so that every card of the catalog gets into a match.
-  final everyCard = args.contains('--every-card');
+  // Cards that every match is built around: one deck holds many of the
+  // card, under a Leader that it asks for, against a deck that removes cards.
+  final focus = [
+    for (final id in (option('--focus') ?? '').split(','))
+      if (id.isNotEmpty) catalog.require(id).id,
+  ];
+  // Cards that go into those decks as well.
+  final together = [
+    for (final id in (option('--with') ?? '').split(','))
+      if (id.isNotEmpty) catalog.require(id).id,
+  ];
+  final everyCard = args.contains('--every-card') || focus.isNotEmpty;
+  // A head start of some cards and Energy for each player, at random.
+  final headStarts = args.contains('--head-starts');
   final leaders = [
     for (final card in catalog.byId.values)
       if (card.type == CardType.leader) card.id,
@@ -85,6 +99,19 @@ void main(List<String> args) {
             other,
       ],
   };
+  final removers = [
+    for (final other in others)
+      if (const [
+        'koTarget',
+        'koAll',
+        'bounceToHand',
+        'bottomDeck',
+        'moveCards',
+        'restTarget',
+        'dealDamage',
+      ].any((kind) => written[other]!.contains('"kind":"$kind"')))
+        other,
+  ];
   final writesLog = args.contains('--log');
   // Only plays, to measure how long the rules take.
   final timed = args.contains('--time');
@@ -139,8 +166,84 @@ void main(List<String> args) {
       );
     }
 
-    final p1 = everyCard ? mixed() : decks[below(decks.length)];
-    final p2 = everyCard ? mixed() : decks[below(decks.length)];
+    // Many of one card, under a Leader that it names where there is one.
+    DeckList around(String card) {
+      // The cards that it names come along.
+      final named = [
+        for (final other in catalog.byId.values)
+          if (written[card]!.contains(jsonEncode(other.name))) other,
+      ];
+      final fitting = [
+        for (final other in named)
+          if (other.type == CardType.leader) other.id,
+        for (final leader in leaders)
+          if (asksFor[leader]!.contains(card)) leader,
+      ];
+      final partners = [
+        ...together,
+        for (final other in named)
+          if (other.type != CardType.leader) other.id,
+      ];
+      // Without a Leader that it asks for, each one gets its turn.
+      final leader = fitting.isEmpty
+          ? leaders[led++ % leaders.length]
+          : fitting[below(fitting.length)];
+      final near = [...asksFor[leader]!, ...sharesWith[leader]!];
+      return DeckList(
+        name: 'Around $card',
+        leaderId: leader,
+        mainDeck: [
+          for (var i = 0; i < 40; i++)
+            DeckEntry(
+              cardId: i < 14
+                  ? card
+                  : i < 26 && partners.isNotEmpty
+                  ? partners[below(partners.length)]
+                  : i < 32 && near.isNotEmpty
+                  ? near[below(near.length)]
+                  : others[below(others.length)],
+              count: 1,
+            ),
+        ],
+      );
+    }
+
+    DeckList removing() => DeckList(
+      name: 'Removing',
+      leaderId: leaders[below(leaders.length)],
+      mainDeck: [
+        for (var i = 0; i < 40; i++)
+          DeckEntry(
+            cardId: i < 24 && removers.isNotEmpty
+                ? removers[below(removers.length)]
+                : others[below(others.length)],
+            count: 1,
+          ),
+      ],
+    );
+
+    final DeckList p1;
+    final DeckList p2;
+    if (focus.isNotEmpty) {
+      final own = around(focus[match % focus.length]);
+      final other = match ~/ focus.length % 3 == 2 ? mixed() : removing();
+      (p1, p2) = match.isEven ? (own, other) : (other, own);
+    } else {
+      p1 = everyCard ? mixed() : decks[below(decks.length)];
+      p2 = everyCard ? mixed() : decks[below(decks.length)];
+    }
+    SeatTerms headStart() => headStarts
+        ? SeatTerms(
+            extraCards: below(5),
+            extraEnergy: below(6),
+            moreEnergy: below(3),
+          )
+        : const SeatTerms();
+    final terms = MatchTerms(
+      freeDecks: everyCard,
+      p1: headStart(),
+      p2: headStart(),
+    );
     final seed = below(0x7FFFFFFF);
     var state = engine
         .createMatch(
@@ -148,7 +251,7 @@ void main(List<String> args) {
           p1Deck: p1,
           p2Deck: p2,
           seed: seed,
-          terms: MatchTerms(freeDecks: everyCard),
+          terms: terms,
         )
         .valueOrNull!;
     if (!timed) {
@@ -157,6 +260,7 @@ void main(List<String> args) {
         'p1Deck': p1.toJson(),
         'p2Deck': p2.toJson(),
         'seed': seed,
+        'terms': terms.toJson(),
         'state': dumpState(state, writesLog: writesLog),
       });
     }
