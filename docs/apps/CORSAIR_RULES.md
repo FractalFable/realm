@@ -20,7 +20,7 @@ The pack at `CORSAIR_CARD_PACK_URL` brings its game in the field `rules`. Such a
 | `energy` | `max` per player, `attachedPower`? that each attached Energy gives, `attachedPowerAlways` flag: also in the opponent's turn |
 | `board` | `characters`: most in play, `whenFull`: `replace` one, or `refuse` the new one |
 | `life` | `amount`? of cards (else the number on the Leader), `lose`: `nextHit` with none left, or `atZero` |
-| `choices`? | `takeOnlyTarget` flag: an effect on up to one card takes the only one that fits without asking; if not, the player may always choose none |
+| `choices`? | `takeOnlyTarget` flag: an effect on up to one card takes the only one that fits without asking; if not, the player may always choose none. In a real match people always choose, even the only card there is (`MatchTerms.choosers`); bots and simulations do not |
 | `combat` | `firstTurn`? with attacks, counting both players' turns, `targets`: some of `leader`, `restedCharacters`, `activeCharacters`; flags `whenPlayed`: attack in the turn a card is played, `tieHits`: the same power is enough, `weakerAttackerFalls`: a Character that attacks another one falls if it is not stronger |
 | `words`? | What screens call the parts: `energy`, `leader`, `leaders`, `character`, `characters`, `event`, `events`, `stage`, `stages`, `life`, `trash`, `counter`, `trigger`, `triggers`, `knockedOut`. What is left out keeps the built-in word, and a plural is the singular with an "s". The older `resourceLabel` of a pack is stronger than `energy` |
 | `keywordNames`? | Other names for keywords, such as `{"rush": "Swift"}` |

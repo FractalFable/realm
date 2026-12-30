@@ -3,7 +3,6 @@ import 'package:meta/meta.dart';
 import 'card_catalog.dart';
 import 'game_state.dart';
 import 'match_record.dart';
-import 'match_terms.dart';
 
 /// How a match that a person played and finished ended for them.
 ///
@@ -57,9 +56,7 @@ class const PlayedResult({
   static PlayedResult? of(MatchRecord log) {
     final winner = log.result?.winner;
     final record = log.record;
-    if (winner == null ||
-        log.mode != soloMode ||
-        record.terms != MatchTerms.standard) {
+    if (winner == null || log.mode != soloMode || !record.terms.isFair) {
       return null;
     }
     return PlayedResult(

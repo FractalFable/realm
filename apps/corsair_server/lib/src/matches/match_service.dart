@@ -592,6 +592,7 @@ class MatchService(
       seed: row.seed,
       p1Deck: row.p1Deck,
       p2Deck: row.p2Deck,
+      terms: row.terms,
       actions: actions,
       checkpoints: [
         for (final sequence in marked)
@@ -611,6 +612,7 @@ class MatchService(
       seed: row.seed,
       p1Deck: row.p1Deck,
       p2Deck: row.p2Deck,
+      terms: row.terms,
       actions: actions,
     );
     final replayed = replayToStep(_catalog, record, actions.length);

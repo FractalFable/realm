@@ -93,6 +93,10 @@ void main() {
       }
       const headStart = MatchTerms(p1: SeatTerms(extraCards: 1));
       expect(PlayedResult.of(log(terms: headStart)), isNull);
+      expect(
+        PlayedResult.of(log(terms: const MatchTerms(choosers: {.p1}))),
+        isNotNull,
+      );
     });
   });
 

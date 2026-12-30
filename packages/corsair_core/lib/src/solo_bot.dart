@@ -517,6 +517,7 @@ class _TacticalCtx {
     return s.copyWith(
       p1: rb(s.p1, seat != .p1),
       p2: rb(s.p2, seat != .p2),
+      choosers: const {},
       rngState: 0,
       log: const [],
     );

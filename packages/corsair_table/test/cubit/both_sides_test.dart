@@ -51,6 +51,7 @@ void main() {
   test('whoever has to decide sits at the bottom, to the very end', () async {
     final cubit = open();
     await start(cubit);
+    expect(cubit.localReplayRecord!.terms.choosers, {...PlayerSeat.values});
     final actors = <PlayerSeat>{};
     final defenders = <PlayerSeat>{};
     while (!table(cubit).projectedState.isGameOver) {

@@ -157,6 +157,41 @@ SELECT '$mode', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
     expect(rows.single.single, 5);
   });
 
+  test(
+    'matches from before players chose every target do not ask for it',
+    () async {
+      final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+      addTearDown(() => before.deleteSync(recursive: true));
+      for (final file in _migrations.listSync().whereType<File>()) {
+        final name = file.uri.pathSegments.last;
+        if (name.compareTo('0014') < 0) {
+          file.copySync('${before.path}/$name');
+        }
+      }
+      final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+      addTearDown(pool.close);
+      Future<void> migrateTo(Directory directory) => migrate(pool, [
+        authMigrations(_authMigrations),
+        MigrationSource.fromDirectory('corsair', directory),
+      ]);
+      // As a server that does not know the column does it.
+      Future<void> insert() => pool.execute('''
+INSERT INTO matches (mode, p1_account_id, p2_account_id, seed, pack_version,
+  p1_deck_jsonb, p2_deck_jsonb, status)
+SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
+
+      await migrateTo(before);
+      await pool.execute(
+        "INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member')",
+      );
+      await insert();
+      await migrateTo(_migrations);
+      await insert();
+      final rows = await pool.execute('SELECT players_choose FROM matches');
+      expect(rows.map((row) => row.single), [false, false]);
+    },
+  );
+
   test('players from before keep their handles, which are found', () async {
     final before = Directory.systemTemp.createTempSync('corsair_migrations_');
     addTearDown(() => before.deleteSync(recursive: true));

@@ -1588,6 +1588,7 @@ class GameState implements MatchView {
     this.remembered = const {},
     this.moved = 0,
     this.abilitySteps = 0,
+    this.choosers = const {},
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -1629,6 +1630,7 @@ class GameState implements MatchView {
     required this.remembered,
     required this.moved,
     required this.abilitySteps,
+    required this.choosers,
     required this.rngState,
     required this.sequence,
     required this.winner,
@@ -1722,6 +1724,10 @@ class GameState implements MatchView {
   /// for that each time.
   final int abilitySteps;
 
+  /// The players who choose a target themselves even if only one fits. See
+  /// `MatchTerms.choosers`.
+  final Set<PlayerSeat> choosers;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1786,6 +1792,7 @@ class GameState implements MatchView {
     Set<TurnMemory>? remembered,
     int? moved,
     int? abilitySteps,
+    Set<PlayerSeat>? choosers,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1818,6 +1825,7 @@ class GameState implements MatchView {
     remembered: remembered ?? this.remembered,
     moved: moved ?? this.moved,
     abilitySteps: abilitySteps ?? this.abilitySteps,
+    choosers: choosers ?? this.choosers,
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,

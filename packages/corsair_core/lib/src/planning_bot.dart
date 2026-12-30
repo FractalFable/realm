@@ -1087,7 +1087,14 @@ class PlanningBot {
     final p2 = mix(state.p2, hideHand: seat != .p2);
     final (seed, next) = random.nextUint32();
     return (
-      state.copyWith(p1: p1, p2: p2, rngState: seed, log: const []),
+      state.copyWith(
+        p1: p1,
+        p2: p2,
+        // It thinks as in the matches that it learned from.
+        choosers: const {},
+        rngState: seed,
+        log: const [],
+      ),
       next,
     );
   }

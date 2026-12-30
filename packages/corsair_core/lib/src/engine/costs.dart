@@ -274,6 +274,7 @@ extension _Costs on GameEngine {
         zone: cost.target.zone,
         orZone: cost.target.orZone,
         onlyIds: ids.toSet(),
+        onlyIdsAreNamed: cost.target.isNamed,
       );
       return cost.orMore
           ? PayOrMoreEffect(cost.on(target), maxTargets: ids.length)

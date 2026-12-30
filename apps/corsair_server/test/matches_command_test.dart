@@ -58,6 +58,7 @@ void main() {
           p1Deck: row.p1Deck,
           p2Deck: row.p2Deck,
           seed: row.seed,
+          terms: row.terms,
         )
         .valueOrNull!;
     for (var i = 1; i <= 12; i++) {

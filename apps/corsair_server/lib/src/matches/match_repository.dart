@@ -26,6 +26,7 @@ class MatchRow {
     required this.status,
     required this.startedAt,
     this.coachedSeats = const {},
+    this.terms = .standard,
     this.winnerSeat,
     this.endReason,
     this.endedAt,
@@ -63,6 +64,10 @@ class MatchRow {
 
   /// Who has asked it so far.
   final Set<PlayerSeat> coachedSeats;
+
+  /// What the engine needs to play it again. A match from before players chose
+  /// every target themselves still goes the way it went.
+  final MatchTerms terms;
 
   /// Lifecycle status (`active` or `finished`).
   final String status;
@@ -116,6 +121,7 @@ class MatchRow {
     allowSpectators: allowSpectators,
     allowCoach: allowCoach,
     coachedSeats: coachedSeats ?? this.coachedSeats,
+    terms: terms,
     status: status ?? this.status,
     winnerSeat: winnerSeat ?? this.winnerSeat,
     endReason: endReason ?? this.endReason,
@@ -212,18 +218,18 @@ WHERE @mode:text IN ('room', 'arena')
 INSERT INTO matches (
   mode, p1_account_id, p2_account_id, seed, pack_version,
   p1_deck_jsonb, p2_deck_jsonb, allow_spectators, allow_coach, status,
-  started_at
+  started_at, players_choose
 )
 VALUES (
   @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
   @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, @allowCoach:boolean,
   'active',
-  @startedAt:timestamptz
+  @startedAt:timestamptz, true
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached'''),
+  p1_coached, p2_coached, players_choose'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -305,7 +311,7 @@ WHERE id = @id:uuid'''),
 SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached
+  p1_coached, p2_coached, players_choose
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -454,6 +460,7 @@ ORDER BY seq ASC'''),
       seed: match.seed,
       p1Deck: match.p1Deck,
       p2Deck: match.p2Deck,
+      terms: match.terms,
       actions: await loadActions(matchId),
     );
     final recorder = MatchRecorder.replay(catalog, record);
@@ -804,4 +811,7 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
   endedAt: (row[13] as DateTime?)?.toUtc(),
   allowCoach: row[14]! as bool,
   coachedSeats: {if (row[15]! as bool) .p1, if (row[16]! as bool) .p2},
+  terms: row[17]! as bool
+      ? MatchTerms(choosers: PlayerSeat.values.toSet())
+      : .standard,
 );

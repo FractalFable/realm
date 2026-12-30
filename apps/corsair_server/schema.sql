@@ -159,7 +159,9 @@ CREATE TABLE matches (
   allow_coach boolean NOT NULL DEFAULT true,
   -- Who asked it. Everybody at the table sees that.
   p1_coached boolean NOT NULL DEFAULT false,
-  p2_coached boolean NOT NULL DEFAULT false
+  p2_coached boolean NOT NULL DEFAULT false,
+  -- Whether players choose a target themselves even if only one fits.
+  players_choose boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

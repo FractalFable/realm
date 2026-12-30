@@ -400,6 +400,10 @@ class const TargetFilter({
   /// Only these cards, whatever else the filter says. Set by the engine once a
   /// cost is accepted, so that what is paid first cannot change what fits.
   final Set<String>? onlyIds,
+
+  /// Whether the text says which card pays, or the player has chosen it, though
+  /// [onlyIds] does not tell. Set by the engine together with them.
+  final bool onlyIdsAreNamed = false,
 }) {
   /// Decodes a [TargetFilter] from JSON.
   factory TargetFilter.fromJson(Map<String, Object?> json) =>
@@ -539,6 +543,17 @@ class const TargetFilter({
   /// Whether the cards that one choice takes have to fit together.
   bool get isAboutAll =>
       differentNames || maxTotalCost != null || maxTotalPower != null;
+
+  /// Whether the text says which card it is, such as "this Character", "your
+  /// Leader", or one that was chosen before, so that nobody chooses it.
+  bool get isNamed =>
+      onlySelf ||
+      inBattleWithSelf ||
+      attacking ||
+      attacked ||
+      chosenIds != null ||
+      onlyIdsAreNamed ||
+      zone == .leader && orZone == null;
 
   /// All zones in which this filter looks.
   List<TargetZone> get zones => [zone, ?orZone];
@@ -849,6 +864,7 @@ final class const CardsCost({
           zone: target.zone,
           orZone: target.orZone,
           onlyIds: ids.toSet(),
+          onlyIdsAreNamed: true,
         ),
       );
 

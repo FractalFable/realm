@@ -459,7 +459,9 @@ extension _Effects on GameEngine {
           if (candidates.isEmpty) {
             continue;
           }
-          if (candidates.length == 1 && _rules.takesOnlyTarget) {
+          if (candidates.length == 1 &&
+              _rules.takesOnlyTarget &&
+              !_asksAlways(next, controller, filter)) {
             next = _applyTargetedEffect(
               next,
               controller: controller,
@@ -746,6 +748,7 @@ extension _Effects on GameEngine {
             continue;
           }
           if (targets.length == 1 &&
+              !_asksAlways(next, controller, step.target) &&
               (step.minTargets == 1 ||
                   _rules.takesOnlyTarget ||
                   step.target.chosenIds != null)) {
@@ -1323,7 +1326,10 @@ extension _Effects on GameEngine {
             next = next.copyWith(rngState: rng.state);
             byChance = shuffled.take(maxTargets).toList();
           }
-          if (byChance ?? _withoutChoice(step, candidates)
+          final chooser = step is MoveCardsEffect && step.byOpponent
+              ? controller.opponent
+              : controller;
+          if (byChance ?? _withoutChoice(next, chooser, step, candidates)
               case final reached?) {
             if (step is PlayCardEffect) {
               return resolve([
@@ -1386,9 +1392,7 @@ extension _Effects on GameEngine {
           }
           return next.copyWith(
             pendingPrompt: SelectTargetsPrompt(
-              player: step is MoveCardsEffect && step.byOpponent
-                  ? controller.opponent
-                  : controller,
+              player: chooser,
               controller: controller,
               sourceInstanceId: sourceInstanceId,
               abilityId: abilityId,
@@ -1425,7 +1429,9 @@ extension _Effects on GameEngine {
               ? candidates.length
               : min(step.maxTargets, candidates.length);
           final isSettled =
-              candidates.length == 1 && _rules.takesOnlyTarget ||
+              candidates.length == 1 &&
+                  _rules.takesOnlyTarget &&
+                  !_asksAlways(next, controller, target) ||
               (allTargets || target.chosenIds != null) &&
                   wanted == candidates.length &&
                   (wanted == 1 || b.restedEnergy >= count * wanted);
