@@ -661,7 +661,7 @@ class const _TableEdges({
         place(places.skip, .center, _skipButton(context)),
       if (sides != null && status.buttons.isNotEmpty || hasChosen)
         place(
-          places.after,
+          places.buttons,
           .centerLeft,
           Row(
             spacing: _LinePlaces.gap,
@@ -1059,6 +1059,10 @@ class const _LinePlaces(
     final left = _fixedLeft + _fixedWidth * _scale + gap;
     return (left: left, width: math.max(0, width - left));
   }
+
+  /// For the buttons behind all that is fixed. A message can be beside them.
+  ({double left, double width}) get buttons =>
+      (left: after.left, width: math.min(buttonsLeast, after.width));
 
   /// How much of the end of the line is for what the match has to say during a
   /// battle. The buttons that confirm or are for a chosen card keep their room, if there is enough.

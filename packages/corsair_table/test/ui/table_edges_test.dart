@@ -772,29 +772,25 @@ void main() {
     tester,
   ) async {
     await show(tester, attack());
-    // A refusal lets go of the card, so the next one is chosen beside it.
-    repo.emit(
-      MatchActionRejectedMessage(
-        code: .wrongPhase,
-        message: 'This is not possible now. ' * 8,
-        currentSequence: 100,
-      ),
-    );
-    await tester.pumpAndSettle();
     await tester.tap(_key('corsair_hand_${main.p1.hand.first.instanceId}'));
     await tester.pumpAndSettle();
-    expect(_key('corsair_error_banner'), findsOneWidget);
     final buttons = [_key('corsair_play_counter'), _key('corsair_unselect')];
-    final error = tester.getRect(_key('corsair_error_banner'));
     final before = [for (final button in buttons) tester.getRect(button)];
+    // An error would let go of the card, but this does not.
+    repo
+      ..connectError = Exception('gone')
+      ..emitDisconnect();
+    await tester.pump();
+    await tester.pump();
+    final notice = tester.getRect(_key('corsair_reconnecting_banner'));
+    expect([for (final button in buttons) tester.getRect(button)], before);
     for (final button in buttons) {
       expect(button.hitTestable(), findsOneWidget);
-      expect(tester.getRect(button).overlaps(error), isFalse);
+      expect(tester.getRect(button).overlaps(notice), isFalse);
     }
-    await tester.tap(_key('corsair_dismiss_error'));
-    await tester.pumpAndSettle();
-    expect(_key('corsair_error_banner'), findsNothing);
-    expect([for (final button in buttons) tester.getRect(button)], before);
+    // Lets it connect again, so that nothing waits any more.
+    repo.connectError = null;
+    await tester.pump(const Duration(minutes: 1));
   });
 
   testWidgets('a message leaves the button free that confirms a block', (
