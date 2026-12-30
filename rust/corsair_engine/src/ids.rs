@@ -22,6 +22,10 @@ pub struct Iid(pub u16);
 
 impl Iid {
     pub const NONE: Iid = Iid(0);
+    /// Energy that is not on a card, where a player chooses Energy among
+    /// cards. Dart's `ReturnEnergyEffect.active` and `.rested`.
+    pub const ACTIVE_ENERGY: Iid = Iid(u16::MAX);
+    pub const RESTED_ENERGY: Iid = Iid(u16::MAX - 1);
 
     pub fn leader(seat: Seat) -> Iid {
         Iid(1 + seat as u16)
@@ -33,8 +37,11 @@ impl Iid {
     }
 
     pub fn parse(text: &str) -> Iid {
-        if text.is_empty() {
-            return Iid::NONE;
+        match text {
+            "" => return Iid::NONE,
+            "energy_active" => return Iid::ACTIVE_ENERGY,
+            "energy_rested" => return Iid::RESTED_ENERGY,
+            _ => {}
         }
         let (seat, rest) = text.split_once('_').unwrap_or_else(|| panic!("unknown card of a match: {text}"));
         let seat = Seat::from_name(seat);
@@ -49,6 +56,8 @@ impl Iid {
             0 => String::new(),
             1 => "p1_leader".into(),
             2 => "p2_leader".into(),
+            u16::MAX => "energy_active".into(),
+            0xfffe => "energy_rested".into(),
             n => format!("p{}_{}", 1 + (n & 1), (n - 4) / 2),
         }
     }
@@ -60,7 +69,7 @@ mod tests {
 
     #[test]
     fn reads_what_it_writes() {
-        for text in ["", "p1_leader", "p2_leader", "p1_0", "p2_0", "p1_49", "p2_123"] {
+        for text in ["", "energy_active", "energy_rested", "p1_leader", "p2_leader", "p1_0", "p2_0", "p1_49", "p2_123"] {
             assert_eq!(Iid::parse(text).text(), text);
         }
     }

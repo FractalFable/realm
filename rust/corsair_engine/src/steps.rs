@@ -1338,3 +1338,45 @@ impl Cost {
         }
     }
 }
+
+/// What Dart's `TargetedEffect` says of a step.
+pub struct Targeted<'a> {
+    pub target: &'a TargetFilter,
+    pub max: i64,
+    pub min: i64,
+    pub all: bool,
+}
+
+impl Step {
+    /// The cards that this step is about, if it is one of Dart's
+    /// `TargetedEffect`.
+    pub fn targeted(&self) -> Option<Targeted<'_>> {
+        let of = |aim: &'_ Aim| Targeted { target: &aim.target, max: aim.max, min: aim.min, all: aim.all };
+        let one = |target, min| Targeted { target, max: 1, min, all: false };
+        Some(match self {
+            Step::MoveCards(MoveCards { aim, .. })
+            | Step::PlayCard { aim, .. }
+            | Step::WithTarget { aim, .. }
+            | Step::SetBasePower { aim, .. }
+            | Step::ModifyPower(ModifyStat { aim, .. })
+            | Step::ModifyCost(ModifyStat { aim, .. })
+            | Step::KoTarget(aim)
+            | Step::BounceToHand(aim)
+            | Step::BottomDeck(aim)
+            | Step::RestTarget { aim, .. }
+            | Step::SetActive(aim)
+            | Step::RevealFromHand(aim)
+            | Step::GrantKeyword(GrantKeyword { aim, .. })
+            | Step::ReturnFromTrash(aim) => of(aim),
+            Step::PayOrMore { cost, max_targets } => Targeted { target: &cost.target, max: *max_targets, min: cost.count, all: false },
+            Step::SwapBasePower { first, second, first_id, .. } => match first_id {
+                None => one(first, 0),
+                Some(_) => one(second, 1),
+            },
+            Step::UseLifeTrigger { target, min_targets } | Step::RedirectAttack { target, min_targets } | Step::ActivateEvent { target, min_targets } => {
+                one(target, *min_targets)
+            }
+            _ => return None,
+        })
+    }
+}
