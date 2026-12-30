@@ -181,6 +181,53 @@ void main() {
     expect(cubit.calls, ['simulate']);
   });
 
+  testWidgets('a wide screen has the decks beside what runs', (tester) async {
+    await pump(tester, full, size: const Size(1824, 6000));
+    Rect at(String name) => tester.getRect(key(name));
+    final simulate = at('corsair_meta_simulate');
+    final red = at('corsair_meta_include_red');
+    expect(at('corsair_meta_improve').top, greaterThan(simulate.bottom));
+    expect(at('corsair_meta_improve').left, simulate.left);
+    expect(red.left, greaterThan(simulate.right));
+    expect(red.top, lessThan(simulate.top));
+    // Several decks share a row.
+    expect(at('corsair_meta_include_tides').top, red.top);
+    expect(at('corsair_meta_table').top, greaterThan(red.bottom));
+    expect(at('corsair_meta_table').left, greaterThan(simulate.right));
+  });
+
+  testWidgets('choices stay when the window gets narrow', (tester) async {
+    final cubit = await pump(tester, full, size: const Size(1824, 6000));
+    await tester.tap(key('corsair_meta_cell_0_2'));
+    await tester.tap(key('corsair_meta_improve_deck'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sapphire Guild Starter').last);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(700, 6000);
+    await tester.pumpAndSettle();
+    expect(key('corsair_meta_matchup'), findsOne);
+    await tester.tap(key('corsair_meta_improve'));
+    expect(cubit.calls, ['improve blue']);
+  });
+
+  testWidgets('a phone has one column, with the decks last', (tester) async {
+    await pump(tester, full);
+    double top(String name) => tester.getTopLeft(key(name)).dy;
+    expect(
+      top('corsair_meta_table'),
+      greaterThan(top('corsair_meta_simulate')),
+    );
+    expect(top('corsair_meta_improve'), greaterThan(top('corsair_meta_table')));
+    expect(
+      top('corsair_meta_include_red'),
+      greaterThan(top('corsair_meta_simulate_improved')),
+    );
+    expect(
+      top('corsair_meta_include_blue'),
+      greaterThan(top('corsair_meta_include_red')),
+    );
+  });
+
   testWidgets('ranks decks and explains a matchup', (tester) async {
     await pump(tester, full);
     // Blue: 85% against red, which counts twice, and even with the rest.
@@ -218,13 +265,17 @@ void main() {
       }),
     );
     await pump(tester, full, cards: known);
-    expect(find.textContaining('Counted in a test.'), findsOne);
-    expect(find.text('Real 59%'), findsOne);
-    expect(find.text('Real 41%'), findsOne);
+    // Only the details have them.
+    expect(find.textContaining('Counted in a test.'), findsNothing);
+    expect(find.textContaining('Real'), findsNothing);
     await tester.tap(key('corsair_meta_cell_0_2'));
     await tester.pump();
     expect(
-      find.text('People win 59% of 817 real matches between these Leaders.'),
+      find.text(
+        'People win 59% of 817 real matches between these Leaders, with all '
+        'kinds of decks. Trust that more than the computer. '
+        'Counted in a test.',
+      ),
       findsOne,
     );
     await tester.tap(key('corsair_meta_cell_0_1'));
@@ -242,14 +293,31 @@ void main() {
     );
     final leader = catalog.require(decks[1].deck.leaderId);
     expect(inTable(shortLeaderName(leader.name)), findsOne);
-    expect(inTable('1'), findsNothing);
+    expect(inTable(leader.printedId), findsOne);
     Finder inCell(String text) => find.descendant(
       of: key('corsair_meta_cell_0_2'),
       matching: find.text(text),
     );
-    expect(inCell('85%'), findsOne);
-    expect(inCell('1st 90%'), findsOne);
-    expect(inCell('2nd 80%'), findsOne);
+    expect(inCell('90%'), findsOne);
+    expect(inCell('80%'), findsOne);
+    // Above the line is going first, as the corner of the table says.
+    expect(
+      tester.getCenter(inCell('90%')).dy,
+      lessThan(tester.getCenter(inCell('80%')).dy),
+    );
+    expect(
+      tester.getCenter(find.text('1st')).dy,
+      lessThan(tester.getCenter(find.text('2nd')).dy),
+    );
+    Color? inkOf(Finder text) => tester.widget<Text>(text).style?.color;
+    final colors = tester.element(key('corsair_meta_table')).colors;
+    expect(inkOf(inCell('90%')), colors.onLeafSoft);
+    // Half of the matches is not more than half.
+    final even = find.descendant(
+      of: key('corsair_meta_cell_0_1'),
+      matching: find.text('50%'),
+    );
+    expect(inkOf(even.first), colors.onEmberSoft);
     // Red counts twice: (2 * 90% + 50%) / 3.
     expect(find.text('Going first 77%'), findsOne);
     expect(find.text('Going second 70%'), findsOne);
@@ -271,14 +339,14 @@ void main() {
       gamesPerMatchup: 200,
     );
     await pump(tester, full.copyWith(report: () => twins));
-    final set = catalog.require(red.leaderId).setCode;
-    final other = catalog.require(before.leaderId).setCode;
+    final number = catalog.require(red.leaderId).printedId;
+    final other = catalog.require(before.leaderId).printedId;
     Finder inTable(String text) => find.descendant(
       of: key('corsair_meta_table'),
       matching: find.text(text),
     );
-    expect(inTable('1. $set'), findsOne);
-    expect(inTable('2. $set'), findsOne);
+    expect(inTable('1. $number'), findsOne);
+    expect(inTable('2. $number'), findsOne);
     expect(inTable(other), findsOne);
     // No matches yet.
     expect(find.text('Going first –'), findsNWidgets(3));
@@ -419,7 +487,9 @@ void main() {
       (Size(320, 568), 1.0),
       (Size(320, 568), 2.0),
       (Size(667, 375), 2.0),
+      (Size(1000, 700), 1.0),
       (Size(1280, 800), 1.0),
+      (Size(1920, 1080), 2.0),
     ]) {
       testWidgets('$name fits $size with text x$scale', (tester) async {
         await pump(tester, state, size: size, textScale: scale);

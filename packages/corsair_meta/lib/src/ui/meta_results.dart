@@ -19,8 +19,8 @@ class MetaResults extends StatefulWidget {
   State<MetaResults> createState() => _MetaResultsState();
 }
 
-/// How the table names a deck: by the set and the name of its Leader.
-typedef _LeaderLabel = ({String set, String name});
+/// How the table names a deck: by the number and the name of its Leader.
+typedef _LeaderLabel = ({String number, String name});
 
 class _MetaResultsState extends State<MetaResults> {
   /// The deck and the opponent whose matchup is shown in full.
@@ -29,14 +29,12 @@ class _MetaResultsState extends State<MetaResults> {
   _LeaderLabel _leaderOf(int deck) {
     final id = widget.report.decks[deck].deck.leaderId;
     final leader = widget.catalog.require(id);
-    return (set: leader.setCode, name: shortLeaderName(leader.name));
+    return (number: leader.printedId, name: shortLeaderName(leader.name));
   }
 
-  /// Like [_leaderOf], with the number of the card, where there is room for it.
   String _numberedLeader(int deck) {
-    final id = widget.report.decks[deck].deck.leaderId;
-    final leader = widget.catalog.require(id);
-    return '${shortLeaderName(leader.name)} (${leader.printedId})';
+    final (:number, :name) = _leaderOf(deck);
+    return '$name ($number)';
   }
 
   /// How often people win with the Leader of [deck] against that of [opponent].
@@ -50,10 +48,6 @@ class _MetaResultsState extends State<MetaResults> {
   Widget build(BuildContext context) {
     final report = widget.report;
     final ranking = report.ranking;
-    final source = widget.catalog.manifest.results?.source;
-    final hasReal =
-        source != null &&
-        ranking.any((a) => ranking.any((b) => a != b && _realOf(a, b) != null));
     final leaders = [for (final deck in ranking) _leaderOf(deck)];
     // Decks with the same Leader also show their place in the ranking.
     final isShared = [
@@ -63,7 +57,7 @@ class _MetaResultsState extends State<MetaResults> {
     final labels = [
       for (final (place, leader) in leaders.indexed)
         if (isShared[place])
-          (set: '${place + 1}. ${leader.set}'.trim(), name: leader.name)
+          (number: '${place + 1}. ${leader.number}', name: leader.name)
         else
           leader,
     ];
@@ -85,15 +79,20 @@ class _MetaResultsState extends State<MetaResults> {
               style: context.texts.label,
             ),
           ),
-        for (final (place, deck) in ranking.indexed)
-          _RankingRow(
-            place: place + 1,
-            name: report.decks[deck].deck.name,
-            leader: _numberedLeader(deck),
-            winRate: report.winRate(deck),
-            goingFirst: report.winRateGoingFirst(deck),
-            goingSecond: report.winRateGoingSecond(deck),
-          ),
+        MetaGrid(
+          minWidth: 340,
+          children: [
+            for (final (place, deck) in ranking.indexed)
+              _RankingRow(
+                place: place + 1,
+                name: report.decks[deck].deck.name,
+                leader: _numberedLeader(deck),
+                winRate: report.winRate(deck),
+                goingFirst: report.winRateGoingFirst(deck),
+                goingSecond: report.winRateGoingSecond(deck),
+              ),
+          ],
+        ),
         Text(
           'The number on the right is for a random opponent, who may play the '
           'same deck. Those matches count as 50%. Going first and going second '
@@ -102,25 +101,19 @@ class _MetaResultsState extends State<MetaResults> {
         ),
         const RealmDivider(),
         Text(
-          'Each row shows how often a deck beats the deck of that column: in '
-          'all matches, when it goes 1st, and when it goes 2nd. Tap a field '
-          'for more.'
+          'Each row shows how often a deck beats the deck of that column: '
+          'above the line when it goes 1st, below when it goes 2nd. Green '
+          'means that it wins more than half of those matches, yellow that it '
+          'does not, and gray that there are no matches yet. Tap a field for '
+          'all of its matches together.'
           '${isShared.contains(true) ? ' Decks with the same Leader have '
                     'their number from the list above.' : ''}',
           style: context.texts.small,
         ),
-        if (hasReal)
-          Text(
-            '“Real” is how often people win with that Leader against the '
-            'other, with all kinds of decks. Trust it more than the computer. '
-            '$source',
-            style: context.texts.small,
-          ),
         // Without its headings, copied numbers say nothing.
         SelectionContainer.disabled(
           child: _MatchupTable(
             report: report,
-            realOf: hasReal ? _realOf : null,
             ranking: ranking,
             labels: labels,
             open: open,
@@ -134,6 +127,7 @@ class _MetaResultsState extends State<MetaResults> {
               report: report,
               matchup: open,
               real: _realOf(open.$1, open.$2),
+              source: widget.catalog.manifest.results?.source,
             ),
           ),
       ],
@@ -206,7 +200,6 @@ class _RankingRow extends StatelessWidget {
 class _MatchupTable extends StatelessWidget {
   const _MatchupTable({
     required this.report,
-    required this.realOf,
     required this.ranking,
     required this.labels,
     required this.open,
@@ -215,8 +208,6 @@ class _MatchupTable extends StatelessWidget {
 
   final MetaReport report;
 
-  /// Results of people, or `null` if there are none for these decks.
-  final RealRecord? Function(int deck, int opponent)? realOf;
   final List<int> ranking;
 
   /// Names of the decks, in the order of [ranking].
@@ -228,11 +219,13 @@ class _MatchupTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     final width = 8 + scaler.scale(14) * 6;
-    // Three lines of text, or four.
-    final height = 12 + scaler.scale(14) * (realOf == null ? 4 : 5);
+    // Three lines of text, and two.
+    final headHeight = 8 + scaler.scale(14) * 4;
+    final height = math.max<double>(50, 4 + scaler.scale(14) * 3.8);
     return LayoutBuilder(
       builder: (context, constraints) => _table(
         width: width,
+        headHeight: headHeight,
         height: height,
         // Leaves room for the columns, also with large text.
         nameWidth: math.min(width, constraints.maxWidth * 0.4),
@@ -242,6 +235,7 @@ class _MatchupTable extends StatelessWidget {
 
   Widget _table({
     required double width,
+    required double headHeight,
     required double height,
     required double nameWidth,
   }) {
@@ -251,7 +245,18 @@ class _MatchupTable extends StatelessWidget {
         // Stays in view while the columns scroll.
         Column(
           children: [
-            SizedBox(height: height),
+            SizedBox(
+              width: nameWidth,
+              height: headHeight,
+              child: Align(
+                alignment: .bottomLeft,
+                child: SizedBox(
+                  width: math.min(width, nameWidth),
+                  height: height,
+                  child: const Padding(padding: .all(1), child: _Legend()),
+                ),
+              ),
+            ),
             for (final label in labels)
               SizedBox(
                 width: nameWidth,
@@ -271,7 +276,7 @@ class _MatchupTable extends StatelessWidget {
                     for (final label in labels)
                       SizedBox(
                         width: width,
-                        height: height,
+                        height: headHeight,
                         child: _LeaderName(label: label, align: .center),
                       ),
                   ],
@@ -296,7 +301,6 @@ class _MatchupTable extends StatelessWidget {
                                         'against '
                                         '${report.decks[opponent].deck.name}',
                                     record: report.matchup(deck, opponent),
-                                    real: realOf?.call(deck, opponent),
                                     isOpen: open == (deck, opponent),
                                     onPressed: () => onOpen((deck, opponent)),
                                   ),
@@ -330,9 +334,9 @@ class _LeaderName extends StatelessWidget {
           mainAxisAlignment: .center,
           crossAxisAlignment: .stretch,
           children: [
-            if (label.set.isNotEmpty)
+            if (label.number.isNotEmpty)
               Text(
-                label.set,
+                label.number,
                 style: texts.tiny,
                 textAlign: align,
                 maxLines: 1,
@@ -364,11 +368,12 @@ class _Mirror extends StatelessWidget {
   );
 }
 
+/// Win rates of one matchup, going first above a diagonal line and going
+/// second below it.
 class _Cell extends StatelessWidget {
   const _Cell({
     required this.label,
     required this.record,
-    required this.real,
     required this.isOpen,
     required this.onPressed,
     super.key,
@@ -376,59 +381,169 @@ class _Cell extends StatelessWidget {
 
   final String label;
   final MatchupRecord record;
-  final RealRecord? real;
   final bool isOpen;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final texts = context.texts;
-    final winRate = record.winRate;
-    final real = this.real;
-    final first = percentOrDash(record.winRateGoingFirst);
-    final second = percentOrDash(record.winRateGoingSecond);
-    final (ground, ink) = switch (winRate) {
-      >= 0.55 => (colors.leafSoft, colors.onLeafSoft),
-      <= 0.45 => (colors.dangerSoft, colors.onDangerSoft),
-      _ => (colors.sunken, colors.ink),
-    };
+    final MatchupRecord(:winRateGoingFirst, :winRateGoingSecond) = record;
+    final first = percentOrDash(winRateGoingFirst);
+    final second = percentOrDash(winRateGoingSecond);
     return RealmPressable(
       onPressed: onPressed,
       selected: isOpen,
       corners: .circular(6),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ground,
-          borderRadius: .circular(6),
-          border: isOpen ? .all(color: colors.brand, width: 2) : null,
-        ),
-        child: Semantics(
-          label:
-              '$label: ${percent(winRate)}, going first $first, '
-              'going second $second'
-              '${real == null ? '' : ', real ${percent(real.winRate)}'}',
-          excludeSemantics: true,
-          child: Column(
-            mainAxisAlignment: .center,
-            children: [
-              Text(
-                percent(winRate),
-                style: texts.label.copyWith(color: ink, fontWeight: .w700),
-              ),
-              Text('1st $first', style: texts.tiny.copyWith(color: ink)),
-              Text('2nd $second', style: texts.tiny.copyWith(color: ink)),
-              if (real != null)
-                Text(
-                  'Real ${percent(real.winRate)}',
-                  style: texts.tiny.copyWith(color: ink, fontWeight: .w700),
-                ),
-            ],
-          ),
+      child: Semantics(
+        label:
+            '$label: ${percent(record.winRate)}, going first $first, '
+            'going second $second',
+        excludeSemantics: true,
+        child: _Split(
+          first: first,
+          second: second,
+          firstColors: _colorsOf(context.colors, winRateGoingFirst),
+          secondColors: _colorsOf(context.colors, winRateGoingSecond),
+          isOpen: isOpen,
         ),
       ),
     );
   }
+
+  /// Green if the deck wins more than it loses, as the number shown says.
+  static _HalfColors _colorsOf(RealmColors colors, double? winRate) =>
+      switch (winRate) {
+        null => (ground: colors.sunken, ink: colors.inkSoft),
+        final rate when (rate * 100).round() > 50 => (
+          ground: Color.lerp(colors.leafSoft, colors.leaf, 0.2)!,
+          ink: colors.onLeafSoft,
+        ),
+        _ => (
+          ground: Color.lerp(colors.emberSoft, colors.ember, 0.25)!,
+          ink: colors.onEmberSoft,
+        ),
+      };
+}
+
+/// In the empty corner of the table: which half of a field is which.
+class _Legend extends StatelessWidget {
+  const _Legend();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final half = (ground: colors.sunken, ink: colors.ink);
+    return ExcludeSemantics(
+      child: _Split(
+        first: '1st',
+        second: '2nd',
+        firstColors: half,
+        secondColors: half,
+      ),
+    );
+  }
+}
+
+typedef _HalfColors = ({Color ground, Color ink});
+
+/// A field in two halves, with a line from the bottom left to the top right.
+class _Split extends StatelessWidget {
+  const _Split({
+    required this.first,
+    required this.second,
+    required this.firstColors,
+    required this.secondColors,
+    this.isOpen = false,
+  });
+
+  final String first;
+  final String second;
+  final _HalfColors firstColors;
+  final _HalfColors secondColors;
+  final bool isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.texts.label.copyWith(fontWeight: .w700, height: 1.2);
+    Widget half(String text, Color ink, Alignment alignment) => Align(
+      alignment: alignment,
+      child: Text(text, style: style.copyWith(color: ink), maxLines: 1),
+    );
+    return CustomPaint(
+      painter: _SplitPainter(
+        first: firstColors.ground,
+        second: secondColors.ground,
+        line: context.colors.surface,
+        frame: isOpen ? context.colors.ink : null,
+      ),
+      child: Padding(
+        padding: const .symmetric(horizontal: 8, vertical: 4),
+        child: Stack(
+          fit: .expand,
+          children: [
+            half(first, firstColors.ink, .topLeft),
+            half(second, secondColors.ink, .bottomRight),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SplitPainter extends CustomPainter {
+  const _SplitPainter({
+    required this.first,
+    required this.second,
+    required this.line,
+    required this.frame,
+  });
+
+  final Color first;
+  final Color second;
+  final Color line;
+
+  /// Around the field that is open.
+  final Color? frame;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = RRect.fromRectAndRadius(Offset.zero & size, const .circular(6));
+    final Size(:width, :height) = size;
+    canvas
+      ..save()
+      ..clipRRect(box)
+      ..drawRect(Offset.zero & size, Paint()..color = second)
+      ..drawPath(
+        Path()
+          ..lineTo(width, 0)
+          ..lineTo(0, height)
+          ..close(),
+        Paint()..color = first,
+      )
+      ..drawLine(
+        Offset(width, 0),
+        Offset(0, height),
+        Paint()
+          ..color = line
+          ..strokeWidth = 1.5,
+      )
+      ..restore();
+    if (frame case final frame?) {
+      canvas.drawRRect(
+        box.deflate(1),
+        Paint()
+          ..color = frame
+          ..style = .stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SplitPainter old) =>
+      old.first != first ||
+      old.second != second ||
+      old.line != line ||
+      old.frame != frame;
 }
 
 class _MatchupDetails extends StatelessWidget {
@@ -436,11 +551,17 @@ class _MatchupDetails extends StatelessWidget {
     required this.report,
     required this.matchup,
     required this.real,
+    required this.source,
   });
 
   final MetaReport report;
   final (int, int) matchup;
+
+  /// How people did, if that is known.
   final RealRecord? real;
+
+  /// Where [real] is from.
+  final String? source;
 
   @override
   Widget build(BuildContext context) {
@@ -471,7 +592,8 @@ class _MatchupDetails extends StatelessWidget {
         if (real case (:final winRate, :final matches))
           Text(
             'People win ${percent(winRate)} of $matches real matches between '
-            'these Leaders.',
+            'these Leaders, with all kinds of decks. Trust that more than the '
+            'computer.${source == null ? '' : ' $source'}',
           ),
       ],
     );

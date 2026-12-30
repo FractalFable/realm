@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -65,6 +67,45 @@ class MetaSection extends StatelessWidget {
         ...children,
       ],
     ),
+  );
+}
+
+/// Things side by side, in as many equal columns as fit, row by row.
+class MetaGrid extends StatelessWidget {
+  const MetaGrid({
+    required this.minWidth,
+    required this.children,
+    super.key,
+    this.gap = 16,
+  });
+
+  /// Least width of a column, with text of normal size.
+  final double minWidth;
+
+  /// Between two columns.
+  final double gap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final least = MediaQuery.textScalerOf(context).scale(1) * minWidth;
+      final columns = math.max(
+        1,
+        (constraints.maxWidth + gap) ~/ (least + gap),
+      );
+      // A little less, or rounding could push the last one to the next row.
+      final width =
+          (constraints.maxWidth - gap * (columns - 1)) / columns - 0.01;
+      return Wrap(
+        spacing: gap,
+        runSpacing: 8,
+        children: [
+          for (final child in children)
+            SizedBox(key: child.key, width: width, child: child),
+        ],
+      );
+    },
   );
 }
 
