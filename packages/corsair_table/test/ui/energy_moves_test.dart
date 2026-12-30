@@ -216,6 +216,20 @@ void main() {
                   ? greaterThan(size.height * 0.4)
                   : lessThan(size.height * 0.6),
             );
+            // The picture that is really there, also with a pool beside it.
+            final isWide = size.width >= 1280;
+            if (isWide && giving.hasPool) {
+              expect(
+                painter.places.picture,
+                tester.getRect(
+                  find.byWidgetPredicate(
+                    (widget) =>
+                        widget is EffectAnchor &&
+                        widget.place == TablePlace.energyArt(seat),
+                  ),
+                ),
+              );
+            }
             for (var i = 0; i < 24; i++) {
               await tester.pump(const Duration(milliseconds: 100));
               expect(tester.takeException(), isNull);
@@ -268,6 +282,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect((shown(tester).single.active, shown(tester).single.total), (0, 7));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the pool can be used below what is shown', (tester) async {
+    for (final style in EnergyMoveStyle.values) {
+      await show(tester, look: PlayerLook(energyMoves: style));
+      await emit(tester, table(p1: board(.p1, active: 5, deck: 3)));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('corsair_energy_pool')));
+      await tester.pump();
+      final count = find.byKey(const ValueKey('corsair_energy_pool_count'));
+      expect(tester.widget<Text>(count).data, '4/7');
+      expect(shown(tester), hasLength(1));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('nothing moves for who does not want that', (tester) async {

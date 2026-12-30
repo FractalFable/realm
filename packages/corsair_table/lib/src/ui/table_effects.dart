@@ -1496,7 +1496,8 @@ class const _TurnBanner({
   static const time = Duration(milliseconds: 1600);
 
   /// When it starts to fade away.
-  static const fades = Duration(milliseconds: 1150);
+  static final Duration fades = time * _fadesAt;
+  static const _fadesAt = 0.72;
 
   @override
   Widget build(BuildContext context) {
@@ -1525,7 +1526,7 @@ class const _TurnBanner({
       builder: (context, t) => Positioned.fromRect(
         rect: boards,
         child: Opacity(
-          opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
+          opacity: _part(t, 0, 0.14) - _part(t, _fadesAt, 1),
           child: Stack(
             fit: .expand,
             children: [
@@ -1539,7 +1540,7 @@ class const _TurnBanner({
                 scale:
                     1.7 -
                     0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
-                    0.15 * _part(t, 0.72, 1, Curves.easeIn),
+                    0.15 * _part(t, _fadesAt, 1, Curves.easeIn),
                 child: Center(
                   child: FittedBox(
                     fit: .scaleDown,
