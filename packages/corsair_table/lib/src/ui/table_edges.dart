@@ -1098,8 +1098,8 @@ class const _NamePlate({
                 parts[1]!,
                 // Only on the right is there room for a second line.
                 maxLines: isRight ? 2 : 1,
-                textAlign: .center,
-                textWidthBasis: .longestLine,
+                textAlign: isRight ? .center : null,
+                textWidthBasis: isRight ? .longestLine : null,
                 overflow: .ellipsis,
                 style: style,
               ),

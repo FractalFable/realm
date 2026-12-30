@@ -254,6 +254,9 @@ class const EnergyCount({
 
   /// Instead of the [label], which the tooltip still says.
   final Widget? picture,
+
+  /// Where the number is in a place so narrow that it is below the rest.
+  final WrapAlignment alignment = .start,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -283,8 +286,7 @@ class const EnergyCount({
         child: ExcludeSemantics(
           child: Wrap(
             spacing: isLarge ? 8 : 5,
-            // In a narrow place, the number is below the middle of the picture.
-            alignment: picture == null ? .start : .center,
+            alignment: alignment,
             crossAxisAlignment: .center,
             children: [
               picture ??

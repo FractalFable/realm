@@ -159,6 +159,7 @@ class const _WatchEdge({
       board: board,
       label: catalog.words.energy,
       isLarge: true,
+      alignment: .center,
       picture: _hasEnergyPicture(context, catalog)
           ? _EnergyPicture(board: board, width: 92, hasRoom: true)
           : null,
