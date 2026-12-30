@@ -5,9 +5,14 @@
 //! `PARITY.md` says what that means and how it is checked.
 
 pub mod ability;
+pub mod action;
 pub mod cards;
+pub mod catalog;
+pub mod engine;
 pub mod filter;
 pub mod ids;
 pub mod json;
 pub mod rng;
+pub mod rules;
+pub mod state;
 pub mod steps;
