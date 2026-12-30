@@ -168,6 +168,20 @@ extension _MainPhase on GameEngine {
         );
       }
 
+      if (action.spot case final spot?) {
+        final there = board.characterOn(spot)?.instanceId;
+        if (spot < 0 ||
+            spot >= _rules.maxCharacters ||
+            there != null && there != action.trashCharacterInstanceId) {
+          return EngineErr(
+            RuleError(
+              code: .invalidTarget,
+              message: 'There is no free place ${spot + 1}.',
+            ),
+          );
+        }
+      }
+
       chars.add(
         card.copyWith(
           turnPlayed: state.turnNumber,
@@ -177,6 +191,7 @@ extension _MainPhase on GameEngine {
       );
       updatedBoard = updatedBoard.copyWith(
         characters: chars,
+        newSpot: action.spot,
         trash: trash,
         restedEnergy: restedEnergy,
       );

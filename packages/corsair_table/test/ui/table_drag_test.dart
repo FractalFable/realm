@@ -17,6 +17,16 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 final _carried = _key('corsair_carried_card');
 final _aim = _key('corsair_attack_aim');
 
+/// How strongly the place [name] of the player lights up.
+double _lightOf(WidgetTester tester, String name) =>
+    ((tester.widget<DecoratedBox>(_key('corsair_landing_p1_$name')).decoration
+                    as BoxDecoration)
+                .border
+            as Border?)
+        ?.top
+        .width ??
+    0;
+
 /// Whether the place [name] of the player lights up.
 bool _lightsUp(WidgetTester tester, String name) =>
     (tester.widget<DecoratedBox>(_key('corsair_landing_p1_$name')).decoration
@@ -110,7 +120,9 @@ void main() {
         findsOneWidget,
       );
       expect(_lightsUp(tester, 'char_0'), isTrue);
-      expect(_lightsUp(tester, 'char_1'), isFalse);
+      // Any other free place can be chosen, too.
+      expect(_lightsUp(tester, 'char_4'), isTrue);
+      expect(_lightOf(tester, 'char_0'), _lightOf(tester, 'char_4'));
 
       // Let go beside the table, it goes back.
       await drag.up();
@@ -130,6 +142,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(
+        _lightOf(tester, 'char_0'),
+        greaterThan(_lightOf(tester, 'char_1')),
+      );
       await again.up();
       await tester.pump();
       await tester.pumpAndSettle();
@@ -139,6 +155,53 @@ void main() {
         now(cubit).bottomBoard.characters.single.instanceId,
         card.instanceId,
       );
+    });
+
+    testWidgets('the player chooses the place of a card (${kind.name})', (
+      tester,
+    ) async {
+      final cubit = await pumpTurn3(
+        tester,
+        size: size,
+        brightness: brightness,
+        seed: seed,
+      );
+      final card = playable(cubit);
+      final inHand = _key('corsair_hand_${card.instanceId}');
+      await tester.ensureVisible(inHand);
+      await tester.pumpAndSettle();
+      Rect place(int i) => tester.getRect(_key('corsair_landing_p1_char_$i'));
+      // A finger is below the card that it carries.
+      Offset over(int i) =>
+          place(i).center +
+          Offset(0, kind == .touch ? place(i).height * 0.4 : 0);
+      final drag = await tester.startGesture(
+        tester.getRect(inHand).centerLeft + const Offset(10, 0),
+        kind: kind,
+      );
+      await drag.moveBy(const Offset(0, -30));
+      for (final i in [1, 3]) {
+        await drag.moveTo(over(i));
+        await tester.pumpAndSettle();
+        for (var other = 0; other < 5; other++) {
+          expect(
+            _lightOf(tester, 'char_$other'),
+            other == i ? 4 : 2,
+            reason: 'over $i: $other',
+          );
+        }
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      final board = now(cubit).bottomBoard;
+      expect(board.characterSpots, [3]);
+      expect(board.characters.single.instanceId, card.instanceId);
+      final there = tester.getRect(_key('corsair_card_${card.instanceId}'));
+      expect((there.center - place(3).center).distance, lessThan(2));
+      for (var i = 0; i < 5; i++) {
+        expect(_lightsUp(tester, 'char_$i'), isFalse);
+      }
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('an attack is an arrow that finds its target (${kind.name})', (
@@ -187,6 +250,30 @@ void main() {
       expect(now(cubit).bottomBoard.leader.rested, isTrue);
     });
   }
+
+  testWidgets('a tap on a free place plays the chosen card there', (
+    tester,
+  ) async {
+    final cubit = await pumpTurn3(tester);
+    final place = _key('corsair_landing_p1_char_2');
+    // Without a card, it does nothing.
+    await tester.tap(place);
+    await tester.pumpAndSettle();
+    expect(now(cubit).bottomBoard.characters, isEmpty);
+    expect(_lightsUp(tester, 'char_2'), isFalse);
+
+    final card = playable(cubit);
+    cubit.selectHandCard(card.instanceId);
+    await tester.pumpAndSettle();
+    expect(_lightsUp(tester, 'char_2'), isTrue);
+    expect(_lightsUp(tester, 'stage'), isFalse);
+    expect(find.bySemanticsLabel(RegExp('^Play to .* 3')), findsOneWidget);
+    await tester.tap(place);
+    await tester.pumpAndSettle();
+    expect(now(cubit).bottomBoard.characterSpots, [2]);
+    expect(isInHand(cubit, card), isFalse);
+    expect(_lightsUp(tester, 'char_1'), isFalse);
+  });
 
   testWidgets('a mouse drags sideways, and Escape puts the card back', (
     tester,
@@ -471,6 +558,68 @@ void main() {
       emit(withBoard(0, isPlayed: true));
       await tester.pumpAndSettle();
       expect(_key('corsair_card_${card.instanceId}'), findsOneWidget);
+    });
+
+    testWidgets('the Characters of both sides stay where they are', (
+      tester,
+    ) async {
+      Rect place(PlayerSeat seat, int i) =>
+          tester.getRect(_key('corsair_landing_${seat.name}_char_$i'));
+      Offset at(String id) => tester.getCenter(_key('corsair_card_$id'));
+      final theirs = [
+        for (final card in start.p2.deck)
+          if (catalog.require(card.cardId).type == .character) card,
+      ];
+      // Each side has its Characters on the spots 0, 1, and 4.
+      final before = [(start.p1, characters), (start.p2, theirs)].fold(
+        withBoard(0),
+        (state, side) {
+          final (board, all) = side;
+          return state.withBoard(
+            board.seat,
+            state
+                .boardOf(board.seat)
+                .copyWith(characters: all.take(2).toList())
+                .copyWith(characters: all.take(3).toList(), newSpot: 4),
+          );
+        },
+      );
+      await drop(tester, before);
+      // The first free place, because the player has chosen none.
+      expect((sent().single as PlayCardAction).spot, isNull);
+      expect(_lightOf(tester, 'char_2'), 4);
+
+      // The first one of each side leaves.
+      emit(
+        PlayerSeat.values
+            .fold(before, (state, seat) {
+              final board = state.boardOf(seat);
+              return state.withBoard(
+                seat,
+                board.copyWith(characters: board.characters.sublist(1)),
+              );
+            })
+            .copyWith(sequence: 22),
+      );
+      await tester.pumpAndSettle();
+      for (final (seat, all) in [
+        (PlayerSeat.p1, characters),
+        (PlayerSeat.p2, theirs),
+      ]) {
+        for (final (index, spot) in [(1, 1), (2, 4)]) {
+          expect(
+            (at(all[index].instanceId) - place(seat, spot).center).distance,
+            lessThan(2),
+          );
+        }
+        expect(
+          find.descendant(
+            of: _key('corsair_landing_${seat.name}_char_0'),
+            matching: _key('zone_empty_char_0'),
+          ),
+          findsOneWidget,
+        );
+      }
     });
 
     testWidgets('on a full board it goes back until there is room', (

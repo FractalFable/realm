@@ -110,6 +110,7 @@ sealed class GameAction {
         'playCard' => PlayCardAction(
           handInstanceId: json['handInstanceId']! as String,
           trashCharacterInstanceId: json['trashCharacterInstanceId'] as String?,
+          spot: json['spot'] as int?,
         ),
         'activateAbility' => ActivateAbilityAction(
           sourceInstanceId: json['sourceInstanceId']! as String,
@@ -198,10 +199,14 @@ final class const AttachEnergyAction({
 ///
 /// When playing a Character onto a full 5-Character board, supply
 /// [trashCharacterInstanceId] to trash one existing Character simultaneously.
+///
+/// A Character goes to the free [spot] (see [BoardView.characterSpots]), or to
+/// the first free one. [GameEngine.legalActions] never names one.
 @immutable
 final class const PlayCardAction({
   required final String handInstanceId,
   final String? trashCharacterInstanceId,
+  final int? spot,
 }) extends GameAction {
   @override
   Map<String, Object?> toJson() => {
@@ -209,6 +214,7 @@ final class const PlayCardAction({
     'handInstanceId': handInstanceId,
     if (trashCharacterInstanceId != null)
       'trashCharacterInstanceId': trashCharacterInstanceId,
+    'spot': ?spot,
   };
 }
 

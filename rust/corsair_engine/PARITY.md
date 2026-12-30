@@ -22,6 +22,11 @@ before the owner has seen the proof and said so.
   not that a PR is wrong. The thread that owns the Rust engine reads the
   report and ports what is missing.
 
+- The spot on which a Character lies (`PlayerBoardState.characterSpots` and
+  `PlayCardAction.spot`) is only for the eye, and no rule goes by it. So
+  `dumpState` leaves it out, and Rust does not have it. Before Rust runs a
+  match that somebody sees, it needs it.
+
 ## How they are compared
 
 ```bash

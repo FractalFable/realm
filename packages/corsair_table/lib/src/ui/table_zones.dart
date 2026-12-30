@@ -115,6 +115,13 @@ class const TableMetrics._({
   static int placesFor({required int allowed, int inPlay = 0}) =>
       math.min(allowed, math.max(inPlay + 1, maxPlaces));
 
+  /// How many places for Characters [board] shows, with those between the ones
+  /// that are taken.
+  static int placesOn(BoardView board, {required int allowed}) => placesFor(
+    allowed: allowed,
+    inPlay: board.characterSpots.fold(0, (most, i) => math.max(most, i + 1)),
+  );
+
   /// Whether a [page] is so wide that what is no card goes beside the table.
   static bool hasRail(Size page) =>
       page.width >= 640 && page.width > page.height * 1.15;
@@ -138,6 +145,12 @@ class const EmptySlot({
 
   /// Whether it is on a playmat with a design, and not on a plain one.
   final bool isOnDesign = false,
+
+  /// Puts the chosen card of the hand here, while there is one for it.
+  final VoidCallback? onPlace,
+
+  /// How a test finds it while a card can be put here.
+  final String? identifier,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -145,25 +158,33 @@ class const EmptySlot({
     final colors = context.colors;
     final isShown = LookScope.of(context).showsPlaces;
     return Semantics(
-      label: 'Empty $label slot',
-      child: SizedBox(
-        width: metrics.cardWidth,
-        height: metrics.cardHeight,
-        child: isShown
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isOnDesign
-                      ? colors.ground.withValues(alpha: 0.4)
-                      : colors.line.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: isOnDesign ? colors.inkSoft : colors.line,
-                ),
-              )
-            : null,
+      label: onPlace == null ? 'Empty $label slot' : 'Play to $label',
+      identifier: onPlace == null ? null : identifier,
+      button: onPlace != null,
+      onTap: onPlace,
+      child: GestureDetector(
+        behavior: .opaque,
+        excludeFromSemantics: true,
+        onTap: onPlace,
+        child: SizedBox(
+          width: metrics.cardWidth,
+          height: metrics.cardHeight,
+          child: isShown
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isOnDesign
+                        ? colors.ground.withValues(alpha: 0.4)
+                        : colors.line.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: isOnDesign ? colors.inkSoft : colors.line,
+                  ),
+                )
+              : null,
+        ),
       ),
     );
   }

@@ -8,6 +8,9 @@ class const HeldCard({
   /// The cards that it may attack, or `null` for a card of the hand.
   final Set<String>? targets,
 
+  /// The free places for a Character, if it is one of the hand.
+  final Set<int> spots = const {},
+
   /// Where on the card it is held, as a part of its width and height.
   final Offset grip = const Offset(0.5, 0.5),
 
@@ -20,6 +23,10 @@ class const HeldCard({
   /// What a card of the hand looks like while it is carried.
   final Widget? picture,
 }) {
+  /// How far above a finger the card is, as a part of its height, so that it can
+  /// be seen.
+  static const _aboveFinger = 0.4;
+
   bool get isAttack => targets != null;
 }
 
@@ -47,6 +54,7 @@ class TableDrag extends ChangeNotifier {
   _DragPhase _phase = .held;
   Timer? _waiting;
   String? _aimedAt;
+  int? _spot;
   bool _isOverTable = false;
   bool _isGone = false;
 
@@ -73,6 +81,9 @@ class TableDrag extends ChangeNotifier {
   /// The card that is attacked if the player lets go now.
   String? get aimedAt => _aimedAt;
 
+  /// The place that the player has chosen for the Character, if any.
+  int? get spot => _spot;
+
   /// Whether the card is played if the player lets go now.
   bool get isOverTable => _isOverTable;
 
@@ -81,6 +92,7 @@ class TableDrag extends ChangeNotifier {
     _held = card;
     _phase = .held;
     _aimedAt = null;
+    _spot = null;
     _isOverTable = false;
     _place = null;
     _pointer.value = _local(position);
@@ -95,8 +107,12 @@ class TableDrag extends ChangeNotifier {
     final isOverTable =
         !held.isAttack &&
         (_table?._rectOf(const .boards())?.contains(pointer) ?? false);
-    if (aimedAt == _aimedAt && isOverTable == _isOverTable) return;
+    final spot = isOverTable ? _spotAt(pointer, held) : null;
+    if (aimedAt == _aimedAt && isOverTable == _isOverTable && spot == _spot) {
+      return;
+    }
     _aimedAt = aimedAt;
+    _spot = spot;
     _isOverTable = isOverTable;
     notifyListeners();
   }
@@ -117,6 +133,7 @@ class TableDrag extends ChangeNotifier {
     _waiting?.cancel();
     _phase = .goingBack;
     _aimedAt = null;
+    _spot = null;
     _isOverTable = false;
     notifyListeners();
   }
@@ -126,6 +143,7 @@ class TableDrag extends ChangeNotifier {
     _waiting?.cancel();
     _held = null;
     _aimedAt = null;
+    _spot = null;
     _isOverTable = false;
     notifyListeners();
   }
@@ -144,20 +162,42 @@ class TableDrag extends ChangeNotifier {
         _ => position,
       };
 
+  /// The free place on which the carried card is, or the closest one beside it.
+  int? _spotAt(Offset pointer, HeldCard held) {
+    final above = held.isTouch
+        ? held.widthInPlay * BoardCardTile.ratio * HeldCard._aboveFinger
+        : 0.0;
+    return _closest(
+      held.spots,
+      pointer - Offset(0, above),
+      (spot) => _table?._rectOf(.spot(spot)),
+    );
+  }
+
   /// The closest target, also if the pointer is a little beside it.
   String? _targetAt(Offset pointer, HeldCard held) {
     final targets = held.targets;
     if (targets == null || (_rectOf(held.id)?.contains(pointer) ?? false)) {
       return null;
     }
-    String? closest;
+    return _closest(targets, pointer, _rectOf);
+  }
+
+  /// Which of [all] is the closest to [point], if that is on it or a little
+  /// beside it.
+  static T? _closest<T>(
+    Iterable<T> all,
+    Offset point,
+    Rect? Function(T) rectOf,
+  ) {
+    T? closest;
     var least = double.infinity;
-    for (final id in targets) {
-      final rect = _rectOf(id);
+    for (final one in all) {
+      final rect = rectOf(one);
       if (rect == null) continue;
-      if (!rect.inflate(rect.width * 0.3).contains(pointer)) continue;
-      final distance = (rect.center - pointer).distance;
-      if (distance < least) (closest, least) = (id, distance);
+      if (!rect.inflate(rect.width * 0.3).contains(point)) continue;
+      final distance = (rect.center - point).distance;
+      if (distance < least) (closest, least) = (one, distance);
     }
     return closest;
   }
@@ -400,7 +440,7 @@ class _DragLayerState extends State<_DragLayer> with TickerProviderStateMixin {
       // Above the finger, so that the card can be seen.
       pointer.dy -
           held.grip.dy * height -
-          (held.isTouch ? height * 0.4 : 0) * up,
+          (held.isTouch ? height * HeldCard._aboveFinger : 0) * up,
       width,
       height,
     );

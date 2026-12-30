@@ -408,7 +408,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
 
   /// The player lets go of the card [id] of the hand.
   void _dropHandCard(String id) {
-    if (_drag.isOverTable && _play(id)) {
+    if (_drag.isOverTable && _play(id, spot: _drag.spot)) {
       _drag.drop();
     } else {
       _drag.goBack();
@@ -434,8 +434,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
 
   /// Plays [card] of the hand. On a full board, the player first taps the
   /// Character that makes room. Where the rules allow no more, the engine says
-  /// why it cannot be played. Returns whether the match has been asked.
-  bool _play(String card) {
+  /// why it cannot be played. A Character goes to [spot], or to the first free
+  /// one. Returns whether the match has been asked.
+  bool _play(String card, {int? spot}) {
     final active = widget.active;
     final GameRules(:fullBoard, :maxCharacters) = widget.catalog.rules;
     final definition = active.bottomBoard.visibleHand
@@ -462,10 +463,16 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       context.read<TableCubit>().submitAction(
         active.isViewerDefending
             ? PlayCounterCardAction(handInstanceId: card)
-            : PlayCardAction(handInstanceId: card),
+            : PlayCardAction(handInstanceId: card, spot: spot),
       ),
     );
     return true;
+  }
+
+  /// Plays the chosen card of the hand to [spot].
+  void _playTo(int spot) {
+    final card = widget.active.selectedHandInstanceId;
+    if (card != null && !_isPaused) _play(card, spot: spot);
   }
 
   /// Plays [card] of the hand with one tap.
@@ -1038,6 +1045,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       onDragStart: _startDrag,
       onDropAttack: _dropAttack,
       onBoardTap: _handleBoardCardTap,
+      onSpotTap: _playTo,
       trashSort: _trashSort,
       // The next time a trash is opened, it is sorted like that.
       onSortTrash: (sort) {
@@ -1814,6 +1822,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.onDragStart,
     required this.onDropAttack,
     required this.onBoardTap,
+    required this.onSpotTap,
     required this.trashSort,
     required this.onSortTrash,
     required this.ideaCards,
@@ -1862,6 +1871,9 @@ class _BoardZoneSection extends StatelessWidget {
   /// The player lets go of the arrow from a card.
   final ValueChanged<String> onDropAttack;
   final ValueChanged<String> onBoardTap;
+
+  /// The player taps a free place, while a Character of the hand is chosen.
+  final ValueChanged<int> onSpotTap;
 
   /// How the player looks at the cards of a trash.
   final CardSort trashSort;
@@ -1940,21 +1952,26 @@ class _BoardZoneSection extends StatelessWidget {
     ];
     // Where the card of the hand that is dragged comes to lie.
     final played = isBottom ? _dragged?.type : null;
+    final isFull = board.characters.length >= catalog.rules.maxCharacters;
     final landing = switch (played) {
       .stage => 'stage',
-      .character when board.characters.length < catalog.rules.maxCharacters =>
-        'char_${board.characters.length}',
+      .character when !isFull => 'char_${drag.spot ?? board.firstFreeSpot}',
       _ => null,
     };
+    // Each free place can be chosen for a Character of the hand.
+    final canPlace = isBottom && !isFull && _isCharacterChosen;
+    final choosesSpot = canPlace || played == .character && !isFull;
     Widget place(
       CardInstance? card,
       String name,
       String label,
-      IconData icon,
-    ) => _LandingMark(
+      IconData icon, {
+      bool isSpot = false,
+      VoidCallback? onPlace,
+    }) => _LandingMark(
       name: '${seat.name}_$name',
-      isShown: name == landing,
-      isOver: drag.isOverTable,
+      isShown: name == landing || isSpot && choosesSpot && card == null,
+      isOver: name == landing && drag.isOverTable,
       child: _ZoneSlotSwitcher(
         size: Size(metrics.cardWidth, metrics.cardHeight),
         child: card == null
@@ -1964,6 +1981,8 @@ class _BoardZoneSection extends StatelessWidget {
                 icon: icon,
                 metrics: metrics,
                 isOnDesign: mat != null,
+                onPlace: onPlace,
+                identifier: 'corsair_place_$name',
               )
             : KeyedSubtree(
                 key: ValueKey(
@@ -1977,17 +1996,22 @@ class _BoardZoneSection extends StatelessWidget {
       _buildPlayCardTile(context, board.leader),
       place(board.stage, 'stage', words.stage, RealmIcons.castleTurret),
     ];
-    final places = TableMetrics.placesFor(
+    final places = TableMetrics.placesOn(
+      board,
       allowed: catalog.rules.maxCharacters,
-      inPlay: board.characters.length,
     );
     final characters = [
       for (var i = 0; i < places; i++)
-        place(
-          board.characters.elementAtOrNull(i),
-          'char_$i',
-          '${words.character} ${i + 1}',
-          RealmIcons.user,
+        _spotAnchor(
+          i,
+          place(
+            board.characterOn(i),
+            'char_$i',
+            '${words.character} ${i + 1}',
+            RealmIcons.user,
+            isSpot: true,
+            onPlace: canPlace ? () => onSpotTap(i) : null,
+          ),
         ),
     ];
     // The Characters of both players face each other across the middle.
@@ -2087,6 +2111,24 @@ class _BoardZoneSection extends StatelessWidget {
       isOver: true,
       child: zoneBox,
     );
+  }
+
+  /// Tells where the place [index] for a Character is. Cards are only carried to
+  /// the side at the bottom.
+  Widget _spotAnchor(int index, Widget child) =>
+      isBottom ? EffectAnchor(place: .spot(index), child: child) : child;
+
+  /// Whether the player has chosen a Character of the hand that can be played.
+  bool get _isCharacterChosen {
+    final id = active.selectedHandInstanceId;
+    final card = board.visibleHand
+        ?.where((card) => card.instanceId == id)
+        .firstOrNull;
+    return card != null &&
+        active.isInteractive &&
+        active.allows(.play, catalog) &&
+        catalog.require(card.cardId).type == .character &&
+        _resolveHints(active, catalog).playableHandIds.contains(id);
   }
 
   /// The card of the hand that the player is about to play.
@@ -3022,6 +3064,18 @@ class const _HandCards({
     );
   }
 
+  /// The places on the player's board that a Character can go to.
+  Set<int> get _freeSpots {
+    final board = active.bottomBoard;
+    final allowed = catalog.rules.maxCharacters;
+    if (board.characters.length >= allowed) return const {};
+    final places = TableMetrics.placesOn(board, allowed: allowed);
+    return {
+      for (var i = 0; i < places; i++)
+        if (board.characterOn(i) == null) i,
+    };
+  }
+
   Widget _handCard(BuildContext context, CardInstance card) {
     final cubit = context.read<TableCubit>();
     final projected = active.projectedState;
@@ -3120,6 +3174,7 @@ class const _HandCards({
       onStart: onDragStart,
       pick: (grip, {required isTouch}) => HeldCard(
         id: card.instanceId,
+        spots: def.type == .character ? _freeSpots : const {},
         grip: grip,
         isTouch: isTouch,
         widthInPlay: metrics.cardWidth,
