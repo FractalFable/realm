@@ -14,7 +14,7 @@ name = "replay"
 required-features = ["coverage"]
 
 [dependencies]
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
 [profile.release]
 opt-level = 3

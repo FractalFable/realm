@@ -1,15 +1,17 @@
 # The Rust engine and how it is kept the same as Dart
 
 `rust/corsair_engine` is the rules of Corsair in Rust: every card, cost,
-condition, trigger and prompt of `packages/corsair_core`. **It is not in use.**
+condition, trigger and prompt of `packages/corsair_core`, and what a bot's
+network reads of a match (`src/bot.rs`). **It is not in use.**
 The app, the server and the simulations run the Dart engine, and the Dart
 engine says what is right. Nothing switches over, and no Dart is removed,
 before the owner has seen the proof and said so.
 
 ## Who changes what
 
-- **A change of the rules or of the cards is made in Dart only**, as before
-  (`new-effect` skill). Nobody has to port it to Rust in the same PR.
+- **A change of the rules, of the cards, or of what the bot's network reads
+  is made in Dart only**, as before (`new-effect` skill). Nobody has to port
+  it to Rust in the same PR.
 - After each merge to `develop` that touches the engine, the workflow
   `parity` compares both and writes what differs into its summary. It runs
   after the merge and is not a required check, so it never holds a PR and
@@ -27,6 +29,7 @@ before the owner has seen the proof and said so.
     --catalog cards.json --every-card               # a pack's cards
 ./scripts/corsair_parity.sh --catalog cards.json \
     --focus EX01-021 --with EX01-027 --head-starts  # around one card
+./scripts/corsair_parity.sh --every-card --bot      # also what the bot reads
 ```
 
 1. `packages/corsair_core/tool/record_matches.dart` plays matches with moves
@@ -42,6 +45,16 @@ before the owner has seen the proof and said so.
    give the JSON it came from, and counts which abilities and which kinds of
    steps, costs and conditions the matches reached (`--coverage <file>` lists
    the ones they did not).
+
+4. With `--bot`, the recorder also writes down at every step what a training
+   bot is shown, and takes its move from the moves that such a bot chooses
+   from: `PlanningBot.freeMoves` and `distinctMoves`, the rows and numbers of
+   `NetworkInput.readState` as the player sees it and with all cards, and the
+   moves as `readMoves` describes them. `src/bot.rs` has to give the same
+   lists, number for number. A difference there ends the match like any
+   other, and such a run never plays a move that a training bot leaves out
+   (to concede, or the same move with a copy of a card), so the workflow
+   keeps it as a run of its own beside the two for the rules.
 
 `--every-card` builds each deck around the next Leader from the next cards of
 the catalog, the cards that name that Leader or its traits, and cards that
@@ -76,6 +89,10 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
   trashed to keep itself in play").
 - A rule changed on purpose in Rust was reported at once, with its place.
 
+With `--bot`, what the network reads was the same at every step of 19,800
+matches: 3,230,777 steps, of 2,300 matches with the real decks and 17,500
+with decks of every card (seeds 61 to 97), part of them with head starts.
+
 ## Speed
 
 `src/bin/bench.rs` plays recorded matches again without comparing, and
@@ -92,5 +109,7 @@ steps, one core): Rust about 265,000 steps a second, Dart compiled with
   server need it.
 - **The check of decks** (`validateDeck`, `validateFreeDeck`) is not ported:
   `create_match` takes any deck. Simulations play decks that Dart has checked.
-- The bot, the simulations, and builds for Windows, the server and the
-  browser.
+- **The bot that looks ahead** (`PlanningBot.chooseAction`, its search and
+  its weights) and the network's own arithmetic. `src/bot.rs` has what a
+  training needs: the moves to choose from and what the network reads.
+- Builds for Windows, the server and the browser.

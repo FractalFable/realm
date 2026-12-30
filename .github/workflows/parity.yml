@@ -37,3 +37,7 @@ jobs:
       - run: flutter pub get
       - run: ./scripts/corsair_parity.sh --matches 300
       - run: ./scripts/corsair_parity.sh --matches 300 --seed 2 --every-card
+      # Apart from the rules: a new input of the bot's network in Dart ends
+      # each match of this run at its first step, and with --bot only the
+      # moves that a training bot chooses from are played.
+      - run: ./scripts/corsair_parity.sh --matches 300 --seed 3 --every-card --bot

@@ -6,6 +6,7 @@
 
 pub mod ability;
 pub mod action;
+pub mod bot;
 pub mod cards;
 pub mod catalog;
 pub mod coverage;

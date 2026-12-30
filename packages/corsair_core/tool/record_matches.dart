@@ -9,7 +9,7 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 ///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
 ///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
-///         [--every-card] [--focus <card>,<card> [--with <card>,<card>]] [--head-starts] [--wrong]
+///         [--every-card] [--focus <card>,<card> [--with <card>,<card>]] [--head-starts] [--wrong] [--bot]
 ///         [--time]
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
@@ -112,6 +112,12 @@ void main(List<String> args) {
       ].any((kind) => written[other]!.contains('"kind":"$kind"')))
         other,
   ];
+  // Also what the bot's network reads at every step, and the moves that it
+  // chooses from, of which one is taken.
+  final network = args.contains('--bot')
+      ? BotNetwork.untrained(catalog.byId.keys)
+      : null;
+  final input = network == null ? null : NetworkInput(network, catalog);
   final writesLog = args.contains('--log');
   // Only plays, to measure how long the rules take.
   final timed = args.contains('--time');
@@ -126,6 +132,13 @@ void main(List<String> args) {
   line({
     'catalog': {...catalog.toJson(), 'rules': catalog.rules.toJson()},
     'writesLog': writesLog,
+    'bot': ?network == null
+        ? null
+        : {
+            'cards': network.cards,
+            'first': network.layout.first,
+            'second': network.layout.second,
+          },
   });
   var rng = SeededRng(int.parse(option('--seed') ?? '1'));
   int below(int max) {
@@ -269,7 +282,28 @@ void main(List<String> args) {
     for (var step = 0; step < 4000 && !state.isGameOver; step++) {
       final seat = state.waitsFor!;
       final legal = engine.legalActions(state, seat);
-      final action = legal[below(legal.length)];
+      // What a network in training chooses from, and what it is shown.
+      Map<String, Object?>? shown;
+      var choices = legal;
+      if (input != null) {
+        final free = PlanningBot.freeMoves(legal, state, catalog);
+        choices = PlanningBot.distinctMoves(state, seat, free, free.first);
+        input
+          ..readState(state, seat, seesAll: false)
+          ..readMoves(state, seat, choices, null);
+        shown = {
+          'moves': [for (final move in choices) move.toJson()],
+          'rows': input.rows.sublist(0, input.rowCount),
+          'dense': [...input.dense],
+          'moveStarts': [...input.moveStarts],
+          'moveFeatures': [...input.moveFeatures],
+          'moveAmounts': [...input.moveAmounts],
+        };
+        input.readState(state, seat, seesAll: true);
+        shown['allRows'] = input.rows.sublist(0, input.rowCount);
+        shown['allDense'] = [...input.dense];
+      }
+      final action = choices[below(choices.length)];
       // Moves that should be refused: this one by the other player, and two
       // that were right at some earlier point.
       final wrong = <Map<String, Object?>>[];
@@ -319,6 +353,7 @@ void main(List<String> args) {
           'legal': [for (final action in legal) action.toJson()],
           'action': action.toJson(),
           'wrong': ?wrong.isEmpty ? null : wrong,
+          'bot': ?shown,
           'state': dumpState(state, writesLog: writesLog),
         });
       }
