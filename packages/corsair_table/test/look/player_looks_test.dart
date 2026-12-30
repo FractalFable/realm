@@ -161,7 +161,11 @@ void main() {
       theirArrowColor: .green,
       isArrowAbove: true,
       aimColor: .white,
-      glow: .flames,
+      borders: {
+        .waiting: BorderLook(style: .ice, isSteady: true),
+        .counter: BorderLook(style: .waves),
+        .usable: BorderLook(style: .hearts, color: .gold),
+      },
       sparks: .ribbons,
       signs: {.energy: .coin, .chosen: .star},
       appColor: .rose,
@@ -231,6 +235,12 @@ void main() {
       'theirArrowColor': 4,
       'aimColor': 5,
       'glow': 'disco',
+      'borders': {
+        'waiting': {'style': 'disco', 'color': 'ultraviolet', 'steady': 1},
+        'counter': {'style': 4, 'color': 'ultraviolet'},
+        'usable': 7,
+        'hat': {'style': 'fire'},
+      },
       'sparks': 7,
       'signs': {'energy': 'hologram', 'target': 'coin', 'block': 4},
       'appColor': 'infrared',
@@ -276,6 +286,30 @@ void main() {
         ),
       );
     }
+  });
+
+  test('a border with its own colors has no other one', () {
+    const ice = BorderLook(style: .ice);
+    expect(ice.withColor(.own), ice);
+    const own = ArrowColor.own;
+    expect(() => BorderLook(color: own), throwsAssertionError);
+    final json = const PlayerLook().toJson()
+      ..['borders'] = {
+        'usable': {'style': 'ice', 'color': 'own'},
+      };
+    expect(
+      PlayerLook.fromJson(json),
+      const PlayerLook(borders: {.usable: ice}),
+    );
+  });
+
+  test('the glow of before is that of what waits', () {
+    final storage = MemoryAppStorage();
+    storage.texts['look'] = jsonEncode({'glow': 'flames'});
+    expect(
+      open(storage).look,
+      const PlayerLook(borders: {.waiting: BorderLook(style: .flames)}),
+    );
   });
 
   test('the one arrow of before is that of both sides', () {

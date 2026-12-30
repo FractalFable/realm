@@ -149,6 +149,13 @@ void main() {
     picked = leader.id;
     await tap(tester, 'add_leader');
     expect(find.text(leader.nameWithId), findsOneWidget);
+    // The page was scrolled to the button, and shows the start of the look.
+    final page = find.descendant(
+      of: find.byKey(const ValueKey('corsair_looks_page')),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(page.first).position;
+    expect((position.maxScrollExtent > 0, position.pixels), (true, 0));
     // It begins as the own side is, and has only what belongs to it.
     expect(looks.look.leaders, {
       number: const LeaderLook(
@@ -256,10 +263,11 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(looks.look.glow, GlowStyle.lights);
+    expect(looks.look.borderOf(.waiting), const BorderLook(style: .lights));
     for (final style in [...GlowStyle.values.skip(1), GlowStyle.lights]) {
       await tap(tester, 'glow_${style.name}');
-      expect(looks.look, PlayerLook(glow: style));
+      final look = BorderLook(style: style);
+      expect(looks.look, const PlayerLook().withBorder(.waiting, look));
       expect(
         tester
             .widget<WaitingRing>(
@@ -269,9 +277,88 @@ void main() {
               ),
             )
             .sample,
-        style,
+        look,
       );
     }
+  });
+
+  testWidgets('each place has its own border', (tester) async {
+    await open(tester);
+    // A border that moves all the time never settles.
+    Future<void> press(String name) async {
+      await tester.ensureVisible(_key(name));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(_key(name));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    // What waits always glows.
+    expect(_key('glow_plain'), findsNothing);
+    await press('border_usable');
+    expect(find.text('Thin line'), findsOneWidget);
+    // A thin line has no color and does not move.
+    expect(_key('border_steady'), findsNothing);
+    await press('glow_petals');
+    await press('border_steady');
+    await press('border_counter');
+    expect(find.text('Short bolts'), findsOneWidget);
+    await press('border_color_own');
+    await press('glow_quake');
+    await press('border_waiting');
+    await press('border_color_pink');
+    expect(
+      looks.look,
+      const PlayerLook(
+        borders: {
+          .usable: BorderLook(style: .petals, isSteady: true),
+          .counter: BorderLook(style: .quake),
+          .waiting: BorderLook(style: .lights, color: .pink),
+        },
+      ),
+    );
+    // And back to how the app comes.
+    await press('border_color_own');
+    await press('border_counter');
+    await press('glow_plain');
+    await press('border_usable');
+    // Its color and motion go with the style.
+    await press('glow_plain');
+    expect(looks.look, const PlayerLook());
+  });
+
+  testWidgets('what is held is a card once it has a border', (tester) async {
+    await open(tester);
+    Future<void> press(String name) async {
+      await tester.ensureVisible(_key(name));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(_key(name));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await press('border_energy');
+    expect(find.text('Loose pieces'), findsOneWidget);
+    expect(_key('border_steady'), findsNothing);
+    await press('glow_ice');
+    await press('border_color_blue');
+    expect(
+      looks.look,
+      const PlayerLook(
+        borders: {
+          .energy: BorderLook(style: .ice, color: .blue, isSteady: true),
+        },
+      ),
+    );
+    await press('glow_plain');
+    expect(looks.look, const PlayerLook());
+    // Nothing is held where a button gives it.
+    looks.look = const PlayerLook(energyGiving: .button);
+    await tester.pumpAndSettle();
+    expect(_key('border_energy'), findsNothing);
+    // What waits is shown instead, which has no loose pieces.
+    expect(_key('glow_plain'), findsNothing);
+    expect(_key('border_usable'), findsOneWidget);
   });
 
   testWidgets('a blocker has a shield until another shape is chosen', (
@@ -292,7 +379,10 @@ void main() {
           matching: find.byType(WaitingRing),
         ),
       );
-      expect((sample.shape, sample.sample), (shape, GlowStyle.flames));
+      expect(
+        (sample.shape, sample.sample),
+        (shape, const BorderLook(style: .flames)),
+      );
     }
   });
 

@@ -5,6 +5,7 @@ export 'src/cubit/checkpoint.dart';
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
 export 'src/look/app_look_options.dart' show AppLookOptions, StandardColor;
+export 'src/look/border_look.dart';
 export 'src/look/card_picture_actions.dart' show CardPictureActions;
 export 'src/look/card_picture_store.dart';
 export 'src/look/card_pictures.dart';

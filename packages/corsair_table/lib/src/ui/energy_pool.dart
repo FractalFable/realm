@@ -6,10 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../look/player_look.dart';
+import '../look/player_looks.dart';
 import '../sound/table_sound.dart';
 import 'edge_shapes.dart';
+import 'energy_card.dart';
 import 'energy_pool_art.dart';
 import 'table_effects.dart';
+import 'waiting_ring.dart';
 
 /// What is heard when Energy is taken from a pool of this look.
 TableSound takeSoundOf(EnergyGiving look) => switch (look) {
@@ -288,6 +291,13 @@ class const HeldEnergyLayer({
 
   static const _numberHeight = 36.0;
 
+  /// Of the border, if it has no color of its own.
+  static const glowColor = Color(0xFFFFD65A);
+
+  /// Of a pile, more cards would only be more edges.
+  static const _mostCards = 3;
+  static const _cardStep = 5.0;
+
   /// From one piece to the next, so that they just overlap.
   static const _step = 29.0;
 
@@ -346,6 +356,7 @@ class const HeldEnergyLayer({
             math.max(at.dy - 28 - around, around + _numberHeight),
           )
         : at;
+    final glow = LookScope.of(context).borderOf(.energy);
     final number = Container(
       key: const ValueKey('corsair_held_energy_count'),
       constraints: const BoxConstraints(minWidth: 36),
@@ -371,6 +382,7 @@ class const HeldEnergyLayer({
         ),
       ),
     );
+    if (glow.style != null) return _cards(context, page, pointer, number);
     return Stack(
       clipBehavior: .none,
       children: [
@@ -414,6 +426,78 @@ class const HeldEnergyLayer({
           )
         else
           Positioned(left: at.dx + 48, top: at.dy - 56, child: number),
+      ],
+    );
+  }
+
+  /// What is held as a pile of cards. It lies beside the mouse, so that what is
+  /// below it can be seen, or above the finger.
+  Widget _cards(
+    BuildContext context,
+    Size page,
+    HoldingPointer pointer,
+    Widget number,
+  ) {
+    final (:at, :isTouch) = pointer;
+    final isStill = MediaQuery.disableAnimationsOf(context);
+    final pool = this.pool;
+    final width = isTouch ? 58.0 : 84.0;
+    final height = EnergyCard.heightFor(width);
+    final reach = width * 0.16;
+    final shown = math.min(count, _mostCards);
+    // The last card, which is on top, is the one with the border.
+    final pile = _cardStep * (shown - 1);
+    // The number is on the upper right corner, and goes over it.
+    final above = reach + _numberHeight / 2;
+    final right = page.width - width - pile - 22;
+    final rightOfTouch = right - besides;
+    final place = isTouch
+        ? Offset(
+            (at.dx - width / 2).clamp(reach, math.max(reach, rightOfTouch)),
+            math.max(at.dy - 36 - height, above),
+          )
+        : Offset(
+            // On the other side of the mouse where there is no more room.
+            at.dx + 22 > right
+                ? math.max(reach, at.dx - 22 - width - pile)
+                : at.dx + 22,
+            (at.dy + 14).clamp(
+              above,
+              math.max(above, page.height - height - pile - reach),
+            ),
+          );
+    return Stack(
+      clipBehavior: .none,
+      children: [
+        for (var i = 0; i < shown; i++)
+          TweenAnimationBuilder<double>(
+            key: ValueKey('corsair_held_energy_card_$i'),
+            tween: Tween(begin: isStill || pool == null ? 1 : 0, end: 1),
+            duration: const Duration(milliseconds: 130),
+            curve: Curves.easeOut,
+            builder: (_, part, child) {
+              final goal = place + const Offset(1, 1) * (_cardStep * i);
+              final from = pool == null
+                  ? goal
+                  : pool.center - Offset(width / 2, height / 2);
+              final here = Offset.lerp(from, goal, part)!;
+              return Positioned(left: here.dx, top: here.dy, child: child!);
+            },
+            child: WaitingRing(
+              isOn: i == shown - 1,
+              place: .energy,
+              color: glowColor,
+              reach: reach,
+              corners: EnergyCard.cornersFor(width),
+              child: EnergyCard(look: look, width: width),
+            ),
+          ),
+        Positioned(
+          left: place.dx + width + pile - 60,
+          top: place.dy - _numberHeight / 2,
+          width: 80,
+          child: Center(child: number),
+        ),
       ],
     );
   }

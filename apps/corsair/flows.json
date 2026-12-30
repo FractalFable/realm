@@ -498,6 +498,16 @@
         "--tap",
         "corsair_look_glow_flames",
         "--tap",
+        "corsair_look_border_usable",
+        "--tap",
+        "corsair_look_glow_petals",
+        "--tap",
+        "corsair_look_border_color_pink",
+        "--tap",
+        "corsair_look_border_energy",
+        "--tap",
+        "corsair_look_glow_lightning",
+        "--tap",
         "corsair_look_block_card",
         "--tap",
         "corsair_look_sign_coin",
@@ -520,7 +530,9 @@
         "--expect",
         "(EX01-001)",
         "--expect",
-        "For the bot's attacks."
+        "For the bot's attacks.",
+        "--expect",
+        "Moves all the time"
       ]
     },
     {

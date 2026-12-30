@@ -1,23 +1,31 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../look/border_look.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import '../look/power.dart';
 import 'band_mesh.dart';
 import 'glow_paint.dart';
 
-/// A border around the [child] that the match waits for. It glows in the
-/// [GlowStyle] of the player again and again, so that it is noticed from the other end of the table. For
-/// people who want less motion, it shines evenly and stands still.
+/// A border around the [child] that the match waits for, or that can be used. It
+/// glows as the player chose for its [place], again and again, so that it is
+/// noticed from the other end of the table. For people who want less motion, it
+/// shines evenly and stands still.
 class const WaitingRing({
   required final Widget child,
 
   /// Whether the match waits. Without it, only the [child] is there.
   final bool isOn = true,
 
-  /// The color of the border, if it is not that of a question.
+  /// What the border is for.
+  final BorderPlace place = .waiting,
+
+  /// The color of the border, if it is not that of a question. For what is not
+  /// [BorderPlace.waiting], the player can have chosen another one.
   final Color? color,
 
   /// The corners of the [child].
@@ -30,54 +38,137 @@ class const WaitingRing({
   /// The shape of the light: the [child] itself, or a shield in front of it.
   final BlockShape shape = .card,
 
-  /// Shows this style, and not the one that the player chose.
-  final GlowStyle? sample,
+  /// Shows this, and not what the player chose.
+  final BorderLook? sample,
 
-  /// If it is there, it warns that a tap uses the [child] up. That looks the
-  /// same in every [GlowStyle], but each number has its sparks at other places.
-  final int? warning,
+  /// Each number has its sparks at other places.
+  final int seed = 0,
+
+  /// Whether it only shows one moment, because many are beside each other.
+  final bool isSample = false,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final color = this.color ?? context.colors.ember;
+    final look = sample ?? LookScope.of(context).borderOf(place);
+    final chosen = look.color;
+    final power = look.style?.power;
+    // A color that says something, such as whose turn it is, stays also if the
+    // player chose another one: that is for cards.
+    final own = color;
+    final says = own != null && place == .waiting;
+    final line = says
+        ? own
+        : chosen?.body ?? power?.color ?? own ?? context.colors.ember;
+    final tones = says
+        ? power?.tonesOf(own, Color.lerp(own, const Color(0xFFFFFFFF), 0.7)!)
+        : chosen == null
+        ? null
+        : power?.tonesOf(line, chosen.light);
+    Widget build(BuildContext context, ValueListenable<double>? seconds) {
+      // Without a clock, only the line of it is there.
+      CustomPaint glow(ValueListenable<double> seconds) => CustomPaint(
+        foregroundPainter: _GlowPainter(
+          style: look.style,
+          shape: shape,
+          seconds: seconds,
+          isSteady: look.isSteady,
+          color: line,
+          tones: tones,
+          corners: corners,
+          reach: reach,
+          seed: seed,
+        ),
+        child: child,
+      );
+      if (isOn && seconds != null) return glow(seconds);
+      _RingPainter? painter({required bool isBehind}) => isOn
+          ? _RingPainter(
+              color: line,
+              corners: corners,
+              reach: reach,
+              isBehind: isBehind,
+            )
+          : null;
+      return CustomPaint(
+        painter: reach > 0 ? painter(isBehind: true) : null,
+        foregroundPainter: painter(isBehind: false),
+        child: isOn && shape == .shield
+            ? glow(kAlwaysDismissedAnimation)
+            : child,
+      );
+    }
+
+    if (isSample) {
+      const moment = AlwaysStoppedAnimation(GlowPaint.beat / 2);
+      return build(context, moment);
+    }
+    if (look.isSteady) return SteadyClock(isOn: isOn, builder: build);
     return WaitingPulse(
       isOn: isOn,
       // A new color is news, so it does not wait for the next pulse.
-      news: this.color,
-      builder: (context, pulse) {
-        // Without a pulse, only the line of it is there.
-        CustomPaint glow(Animation<double> pulse) => CustomPaint(
-          foregroundPainter: _GlowPainter(
-            style: sample ?? LookScope.of(context).glow,
-            warning: warning,
-            shape: shape,
-            pulse: pulse,
-            color: color,
-            corners: corners,
-            reach: reach,
-          ),
-          child: child,
-        );
-        if (isOn && pulse != null) return glow(pulse);
-        _RingPainter? painter({required bool isBehind}) => isOn
-            ? _RingPainter(
-                color: color,
-                corners: corners,
-                reach: reach,
-                isBehind: isBehind,
-              )
-            : null;
-        return CustomPaint(
-          painter: reach > 0 ? painter(isBehind: true) : null,
-          foregroundPainter: painter(isBehind: false),
-          child: isOn && shape == .shield
-              ? glow(kAlwaysDismissedAnimation)
-              : child,
-        );
-      },
+      news: color,
+      builder: (context, pulse) =>
+          build(context, pulse?.drive(Tween(begin: 0, end: GlowPaint.beat))),
     );
   }
+}
+
+/// The seconds since something came that moves without a rest.
+class const SteadyClock({
+  /// Gets `null` when nothing should move, as that of [WaitingPulse].
+  required final Widget Function(
+    BuildContext context,
+    ValueListenable<double>? seconds,
+  )
+  builder,
+  final bool isOn = true,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<SteadyClock> createState() => _SteadyClockState();
+}
+
+class _SteadyClockState extends State<SteadyClock>
+    with SingleTickerProviderStateMixin {
+  final _seconds = ValueNotifier<double>(0);
+  late final _ticker = createTicker(
+    (time) => _seconds.value = time.inMicroseconds / 1e6,
+  );
+
+  void _sync() {
+    final runs = widget.isOn && !MediaQuery.disableAnimationsOf(context);
+    if (runs == _ticker.isActive) return;
+    if (runs) {
+      _seconds.value = 0;
+      _ticker.start();
+    } else {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(SteadyClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _seconds.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _ticker.isActive ? _seconds : null);
 }
 
 /// The beat of all that waits for the player: it runs from 0 to 1, and rests
@@ -105,7 +196,7 @@ class _WaitingPulseState extends State<WaitingPulse>
   late final AnimationController _pulse =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1800),
+        duration: Duration(milliseconds: (GlowPaint.beat * 1000).round()),
       )..addStatusListener((status) {
         if (!status.isCompleted) return;
         _timer?.cancel();
@@ -172,15 +263,20 @@ class _WaitingPulseState extends State<WaitingPulse>
 }
 
 class _GlowPainter({
-  required final GlowStyle style,
-  required final int? warning,
+  /// `null` for the bolts of a warning.
+  required final GlowStyle? style,
   required final BlockShape shape,
-  required final Animation<double> pulse,
+
+  /// Since the start of the beat, or since it came if it [isSteady].
+  required final ValueListenable<double> seconds,
+  required final bool isSteady,
   required final Color color,
+  required final PowerTones? tones,
   required final BorderRadius corners,
   required final double reach,
+  required final int seed,
 }) extends CustomPainter {
-  this : super(repaint: pulse);
+  this : super(repaint: seconds);
 
   // The places around the edge stay the same from frame to frame.
   GlowPaint? _glow;
@@ -192,34 +288,38 @@ class _GlowPainter({
     if (_size != size) {
       _size = size;
       final edge = corners.toRRect(Offset.zero & size);
-      _glow = switch (warning) {
-        final seed? => GlowPaint.warning(
+      _glow = switch (style) {
+        null => GlowPaint.warning(
           edge: edge,
           color: color,
           reach: reach,
           seed: seed,
         ),
-        null => GlowPaint(
+        final style => GlowPaint(
           style,
           shape: shape,
           edge: edge,
           color: color,
           reach: reach,
+          tones: tones,
+          seed: seed,
         ),
       };
     }
-    _glow!.paint(canvas, pulse.value);
+    _glow!.paintAfter(canvas, seconds.value, isSteady: isSteady);
   }
 
   @override
   bool shouldRepaint(_GlowPainter old) =>
       old.style != style ||
-      old.warning != warning ||
       old.shape != shape ||
-      old.pulse != pulse ||
+      old.seconds != seconds ||
+      old.isSteady != isSteady ||
       old.color != color ||
+      old.tones != tones ||
       old.corners != corners ||
-      old.reach != reach;
+      old.reach != reach ||
+      old.seed != seed;
 }
 
 /// The border while it stands still.

@@ -228,8 +228,8 @@ void main() {
                     ),
                   )
                   .firstOrNull
-                  ?.warning !=
-              null)
+                  ?.place ==
+              .counter)
             card.instanceId,
       ];
 

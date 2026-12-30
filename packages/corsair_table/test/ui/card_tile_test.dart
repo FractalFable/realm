@@ -1021,7 +1021,7 @@ void main() {
       final warning = find.bySemanticsLabel(RegExp('a tap uses it at once'));
       await _pumpTile(tester, inHand(onTap: () {}));
       expect(ring(tester).isOn, isTrue);
-      expect(ring(tester).warning, isNotNull);
+      expect(ring(tester).place, BorderPlace.counter);
       expect(ring(tester).color, CounterMark.bright);
       expect(warning, findsOneWidget);
       // All of a beat is painted.
@@ -1042,7 +1042,7 @@ void main() {
       ]) {
         await _pumpTile(tester, tile);
         expect(ring(tester).isOn, isFalse);
-        expect(ring(tester).warning, isNull);
+        expect(ring(tester).place, isNot(BorderPlace.counter));
         expect(warning, findsNothing);
         expect(
           _key('corsair_tile_counter_mark'),

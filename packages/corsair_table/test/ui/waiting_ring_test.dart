@@ -477,7 +477,7 @@ void main() {
     ) async {
       final picture = GlobalKey();
       final looks = PlayerLooks(MemoryAppStorage())
-        ..look = PlayerLook(glow: style);
+        ..look = PlayerLook(borders: {.waiting: BorderLook(style: style)});
       addTearDown(looks.dispose);
       await tester.pumpWidget(
         LookScope(
@@ -541,8 +541,19 @@ void main() {
       }
       // The middle stays free, but for a pale gleam over a card. What is cut off
       // stays empty.
-      final gleam = style == .waves && reach > 0 ? 110 : 0;
-      expect(late(100, 120), lessThanOrEqualTo(gleam));
+      // Lines of a ball turn over it, and a cut is as bright as light can be.
+      if (style == .room && reach > 0) {
+        var covered = 0;
+        for (var y = 60; y < 180; y++) {
+          for (var x = 60; x < 140; x++) {
+            if (late(x, y) > 40) covered++;
+          }
+        }
+        expect(covered / (120 * 80), lessThan(0.15));
+      } else {
+        final gleam = style == .waves && reach > 0 ? 110 : 0;
+        expect(late(100, 120), lessThanOrEqualTo(gleam));
+      }
       if (reach > 0) {
         expect(outsideEarly, greaterThan(0));
         expect(outsideLate, greaterThan(0));
@@ -682,7 +693,8 @@ void main() {
                 child: WaitingRing(
                   color: Color(warning == null ? 0xFF00C020 : 0xFFFF1F1F),
                   reach: 18,
-                  warning: warning,
+                  place: warning == null ? .waiting : .counter,
+                  seed: warning ?? 0,
                   child: const SizedBox(width: 100, height: 140),
                 ),
               ),
@@ -729,7 +741,8 @@ void main() {
             child: WaitingRing(
               color: Color(0xFFFF1F1F),
               reach: 18,
-              warning: 1,
+              place: .counter,
+              seed: 1,
               child: SizedBox(width: 100, height: 140),
             ),
           ),
@@ -756,5 +769,248 @@ void main() {
       before = after;
     }
     await tester.pumpWidget(const SizedBox());
+  });
+
+  /// What is seen of a ring in the look of [looks] or as the app comes.
+  Future<Uint8List> Function() showRing(
+    WidgetTester tester, {
+    required BorderPlace place,
+    required BorderLook look,
+    bool still = false,
+    int seed = 0,
+  }) {
+    final picture = GlobalKey();
+    final looks = PlayerLooks(MemoryAppStorage())
+      ..look = const PlayerLook().withBorder(place, look);
+    addTearDown(looks.dispose);
+    var isShown = false;
+    return () async {
+      if (!isShown) {
+        isShown = true;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: LookScope(
+              looks: looks,
+              child: Center(
+                child: RepaintBoundary(
+                  key: picture,
+                  child: Padding(
+                    padding: const EdgeInsets.all(40),
+                    child: WaitingRing(
+                      place: place,
+                      color: place == .waiting ? null : const Color(0xFF00C020),
+                      reach: 16,
+                      seed: seed,
+                      child: const SizedBox(width: 100, height: 140),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      return (await tester.runAsync(() async {
+        final image =
+            await (picture.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage();
+        final data = await image.toByteData();
+        image.dispose();
+        return data!.buffer.asUint8List();
+      }))!;
+    };
+  }
+
+  for (final style in GlowStyle.values.where((style) => style.power != null)) {
+    testWidgets('${style.name} moves with every frame and has no end', (
+      tester,
+    ) async {
+      final look = showRing(
+        tester,
+        place: .usable,
+        look: BorderLook(style: style, isSteady: true),
+      );
+      await look();
+      // Longer than several beats with their rests.
+      await tester.pump(const Duration(seconds: 7));
+      var before = await look();
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final after = await look();
+        expect(after, isNot(orderedEquals(before)), reason: 'frame $frame');
+        before = after;
+      }
+      // The frame that was already asked for is the last one.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  }
+
+  testWidgets('cards beside each other do not do the same at once', (
+    tester,
+  ) async {
+    final seen = <Uint8List>[];
+    for (final seed in [1, 2]) {
+      final look = showRing(
+        tester,
+        place: .usable,
+        look: const BorderLook(style: .rubber),
+        seed: seed,
+      );
+      await look();
+      await tester.pump(const Duration(milliseconds: 700));
+      seen.add(await look());
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(seen.first, isNot(orderedEquals(seen.last)));
+  });
+
+  testWidgets('a border that moves all the time follows the wish for less', (
+    tester,
+  ) async {
+    var isMoving = false;
+    Future<void> show({required bool still}) => tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(disableAnimations: still),
+        child: SteadyClock(
+          builder: (_, seconds) {
+            isMoving = seconds != null;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    for (final still in [false, true, false, true]) {
+      await show(still: still);
+      // The new clock is there at once, and not with the next change.
+      expect(isMoving, !still);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.binding.hasScheduledFrame, !still);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('without motion, a border of a power stands still', (
+    tester,
+  ) async {
+    for (final isSteady in [false, true]) {
+      final look = showRing(
+        tester,
+        place: .usable,
+        look: BorderLook(style: .fire, color: .blue, isSteady: isSteady),
+        still: true,
+      );
+      final before = await look();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      // In the color that was chosen, and not in that of the place.
+      const at = (110 * 180 + 42) * 4;
+      expect(before[at + 2], greaterThan(before[at + 1]));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  group('a card', () {
+    final card = catalog.manifest.cards.firstWhere(
+      (card) => card.type == .character && card.counter > 0,
+    );
+    Future<WaitingRing> ringOfCard(
+      WidgetTester tester,
+      PlayerLook look, {
+      CardCue cue = .play,
+      bool highlighted = true,
+      bool selected = false,
+      bool isUsedAtOnce = false,
+      bool isWaiting = false,
+    }) async {
+      final looks = PlayerLooks(MemoryAppStorage())..look = look;
+      addTearDown(looks.dispose);
+      await tester.pumpWidget(
+        LookScope(
+          looks: looks,
+          child: RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF00695C,
+            ),
+            home: Center(
+              child: BoardCardTile(
+                definition: card,
+                words: catalog.words,
+                cue: cue,
+                highlighted: highlighted,
+                selected: selected,
+                isUsedAtOnce: isUsedAtOnce,
+                isWaiting: isWaiting,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.widget(find.byType(WaitingRing));
+    }
+
+    final fire = const PlayerLook().withBorder(
+      .usable,
+      const BorderLook(style: .fire),
+    );
+
+    testWidgets('that can be used glows only if the player wants it', (
+      tester,
+    ) async {
+      expect((await ringOfCard(tester, const PlayerLook())).isOn, isFalse);
+      for (final cue in [CardCue.play, CardCue.attack, CardCue.target]) {
+        final ring = await ringOfCard(tester, fire, cue: cue);
+        expect((ring.isOn, ring.place), (true, BorderPlace.usable));
+      }
+      expect(
+        (await ringOfCard(tester, fire, highlighted: false)).isOn,
+        isFalse,
+      );
+      expect((await ringOfCard(tester, fire, selected: true)).isOn, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('that waits or is used at once has the border for that', (
+      tester,
+    ) async {
+      for (final look in [const PlayerLook(), fire]) {
+        final waiting = await ringOfCard(tester, look, isWaiting: true);
+        expect((waiting.isOn, waiting.place), (true, BorderPlace.waiting));
+        final block = await ringOfCard(tester, look, cue: .block);
+        expect((block.isOn, block.place), (true, BorderPlace.waiting));
+        final counter = await ringOfCard(
+          tester,
+          look,
+          cue: .counter,
+          isUsedAtOnce: true,
+        );
+        expect((counter.isOn, counter.place), (true, BorderPlace.counter));
+      }
+      // One that has to be confirmed has it only if the player chose a style.
+      final ice = fire.withBorder(.counter, const BorderLook(style: .ice));
+      for (final (look, place) in [
+        (fire, BorderPlace.usable),
+        (ice, BorderPlace.counter),
+      ]) {
+        final ring = await ringOfCard(tester, look, cue: .counter);
+        expect((ring.isOn, ring.place), (true, place));
+      }
+      final asked = await ringOfCard(
+        tester,
+        ice,
+        cue: .counter,
+        isWaiting: true,
+      );
+      expect((asked.isOn, asked.place), (true, BorderPlace.waiting));
+      const plain = PlayerLook();
+      expect((await ringOfCard(tester, plain, cue: .counter)).isOn, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }
