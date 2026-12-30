@@ -745,9 +745,7 @@ void main() {
       expect(fixed(), before);
       final error = tester.getRect(_key('corsair_error_banner'));
       expect(error.right, lessThan(before.first.left));
-      if (counterBox.evaluate().isNotEmpty) {
-        expect(error.overlaps(tester.getRect(counterBox)), isFalse);
-      }
+      expect(error.overlaps(tester.getRect(counterBox)), isFalse);
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
     });
   }
