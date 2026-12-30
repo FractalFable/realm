@@ -20,7 +20,6 @@ import '../look/player_looks.dart';
 import '../sharing/match_sharing.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
-import 'acting_border.dart';
 import 'action_log_sheet.dart';
 import 'arrange_cards.dart';
 import 'attack_arrow.dart';
@@ -42,6 +41,7 @@ import 'life_area.dart';
 import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
+import 'priority_mark.dart';
 import 'reactions.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
@@ -1188,13 +1188,18 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                           ],
                         ),
                         Positioned.fill(
-                          child: ActingBorder(
+                          child: PriorityMark(
                             seat: active.actingSeat,
                             bottomSeat: active.bottomSeat,
                             top: open.contains(active.topSeat)
                                 ? OpenHand.heightFor(metrics)
                                 : 0,
                             boardHeight: height,
+                            edge: edge,
+                            isChoosing:
+                                _drag.attack != null ||
+                                active.selectedAttackerInstanceId != null ||
+                                _askedOf(active) is SelectTargetsPrompt,
                           ),
                         ),
                       ],
@@ -1999,6 +2004,7 @@ class _BoardZoneSection extends StatelessWidget {
       width: sideWidth,
       height: pileHeight,
       top: topOfTrash,
+      isTinted: look.priority == .spotlight,
       onPressed: () => unawaited(
         showTrashViewerDialog(
           context,
@@ -2144,7 +2150,7 @@ class _BoardZoneSection extends StatelessWidget {
     );
 
     // The half of whoever has the turn is lit up. Who has to act now is another
-    // question, and ActingBorder answers it. Over a design, it is a veil:
+    // question, and PriorityMark answers it. Over a design, it is a veil:
     // thinner there, and thicker the less the player wants to see of the mat.
     final ground = isActiveSeat
         ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!

@@ -190,6 +190,37 @@ enum GlowStyle(final String label, [final Power? power]) {
   music('Music', .music),
 }
 
+/// How it looks who has to act, and how that goes over to the other player. The
+/// first one is how the app comes.
+enum PriorityStyle(final String label) {
+  /// Light on the board of the player who acts. The other board is dark.
+  spotlight('Spotlight'),
+
+  /// Two sparks burn one border down and draw the other one.
+  lights('Light runs over'),
+
+  /// A brush draws the border.
+  ink('Ink stroke'),
+
+  /// The border turns over like a page.
+  page('Turn the page'),
+
+  /// The border snaps shut in the middle and bursts out on the other side.
+  clash('Clash'),
+
+  /// Four corners leap over.
+  corners('Corner clamps'),
+
+  /// A cut breaks one border and closes the other one.
+  cut('Sword cut'),
+
+  /// The border burns.
+  fire('Fire'),
+
+  /// Two lines slide over.
+  lines('Sliding lines'),
+}
+
 /// Which shape the glow has around a card that can block. The first one is how
 /// the app comes.
 enum BlockShape(final String label) {
@@ -617,6 +648,9 @@ class const PlayerLook({
   /// The shape of the border around a card that can block.
   final BlockShape blockShape = .shield,
 
+  /// How it looks who has to act.
+  final PriorityStyle priority = .spotlight,
+
   /// The particles over a card that the player can use.
   final SparkStyle sparks = .colors,
 
@@ -673,6 +707,7 @@ class const PlayerLook({
     },
     borders: _readBorders(json),
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
+    priority: PriorityStyle.values.asNameMap()[json['priority']] ?? .spotlight,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     signs: {
       if (json['signs'] case final _Json kept)
@@ -739,6 +774,7 @@ class const PlayerLook({
         place.name: look.toJson(),
     },
     'blockShape': blockShape.name,
+    'priority': priority.name,
     'sparks': sparks.name,
     'signs': {
       for (final MapEntry(key: sign, value: style) in signs.entries)
@@ -888,6 +924,7 @@ class const PlayerLook({
     ArrowColor? aimColor,
     Map<BorderPlace, BorderLook>? borders,
     BlockShape? blockShape,
+    PriorityStyle? priority,
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
     EnergyGiving? energyGiving,
@@ -912,6 +949,7 @@ class const PlayerLook({
     aimColor: aimColor ?? this.aimColor,
     borders: borders ?? this.borders,
     blockShape: blockShape ?? this.blockShape,
+    priority: priority ?? this.priority,
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
     energyGiving: energyGiving ?? this.energyGiving,
@@ -940,6 +978,7 @@ class const PlayerLook({
       other.aimColor == aimColor &&
       mapEquals(other.borders, borders) &&
       other.blockShape == blockShape &&
+      other.priority == priority &&
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
       other.energyGiving == energyGiving &&
@@ -969,6 +1008,7 @@ class const PlayerLook({
         Object.hash(key, value),
     ]),
     blockShape,
+    priority,
     sparks,
     Object.hashAllUnordered(signs.values),
     energyGiving,

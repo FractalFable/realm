@@ -496,6 +496,8 @@
         "--tap",
         "corsair_look_arrow_color_blue",
         "--tap",
+        "corsair_look_priority_cut",
+        "--tap",
         "corsair_look_glow_flames",
         "--tap",
         "corsair_look_border_usable",

@@ -13,6 +13,8 @@ import '../ui/counter_mark.dart';
 import '../ui/energy_card.dart';
 import '../ui/energy_pool.dart';
 import '../ui/energy_pool_art.dart';
+import '../ui/priority_mark.dart';
+import '../ui/priority_paint.dart';
 import '../ui/waiting_ring.dart';
 import 'app_look_options.dart';
 import 'border_look.dart';
@@ -64,6 +66,9 @@ class _LooksPageState extends State<_LooksPage> {
   /// Which border is being changed.
   BorderPlace _place = .waiting;
 
+  /// How often the player has chosen how it looks who has to act.
+  int _shifts = 0;
+
   /// What is being added now, or what went wrong with it.
   LookKind? _adding;
   ({LookKind kind, String text})? _problem;
@@ -93,8 +98,12 @@ class _LooksPageState extends State<_LooksPage> {
       _leader == null ? _look : _look.withSideLook(_part, isMine: true);
 
   /// An attack of the side that is being changed.
-  Widget get _preview =>
-      _Preview(look: _sample, isAiming: _isAiming, isMyAttack: _isMine);
+  Widget get _preview => _Preview(
+    look: _sample,
+    isAiming: _isAiming,
+    isMyAttack: _isMine,
+    shifts: _shifts,
+  );
 
   void _choose(LookKind kind, LookDesign? design) {
     setState(() => _problem = null);
@@ -476,6 +485,31 @@ class _LooksPageState extends State<_LooksPage> {
                 _looks.look = _look.copyWith(isArrowAbove: value),
           ),
           ..._signs(context, soft),
+          _heading(context, 'Who has to act'),
+          Text(
+            'What you see on the side of the player who acts, and how it goes '
+            'over to the other side. Choose one to see it in the preview.',
+            style: soft,
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final style in PriorityStyle.values)
+                _Tile(
+                  id: 'corsair_look_priority_${style.name}',
+                  label: 'Who has to act: ${style.label}',
+                  text: style.label,
+                  size: const Size(150, 72),
+                  isChosen: _look.priority == style,
+                  onPressed: () {
+                    setState(() => _shifts++);
+                    _looks.look = _look.copyWith(priority: style);
+                  },
+                  child: _PrioritySample(style),
+                ),
+            ],
+          ),
           _heading(context, 'Borders'),
           ..._borders(context),
           _heading(context, 'Blockers'),
@@ -994,6 +1028,41 @@ class const _SignSample(final SignStyle style, {required final String word})
   );
 }
 
+/// Two small boards, while it goes over from the upper to the lower one.
+class const _PrioritySample(final PriorityStyle style) extends StatelessWidget {
+  /// When most of it can be seen.
+  double get _moment => switch (style) {
+    .spotlight => 0.6,
+    .lights => 0.5,
+    .ink => 0.62,
+    .page => 0.36,
+    .clash => 0.45,
+    .corners => 0.4,
+    .cut => 0.42,
+    .fire => 0.72,
+    .lines => 0.5,
+  };
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: LayoutBuilder(
+      builder: (context, box) => CustomPaint(
+        size: box.biggest,
+        painter: PriorityPainter(
+          style: style,
+          isBottom: true,
+          shift: AlwaysStoppedAnimation(_moment),
+          boardHeight: box.maxHeight / 2,
+          top: 0,
+          colors: priorityColorsOf(context, style),
+          pixel: 1 / MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A card that glows. Only one [isMoving], because there are many of them.
 class const _GlowSample(
   final BorderLook look, {
@@ -1095,6 +1164,10 @@ class const _Preview({
 
   /// Whether the player attacks, and not the opponent.
   required final bool isMyAttack,
+
+  /// With each new number, it shows how it goes over to the other player, and
+  /// back.
+  required final int shifts,
 }) extends StatefulWidget {
   @override
   State<_Preview> createState() => _PreviewState();
@@ -1105,7 +1178,32 @@ class _PreviewState extends State<_Preview> {
   final _attacker = GlobalKey();
   final _target = GlobalKey();
 
+  /// Until the other player has acted.
+  Timer? _shift;
+
   PlayerLook get look => widget.look;
+
+  @override
+  void didUpdateWidget(_Preview old) {
+    super.didUpdateWidget(old);
+    if (widget.shifts == old.shifts) return;
+    if (_shift case final shift?) {
+      // It goes back now, in the new style.
+      shift.cancel();
+      _shift = null;
+      return;
+    }
+    _shift = Timer(
+      const Duration(milliseconds: 1500),
+      () => setState(() => _shift = null),
+    );
+  }
+
+  @override
+  void dispose() {
+    _shift?.cancel();
+    super.dispose();
+  }
 
   /// Where the card with [key] is on the table.
   Rect? _rectOf(GlobalKey key) {
@@ -1149,6 +1247,14 @@ class _PreviewState extends State<_Preview> {
                             child: _half(context, box.maxHeight / 2, isMine),
                           ),
                       ],
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, box) => PriorityMark(
+                      // The side that is shown acts.
+                      seat: widget.isMyAttack == (_shift == null) ? .p1 : .p2,
+                      bottomSeat: .p1,
+                      boardHeight: box.maxHeight / 2,
                     ),
                   ),
                   AttackArrow(
