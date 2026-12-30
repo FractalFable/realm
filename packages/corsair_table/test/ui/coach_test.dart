@@ -347,6 +347,31 @@ void main() {
     });
   }
 
+  testWidgets('stays in its place in a battle, also beside a message', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      at: (state) => state.waitsFor == .p1 && state.battle?.step == .counter,
+    );
+    await say(tester, adviceTo('do not counter'));
+    List<Rect> fixed() => [
+      tester.getRect(_key(_line)),
+      tester.getRect(_key('corsair_battle_banner')),
+    ];
+    final before = fixed();
+    await table.submitAction(const PlayCardAction(handInstanceId: 'nothing'));
+    await settle(tester);
+    expect(_key('corsair_error_banner'), findsOneWidget);
+    expect(fixed(), before);
+    final error = tester.getRect(_key('corsair_error_banner'));
+    expect(error.overlaps(before.first), isFalse);
+    await tester.tap(_key('corsair_dismiss_error'));
+    await settle(tester);
+    expect(_key('corsair_error_banner'), findsNothing);
+    expect(fixed(), before);
+  });
+
   testWidgets('is there without an end where its words have no room', (
     tester,
   ) async {

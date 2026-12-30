@@ -732,7 +732,7 @@ void main() {
           greaterThan(before.last.right),
         );
       }
-      // So is a message of the match before it.
+      // So is a message of the match, which can be read and moves nothing.
       await battle(counter: 2000);
       final counterBefore = tester.getRect(counterBox);
       repo.emit(
@@ -746,7 +746,11 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(fixed(), before);
       final error = tester.getRect(_key('corsair_error_banner'));
-      expect(error.right, lessThan(before.first.left));
+      expect(error.width, greaterThanOrEqualTo(150));
+      expect(error.right, lessThan(size.width));
+      if (size.width > 1000) {
+        expect(error.left, greaterThan(before.last.right));
+      }
       expect(tester.getRect(counterBox), counterBefore);
       expect(error.overlaps(counterBefore), isFalse);
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);

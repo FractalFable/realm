@@ -564,6 +564,8 @@ class const _TableEdges({
     hasCardButtons: true,
   );
 
+  bool get _hasChosen => _chosen.handCard != null || _chosen.boardCard != null;
+
   /// The middle line of a battle, and while the opponent acts. The powers, what
   /// is needed, and the button to skip each have a place that depends only on
   /// the page. What comes and goes is before and after them, where it moves none
@@ -584,7 +586,7 @@ class const _TableEdges({
       ),
     ];
     final chosen = _chosen;
-    final hasChosen = chosen.handCard != null || chosen.boardCard != null;
+    final hasChosen = _hasChosen;
     final sides = status.powers;
     final caption = sides == null ? _caption(context) : null;
     Widget place(
@@ -891,7 +893,8 @@ class const _TableEdges({
                 final hasCoach =
                     coach != null &&
                     (notices.isEmpty ||
-                        !isFixed && (caption == null || box.maxWidth >= 1000));
+                        caption == null ||
+                        box.maxWidth >= 1000);
                 final start = places.start;
                 return Stack(
                   children: [
@@ -904,18 +907,21 @@ class const _TableEdges({
                         child: Center(child: asOnPage(coach!)),
                       ),
                     if (isFixed) ...[
+                      ..._fixedLine(context, places),
+                      // On top, because it goes away with a tap. Its button is
+                      // always at the end of the line.
                       if (told.isNotEmpty)
                         Positioned(
-                          left: places.notice.left,
-                          width: places.notice.width,
+                          right: 0,
+                          width: places.noticeWidth(hasButtons: _hasChosen),
                           top: 0,
                           bottom: 0,
                           child: FittedBox(
                             fit: .scaleDown,
-                            alignment: .centerLeft,
+                            alignment: .centerRight,
                             child: SizedBox(
                               width: math.max(
-                                places.notice.width,
+                                places.noticeWidth(hasButtons: _hasChosen),
                                 told.length * _noticeLeast,
                               ),
                               height: band,
@@ -923,7 +929,6 @@ class const _TableEdges({
                             ),
                           ),
                         ),
-                      ..._fixedLine(context, places),
                     ] else
                       Positioned(
                         left: hasCoach ? start : 0,
@@ -1020,24 +1025,18 @@ class const _LinePlaces(
     width: _skipWidth * _scale,
   );
 
-  double get _roomBefore => math.max(0, _fixedLeft - gap - start);
-
-  /// Before all that is fixed, for the smaller boxes of a battle. Without a
-  /// coach, some of it is always kept for a [notice], which then moves none.
-  ({double left, double width}) get before {
-    final width = _roomBefore * (hasCoach ? 1 : 0.6);
-    return (left: start + _roomBefore - width, width: width);
-  }
-
-  /// For what the match has to say during a battle: in place of the coach, or
-  /// else at the start of the line.
-  ({double left, double width}) get notice => hasCoach
-      ? coach
-      : (left: 0, width: math.max(0, _roomBefore - before.width - 8));
+  /// Before all that is fixed, for the smaller boxes of a battle.
+  ({double left, double width}) get before =>
+      (left: start, width: math.max(0, _fixedLeft - gap - start));
 
   /// Behind all that is fixed.
   ({double left, double width}) get after {
     final left = _fixedLeft + _fixedWidth * _scale + gap;
     return (left: left, width: math.max(0, width - left));
   }
+
+  /// How much of the end of the line is for what the match has to say during a
+  /// battle. The buttons for a chosen card keep their room, if there is enough.
+  double noticeWidth({required bool hasButtons}) =>
+      math.max(_TableEdges._noticeLeast, after.width - (hasButtons ? 360 : 0));
 }
