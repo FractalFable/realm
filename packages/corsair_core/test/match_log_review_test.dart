@@ -208,27 +208,21 @@ void main() {
     final log = play(1);
     final states = review.replay(log);
     final record = log.record.toJson();
-    var chosen = 0;
+    // The first Character of the second player goes to the right.
+    final chosen = states.indexWhere((s) => s.p2.characters.isNotEmpty) - 1;
     final placed = changed(log, {
       'record': {
         ...record,
         'actions': [
           for (final (i, entry) in log.record.actions.indexed)
             switch (entry.action) {
-              PlayCardAction(:final handInstanceId)
-                  when entry.actor == .p2 &&
-                      states[i + 1].p2.characters.length >
-                          states[i].p2.characters.length =>
+              PlayCardAction(:final handInstanceId) when i == chosen =>
                 ReplayActionEntry(
                   seq: entry.seq,
                   actor: entry.actor,
                   action: PlayCardAction(
                     handInstanceId: handInstanceId,
-                    spot: (chosen++).isEven
-                        ? states[i].p2.firstFreeSpot
-                        : [4, 3, 2, 1, 0].firstWhere(
-                            (spot) => states[i].p2.characterOn(spot) == null,
-                          ),
+                    spot: 4,
                   ),
                 ).toJson(),
               _ => entry.toJson(),
@@ -236,8 +230,9 @@ void main() {
         ],
       },
     });
-    expect(chosen, greaterThan(0));
-    expect(review.replay(placed), hasLength(states.length));
+    final again = review.replay(placed);
+    expect(again, hasLength(states.length));
+    expect(again[chosen + 1].p2.characterSpots, [4]);
     expect(review.otherMoves(placed, seats: {.p2}), isEmpty);
   });
 
