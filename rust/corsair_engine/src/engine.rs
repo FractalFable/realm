@@ -270,9 +270,7 @@ impl<'a> Engine<'a> {
             }]),
         });
         if !rules.chooses_turn_order {
-            let mut next = state;
-            next.unseen().sequence -= 1;
-            return Ok(self.logged(next, |next| self.advance(self.start_with(next, decider))));
+            return Ok(self.logged(state, |next| self.advance(self.start_with(next, decider))));
         }
         Ok(state)
     }

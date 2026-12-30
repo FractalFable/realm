@@ -111,9 +111,14 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
   builds one deck with many copies of a card, the cards that it names
   (`--with` adds more), under a Leader that it asks for, against a deck that
   removes cards.
-- The one that is left cannot happen in Dart either: the card would trash
-  itself to stay in play, and `costs.dart` refuses that ("A card cannot be
-  trashed to keep itself in play").
+- The one that was left then could not happen in Dart either: the card would
+  trash itself to stay in play, and Dart refused that. Since then a card can
+  pay with itself, and one use of an ability saves all cards that leave
+  together. Rust has both: 5,600 matches were the same afterwards, 1,500 of
+  them built around the 62 cards of the owner's pack with such an ability.
+- A match under rules without a choice of who goes first started one count
+  of `sequence` behind Dart. No pack in use has such rules. Fixed, and 500
+  matches of the owner's pack with that rule turned off were the same.
 - A rule changed on purpose in Rust was reported at once, with its place.
 
 With `--bot`, what the network reads was the same at every step of 19,800
@@ -127,8 +132,8 @@ with head starts with 2 of 4), and 63,320 decisions in 280 matches with the
 trained bot of the owner's pack on the real decks, with 3, 6 and 18 guesses
 of 8 moves.
 
-With `--log`, the log was the same word for word at 325,087 steps of
-2,000 matches: with the real decks, with decks of every card, with head
+With `--log`, the log was the same word for word at 2,130,687 steps of
+13,300 matches: with the real decks, with decks of every card, with head
 starts, and with moves that are not allowed. 43 of the 45 kinds of entries
 came up. The two that did not are for abilities that would start each other
 forever, and for a change of Energy that fits no other sentence.

@@ -261,11 +261,29 @@ pub struct PendingTrigger {
     pub once_per_turn: bool,
     pub optional: bool,
     pub saves: Option<Iid>,
+    /// The others that would leave with `saves` and stay, too.
+    pub saves_too: Vec<Iid>,
     pub delayed: bool,
     pub is_next: bool,
 }
 
 impl PendingTrigger {
+    /// All cards that stay in play if this resolves, except one that pays
+    /// for it.
+    pub fn all_saved(&self) -> Vec<Iid> {
+        self.saves.into_iter().chain(self.saves_too.iter().copied()).collect()
+    }
+
+    /// Whether `other` is the same ability and does the same. One that does
+    /// something with the card that it saves does not, for another card.
+    pub fn does_the_same_as(&self, other: &PendingTrigger) -> bool {
+        self.source == other.source
+            && self.source_card == other.source_card
+            && self.ability_id == other.ability_id
+            && self.costs.iter().map(Cost::to_json).eq(other.costs.iter().map(Cost::to_json))
+            && steps_json(&self.effects) == steps_json(&other.effects)
+    }
+
     pub fn as_next(&self) -> PendingTrigger {
         PendingTrigger { is_next: true, ..self.clone() }
     }
@@ -290,6 +308,7 @@ impl PendingTrigger {
             once_per_turn: false,
             optional: false,
             saves: None,
+            saves_too: Vec::new(),
             delayed: self.delayed,
             is_next: self.is_next,
         }
@@ -320,6 +339,9 @@ impl PendingTrigger {
         }
         if let Some(saves) = self.saves {
             json.insert("saves".into(), saves.text().into());
+        }
+        if !self.saves_too.is_empty() {
+            json.insert("savesToo".into(), J::Array(self.saves_too.iter().map(|id| id.text().into()).collect()));
         }
         if self.delayed {
             json.insert("delayed".into(), true.into());
@@ -370,17 +392,21 @@ impl PendingRemoval {
         }
     }
 
-    pub fn offering(&self, key: &str) -> PendingRemoval {
+    /// This removal after the replacements `keys` were offered.
+    pub fn offering(&self, keys: &[String]) -> PendingRemoval {
         let mut next = self.clone();
-        if !next.offered.iter().any(|known| known == key) {
-            next.offered.push(key.to_string());
+        for key in keys {
+            if !next.offered.contains(key) {
+                next.offered.push(key.clone());
+            }
         }
         next
     }
 
-    pub fn sparing(&self, id: Iid) -> PendingRemoval {
+    /// This removal without the cards `ids`, which stay in play.
+    pub fn sparing(&self, ids: &[Iid]) -> PendingRemoval {
         let mut next = self.clone();
-        next.target_ids.retain(|other| *other != id);
+        next.target_ids.retain(|other| !ids.contains(other));
         next
     }
 }

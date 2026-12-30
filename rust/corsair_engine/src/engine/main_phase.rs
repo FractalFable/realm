@@ -143,7 +143,7 @@ impl Engine<'_> {
         for condition in &ability.conditions {
             crate::seen_part!("condition", condition.to_json());
         }
-        let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects, None);
+        let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects);
         next = self.pay_costs(next, actor, &card, &ability.costs);
         next = self.log(next, |_| Entry {
             source: Some(card.id),
@@ -174,6 +174,6 @@ impl Engine<'_> {
         if !state.conditions_met(actor, &ability.conditions, self.catalog, card.id) {
             return cannot(AbilityUnavailable, "Ability conditions are not met.".into());
         }
-        self.can_pay_costs(state, actor, card, &ability.costs, None)
+        self.can_pay_costs(state, actor, card, &ability.costs)
     }
 }

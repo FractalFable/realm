@@ -1202,6 +1202,7 @@ impl Engine<'_> {
             once_per_turn: false,
             optional: false,
             saves: None,
+            saves_too: Vec::new(),
             delayed: true,
             is_next: false,
         }
