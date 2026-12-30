@@ -14,6 +14,22 @@ import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_stats_panel.dart';
 
+bool _isRightSize(int total, GameRules rules) =>
+    total >= rules.minDeckSize && total <= rules.maxDeckSize;
+
+/// What keeps the deck from being legal, without a wrong number of cards. The
+/// number says that itself, and a message for it would move the deck while
+/// people add cards.
+List<DeckValidationIssue> deckIssuesBesideSize(
+  DeckBuilderReady state,
+  CardCatalog catalog,
+) => [
+  for (final issue in state.validationIssues)
+    if (_isRightSize(state.totalMainDeckCards, catalog.rules) ||
+        issue.code != .wrongMainDeckSize)
+      issue,
+];
+
 /// The open deck: its Leader, its cost curve, and all of its cards. Everything
 /// else about it is behind a button.
 class DeckPanel extends StatelessWidget {
@@ -60,6 +76,9 @@ class DeckPanel extends StatelessWidget {
     // A little less, or rounding puts the last one on the next line.
     final tileWidth = (room - _gap * (columns - 1)) / columns - 0.01;
 
+    final total = state.totalMainDeckCards;
+    final issues = deckIssuesBesideSize(state, catalog);
+
     return ListView(
       key: const ValueKey('corsair_decks_deck_panel'),
       padding: const .fromLTRB(16, 12, 16, 24),
@@ -71,9 +90,9 @@ class DeckPanel extends StatelessWidget {
           art: art,
           onPickLeader: onPickLeader,
         ),
-        if (!state.isLegal) ...[
+        if (issues.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _Issues(issues: state.validationIssues),
+          _Issues(issues: issues),
         ],
         const SizedBox(height: 12),
         DeckCostCurveChart(
@@ -82,6 +101,12 @@ class DeckPanel extends StatelessWidget {
           costCounts: state.costCurve(catalog),
           totalCards: state.totalMainDeckCards,
           showsDetails: false,
+          size: _DeckSize(
+            total: total,
+            needed: catalog.rules.deckSizeLabel,
+            isRight: _isRightSize(total, catalog.rules),
+          ),
+          counterCounts: computeDeckStats(state.entries, catalog).counterCounts,
           action: Semantics(
             identifier: 'corsair_decks_stats_button',
             child: RealmButton.quiet(
@@ -344,7 +369,32 @@ class _LeaderBanner extends StatelessWidget {
       ).ignore();
 }
 
-/// What keeps the deck from being legal.
+/// How many cards the deck has of those it needs, red while that is wrong.
+class const _DeckSize({
+  required final int total,
+  required final String needed,
+  required final bool isRight,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label:
+          '$total ${total == 1 ? 'card' : 'cards'} in the deck, '
+          '${isRight ? 'as it should be' : 'must be $needed'}',
+      excludeSemantics: true,
+      child: Text(
+        '$total/$needed',
+        key: const ValueKey('corsair_decks_deck_size'),
+        style: texts.name.copyWith(color: isRight ? null : colors.danger),
+      ),
+    );
+  }
+}
+
+/// What else keeps the deck from being legal.
 class _Issues extends StatelessWidget {
   const _Issues({required this.issues});
 

@@ -150,6 +150,8 @@ class DeckCostCurveChart extends StatelessWidget {
     required this.totalCards,
     this.words = const GameWords(),
     this.showsDetails = true,
+    this.size,
+    this.counterCounts,
     this.action,
     super.key,
   });
@@ -159,6 +161,12 @@ class DeckCostCurveChart extends StatelessWidget {
 
   /// Whether the total, the peak, and the tempo mix are there, too.
   final bool showsDetails;
+
+  /// How full the deck is, beside the title.
+  final Widget? size;
+
+  /// How many cards have each counter, shown under the bars if it is there.
+  final Map<int, int>? counterCounts;
 
   /// Beside the title, such as a button for more.
   final Widget? action;
@@ -204,7 +212,14 @@ class DeckCostCurveChart extends StatelessWidget {
               alignment: .spaceBetween,
               crossAxisAlignment: .center,
               children: [
-                Text('Cost Curve', style: texts.name),
+                Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: .center,
+                  children: [
+                    Text('Cost Curve', style: texts.name),
+                    ?size,
+                  ],
+                ),
                 Wrap(
                   spacing: 8,
                   crossAxisAlignment: .center,
@@ -305,9 +320,63 @@ class DeckCostCurveChart extends StatelessWidget {
                 ),
               ],
             ],
+            if (counterCounts case final counts?)
+              Padding(
+                padding: const .only(top: 4),
+                child: _Counters(cards: counts, word: words.counter),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How many cards a deck has with each counter, also with none.
+class const _Counters({
+  required final Map<int, int> cards,
+
+  /// What the game calls it.
+  required final String word,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    // The usual ones, also if the deck has none of them yet.
+    final counts = {0: 0, 1000: 0, 2000: 0, ...cards};
+    return Row(
+      spacing: 6,
+      children: [
+        for (final counter in counts.keys.toList()..sort())
+          Expanded(
+            child: Semantics(
+              container: true,
+              label:
+                  '${counts[counter]} '
+                  '${counts[counter] == 1 ? 'card' : 'cards'} with '
+                  '${counter == 0 ? 'no $word' : '$word +$counter'}',
+              excludeSemantics: true,
+              child: Container(
+                key: ValueKey('corsair_decks_counter_$counter'),
+                padding: const .all(4),
+                decoration: BoxDecoration(
+                  color: colors.sunken,
+                  borderRadius: .circular(4),
+                ),
+                child: Column(
+                  children: [
+                    Text('${counts[counter]}', style: texts.label),
+                    Text(
+                      counter == 0 ? 'No $word' : '$word +$counter',
+                      textAlign: .center,
+                      style: texts.tiny,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
