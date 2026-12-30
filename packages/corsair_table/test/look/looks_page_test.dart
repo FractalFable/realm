@@ -6,6 +6,7 @@ import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/card_sparks.dart';
 import 'package:corsair_table/src/ui/custom_frame.dart';
+import 'package:corsair_table/src/ui/priority_mark.dart';
 import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -359,6 +360,39 @@ void main() {
     // What waits is shown instead, which has no loose pieces.
     expect(_key('glow_plain'), findsNothing);
     expect(_key('border_usable'), findsOneWidget);
+  });
+
+  testWidgets('who has to act can be shown in every style', (tester) async {
+    await open(tester);
+    expect(looks.look.priority, PriorityStyle.spotlight);
+    PriorityMark mark() => tester.widget(find.byType(PriorityMark));
+    for (final style in [
+      ...PriorityStyle.values.skip(1),
+      PriorityStyle.spotlight,
+    ]) {
+      final tile = _key('priority_${style.name}');
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pump();
+      expect(looks.look, PlayerLook(priority: style));
+      // The preview shows how it goes over, and back.
+      expect(mark().seat, PlayerSeat.p2);
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpAndSettle();
+      expect(mark().seat, PlayerSeat.p1);
+    }
+    // A second choice at once is seen, too.
+    await tester.tap(_key('priority_spotlight'));
+    await tester.pump();
+    expect(mark().seat, PlayerSeat.p2);
+    await tester.tap(_key('priority_lights'));
+    await tester.pump();
+    expect(mark().seat, PlayerSeat.p1);
+    await tester.pumpAndSettle();
+    // It is on the side that is shown.
+    await tap(tester, 'theirs');
+    expect(mark().seat, PlayerSeat.p2);
   });
 
   testWidgets('a blocker has a shield until another shape is chosen', (
