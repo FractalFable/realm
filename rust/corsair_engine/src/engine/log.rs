@@ -8,7 +8,8 @@
 //! differently because of that, and none did in the matches of `PARITY.md`:
 //!
 //! - Dart takes a new mark, with the random numbers as they are now, also
-//!   when it made new lists that hold the same (a shuffle of one card). Here
+//!   when it made new lists that hold the same (a shuffle of two or more
+//!   cards that leaves them in the order they had). Here
 //!   the old mark stays, so a card that goes to the deck afterwards, before
 //!   anything else changes, is not said to be on top or at the bottom.
 //! - A card that is in a pile and also shown in a prompt counts as moved in
