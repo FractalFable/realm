@@ -107,6 +107,53 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('the button to skip stays in its place, also in a battle', (
+    tester,
+  ) async {
+    final cubit = await start();
+    addTearDown(cubit.close);
+    await pump(tester, cubit);
+    final places = <Rect>{};
+    var battles = 0;
+    var others = 0;
+    for (var i = 0; i < 400 && (battles < 3 || others == 0); i++) {
+      final active = tableOf(cubit);
+      final skip = _key('corsair_skip_opponent');
+      if (active.opponentActing) {
+        if (skip.evaluate().isNotEmpty) {
+          places.add(tester.getRect(skip));
+          active.projectedState.battle == null ? others++ : battles++;
+        }
+      } else if (active.projectedState.pendingPrompt != null) {
+        await cubit.submitAction(
+          const ResolveLifeTriggerAction(activateTrigger: false),
+        );
+      } else if (active.projectedState.battle?.step == .block) {
+        await cubit.submitAction(const DeclareBlockerAction());
+      } else if (active.projectedState.battle?.step == .counter) {
+        await cubit.submitAction(const PassCounterStepAction());
+      } else if (active.projectedState
+          case ProjectedGameState(:final p1, :final p2, turnNumber: > 2)
+          when !p1.leader.rested) {
+        // The bot answers an attack step by step, too.
+        await cubit.submitAction(
+          DeclareAttackAction(
+            attackerInstanceId: p1.leader.instanceId,
+            targetInstanceId: p2.leader.instanceId,
+          ),
+        );
+      } else {
+        await cubit.endTurn();
+      }
+      await tester.pump(_interval ~/ 4);
+    }
+    expect(battles, greaterThan(0));
+    expect(others, greaterThan(0));
+    expect(places, hasLength(1));
+    cubit.skipOpponentSteps();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the rest of the steps can be skipped', (tester) async {
     final cubit = await start();
     addTearDown(cubit.close);
@@ -415,6 +462,8 @@ void main() {
               CardMoved(:final from, :final to, :final style) =>
                 '${from.id}>${to.id} ${style.name}',
               EnergyAttached(:final to) => 'energy>${to.id}',
+              EnergyMoved(:final seat, :final move) =>
+                '${seat.name} energy ${move.isGain ? '+' : '-'}${move.amount}',
               AttackEnded(:final target, :final landed) =>
                 'attack ${target.id} $landed',
               TurnPassed(:final seat, :final another) =>

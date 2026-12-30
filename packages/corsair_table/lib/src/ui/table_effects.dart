@@ -8,6 +8,8 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/revealed_cards.dart';
 import '../cubit/table_state.dart';
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'attack_arrow.dart';
 import 'band_mesh.dart';
@@ -16,6 +18,7 @@ import 'card_picker.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';
 import 'effect_text.dart';
+import 'energy_moves.dart';
 import 'life_moves.dart';
 import 'table_zones.dart';
 
@@ -38,6 +41,9 @@ extension type const TablePlace._(String id) {
 
   /// A place for a Character on the side at the bottom, from the left.
   new spot(int index) : id = 'spot:$index';
+
+  /// The picture of [new energy], where there is one.
+  new energyArt(PlayerSeat seat) : id = 'energyArt:${seat.name}';
 
   /// Both boards together, as much of them as can be seen.
   const new boards() : id = 'boards';
@@ -83,6 +89,12 @@ final class const CardMoved({
 final class const EnergyAttached({
   required final PlayerSeat seat,
   required final TablePlace to,
+}) extends TableEffect;
+
+/// A player got Energy from its deck, or returned some to it.
+final class const EnergyMoved({
+  required final PlayerSeat seat,
+  required final EnergyMove move,
 }) extends TableEffect;
 
 /// An attack ended at [target]: it [landed], or it was fended off.
@@ -175,6 +187,8 @@ List<TableEffect> tableEffectsBetween(
   return [
     ?_blowBetween(before, after),
     for (final seat in PlayerSeat.values)
+      ?_energyBetween(before.boardOf(seat), after.boardOf(seat)),
+    for (final seat in PlayerSeat.values)
       if (newHandsBetween(before, after).contains(seat))
         ..._handOf(after.boardOf(seat))
       else
@@ -263,6 +277,27 @@ AttackEnded? _blowBetween(ProjectedGameState before, ProjectedGameState after) {
   return landed || fendedOff
       ? AttackEnded(seat: seat, target: .card(target), landed: landed)
       : null;
+}
+
+EnergyMoved? _energyBetween(
+  ProjectedPlayerBoard before,
+  ProjectedPlayerBoard after,
+) {
+  final gained = before.energyDeck - after.energyDeck;
+  if (gained == 0) return null;
+  final active = after.activeEnergy - before.activeEnergy;
+  final rested = after.restedEnergy - before.restedEnergy;
+  return EnergyMoved(
+    seat: after.seat,
+    move: EnergyMove(
+      isGain: gained > 0,
+      amount: gained.abs(),
+      isRested: gained > 0
+          ? rested > 0 && active <= 0
+          : rested < 0 && active >= 0,
+      left: after.energyDeck,
+    ),
+  );
 }
 
 List<CardInstance> _inPlay(ProjectedPlayerBoard board) => [
@@ -600,7 +635,9 @@ class _TableEffectsState extends State<TableEffects> {
     _settleDrag(before, after);
     if (before.projectedState.matchId != after.projectedState.matchId) {
       // They would cover the new match.
-      _running.removeWhere((widget) => widget is _ToRead);
+      _running.removeWhere(
+        (widget) => widget is _ToRead || widget is _EnergyShow,
+      );
       _nextReveals.clear();
       if (isBeforeFirstTurn(after)) {
         _showOpening();
@@ -623,7 +660,9 @@ class _TableEffectsState extends State<TableEffects> {
         isWatched: after.mode == .replay,
       ))
         // Those that were missed would cover the match one after the other.
-        if (effect is! CardsRevealed || !before.reconnecting) effect,
+        if (effect is! CardsRevealed && effect is! EnergyMoved ||
+            !before.reconnecting)
+          effect,
     ];
     final isNewHand = newHandsBetween(
       before.projectedState,
@@ -653,7 +692,9 @@ class _TableEffectsState extends State<TableEffects> {
             to,
           ],
           AttackEnded(:final target) => [target],
-          TurnPassed() || CardsRevealed() => const <TablePlace>[],
+          TurnPassed() ||
+          CardsRevealed() ||
+          EnergyMoved() => const <TablePlace>[],
         },
     };
     final rects = {
@@ -798,6 +839,38 @@ class _TableEffectsState extends State<TableEffects> {
               key: UniqueKey(),
               from: start.center,
               to: end.center,
+              onDone: _onDone,
+            ),
+          );
+        case EnergyMoved(:final seat, :final move):
+          final energy = _rectOf(.energy(seat));
+          if (energy == null) continue;
+          final isMine = seat == widget.active.bottomSeat;
+          // The one before it shows a number that is not true any more.
+          _running.removeWhere(
+            (widget) => widget is _EnergyShow && widget.seat == seat,
+          );
+          _running.add(
+            _EnergyShow(
+              key: UniqueKey(),
+              seat: seat,
+              move: move,
+              boardNow: () => widget.active.projectedState.boardOf(seat),
+              places: EnergyMovePlaces(
+                energy: energy,
+                picture: _rectOf(.energyArt(seat)),
+                side: Rect.fromLTRB(
+                  boards.left,
+                  isMine ? boards.center.dy : boards.top,
+                  boards.right,
+                  isMine ? boards.bottom : boards.center.dy,
+                ),
+                isMine: isMine,
+              ),
+              deckLabel: '${widget.catalog.words.energy} deck',
+              delay: effects.any((effect) => effect is TurnPassed)
+                  ? _TurnBanner.fades
+                  : .zero,
               onDone: _onDone,
             ),
           );
@@ -1315,6 +1388,51 @@ class const _FlyingEnergy({
   );
 }
 
+/// Energy that comes out of its deck or goes back, as the player chose to see it.
+class const _EnergyShow({
+  required final PlayerSeat seat,
+  required final EnergyMove move,
+  required final EnergyMovePlaces places,
+
+  /// The player can use some of it while this is shown.
+  required final ValueGetter<ProjectedPlayerBoard> boardNow,
+  required final String deckLabel,
+  required final Duration delay,
+  required final ValueChanged<Widget> onDone,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final PlayerLook(energyMoves: style, energyGiving: look) = LookScope.of(
+      context,
+    );
+    return _Once(
+      delay: delay,
+      duration: EnergyMovePainter.timeOf(style),
+      onDone: () => onDone(this),
+      builder: (context, t) {
+        final board = boardNow();
+        final attached = _inPlay(board)
+            .fold(0, (sum, card) => sum + card.attachedEnergy);
+        return Positioned.fill(
+          child: CustomPaint(
+            painter: EnergyMovePainter(
+              style: style,
+              move: move,
+              active: board.activeEnergy,
+              total: board.activeEnergy + board.restedEnergy + attached,
+              places: places,
+              look: look,
+              deckLabel: deckLabel,
+              progress: t,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// A ring that bursts where an attack landed, or a shield where it did not.
 class const _Blow({
   required final Rect place,
@@ -1380,6 +1498,10 @@ class const _TurnBanner({
 }) extends StatelessWidget {
   static const time = Duration(milliseconds: 1600);
 
+  /// When it starts to fade away.
+  static final Duration fades = time * _fadesAt;
+  static const _fadesAt = 0.72;
+
   @override
   Widget build(BuildContext context) {
     final size = math
@@ -1407,7 +1529,7 @@ class const _TurnBanner({
       builder: (context, t) => Positioned.fromRect(
         rect: boards,
         child: Opacity(
-          opacity: _part(t, 0, 0.14) - _part(t, 0.72, 1),
+          opacity: _part(t, 0, 0.14) - _part(t, _fadesAt, 1),
           child: Stack(
             fit: .expand,
             children: [
@@ -1421,7 +1543,7 @@ class const _TurnBanner({
                 scale:
                     1.7 -
                     0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
-                    0.15 * _part(t, 0.72, 1, Curves.easeIn),
+                    0.15 * _part(t, _fadesAt, 1, Curves.easeIn),
                 child: Center(
                   child: FittedBox(
                     fit: .scaleDown,

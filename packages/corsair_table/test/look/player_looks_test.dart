@@ -69,6 +69,18 @@ void main() {
     }
   });
 
+  test('how new Energy looks is kept, and is the first one by default', () {
+    for (final style in EnergyMoveStyle.values) {
+      final storage = MemoryAppStorage();
+      open(storage).look = PlayerLook(energyMoves: style);
+      expect(open(storage).look.energyMoves, style);
+    }
+    for (final kept in [null, 'something else', 3]) {
+      final json = const PlayerLook().toJson()..['energyMoves'] = kept;
+      expect(PlayerLook.fromJson(json).energyMoves, EnergyMoveStyle.bang);
+    }
+  });
+
   test('for what one tap is enough is kept for each choice', () {
     for (final choice in TapChoice.values) {
       final storage = MemoryAppStorage();

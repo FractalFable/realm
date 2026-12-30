@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/cubit/coach_cubit.dart';
 import 'package:corsair_table/src/ui/coach.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -345,6 +346,74 @@ void main() {
       expect(widths.last, greaterThan(widths.first * 0.75), reason: '$widths');
     });
   }
+
+  for (final (size, textScale) in const [
+    (Size(700, 600), 1.0),
+    (Size(700, 600), 1.3),
+    (Size(1024, 768), 1.0),
+    (Size(1280, 720), 1.0),
+    (Size(1920, 945), 1.0),
+  ]) {
+    testWidgets(
+      'gives way to a message in a battle on $size with text × $textScale',
+      (tester) async {
+        await show(
+          tester,
+          size: size,
+          textScale: textScale,
+          at: (state) =>
+              state.waitsFor == .p1 && state.battle?.step == .counter,
+        );
+        await say(tester, adviceTo('do not counter'));
+        Rect battle() => tester.getRect(_key('corsair_battle_banner'));
+        final battleBefore = battle();
+        final lineBefore = tester.getRect(_key(_line));
+        await table.submitAction(
+          const PlayCardAction(handInstanceId: 'nothing'),
+        );
+        await settle(tester);
+        final error = tester.getRect(_key('corsair_error_banner'));
+        final natural = tester.getSize(_key('corsair_error_banner')).width;
+        expect(error.width / natural, greaterThan(0.95));
+        expect(error.right, lessThan(battleBefore.left));
+        expect(battle(), battleBefore);
+        await tester.tap(_key('corsair_dismiss_error'));
+        await settle(tester);
+        expect(_key('corsair_error_banner'), findsNothing);
+        expect(battle(), battleBefore);
+        expect(tester.getRect(_key(_line)), lineBefore);
+      },
+    );
+  }
+
+  testWidgets('is there without an end where its words have no room', (
+    tester,
+  ) async {
+    await show(tester, at: isMainTurn);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: table),
+            BlocProvider(
+              create: (_) => CoachCubit(
+                table: table,
+                open: (_) => coach,
+                storage: storage,
+              ),
+            ),
+          ],
+          child: Center(
+            child: SizedBox(width: 58, child: CoachLine(table: shown())),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(_key(_line), findsOneWidget);
+  });
 
   testWidgets('says so if it fails, and when the match is over', (
     tester,

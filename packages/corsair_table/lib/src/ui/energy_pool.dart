@@ -37,6 +37,7 @@ class const EnergyPool({
   /// How large the picture is, and what to find it by.
   required final Size size,
   required final GlobalKey artKey,
+  required final TablePlace artPlace,
 
   /// Takes one, and says whether another one may follow. `null` while Energy
   /// cannot be given.
@@ -194,10 +195,13 @@ class _EnergyPoolState extends State<EnergyPool> {
                       child: SizedBox.fromSize(
                         key: widget.artKey,
                         size: widget.size,
-                        child: EnergyPoolArt(
-                          look: widget.look,
-                          count: widget.count,
-                          total: widget.total,
+                        child: EffectAnchor(
+                          place: widget.artPlace,
+                          child: EnergyPoolArt(
+                            look: widget.look,
+                            count: widget.count,
+                            total: widget.total,
+                          ),
                         ),
                       ),
                     ),
