@@ -6,7 +6,7 @@ publish = false
 description = "The rules of Corsair in Rust. Not in use: packages/corsair_core says what is right."
 
 [dependencies]
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [profile.release]
 opt-level = 3
