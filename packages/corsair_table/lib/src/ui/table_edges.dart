@@ -293,9 +293,6 @@ class const _TableEdges({
   /// have to fit.
   static const _noticeLeast = 150.0;
 
-  /// What a notice leaves for the smaller boxes of a battle.
-  static const _extrasRoom = 240.0;
-
   /// Whether a board is so low that all beside it has to be smaller.
   bool get _isTight => middle < 280;
 
@@ -570,12 +567,8 @@ class const _TableEdges({
   /// The middle line of a battle, and while the opponent acts. The powers, what
   /// is needed, and the button to skip each have a place that depends only on
   /// the page. What comes and goes is before and after them, where it moves none
-  /// of them. The smaller boxes are at [before].
-  List<Widget> _fixedLine(
-    BuildContext context,
-    _LinePlaces places, {
-    required ({double left, double width}) before,
-  }) {
+  /// of them.
+  List<Widget> _fixedLine(BuildContext context, _LinePlaces places) {
     const outcomeKey = ValueKey('corsair_battle_outcome_badge');
     const counterKey = ValueKey('corsair_battle_counter_badge');
     final badges = status.badges.whereType<_HeaderBadge>();
@@ -608,7 +601,7 @@ class const _TableEdges({
     return [
       if (sides != null && extras.isNotEmpty)
         place(
-          before,
+          places.before,
           .centerRight,
           Row(
             spacing: _LinePlaces.gap,
@@ -899,19 +892,7 @@ class const _TableEdges({
                     coach != null &&
                     (notices.isEmpty ||
                         !isFixed && (caption == null || box.maxWidth >= 1000));
-                final start = places.before.left;
-                // In a battle, a notice is where the coach is, or else before
-                // the powers, beside the smaller boxes. Both get smaller where
-                // there is little room.
-                final sharesRoom = told.isNotEmpty && coach == null;
-                final before = places.before;
-                final extrasRoom =
-                    before.width >= told.length * _noticeLeast + _extrasRoom + 8
-                    ? _extrasRoom
-                    : before.width * 0.4;
-                final noticeRoom = coach != null
-                    ? places.coach.width
-                    : math.max(0, before.width - extrasRoom - 8).toDouble();
+                final start = places.start;
                 return Stack(
                   children: [
                     if (hasCoach)
@@ -925,8 +906,8 @@ class const _TableEdges({
                     if (isFixed) ...[
                       if (told.isNotEmpty)
                         Positioned(
-                          left: 0,
-                          width: noticeRoom,
+                          left: places.notice.left,
+                          width: places.notice.width,
                           top: 0,
                           bottom: 0,
                           child: FittedBox(
@@ -934,7 +915,7 @@ class const _TableEdges({
                             alignment: .centerLeft,
                             child: SizedBox(
                               width: math.max(
-                                noticeRoom,
+                                places.notice.width,
                                 told.length * _noticeLeast,
                               ),
                               height: band,
@@ -942,16 +923,7 @@ class const _TableEdges({
                             ),
                           ),
                         ),
-                      ..._fixedLine(
-                        context,
-                        places,
-                        before: sharesRoom
-                            ? (
-                                left: before.width - extrasRoom,
-                                width: extrasRoom,
-                              )
-                            : before,
-                      ),
+                      ..._fixedLine(context, places),
                     ] else
                       Positioned(
                         left: hasCoach ? start : 0,
@@ -1024,8 +996,9 @@ class const _LinePlaces(
         .toDouble(),
   );
 
-  double get _start => hasCoach ? coach.width + 8 : 0;
-  double get _room => width - _start;
+  /// Where what is not the coach starts.
+  double get start => hasCoach ? coach.width + 8 : 0;
+  double get _room => width - start;
 
   /// On a narrow page, all that is fixed gets smaller, so that there is still
   /// room on both sides of it.
@@ -1036,7 +1009,7 @@ class const _LinePlaces(
       math.min(110, _room * (hasCoach ? 0.06 : 0.1));
 
   /// The middle of the page, or of what the coach leaves.
-  double get _fixedLeft => _start + (_room - _fixedWidth * _scale) / 2;
+  double get _fixedLeft => start + (_room - _fixedWidth * _scale) / 2;
 
   /// The powers of a battle and what is needed, or what is asked.
   ({double left, double width}) get words =>
@@ -1047,9 +1020,20 @@ class const _LinePlaces(
     width: _skipWidth * _scale,
   );
 
-  /// Before all that is fixed.
-  ({double left, double width}) get before =>
-      (left: _start, width: math.max(0, _fixedLeft - gap - _start));
+  double get _roomBefore => math.max(0, _fixedLeft - gap - start);
+
+  /// Before all that is fixed, for the smaller boxes of a battle. Without a
+  /// coach, some of it is always kept for a [notice], which then moves none.
+  ({double left, double width}) get before {
+    final width = _roomBefore * (hasCoach ? 1 : 0.6);
+    return (left: start + _roomBefore - width, width: width);
+  }
+
+  /// For what the match has to say during a battle: in place of the coach, or
+  /// else at the start of the line.
+  ({double left, double width}) get notice => hasCoach
+      ? coach
+      : (left: 0, width: math.max(0, _roomBefore - before.width - 8));
 
   /// Behind all that is fixed.
   ({double left, double width}) get after {

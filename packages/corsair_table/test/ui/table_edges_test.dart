@@ -670,6 +670,7 @@ void main() {
     (Size(1920, 945), PlayerSeat.p2),
     (Size(1280, 720), PlayerSeat.p2),
     (Size(1024, 768), PlayerSeat.p2),
+    (Size(700, 600), PlayerSeat.p2),
   ]) {
     testWidgets('nothing in a battle moves what is fixed, $by at $size', (
       tester,
@@ -733,6 +734,7 @@ void main() {
       }
       // So is a message of the match before it.
       await battle(counter: 2000);
+      final counterBefore = tester.getRect(counterBox);
       repo.emit(
         MatchActionRejectedMessage(
           code: .wrongPhase,
@@ -745,7 +747,8 @@ void main() {
       expect(fixed(), before);
       final error = tester.getRect(_key('corsair_error_banner'));
       expect(error.right, lessThan(before.first.left));
-      expect(error.overlaps(tester.getRect(counterBox)), isFalse);
+      expect(tester.getRect(counterBox), counterBefore);
+      expect(error.overlaps(counterBefore), isFalse);
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
     });
   }
