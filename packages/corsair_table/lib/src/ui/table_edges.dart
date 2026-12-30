@@ -631,7 +631,12 @@ class const _TableEdges({
     final isTurn = status.key == const ValueKey('corsair_turn_status');
     if (isTurn && !hasChosen && status.badges.isEmpty) return null;
     final colors = context.colors;
-    final foreground = colors.ink;
+    // As the buttons on the card that asks.
+    final look = switch (status.colors) {
+      final colors? => CardButtonLook.of(colors),
+      null => null,
+    };
+    final foreground = look?.ink ?? colors.ink;
     final texts = context.texts;
     final title = isTurn && inHand != null
         ? catalog.require(inHand.cardId).nameWithId
@@ -641,10 +646,13 @@ class const _TableEdges({
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: InkPlate(
         isWaiting: status.isWaiting,
-        accent: switch (status.tone) {
-          .asked || .battle || .safe => status.tone.ringIn(context),
-          .quiet || .own || .over => colors.brand,
-        },
+        fills: look?.fills,
+        accent:
+            look?.edge.withValues(alpha: 1) ??
+            switch (status.tone) {
+              .asked || .battle || .safe => status.tone.ringIn(context),
+              .quiet || .own || .over => colors.brand,
+            },
         child: Row(
           key: isTurn ? null : status.key,
           mainAxisSize: .min,

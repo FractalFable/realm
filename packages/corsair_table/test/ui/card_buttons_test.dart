@@ -875,6 +875,59 @@ void main() {
     expect(fills('corsair_use_ability'), yes);
   });
 
+  testWidgets('the question about a card has the colors of the card', (
+    tester,
+  ) async {
+    InkPlate paper() => tester.widget<InkPlate>(
+      find
+          .ancestor(
+            of: _key('corsair_prompt_step_title'),
+            matching: find.byType(InkPlate),
+          )
+          .first,
+    );
+    Color words() =>
+        tester.widget<Text>(_key('corsair_prompt_step_title')).style!.color!;
+    const wide = Size(1920, 945);
+    // On the board, and gone from it.
+    for (final card in [character, start.p1.deck.first]) {
+      final look = CardButtonLook.of(catalog.require(card.cardId).colors);
+      for (final prompt in [
+        mayUse(card),
+        if (card == character) choose(['Yes', 'No']),
+      ]) {
+        await pump(tester, prompt: prompt, size: wide);
+        expect(paper().fills, look.fills);
+        expect(words(), look.ink);
+        expect(paper().isWaiting, card != character);
+      }
+    }
+
+    // Two abilities of one card, and then of two cards.
+    final second = start.p1.deck.firstWhere(
+      (card) =>
+          card.cardId != character.cardId &&
+          catalog.require(card.cardId).type == .character,
+    );
+    for (final other in [character, second]) {
+      await pump(
+        tester,
+        prompt: ConfirmAbilityPrompt(
+          mayUse(character).trigger,
+          others: [mayUse(other).trigger],
+        ),
+        characters: [character, second],
+        size: wide,
+      );
+      expect(
+        paper().fills,
+        other == character
+            ? CardButtonLook.of(catalog.require(character.cardId).colors).fills
+            : isNull,
+      );
+    }
+  });
+
   test('buttons have the colors of their card, and words that can be read', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance() + 0.05, b.computeLuminance() + 0.05);

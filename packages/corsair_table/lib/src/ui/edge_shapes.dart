@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show PointMode;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -63,6 +64,9 @@ class const InkPlate({
   required final Widget child,
   required final Color accent,
   final Color color = InkColors.ink,
+
+  /// From the left to the right, instead of the [color].
+  final List<Color>? fills,
   final bool isWaiting = false,
   final EdgeInsets padding = const .symmetric(horizontal: 18, vertical: 4),
   final _Cut _cut = _free,
@@ -259,6 +263,7 @@ class const InkPlate({
       painter: _PlatePainter(
         pulse: pulse,
         color: color,
+        fills: fills,
         accent: accent,
         cut: _cut,
         below: _below,
@@ -346,6 +351,7 @@ class const InkButton({
 class _PlatePainter({
   required final Animation<double>? pulse,
   required final Color color,
+  required final List<Color>? fills,
   required final Color accent,
   required final _Cut cut,
   required final _Cut? below,
@@ -375,7 +381,12 @@ class _PlatePainter({
         ..drawPath(path, Paint()..color = accent);
       if (grown > 0) canvas.drawPath(path, _line(accent, 2 * grown));
     }
-    canvas.drawPath(shape(cut), Paint()..color = color);
+    final paint = Paint()..color = color;
+    if (fills case final fills?) {
+      paint.shader = LinearGradient(colors: fills)
+          .createShader(Offset.zero & size);
+    }
+    canvas.drawPath(shape(cut), paint);
   }
 
   // A tap beside the cards still reaches the table.
@@ -386,6 +397,7 @@ class _PlatePainter({
   bool shouldRepaint(_PlatePainter old) =>
       old.pulse != pulse ||
       old.color != color ||
+      !listEquals(old.fills, fills) ||
       old.accent != accent ||
       old.cut != cut ||
       old.below != below ||
