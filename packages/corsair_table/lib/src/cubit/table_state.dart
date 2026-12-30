@@ -96,7 +96,10 @@ final class const TableActive({
   /// next step after the last one is their next move.
   final bool replayGoesOn = false,
   final bool replayPlaying = false,
-  final int replaySpeed = 1,
+
+  /// How many steps auto-play makes in the time of one, see
+  /// `TableCubit.replaySpeeds`.
+  final num replaySpeed = 1,
   final TableLegalHints? legalHints,
 
   /// Whether the steps of the bot are being shown, one after another. The match
@@ -235,7 +238,7 @@ final class const TableActive({
     ReplayRecord? replayRecord,
     bool? replayGoesOn,
     bool? replayPlaying,
-    int? replaySpeed,
+    num? replaySpeed,
     TableLegalHints? legalHints,
     bool? opponentActing,
     MatchRematchMessage? rematch,

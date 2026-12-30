@@ -1267,13 +1267,18 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Toggles replay playback speed between `1x` and `2x`.
+  /// How fast a replay can play, in the order in which
+  /// [toggleReplaySpeed] goes through them.
+  static const List<num> replaySpeeds = [1, 2, 0.5];
+
+  /// Plays a replay at the next of [replaySpeeds].
   void toggleReplaySpeed() {
     final current = state;
     if (current is! TableActive || current.mode != .replay) {
       return;
     }
-    final nextSpeed = current.replaySpeed == 1 ? 2 : 1;
+    final next = replaySpeeds.indexOf(current.replaySpeed) + 1;
+    final nextSpeed = replaySpeeds[next % replaySpeeds.length];
     emit(current.copyWith(replaySpeed: nextSpeed));
     if (current.replayPlaying) {
       _scheduleReplayTick(nextSpeed);
@@ -1340,7 +1345,7 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  void _scheduleReplayTick(int speed) {
+  void _scheduleReplayTick(num speed) {
     _stopReplayTimer();
     final intervalMs = (replayStepInterval.inMilliseconds / speed).round();
     final interval = Duration(milliseconds: intervalMs < 1 ? 1 : intervalMs);

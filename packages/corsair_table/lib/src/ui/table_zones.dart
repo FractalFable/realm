@@ -45,6 +45,9 @@ class const TableMetrics._({
 
     /// For how many hands there has to be room.
     int hands = 1,
+
+    /// How narrow a card may get before the table scrolls instead.
+    double? minCardWidth,
   }) {
     // Beside the Characters, or in a row of their own: Life, the Leader, the
     // Stage, and the two piles.
@@ -56,7 +59,7 @@ class const TableMetrics._({
       final rows = stacked ? 4 : 2;
       // The lines around the boards, and the edges of the hand.
       final height = room.height - 22 - (rows + 1 + hands) * gap;
-      final least = (isPhone ? 48 : 56) * grow;
+      final least = (minCardWidth ?? (isPhone ? 48 : 56)) * grow;
       // Life and the piles are narrower than a card, but not too narrow.
       // The line before the Characters lies between two gaps.
       final line = places > 0 ? gap + ZoneDivider.width : 0;

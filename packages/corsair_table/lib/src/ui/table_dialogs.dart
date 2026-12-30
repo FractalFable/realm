@@ -474,6 +474,7 @@ Future<void> showShortcutsHelpDialog(
       ('← / →', 'Step Replay backward / forward'),
       ('Shift ← / →', 'Go to the turn before / after in a Replay'),
       ('P', 'Play / Pause Replay'),
+      ('F', 'Only the cards, while you watch'),
       // The app has it, and so do browsers there.
       if (defaultTargetPlatform == .windows) ('F11', 'Fullscreen on or off'),
     ];

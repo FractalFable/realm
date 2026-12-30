@@ -1,3 +1,4 @@
+import 'package:corsair_table/corsair_table.dart' show WholeScreenScope;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,8 @@ import 'package:realm_core/realm_core.dart';
 import 'src/app_version.dart';
 import 'src/app_window.dart';
 import 'src/corsair_start.dart';
+import 'src/whole_screen/open_browser_screen.dart'
+    if (dart.library.js_interop) 'src/whole_screen/open_browser_screen_web.dart';
 
 /// Where the server is: at `API_BASE_URL`, or where the page came from. An app
 /// that is no page looks for one on this computer. If there is none, it works
@@ -45,12 +48,15 @@ Future<void> main() async {
   runApp(
     AppWindowScope(
       window: window,
-      child: CorsairStart(
-        config: config,
-        storage: storage,
-        session: session,
-        opening: opening,
-        openApi: openApi,
+      child: WholeScreenScope(
+        screen: window ?? openBrowserScreen(),
+        child: CorsairStart(
+          config: config,
+          storage: storage,
+          session: session,
+          opening: opening,
+          openApi: openApi,
+        ),
       ),
     ),
   );

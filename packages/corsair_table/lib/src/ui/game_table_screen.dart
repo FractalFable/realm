@@ -49,12 +49,14 @@ import 'table_treasures.dart';
 import 'table_zones.dart';
 import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
+import 'whole_screen.dart';
 
 part 'energy_giving.dart';
 part 'energy_holding.dart';
 part 'table_bars.dart';
 part 'table_edges.dart';
 part 'tap_choices.dart';
+part 'watch_view.dart';
 
 /// Dragging active Energy onto an own Leader or Character. How high up on the
 /// card it is let go says how much of it the card gets.
@@ -328,7 +330,7 @@ class _ActivePlaymat extends StatefulWidget {
 }
 
 class _ActivePlaymatState extends State<_ActivePlaymat>
-    with _EnergyHolding, _TapChoices {
+    with _EnergyHolding, _TapChoices, _WatchView {
   final List<String> _pendingMultiTargets = [];
   int? _lastPromptSequence;
 
@@ -499,6 +501,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
             _onAllEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
         const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyF, includeRepeats: false):
+            _onWatchViewShortcut,
         const SingleActivator(LogicalKeyboardKey.escape): _onEscapeShortcut,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _onReplayStepShortcut(-1),
@@ -553,6 +557,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   @override
   double _widthBesidesTable(Size page) {
     if (!TableMetrics.hasRail(page)) return 0;
+    if (_onlyCards) return _WatchEdge.columnWidth;
     // Nothing else may be here that opens and closes during a match: the cards
     // would change their size and place each time.
     final hasColumn = _hasRoomBeside(page) && _review(isCompact: false) != null;
@@ -563,7 +568,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   /// A match that two bots still play has nothing to review yet, and somebody
   /// who sees no hand must not read about one.
   Widget? _review({required bool isCompact}) =>
-      widget.active.mode == .replay &&
+      !_onlyCards &&
+          widget.active.mode == .replay &&
           widget.active.replayRecord != null &&
           !widget.active.replayGoesOn &&
           (widget.active.topBoard.visibleHand != null ||
@@ -645,6 +651,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       onToggleCoach: _toggleCoach,
       isCoached: _isCoached,
       hasCoachButton: hasEdges,
+      // A replay has it beside its other controls.
+      onWatchView: active.mode == .replay || _isSeated(active)
+          ? null
+          : _toggleWatchView,
     );
     final coachLine = _isCoached ? CoachLine(table: active) : null;
     // Beside the boards there is a line for it, and otherwise it needs one.
@@ -663,8 +673,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         : Size(
             page.width,
             page.height -
-                _TopBar.height -
-                _BottomBar.heightFor(textScale) -
+                (_onlyCards
+                    ? 2 * _WatchEdge.lineHeight
+                    : _TopBar.height + _BottomBar.heightFor(textScale)) -
                 coachHeight,
           );
     final edge = hasEdges ? _TableEdges.widthFor(page.width) : 0.0;
@@ -676,6 +687,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       textScale: textScale,
       isPhone: !hasRail,
       places: TableMetrics.placesFor(allowed: catalog.rules.maxCharacters),
+      hands: _onlyCards && active.bottomBoard.visibleHand == null ? 0 : 1,
+      minCardWidth: _onlyCards ? _WatchEdge.minCardWidth : null,
     );
     // Small cards have no room for buttons, and without the column beside the
     // table, nothing would say what the card does.
@@ -724,6 +737,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       edge: edge,
       review: hasRoomBeside ? null : _review(isCompact: true),
     );
+    if (_onlyCards) {
+      return _watchPage(table, isColumn: hasRail, floatsLog: floatsLog);
+    }
     if (hasRail) {
       // The panel can be over the line of the coach, so it brings its own.
       final panelHeight = panel == null || !isRoomy
@@ -866,6 +882,78 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     );
   }
 
+  /// The [table] of somebody who wants to see nothing but the match.
+  Widget _watchPage(
+    Widget table, {
+    required bool isColumn,
+    required bool floatsLog,
+  }) {
+    final active = widget.active;
+    _WatchEdge edge({required bool isTop}) => _WatchEdge(
+      active: active,
+      catalog: widget.catalog,
+      isTop: isTop,
+      isColumn: isColumn,
+      onClose: _toggleWatchView,
+      nowMs: widget.nowMs,
+    );
+    // What went wrong comes over the cards, so that they stay where they are.
+    final cards = Stack(
+      children: [
+        Positioned.fill(child: table),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              if (active.reconnecting) const _ReconnectingBanner(),
+              if (active.errorBanner case final banner?)
+                _ErrorBanner(
+                  message: banner,
+                  maxHeight: MediaQuery.sizeOf(context).height / 4,
+                  onDismiss: context.read<TableCubit>().clearErrorBanner,
+                ),
+            ],
+          ),
+        ),
+        if (floatsLog) Positioned.fill(child: _logWindow(0)),
+      ],
+    );
+    return Listener(
+      onPointerHover: _onPointerMove,
+      child: CardPreviewHost(
+        isEnabled: _canPreview && !_isPointerParked,
+        above: floatsLog,
+        child: isColumn
+            ? Row(
+                crossAxisAlignment: .stretch,
+                children: [
+                  Expanded(child: cards),
+                  SizedBox(
+                    width: _WatchEdge.columnWidth,
+                    child: Column(
+                      children: [
+                        Expanded(child: edge(isTop: true)),
+                        Expanded(child: edge(isTop: false)),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  edge(isTop: true),
+                  Expanded(child: cards),
+                  edge(isTop: false),
+                ],
+              ),
+      ),
+    );
+  }
+
   /// The log on top of the table. It starts over the side of the opponent, and
   /// next to the icons and the round button at the [edge], not over them.
   Widget _logWindow(double edge) => FloatingWindow(
@@ -956,7 +1044,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         sort.keep(widget.storage, 'trash');
       },
     );
-    final hand = isReplay
+    final hand = isReplay && _onlyCards
+        ? null
+        : isReplay
         // On a phone on its side, half of the room is for the table.
         ? ConstrainedBox(
             constraints: BoxConstraints(
@@ -967,6 +1057,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 active: active,
                 compact: isCompact,
                 review: review,
+                onWatchView: _toggleWatchView,
               ),
             ),
           )
@@ -1015,6 +1106,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                     ? TableMetrics.fit(
                         box.biggest,
                         hands: open.length,
+                        minCardWidth: _onlyCards
+                            ? _WatchEdge.minCardWidth
+                            : null,
                         textScale:
                             MediaQuery.textScalerOf(context).scale(10) / 10,
                         isPhone: isCompact,
@@ -1147,8 +1241,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     markMoment(context, context.read<TableCubit>());
   }
 
+  void _onWatchViewShortcut() {
+    if (_isTextInputFocused()) return;
+    _toggleWatchView();
+  }
+
   void _onEscapeShortcut() {
     if (_isTextInputFocused()) return;
+    if (_onlyCards) return _toggleWatchView();
     _letGo();
   }
 
@@ -3279,7 +3379,15 @@ class const _SelectionActions({
 }
 
 class _ReplayDock extends StatelessWidget {
-  const _ReplayDock({required this.active, required this.compact, this.review});
+  const _ReplayDock({
+    required this.active,
+    required this.compact,
+    required this.onWatchView,
+    this.review,
+  });
+
+  /// Leaves only the cards on the page.
+  final VoidCallback onWatchView;
 
   /// Above everything else, or below the buttons where they would not fit.
   final Widget? review;
@@ -3399,23 +3507,7 @@ class _ReplayDock extends StatelessWidget {
                             ? () => cubit.seekReplay(total)
                             : null,
                       ),
-                      Semantics(
-                        identifier: 'corsair_replay_play_pause',
-                        child: RealmIconButton(
-                          key: const ValueKey('corsair_replay_play_pause'),
-                          tooltip: active.replayPlaying
-                              ? 'Pause Replay'
-                              : 'Play Replay',
-                          icon: Icon(
-                            active.replayPlaying
-                                ? RealmIcons.pause
-                                : RealmIcons.play,
-                          ),
-                          onPressed: total > 0 || goesOn
-                              ? cubit.toggleReplayAutoPlay
-                              : null,
-                        ),
-                      ),
+                      _PlayPauseButton(active: active),
                       Semantics(
                         identifier: 'corsair_replay_speed',
                         child: RealmChip.action(
@@ -3425,6 +3517,7 @@ class _ReplayDock extends StatelessWidget {
                           child: Text('${active.replaySpeed}x'),
                         ),
                       ),
+                      _WatchViewButton(isOn: false, onPressed: onWatchView),
                       if (active.replayRecord?.checkpoints.isNotEmpty ?? false)
                         Semantics(
                           identifier: 'corsair_replay_checkpoints',
