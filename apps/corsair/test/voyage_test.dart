@@ -85,6 +85,50 @@ void main() {
     expect(find.text('Continue Fight'), findsNothing);
   });
 
+  testWidgets('nothing else shows between the voyage and a fight', (
+    tester,
+  ) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    VoyageStore(storage)
+        .save(engine.sail(engine.start(seed: 5, leaderId: leader.id), 0));
+    await open(tester, at: CorsairRoutes.voyage);
+
+    // Frame by frame: a new fight, the way back, and the same fight again.
+    Future<void> expectOnly(String button, Finder next) async {
+      await tester.tap(byName(button));
+      await tester.pump();
+      for (var frame = 0; frame < 20; frame++) {
+        expect(next, findsOneWidget, reason: 'frame $frame after $button');
+        expect(find.text('No Active Match'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    final match = byName('corsair_table_menu');
+    final voyage = byName('corsair_voyage_fight');
+    await expectOnly('corsair_voyage_fight', match);
+    await expectOnly('corsair_back', voyage);
+    await expectOnly('corsair_voyage_fight', match);
+
+    // The page of a fight that is over leads back to the voyage.
+    await table(tester).concede();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      CorsairApp(
+        key: UniqueKey(),
+        dependencies: CorsairDependencies.offline(storage: storage),
+        initialLocation: CorsairRoutes.voyageFight,
+      ),
+    );
+    for (var frame = 0; frame < 20; frame++) {
+      expect(find.text('No Active Match'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(voyage, findsOneWidget);
+  });
+
   testWidgets('a fight that is won brings gold and cards', (tester) async {
     final engine = VoyageEngine(buildDefaultCorsairCatalog());
     final leader = engine.startLeaders(5).first;

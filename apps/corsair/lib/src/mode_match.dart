@@ -8,6 +8,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_client/realm_client.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'match_review.dart';
@@ -161,10 +162,25 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
   };
   bool _hasEnded = false;
 
+  /// Whether there is nothing to go on with, see [ModeMatchScreen.onlyContinues].
+  bool _leaves = false;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    _open();
+    // Not while the page is built: both callbacks change other pages.
+    scheduleMicrotask(() {
+      if (!mounted) {
+        return;
+      }
+      if (_leaves) {
+        widget.onLeave();
+      } else {
+        // The last steps of the bot can have ended a match that goes on.
+        _onTable();
+      }
+    });
   }
 
   @override
@@ -173,30 +189,33 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     super.dispose();
   }
 
-  Future<void> _open() async {
-    if (await _table.resumeLocalMatch(.soloBot, matchId: _match.name)) {
-      return;
-    }
-    if (!mounted) {
+  /// Has the match ready for the first frame, or the player would see a table
+  /// without one until the cards are dealt. This table has no online matches,
+  /// so it waits for nothing.
+  void _open() {
+    unawaited(_table.resumeLocalMatch(.soloBot, matchId: _match.name));
+    if (_table.state is! TableIdle) {
       return;
     }
     if (widget.onlyContinues) {
-      widget.onLeave();
+      _leaves = true;
       return;
     }
-    await _table.startSoloBot(
-      playerDeck: _match.deck,
-      botDeck: _match.opponentDeck,
-      difficulty: _match.difficulty,
-      seed: _match.seed ?? newMatchSeed(),
-      playerHandle: widget.playerHandle,
-      botHandle: _match.opponentName,
-      terms: _match.terms,
-      matchId: _match.name,
+    unawaited(
+      _table.startSoloBot(
+        playerDeck: _match.deck,
+        botDeck: _match.opponentDeck,
+        difficulty: _match.difficulty,
+        seed: _match.seed ?? newMatchSeed(),
+        playerHandle: widget.playerHandle,
+        botHandle: _match.opponentName,
+        terms: _match.terms,
+        matchId: _match.name,
+      ),
     );
   }
 
-  void _onTable(BuildContext context, TableState state) {
+  void _onTable() {
     if (_hasEnded) {
       return;
     }
@@ -208,10 +227,13 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocProvider.value(
+  Widget build(BuildContext context) =>
+      _leaves ? const RealmPage(child: SizedBox.shrink()) : _buildTable();
+
+  Widget _buildTable() => BlocProvider.value(
     value: _table,
     child: BlocListener<TableCubit, TableState>(
-      listener: _onTable,
+      listener: (_, _) => _onTable(),
       child: MatchReviewScope(
         child: SharesMatch(
           mode: _match.mode,

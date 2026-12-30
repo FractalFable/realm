@@ -661,6 +661,9 @@ class TableCubit extends Cubit<TableState> {
   /// [replacesKept], a match that this device kept stays there until the player
   /// acts in this one. [terms] allow other decks and give head starts. A mode
   /// with fights of its own gives each a [matchId], see [resumeLocalMatch].
+  ///
+  /// At a table without online matches, the match is there when this returns,
+  /// so that a page that calls it can show it in its first frame.
   Future<void> startSoloBot({
     required DeckList playerDeck,
     DeckList? botDeck,
@@ -674,7 +677,7 @@ class TableCubit extends Cubit<TableState> {
     String? matchId,
   }) async {
     _stopSessionTimers();
-    await _disconnectOnline();
+    if (_onlineRepository != null) await _disconnectOnline();
     _bot = SoloBot(_catalog, difficulty: difficulty, style: style);
     final resolvedBotDeck =
         botDeck ?? _catalog.opponentDeck(against: playerDeck) ?? playerDeck;
@@ -828,7 +831,8 @@ class TableCubit extends Cubit<TableState> {
   /// kept.
   ///
   /// Returns `false`, and changes nothing, if there is none, if it cannot go on
-  /// with the current cards, or if it is another one than [matchId].
+  /// with the current cards, or if it is another one than [matchId]. Like
+  /// [startSoloBot], it waits for nothing at a table without online matches.
   Future<bool> resumeLocalMatch(TableMode mode, {String? matchId}) async {
     final kept = _keptMatch(mode);
     if (kept == null ||
@@ -838,7 +842,7 @@ class TableCubit extends Cubit<TableState> {
     final (:saved, state: restored) = kept;
     final record = saved.record;
     _stopSessionTimers();
-    await _disconnectOnline();
+    if (_onlineRepository != null) await _disconnectOnline();
     if (isClosed) {
       return false;
     }
