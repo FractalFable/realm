@@ -162,7 +162,7 @@ fn named_set<T: PartialEq>(json: &Obj, key: &str, read: fn(&str) -> T) -> Vec<T>
 }
 
 pub fn ids(json: &Obj, key: &str) -> Vec<Iid> {
-    named_set(json, key, Iid::parse)
+    named_set(json, key, Iid::known)
 }
 
 pub fn ids_json(ids: &[Iid]) -> J {

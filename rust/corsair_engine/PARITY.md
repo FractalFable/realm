@@ -195,6 +195,10 @@ recorder prints its own time.
   ready for the cards of a match.
 - **Anything that loads the library.** No app and no server does. Before one
   hands a state or a move from outside to Rust: `GameState` cannot be read
-  from JSON yet (a match starts in Rust and stays there), `Iid::parse` and
-  `Action::from_json` take some texts that Dart refuses, and
-  `GameEngine.replayAction` is not ported.
+  from JSON yet (a match starts in Rust and stays there), and
+  `GameEngine.replayAction` is not ported. A move from outside is read as
+  Dart reads it: `Action::from_json` reads none where `GameAction.fromJson`
+  throws, and a text that names no card (`zzz`, `p1_007`) is `Iid::UNKNOWN`,
+  which no match has, so the rules refuse the move as in Dart. With `--wrong`
+  the recorder also tries each move with one card changed to such a text or
+  to a card of an earlier move.

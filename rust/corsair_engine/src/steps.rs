@@ -248,8 +248,8 @@ impl AttachEnergy {
             from: Countable::opt(json, "from"),
             owner: owner_of(json),
             min_targets,
-            target_id: opt_str(json, "targetId").map(Iid::parse),
-            source_id: opt_str(json, "sourceId").map(Iid::parse),
+            target_id: opt_str(json, "targetId").map(Iid::known),
+            source_id: opt_str(json, "sourceId").map(Iid::known),
             is_rest: opt_bool(json, "isRest"),
             up_to,
         }
@@ -487,7 +487,7 @@ impl Step {
                     first: TargetFilter::from_json(obj(&targets[0])),
                     second: TargetFilter::from_json(obj(&targets[1])),
                     duration: ModifierDuration::of(json),
-                    first_id: opt_str(json, "firstId").map(Iid::parse),
+                    first_id: opt_str(json, "firstId").map(Iid::known),
                 }
             }
             "extraTurn" => Step::ExtraTurn,
@@ -639,7 +639,7 @@ impl Step {
                 or_bottom: opt_bool(json, "orBottom"),
                 by_opponent: !by_chance(json) && by_opponent(json),
                 by_chance: by_chance(json),
-                chosen_id: opt_str(json, "chosenId").map(Iid::parse),
+                chosen_id: opt_str(json, "chosenId").map(Iid::known),
                 from_bottom: opt_bool(json, "fromBottom"),
             }),
             "turnLife" => Step::TurnLife {
@@ -665,7 +665,7 @@ impl Step {
             "playCard" => Step::PlayCard {
                 aim: Aim::read(json, false),
                 rested: opt_bool(json, "rested"),
-                chosen_id: opt_str(json, "chosenId").map(Iid::parse),
+                chosen_id: opt_str(json, "chosenId").map(Iid::known),
                 then: steps_from(json, "then"),
             },
             "withTarget" => Step::WithTarget { aim: Aim::read(json, true), effects: steps_from(json, "effects") },
