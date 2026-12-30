@@ -97,8 +97,18 @@ extension _Targets on GameEngine {
   };
 
   /// Which of [candidates] an effect reaches without a choice, or `null` if
-  /// the player has to choose.
-  List<String>? _withoutChoice(TargetedEffect effect, List<String> candidates) {
+  /// the [chooser] has to choose.
+  List<String>? _withoutChoice(
+    MatchView state,
+    PlayerSeat chooser,
+    TargetedEffect effect,
+    List<String> candidates,
+  ) {
+    if (_asksAlways(state, chooser, effect.target) &&
+        !effect.allTargets &&
+        !(effect is MoveCardsEffect && effect.fromPile)) {
+      return null;
+    }
     final takesAll =
         effect.allTargets ||
         // They were chosen before.
@@ -111,6 +121,11 @@ extension _Targets on GameEngine {
             effect is! SwapBasePowerEffect;
     return takesAll ? candidates : null;
   }
+
+  /// Whether [chooser] gets to choose what [target] fits even if there is only
+  /// one such card. See [MatchTerms.choosers].
+  bool _asksAlways(MatchView state, PlayerSeat chooser, TargetFilter target) =>
+      state is GameState && state.choosers.contains(chooser) && !target.isNamed;
 
   /// How many the player can choose for [step] if it is "up to" a number, or
   /// `null` if they choose cards first.

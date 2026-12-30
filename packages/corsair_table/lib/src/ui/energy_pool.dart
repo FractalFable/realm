@@ -46,6 +46,9 @@ class const EnergyPool({
   /// The player held on, left the pool, and let go at this place on the page.
   required final ValueChanged<Offset> onLetGo,
 
+  /// The wheel of the mouse was turned over it.
+  final ValueChanged<PointerSignalEvent>? onWheel,
+
   /// Whether the number is below the picture, with how much there could be.
   final bool isUpright = false,
   super.key,
@@ -165,6 +168,7 @@ class _EnergyPoolState extends State<EnergyPool> {
           onPointerMove: _move,
           onPointerUp: _release,
           onPointerCancel: _release,
+          onPointerSignal: widget.onWheel,
           // Nothing below or around it takes the press for itself.
           child: GestureDetector(
             behavior: .opaque,
@@ -214,6 +218,45 @@ class _EnergyPoolState extends State<EnergyPool> {
         ),
       ),
     );
+  }
+}
+
+/// Counts the notches of the wheel of a mouse. How far one of them scrolls
+/// depends on the device, and a touchpad or a smooth wheel has none, but sends
+/// many small steps.
+class WheelNotches {
+  /// What a notch scrolls at least. It is 100 as Windows comes, and less if the
+  /// player has chosen fewer lines or a larger screen.
+  static const double _least = 30;
+
+  /// How far small steps go until they count as another notch.
+  static const double _far = 100;
+
+  /// After this, the next step is a new turn of the wheel.
+  static const _pause = Duration(milliseconds: 200);
+
+  double _sum = 0;
+  Duration? _last;
+
+  /// 1 for a notch up, -1 for one down, and 0 for a step that is none yet.
+  int count(PointerScrollEvent event) {
+    final up = -event.scrollDelta.dy;
+    final last = _last;
+    final isNew =
+        last == null ||
+        event.timeStamp - last > _pause ||
+        up.sign == -_sum.sign;
+    _last = event.timeStamp;
+    if (up == 0) return 0;
+    if (isNew || (event.kind != .trackpad && up.abs() >= _least)) {
+      // Not 0, to know the direction.
+      _sum = up.sign;
+      return up.sign.toInt();
+    }
+    _sum += up;
+    if (_sum.abs() < _far) return 0;
+    _sum = up.sign;
+    return up.sign.toInt();
   }
 }
 

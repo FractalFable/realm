@@ -121,10 +121,12 @@ extension _BotBattle on SoloBot {
       return legal;
     }
     final engine = GameEngine(catalog, writesLog: false);
+    // Up to the end of the match, without a stop at a choice that is none.
+    final start = state.copyWith(choosers: const {});
     return [
       for (final action in legal)
         if (action is! DeclareBlockerAction ||
-            engine.applyAction(state, seat, action).valueOrNull?.winner !=
+            engine.applyAction(start, seat, action).valueOrNull?.winner !=
                 seat.opponent)
           action,
     ];
