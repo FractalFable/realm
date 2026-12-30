@@ -177,6 +177,8 @@ class const _FittedText(final TextSpan text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      // No width is ever enough for what starts without any.
+      if (box.maxWidth <= 0) return const SizedBox.shrink();
       final painter = TextPainter(
         text: text,
         textDirection: Directionality.of(context),

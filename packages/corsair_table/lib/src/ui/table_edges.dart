@@ -289,10 +289,12 @@ class const _TableEdges({
   /// The room between the boards for a question.
   static const bandHeight = 56.0;
 
-  /// What a question leaves for the coach, and for each notice, whose button and
-  /// a word of its text have to fit.
-  static const _coachLeast = 250.0;
+  /// What a question leaves for each notice, whose button and a word of its text
+  /// have to fit.
   static const _noticeLeast = 150.0;
+
+  /// What a notice leaves for the smaller boxes of a battle.
+  static const _extrasRoom = 240.0;
 
   /// Whether a board is so low that all beside it has to be smaller.
   bool get _isTight => middle < 280;
@@ -525,7 +527,8 @@ class const _TableEdges({
   }
 
   /// What counts in a battle, on a piece of paper of its own.
-  Widget _inkBadge(BuildContext context, _HeaderBadge badge) {
+  /// With [width], it is as wide with any text.
+  Widget _inkBadge(BuildContext context, _HeaderBadge badge, {double? width}) {
     final (color, foreground) = switch (badge.key) {
       const ValueKey('corsair_battle_lethal_badge') => (
         InkColors.red,
@@ -537,40 +540,138 @@ class const _TableEdges({
       ),
       _ => (InkColors.white, InkColors.ink),
     };
+    final style = context.texts.label.copyWith(
+      color: foreground,
+      fontWeight: .w700,
+    );
+    final text = Text(badge.label, style: style);
     return InkPlate.paper(
       key: badge.key,
       color: color,
-      child: Text(
-        badge.label,
-        style: context.texts.label.copyWith(
-          color: foreground,
-          fontWeight: .w700,
-        ),
-      ),
+      child: width == null
+          ? text
+          : SizedBox(
+              width: width - InkPlate.paperPadding.horizontal,
+              // Also as high, if a long text gets smaller.
+              height: MediaQuery.textScalerOf(context)
+                  .scale(style.fontSize! * style.height!),
+              child: FittedBox(fit: .scaleDown, child: text),
+            ),
     );
+  }
+
+  _SelectionActions get _chosen => _SelectionActions(
+    active: active,
+    catalog: catalog,
+    onPlay: onPlay,
+    hasCardButtons: true,
+  );
+
+  /// The middle line of a battle, and while the opponent acts. The powers, what
+  /// is needed, and the button to skip each have a place that depends only on
+  /// the page. What comes and goes is before and after them, where it moves none
+  /// of them. The smaller boxes are at [before], or away while a notice needs that
+  /// room.
+  List<Widget> _fixedLine(
+    BuildContext context,
+    _LinePlaces places, {
+    required ({double left, double width})? before,
+  }) {
+    const outcomeKey = ValueKey('corsair_battle_outcome_badge');
+    const counterKey = ValueKey('corsair_battle_counter_badge');
+    final badges = status.badges.whereType<_HeaderBadge>();
+    final outcome = badges
+        .where((badge) => badge.key == outcomeKey)
+        .firstOrNull;
+    // From the powers outwards: what a battle starts with, and then what comes
+    // during it, whose number also grows away from them.
+    final extras = [
+      ...badges.where((badge) => badge.key == counterKey),
+      ...badges.where(
+        (badge) => badge.key != counterKey && badge.key != outcomeKey,
+      ),
+    ];
+    final chosen = _chosen;
+    final hasChosen = chosen.handCard != null || chosen.boardCard != null;
+    final sides = status.powers;
+    final caption = sides == null ? _caption(context) : null;
+    Widget place(
+      ({double left, double width}) at,
+      Alignment alignment,
+      Widget child,
+    ) => Positioned(
+      left: at.left,
+      width: at.width,
+      top: 0,
+      bottom: 0,
+      child: FittedBox(fit: .scaleDown, alignment: alignment, child: child),
+    );
+    return [
+      if (before != null && sides != null && extras.isNotEmpty)
+        place(
+          before,
+          .centerRight,
+          Row(
+            spacing: _LinePlaces.gap,
+            children: [for (final badge in extras) _inkBadge(context, badge)],
+          ),
+        ),
+      if (sides != null)
+        place(
+          places.words,
+          .centerLeft,
+          Row(
+            key: status.key,
+            spacing: _LinePlaces.gap,
+            children: [
+              BattlePlate(
+                attack: sides.isTopAttacking ? sides.top : sides.bottom,
+                defense: sides.isTopAttacking ? sides.bottom : sides.top,
+                label: status.title,
+              ),
+              SizedBox(
+                width: places.outcomeWidth,
+                child: outcome == null
+                    ? null
+                    : _inkBadge(context, outcome, width: places.outcomeWidth),
+              ),
+            ],
+          ),
+        )
+      else if (caption != null)
+        place(
+          places.words,
+          .centerRight,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: places.wordsWidth),
+            child: caption,
+          ),
+        ),
+      if (active.opponentActing)
+        place(places.skip, .center, _skipButton(context)),
+      if (sides != null && status.buttons.isNotEmpty || hasChosen)
+        place(
+          places.after,
+          .centerLeft,
+          Row(
+            spacing: _LinePlaces.gap,
+            children: [
+              if (sides != null) ...status.buttons,
+              if (hasChosen) chosen,
+            ],
+          ),
+        ),
+    ];
   }
 
   /// What is asked or chosen, with what can be done about it. `null` while
   /// there is nothing to say.
   Widget? _caption(BuildContext context) {
-    final chosen = _SelectionActions(
-      active: active,
-      catalog: catalog,
-      onPlay: onPlay,
-      hasCardButtons: true,
-    );
+    final chosen = _chosen;
     final inHand = chosen.handCard;
     final hasChosen = inHand != null || chosen.boardCard != null;
     final isTurn = status.key == const ValueKey('corsair_turn_status');
-    if (isHolding ||
-        isOnPanel ||
-        status.key == _endingKey ||
-        isTurn &&
-            !hasChosen &&
-            status.badges.isEmpty &&
-            !active.opponentActing) {
-      return null;
-    }
+    if (isTurn && !hasChosen && status.badges.isEmpty) return null;
     final colors = context.colors;
     final foreground = colors.ink;
     final texts = context.texts;
@@ -578,25 +679,6 @@ class const _TableEdges({
         ? catalog.require(inHand.cardId).nameWithId
         : status.title;
     final small = texts.small.copyWith(color: foreground);
-    if (status.powers case final sides?) {
-      return Row(
-        key: status.key,
-        mainAxisSize: .min,
-        spacing: 14,
-        children: [
-          BattlePlate(
-            attack: sides.isTopAttacking ? sides.top : sides.bottom,
-            defense: sides.isTopAttacking ? sides.bottom : sides.top,
-            label: status.title,
-          ),
-          for (final badge in status.badges)
-            if (badge is _HeaderBadge) _inkBadge(context, badge) else badge,
-          ...status.buttons,
-          if (hasChosen) chosen,
-          if (active.opponentActing) _skipButton(context),
-        ],
-      );
-    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: InkPlate(
@@ -638,9 +720,8 @@ class const _TableEdges({
               ),
             ...status.badges,
             ...status.buttons,
-            if (hasChosen) chosen,
-            // Never where the round button is, which a late click would press.
-            if (active.opponentActing) _skipButton(context),
+            // While the opponent acts, it is behind the button to skip.
+            if (hasChosen && !active.opponentActing) chosen,
           ],
         ),
       ),
@@ -674,7 +755,10 @@ class const _TableEdges({
         ),
       ],
     );
-    final caption = _caption(context);
+    final isQuiet = isHolding || isOnPanel || status.key == _endingKey;
+    final isFixed =
+        !isQuiet && (status.powers != null || active.opponentActing);
+    final caption = isQuiet || isFixed ? null : _caption(context);
     final list = _treasureList(context);
     final buttons = icons.build(context);
     // Below each other if they end above the button.
@@ -789,7 +873,7 @@ class const _TableEdges({
             child: asOnPage(FittedBox(fit: .scaleDown, child: _sortButton())),
           ),
         ),
-        if (caption != null || notices.isNotEmpty || coach != null)
+        if (isFixed || caption != null || notices.isNotEmpty || coach != null)
           Positioned(
             left: width,
             right: width,
@@ -797,54 +881,113 @@ class const _TableEdges({
             height: band,
             child: LayoutBuilder(
               builder: (_, box) {
-                // The question comes first: its buttons only get smaller if it
-                // does not fit beside a narrow coach, and then a notice counts
-                // more, too.
-                final hasQuestion = caption != null;
-                final coach =
-                    hasQuestion && notices.isNotEmpty && box.maxWidth < 1000
-                    ? null
-                    : this.coach;
-                return Row(
-                  mainAxisAlignment: .center,
-                  spacing: 8,
+                final places = _LinePlaces(
+                  box.maxWidth,
+                  textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+                  hasCoach: coach != null,
+                );
+                final told = [
+                  for (final notice in notices)
+                    Flexible(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: asOnPage(notice),
+                      ),
+                    ),
+                ];
+                // A notice counts more than the coach where both do not fit.
+                final hasCoach =
+                    coach != null &&
+                    (notices.isEmpty ||
+                        !isFixed && (caption == null || box.maxWidth >= 1000));
+                final start = places.before.left;
+                // In a battle, a notice is where the coach is, or else before
+                // the powers.
+                final hasRoomForBoth =
+                    told.isNotEmpty &&
+                    coach == null &&
+                    places.before.width >=
+                        told.length * _noticeLeast + _extrasRoom + 8;
+                final noticeRoom = coach != null
+                    ? places.coach.width
+                    : places.before.width -
+                          (hasRoomForBoth ? _extrasRoom + 8 : 0);
+                return Stack(
                   children: [
-                    for (final notice in notices)
-                      Flexible(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: asOnPage(notice),
-                        ),
+                    if (hasCoach)
+                      Positioned(
+                        left: places.coach.left,
+                        width: places.coach.width,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(child: asOnPage(coach!)),
                       ),
-                    if (coach != null)
-                      Flexible(
-                        flex: 2,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          child: asOnPage(coach),
-                        ),
-                      ),
-                    if (caption != null)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.max(
-                            0,
-                            box.maxWidth -
-                                (coach == null ? 0 : _coachLeast) -
-                                notices.length * _noticeLeast,
-                          ),
-                        ),
-                        // Many buttons get smaller before anything is cut off.
-                        child: FittedBox(
-                          fit: .scaleDown,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: status.powers == null
-                                  ? math.max(box.maxWidth, 900)
-                                  : double.infinity,
+                    if (isFixed) ...[
+                      if (told.isNotEmpty)
+                        Positioned(
+                          left: 0,
+                          width: noticeRoom,
+                          top: 0,
+                          bottom: 0,
+                          child: FittedBox(
+                            fit: .scaleDown,
+                            alignment: .centerLeft,
+                            child: SizedBox(
+                              width: math.max(
+                                noticeRoom,
+                                told.length * _noticeLeast,
+                              ),
+                              height: band,
+                              child: Row(spacing: 8, children: told),
                             ),
-                            child: caption,
                           ),
+                        ),
+                      ..._fixedLine(
+                        context,
+                        places,
+                        before: hasRoomForBoth
+                            ? (
+                                left: places.before.width - _extrasRoom,
+                                width: _extrasRoom,
+                              )
+                            : told.isEmpty || coach != null
+                            ? places.before
+                            : null,
+                      ),
+                    ] else
+                      Positioned(
+                        left: hasCoach ? start : 0,
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        child: Row(
+                          mainAxisAlignment: .center,
+                          spacing: 8,
+                          children: [
+                            ...told,
+                            if (caption != null)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: math.max(
+                                    0,
+                                    box.maxWidth -
+                                        (hasCoach ? start : 0) -
+                                        notices.length * _noticeLeast,
+                                  ),
+                                ),
+                                // Many buttons get smaller before anything is
+                                // cut off.
+                                child: FittedBox(
+                                  fit: .scaleDown,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: math.max(box.maxWidth, 900),
+                                    ),
+                                    child: caption,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                   ],
@@ -854,5 +997,67 @@ class const _TableEdges({
           ),
       ],
     );
+  }
+}
+
+/// Where everything is on the middle line of a page. It depends only on the page
+/// and on whether the player has a coach, never on what is shown, so that
+/// nothing moves when something else comes, goes, or has a longer text.
+@immutable
+class const _LinePlaces(
+  /// How wide the line is.
+  final double width, {
+  required final double textScale,
+  required final bool hasCoach,
+}) {
+  static const gap = 14.0;
+
+  /// Wide enough for a need of five digits, and for the button to skip.
+  double get outcomeWidth => 190 * math.max(1, textScale);
+  double get _skipWidth => 84 * math.max(1, textScale);
+
+  double get wordsWidth => BattlePlate.size.width + gap + outcomeWidth;
+  double get _fixedWidth => wordsWidth + gap + _skipWidth;
+
+  ({double left, double width}) get coach => (
+    left: 0,
+    width: ((width - _fixedWidth) * 0.4)
+        .clamp(math.min(250.0, width * 0.28), 520.0)
+        .toDouble(),
+  );
+
+  double get _start => hasCoach ? coach.width + 8 : 0;
+  double get _room => width - _start;
+
+  /// On a narrow page, all that is fixed gets smaller, so that there is still
+  /// room on both sides of it.
+  double get _scale => math.min(
+    1,
+    (_room -
+            math.min(120, _room * (hasCoach ? 0.1 : 0.13)) -
+            math.min(110, _room * (hasCoach ? 0.06 : 0.1))) /
+        _fixedWidth,
+  );
+
+  /// The middle of the page, or of what the coach leaves.
+  double get _fixedLeft => _start + (_room - _fixedWidth * _scale) / 2;
+
+  /// The powers of a battle and what is needed, or what is asked.
+  ({double left, double width}) get words =>
+      (left: _fixedLeft, width: wordsWidth * _scale);
+
+  ({double left, double width}) get skip => (
+    left: _fixedLeft + (wordsWidth + gap) * _scale,
+    width: _skipWidth * _scale,
+  );
+
+  /// Before all that is fixed.
+  ({double left, double width}) get before =>
+      (left: _start, width: math.max(0, _fixedLeft - gap - _start));
+
+  /// Behind all that is fixed.
+  ({double left, double width}) get after {
+    final left = _fixedLeft + _fixedWidth * _scale + gap;
+    return (left: left, width: math.max(0, width - left));
   }
 }

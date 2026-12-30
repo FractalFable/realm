@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/cubit/coach_cubit.dart';
 import 'package:corsair_table/src/ui/coach.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -345,6 +346,35 @@ void main() {
       expect(widths.last, greaterThan(widths.first * 0.75), reason: '$widths');
     });
   }
+
+  testWidgets('is there without an end where its words have no room', (
+    tester,
+  ) async {
+    await show(tester, at: isMainTurn);
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: table),
+            BlocProvider(
+              create: (_) => CoachCubit(
+                table: table,
+                open: (_) => coach,
+                storage: storage,
+              ),
+            ),
+          ],
+          child: Center(
+            child: SizedBox(width: 58, child: CoachLine(table: shown())),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(_key(_line), findsOneWidget);
+  });
 
   testWidgets('says so if it fails, and when the match is over', (
     tester,

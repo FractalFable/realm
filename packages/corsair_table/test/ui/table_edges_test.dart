@@ -665,6 +665,93 @@ void main() {
     expect(column, findsNothing);
   });
 
+  for (final (size, by) in const [
+    (Size(1920, 945), PlayerSeat.p1),
+    (Size(1920, 945), PlayerSeat.p2),
+    (Size(1280, 720), PlayerSeat.p2),
+    (Size(1024, 768), PlayerSeat.p2),
+  ]) {
+    testWidgets('nothing in a battle moves what is fixed, $by at $size', (
+      tester,
+    ) async {
+      Future<void> battle({int counter = 0, bool isLethal = false}) async {
+        final state = attack(by: by);
+        final life = isLethal ? const <CardInstance>[] : null;
+        await emit(
+          tester,
+          state.copyWith(
+            p1: by == .p2 ? state.p1.copyWith(life: life) : null,
+            p2: by == .p1 ? state.p2.copyWith(life: life) : null,
+            battle: state.battle!.copyWith(counterPowerBonus: counter),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      final outcome = _key('corsair_battle_outcome_badge');
+      final counterBox = _key('corsair_battle_counter_badge');
+      List<Rect> fixed() => [
+        tester.getRect(find.byType(BattlePlate)),
+        tester.getRect(outcome),
+      ];
+      String text() => tester
+          .widget<Text>(
+            find.descendant(of: outcome, matching: find.byType(Text)),
+          )
+          .data!;
+
+      await show(tester, attack(by: by), size: size);
+      final before = fixed();
+      final texts = {text()};
+      for (final (counter, isLethal) in const [
+        (2000, false),
+        (12000, false),
+        (2000, true),
+        (0, true),
+      ]) {
+        await battle(counter: counter, isLethal: isLethal);
+        texts.add(text());
+        expect(fixed(), before);
+        if (counter > 0) {
+          final box = tester.getRect(counterBox);
+          expect(box.left, greaterThan(0));
+          expect(box.right, lessThan(before.first.left));
+        }
+      }
+      expect(texts.length, greaterThan(1));
+
+      // The buttons for a chosen card are behind it all.
+      if (by == .p2) {
+        await tester.tap(_key('corsair_hand_${main.p1.hand.first.instanceId}'));
+        await tester.pumpAndSettle();
+        expect(fixed(), before);
+        expect(
+          tester.getRect(_key('corsair_unselect')).left,
+          greaterThan(before.last.right),
+        );
+      }
+      // So is a message of the match before it.
+      await battle(counter: 2000);
+      repo.emit(
+        MatchActionRejectedMessage(
+          code: .wrongPhase,
+          message: 'This is not possible now. ' * 8,
+          currentSequence: 100,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(fixed(), before);
+      final error = tester.getRect(_key('corsair_error_banner'));
+      expect(error.right, lessThan(before.first.left));
+      if (counterBox.evaluate().isNotEmpty) {
+        expect(error.overlaps(tester.getRect(counterBox)), isFalse);
+      }
+      expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
+    });
+  }
+
   for (final size in const [Size(700, 600), Size(1024, 768)]) {
     testWidgets('a question and two notices share the line on $size', (
       tester,
