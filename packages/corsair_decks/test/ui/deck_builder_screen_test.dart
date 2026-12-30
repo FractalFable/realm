@@ -216,9 +216,7 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_pool_remove_EX01-002')),
     );
     await tester.pumpAndSettle();
-    final issues = find.byKey(const ValueKey('corsair_decks_legality_banner'));
     expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
-    expect(issues, findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('corsair_decks_play_solo_button')),
@@ -231,7 +229,65 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
-    expect(issues, findsNothing);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('a wrong number of cards is red and moves nothing in '
+        '${brightness.name}', (tester) async {
+      final cubit = await pumpBuilder(tester, brightness: brightness);
+      final size = find.byKey(const ValueKey('corsair_decks_deck_size'));
+      final row = find.byKey(const ValueKey('corsair_decks_deck_row_EX01-002'));
+      Color? color() => tester.widget<Text>(size).style?.color;
+      String? text() => tester.widget<Text>(size).data;
+      final danger = RealmStyle.of(tester.element(size)).colors.danger;
+      final panel = find.byKey(const ValueKey('corsair_decks_deck_panel'));
+      Offset place() => tester.getTopLeft(row) - tester.getTopLeft(panel);
+      final before = place();
+      expect(text(), '50/50');
+      expect(color(), isNot(danger));
+
+      cubit.removeCard('EX01-002');
+      await tester.pumpAndSettle();
+      expect(text(), '49/50');
+      expect(color(), danger);
+      expect(
+        find.byKey(const ValueKey('corsair_decks_legality_banner')),
+        findsNothing,
+      );
+      expect(place(), before);
+
+      cubit.addCard('EX01-002');
+      final other = (cubit.state as DeckBuilderReady).entries.firstWhere(
+        (entry) => entry.count < 4,
+      );
+      cubit.addCard(other.cardId);
+      await tester.pumpAndSettle();
+      expect(text(), '51/50');
+      expect(color(), danger);
+    });
+  }
+
+  testWidgets('counts the cards with each counter', (tester) async {
+    final cubit = await pumpBuilder(tester);
+    void expectCounts() {
+      final counts = {0: 0, 1000: 0, 2000: 0};
+      for (final entry in (cubit.state as DeckBuilderReady).entries) {
+        final counter = catalog[entry.cardId]!.counter;
+        counts[counter] = (counts[counter] ?? 0) + entry.count;
+      }
+      for (final MapEntry(key: counter, value: count) in counts.entries) {
+        final tile = find.byKey(ValueKey('corsair_decks_counter_$counter'));
+        expect(
+          find.descendant(of: tile, matching: find.text('$count')),
+          findsOneWidget,
+        );
+      }
+    }
+
+    expectCounts();
+    cubit.removeCard('EX01-002');
+    await tester.pumpAndSettle();
+    expectCounts();
   });
 
   testWidgets('shows the pictures of all cards, and the statistics on demand', (

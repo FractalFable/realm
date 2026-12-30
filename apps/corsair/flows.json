@@ -505,6 +505,10 @@
         "Harbor Watch",
         "--expect",
         "All Packs",
+        "--expect",
+        "50 cards in the deck",
+        "--expect",
+        "with no Counter",
         "--absent",
         "Not saved"
       ]
