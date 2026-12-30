@@ -15,7 +15,9 @@ void main() {
     final pages = [
       for (final app in Directory('../../apps').listSync())
         if (File('${app.path}/web/index.html') case final page
-            when page.existsSync())
+            when page.existsSync() &&
+                // Has a ground of its own, and compares it itself.
+                !File('${app.path}/test/page_color_test.dart').existsSync())
           page,
     ];
 

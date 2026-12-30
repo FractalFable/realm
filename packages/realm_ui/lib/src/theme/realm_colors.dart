@@ -210,7 +210,9 @@ class RealmColors {
 
   /// The same page, all in ink.
   static const _inkDark = RealmColors._(
-    ground: Color(0xFF0E090B),
+    // Pure black: an OLED screen turns off there, and nothing shows where the
+    // page ends and the bar with the clock begins.
+    ground: Color(0xFF000000),
     surface: Color(0xFF1B1316),
     raised: Color(0xFF20171A),
     sunken: Color(0xFF30252A),
@@ -221,7 +223,7 @@ class RealmColors {
     brand: moss,
     onBrand: Color(0xFF14090A),
     splash: moss,
-    shard: Color(0xFF0E090B),
+    shard: Color(0xFF000000),
     onSplash: Color(0xFFFFFFFF),
     brandSoft: Color(0xFF234A36),
     onBrandSoft: Color(0xFFC4EBCF),
