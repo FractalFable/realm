@@ -99,6 +99,9 @@ enum ArrowStyle {
 
   /// The power that it looks like, whose colors it can have.
   final Power? power;
+
+  /// The one with [name], or as the app comes if it is not known.
+  static ArrowStyle named(Object? name) => values.asNameMap()[name] ?? .map;
 }
 
 /// The colors for [ArrowStyle]. They are brighter than [LookColor], because an
@@ -127,6 +130,15 @@ enum ArrowColor {
     for (final color in values)
       if (color != .own) color,
   ];
+
+  /// The color with [name] for an arrow in [style]. One that looks like no power
+  /// has no [own] colors: another version of the app can have more powers.
+  static ArrowColor named(Object? name, {required ArrowStyle style}) =>
+      switch (values.asNameMap()[name]) {
+        null => .red,
+        .own when style.power == null => .red,
+        final color => color,
+      };
 
   /// Most of the arrow.
   final Color body;
@@ -414,11 +426,14 @@ class const LeaderLook({
   /// The color of [arrow] when it is on its target.
   final ArrowColor arrowColor = .red,
 }) {
-  factory _read(_Json json) => LeaderLook(
-    side: SideLook._read(json['side']),
-    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
-    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
-  );
+  factory _read(_Json json) {
+    final arrow = ArrowStyle.named(json['arrow']);
+    return LeaderLook(
+      side: SideLook._read(json['side']),
+      arrow: arrow,
+      arrowColor: .named(json['arrowColor'], style: arrow),
+    );
+  }
 
   _Json _toJson() => {
     'side': side._toJson(),
@@ -604,16 +619,14 @@ class const PlayerLook({
     },
     showsPlaces: json['places'] != false,
     showsOthersPictures: json['othersPictures'] != false,
-    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
-    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
+    arrow: .named(json['arrow']),
+    arrowColor: .named(json['arrowColor'], style: .named(json['arrow'])),
     // There was one arrow for both sides before.
-    theirArrow:
-        ArrowStyle.values.asNameMap()[json['theirArrow'] ?? json['arrow']] ??
-        .map,
-    theirArrowColor:
-        ArrowColor.values.asNameMap()[json['theirArrowColor'] ??
-            json['arrowColor']] ??
-        .red,
+    theirArrow: .named(json['theirArrow'] ?? json['arrow']),
+    theirArrowColor: .named(
+      json['theirArrowColor'] ?? json['arrowColor'],
+      style: .named(json['theirArrow'] ?? json['arrow']),
+    ),
     leaders: {
       if (json['leaders'] case final _Json leaders)
         for (final MapEntry(:key, :value) in leaders.entries)

@@ -419,6 +419,22 @@ void main() {
     expect(_paint(_mySleeve), findsNothing);
   });
 
+  for (final (arrow, style, color) in const [
+    ('powerIce', ArrowStyle.powerIce, ArrowColor.own),
+    ('powerOfTomorrow', ArrowStyle.map, ArrowColor.red),
+  ]) {
+    testWidgets('an opponent online attacks with the arrow $arrow', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        online: {.p2: MatchLook(arrow: arrow, arrowColor: 'own')},
+      );
+      final look = LookScope.of(tester.element(find.byType(CardPile).first));
+      expect((look.theirArrow, look.theirArrowColor), (style, color));
+    });
+  }
+
   testWidgets('the arrow of an attack is that of the player who attacks', (
     tester,
   ) async {

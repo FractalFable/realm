@@ -204,12 +204,17 @@ void main() {
           pixelRatio: 3,
         ).paint(canvas, _size);
         // The light, and the line with its edge.
-        expect(
-          canvas.invocations
-              .where((call) => call.invocation.memberName == #drawVertices)
-              .length,
-          style == .chevrons ? 1 : greaterThan(style.power == null ? 3 : -1),
-        );
+        if (style.power == null) {
+          expect(
+            canvas.invocations
+                .where((call) => call.invocation.memberName == #drawVertices)
+                .length,
+            style == .chevrons ? 1 : greaterThan(3),
+          );
+        } else {
+          // Many small shapes.
+          expect(canvas.invocations.length, greaterThan(10));
+        }
         for (final RecordedInvocation(:invocation) in canvas.invocations) {
           for (final argument in invocation.positionalArguments) {
             if (argument is Path) {
