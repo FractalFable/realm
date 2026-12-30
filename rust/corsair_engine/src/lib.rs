@@ -8,6 +8,7 @@ pub mod ability;
 pub mod action;
 pub mod cards;
 pub mod catalog;
+pub mod coverage;
 pub mod engine;
 pub mod filter;
 pub mod ids;

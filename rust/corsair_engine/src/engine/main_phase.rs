@@ -118,6 +118,13 @@ impl Engine<'_> {
                 }
             }
         }
+        crate::seen_ability!(def.id, ability.id);
+        for cost in &ability.costs {
+            crate::seen_part!("cost", cost.to_json());
+        }
+        for condition in &ability.conditions {
+            crate::seen_part!("condition", condition.to_json());
+        }
         let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects, None);
         next = self.pay_costs(next, actor, &card, &ability.costs);
         // log: abilityActivated

@@ -9,6 +9,7 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 ///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
 ///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
+///         [--every-card]
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
 /// what `DeckList.toJson` writes. Without them, the built-in cards play.
@@ -46,6 +47,43 @@ void main(List<String> args) {
           ) as List<Object?>)
             DeckList.fromJson(_map(deck)),
         ];
+  // Decks of any cards, so that every card of the catalog gets into a match.
+  final everyCard = args.contains('--every-card');
+  final leaders = [
+    for (final card in catalog.byId.values)
+      if (card.type == CardType.leader) card.id,
+  ];
+  final others = [
+    for (final card in catalog.byId.values)
+      if (card.type != CardType.leader) card.id,
+  ];
+  final written = {
+    for (final card in catalog.byId.values)
+      card.id: jsonEncode([for (final a in card.abilities) a.toJson()]),
+  };
+  // For each Leader, the cards whose abilities name it or one of its traits.
+  final asksFor = {
+    for (final id in everyCard ? leaders : const <String>[])
+      id: [
+        for (final other in others)
+          if ([
+            catalog.require(id).name,
+            ...catalog.require(id).traits,
+          ].any((word) => written[other]!.contains('"$word"')))
+            other,
+      ],
+  };
+  final sharesWith = {
+    for (final id in everyCard ? leaders : const <String>[])
+      id: [
+        for (final other in others)
+          if (catalog
+              .require(other)
+              .traits
+              .any(catalog.require(id).traits.contains))
+            other,
+      ],
+  };
   final writesLog = args.contains('--log');
   final engine = GameEngine(catalog, writesLog: writesLog);
   final sink = File(out).openSync(mode: .write);
@@ -65,12 +103,47 @@ void main(List<String> args) {
 
   final matches = int.parse(option('--matches') ?? '20');
   var steps = 0;
+  var dealt = 0;
+  var led = 0;
+  final asked = <String, int>{};
   for (var match = 0; match < matches; match++) {
-    final p1 = decks[below(decks.length)];
-    final p2 = decks[below(decks.length)];
+    // Each deck takes the next cards of the catalog, so that none is left out,
+    // cards that ask for its Leader, and cards that share a trait with it.
+    DeckList mixed() {
+      final leader = leaders[led++ % leaders.length];
+      final asking = asksFor[leader]!;
+      final alike = sharesWith[leader]!;
+      return DeckList(
+        name: 'Every card',
+        leaderId: leader,
+        mainDeck: [
+          for (var i = 0; i < 40; i++)
+            DeckEntry(
+              cardId: i < 15
+                  ? others[dealt++ % others.length]
+                  : i < 30 && asking.isNotEmpty
+                  ? asking[(asked[leader] = (asked[leader] ?? 0) + 1) %
+                        asking.length]
+                  : alike.isNotEmpty && i < 36
+                  ? alike[below(alike.length)]
+                  : others[below(others.length)],
+              count: 1,
+            ),
+        ],
+      );
+    }
+
+    final p1 = everyCard ? mixed() : decks[below(decks.length)];
+    final p2 = everyCard ? mixed() : decks[below(decks.length)];
     final seed = below(0x7FFFFFFF);
     var state = engine
-        .createMatch(matchId: 'm$match', p1Deck: p1, p2Deck: p2, seed: seed)
+        .createMatch(
+          matchId: 'm$match',
+          p1Deck: p1,
+          p2Deck: p2,
+          seed: seed,
+          terms: MatchTerms(freeDecks: everyCard),
+        )
         .valueOrNull!;
     line({
       'match': match,

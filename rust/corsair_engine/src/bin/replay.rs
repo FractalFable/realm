@@ -1,7 +1,7 @@
 //! Replays what `packages/corsair_core/tool/record_matches.dart` wrote, and
 //! says where this engine differs from Dart. See `PARITY.md`.
 //!
-//!     replay <matches.jsonl> [--show <n>]
+//!     replay <matches.jsonl> [--show <n>] [--coverage <file>]
 //!
 //! It never fails because of a difference: it reports them.
 
@@ -186,6 +186,38 @@ fn main() {
     }
     println!("matches the same to the end: {whole} of {matches}");
     println!("steps the same before the first difference: {same} of {steps}");
+
+    // What of the cards these matches have reached in Rust. A step that
+    // differs ends its match, so this counts only what was the same.
+    let seen = corsair_engine::coverage::take();
+    let mut all = 0;
+    let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for card in &catalog.cards {
+        for ability in &card.abilities {
+            all += 1;
+            if !seen.abilities.contains(&(card.id.to_string(), ability.id.to_string())) {
+                missing.entry(ability.trigger.name().to_string()).or_default().push(format!("{} {}", card.id, ability.id));
+            }
+        }
+    }
+    let left: usize = missing.values().map(|ids| ids.len()).sum();
+    println!("abilities of cards reached: {} of {all}", all - left);
+    for (trigger, ids) in &missing {
+        println!("  not reached, {trigger}: {}", ids.len());
+    }
+    println!("kinds of steps, costs and conditions reached: {}", seen.parts.len());
+    if let Some(path) = args.iter().position(|arg| arg == "--coverage").and_then(|at| args.get(at + 1)) {
+        let mut text = String::new();
+        for (part, count) in &seen.parts {
+            text += &format!("{count}\t{part}\n");
+        }
+        for (trigger, ids) in &missing {
+            for id in ids {
+                text += &format!("not reached\t{trigger}\t{id}\n");
+            }
+        }
+        std::fs::write(path, text).expect("cannot write the coverage");
+    }
     let mut reasons: Vec<_> = reasons.into_iter().collect();
     reasons.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     for (why, count) in reasons.iter().take(15) {

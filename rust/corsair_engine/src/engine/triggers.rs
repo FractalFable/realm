@@ -469,6 +469,13 @@ impl Engine<'_> {
                 }
             }
         }
+        crate::seen_ability!(self.catalog.card(trigger.source_card).id, trigger.ability_id);
+        for cost in &trigger.costs {
+            crate::seen_part!("cost", cost.to_json());
+        }
+        for condition in &trigger.conditions {
+            crate::seen_part!("condition", condition.to_json());
+        }
         let mut effects = self.chosen_costs(&next, trigger.controller, &source, &trigger.costs, &trigger.effects, trigger.saves);
         next = self.pay_costs(next, trigger.controller, &source, &trigger.costs);
         // log: abilityTriggered

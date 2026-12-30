@@ -779,6 +779,7 @@ impl GameState {
             {
                 continue;
             }
+            crate::seen_ability!(catalog.card(card.card).id, ability.id);
             for effect in &ability.effects {
                 let target = match effect {
                     Step::ModifyPower(stat) | Step::ModifyCost(stat) => &stat.aim.target,

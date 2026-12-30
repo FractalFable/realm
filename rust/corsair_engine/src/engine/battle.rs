@@ -173,6 +173,7 @@ impl Engine<'_> {
             next = self.remember(next, TurnEvent::EventPlayed, actor, &card);
             let seen = self.catalog.uses_trigger(AbilityTrigger::OnEventPlayed).then(|| next.clone());
             if next.conditions_met(actor, &ability.conditions, self.catalog, card.id) && self.can_pay_costs(&next, actor, &card, &ability.costs, None).is_none() {
+                crate::seen_ability!(def.id, ability.id);
                 let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects, None);
                 next = self.pay_costs(next, actor, &card, &ability.costs);
                 effects.extend(ability.effects.iter().cloned());

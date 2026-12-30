@@ -113,6 +113,7 @@ impl Engine<'_> {
                 }
                 continue;
             }
+            crate::seen_part!("step", step.to_json());
             let remaining = || effects[i + 1..].to_vec();
             let with_rest = |mut first: Vec<Step>| {
                 first.extend(effects[i + 1..].iter().cloned());
