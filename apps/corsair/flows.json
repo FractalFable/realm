@@ -443,6 +443,8 @@
         "--tap",
         "corsair_look_block_card",
         "--tap",
+        "corsair_look_sign_coin",
+        "--tap",
         "corsair_look_sparks_ribbons",
         "--expect",
         "Look of the table",

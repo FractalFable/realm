@@ -277,6 +277,37 @@ void main() {
       expect(deckhand.setCode, equals('TST'));
     });
 
+    test('the picture of Energy comes from the first pack that has one', () {
+      CardPackManifest pack(String id, String? path, {String? base}) =>
+          CardPackManifest.fromJson({
+            'packId': id,
+            'name': 'Example Pack',
+            'version': '1',
+            'imageBaseUrl': ?base,
+            'energyImagePath': ?path,
+            'cards': const <Object?>[],
+          });
+      const base = 'https://example.com/cards';
+      Uri? of(List<CardPackManifest> packs) =>
+          CardCatalog.merge(packs).energyImageUri;
+
+      expect(of([pack('a', null, base: base)]), isNull);
+      expect(of([pack('a', 'one.webp')]), isNull);
+      for (final unsafe in [
+        '../one.webp',
+        'https://example.com/x',
+        '//x',
+        ' ',
+      ]) {
+        expect(of([pack('a', unsafe, base: base)]), isNull, reason: unsafe);
+      }
+      final own = pack('b', 'energy/one.webp', base: base);
+      final picture = Uri.parse('https://example.com/cards/energy/one.webp');
+      expect(of([own]), picture);
+      expect(of([pack('a', null, base: base), own]), picture);
+      expect(of([CardPackManifest.fromJson(own.toJson())]), picture);
+    });
+
     test('fromJson accepts HTTPS and loopback imageBaseUrl', () {
       final baseJson = _buildTestManifest().toJson();
 

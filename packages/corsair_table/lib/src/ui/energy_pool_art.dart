@@ -156,7 +156,7 @@ class _PoolPainter({
       ..translate(place.left, place.top)
       ..scale(place.width / (sheet.size.width + 16))
       ..translate(8, 4);
-    final pen = _Pen(canvas);
+    final pen = MangaPen(canvas);
     final places = sheet.places.take(math.max(0, count)).toList().reversed;
     switch (look) {
       case .boom:
@@ -195,7 +195,7 @@ class _PiecePainter({
 }) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final pen = _Pen(canvas);
+    final pen = MangaPen(canvas);
     final scale = size.shortestSide / 36;
     pen.at(size.center(.zero), scale, () {
       switch (look) {
@@ -219,11 +219,14 @@ class _PiecePainter({
 class const _BurstPainter() extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final pen = _Pen(canvas);
+    final pen = MangaPen(canvas);
     pen.at(size.center(.zero), size.width / 260, () {
       pen
-        ..shape(_star(17, 84, 56, wide: 1.45), fill: _white, line: 5)
-        ..shape(_star(17, 70, 50, wide: 1.45), fill: const Color(0xFFFFD23C))
+        ..shape(mangaStar(17, 84, 56, wide: 1.45), fill: _white, line: 5)
+        ..shape(
+          mangaStar(17, 70, 50, wide: 1.45),
+          fill: const Color(0xFFFFD23C),
+        )
         ..at(
           const Offset(-96, -54),
           1,
@@ -240,7 +243,10 @@ const _white = Color(0xFFFFFFFF);
 
 /// Draws like a colored panel of a manga: flat colors, one hard shadow, and a
 /// thick line of ink around everything.
-class _Pen(final Canvas canvas) {
+class MangaPen(final Canvas canvas) {
+  static const black = _ink;
+  static const white = _white;
+
   /// Draws what [draw] does around [place], and [scale] times as large.
   void at(Offset place, double scale, VoidCallback draw) {
     canvas
@@ -295,12 +301,12 @@ class _Pen(final Canvas canvas) {
 
   /// A gold coin with a radius of 12.
   void coin() {
-    shape(_circle(12), fill: const Color(0xFFFFC93A), line: 2.4);
+    shape(mangaCircle(12), fill: const Color(0xFFFFC93A), line: 2.4);
     draw(
       'M10.7 0A10.7 10.7 0 0 1-9 5.8A12.5 12.5 0 0 0 10.7 0z',
       fill: const Color(0xFFD9801A),
     );
-    shape(_circle(8.3), ink: const Color(0xFFA65A10), line: 1.2);
+    shape(mangaCircle(8.3), ink: const Color(0xFFA65A10), line: 1.2);
     at(
       const Offset(0, -0.4),
       0.62,
@@ -311,7 +317,7 @@ class _Pen(final Canvas canvas) {
 
   /// A berry with a radius of 14, whose swirl is turned by [degrees].
   void berry(double degrees) {
-    shape(_circle(14), fill: const Color(0xFFFF7A2E), line: 2.6);
+    shape(mangaCircle(14), fill: const Color(0xFFFF7A2E), line: 2.6);
     draw(
       'M12.6-2A12.7 12.7 0 0 1-9.5 8.4A15 15 0 0 0 12.6-2z',
       fill: const Color(0xFFC93A1C),
@@ -330,8 +336,8 @@ class _Pen(final Canvas canvas) {
 
   /// A small bang with a radius of about 14.
   void spark() {
-    shape(_star(9, 15, 8.8), fill: const Color(0xFFE8261C), line: 2.2);
-    shape(_star(9, 10.5, 6.6), fill: const Color(0xFFFFD23C));
+    shape(mangaStar(9, 15, 8.8), fill: const Color(0xFFE8261C), line: 2.2);
+    shape(mangaStar(9, 10.5, 6.6), fill: const Color(0xFFFFD23C));
     draw('M-5-7.5L-.6-8 -1.6 1.2H-4zM1.4-8L5.8-7.5 4.4 1.2H2z', fill: _ink);
     dot(const Offset(-2.9, 4.6), 1.9, _ink);
     dot(const Offset(3.1, 4.6), 1.9, _ink);
@@ -436,23 +442,24 @@ class _Pen(final Canvas canvas) {
       ..draw('M61 33C76 38 94 38 110 26C92 28 76 28 61 33z', fill: dark);
   }
 
+  static const _word =
+      'M17 15L36 11 34 95 17 99zM37 39L60 54 52 72 36 61z'
+      'M45 14L54 11 61 29 52 33zM61 10L70 7 77 25 68 29z'
+      'M80 38L101 50 93 66 75 53z'
+      'M74 83C98 79 111 61 114 35L132 38C129 74 109 98 79 102z'
+      'M137 12L154 8 149 70 140 71zM158 8L175 5 166 68 157 69z'
+      'M138 80L150 78 149 92 137 94zM155 78L167 76 166 90 154 92z';
+
   /// The word for a loud bang in a manga, filled up to [part] from below.
   void letters(double part, {Color empty = const Color(0xFF4A3230)}) {
-    const word =
-        'M17 15L36 11 34 95 17 99zM37 39L60 54 52 72 36 61z'
-        'M45 14L54 11 61 29 52 33zM61 10L70 7 77 25 68 29z'
-        'M80 38L101 50 93 66 75 53z'
-        'M74 83C98 79 111 61 114 35L132 38C129 74 109 98 79 102z'
-        'M137 12L154 8 149 70 140 71zM158 8L175 5 166 68 157 69z'
-        'M138 80L150 78 149 92 137 94zM155 78L167 76 166 90 154 92z';
-    draw(word, line: 15);
-    draw(word, ink: _white, line: 7);
-    draw(word, fill: empty);
+    draw(_word, line: 15);
+    draw(_word, ink: _white, line: 7);
+    draw(_word, fill: empty);
     if (part > 0) {
       final top = 104 - 100 * part;
       canvas
         ..save()
-        ..clipPath(_pathOf(word))
+        ..clipPath(_pathOf(_word))
         ..drawRect(
           Rect.fromLTRB(0, top, 190, 120),
           Paint()..color = const Color(0xFFE8261C),
@@ -473,11 +480,18 @@ class _Pen(final Canvas canvas) {
       }
       canvas.restore();
     }
-    draw(word, line: 2.6);
+    draw(_word, line: 2.6);
+  }
+
+  /// The same word in black, with a little white around it.
+  void blackLetters() {
+    draw(_word, ink: _white, line: 9);
+    draw(_word, fill: _ink);
   }
 }
 
-Path _circle(double radius) =>
+/// A circle around the middle.
+Path mangaCircle(double radius) =>
     Path()..addOval(Rect.fromCircle(center: .zero, radius: radius));
 
 final Path _swirl = () {
@@ -493,7 +507,7 @@ final Path _swirl = () {
 }();
 
 /// A star with [points] of about the length [far], and notches at [near].
-Path _star(int points, double far, double near, {double wide = 1}) =>
+Path mangaStar(int points, double far, double near, {double wide = 1}) =>
     Path()..addPolygon([
       for (var i = 0; i < points * 2; i++)
         if ((

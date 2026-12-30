@@ -69,6 +69,25 @@ void main() {
     }
   });
 
+  test('each sign has its first design until another one is chosen', () {
+    var look = const PlayerLook();
+    for (final sign in CardSign.values) {
+      expect(sign.styles.length, greaterThan(2));
+      expect(look.signOf(sign), sign.styles.first);
+      look = look.withSign(sign.styles.last);
+    }
+    expect(PlayerLook.fromJson(look.toJson()), look);
+    for (final sign in CardSign.values) {
+      expect(look.signOf(sign), sign.styles.last);
+      look = look.withSign(sign.styles.first);
+    }
+    expect(look, const PlayerLook());
+    for (final kept in [null, 3, 'coin']) {
+      final json = look.toJson()..['signs'] = kept;
+      expect(PlayerLook.fromJson(json), look);
+    }
+  });
+
   test('for what one tap is enough is kept for each choice', () {
     for (final choice in TapChoice.values) {
       final storage = MemoryAppStorage();
@@ -119,6 +138,7 @@ void main() {
       aimColor: .white,
       glow: .flames,
       sparks: .ribbons,
+      signs: {.energy: .coin, .chosen: .star},
       appColor: .rose,
       brightness: .dark,
     );
@@ -144,6 +164,7 @@ void main() {
       'aimColor': 5,
       'glow': 'disco',
       'sparks': 7,
+      'signs': {'energy': 'hologram', 'target': 'coin', 'block': 4},
       'appColor': 'infrared',
       'brightness': 3,
     });
