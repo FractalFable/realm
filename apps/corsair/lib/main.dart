@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import 'src/app_version.dart';
 import 'src/app_window.dart';
@@ -29,7 +30,7 @@ ClientEndpointConfig _resolveEndpointConfig() {
 }
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  SmoothTouchBinding();
   if (kIsWeb) {
     // A right click belongs to the game. Texts then show the app's own menu.
     await BrowserContextMenu.disableContextMenu();

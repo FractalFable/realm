@@ -458,77 +458,80 @@ class const ModeTile({
               child: LobbyScenePicture(scene: scene),
             ),
           );
-          return Container(
-            clipBehavior: .antiAlias,
-            decoration: style.plate(
-              .card,
-              cut: cut,
-              color: colors.surface,
-              under: isTouched ? colors.splash : colors.ink,
-              reach: isTouched ? 6 : 2,
-            ),
-            foregroundDecoration: isInk
-                ? null
-                : BoxDecoration(
-                    borderRadius: Leaf.card,
-                    border: Border.all(
-                      color: isTouched ? colors.brand : colors.line,
+          // Not painted again in each frame while the page scrolls.
+          return RepaintBoundary(
+            child: Container(
+              clipBehavior: .antiAlias,
+              decoration: style.plate(
+                .card,
+                cut: cut,
+                color: colors.surface,
+                under: isTouched ? colors.splash : colors.ink,
+                reach: isTouched ? 6 : 2,
+              ),
+              foregroundDecoration: isInk
+                  ? null
+                  : BoxDecoration(
+                      borderRadius: Leaf.card,
+                      border: Border.all(
+                        color: isTouched ? colors.brand : colors.line,
+                      ),
                     ),
-                  ),
-            child: PressTint(
-              states: states,
-              child: switch (pictureHeight) {
-                final height? => Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    SizedBox(
-                      height: height,
-                      child: isInk
-                          ? Stack(
-                              fit: .expand,
-                              clipBehavior: .none,
-                              children: [
-                                // Up to the slanted side.
-                                Positioned(
-                                  left: 0,
-                                  top: 0,
-                                  bottom: 0,
-                                  right: place.isLast ? 0 : -12,
-                                  child: picture,
-                                ),
-                                Positioned(
-                                  left: 14,
-                                  right: place.isLast ? 14 : 24,
-                                  bottom: 8,
-                                  child: Align(
-                                    alignment: .bottomLeft,
-                                    heightFactor: 1,
-                                    // One line, however long the name is.
-                                    child: FittedBox(
-                                      fit: .scaleDown,
-                                      child: InkTitle(child: Text(label)),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : picture,
-                    ),
-                    text,
-                  ],
-                ),
-                null => IntrinsicHeight(
-                  child: Row(
+              child: PressTint(
+                states: states,
+                child: switch (pictureHeight) {
+                  final height? => Column(
                     crossAxisAlignment: .stretch,
                     children: [
-                      SizedBox(width: 104, child: picture),
-                      Expanded(
-                        child: Align(alignment: .centerLeft, child: text),
+                      SizedBox(
+                        height: height,
+                        child: isInk
+                            ? Stack(
+                                fit: .expand,
+                                clipBehavior: .none,
+                                children: [
+                                  // Up to the slanted side.
+                                  Positioned(
+                                    left: 0,
+                                    top: 0,
+                                    bottom: 0,
+                                    right: place.isLast ? 0 : -12,
+                                    child: picture,
+                                  ),
+                                  Positioned(
+                                    left: 14,
+                                    right: place.isLast ? 14 : 24,
+                                    bottom: 8,
+                                    child: Align(
+                                      alignment: .bottomLeft,
+                                      heightFactor: 1,
+                                      // One line, however long the name is.
+                                      child: FittedBox(
+                                        fit: .scaleDown,
+                                        child: InkTitle(child: Text(label)),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : picture,
                       ),
+                      text,
                     ],
                   ),
-                ),
-              },
+                  null => IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        SizedBox(width: 104, child: picture),
+                        Expanded(
+                          child: Align(alignment: .centerLeft, child: text),
+                        ),
+                      ],
+                    ),
+                  ),
+                },
+              ),
             ),
           );
         },

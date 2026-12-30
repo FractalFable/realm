@@ -44,45 +44,48 @@ class RealmCard extends StatelessWidget {
     final content = Padding(padding: padding, child: child);
     return Padding(
       padding: margin,
-      child: DecoratedBox(
-        decoration: style.plate(
-          .card,
-          color: color ?? (isSelected ? colors.brandSoft : colors.surface),
-          under: switch (color) {
-            _ when isSelected => colors.splash,
-            null => colors.line,
-            _ => null,
-          },
-          reach: isSelected ? 4 : 2,
-        ),
+      // A page that scrolls would paint all of its cards again in each frame.
+      child: RepaintBoundary(
         child: DecoratedBox(
-          position: .foreground,
           decoration: style.plate(
             .card,
-            line: switch (color) {
-              // The paper below shows it.
-              _ when style.isInk => null,
-              _ when isSelected => colors.brand,
+            color: color ?? (isSelected ? colors.brandSoft : colors.surface),
+            under: switch (color) {
+              _ when isSelected => colors.splash,
               null => colors.line,
               _ => null,
             },
-            width: isSelected ? 2 : 1,
+            reach: isSelected ? 4 : 2,
           ),
-          child: PlateClip(
-            shape: style.shapeOf(.card),
-            child: onPressed == null
-                ? Semantics(
-                    // Heard apart from the card next to it.
-                    container: true,
-                    selected: selected,
-                    child: content,
-                  )
-                : RealmPressable(
-                    onPressed: onPressed,
-                    part: .card,
-                    selected: selected,
-                    child: content,
-                  ),
+          child: DecoratedBox(
+            position: .foreground,
+            decoration: style.plate(
+              .card,
+              line: switch (color) {
+                // The paper below shows it.
+                _ when style.isInk => null,
+                _ when isSelected => colors.brand,
+                null => colors.line,
+                _ => null,
+              },
+              width: isSelected ? 2 : 1,
+            ),
+            child: PlateClip(
+              shape: style.shapeOf(.card),
+              child: onPressed == null
+                  ? Semantics(
+                      // Heard apart from the card next to it.
+                      container: true,
+                      selected: selected,
+                      child: content,
+                    )
+                  : RealmPressable(
+                      onPressed: onPressed,
+                      part: .card,
+                      selected: selected,
+                      child: content,
+                    ),
+            ),
           ),
         ),
       ),
