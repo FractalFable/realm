@@ -1010,7 +1010,7 @@ class const _LinePlaces(
   /// The room for a counter and a word before the powers, and for the buttons
   /// behind them.
   static const extrasLeast = 240.0;
-  static const buttonsLeast = 360.0;
+  static const buttonsLeast = 320.0;
 
   /// Wide enough for a need of five digits, and for the button to skip.
   double get outcomeWidth => 190 * math.max(1, textScale);
