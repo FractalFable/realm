@@ -172,8 +172,17 @@ void main() {
       // Put aside, its button is what brings the player back.
       await tester.tap(find.byKey(const ValueKey('corsair_panel_toggle')));
       await tester.pump();
-      expect(onlyRing(), findsOneWidget);
-      expect(inRing('corsair_panel_toggle'), findsOneWidget);
+      expect(onlyRing(), findsNothing);
+      final toggle = find.byKey(const ValueKey('corsair_panel_toggle'));
+      expect(
+        tester
+            .widget<InkPlate>(
+              find.descendant(of: toggle, matching: find.byType(InkPlate)),
+            )
+            .isWaiting,
+        isTrue,
+      );
+      expect(ringOf(tester), InkColors.sky);
 
       // On a card, on a panel, or in the column, but always where the answer is.
       await show(

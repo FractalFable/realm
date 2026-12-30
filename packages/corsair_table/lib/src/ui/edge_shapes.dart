@@ -206,12 +206,14 @@ class const InkPlate({
     required Widget child,
     required Color accent,
     required Color color,
+    bool isWaiting = false,
     EdgeInsets padding = const .symmetric(horizontal: 14, vertical: 7),
     Key? key,
   }) : this(
          child: child,
          accent: accent,
          color: color,
+         isWaiting: isWaiting,
          padding: padding,
          cut: const (Offset(4, 1), Offset(2, -3), Offset(-5, 0), Offset(-2, 2)),
          below: const (
@@ -277,6 +279,9 @@ class const InkButton({
   required final VoidCallback? onPressed,
   required final Widget child,
   final InkButtonKind kind = .go,
+
+  /// Whether the match waits for this one button, which then swells.
+  final bool isWaiting = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -319,6 +324,7 @@ class const InkButton({
               : InkPlate._flat(
                   color: Color.lerp(kind.color, InkColors.white, light)!,
                   accent: kind.edge,
+                  isWaiting: isWaiting,
                   child: words,
                 ),
         ),

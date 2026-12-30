@@ -47,7 +47,6 @@ import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_treasures.dart';
 import 'table_zones.dart';
-import 'upgrade_notes.dart';
 import 'waiting_ring.dart';
 import 'whole_screen.dart';
 
@@ -698,8 +697,20 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     final answersOn = cardButtons == null
         ? const <String>{}
         : _answersOn(active, cardButtons, catalog.words);
+    // Between the boards, a question covers no card.
+    final isOnLine =
+        hasEdges &&
+        switch (_askedOf(active)) {
+          ConfirmAbilityPrompt(others: []) => true,
+          ChooseOptionPrompt(:final labels) => _TableEdges.fitsOnLine(
+            labels,
+            room.width - besides,
+            textScale: textScale,
+          ),
+          _ => false,
+        };
     final panel = _panel(
-      isRoomy: hasEdges ? answersOn.isNotEmpty : isRoomy,
+      isRoomy: hasEdges ? answersOn.isNotEmpty || isOnLine : isRoomy,
       isOnCard: answersOn.isNotEmpty,
       isTall: !hasEdges && page.height >= 760,
     );
@@ -2688,8 +2699,41 @@ String _abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
       .insteadOfDamage => 'Instead',
     };
 
-/// A card that asks something, with its text and the answers, on the lower edge
-/// of the table. Where there is a high column beside the table, that asks.
+/// A small picture of a card that asks something. It gets large below the mouse,
+/// and a tap opens it.
+class const _QuestionCard({
+  required final CardDefinition card,
+  required final GameWords words,
+  required final double width,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => PreviewOnHover(
+    card: PreviewedCard(definition: card, words: words),
+    child: RealmPressable(
+      key: const ValueKey('corsair_question_card'),
+      onPressed: () =>
+          showCardInspectorDialog(context, definition: card, words: words),
+      child: Semantics(
+        label: 'Inspect ${card.nameWithId}',
+        // Its parts are made for a larger one.
+        child: SizedBox(
+          width: width,
+          height: BoardCardTile.heightFor(width),
+          child: FittedBox(
+            child: LargeCard(
+              definition: card,
+              words: words,
+              width: math.max(width, 92),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A card that asks something, with the answers, on the lower edge of the table.
+/// Where there is room for it between the boards or in a column, that asks.
 class const _CardQuestionPanel({
   required final String title,
   required final CardDefinition card,
@@ -2713,42 +2757,27 @@ class const _CardQuestionPanel({
     actions: actions,
     isLow: true,
     child: Row(
+      mainAxisAlignment: .center,
       spacing: 12,
       children: [
-        PreviewOnHover(
-          card: PreviewedCard(definition: card, words: words),
-          child: RealmPressable(
-            key: const ValueKey('corsair_question_card'),
-            onPressed: () => showCardInspectorDialog(
-              context,
-              definition: card,
-              words: words,
-            ),
-            child: Semantics(
-              label: 'Inspect ${card.nameWithId}',
-              child: LargeCard(
-                definition: card,
-                words: words,
-                width: cardWidth,
+        _QuestionCard(card: card, words: words, width: cardWidth),
+        // A Life card is news, and only its trigger counts. The player knows
+        // the others.
+        if (isTrigger)
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: BoardCardTile.heightFor(cardWidth),
+              ),
+              child: SingleChildScrollView(
+                // In the colors of the panel.
+                child: Builder(
+                  builder: (context) =>
+                      Text(card.triggerText, style: context.texts.body),
+                ),
               ),
             ),
           ),
-        ),
-        Expanded(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: BoardCardTile.heightFor(cardWidth),
-            ),
-            child: SingleChildScrollView(
-              // In the colors of the panel.
-              child: Builder(
-                builder: (context) => isTrigger
-                    ? Text(card.triggerText, style: context.texts.body)
-                    : BriefCardText(card: card, style: context.texts.body),
-              ),
-            ),
-          ),
-        ),
       ],
     ),
   );
