@@ -869,6 +869,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                       pool: _energyPool(page),
                       onPutBack: _held > 0 ? _putEnergyBack : null,
                       onTakeAll: _onTakeAll,
+                      phoneEdge: MediaQuery.paddingOf(context).bottom,
                     ),
                   ],
                 ),

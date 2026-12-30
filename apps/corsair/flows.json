@@ -377,6 +377,20 @@
       ]
     },
     {
+      "name": "clear_of_the_edges_of_a_phone",
+      "args": [
+        "--edges",
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--expect",
+        "End Turn"
+      ]
+    },
+    {
       "name": "energy_from_the_pool_on_a_phone",
       "args": [
         "--tap",

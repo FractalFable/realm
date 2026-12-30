@@ -11,6 +11,7 @@ description: "Runs a Realm app or server for real, drives it, and takes screensh
 node scripts/preview_app.mjs <app> --list                       # build, screenshot, print identifiers
 node scripts/preview_app.mjs <app> --no-build --tap <id> --type <id>=<text> --expect '<text>'
 node scripts/preview_app.mjs <app> --no-build --all             # phone + desktop in light + dark, small and sideways phone, full HD in both
+node scripts/preview_app.mjs <app> --no-build --edges          # phone with round corners and a bar at the bottom; fails if a control is under them (needs viewport-fit=cover)
 node scripts/preview_app.mjs <app> --no-build --large           # only full HD, 1920x1080, light + dark
 ```
 
