@@ -94,6 +94,34 @@ final _catalog = CardCatalog.fromManifest(
           {'kind': 'trashSelf'},
         ],
       }),
+      _card('LEAVER', {
+        'trigger': 'insteadOfLeaving',
+        'by': ['opponentEffect', 'ko'],
+        'costs': [
+          {'kind': 'trashSelf'},
+        ],
+        'effects': _draw,
+      }),
+      _card('PHOENIX', null, {
+        'abilities': [
+          {
+            'id': 'a',
+            'trigger': 'insteadOfLeaving',
+            'watch': _own,
+            'by': 'opponentEffect',
+            'optional': true,
+            'costs': [
+              {
+                'kind': 'koCards',
+                'target': {..._own, 'onlySelf': true},
+                'count': 1,
+              },
+            ],
+            'effects': <Object?>[],
+          },
+          {'id': 'b', 'trigger': 'onKO', 'effects': _draw},
+        ],
+      }),
       _card('SURVIVOR', {
         'trigger': 'insteadOfLeaving',
         'optional': true,
@@ -369,25 +397,88 @@ void main() {
       expect(_inPlay(_answer(asked, use: false), .p2), ['shield']);
     });
 
-    test('a card does not pay with itself to stay', () {
-      final alone = _use(
-        _state(own: ['SMASHER'], theirs: ['SHIELD']),
-        'smasher',
-      );
-      expect(_question(alone), isNull);
-      expect(_inPlay(alone, .p2), isEmpty);
+    test('a card can leave play in its own way instead', () {
+      GameState hit(String by, List<String> theirs) =>
+          _use(_state(own: [by, 'MOURNER'], theirs: theirs), by.toLowerCase());
 
-      expect(
-        _question(_use(_state(own: ['LIFTER'], theirs: ['SWAPPER']), 'lifter')),
-        isNull,
+      // It is trashed and not K.O.'d, so nobody sees a K.O.
+      for (final by in ['SMASHER', 'LIFTER']) {
+        final left = hit(by, ['LEAVER']);
+        expect(left.pendingPrompt, isNull);
+        expect(left.pendingRemovals, isEmpty);
+        expect(left.p2.trash.single.instanceId, 'leaver');
+        expect(_hand(left, .p2), 1, reason: 'only the card that it draws');
+        expect(_hand(left, .p1), 0);
+      }
+      final fought = _fight(
+        _state(own: ['GIANT', 'MOURNER'], theirRested: ['LEAVER']),
+        'giant',
+        'leaver',
       );
-      final other = _choose(
-        _use(_state(own: ['LIFTER'], theirs: ['SWAPPER', 'PLAIN']), 'lifter'),
-        ['swapper'],
+      expect(fought.battle, isNull);
+      expect(fought.p2.trash.single.instanceId, 'leaver');
+      expect((_hand(fought, .p2), _hand(fought, .p1)), (1, 0));
+
+      final asked = hit('SMASHER', ['SHIELD']);
+      expect(_question(asked), ('shield', 'shield'));
+      final trashed = _answer(asked, use: true);
+      expect(trashed.p2.trash.single.instanceId, 'shield');
+      expect(_hand(trashed, .p1), 0);
+      expect(_hand(_answer(asked, use: false), .p1), 1);
+    });
+
+    test("a card can be K.O.'d instead of going back to the hand", () {
+      final asked = _use(
+        _state(own: ['LIFTER', 'MOURNER'], theirs: ['PHOENIX']),
+        'lifter',
       );
-      final paid = _answer(other, use: true);
-      expect(_inPlay(paid, .p2), ['swapper']);
-      expect(paid.p2.deck.last.instanceId, 'plain');
+      expect(_question(asked), ('phoenix', 'phoenix'));
+      final fallen = _answer(asked, use: true);
+      expect(fallen.pendingPrompt, isNull);
+      expect(fallen.p2.trash.single.instanceId, 'phoenix');
+      expect(_hand(fallen, .p2), 1, reason: 'the draw for its K.O.');
+      expect(_hand(fallen, .p1), 1, reason: 'somebody saw the K.O.');
+    });
+
+    test('a chosen card that pays can be the one that would leave', () {
+      final alone = _use(
+        _state(own: ['LIFTER'], theirs: ['SWAPPER']),
+        'lifter',
+      );
+      expect(_question(alone), ('swapper', 'swapper'));
+      expect(_answer(alone, use: true).p2.deck.last.instanceId, 'swapper');
+
+      final two = _answer(
+        _choose(
+          _use(_state(own: ['LIFTER'], theirs: ['SWAPPER', 'PLAIN']), 'lifter'),
+          ['swapper'],
+        ),
+        use: true,
+      );
+      final other = _choose(two, ['plain']);
+      expect(_inPlay(other, .p2), ['swapper']);
+      expect(other.p2.deck.last.instanceId, 'plain');
+      final same = _choose(two, ['swapper']);
+      expect(_inPlay(same, .p2), ['plain']);
+      expect(same.p2.deck.last.instanceId, 'swapper');
+    });
+
+    test('the bot lets a card leave in its own way if that helps', () {
+      final bot = SoloBot(_catalog);
+      bool uses(String by, String card) {
+        final asked = _use(_state(own: [by], theirs: [card]), by.toLowerCase());
+        return switch (bot.chooseAction(asked, .p2)) {
+          ConfirmAbilityAction(:final use) => use,
+          final other => fail('$other'),
+        };
+      }
+
+      expect(uses('LIFTER', 'PHOENIX'), isTrue);
+      // It is K.O.'d anyway.
+      expect(uses('SMASHER', 'PHOENIX'), isFalse);
+      expect(uses('SMASHER', 'SHIELD'), isFalse);
+      // The hand is better than the bottom of the deck.
+      expect(uses('LIFTER', 'SWAPPER'), isFalse);
     });
 
     test('its costs have to be paid, or nobody is asked', () {

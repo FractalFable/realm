@@ -396,6 +396,8 @@ _Status _statusOf(
       return (
         saved == null
             ? 'Use the ability of $card?'
+            : trigger.onlyMovesSaved
+            ? 'Let $card leave play by its own ability instead?'
             : switch (trigger.trigger) {
                 .insteadOfDamage =>
                   'Use the ability of $card and take no damage?',

@@ -6,9 +6,8 @@ extension _Costs on GameEngine {
     MatchView state,
     PlayerSeat actor,
     CardInstance source,
-    List<AbilityCost> costs, {
-    String? saves,
-  }) {
+    List<AbilityCost> costs,
+  ) {
     final board = state.boardOf(actor);
     var neededActiveEnergy = 0;
     var neededAnyEnergy = 0;
@@ -91,14 +90,7 @@ extension _Costs on GameEngine {
             );
           }
         case CardsCost(:final step, :final count, :final orEnergy):
-          final cards = _payable(
-            state,
-            actor,
-            source,
-            costs,
-            step,
-            saves: saves,
-          ).length;
+          final cards = _payable(state, actor, source, costs, step).length;
           if (orEnergy && cards < count) {
             neededActiveEnergy += count - cards;
           } else if (cards < count) {
@@ -108,12 +100,6 @@ extension _Costs on GameEngine {
             );
           }
         case TrashSelfCost():
-          if (source.instanceId == saves) {
-            return const RuleError(
-              code: .abilityUnavailable,
-              message: 'A card cannot be trashed to keep itself in play.',
-            );
-          }
           if (state.findInPlay(source.instanceId) == null) {
             return const RuleError(
               code: .cardNotFound,
@@ -276,21 +262,13 @@ extension _Costs on GameEngine {
     CardInstance source,
     List<AbilityCost> costs, {
     required List<EffectStep> effects,
-    String? saves,
   }) {
     if (costs.isEmpty) {
       return const [];
     }
     late final countsCards = areAboutPaidCards(effects);
     EffectStep fixed(CardsCost cost) {
-      final ids = _payable(
-        state,
-        actor,
-        source,
-        costs,
-        cost.step,
-        saves: saves,
-      );
+      final ids = _payable(state, actor, source, costs, cost.step);
       final target = TargetFilter(
         owner: cost.target.owner,
         zone: cost.target.zone,
@@ -360,9 +338,8 @@ extension _Costs on GameEngine {
     PlayerSeat actor,
     CardInstance source,
     List<AbilityCost> costs,
-    TargetedEffect step, {
-    String? saves,
-  }) {
+    TargetedEffect step,
+  ) {
     // Another cost may use this card first.
     final usesSelf = costs.any(
       (c) =>
@@ -370,12 +347,9 @@ extension _Costs on GameEngine {
     );
     return [
       for (final id in _candidates(state, actor, step, source.instanceId))
-        // A card that leaves play to pay cannot be what the ability keeps there.
-        if ((!usesSelf || id != source.instanceId) &&
-            (id != saves ||
-                step is RestTargetEffect ||
-                step is ModifyPowerEffect))
-          id,
+        // It can be the one that the ability is about: a card may leave play in
+        // this way instead of another one.
+        if (!usesSelf || id != source.instanceId) id,
     ];
   }
 }

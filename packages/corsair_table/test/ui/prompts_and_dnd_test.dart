@@ -206,6 +206,25 @@ void main() {
     );
 
     await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          costs: const [TrashSelfCost()],
+          effects: const [],
+          saves: initial.p1.leader.instanceId,
+        ),
+      ),
+    );
+    expect(
+      find.text('Let $leader leave play by its own ability instead?'),
+      findsOneWidget,
+    );
+
+    await show(
       ChooseOptionPrompt(
         player: .p1,
         controller: .p2,

@@ -116,6 +116,12 @@ extension _BotPrompts on SoloBot {
         use: _isTurnWorthIt(state, seat, trigger.sourceInstanceId),
       );
     }
+    if (trigger.saves case final saved?
+        when _onlyItselfPays(state, seat, saved, trigger)) {
+      return ConfirmAbilityAction(
+        use: _isBetterWayOut(state, seat, saved, trigger),
+      );
+    }
     if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
       return const ConfirmAbilityAction(use: false);
     }
@@ -389,6 +395,79 @@ extension _BotPrompts on SoloBot {
       }
     }
     return SelectTargetsAction(targetInstanceIds: chosen);
+  }
+
+  /// Whether [trigger] only lets the card [saved] leave play in another way,
+  /// because no other card can pay for it.
+  bool _onlyItselfPays(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) => trigger.costs.any(
+    (cost) => switch (cost) {
+      TrashSelfCost() => trigger.sourceInstanceId == saved,
+      CardsCost(kind: .moveCards || .koCards, :final target, :final count)
+          when target.zones.every((zone) => zone.isInPlay) =>
+        state
+                .findTargets(
+                  seat,
+                  target,
+                  catalog,
+                  sourceInstanceId: trigger.sourceInstanceId,
+                )
+                .where((id) => id != saved)
+                .length <
+            count,
+      _ => false,
+    },
+  );
+
+  /// Whether it helps [seat] that the card [saved] leaves play by [trigger]
+  /// instead: the ability does more, or the card is K.O.'d and has an ability
+  /// for that.
+  bool _isBetterWayOut(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    if (trigger.effects.isNotEmpty) {
+      return true;
+    }
+    final card = state.findInPlay(saved)?.$2;
+    return card != null &&
+        !(state.pendingRemovals.lastOrNull?.isKo ?? true) &&
+        trigger.costs.any((c) => c is CardsCost && c.kind == .koCards) &&
+        !state.hasKeyword(card, .silenced, catalog) &&
+        catalog
+            .of(card)
+            .abilitiesFor(.onKO)
+            .any(
+              (ability) =>
+                  state.conditionsMet(
+                    seat,
+                    ability.conditions,
+                    catalog,
+                    sourceInstanceId: saved,
+                  ) &&
+                  ability.costs.every(
+                    (cost) => switch (cost) {
+                      TrashFromHandCost(:final count, :final filter) =>
+                        (filter == null
+                                    ? state.boardOf(seat).hand
+                                    : state.findTargets(
+                                        seat,
+                                        filter,
+                                        catalog,
+                                        sourceInstanceId: saved,
+                                      ))
+                                .length >=
+                            count,
+                      _ => true,
+                    },
+                  ),
+            );
   }
 
   /// Whether the card [saved] is worth more than what [trigger] costs.

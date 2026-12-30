@@ -7,9 +7,8 @@ extension _Triggers on GameEngine {
     GameState state,
     PlayerSeat controller,
     CardInstance source,
-    CardAbility ability, {
-    String? saves,
-  }) {
+    CardAbility ability,
+  ) {
     if (ability.trigger != .onKO &&
         ability.trigger != .lifeTrigger &&
         ability.trigger != .onPlay &&
@@ -28,13 +27,7 @@ extension _Triggers on GameEngine {
     )) {
       return 'its conditions do not hold';
     }
-    return _canPayCosts(
-      state,
-      controller,
-      source,
-      ability.costs,
-      saves: saves,
-    )?.message;
+    return _canPayCosts(state, controller, source, ability.costs)?.message;
   }
 
   /// Whether [ability] of [source] reacts to or replaces [event].
@@ -132,13 +125,7 @@ extension _Triggers on GameEngine {
       if (event == null
           ? ability.by.isEmpty
           : _isAbout(ability, controller, source, event)) {
-        final why = _whyNotTriggered(
-          state,
-          controller,
-          source,
-          ability,
-          saves: saves,
-        );
+        final why = _whyNotTriggered(state, controller, source, ability);
         if (why != null) {
           _note(state, cardId, ability.id, why);
           continue;
@@ -672,13 +659,7 @@ extension _Triggers on GameEngine {
     )) {
       return 'its conditions no longer hold';
     }
-    return _canPayCosts(
-              state,
-              trigger.controller,
-              source,
-              trigger.costs,
-              saves: trigger.saves,
-            ) !=
+    return _canPayCosts(state, trigger.controller, source, trigger.costs) !=
             null
         ? 'its cost can no longer be paid'
         : null;
@@ -732,7 +713,6 @@ extension _Triggers on GameEngine {
       source,
       trigger.costs,
       effects: trigger.effects,
-      saves: trigger.saves,
     );
     next = _payCosts(next, trigger.controller, source, trigger.costs);
     final isPublic =

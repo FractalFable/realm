@@ -1137,6 +1137,19 @@ class PendingTrigger {
         isNext: isNext ?? this.isNext,
       );
 
+  /// Whether the card in [saves] is also what always pays, so that it does not
+  /// stay in play but leaves in another way.
+  bool get onlyMovesSaved =>
+      saves == sourceInstanceId &&
+      costs.any(
+        (cost) => switch (cost) {
+          TrashSelfCost() => true,
+          CardsCost(kind: .moveCards || .koCards, :final target) =>
+            target.onlySelf,
+          _ => false,
+        },
+      );
+
   /// This without a card that it could be about.
   PendingTrigger withoutCard(String id) => PendingTrigger(
     controller: controller,
