@@ -1,16 +1,17 @@
 # The Rust engine and how it is kept the same as Dart
 
 `rust/corsair_engine` is the rules of Corsair in Rust: every card, cost,
-condition, trigger and prompt of `packages/corsair_core`, and what a bot's
-network reads of a match (`src/bot.rs`). **It is not in use.**
+condition, trigger and prompt of `packages/corsair_core`, what a bot's
+network reads of a match (`src/bot.rs`), the look-ahead of a free bot
+(`src/planner.rs`), and the check of decks (`src/deck.rs`). **It is not in use.**
 The app, the server and the simulations run the Dart engine, and the Dart
 engine says what is right. Nothing switches over, and no Dart is removed,
 before the owner has seen the proof and said so.
 
 ## Who changes what
 
-- **A change of the rules, of the cards, or of what the bot's network reads
-  is made in Dart only**, as before (`new-effect` skill). Nobody has to port
+- **A change of the rules, of the cards, of what the bot's network reads, or
+  of how the bot looks ahead is made in Dart only**, as before (`new-effect` skill). Nobody has to port
   it to Rust in the same PR.
 - After each merge to `develop` that touches the engine, the workflow
   `parity` compares both and writes what differs into its summary. It runs
@@ -30,6 +31,7 @@ before the owner has seen the proof and said so.
 ./scripts/corsair_parity.sh --catalog cards.json \
     --focus EX01-021 --with EX01-027 --head-starts  # around one card
 ./scripts/corsair_parity.sh --every-card --bot      # also what the bot reads
+./scripts/corsair_parity.sh --matches 40 --plan 3 8 # the bot that looks ahead
 ```
 
 1. `packages/corsair_core/tool/record_matches.dart` plays matches with moves
@@ -55,6 +57,22 @@ before the owner has seen the proof and said so.
    other, and such a run never plays a move that a training bot leaves out
    (to concede, or the same move with a copy of a card), so the workflow
    keeps it as a run of its own beside the two for the rules.
+
+5. With `--plan <guesses> <moves>`, `PlanningBot.decide` chooses every move,
+   with two networks that know nothing, or with the bot of `--weights <file>`
+   (`PlanningWeights.toJson`, which has to be free). The recorder writes down
+   the moves that it compared, their scores and their chances to win, and
+   `src/planner.rs` has to find the same ones, in the same order, to the last
+   bit. With a file, the networks are written into each match as
+   `BotNetwork.forCards` makes them for its cards.
+
+6. With `--deck-checks <decks>`, the recorder also writes that many decks,
+   most with something wrong (another Leader, a card that is not known,
+   too many copies, too few cards, a count of zero), and what `validateDeck`,
+   `validateFreeDeck` and `createMatch` say about each. `src/deck.rs` has to
+   find the same issues, in the same order and words. `Engine::start_match`
+   checks the decks as `createMatch` does, and the replay starts every
+   match with it.
 
 `--every-card` builds each deck around the next Leader from the next cards of
 the catalog, the cards that name that Leader or its traits, and cards that
@@ -93,6 +111,17 @@ With `--bot`, what the network reads was the same at every step of 19,800
 matches: 3,230,777 steps, of 2,300 matches with the real decks and 17,500
 with decks of every card (seeds 61 to 97), part of them with head starts.
 
+With `--plan`, the bot that looks ahead made the same decision with the same
+scores each time: 187,301 decisions in 1,500 matches with networks that know
+nothing (real decks with 3 guesses of 8 moves and 7 of 5, decks of every card
+with head starts with 2 of 4), and 41,145 decisions in 180 matches with the
+trained bot of the owner's pack on the real decks, with 3 guesses of 8 moves.
+
+The check of decks said the same about 140,000 of 140,000 decks: 20,000 of
+the built-in cards, 60,000 of the owner's pack, and 60,000 of that pack with
+a list of banned and restricted cards put in, since the pack has none. Each
+issue that a deck without a format can have came up, at least 2,000 times.
+
 ## Speed
 
 `src/bin/bench.rs` plays recorded matches again without comparing, and
@@ -101,15 +130,25 @@ of each step, then the move. On 300 matches with the real decks (58,204
 steps, one core): Rust about 265,000 steps a second, Dart compiled with
 `dart compile exe` 83,000, Dart with `dart run` 57,000.
 
+The bot that looks ahead, on the same 2,586 decisions of 12 matches with the
+trained bot and the real decks (3 guesses of 8 moves, one core): Rust about
+810 decisions a second, Dart compiled with `dart compile exe` about 290.
+`bench` measures that for a file with `--plan` and `--weights`, and the
+recorder prints its own time.
+
 ## Not done
 
 - **The match log** (`engine/log.dart`, `match_log_writer.dart`) is not
   ported. `// log: <type>` marks each place, and `apply_action` refuses to
   run with `writes_log`. Simulations play without the log; the app and the
   server need it.
-- **The check of decks** (`validateDeck`, `validateFreeDeck`) is not ported:
-  `create_match` takes any deck. Simulations play decks that Dart has checked.
-- **The bot that looks ahead** (`PlanningBot.chooseAction`, its search and
-  its weights) and the network's own arithmetic. `src/bot.rs` has what a
-  training needs: the moves to choose from and what the network reads.
+- **Formats** in the check of decks (`validateDeck(format: ...)`): a match
+  asks for none, the screens that build decks do.
+- **Bots that are not free, and styles.** `src/planner.rs` is
+  `PlanningBot.decide` for a free network (`PlanningWeights.isFree`) with
+  `BotStyle.balanced`, which is what the training makes. The rules of the
+  simple bot (`SoloBot`, which other bots lean on), `BotStyle.aggressive` and
+  `careful`, and bots without a network are not ported.
+- **Reading a bot from JSON, and `BotNetwork.forCards`.** The networks come
+  ready for the cards of a match.
 - Builds for Windows, the server and the browser.

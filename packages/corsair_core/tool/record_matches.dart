@@ -9,13 +9,15 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 ///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
 ///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
-///         [--every-card] [--focus <card>,<card> [--with <card>,<card>]] [--head-starts] [--wrong] [--bot]
-///         [--time]
+///         [--every-card] [--focus <card>,<card> [--with <card>,<card>]] [--head-starts] [--wrong] [--bot] [--plan <guesses> <moves> [--weights <file>]]
+///         [--time] [--deck-checks <decks>]
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
 /// what `DeckList.toJson` writes. Without them, the built-in cards play.
 /// `--log` also compares the log of the match. `--time` writes no steps and
-/// says how many the rules play in a second.
+/// says how many the rules play in a second. `--deck-checks` also writes
+/// that many decks, most of them with something wrong, and what the deck check
+/// says about each.
 void main(List<String> args) {
   String? option(String name) {
     final at = args.indexOf(name);
@@ -118,6 +120,56 @@ void main(List<String> args) {
       ? BotNetwork.untrained(catalog.byId.keys)
       : null;
   final input = network == null ? null : NetworkInput(network, catalog);
+  // The bot that looks ahead chooses every move, and what it found out about
+  // each decision is written down: `--plan <guesses> <moves>`.
+  final planAt = args.indexOf('--plan');
+  final effort = planAt < 0
+      ? null
+      : PlanningEffort(
+          guesses: int.parse(args[planAt + 1]),
+          moves: int.parse(args[planAt + 2]),
+        );
+  // With `--weights <file>`, it is the bot of that file, which has to be free
+  // (`PlanningWeights.isFree`). Otherwise two networks that know nothing.
+  final weights = switch (option('--weights')) {
+    final path? => PlanningWeights.fromJson(
+      jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>,
+    ),
+    null when effort != null => PlanningWeights(
+      isFree: true,
+      network: BotNetwork.untrained(catalog.byId.keys, first: 16, second: 8),
+      judge: BotNetwork.untrained(
+        catalog.byId.keys,
+        seed: 2,
+        first: 16,
+        second: 8,
+      ),
+    ),
+    null => null,
+  };
+  final thinker = weights?.network;
+  final planner = effort == null || weights == null
+      ? null
+      : PlanningBot(catalog, effort: effort, weights: weights);
+  // How long the bot thought in all.
+  final thinking = Stopwatch();
+  // A network for the cards of a match, as the bot makes it for itself.
+  Map<String, Object?> networkFor(BotNetwork network, GameState state) {
+    final ready = network.forCards(catalog, {
+      for (final board in [state.p1, state.p2]) ...[
+        board.leader.cardId,
+        for (final card in [...board.hand, ...board.life, ...board.deck])
+          card.cardId,
+      ],
+    });
+    return {
+      'cards': ready.cards,
+      'first': ready.layout.first,
+      'second': ready.layout.second,
+      'values': base64Encode(ready.values.buffer.asUint8List()),
+    };
+  }
+
   final writesLog = args.contains('--log');
   // Only plays, to measure how long the rules take.
   final timed = args.contains('--time');
@@ -132,6 +184,14 @@ void main(List<String> args) {
   line({
     'catalog': {...catalog.toJson(), 'rules': catalog.rules.toJson()},
     'writesLog': writesLog,
+    'plan': ?effort == null
+        ? null
+        : {
+            // Without a file, the replay makes the same two networks.
+            'cards': ?option('--weights') == null ? thinker!.cards : null,
+            'guesses': effort.guesses,
+            'moves': effort.moves,
+          },
     'bot': ?network == null
         ? null
         : {
@@ -274,6 +334,15 @@ void main(List<String> args) {
         'p2Deck': p2.toJson(),
         'seed': seed,
         'terms': terms.toJson(),
+        'networks': ?planner == null || option('--weights') == null
+            ? null
+            : {
+                'moves': networkFor(weights!.network!, state),
+                'judge': ?switch (weights.judge) {
+                  final judge? => networkFor(judge, state),
+                  null => null,
+                },
+              },
         'state': dumpState(state, writesLog: writesLog),
       });
     }
@@ -303,7 +372,10 @@ void main(List<String> args) {
         shown['allRows'] = input.rows.sublist(0, input.rowCount);
         shown['allDense'] = [...input.dense];
       }
-      final action = choices[below(choices.length)];
+      thinking.start();
+      final planned = planner?.decide(state, seat);
+      thinking.stop();
+      final action = planned?.action ?? choices[below(choices.length)];
       // Moves that should be refused: this one by the other player, and two
       // that were right at some earlier point.
       final wrong = <Map<String, Object?>>[];
@@ -354,14 +426,117 @@ void main(List<String> args) {
           'action': action.toJson(),
           'wrong': ?wrong.isEmpty ? null : wrong,
           'bot': ?shown,
+          'plan': ?planned == null
+              ? null
+              : {
+                  'moves': [for (final move in planned.moves) move.toJson()],
+                  'scores': planned.scores,
+                  'chances': planned.chances,
+                  'why': planned.why.name,
+                },
           'state': dumpState(state, writesLog: writesLog),
         });
       }
       steps++;
     }
   }
+  // Decks with something wrong, for the deck check: one of the decks above
+  // with a few changes, or any cards together.
+  final deckChecks = int.parse(option('--deck-checks') ?? '0');
+  final known = [for (final card in catalog.manifest.cards) card.id];
+  final knownLeaders = [
+    for (final card in catalog.manifest.cards)
+      if (card.type == .leader) card.id,
+  ];
+  for (var check = 0; check < deckChecks; check++) {
+    String any() => known[below(known.length)];
+    // Some as another printing and in small letters.
+    String written(String id) => switch (below(12)) {
+      0 => '${id}_p1',
+      1 => ' ${id.toLowerCase()} ',
+      _ => id,
+    };
+    final from = decks[below(decks.length)];
+    var leader = from.leaderId;
+    var entries = [...from.mainDeck];
+    if (below(5) == 0) {
+      leader = knownLeaders[below(knownLeaders.length)];
+      entries = [
+        for (var i = 5 + below(14); i > 0; i--)
+          DeckEntry(cardId: any(), count: 1 + below(4)),
+      ];
+    }
+    for (var changes = below(4); changes > 0; changes--) {
+      final at = entries.isEmpty ? 0 : below(entries.length);
+      switch (below(10)) {
+        case 0:
+          leader = any();
+        case 1:
+          leader = written(knownLeaders[below(knownLeaders.length)]);
+        case 2:
+          leader = 'NO-LEADER';
+        case 3 when entries.isNotEmpty:
+          entries[at] = DeckEntry(
+            cardId: entries[at].cardId,
+            count: below(8) - 1,
+          );
+        case 4:
+          entries.add(DeckEntry(cardId: written(any()), count: 1 + below(4)));
+        case 5 when entries.isNotEmpty:
+          entries.removeAt(at);
+        case 6:
+          entries.add(DeckEntry(cardId: 'NO-CARD-$check', count: 1 + below(2)));
+        case 7 when entries.isNotEmpty:
+          entries[at] = DeckEntry(cardId: any(), count: entries[at].count);
+        case 8:
+          entries = entries.sublist(0, below(entries.length + 1));
+        case 9 when entries.isNotEmpty:
+          entries.add(DeckEntry(cardId: written(entries[at].cardId), count: 1));
+      }
+    }
+    // Read back as a deck that was sent is, which also cleans its IDs.
+    final deck = DeckList.fromJson(
+      DeckList(name: 'Check', leaderId: leader, mainDeck: entries).toJson(),
+    );
+    final against = decks[below(decks.length)];
+    List<Object?> issues(List<DeckValidationIssue> found) => [
+      for (final issue in found)
+        {
+          'code': issue.code.name,
+          'message': issue.message,
+          'cardId': issue.cardId,
+        },
+    ];
+    String? refused(DeckList p1, DeckList p2, {required bool freeDecks}) =>
+        switch (engine.createMatch(
+          matchId: 'check',
+          p1Deck: p1,
+          p2Deck: p2,
+          seed: 1,
+          terms: MatchTerms(freeDecks: freeDecks),
+        )) {
+          EngineErr(:final error) => error.message,
+          _ => null,
+        };
+    line({
+      'deckCheck': deck.toJson(),
+      'against': against.toJson(),
+      'issues': issues(validateDeck(deck, catalog)),
+      'free': issues(validateFreeDeck(deck, catalog)),
+      'refused': [
+        refused(deck, against, freeDecks: false),
+        refused(against, deck, freeDecks: true),
+      ],
+    });
+  }
   sink.closeSync();
   stdout.writeln('$matches matches, $steps steps: $out');
+  if (planner != null) {
+    stdout.writeln(
+      'the bot thought for ${(thinking.elapsedMilliseconds / 1000).toStringAsFixed(2)} s, '
+      '${(steps * 1000 / thinking.elapsedMilliseconds).toStringAsFixed(1)} decisions a second',
+    );
+  }
   if (timed) {
     final seconds = clock.elapsedMicroseconds / 1e6;
     stdout.writeln(

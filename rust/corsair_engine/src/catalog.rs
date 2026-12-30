@@ -170,6 +170,10 @@ fn keyword_count(json: &Obj) -> usize {
 }
 
 pub struct Catalog {
+    /// The base IDs of cards that no deck may have, and of those that it may
+    /// have fewer of, with how many.
+    pub banned: std::collections::HashSet<String>,
+    pub restricted: HashMap<String, i64>,
     pub cards: Vec<CardDef>,
     by_id: HashMap<String, CardId>,
     pub rules: GameRules,
@@ -235,7 +239,15 @@ impl Catalog {
         let mut by_id = HashMap::new();
         let mut remembers = Vec::new();
         let mut remembers_trashed_hands = false;
+        let mut banned = std::collections::HashSet::new();
+        let mut restricted: HashMap<String, i64> = HashMap::new();
         for pack in opt_list(json, "packs") {
+            banned.extend(str_list(obj(pack), "bannedBaseIds").map(crate::deck::base_id));
+            for (id, most) in opt_obj(obj(pack), "restrictedBaseIds").into_iter().flatten() {
+                let most = most.as_i64().expect("a number of copies");
+                let known = restricted.entry(crate::deck::base_id(id)).or_insert(most);
+                *known = most.min(*known);
+            }
             for raw in opt_list(obj(pack), "cards") {
                 let card = CardDef::from_json(obj(raw), CardId(cards.len() as u16));
                 let abilities = &obj(raw).get("abilities").cloned().unwrap_or(J::Null);
@@ -261,6 +273,8 @@ impl Catalog {
             }
         }
         Catalog {
+            banned,
+            restricted,
             has_continuous_abilities: cards.iter().any(|card| !card.continuous_abilities.is_empty()),
             cards,
             by_id,
