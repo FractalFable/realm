@@ -855,6 +855,16 @@ void main() {
       final question = tester.getRect(_key('corsair_battle_banner'));
       expect(question.width, greaterThan(100));
       expect(question.right, lessThan(size.width));
+      // The error keeps its size, and shows the other one once it is dismissed.
+      final error = _key('corsair_error_banner');
+      expect(
+        tester.getRect(error).width / tester.getSize(error).width,
+        greaterThan(size.width > 1000 ? 0.99 : 0.65),
+      );
+      await tester.tap(_key('corsair_dismiss_error'));
+      await tester.pump();
+      expect(error, findsNothing);
+      expect(_key('corsair_reconnecting_banner'), findsOneWidget);
       // Lets it connect again, so that nothing waits any more.
       repo.connectError = null;
       await tester.pump(const Duration(minutes: 1));

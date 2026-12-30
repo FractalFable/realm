@@ -942,12 +942,17 @@ class const _TableEdges({
                             fit: .scaleDown,
                             alignment: .centerLeft,
                             child: SizedBox(
-                              width: math.max(
-                                noticeWidth,
-                                told.length * _noticeLeast,
-                              ),
+                              width: math.max(noticeWidth, _noticeLeast),
                               height: band,
-                              child: Row(spacing: 8, children: told),
+                              child: Row(
+                                spacing: 8,
+                                // The next one is there as soon as the last one
+                                // is dismissed, if both are too much.
+                                children:
+                                    noticeWidth < notices.length * _noticeLeast
+                                    ? [told.last]
+                                    : told,
+                              ),
                             ),
                           ),
                         ),
