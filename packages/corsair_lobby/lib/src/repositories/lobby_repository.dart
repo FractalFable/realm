@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart'
@@ -13,6 +14,7 @@ import 'package:corsair_protocol/corsair_protocol.dart'
         joinRoom,
         leaveRoom,
         listLiveMatches,
+        listOnlinePlayers,
         listReplays,
         listRooms;
 import 'package:corsair_protocol/corsair_protocol.dart' as protocol;
@@ -67,6 +69,13 @@ abstract interface class LobbyRepository {
 
   /// Ends the player's own match [matchId], which the opponent then wins.
   Future<ApiResult<EmptyPayload>> giveUpMatch(String matchId);
+
+  /// Lists who has the app open, among them the player.
+  Future<ApiResult<List<OnlinePlayerDto>>> listOnlinePlayers();
+
+  /// Tells others where in the app the player is, for as long as they are
+  /// connected.
+  void sayPlace(PlayerPlace place);
 
   /// Emits live hints from `/api/v1/ws` so clients know when to refetch rooms
   /// or matchmaking status.
@@ -148,6 +157,17 @@ final class const ApiLobbyRepository({
       api.call(protocol.giveUpMatch, GiveUpMatchRequest(matchId: matchId));
 
   @override
+  Future<ApiResult<List<OnlinePlayerDto>>> listOnlinePlayers() async =>
+      (await api.call(
+        protocol.listOnlinePlayers,
+        const EmptyPayload(),
+      )).map((response) => response.players);
+
+  @override
+  void sayPlace(PlayerPlace place) =>
+      live?.say(jsonEncode(PlayerPlaceMessage(place).toJson()));
+
+  @override
   Stream<LiveSignal> liveSignals() =>
       (live ?? LiveConnection(config: api.config, path: lobbyLiveUpdatesPath))
           .signals;
@@ -163,6 +183,7 @@ class FakeLobbyRepository implements LobbyRepository {
     Map<String, MatchReplayResponse> replayPayloads = const {},
     List<LiveMatchSummaryDto> liveMatches = const [],
     this.activeMatch,
+    this.onlinePlayers = const [],
     Map<QueueMode, List<LeaderboardEntryDto>> leaderboards = const {},
     this.currentHandle = 'Navigator',
     this.autoMatchOnEnqueue = false,
@@ -257,6 +278,31 @@ class FakeLobbyRepository implements LobbyRepository {
           startedAt: now.subtract(const Duration(minutes: 9)),
         ),
       ],
+      onlinePlayers: const [
+        OnlinePlayerDto(
+          accountId: 'acct-preview-1',
+          handle: 'Captain',
+          place: .lobby,
+          isYou: true,
+        ),
+        OnlinePlayerDto(
+          accountId: 'acct-preview-3',
+          handle: 'Helmsman',
+          place: .table,
+          opponentHandle: 'Lookout',
+        ),
+        OnlinePlayerDto(
+          accountId: 'acct-preview-2',
+          handle: 'Lookout',
+          place: .table,
+          opponentHandle: 'Helmsman',
+        ),
+        OnlinePlayerDto(
+          accountId: 'acct-preview-5',
+          handle: 'Quartermaster',
+          place: .voyage,
+        ),
+      ],
       leaderboards: const {
         .ranked: [
           LeaderboardEntryDto(
@@ -319,6 +365,15 @@ class FakeLobbyRepository implements LobbyRepository {
 
   /// Current active match returned by [getMyActiveMatch].
   ActiveMatchSummaryDto? activeMatch;
+
+  /// Who is online, as [listOnlinePlayers] says.
+  List<OnlinePlayerDto> onlinePlayers;
+
+  /// Optional error returned by [listOnlinePlayers].
+  ApiError? listOnlinePlayersError;
+
+  /// Everything that [sayPlace] was called with.
+  final List<PlayerPlace> saidPlaces = [];
 
   /// When `true`, [enqueue] immediately produces a matched `matchedMatchId`.
   bool autoMatchOnEnqueue;
@@ -455,6 +510,16 @@ class FakeLobbyRepository implements LobbyRepository {
 
   /// Closes the fake live signal stream.
   Future<void> dispose() => _signals.close();
+
+  @override
+  Future<ApiResult<List<OnlinePlayerDto>>> listOnlinePlayers() async =>
+      switch (listOnlinePlayersError) {
+        final error? => Err(error),
+        null => Ok(List.unmodifiable(onlinePlayers)),
+      };
+
+  @override
+  void sayPlace(PlayerPlace place) => saidPlaces.add(place);
 
   @override
   Future<ApiResult<List<RoomSummaryDto>>> listRooms() async {

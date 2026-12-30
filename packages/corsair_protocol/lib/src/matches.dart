@@ -14,6 +14,10 @@ abstract final class CorsairLiveEvents {
 
   /// Matchmaking pairings changed (clients refetch `/api/v1/matchmaking/status`).
   static const String matchmakingUpdated = 'corsair.matchmaking_updated';
+
+  /// Somebody came, left, or does something else (clients refetch
+  /// `/api/v1/players/online`).
+  static const String playersChanged = 'corsair.players_changed';
 }
 
 /// Summary row for a finished (or active) match in history / replay browser.

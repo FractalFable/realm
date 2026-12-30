@@ -21,8 +21,11 @@ class _ByHeader implements Authenticator<String> {
 void main() {
   late RelicApp app;
   late RelicServer server;
-  Future<void> serve(LiveHub hub) async {
-    app = RelicApp()..serveLive('/ws', hub, _ByHeader());
+  Future<void> serve(
+    LiveHub hub, {
+    LiveScreen Function(String user)? onScreen,
+  }) async {
+    app = RelicApp()..serveLive('/ws', hub, _ByHeader(), onScreen: onScreen);
     server = await app.serve(address: InternetAddress.loopbackIPv4, port: 0);
     addTearDown(app.close);
   }
@@ -67,6 +70,30 @@ void main() {
     await sockets.last.close();
     await until(() => hub.connections == 0);
     hub.publish('orders'); // To nobody.
+  });
+
+  test('tells who connects, what they say, and when they are gone', () async {
+    final hub = LiveHub(maxConnections: 1);
+    final heard = <String>[];
+    await serve(
+      hub,
+      onScreen: (user) {
+        heard.add('$user is here');
+        return LiveScreen(
+          onText: (text) => heard.add('$user: $text'),
+          onGone: () => heard.add('$user is gone'),
+        );
+      },
+    );
+    final socket = await connect();
+    socket
+      ..add([1, 2])
+      ..add('Hello');
+    await until(() => heard.length == 2);
+    await expectLater(connect(), throwsA(isA<WebSocketException>()));
+    await socket.close();
+    await until(() => heard.length == 3);
+    expect(heard, ['ana is here', 'ana: Hello', 'ana is gone']);
   });
 
   test('says something now and then, so that nobody waits in vain', () async {

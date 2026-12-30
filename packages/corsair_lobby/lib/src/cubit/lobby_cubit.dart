@@ -34,6 +34,9 @@ class LobbyCubit extends Cubit<LobbyState> {
   int _activeMatchSeq = 0;
   int _answeredMatchSeq = 0;
 
+  /// The questions about who is online. Only the answer to the newest counts.
+  int _playersSeq = 0;
+
   /// Loads rooms, matchmaking status, replays, live matches, active match, and
   /// leaderboard, and subscribes to live server refresh hints.
   Future<void> load() async {
@@ -110,6 +113,7 @@ class LobbyCubit extends Cubit<LobbyState> {
           ),
         ),
       );
+      await _refreshPlayers();
       return;
     }
 
@@ -139,10 +143,16 @@ class LobbyCubit extends Cubit<LobbyState> {
         activeMatchId: _resolveMatchId(queue: queue, rooms: rooms),
       ),
     );
-    if (_changedWhileLoading) {
-      _changedWhileLoading = false;
-      await (_refreshRooms(), _refreshQueueStatus(), refreshActiveMatch()).wait;
-    }
+    final changed = _changedWhileLoading;
+    _changedWhileLoading = false;
+    await [
+      _refreshPlayers(),
+      if (changed) ...[
+        _refreshRooms(),
+        _refreshQueueStatus(),
+        refreshActiveMatch(),
+      ],
+    ].wait;
   }
 
   /// Asks again if the player has a match that is still going on, such as after
@@ -543,13 +553,21 @@ class LobbyCubit extends Cubit<LobbyState> {
     switch (signal) {
       case LiveConnected():
         unawaited(_refreshAllSilent());
+        unawaited(_refreshPlayers());
       case LiveLost():
-        break;
+        // Nobody says any more who comes and goes.
+        _playersSeq++;
+        if (_readyOrNull() case final current?) {
+          emit(current.copyWith(onlinePlayers: const []));
+        }
       case LiveReceived(:final event):
         if (event.type == CorsairLiveEvents.roomsChanged) {
           unawaited(_refreshRooms());
           // It also comes when a match starts or ends.
           unawaited(refreshActiveMatch());
+          unawaited(_refreshPlayers());
+        } else if (event.type == CorsairLiveEvents.playersChanged) {
+          unawaited(_refreshPlayers());
         } else if (event.type == CorsairLiveEvents.matchmakingUpdated) {
           unawaited(_refreshQueueStatus());
         }
@@ -610,6 +628,21 @@ class LobbyCubit extends Cubit<LobbyState> {
         ),
       ),
     );
+  }
+
+  /// Asks who is online. A server that does not know it is no error to show.
+  Future<void> _refreshPlayers() async {
+    if (state is! LobbyReady) {
+      return;
+    }
+    final seq = ++_playersSeq;
+    final result = await _repository.listOnlinePlayers();
+    if (isClosed || seq != _playersSeq) {
+      return;
+    }
+    if ((_readyOrNull(), result) case (final current?, Ok(:final value))) {
+      emit(current.copyWith(onlinePlayers: value));
+    }
   }
 
   Future<void> _refreshRooms() async {

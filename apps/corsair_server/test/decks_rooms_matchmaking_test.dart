@@ -128,6 +128,9 @@ void main() {
     );
     expect(await liveEvents.moveNext(), isTrue);
     expect(liveEvents.current, LiveEvent.heartbeat);
+    // She is online herself, which comes a moment later.
+    expect(await liveEvents.moveNext(), isTrue);
+    expect(liveEvents.current, CorsairLiveEvents.playersChanged);
 
     // Create a public room.
     final roomRes = await alice.call(

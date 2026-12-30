@@ -14,6 +14,7 @@ import 'deck_picker_dialog.dart';
 import 'lobby_live_sections.dart';
 import 'lobby_panel.dart';
 import 'lobby_scenes.dart';
+import 'online_players_panel.dart';
 import 'play_card.dart';
 
 /// Material 3 expanded-window breakpoint for two-column lobby layout.
@@ -379,6 +380,12 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
               if (tiles.isNotEmpty) ModeTiles(columns: columns, tiles: tiles),
               if (_access != .offline) ...[
                 _buildHeader(context, ready),
+                if (ready case LobbyReady(onlinePlayers: final players)
+                    when _access == .signedIn && players.isNotEmpty)
+                  OnlinePlayersPanel(
+                    key: const ValueKey('corsair_lobby_online_card'),
+                    players: players,
+                  ),
                 online,
               ],
             ],

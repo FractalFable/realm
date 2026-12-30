@@ -1169,6 +1169,15 @@ final class OfflineFallbackLobbyRepository({
   }
 
   @override
+  Future<ApiResult<List<OnlinePlayerDto>>> listOnlinePlayers() async =>
+      sessionStatus.isSignedIn
+      ? await remote.listOnlinePlayers()
+      : const Ok(<OnlinePlayerDto>[]);
+
+  @override
+  void sayPlace(PlayerPlace place) => remote.sayPlace(place);
+
+  @override
   Stream<LiveSignal> liveSignals() {
     _syncLiveSubscription();
     return _signals.stream;

@@ -440,6 +440,7 @@ Future<void> _serve() async {
       arena: database?.arena,
       matches: database?.matches,
       live: database?.live,
+      onlinePlayers: database?.onlinePlayers,
       matchSockets: database?.matchSockets,
       sharedMatches: database?.sharedMatches,
     );

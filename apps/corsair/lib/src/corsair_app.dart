@@ -602,11 +602,23 @@ class _CorsairAppState extends State<CorsairApp> {
     if (deps.deckRepository case final OfflineFallbackDeckRepository decks) {
       decks.onMoved = () => unawaited(_deckBuilderCubit.load());
     }
+    _router.routerDelegate.addListener(_sayPlace);
     unawaited(_catalogCubit.load());
     unawaited(_authCubit.bootstrap());
     unawaited(_deckBuilderCubit.load());
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
+  }
+
+  PlayerPlace? _place;
+
+  /// Lets the others in the lobby know where the player is.
+  void _sayPlace() {
+    final path = _router.routerDelegate.currentConfiguration.uri.path;
+    final place = CorsairRoutes.placeOf(path);
+    if (place == _place) return;
+    _place = place;
+    widget.dependencies.lobbyRepository.sayPlace(place);
   }
 
   bool _isAskingBeforeExit = false;

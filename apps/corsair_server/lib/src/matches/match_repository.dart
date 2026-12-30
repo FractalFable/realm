@@ -717,6 +717,37 @@ LIMIT @limit'''),
     ];
   }
 
+  /// The names of those that [accountIds] have an active match against.
+  Future<Map<String, String>> findActiveOpponents(
+    Iterable<String> accountIds,
+  ) async {
+    final ids = accountIds.where(isUuid).toSet().toList();
+    if (ids.isEmpty) {
+      return const {};
+    }
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT m.p1_account_id::text,
+  m.p2_account_id::text,
+  coalesce(p1.handle, 'Player 1'),
+  coalesce(p2.handle, 'Player 2')
+FROM matches m
+LEFT JOIN player_profiles p1 ON p1.account_id = m.p1_account_id
+LEFT JOIN player_profiles p2 ON p2.account_id = m.p2_account_id
+WHERE m.status = 'active'
+  AND (m.p1_account_id = ANY(@ids:_text::uuid[])
+    OR m.p2_account_id = ANY(@ids:_text::uuid[]))
+ORDER BY m.started_at, m.id'''),
+      parameters: {'ids': ids},
+    );
+    return {
+      for (final row in rows) ...{
+        if (ids.contains(row[0])) row[0]! as String: row[3]! as String,
+        if (ids.contains(row[1])) row[1]! as String: row[2]! as String,
+      },
+    };
+  }
+
   /// Returns the most recent active match for [accountId], or `null` if none.
   Future<ActiveMatchSummaryDto?> findActiveMatchForAccount(
     String accountId,

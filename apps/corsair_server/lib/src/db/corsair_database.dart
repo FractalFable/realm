@@ -19,6 +19,7 @@ import '../decks/deck_repository.dart';
 import '../decks/deck_service.dart';
 import '../live/coach_desk.dart';
 import '../live/match_socket_hub.dart';
+import '../live/online_players.dart';
 import '../live/shared_match_hub.dart';
 import '../matches/match_repository.dart';
 import '../matches/match_service.dart';
@@ -242,6 +243,14 @@ final class CorsairDatabase._(
   /// Live lobby/matchmaking hint hub (`/api/v1/ws`).
   late final LiveHub live = LiveHub(clock: _clock);
 
+  /// Who has the app open.
+  late final OnlinePlayers onlinePlayers = OnlinePlayers(
+    findHandles: profiles.findHandles,
+    findOpponents: matchRepository.findActiveOpponents,
+    onChanged: () => live.publish(CorsairLiveEvents.playersChanged),
+    sessionCheck: _sessionCheck,
+  );
+
   late final CoachDesk _coach = CoachDesk(_catalog);
 
   /// Per-match authoritative WebSocket hub (`/api/v1/matches/:matchId/ws`).
@@ -281,6 +290,7 @@ final class CorsairDatabase._(
   Future<void> close() async {
     await matchSockets.close();
     await sharedMatches.close();
+    onlinePlayers.close();
     _coach.close();
     await _pool.close();
   }
