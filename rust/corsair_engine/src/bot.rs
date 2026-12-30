@@ -520,7 +520,7 @@ impl<'a> NetworkInput<'a> {
             starts.push(features.len() as i32);
             // What the move is, and the cards that it is about, in the order
             // in which Dart writes them.
-            let mut order: Vec<Result<(MoveFeature, f64), (CardRole, Option<CardId>, f64)>> = Vec::new();
+            let mut order: Vec<Result<(MoveFeature, f64), (CardRole, Option<CardId>, f64)>> = Vec::with_capacity(16);
             macro_rules! feature {
                 ($feature:expr) => {
                     order.push(Ok(($feature, 1.0)))
@@ -870,12 +870,12 @@ fn several_targets(state: &GameState, catalog: &Catalog) -> Vec<Action> {
 
 /// `legal` without a second move that does the same with a copy of a card.
 /// The first is the one at `usual`. Dart's `PlanningBot.distinctMoves`.
-pub fn distinct_moves(state: &GameState, seat: Seat, legal: &[Action], usual: usize, catalog: &Catalog) -> Vec<Action> {
+pub fn distinct_moves<'a>(state: &GameState, seat: Seat, legal: &'a [Action], usual: usize, catalog: &Catalog) -> Vec<Action> {
     let _ = catalog;
     let copy_of = out_of_play(state, seat);
     let name_of = |id: Iid| copy_of(id).map_or(Name::Card(id), Name::Copy);
     // What Dart writes as text: moves with the same text are the same here.
-    let key_of = |action: &Action| match action {
+    let key_of = |action: &'a Action| match action {
         Action::PlayCard { hand, trash_character } => MoveKey::Play(copy_of(*hand), *trash_character),
         Action::PlayCounter { hand } => MoveKey::Counter(copy_of(*hand)),
         Action::SelectTargets { targets } => {
@@ -884,9 +884,9 @@ pub fn distinct_moves(state: &GameState, seat: Seat, legal: &[Action], usual: us
             MoveKey::Targets(names)
         }
         Action::SelectRevealed { chosen } => MoveKey::Take(chosen.map(name_of)),
-        other => MoveKey::Other(other.clone()),
+        other => MoveKey::Other(other),
     };
-    let mut seen: HashSet<MoveKey> = HashSet::new();
+    let mut seen: HashSet<MoveKey, std::hash::BuildHasherDefault<Mixer>> = HashSet::with_capacity_and_hasher(legal.len(), Default::default());
     seen.insert(key_of(&legal[usual]));
     let mut moves = vec![legal[usual].clone()];
     for action in legal {
@@ -907,10 +907,33 @@ enum Name {
 
 /// Two moves with the same key do the same.
 #[derive(PartialEq, Eq, Hash)]
-enum MoveKey {
+enum MoveKey<'a> {
     Play(Option<CardId>, Option<Iid>),
     Counter(Option<CardId>),
     Targets(Vec<Name>),
     Take(Option<Name>),
-    Other(Action),
+    Other(&'a Action),
+}
+
+/// Mixes numbers faster than the usual one, which guards against somebody who
+/// chooses them to be slow to tell apart. Nobody does that with moves.
+#[derive(Default)]
+struct Mixer(u64);
+
+impl std::hash::Hasher for Mixer {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut eight = [0; 8];
+            eight[..part.len()].copy_from_slice(part);
+            self.write_u64(u64::from_le_bytes(eight));
+        }
+    }
+
+    fn write_u64(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
 }
