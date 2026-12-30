@@ -129,7 +129,7 @@ impl Engine<'_> {
             let mut combined = std::mem::take(&mut board.deck);
             combined.append(&mut board.hand);
             rng.shuffle(&mut combined);
-            board.deck = combined.split_off(count);
+            board.deck = combined.split_off(count).into();
             board.hand = combined;
             next.rng_state = rng.state;
         }
@@ -275,14 +275,15 @@ impl Engine<'_> {
         next.prompt = None;
         if *at_bottom {
             let deck = &mut next.board_mut(owner).deck;
-            deck.truncate(deck.len() - order.len());
+            let kept = deck.len() - order.len();
+            deck.truncate(kept);
             deck.extend(order);
             // log: cardsArranged
         } else if *first_to_deck {
             // log: cardsArranged
             let before = next.clone();
             let board = next.board_mut(owner);
-            board.life = order[1..].to_vec();
+            board.life = order[1..].to_vec().into();
             board.deck.insert(0, face_down(&order[0]));
             next = self.react_to_life_lost(&before, next, &order[..1], Some(controller));
         } else {
@@ -291,7 +292,7 @@ impl Engine<'_> {
             let mut arranged = order;
             arranged.extend(pile.drain(..).skip(cards.len()));
             arranged.extend(bottom.iter().map(|id| by_id(id).unwrap().clone()));
-            *pile = arranged;
+            *pile = arranged.into();
             // log: cardsArranged
         }
         Ok(self.execute_effect_queue(next, controller, source, ability_id, remaining_effects.clone()))

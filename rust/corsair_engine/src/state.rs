@@ -39,6 +39,75 @@ pub struct PhasePoint {
     pub steps_done: i64,
 }
 
+/// A list that a copy of the match shares with it until one of them changes
+/// it, as Dart's states share the lists that a step leaves alone.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Shared<T>(Rc<Vec<T>>);
+
+impl<T> Default for Shared<T> {
+    fn default() -> Shared<T> {
+        Shared(Rc::new(Vec::new()))
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = Vec<T>;
+    #[inline]
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        Rc::make_mut(&mut self.0)
+    }
+}
+
+impl<T> From<Vec<T>> for Shared<T> {
+    fn from(list: Vec<T>) -> Shared<T> {
+        Shared(Rc::new(list))
+    }
+}
+
+impl<T: Clone> Shared<T> {
+    /// The list itself, without a copy when nothing else shares it.
+    pub fn into_vec(self) -> Vec<T> {
+        Rc::try_unwrap(self.0).unwrap_or_else(|shared| (*shared).clone())
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Shared<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<'a, T: Clone> IntoIterator for &'a mut Shared<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        Rc::make_mut(&mut self.0).iter_mut()
+    }
+}
+
+impl<T: Clone> IntoIterator for Shared<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_vec().into_iter()
+    }
+}
+
+impl<T> FromIterator<T> for Shared<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Shared<T> {
+        Shared(Rc::new(items.into_iter().collect()))
+    }
+}
+
 /// One card of a match.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Card {
@@ -544,18 +613,18 @@ pub struct LogEntry {
 pub struct Board {
     pub seat: Seat,
     pub leader: Card,
-    pub characters: Vec<Card>,
+    pub characters: Shared<Card>,
     pub stage: Option<Card>,
     pub active_energy: i64,
     pub rested_energy: i64,
     pub energy_deck: i64,
     /// From the top.
-    pub deck: Vec<Card>,
-    pub hand: Vec<Card>,
+    pub deck: Shared<Card>,
+    pub hand: Shared<Card>,
     /// From the top, which is taken next.
-    pub life: Vec<Card>,
+    pub life: Shared<Card>,
     /// The oldest first.
-    pub trash: Vec<Card>,
+    pub trash: Shared<Card>,
 }
 
 impl Board {
@@ -592,9 +661,51 @@ impl Board {
     }
 }
 
+/// Everything about a match, with what was worked out from it. Reading goes
+/// straight to [Match]; any change of it goes through `deref_mut`, which
+/// forgets what was worked out, so that it can never be out of date.
+#[derive(Clone, Debug)]
+pub struct GameState {
+    is: Match,
+    continuous: std::cell::OnceCell<Rc<crate::match_rules::Continuous>>,
+}
+
+impl GameState {
+    pub fn new(is: Match) -> GameState {
+        GameState { is, continuous: std::cell::OnceCell::new() }
+    }
+
+    /// What continuous abilities change, worked out once for each state.
+    pub(crate) fn continuous_once(&self, work_out: impl FnOnce() -> crate::match_rules::Continuous) -> Rc<crate::match_rules::Continuous> {
+        self.continuous.get_or_init(|| Rc::new(work_out())).clone()
+    }
+}
+
+impl std::ops::Deref for GameState {
+    type Target = Match;
+    #[inline]
+    fn deref(&self) -> &Match {
+        &self.is
+    }
+}
+
+impl std::ops::DerefMut for GameState {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Match {
+        self.continuous.take();
+        &mut self.is
+    }
+}
+
+impl PartialEq for GameState {
+    fn eq(&self, other: &GameState) -> bool {
+        self.is == other.is
+    }
+}
+
 /// Everything about a match.
 #[derive(Clone, PartialEq, Debug)]
-pub struct GameState {
+pub struct Match {
     pub match_id: Rc<str>,
     pub turn_number: i64,
     pub first_player: Seat,

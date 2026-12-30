@@ -1,6 +1,7 @@
 //! `match_rules.dart`: power, cost, keywords, filters, and conditions, worked
 //! out from the state of a match.
 
+use std::rc::Rc;
 use crate::ability::{Condition, TurnEvent};
 use crate::cards::{CardAttribute, CardKeyword, CardType};
 use crate::catalog::Catalog;
@@ -725,7 +726,11 @@ impl GameState {
     }
 
     /// What continuous abilities change in this state.
-    pub fn continuous(&self, catalog: &Catalog) -> Continuous {
+    pub fn continuous(&self, catalog: &Catalog) -> Rc<Continuous> {
+        self.continuous_once(|| self.work_out_continuous(catalog))
+    }
+
+    fn work_out_continuous(&self, catalog: &Catalog) -> Continuous {
         let mut result = Continuous::default();
         if !catalog.has_continuous_abilities {
             return result;

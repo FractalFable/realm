@@ -182,19 +182,19 @@ impl<'a> Engine<'a> {
             Board {
                 seat,
                 leader: Card::new(Iid::leader(seat), leader.index),
-                characters: Vec::new(),
+                characters: Vec::new().into(),
                 stage: None,
                 active_energy: terms.extra_energy,
                 rested_energy: 0,
                 energy_deck: self.catalog.energy_of(leader) + terms.more_energy - terms.extra_energy,
-                deck,
-                hand: cards,
-                life: Vec::new(),
-                trash: Vec::new(),
+                deck: deck.into(),
+                hand: cards.into(),
+                life: Vec::new().into(),
+                trash: Vec::new().into(),
             }
         };
         let boards = [board(Seat::P1), board(Seat::P2)];
-        let state = GameState {
+        let state = GameState::new(Match {
             match_id: match_id.into(),
             turn_number: 0,
             first_player: decider,
@@ -236,7 +236,7 @@ impl<'a> Engine<'a> {
                 hidden_for: None,
                 revealed_card_ids: Vec::new(),
             }],
-        };
+        });
         if !rules.chooses_turn_order {
             let mut next = state;
             next.sequence -= 1;

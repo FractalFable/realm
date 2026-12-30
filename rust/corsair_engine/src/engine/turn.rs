@@ -335,7 +335,8 @@ impl Engine<'_> {
 
 /// `state` with the modifiers that `left` keeps, for as long as it says.
 pub(super) fn without_modifiers(mut state: GameState, left: impl Fn(ModifierDuration, Seat) -> Option<ModifierDuration>) -> GameState {
-    for modifiers in [&mut state.power_modifiers, &mut state.cost_modifiers] {
+    let is = &mut *state;
+    for modifiers in [&mut is.power_modifiers, &mut is.cost_modifiers] {
         modifiers.retain_mut(|m| left(m.duration, m.source_seat).map(|d| m.duration = d).is_some());
     }
     state.keyword_modifiers.retain_mut(|m| {

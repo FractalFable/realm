@@ -13,7 +13,8 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
 /// what `DeckList.toJson` writes. Without them, the built-in cards play.
-/// `--log` also compares the log of the match.
+/// `--log` also compares the log of the match. `--time` writes no steps and
+/// says how many the rules play in a second.
 void main(List<String> args) {
   String? option(String name) {
     final at = args.indexOf(name);
@@ -85,6 +86,9 @@ void main(List<String> args) {
       ],
   };
   final writesLog = args.contains('--log');
+  // Only plays, to measure how long the rules take.
+  final timed = args.contains('--time');
+  final clock = Stopwatch()..start();
   final engine = GameEngine(catalog, writesLog: writesLog);
   final sink = File(out).openSync(mode: .write);
   void line(Map<String, Object?> json) =>
@@ -145,7 +149,7 @@ void main(List<String> args) {
           terms: MatchTerms(freeDecks: everyCard),
         )
         .valueOrNull!;
-    line({
+    if (!timed) line({
       'match': match,
       'p1Deck': p1.toJson(),
       'p2Deck': p2.toJson(),
@@ -158,7 +162,7 @@ void main(List<String> args) {
       final legal = engine.legalActions(state, seat);
       final action = legal[below(legal.length)];
       state = engine.applyAction(state, seat, action).valueOrNull!;
-      line({
+      if (!timed) line({
         'seat': seat.name,
         'legal': [for (final action in legal) action.toJson()],
         'action': action.toJson(),
@@ -169,6 +173,13 @@ void main(List<String> args) {
   }
   sink.closeSync();
   stdout.writeln('$matches matches, $steps steps: $out');
+  if (timed) {
+    final seconds = clock.elapsedMicroseconds / 1e6;
+    stdout.writeln(
+      '${seconds.toStringAsFixed(2)} s, '
+      '${(steps / seconds).round()} steps a second',
+    );
+  }
 }
 
 Map<String, Object?> _map(Object? json) =>

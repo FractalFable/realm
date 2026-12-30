@@ -471,7 +471,7 @@ impl Engine<'_> {
                     let before = next.clone();
                     let board = next.board_mut(controller);
                     let (trashed, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut board.life).into_iter().partition(|card| card.face_up);
-                    board.life = kept;
+                    board.life = kept.into();
                     board.trash.extend(trashed.iter().map(face_down));
                     next.moved = trashed.len() as i64;
                     next = self.react_to_life_lost(&before, next, &trashed, Some(controller));

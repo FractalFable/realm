@@ -198,7 +198,7 @@ impl Engine<'_> {
     pub(super) fn trash_cards_from_hand(&self, mut state: GameState, controller: Seat, target_ids: &[Iid]) -> GameState {
         let board = state.board_mut(controller);
         let (trashed, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut board.hand).into_iter().partition(|card| target_ids.contains(&card.id));
-        board.hand = kept;
+        board.hand = kept.into();
         board.trash.extend(trashed);
         state
     }
