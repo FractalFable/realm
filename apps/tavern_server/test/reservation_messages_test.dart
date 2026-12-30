@@ -21,16 +21,20 @@ void main() {
 
   late FakeMessages services;
   late OpenVenue venue;
-  late DateTime now;
+  // The venue's own server has a clock of its own. After a try that failed, it
+  // looks at once whether anything else is due, and would send the message
+  // itself if a test had just moved its clock.
+  late DateTime venueNow;
+  late DateTime now; // For the servers of [another].
   final evening = DateTime.utc(2026, 6, 19, 19, 30);
 
   Future<void> open({bool email = true, bool sms = true}) async {
-    now = DateTime.utc(2026, 6, 17, 11);
+    now = venueNow = DateTime.utc(2026, 6, 17, 11);
     services = await FakeMessages.start();
     addTearDown(services.close);
     venue = await openVenue(
       postgres,
-      clock: () => now,
+      clock: () => venueNow,
       publicUrl: Uri.parse('https://example.com'),
       environment: {
         if (email) 'EMAIL_API_KEY': FakeMessages.emailKey,
@@ -191,7 +195,7 @@ void main() {
     await becomes(.sent);
     expect(services.sent, hasLength(2));
 
-    now = DateTime.utc(2026, 6, 19, 19); // 20:00 there, so it is too late.
+    venueNow = DateTime.utc(2026, 6, 19, 19); // 20:00 there, so it is too late.
     await answer(.accepted);
     expect((await only()).message, isNull);
     expect(services.sent, hasLength(2));
