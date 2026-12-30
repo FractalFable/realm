@@ -31,6 +31,13 @@ pub fn req_int(json: &Obj, key: &str) -> i64 {
     opt_int(json, key).unwrap_or_else(|| panic!("expected an int at {key}"))
 }
 
+pub fn req_bool(json: &Obj, key: &str) -> bool {
+    match json.get(key) {
+        Some(J::Bool(value)) => *value,
+        _ => panic!("expected a bool at {key}"),
+    }
+}
+
 pub fn opt_bool(json: &Obj, key: &str) -> bool {
     match json.get(key) {
         None | Some(J::Null) => false,

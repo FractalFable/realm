@@ -36,6 +36,17 @@ impl Iid {
         Iid(4 + 2 * index as u16 + seat as u16)
     }
 
+    /// A text that names no card of a match. No card has it, so a move with
+    /// it is refused where Dart refuses a text that it does not know.
+    pub const UNKNOWN: Iid = Iid(3);
+
+    /// The most cards of a deck that have a number of their own.
+    const MOST: usize = (0xfffd - 4) / 2;
+
+    /// The card that Dart calls `text`. Only the exact text that
+    /// [`Iid::text`] writes names a card: in Dart `p1_007` is not `p1_7`.
+    /// Everything else is [`Iid::UNKNOWN`], and nothing panics, because the
+    /// text can come from outside.
     pub fn parse(text: &str) -> Iid {
         match text {
             "" => return Iid::NONE,
@@ -43,17 +54,26 @@ impl Iid {
             "energy_rested" => return Iid::RESTED_ENERGY,
             _ => {}
         }
-        let (seat, rest) = text.split_once('_').unwrap_or_else(|| panic!("unknown card of a match: {text}"));
-        let seat = Seat::from_name(seat);
-        match rest {
-            "leader" => Iid::leader(seat),
-            number => Iid::of_deck(seat, number.parse().unwrap_or_else(|_| panic!("unknown card of a match: {text}"))),
+        let Some((seat, rest)) = text.split_once('_') else { return Iid::UNKNOWN };
+        let seat = match seat {
+            "p1" => Seat::P1,
+            "p2" => Seat::P2,
+            _ => return Iid::UNKNOWN,
+        };
+        if rest == "leader" {
+            return Iid::leader(seat);
+        }
+        let plain = !rest.is_empty() && rest.len() <= 5 && rest.bytes().all(|digit| digit.is_ascii_digit()) && (rest == "0" || !rest.starts_with('0'));
+        match rest.parse::<usize>() {
+            Ok(index) if plain && index <= Iid::MOST => Iid::of_deck(seat, index),
+            _ => Iid::UNKNOWN,
         }
     }
 
     pub fn text(self) -> String {
         match self.0 {
             0 => String::new(),
+            3 => "?".into(),
             1 => "p1_leader".into(),
             2 => "p2_leader".into(),
             u16::MAX => "energy_active".into(),
@@ -72,5 +92,15 @@ mod tests {
         for text in ["", "energy_active", "energy_rested", "p1_leader", "p2_leader", "p1_0", "p2_0", "p1_49", "p2_123"] {
             assert_eq!(Iid::parse(text).text(), text);
         }
+    }
+
+    #[test]
+    fn knows_no_card_by_another_text() {
+        for text in ["zzz", "p1", "p1_", "p3_1", "P1_1", "p1_007", "p1_+7", "p1_-1", "p1_1 ", "p1_32768", "p1_65536", "p1_99999", "p1_1_2", "_1", "p1_Leader", "?"] {
+            assert_eq!(Iid::parse(text), Iid::UNKNOWN, "{text}");
+        }
+        assert_ne!(Iid::parse("p1_32760"), Iid::UNKNOWN);
+        assert_ne!(Iid::parse("p1_32760"), Iid::parse("p2_32760"));
+        assert_ne!(Iid::parse("p2_32764"), Iid::RESTED_ENERGY);
     }
 }

@@ -385,6 +385,12 @@ void record(
           for (var i = 0; i < 2 && earlier.isNotEmpty; i++)
             (seat, earlier[below(earlier.length)]),
         ];
+        // And this move with one of its cards changed: to a card that an
+        // earlier move named, or to a text that names no card.
+        final twisted = _twisted(action.toJson(), [
+          for (final move in earlier) ..._cardsOf(move.toJson()),
+        ], below);
+        if (twisted != null) tries.add((seat, GameAction.fromJson(twisted)));
         for (final (by, move) in tries) {
           if (by == seat && allowed.contains(jsonEncode(move.toJson()))) {
             continue;
@@ -656,3 +662,44 @@ Map<String, Object?> _board(PlayerBoardState board) => {
   'life': _cards(board.life),
   'trash': _cards(board.trash),
 };
+
+/// Texts that name no card of a match, as a move from outside can hold them.
+const _noCards = ['zzz', 'p1_007', 'p2_32768', 'p1_65540', 'p3_1', 'p1_', '?'];
+
+/// The cards that the move [json] names.
+List<String> _cardsOf(Map<String, Object?> json) => [
+  for (final MapEntry(:key, :value) in json.entries)
+    if (key != 'kind' && key != 'abilityId')
+      ...switch (value) {
+        final String id => [id],
+        final List<Object?> ids => ids.cast<String>(),
+        _ => const <String>[],
+      },
+];
+
+/// The move [json] with one of the cards that it names changed, or null if
+/// it names none. Half of the time the new card is one of [others].
+Map<String, Object?>? _twisted(
+  Map<String, Object?> json,
+  List<String> others,
+  int Function(int) below,
+) {
+  final places = [
+    for (final MapEntry(:key, :value) in json.entries)
+      if (key != 'kind' && key != 'abilityId')
+        if (value is String || (value is List<Object?> && value.isNotEmpty))
+          key,
+  ];
+  if (places.isEmpty) return null;
+  final place = places[below(places.length)];
+  final card = others.isNotEmpty && below(2) == 0
+      ? others[below(others.length)]
+      : _noCards[below(_noCards.length)];
+  return {
+    ...json,
+    place: switch (json[place]) {
+      final List<Object?> ids => [...ids]..[below(ids.length)] = card,
+      _ => card,
+    },
+  };
+}
