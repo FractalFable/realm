@@ -454,14 +454,14 @@
         "corsair_look_mat_stars",
         "--tap",
         "corsair_look_arrow_fire",
-        "--expect",
-        "Whoever plays",
         "--tap",
         "corsair_look_theirs",
         "--expect",
         "Look of the table",
         "--expect",
         "Bot's side",
+        "--expect",
+        "(EX01-001)",
         "--expect",
         "For the bot's attacks."
       ]
