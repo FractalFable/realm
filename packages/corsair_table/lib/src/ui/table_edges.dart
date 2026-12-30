@@ -914,13 +914,12 @@ class const _TableEdges({
                 final hasCoach =
                     coach != null &&
                     (notices.isEmpty ||
-                        caption == null ||
-                        box.maxWidth >= 1000);
+                        !isFixed && (caption == null || box.maxWidth >= 1000));
                 final start = places.start;
-                // During a battle, a message is where the smaller boxes are,
-                // which are only to be read, until it goes away. So it covers
-                // nothing that can be pressed, and moves nothing.
-                final noticeWidth = places.before.width;
+                // During a battle, a message is where the coach and the smaller
+                // boxes are, until it goes away. So it covers no button of the
+                // match, and moves nothing.
+                final noticeWidth = places.start + places.before.width;
                 return Stack(
                   children: [
                     if (hasCoach)
@@ -935,7 +934,7 @@ class const _TableEdges({
                       ..._fixedLine(context, places, hasBoxes: told.isEmpty),
                       if (told.isNotEmpty)
                         Positioned(
-                          left: places.before.left,
+                          left: 0,
                           width: noticeWidth,
                           top: 0,
                           bottom: 0,
@@ -1037,9 +1036,7 @@ class const _LinePlaces(
   /// room on both sides of it.
   double get _scale => math.max(0, math.min(1, _roomForFixed / _fixedWidth));
   double get _roomForFixed =>
-      _room -
-      math.min(120, _room * (hasCoach ? 0.1 : 0.13)) -
-      math.min(110, _room * (hasCoach ? 0.06 : 0.1));
+      _room - 2 * (hasCoach ? _room * 0.08 : math.min(124, _room * 0.18));
 
   /// The middle of the page, or of what the coach leaves.
   double get _fixedLeft => start + (_room - _fixedWidth * _scale) / 2;

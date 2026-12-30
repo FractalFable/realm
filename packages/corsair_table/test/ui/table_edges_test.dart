@@ -759,6 +759,8 @@ void main() {
       final error = tester.getRect(_key('corsair_error_banner'));
       expect(error.right, lessThan(before.first.left));
       expect(counterBox, findsNothing);
+      // It can be read, if only just in a very small window.
+      expect(error.width, greaterThan(size.width > 1000 ? 100 : 70));
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
       await tester.tap(_key('corsair_dismiss_error'));
       await tester.pumpAndSettle();

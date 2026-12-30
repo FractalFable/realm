@@ -347,30 +347,35 @@ void main() {
     });
   }
 
-  testWidgets('stays in its place in a battle, also beside a message', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      at: (state) => state.waitsFor == .p1 && state.battle?.step == .counter,
-    );
-    await say(tester, adviceTo('do not counter'));
-    List<Rect> fixed() => [
-      tester.getRect(_key(_line)),
-      tester.getRect(_key('corsair_battle_banner')),
-    ];
-    final before = fixed();
-    await table.submitAction(const PlayCardAction(handInstanceId: 'nothing'));
-    await settle(tester);
-    expect(_key('corsair_error_banner'), findsOneWidget);
-    expect(fixed(), before);
-    final error = tester.getRect(_key('corsair_error_banner'));
-    expect(error.overlaps(before.first), isFalse);
-    await tester.tap(_key('corsair_dismiss_error'));
-    await settle(tester);
-    expect(_key('corsair_error_banner'), findsNothing);
-    expect(fixed(), before);
-  });
+  for (final size in const [
+    Size(700, 600),
+    Size(1024, 768),
+    Size(1280, 720),
+    Size(1920, 945),
+  ]) {
+    testWidgets('gives way to a message in a battle on $size', (tester) async {
+      await show(
+        tester,
+        size: size,
+        at: (state) => state.waitsFor == .p1 && state.battle?.step == .counter,
+      );
+      await say(tester, adviceTo('do not counter'));
+      Rect battle() => tester.getRect(_key('corsair_battle_banner'));
+      final battleBefore = battle();
+      final lineBefore = tester.getRect(_key(_line));
+      await table.submitAction(const PlayCardAction(handInstanceId: 'nothing'));
+      await settle(tester);
+      final error = tester.getRect(_key('corsair_error_banner'));
+      expect(error.width, greaterThan(120));
+      expect(error.right, lessThan(battleBefore.left));
+      expect(battle(), battleBefore);
+      await tester.tap(_key('corsair_dismiss_error'));
+      await settle(tester);
+      expect(_key('corsair_error_banner'), findsNothing);
+      expect(battle(), battleBefore);
+      expect(tester.getRect(_key(_line)), lineBefore);
+    });
+  }
 
   testWidgets('is there without an end where its words have no room', (
     tester,
