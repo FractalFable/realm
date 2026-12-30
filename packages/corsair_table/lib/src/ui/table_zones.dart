@@ -255,7 +255,8 @@ class const EnergyCount({
   /// Instead of the [label], which the tooltip still says.
   final Widget? picture,
 
-  /// Where the number is in a place so narrow that it is below the rest.
+  /// How the picture and the number line up where the place is so narrow that
+  /// the number is below the picture.
   final WrapAlignment alignment = .start,
   super.key,
 }) extends StatelessWidget {
