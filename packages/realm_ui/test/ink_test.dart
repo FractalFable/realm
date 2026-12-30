@@ -75,8 +75,15 @@ void main() {
         brightness,
         finish: .ink,
       );
-      expect(red.ground.r, greaterThan(red.ground.b));
-      expect(blue.ground.b, greaterThan(blue.ground.r));
+      expect(red.surface.r, greaterThan(red.surface.b));
+      expect(blue.surface.b, greaterThan(blue.surface.r));
+      if (brightness == .dark) {
+        // Whatever the color is, an OLED screen is off there.
+        expect([
+          red.ground,
+          blue.ground,
+        ], everyElement(const Color(0xFF000000)));
+      }
     });
   }
 
