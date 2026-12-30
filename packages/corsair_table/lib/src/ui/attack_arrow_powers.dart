@@ -71,6 +71,10 @@ part of 'attack_arrow.dart';
       bend(0.32);
     case .lightning:
       jag(0.17, 0.42, 7);
+    case .aura:
+      jag(0.12, 0.34, 9);
+    case .quake:
+      bend(0.12);
     case .ice:
       bend(0.1);
     case .smoke:
@@ -102,6 +106,32 @@ part of 'attack_arrow.dart';
             );
         line.lineTo(next.dx, next.dy);
       }
+    // Shoots out and swings, again every 2.2 seconds.
+    case .rubber:
+      final since = time % 2.2;
+      final swing = math.exp(-2.6 * since) * math.sin(since * 21);
+      follow((part) {
+        final hold = math.sin(math.pi * part);
+        return at(
+          part,
+          hold * size * 0.28 +
+              size * 0.3 * swing * math.sin(math.pi * 2 * part),
+        );
+      });
+    case .strings:
+      bend(0.12);
+    case .room:
+      bend(0.2);
+    case .slash:
+      bend(0.16);
+    case .metal:
+      bend(0.26, wave: 0.03, waves: waves * 2, pace: 5);
+    case .petals:
+      bend(0.2, wave: 0.15, waves: waves, pace: 1.8);
+    case .hearts:
+      bend(0.3);
+    case .music:
+      bend(0.12, wave: 0.15, waves: waves, pace: 2.6);
   }
   return (line: line, width: width, corners: corners);
 }
@@ -121,12 +151,8 @@ class _PowerPen(
   bool get isStill => pen.time == null;
 
   /// The colors of [power] itself, or the tones of the chosen one.
-  PowerColors _tones(Power power) => pen.color == .own
-      ? power.colors
-      : switch (power) {
-          .darkness => (pen._body, _shade, pen._light),
-          _ => (pen._mix(_shade, 0.4), pen._body, pen._light),
-        };
+  PowerTones _tones(Power power) =>
+      pen.color == .own ? power.colors : power.tonesOf(pen._body, pen._light);
 
   (Offset, Offset) at(double way) => pen._at(way);
   Offset get goal => at(length).$1;
@@ -144,6 +170,10 @@ class _PowerPen(
         _magma(deep, body, light);
       case .lightning:
         _bolt(deep, body, light);
+      case .aura:
+        _aura(deep, body, light);
+      case .quake:
+        _quake(deep, body, light);
       case .ice:
         _ice(deep, body, light);
       case .smoke:
@@ -156,6 +186,22 @@ class _PowerPen(
         _darkness(deep, body, light);
       case .poison:
         _poison(deep, body, light);
+      case .rubber:
+        _rubber(deep, body, light);
+      case .strings:
+        _strings(deep, body, light);
+      case .slash:
+        _slash(deep, body, light);
+      case .metal:
+        _metal(deep, body, light);
+      case .room:
+        _room(deep, body, light);
+      case .petals:
+        _petals(deep, body, light);
+      case .hearts:
+        _hearts(deep, body, light);
+      case .music:
+        _music(deep, body, light);
     }
   }
 
@@ -194,7 +240,7 @@ class _PowerPen(
   /// Round shapes that run into each other, with one line around all.
   void _puffs(
     List<(Offset, double)> puffs,
-    PowerColors tones, {
+    PowerTones tones, {
     double line = 0.42,
   }) {
     final (deep, body, light) = tones;
