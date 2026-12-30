@@ -570,7 +570,11 @@ class const _TableEdges({
   /// is needed, and the button to skip each have a place that depends only on
   /// the page. What comes and goes is before and after them, where it moves none
   /// of them.
-  List<Widget> _fixedLine(BuildContext context, _LinePlaces places) {
+  List<Widget> _fixedLine(
+    BuildContext context,
+    _LinePlaces places, {
+    required bool hasBoxes,
+  }) {
     const outcomeKey = ValueKey('corsair_battle_outcome_badge');
     const counterKey = ValueKey('corsair_battle_counter_badge');
     final badges = status.badges.whereType<_HeaderBadge>();
@@ -616,7 +620,7 @@ class const _TableEdges({
       ),
     );
     return [
-      if (sides != null && extras.isNotEmpty)
+      if (hasBoxes && sides != null && extras.isNotEmpty)
         place(
           places.before,
           .centerRight,
@@ -913,9 +917,10 @@ class const _TableEdges({
                         caption == null ||
                         box.maxWidth >= 1000);
                 final start = places.start;
-                final noticeWidth = places.noticeWidth(
-                  hasButtons: _hasChosen || status.buttons.isNotEmpty,
-                );
+                // During a battle, a message is where the smaller boxes are,
+                // which are only to be read, until it goes away. So it covers
+                // nothing that can be pressed, and moves nothing.
+                final noticeWidth = places.before.width;
                 return Stack(
                   children: [
                     if (hasCoach)
@@ -927,18 +932,16 @@ class const _TableEdges({
                         child: Center(child: asOnPage(coach!)),
                       ),
                     if (isFixed) ...[
-                      ..._fixedLine(context, places),
-                      // On top, because it goes away with a tap. Its button is
-                      // always at the end of the line.
+                      ..._fixedLine(context, places, hasBoxes: told.isEmpty),
                       if (told.isNotEmpty)
                         Positioned(
-                          right: 0,
+                          left: places.before.left,
                           width: noticeWidth,
                           top: 0,
                           bottom: 0,
                           child: FittedBox(
                             fit: .scaleDown,
-                            alignment: .centerRight,
+                            alignment: .centerLeft,
                             child: SizedBox(
                               width: math.max(
                                 noticeWidth,
@@ -1010,7 +1013,7 @@ class const _LinePlaces(
   /// The room for a counter and a word before the powers, and for the buttons
   /// behind them.
   static const extrasLeast = 240.0;
-  static const buttonsLeast = 320.0;
+  static const buttonsLeast = 360.0;
 
   /// Wide enough for a need of five digits, and for the button to skip.
   double get outcomeWidth => 190 * math.max(1, textScale);
@@ -1060,14 +1063,7 @@ class const _LinePlaces(
     return (left: left, width: math.max(0, width - left));
   }
 
-  /// For the buttons behind all that is fixed. A message can be beside them.
+  /// For the buttons behind all that is fixed.
   ({double left, double width}) get buttons =>
       (left: after.left, width: math.min(buttonsLeast, after.width));
-
-  /// How much of the end of the line is for what the match has to say during a
-  /// battle. The buttons that confirm or are for a chosen card keep their room, if there is enough.
-  double noticeWidth({required bool hasButtons}) => math.max(
-    _TableEdges._noticeLeast,
-    after.width - (hasButtons ? buttonsLeast : 0),
-  );
 }
