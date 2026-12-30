@@ -121,6 +121,22 @@ void main() {
     expect(looks.look.mine, const SideLook());
   });
 
+  for (final size in const [Size(1920, 1080), Size(390, 844)]) {
+    testWidgets('a Leader that is added shows its first choices at $size', (
+      tester,
+    ) async {
+      await open(tester, size: size);
+      picked = leader.id;
+      final add = tester.widget<RealmChip>(_key('add_leader')).onPressed!;
+      await tester.ensureVisible(_key('sparks_ribbons'));
+      await tester.pumpAndSettle();
+      expect(_key('mat_waves').hitTestable(), findsNothing);
+      add();
+      await tester.pumpAndSettle();
+      expect(_key('leader_$number').hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('a Leader gets a look of its own', (tester) async {
     await open(tester);
     await tap(tester, 'mat_waves');

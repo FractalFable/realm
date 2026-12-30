@@ -61,8 +61,16 @@ class _LooksPageState extends State<_LooksPage> {
   LookKind? _adding;
   ({LookKind kind, String text})? _problem;
 
+  final _scroll = ScrollController();
+
   PlayerLooks get _looks => widget.looks;
   PlayerLook get _look => _looks.look;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   /// What is being changed: that of a Leader or of a side.
   LeaderLook get _part =>
@@ -86,12 +94,17 @@ class _LooksPageState extends State<_LooksPage> {
     _part = _part.copyWith(side: _part.side.change(kind, design));
   }
 
-  void _show({String? leader, bool isMine = true}) => setState(() {
-    _leader = leader;
-    _isMine = isMine;
-    _isAiming = false;
-    _problem = null;
-  });
+  /// Shows the choices for a Leader or a side, from the first one on. Each has
+  /// others, so the place in those of before means nothing.
+  void _show({String? leader, bool isMine = true}) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _leader = leader;
+      _isMine = isMine;
+      _isAiming = false;
+      _problem = null;
+    });
+  }
 
   /// The Leader with [number] in words. This pack can lack it.
   String _nameOf(String number) =>
@@ -268,6 +281,7 @@ class _LooksPageState extends State<_LooksPage> {
                     child: ColoredBox(
                       color: context.colors.surface,
                       child: SingleChildScrollView(
+                        controller: _scroll,
                         padding: const EdgeInsets.all(24),
                         child: options,
                       ),
@@ -293,6 +307,7 @@ class _LooksPageState extends State<_LooksPage> {
                 if (isHigh) preview,
                 Expanded(
                   child: SingleChildScrollView(
+                    controller: _scroll,
                     child: Column(
                       crossAxisAlignment: .stretch,
                       children: [
