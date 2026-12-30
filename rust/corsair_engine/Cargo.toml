@@ -1,0 +1,22 @@
+[package]
+name = "corsair_engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The rules of Corsair in Rust. Not in use: packages/corsair_core says what is right."
+
+[features]
+# Counts which abilities and steps a replay reaches. For `replay` only.
+coverage = []
+
+[[bin]]
+name = "replay"
+required-features = ["coverage"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
