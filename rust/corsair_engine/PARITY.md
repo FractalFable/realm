@@ -115,7 +115,7 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
   trash itself to stay in play, and Dart refused that. Since then a card can
   pay with itself, and one use of an ability saves all cards that leave
   together. Rust has both: 5,600 matches were the same afterwards, 1,500 of
-  them built around the 62 cards of the owner's pack with such an ability.
+  them built around the cards of the owner's pack with such an ability.
 - A match under rules without a choice of who goes first started one count
   of `sequence` behind Dart. No pack in use has such rules. Fixed, and 500
   matches of the owner's pack with that rule turned off were the same.
