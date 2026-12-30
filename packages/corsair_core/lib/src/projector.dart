@@ -91,8 +91,10 @@ class ProjectedPlayerBoard implements BoardView {
     required this.handCount,
     required List<ProjectedLifeSlot> life,
     this.stage,
+    List<int>? characterSpots,
     List<CardInstance>? visibleHand,
   }) : characters = List.unmodifiable(characters),
+       characterSpots = spotsOrFirst(characters.length, characterSpots),
        trash = List.unmodifiable(trash),
        life = List.unmodifiable(life),
        visibleHand = visibleHand == null
@@ -110,6 +112,8 @@ class ProjectedPlayerBoard implements BoardView {
         for (final raw in json['characters']! as List<Object?>)
           CardInstance.fromJson(_castMap(raw)),
       ],
+      // An older server does not say it.
+      characterSpots: (json['characterSpots'] as List<Object?>?)?.cast<int>(),
       stage: rawStage == null
           ? null
           : CardInstance.fromJson(_castMap(rawStage)),
@@ -146,6 +150,9 @@ class ProjectedPlayerBoard implements BoardView {
   /// Characters currently in play.
   @override
   final List<CardInstance> characters;
+
+  @override
+  final List<int> characterSpots;
 
   /// Optional Stage card currently in play.
   @override
@@ -189,6 +196,7 @@ class ProjectedPlayerBoard implements BoardView {
       seat: seat,
       leader: given(leader),
       characters: [for (final card in characters) given(card)],
+      characterSpots: characterSpots,
       stage: stage,
       activeEnergy: activeEnergy - amount,
       restedEnergy: restedEnergy,
@@ -215,6 +223,7 @@ class ProjectedPlayerBoard implements BoardView {
     'seat': seat.name,
     'leader': leader.toJson(),
     'characters': [for (final c in characters) c.toJson()],
+    'characterSpots': characterSpots,
     if (stage != null) 'stage': stage!.toJson(),
     'activeEnergy': activeEnergy,
     'restedEnergy': restedEnergy,
@@ -799,6 +808,7 @@ ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
       seat: board.seat,
       leader: board.leader,
       characters: board.characters,
+      characterSpots: board.characterSpots,
       stage: board.stage,
       activeEnergy: board.activeEnergy,
       restedEnergy: board.restedEnergy,

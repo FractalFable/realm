@@ -39,6 +39,9 @@ extension type const TablePlace._(String id) {
   new hand(PlayerSeat seat) : id = 'hand:${seat.name}';
   new energy(PlayerSeat seat) : id = 'energy:${seat.name}';
 
+  /// A place for a Character on the side at the bottom, from the left.
+  new spot(int index) : id = 'spot:$index';
+
   /// The picture of [new energy], where there is one.
   new energyArt(PlayerSeat seat) : id = 'energyArt:${seat.name}';
 

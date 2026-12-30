@@ -556,7 +556,8 @@ List<Object?> _cards(List<CardInstance> cards) => [
 ];
 
 /// Everything in [state] that the rules go by, also what `toJson` of its parts
-/// leaves out for the players. Only the log is left out unless [writesLog].
+/// leaves out for the players. Only the log is left out unless [writesLog], and
+/// on which spot each Character lies, which is only for the eye.
 Map<String, Object?> dumpState(GameState state, {required bool writesLog}) => {
   'matchId': state.matchId,
   'turnNumber': state.turnNumber,

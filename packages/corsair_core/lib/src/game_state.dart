@@ -11,6 +11,49 @@ import 'card_catalog.dart'
 List<T> _frozenOr<T>(List<T>? list, List<T> known) =>
     list == null ? known : List<T>.unmodifiable(list);
 
+/// [spots] of the Characters [before], brought up to date for those [after].
+/// Whoever stays keeps its spot. A new one gets the spot [chosen], if it is
+/// free, or the first free one.
+List<int> _spotsAfter(
+  List<CardInstance> before,
+  List<int> spots,
+  List<CardInstance> after, {
+  int? chosen,
+}) {
+  var isSame = before.length == after.length;
+  for (var i = 0; isSame && i < after.length; i++) {
+    isSame = before[i].instanceId == after[i].instanceId;
+  }
+  if (isSame) return spots;
+  final result = List.filled(after.length, -1);
+  for (var i = 0; i < after.length; i++) {
+    final id = after[i].instanceId;
+    final was = before.indexWhere((card) => card.instanceId == id);
+    if (was >= 0) result[i] = spots[was];
+  }
+  for (var i = 0; i < after.length; i++) {
+    if (result[i] >= 0) continue;
+    var spot = chosen ?? 0;
+    if (result.contains(spot)) spot = 0;
+    while (result.contains(spot)) {
+      spot++;
+    }
+    result[i] = spot;
+  }
+  return List.unmodifiable(result);
+}
+
+/// [spots] if they give each of [count] Characters one of its own, or else the
+/// first ones in a row.
+List<int> spotsOrFirst(int count, List<int>? spots) => List.unmodifiable(
+  spots != null &&
+          spots.length == count &&
+          spots.toSet().length == count &&
+          spots.every((spot) => spot >= 0)
+      ? spots
+      : [for (var i = 0; i < count; i++) i],
+);
+
 /// Player seat in a 1v1 match.
 enum PlayerSeat {
   p1,
@@ -812,6 +855,10 @@ abstract interface class BoardView {
   PlayerSeat get seat;
   CardInstance get leader;
   List<CardInstance> get characters;
+
+  /// On which spot each of the [characters] lies, from the left, starting at 0.
+  /// Only for the eye: no rule, effect, or bot goes by it.
+  List<int> get characterSpots;
   CardInstance? get stage;
   int get activeEnergy;
   int get restedEnergy;
@@ -825,6 +872,24 @@ abstract interface class BoardView {
 
   /// The cards in hand, or none if they are hidden.
   List<CardInstance> get knownHand;
+}
+
+/// Finds Characters by where they lie.
+extension CharacterSpots on BoardView {
+  /// The Character on [spot], if there is one.
+  CardInstance? characterOn(int spot) {
+    final index = characterSpots.indexOf(spot);
+    return index < 0 ? null : characters[index];
+  }
+
+  /// Where a Character goes for which nobody chooses a spot.
+  int get firstFreeSpot {
+    var spot = 0;
+    while (characterSpots.contains(spot)) {
+      spot++;
+    }
+    return spot;
+  }
 }
 
 /// Something of this turn that a card can ask for later. See [TurnEvent].
@@ -890,7 +955,9 @@ class PlayerBoardState implements BoardView {
     required List<CardInstance> life,
     required List<CardInstance> trash,
     this.stage,
+    List<int>? characterSpots,
   }) : characters = List.unmodifiable(characters),
+       characterSpots = spotsOrFirst(characters.length, characterSpots),
        deck = List.unmodifiable(deck),
        hand = List.unmodifiable(hand),
        life = List.unmodifiable(life),
@@ -901,6 +968,7 @@ class PlayerBoardState implements BoardView {
     required this.seat,
     required this.leader,
     required this.characters,
+    required this.characterSpots,
     required this.stage,
     required this.activeEnergy,
     required this.restedEnergy,
@@ -922,6 +990,9 @@ class PlayerBoardState implements BoardView {
   /// Up to `GameRules.maxCharacters` Characters currently on the board.
   @override
   final List<CardInstance> characters;
+
+  @override
+  final List<int> characterSpots;
 
   /// Optional Stage card currently in play (max 1).
   @override
@@ -992,10 +1063,12 @@ class PlayerBoardState implements BoardView {
       leader.attachedEnergy +
       characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
 
-  /// Returns an updated copy of this board state.
+  /// Returns an updated copy of this board state. Of the [characters], a new
+  /// one lies on [newSpot], or on the first free spot.
   PlayerBoardState copyWith({
     CardInstance? leader,
     List<CardInstance>? characters,
+    int? newSpot,
     CardInstance? stage,
     bool clearStage = false,
     int? activeEnergy,
@@ -1009,6 +1082,14 @@ class PlayerBoardState implements BoardView {
     seat: seat,
     leader: leader ?? this.leader,
     characters: _frozenOr(characters, this.characters),
+    characterSpots: characters == null
+        ? characterSpots
+        : _spotsAfter(
+            this.characters,
+            characterSpots,
+            characters,
+            chosen: newSpot,
+          ),
     stage: clearStage ? null : (stage ?? this.stage),
     activeEnergy: activeEnergy ?? this.activeEnergy,
     restedEnergy: restedEnergy ?? this.restedEnergy,
