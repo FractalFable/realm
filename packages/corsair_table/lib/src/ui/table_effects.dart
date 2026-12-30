@@ -993,7 +993,6 @@ class _TableEffectsState extends State<TableEffects> {
 
   @override
   Widget build(BuildContext context) {
-    final battle = widget.active.projectedState.battle;
     return Stack(
       fit: .expand,
       children: [
@@ -1015,15 +1014,6 @@ class _TableEffectsState extends State<TableEffects> {
                 child: Stack(
                   fit: .expand,
                   children: [
-                    if (battle != null)
-                      _AttackLine(
-                        key: ValueKey(
-                          '${battle.attackerInstanceId}>'
-                          '${battle.targetInstanceId}',
-                        ),
-                        table: this,
-                        battle: battle,
-                      ),
                     ..._running,
                     if (widget.drag case final drag?) _DragLayer(drag: drag),
                   ],
@@ -1563,6 +1553,34 @@ class const _TurnBanner({
   }
 }
 
+/// The arrow of the battle that goes on, if there is one. It has the place of
+/// this in a [Stack] on the table, so that something else can be on top of it.
+/// Below it is nothing that [TableEffects] shows.
+class const BattleArrow({required final TableActive active, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final table = context
+        .dependOnInheritedWidgetOfExactType<_EffectScope>()
+        ?.table;
+    final battle = active.projectedState.battle;
+    if (table == null || battle == null) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: ClipRect(
+          child: _AttackLine(
+            key: ValueKey(
+              '${battle.attackerInstanceId}>${battle.targetInstanceId}',
+            ),
+            table: table,
+            battle: battle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// An arrow from the attacker to its target, for as long as the battle goes on.
 class const _AttackLine({
   required final _TableEffectsState table,
@@ -1603,10 +1621,23 @@ class _AttackLineState extends State<_AttackLine>
     super.dispose();
   }
 
+  /// Where the card [id] is, seen from the arrow.
+  Rect? _rectOf(String id) {
+    final (table, own) = (
+      widget.table.context.findRenderObject(),
+      context.findRenderObject(),
+    );
+    return own is RenderBox
+        ? widget.table
+              ._rectOf(.card(id))
+              ?.shift(-own.localToGlobal(.zero, ancestor: table))
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) => AttackArrow(
-    from: () => widget.table._rectOf(.card(widget.battle.attackerInstanceId)),
-    to: () => widget.table._rectOf(.card(widget.battle.targetInstanceId)),
+    from: () => _rectOf(widget.battle.attackerInstanceId),
+    to: () => _rectOf(widget.battle.targetInstanceId),
     progress: _controller,
     moves: widget.table._scrolled,
     isMine: widget.battle.attackerSeat == widget.table.widget.active.bottomSeat,

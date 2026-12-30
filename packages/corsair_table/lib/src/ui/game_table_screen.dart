@@ -756,6 +756,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       edge: edge,
       review: hasRoomBeside ? null : _review(isCompact: true),
     );
+    // The bar with the powers is among what is at the edges.
+    final arrow = Positioned.fill(child: BattleArrow(active: active));
+    final isArrowAbove = LookScope.of(context).isArrowAbove;
     if (_onlyCards) {
       return _watchPage(table, isColumn: hasRail, floatsLog: floatsLog);
     }
@@ -778,6 +781,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 Stack(
                   children: [
                     Positioned.fill(child: table),
+                    if (!isArrowAbove) arrow,
                     if (hasEdges)
                       Positioned.fill(
                         child: _TableEdges(
@@ -803,6 +807,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                           nowMs: widget.nowMs,
                         ),
                       ),
+                    if (isArrowAbove) arrow,
                     if (panel != null)
                       Positioned(
                         left: panelSide,
@@ -892,6 +897,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                     ),
                   ],
                 ),
+                arrow,
                 if (panel != null)
                   Positioned.fill(child: AboveTableEffects(child: panel)),
               ],
@@ -921,6 +927,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     final cards = Stack(
       children: [
         Positioned.fill(child: table),
+        Positioned.fill(child: BattleArrow(active: active)),
         Positioned(
           left: 0,
           right: 0,

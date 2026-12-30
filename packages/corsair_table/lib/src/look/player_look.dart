@@ -524,6 +524,10 @@ class const PlayerLook({
   /// of that of the side on which the Leader is.
   final Map<String, LeaderLook> leaders = const {},
 
+  /// Whether an arrow goes over the bar with the powers of the battle. Else it
+  /// goes below, so that they can always be read.
+  final bool isArrowAbove = false,
+
   /// The color of an arrow while the player looks for a target.
   final ArrowColor aimColor = .gold,
 
@@ -580,6 +584,7 @@ class const PlayerLook({
         for (final MapEntry(:key, :value) in leaders.entries)
           if (value case final _Json value) key: LeaderLook._read(value),
     },
+    isArrowAbove: json['arrowAbove'] == true,
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
@@ -625,6 +630,7 @@ class const PlayerLook({
         for (final MapEntry(:key, :value) in leaders.entries)
           key: value._toJson(),
       },
+    'arrowAbove': isArrowAbove,
     'aimColor': aimColor.name,
     'glow': glow.name,
     'blockShape': blockShape.name,
@@ -760,6 +766,7 @@ class const PlayerLook({
     ArrowStyle? theirArrow,
     ArrowColor? theirArrowColor,
     Map<String, LeaderLook>? leaders,
+    bool? isArrowAbove,
     ArrowColor? aimColor,
     GlowStyle? glow,
     BlockShape? blockShape,
@@ -782,6 +789,7 @@ class const PlayerLook({
     theirArrow: theirArrow ?? this.theirArrow,
     theirArrowColor: theirArrowColor ?? this.theirArrowColor,
     leaders: leaders ?? this.leaders,
+    isArrowAbove: isArrowAbove ?? this.isArrowAbove,
     aimColor: aimColor ?? this.aimColor,
     glow: glow ?? this.glow,
     blockShape: blockShape ?? this.blockShape,
@@ -808,6 +816,7 @@ class const PlayerLook({
       other.theirArrow == theirArrow &&
       other.theirArrowColor == theirArrowColor &&
       mapEquals(other.leaders, leaders) &&
+      other.isArrowAbove == isArrowAbove &&
       other.aimColor == aimColor &&
       other.glow == glow &&
       other.blockShape == blockShape &&
@@ -832,6 +841,7 @@ class const PlayerLook({
     theirArrow,
     theirArrowColor,
     Object.hashAllUnordered([...leaders.keys, ...leaders.values]),
+    isArrowAbove,
     aimColor,
     glow,
     blockShape,
