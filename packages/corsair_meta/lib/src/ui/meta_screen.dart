@@ -11,40 +11,79 @@ import 'meta_labels.dart';
 import 'meta_results.dart';
 
 /// Chooses the decks of a meta, lets them play each other and improve, and
-/// shows the matchups.
-class MetaScreen extends StatelessWidget {
+/// shows the matchups. A wide screen has what runs on the left, and the decks
+/// with their results on the right.
+class MetaScreen extends StatefulWidget {
   const MetaScreen({super.key});
+
+  @override
+  State<MetaScreen> createState() => _MetaScreenState();
+}
+
+class _MetaScreenState extends State<MetaScreen> {
+  // What is chosen there stays when a window gets one column more or less.
+  final _improvementsKey = GlobalKey();
+  final _resultsKey = GlobalKey();
+
+  /// Less width than this has room for one column only.
+  static const double _wide = 900;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<MetaCubit, MetaState>(
     builder: (context, state) {
       final cubit = context.read<MetaCubit>();
-      final sections = [
-        _Simulation(cubit: cubit, state: state),
-        if (state.report case final report?)
-          MetaResults(report: report, catalog: cubit.catalog),
-        MetaImprovements(cubit: cubit, state: state),
-        // Last, because it can be long and the decks chosen at the start fit.
-        _Decks(cubit: cubit, state: state),
-      ];
-      return SingleChildScrollView(
-        key: const ValueKey('corsair_meta_screen'),
-        padding: const .all(16),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: RealmSelectionArea(
-              child: Column(
-                crossAxisAlignment: .stretch,
-                spacing: 16,
-                children: sections,
+      final simulation = _Simulation(cubit: cubit, state: state);
+      final improvements = MetaImprovements(
+        key: _improvementsKey,
+        cubit: cubit,
+        state: state,
+      );
+      final decks = _Decks(cubit: cubit, state: state);
+      final results = switch (state.report) {
+        final report? => MetaResults(
+          key: _resultsKey,
+          report: report,
+          catalog: cubit.catalog,
+        ),
+        null => null,
+      };
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final isWide = constraints.maxWidth >= _wide * scale;
+          return SingleChildScrollView(
+            key: const ValueKey('corsair_meta_screen'),
+            padding: const .all(16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: isWide ? 1800 : 760),
+                child: RealmSelectionArea(
+                  child: isWide
+                      ? Row(
+                          crossAxisAlignment: .start,
+                          spacing: 16,
+                          children: [
+                            SizedBox(
+                              width: 480 * scale,
+                              child: _column([simulation, improvements]),
+                            ),
+                            Expanded(child: _column([decks, ?results])),
+                          ],
+                        )
+                      // The decks are last, because there can be many, and
+                      // those chosen at the start fit.
+                      : _column([simulation, ?results, improvements, decks]),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       );
     },
   );
+
+  static Widget _column(List<Widget> children) =>
+      Column(crossAxisAlignment: .stretch, spacing: 16, children: children);
 }
 
 class _Decks extends StatelessWidget {
@@ -63,38 +102,49 @@ class _Decks extends StatelessWidget {
     children: [
       if (state.decks.isEmpty)
         const Text('No playable decks yet. Build one under Decks.'),
-      for (final candidate in state.decks)
-        Row(
-          key: ValueKey(candidate.id),
-          spacing: 8,
-          children: [
-            Expanded(
-              child: Semantics(
-                identifier: 'corsair_meta_include_${candidate.id}',
-                child: RealmCheckTile(
-                  key: ValueKey('corsair_meta_include_${candidate.id}'),
-                  padding: .zero,
-                  title: Text(candidate.deck.name),
-                  subtitle: Text(
-                    cubit.catalog.require(candidate.deck.leaderId).nameWithId,
+      MetaGrid(
+        minWidth: 270,
+        // So that a share is clearly that of the deck before it.
+        gap: 32,
+        children: [
+          for (final candidate in state.decks)
+            Row(
+              key: ValueKey(candidate.id),
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    identifier: 'corsair_meta_include_${candidate.id}',
+                    child: RealmCheckTile(
+                      key: ValueKey('corsair_meta_include_${candidate.id}'),
+                      padding: .zero,
+                      title: Text(candidate.deck.name),
+                      subtitle: Text(
+                        cubit.catalog
+                            .require(candidate.deck.leaderId)
+                            .nameWithId,
+                      ),
+                      value: candidate.isIncluded,
+                      onChanged: state.isRunning
+                          ? null
+                          : (value) => cubit.setIncluded(
+                              candidate.id,
+                              isIncluded: value,
+                            ),
+                    ),
                   ),
-                  value: candidate.isIncluded,
-                  onChanged: state.isRunning
-                      ? null
-                      : (value) =>
-                            cubit.setIncluded(candidate.id, isIncluded: value),
                 ),
-              ),
+                if (candidate.isIncluded)
+                  _Weight(
+                    candidate: candidate,
+                    onChanged: state.isRunning
+                        ? null
+                        : (weight) => cubit.setWeight(candidate.id, weight),
+                  ),
+              ],
             ),
-            if (candidate.isIncluded)
-              _Weight(
-                candidate: candidate,
-                onChanged: state.isRunning
-                    ? null
-                    : (weight) => cubit.setWeight(candidate.id, weight),
-              ),
-          ],
-        ),
+        ],
+      ),
     ],
   );
 }
@@ -146,42 +196,45 @@ class _Simulation extends StatelessWidget {
       hint:
           'The computer plays ${state.included.length} of your decks against '
           'each other, and each deck goes first in half of its matches. '
-          'Choose the decks at the end of this page.',
+          'More matches give more exact numbers. Strong players plan their '
+          'turns, which takes several times as long.',
       children: [
-        Text(
-          'Matches for each pair of decks. More give more exact numbers.',
-          style: context.texts.label,
-        ),
-        RealmSegments<int>(
-          segments: [
-            for (final games in const [50, 200, 1000])
-              RealmSegment(
-                value: games,
-                key: ValueKey('corsair_meta_games_$games'),
-                identifier: 'corsair_meta_games_$games',
-                child: Text('$games'),
+        MetaGrid(
+          minWidth: 200,
+          children: [
+            _Setting(
+              label: 'Matches for each pair',
+              child: RealmSegments<int>(
+                segments: [
+                  for (final games in const [50, 200, 1000])
+                    RealmSegment(
+                      value: games,
+                      key: ValueKey('corsair_meta_games_$games'),
+                      identifier: 'corsair_meta_games_$games',
+                      child: Text('$games'),
+                    ),
+                ],
+                selected: state.gamesPerMatchup,
+                onSelected: state.isRunning ? null : cubit.setGamesPerMatchup,
               ),
-          ],
-          selected: state.gamesPerMatchup,
-          onSelected: state.isRunning ? null : cubit.setGamesPerMatchup,
-        ),
-        Text(
-          'How well both sides play. Strong players plan their turns, which '
-          'takes several times as long.',
-          style: context.texts.label,
-        ),
-        RealmSegments<MetaPlayers>(
-          segments: [
-            for (final players in MetaPlayers.values)
-              RealmSegment(
-                value: players,
-                key: ValueKey('corsair_meta_players_${players.name}'),
-                identifier: 'corsair_meta_players_${players.name}',
-                child: Text(players.label),
+            ),
+            _Setting(
+              label: 'Players',
+              child: RealmSegments<MetaPlayers>(
+                segments: [
+                  for (final players in MetaPlayers.values)
+                    RealmSegment(
+                      value: players,
+                      key: ValueKey('corsair_meta_players_${players.name}'),
+                      identifier: 'corsair_meta_players_${players.name}',
+                      child: Text(players.label),
+                    ),
+                ],
+                selected: state.players,
+                onSelected: state.isRunning ? null : cubit.setPlayers,
               ),
+            ),
           ],
-          selected: state.players,
-          onSelected: state.isRunning ? null : cubit.setPlayers,
         ),
         if (state.hasFailed)
           Semantics(
@@ -211,4 +264,22 @@ class _Simulation extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A choice with its name above it.
+class _Setting extends StatelessWidget {
+  const _Setting({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: .stretch,
+    spacing: 8,
+    children: [
+      Text(label, style: context.texts.label),
+      child,
+    ],
+  );
 }
