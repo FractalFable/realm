@@ -121,6 +121,22 @@ void main() {
     expect(looks.look.mine, const SideLook());
   });
 
+  for (final size in const [Size(1920, 1080), Size(390, 844)]) {
+    testWidgets('a Leader that is added shows its first choices at $size', (
+      tester,
+    ) async {
+      await open(tester, size: size);
+      picked = leader.id;
+      final add = tester.widget<RealmChip>(_key('add_leader')).onPressed!;
+      await tester.ensureVisible(_key('sparks_ribbons'));
+      await tester.pumpAndSettle();
+      expect(_key('mat_waves').hitTestable(), findsNothing);
+      add();
+      await tester.pumpAndSettle();
+      expect(_key('leader_$number').hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('a Leader gets a look of its own', (tester) async {
     await open(tester);
     await tap(tester, 'mat_waves');
@@ -317,7 +333,10 @@ void main() {
     expect(customFrameClock.isRunning, isTrue);
     for (final style in [...ArrowStyle.values.skip(1), ArrowStyle.map]) {
       await tap(tester, 'arrow_${style.name}');
-      expect(looks.look, PlayerLook(arrow: style));
+      expect(
+        looks.look,
+        PlayerLook(arrow: style, arrowColor: style.power == null ? .red : .own),
+      );
       final chosen = tester
           .widgetList<RealmPressable>(find.byType(RealmPressable))
           .where(
@@ -330,6 +349,38 @@ void main() {
     }
   });
 
+  testWidgets('an arrow of a power has its own colors, or another one', (
+    tester,
+  ) async {
+    await open(tester);
+    ArrowColor sampleOf(String name) => tester
+        .widget<AttackArrow>(
+          find.descendant(
+            of: _key('arrow_$name'),
+            matching: find.byType(AttackArrow),
+          ),
+        )
+        .sampleColor!;
+    await tap(tester, 'arrow_color_pink');
+    expect(_key('arrow_color_own'), findsNothing);
+    // Each tile shows what comes when it is chosen.
+    expect(sampleOf('powerIce'), ArrowColor.own);
+    expect(sampleOf('ray'), ArrowColor.pink);
+    await tap(tester, 'arrow_powerIce');
+    expect(looks.look.arrowColor, ArrowColor.own);
+    await tap(tester, 'arrow_color_blue');
+    expect(looks.look.arrowColor, ArrowColor.blue);
+    await tap(tester, 'arrow_powerSmoke');
+    expect(looks.look.arrowColor, ArrowColor.blue);
+    await tap(tester, 'arrow_color_own');
+    expect(looks.look.arrowColor, ArrowColor.own);
+    expect(_key('aim_color_own'), findsNothing);
+    expect(sampleOf('ray'), ArrowColor.red);
+    await tap(tester, 'arrow_ray');
+    expect(looks.look.arrowColor, ArrowColor.red);
+    expect(_key('arrow_color_own'), findsNothing);
+  });
+
   testWidgets('the arrow has a color on a target and one before', (
     tester,
   ) async {
@@ -338,17 +389,17 @@ void main() {
         .widgetList<AttackArrow>(find.byType(AttackArrow))
         .singleWhere((arrow) => arrow.sample == null);
     expect(preview().isSure, isTrue);
-    for (final color in ArrowColor.values) {
+    for (final color in ArrowColor.forAll) {
       await tap(tester, 'aim_color_${color.name}');
       expect(looks.look.aimColor, color);
       expect(looks.look.arrowColor, ArrowColor.red);
       // The preview shows what is chosen.
       expect(preview().isSure, isFalse);
     }
-    for (final color in ArrowColor.values) {
+    for (final color in ArrowColor.forAll) {
       await tap(tester, 'arrow_color_${color.name}');
       expect(looks.look.arrowColor, color);
-      expect(looks.look.aimColor, ArrowColor.values.last);
+      expect(looks.look.aimColor, ArrowColor.forAll.last);
       expect(preview().isSure, isTrue);
     }
     await tap(tester, 'aim_color_blue');

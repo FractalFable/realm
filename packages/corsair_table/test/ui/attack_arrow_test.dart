@@ -89,7 +89,64 @@ void main() {
     return hits / steps;
   }
 
+  /// How much of the way has the arrow beside it, from 0 to 1. One that looks
+  /// like a power goes its own way.
+  double followed(List<int> pixels, Rect to, {double start = 0}) {
+    final way = to.center - _from.center;
+    final side = Offset(-way.dy, way.dx) / way.distance;
+    bool isSolid(Offset place) =>
+        (Offset.zero & _size).contains(place) &&
+        pixels[(place.dy.floor() * _size.width.toInt() + place.dx.floor()) * 4 +
+                3] >
+            60;
+    var hits = 0;
+    const steps = 40;
+    for (var i = 0; i < steps; i++) {
+      final place = _from.center + way * (start + (1 - start) * i / steps);
+      if ([for (var out = -120; out <= 120; out++) out]
+          .any((out) => isSolid(place + side * out.toDouble()))) {
+        hits++;
+      }
+    }
+    return hits / steps;
+  }
+
+  final powers = [
+    for (final style in ArrowStyle.values)
+      if (style.power != null) style,
+  ];
+
+  test('each power has one arrow', () {
+    expect([for (final style in powers) style.power], Power.values);
+    expect({
+      for (final style in ArrowStyle.values) style.label,
+    }, hasLength(ArrowStyle.values.length));
+  });
+
+  for (final style in powers) {
+    testWidgets('goes to its target: ${style.name}', (tester) async {
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = PlayerLook(arrow: style, arrowColor: .own);
+      addTearDown(looks.dispose);
+      for (final MapEntry(key: name, value: to) in _targets.entries) {
+        for (final isStill in const [true, false]) {
+          await show(tester, to: to, isStill: isStill, looks: looks);
+          final image = await pixels(tester);
+          final reason = '$name, still: $isStill';
+          expect(
+            followed(image, to, start: 0.1),
+            greaterThan(0.85),
+            reason: reason,
+          );
+          expect(followed(image, to, start: 0.95), 1, reason: reason);
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   for (final style in ArrowStyle.values) {
+    if (style.power != null) continue;
     testWidgets('all of the arrow is there: ${style.name}', (tester) async {
       for (final MapEntry(key: name, value: to) in _targets.entries) {
         for (final isSure in const [true, false]) {
@@ -147,12 +204,17 @@ void main() {
           pixelRatio: 3,
         ).paint(canvas, _size);
         // The light, and the line with its edge.
-        expect(
-          canvas.invocations
-              .where((call) => call.invocation.memberName == #drawVertices)
-              .length,
-          style == .chevrons ? 1 : greaterThan(3),
-        );
+        if (style.power == null) {
+          expect(
+            canvas.invocations
+                .where((call) => call.invocation.memberName == #drawVertices)
+                .length,
+            style == .chevrons ? 1 : greaterThan(3),
+          );
+        } else {
+          // Many small shapes. Where they are is in 'goes to its target'.
+          expect(canvas.invocations.length, greaterThan(10));
+        }
         for (final RecordedInvocation(:invocation) in canvas.invocations) {
           for (final argument in invocation.positionalArguments) {
             if (argument is Path) {
@@ -191,7 +253,10 @@ void main() {
       final looks = PlayerLooks(MemoryAppStorage());
       addTearDown(looks.dispose);
       final seen = <String>{};
-      for (final color in ArrowColor.values) {
+      for (final color in [
+        ...ArrowColor.forAll,
+        if (style.power != null) ArrowColor.own,
+      ]) {
         looks.look = PlayerLook(
           arrow: style,
           arrowColor: color,
@@ -201,6 +266,7 @@ void main() {
         final onTarget = await pixels(tester);
         expect(seen.add('$onTarget'), isTrue, reason: color.name);
 
+        if (color == .own) continue; // Only on a target.
         looks.look = PlayerLook(arrow: style, aimColor: color);
         await show(tester, to: to, looks: looks, isSure: false);
         final aimed = await pixels(tester);

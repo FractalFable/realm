@@ -14,6 +14,7 @@ export 'src/look/looks_page.dart' show showLooksPage;
 export 'src/look/picture_files.dart';
 export 'src/look/player_look.dart';
 export 'src/look/player_looks.dart';
+export 'src/look/power.dart';
 export 'src/look/tap_choice_options.dart' show TapChoiceOptions;
 export 'src/repositories/local_match_store.dart';
 export 'src/repositories/match_log_store.dart';

@@ -68,8 +68,8 @@ extension SharedLook on PlayerLook {
       isMine: isMine,
     ).withArrow(
       isMine: isMine,
-      style: ArrowStyle.values.asNameMap()[look.arrow] ?? .map,
-      color: ArrowColor.values.asNameMap()[look.arrowColor] ?? .red,
+      style: .named(look.arrow),
+      color: .named(look.arrowColor, style: .named(look.arrow)),
     );
   }
 

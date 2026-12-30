@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'power.dart';
+
 /// What a design is for.
 enum LookKind {
   /// What the cards lie on.
@@ -78,11 +80,28 @@ enum ArrowStyle {
   ray('Bright ray'),
   fire('Fire'),
   chevrons('Chevrons'),
-  brush('Brush');
+  brush('Brush'),
+  powerFire('Fireball', .fire),
+  powerMagma.of(.magma),
+  powerLightning.of(.lightning),
+  powerIce.of(.ice),
+  powerSmoke.of(.smoke),
+  powerSand.of(.sand),
+  powerWater.of(.water),
+  powerDarkness.of(.darkness),
+  powerPoison.of(.poison);
 
-  new(this.label);
+  new(this._label, [this.power]);
+  new of(Power this.power) : _label = null;
 
-  final String label;
+  final String? _label;
+  String get label => _label ?? power!.label;
+
+  /// The power that it looks like, whose colors it can have.
+  final Power? power;
+
+  /// The one with [name], or as the app comes if it is not known.
+  static ArrowStyle named(Object? name) => values.asNameMap()[name] ?? .map;
 }
 
 /// The colors for [ArrowStyle]. They are brighter than [LookColor], because an
@@ -96,11 +115,30 @@ enum ArrowColor {
   blue('Blue', Color(0xFF3B8CFF), Color(0xFFBCE3FF)),
   violet('Violet', Color(0xFFA45CFF), Color(0xFFE6CCFF)),
   pink('Pink', Color(0xFFFF5CB8), Color(0xFFFFD3EC)),
-  white('White', Color(0xFFF4F7FA), Color(0xFFFFFFFF));
+  white('White', Color(0xFFF4F7FA), Color(0xFFFFFFFF)),
+
+  /// Those of the power that the arrow looks like. An arrow that looks like none
+  /// is red.
+  own('Its own colors', Color(0xFFFF2A2A), Color(0xFFFFC27A));
 
   new(this.label, this.body, this.light);
 
   final String label;
+
+  /// Those that every arrow can have.
+  static final List<ArrowColor> forAll = [
+    for (final color in values)
+      if (color != .own) color,
+  ];
+
+  /// The color with [name] for an arrow in [style]. One that looks like no power
+  /// has no [own] colors: another version of the app can have more powers.
+  static ArrowColor named(Object? name, {required ArrowStyle style}) =>
+      switch (values.asNameMap()[name]) {
+        null => .red,
+        .own when style.power == null => .red,
+        final color => color,
+      };
 
   /// Most of the arrow.
   final Color body;
@@ -388,17 +426,29 @@ class const LeaderLook({
   /// The color of [arrow] when it is on its target.
   final ArrowColor arrowColor = .red,
 }) {
-  factory _read(_Json json) => LeaderLook(
-    side: SideLook._read(json['side']),
-    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
-    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
-  );
+  factory _read(_Json json) {
+    final arrow = ArrowStyle.named(json['arrow']);
+    return LeaderLook(
+      side: SideLook._read(json['side']),
+      arrow: arrow,
+      arrowColor: .named(json['arrowColor'], style: arrow),
+    );
+  }
 
   _Json _toJson() => {
     'side': side._toJson(),
     'arrow': arrow.name,
     'arrowColor': arrowColor.name,
   };
+
+  /// The same with an arrow in [style]. One that looks like a power begins with
+  /// the colors of it, and the others have none of their own.
+  LeaderLook withArrow(ArrowStyle style) => copyWith(
+    arrow: style,
+    arrowColor: style.power == null
+        ? (arrowColor == .own ? .red : arrowColor)
+        : (arrow.power == null ? .own : arrowColor),
+  );
 
   LeaderLook copyWith({
     SideLook? side,
@@ -573,23 +623,24 @@ class const PlayerLook({
     },
     showsPlaces: json['places'] != false,
     showsOthersPictures: json['othersPictures'] != false,
-    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
-    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
+    arrow: .named(json['arrow']),
+    arrowColor: .named(json['arrowColor'], style: .named(json['arrow'])),
     // There was one arrow for both sides before.
-    theirArrow:
-        ArrowStyle.values.asNameMap()[json['theirArrow'] ?? json['arrow']] ??
-        .map,
-    theirArrowColor:
-        ArrowColor.values.asNameMap()[json['theirArrowColor'] ??
-            json['arrowColor']] ??
-        .red,
+    theirArrow: .named(json['theirArrow'] ?? json['arrow']),
+    theirArrowColor: .named(
+      json['theirArrowColor'] ?? json['arrowColor'],
+      style: .named(json['theirArrow'] ?? json['arrow']),
+    ),
     leaders: {
       if (json['leaders'] case final _Json leaders)
         for (final MapEntry(:key, :value) in leaders.entries)
           if (value case final _Json value) key: LeaderLook._read(value),
     },
     isArrowAbove: json['arrowAbove'] == true,
-    aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
+    aimColor: switch (ArrowColor.values.asNameMap()[json['aimColor']]) {
+      null || .own => .gold,
+      final color => color,
+    },
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,

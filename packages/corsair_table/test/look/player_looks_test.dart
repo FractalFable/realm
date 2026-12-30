@@ -249,6 +249,35 @@ void main() {
     expect(open(storage).pictures, isEmpty);
   });
 
+  test('an arrow has no colors of a power while the player aims', () {
+    final json = const PlayerLook().toJson()
+      ..['arrow'] = 'powerFire'
+      ..['arrowColor'] = 'own'
+      ..['aimColor'] = 'own';
+    expect(
+      PlayerLook.fromJson(json),
+      const PlayerLook(arrow: .powerFire, arrowColor: .own),
+    );
+  });
+
+  test('an arrow that is not known here is a red one, as the app comes', () {
+    for (final arrow in const ['ray', 'powerOfTomorrow']) {
+      final json = {'arrow': arrow, 'arrowColor': 'own'};
+      final style = arrow == 'ray' ? ArrowStyle.ray : ArrowStyle.map;
+      expect(
+        PlayerLook.fromJson({
+          ...json,
+          'leaders': {'EX01-001': json},
+        }),
+        PlayerLook(
+          arrow: style,
+          theirArrow: style,
+          leaders: {'EX01-001': LeaderLook(arrow: style)},
+        ),
+      );
+    }
+  });
+
   test('the one arrow of before is that of both sides', () {
     final storage = MemoryAppStorage();
     storage.texts['look'] = jsonEncode({
