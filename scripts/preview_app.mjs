@@ -16,6 +16,8 @@
 //   --all              Shoot phone + desktop in light + dark, and a small and a sideways phone,
 //                      and a full HD screen in light + dark (default: phone light)
 //   --large            Shoot only a full HD screen, 1920x1080, in light + dark
+//   --edges            Shoot a phone with round corners and a bar at the bottom, upright and sideways, and
+//                      fail if a control is under them
 //   --list             Print the identifiers on the page
 //   --no-build         Reuse the previous build
 //   --name <folder>    Save screenshots in build/preview/<app>/<folder>
@@ -38,7 +40,7 @@ function fail(message) {
 }
 
 const args = process.argv.slice(2);
-const opts = { steps: [], expect: [], absent: [], page: '/', path: '/', api: null, cards: null, name: '', all: false, large: false, list: false, build: true };
+const opts = { steps: [], expect: [], absent: [], page: '/', path: '/', api: null, cards: null, name: '', all: false, large: false, edges: false, list: false, build: true };
 let app;
 while (args.length) {
   const arg = args.shift();
@@ -62,6 +64,7 @@ while (args.length) {
   else if (arg === '--page') opts.page = value();
   else if (arg === '--all') opts.all = true;
   else if (arg === '--large') opts.large = true;
+  else if (arg === '--edges') opts.edges = true;
   else if (arg === '--list') opts.list = true;
   else if (arg === '--no-build') opts.build = false;
   else if (!arg.startsWith('-') && !app) app = arg;
@@ -75,6 +78,7 @@ if (opts.cards) {
   if (!existsSync(join(opts.cards, 'bin/serve.dart'))) fail(`no bin/serve.dart in ${opts.cards}`);
 }
 if (opts.all && opts.large) fail('--all has the large screen already');
+if (opts.edges && (opts.all || opts.large)) fail('--edges has its own screens');
 
 let chromium;
 try {
@@ -149,7 +153,12 @@ const url = `http://localhost:${server.address().port}${opts.page}#${opts.path}`
 const phone = { name: 'phone', width: 390, height: 844 };
 const desktop = { name: 'desktop', width: 1280, height: 800 };
 const large = ['light', 'dark'].map((scheme) => ({ name: 'large', width: 1920, height: 1080, scheme }));
-const shots = opts.large ? large : opts.all
+// What an iPhone reports to an app on its Home Screen. The bar with the clock is not part of the page.
+const edged = [
+  { name: 'edges', width: 393, height: 793, scheme: 'dark', insets: { top: 0, right: 0, bottom: 34, left: 0 } },
+  { name: 'edges-sideways', width: 852, height: 393, scheme: 'dark', insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+];
+const shots = opts.edges ? edged : opts.large ? large : opts.all
   ? [phone, desktop].flatMap((v) => ['light', 'dark'].map((scheme) => ({ ...v, scheme }))).concat(
       { name: 'small', width: 320, height: 568, scheme: 'light' },
       { name: 'sideways', width: 667, height: 375, scheme: 'light' },
@@ -163,9 +172,13 @@ const problems = [];
 // The full browser: Playwright's default is a smaller one, which let a flow pass here that failed in CI (#722).
 const browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL ?? 'chromium' });
 try {
-  for (const { name, width, height, scheme } of shots) {
+  for (const { name, width, height, scheme, insets } of shots) {
     const label = `${name}-${scheme}`;
     const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
+    if (insets) {
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets });
+    }
     page.on('pageerror', (e) => problems.push(`${label}: ${e.message}`));
     page.on('console', (m) => {
       // A card server has nothing else, such as accounts.
@@ -245,6 +258,18 @@ try {
       }
       for (const text of opts.absent) {
         if (tree.text.includes(text)) problems.push(`${label}: text should be gone: ${text}`);
+      }
+      if (insets) {
+        const covered = await page.evaluate(({ top, right, bottom, left }) =>
+          [...document.querySelectorAll('flt-semantics[flt-tappable], flt-semantics[role=button]')].flatMap((element) => {
+            const box = element.getBoundingClientRect();
+            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+            const isCovered = y < top || x < left || y > innerHeight - bottom || x > innerWidth - right;
+            const name = element.closest('[flt-semantics-identifier]')?.getAttribute('flt-semantics-identifier');
+            // Nothing is there for one that is outside of the page, or scrolled out of its list.
+            return isCovered && element.contains(document.elementFromPoint(x, y)) ? [name ?? element.textContent.slice(0, 60)] : [];
+          }), insets);
+        for (const id of covered) problems.push(`${label}: under the edge of the phone: ${id}`);
       }
       if (opts.list) console.log(`${label} identifiers: ${[...new Set(tree.ids)].join(', ') || '(none)'}`);
     } catch (e) {

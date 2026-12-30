@@ -245,6 +245,21 @@ void main() {
     expect(_key('corsair_energy_gauge'), findsNothing);
   });
 
+  testWidgets('the pool is above the part of the screen that a phone keeps', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(bottom: 34 * 3);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34 * 3);
+    addTearDown(tester.view.reset);
+    await show(tester, 5, size: const Size(393, 793));
+    expect(tester.getRect(_pool).bottom, lessThanOrEqualTo(793 - 34));
+    final bar = find.ancestor(of: _pool, matching: find.byType(Container)).last;
+    expect(tester.getRect(bar).bottom, 793 - 34);
+    final look = tester.widget<Container>(bar).decoration! as BoxDecoration;
+    expect(look.boxShadow!.single.offset, const Offset(0, 34));
+    expect(look.boxShadow!.single.color, look.color);
+  });
+
   testWidgets('holding on takes more until there is none', (tester) async {
     await show(tester, 6);
     final press = await tester.startGesture(tester.getCenter(_pool));

@@ -1710,6 +1710,10 @@ class const _BottomBar({
 
   /// Takes the rest of the [pool], if there is some.
   required final VoidCallback? onTakeAll,
+
+  /// How much of the screen below the bar belongs to the phone, such as for the
+  /// swipe that closes the app. The bar only gives it its color.
+  required final double phoneEdge,
 }) extends StatelessWidget {
   static double heightFor(double textScale) => 62 * textScale.clamp(1, 1.6);
 
@@ -1840,7 +1844,13 @@ class const _BottomBar({
           child: Container(
             key: status.key,
             height: heightFor(MediaQuery.textScalerOf(context).scale(10) / 10),
-            color: background,
+            decoration: BoxDecoration(
+              color: background,
+              boxShadow: [
+                if (phoneEdge > 0)
+                  BoxShadow(color: background, offset: Offset(0, phoneEdge)),
+              ],
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             child: Row(
               spacing: 8,
