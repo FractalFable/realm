@@ -7,6 +7,7 @@ export 'src/icons/realm_icons.dart';
 export 'src/labels.dart';
 export 'src/print/print_page.dart'
     if (dart.library.js_interop) 'src/print/print_page_web.dart';
+export 'src/smooth_touch.dart' show SmoothTouchBinding;
 export 'src/theme/leaf.dart';
 export 'src/theme/plates.dart';
 export 'src/theme/realm_colors.dart';
@@ -30,6 +31,7 @@ export 'src/widgets/progress.dart'
     show RealmBadge, RealmProgressBar, RealmSpinner;
 export 'src/widgets/select.dart' show RealmSelect;
 export 'src/widgets/slider.dart' show RealmSlider;
+export 'src/widgets/still_picture.dart' show StillPicture;
 export 'src/widgets/tabs.dart' show RealmTab, RealmTabs;
 export 'src/widgets/text_field.dart' show RealmTextField;
 export 'src/widgets/text_selection.dart'

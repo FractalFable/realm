@@ -50,26 +50,40 @@ class const LobbyScenePicture({
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :brightness, :isInk) = RealmStyle.of(context);
+    final light =
+        tint ??
+        switch (scene) {
+          .route || .harbor || .mirror when isInk => _inkGreen,
+          .goldfish || .summit || .arena when isInk => _inkYellow,
+          .replay when isInk => _inkPink,
+          _ when isInk => colors.splash,
+          .voyage || .duel || .lighthouse => colors.brand,
+          .route || .harbor || .mirror => colors.leaf,
+          .goldfish || .summit || .arena => colors.ember,
+          .replay => colors.rare,
+        };
     return ExcludeSemantics(
       child: RepaintBoundary(
-        child: CustomPaint(
-          size: .infinite,
-          painter: _ScenePainter(
+        child: StillPicture(
+          // Each color by itself, because two themes can count as the same if
+          // only some of their colors differ.
+          look: (
             scene,
-            colors,
-            tint ??
-                switch (scene) {
-                  .route || .harbor || .mirror when isInk => _inkGreen,
-                  .goldfish || .summit || .arena when isInk => _inkYellow,
-                  .replay when isInk => _inkPink,
-                  _ when isInk => colors.splash,
-                  .voyage || .duel || .lighthouse => colors.brand,
-                  .route || .harbor || .mirror => colors.leaf,
-                  .goldfish || .summit || .arena => colors.ember,
-                  .replay => colors.rare,
-                },
-            isNight: brightness == .dark,
-            isInk: isInk,
+            light,
+            brightness,
+            isInk,
+            (colors.ground, colors.surface, colors.ink),
+            (colors.brand, colors.ember, colors.rare),
+          ),
+          child: CustomPaint(
+            size: .infinite,
+            painter: _ScenePainter(
+              scene,
+              colors,
+              light,
+              isNight: brightness == .dark,
+              isInk: isInk,
+            ),
           ),
         ),
       ),
