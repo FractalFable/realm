@@ -196,6 +196,66 @@ void main() {
     });
   }
 
+  const flame = LeaderLook(
+    side: SideLook(mat: DrawnDesign(.stars, .amber)),
+    arrow: .fire,
+    arrowColor: .orange,
+  );
+  PlayerLook shown(WidgetTester tester) =>
+      LookScope.of(tester.element(find.byType(CardPile).first));
+
+  testWidgets('a Leader has its own look on both sides', (tester) async {
+    for (final viewer in const [ViewerRole.p1, ViewerRole.p2]) {
+      await pump(tester, viewer: viewer);
+      final before = tester.getRect(_paint(_myMat));
+      final leader = buildStarterDeck(.red).leaderId;
+      looks.look = _look.withLeader(PlayerLook.leaderNumber(leader), flame);
+      await tester.pumpAndSettle();
+      // The first player has the red Leader.
+      final isMine = viewer == .p1;
+      expect(shown(tester).sideLook(isMine: isMine), flame);
+      expect(
+        shown(tester).sideLook(isMine: !isMine),
+        _look.sideLook(isMine: !isMine),
+      );
+      final mat = tester.getRect(_paint(flame.side.mat!));
+      expect(mat == before, isMine);
+      expect(_paint(isMine ? _myMat : _theirMat), findsNothing);
+
+      // One playmat for both sides is that of the own Leader, but does not
+      // cover that of the other one.
+      looks.look = looks.look.copyWith(isOneMat: true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(_paint(flame.side.mat!)).height,
+        isMine ? greaterThan(before.height) : mat.height,
+      );
+      expect(_paint(_myMat), isMine ? findsNothing : findsOneWidget);
+    }
+  });
+
+  testWidgets('online, only the own Leader has the look for it', (
+    tester,
+  ) async {
+    for (final viewer in const [ViewerRole.p1, ViewerRole.p2]) {
+      await pump(
+        tester,
+        viewer: viewer,
+        online: {viewer.seat!.opponent: other},
+      );
+      looks.look = _look.copyWith(
+        leaders: {
+          for (final color in const [CardColor.red, CardColor.blue])
+            PlayerLook.leaderNumber(buildStarterDeck(color).leaderId): flame,
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester).sideLook(isMine: true), flame);
+      expect(shown(tester).theirs.mat, otherMat);
+      expect(shown(tester).theirArrow, ArrowStyle.map);
+    }
+  });
+
   testWidgets('an opponent who says nothing looks as the app comes', (
     tester,
   ) async {

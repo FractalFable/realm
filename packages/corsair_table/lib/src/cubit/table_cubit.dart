@@ -1817,10 +1817,14 @@ class TableCubit extends Cubit<TableState> {
 
   /// Where the viewer sits in an online match whose server takes looks. `null`
   /// at every other table, and without a connection.
-  PlayerSeat? get _lookSeat => switch (state) {
-    TableActive(mode: .online, :final projectedState)
-        when !isClosed && _looks != null && !_reconnecting =>
-      projectedState.viewer.seat,
+  PlayerSeat? get _lookSeat => _lookTable?.projectedState.viewer.seat;
+  TableActive? get _lookTable => switch (state) {
+    final TableActive table
+        when table.mode == .online &&
+            !isClosed &&
+            _looks != null &&
+            !_reconnecting =>
+      table,
     _ => null,
   };
 
@@ -1835,8 +1839,11 @@ class TableCubit extends Cubit<TableState> {
   void _tellLook() {
     final repository = _onlineRepository;
     final looks = _playerLooks;
-    final seat = _lookSeat;
-    if (repository == null || looks == null || seat == null) return;
+    final table = _lookTable?.projectedState;
+    final seat = table?.viewer.seat;
+    if (repository == null || looks == null || table == null || seat == null) {
+      return;
+    }
     if (_toldLook == null) {
       // What it still has from before the connection was lost. Only now: later,
       // it can be from another window of the player, and the two would go on
@@ -1847,7 +1854,7 @@ class TableCubit extends Cubit<TableState> {
         }
       }
     }
-    final shown = looks.shownToOthers;
+    final shown = looks.shownToOthers(table.boardOf(seat).leader.cardId);
     final look = shown.withPictures((kind, id) => _givenPictures[kind] == id);
     if (look != _toldLook) {
       _toldLook = look;

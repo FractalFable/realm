@@ -11,6 +11,7 @@ export 'src/ui/cost_curve_chart.dart';
 export 'src/ui/deck_builder_screen.dart';
 export 'src/ui/deck_card_face.dart' show DeckArtBuilder;
 export 'src/ui/deck_card_tile.dart';
+export 'src/ui/deck_dialogs.dart' show showLeaderPickerDialog;
 export 'src/ui/deck_stats_panel.dart';
 export 'src/ui/leave_deck_dialog.dart';
 export 'src/ui/opening_hand_dialog.dart';

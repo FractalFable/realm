@@ -82,8 +82,8 @@ extension SharedLook on PlayerLook {
   };
 }
 
-/// Gives each side of [table] the look of whoever plays it, if people play
-/// against each other. Goes around the table, and dialogs of the table take it
+/// Gives each side of [table] the look of its Leader or, if people play against
+/// each other, of whoever plays it. Goes around the table, and dialogs of the table take it
 /// with them. The settings do not, because they show what the player chose.
 class const TableLookScope({
   required final TableActive table,
@@ -96,15 +96,24 @@ class const TableLookScope({
         .dependOnInheritedWidgetOfExactType<TableLookScope>()
         ?.table;
     final looks = table?.looks;
-    if (table == null || looks == null) return chosen;
+    if (table == null) return chosen;
+    if (looks == null) {
+      final top = table.topBoard.leader.cardId;
+      final look = chosen
+          .playing(table.bottomBoard.leader.cardId, isMine: true)
+          .playing(top, isMine: false);
+      // One playmat below both sides would cover that of the other Leader.
+      return look.leaders.containsKey(PlayerLook.leaderNumber(top))
+          ? look.copyWith(isOneMat: false)
+          : look;
+    }
     PlayerLook give(PlayerLook look, PlayerSeat seat, {required bool isMine}) =>
         seat == table.ownSeat
         ? look
-              .withSide(chosen.mine, isMine: isMine)
-              .withArrow(
+              .withSideLook(chosen.sideLook(isMine: true), isMine: isMine)
+              .playing(
+                table.projectedState.boardOf(seat).leader.cardId,
                 isMine: isMine,
-                style: chosen.arrow,
-                color: chosen.arrowColor,
               )
         : look.withOther(
             looks[seat] ?? const MatchLook(),
@@ -124,7 +133,9 @@ class const TableLookScope({
       old.table.looks != table.looks ||
       old.table.lookPictures != table.lookPictures ||
       old.table.ownSeat != table.ownSeat ||
-      old.table.bottomSeat != table.bottomSeat;
+      old.table.bottomSeat != table.bottomSeat ||
+      old.table.bottomBoard.leader.cardId != table.bottomBoard.leader.cardId ||
+      old.table.topBoard.leader.cardId != table.topBoard.leader.cardId;
 
   @override
   Widget wrap(BuildContext context, Widget child) =>

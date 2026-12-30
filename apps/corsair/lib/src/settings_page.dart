@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -70,7 +71,17 @@ class const _SettingsPage({
                   'glow, particles, and your own pictures for cards',
               icon: RealmIcons.palette,
               onPressed: () => unawaited(
-                showLooksPage(context, looks, words: catalog.words),
+                showLooksPage(
+                  context,
+                  looks,
+                  catalog: catalog,
+                  pickLeader: (context, leaders) => showLeaderPickerDialog(
+                    context,
+                    catalog: catalog,
+                    selectedLeaderId: '',
+                    leaders: leaders,
+                  ),
+                ),
               ),
             ),
           ],

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
@@ -26,6 +27,13 @@ void main() {
 
   late FakePictureFiles files;
   late PlayerLooks looks;
+  final catalog = buildStarterCatalog();
+  final leader = catalog[buildStarterDeck(.red).leaderId]!;
+  final number = PlayerLook.leaderNumber(leader.id);
+
+  /// What the player picks when asked for a Leader.
+  String? picked;
+  late List<CardDefinition> offered;
 
   Future<void> open(
     WidgetTester tester, {
@@ -52,7 +60,15 @@ void main() {
           home: Builder(
             builder: (context) => Center(
               child: RealmButton(
-                onPressed: () => showLooksPage(context, looks),
+                onPressed: () => showLooksPage(
+                  context,
+                  looks,
+                  catalog: catalog,
+                  pickLeader: (_, leaders) async {
+                    offered = leaders;
+                    return picked;
+                  },
+                ),
                 child: const Text('Open'),
               ),
             ),
@@ -103,6 +119,71 @@ void main() {
     await tap(tester, 'mat_default');
     await tap(tester, 'sleeve_default');
     expect(looks.look.mine, const SideLook());
+  });
+
+  testWidgets('a Leader gets a look of its own', (tester) async {
+    await open(tester);
+    await tap(tester, 'mat_waves');
+    picked = null;
+    await tap(tester, 'add_leader');
+    expect(looks.look.leaders, isEmpty);
+    expect(offered, isNotEmpty);
+    expect(offered.every((card) => card.type == .leader), isTrue);
+
+    picked = leader.id;
+    await tap(tester, 'add_leader');
+    expect(find.text(leader.nameWithId), findsOneWidget);
+    // It begins as the own side is, and has only what belongs to it.
+    expect(looks.look.leaders, {
+      number: const LeaderLook(
+        side: SideLook(mat: DrawnDesign(.waves, .ocean)),
+      ),
+    });
+    expect(_key('glow_flames'), findsNothing);
+    await tap(tester, 'mat_color_crimson');
+    await tap(tester, 'sleeve_add');
+    await tap(tester, 'arrow_fire');
+    await tap(tester, 'arrow_color_orange');
+    final [picture] = looks.picturesFor(.sleeve);
+    final own = LeaderLook(
+      side: SideLook(
+        mat: const DrawnDesign(.waves, .crimson),
+        sleeve: OwnPicture(picture.id),
+      ),
+      arrow: .fire,
+      arrowColor: .orange,
+    );
+    const mine = PlayerLook(mine: SideLook(mat: DrawnDesign(.waves, .ocean)));
+    expect(looks.look, mine.withLeader(number, own));
+    // The preview has it, too.
+    final preview = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (widget) => widget is AttackArrow && widget.sample == null,
+            ),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .map((paint) => paint.painter)
+        .whereType<AttackArrowPainter>()
+        .single;
+    expect(
+      (preview.style, preview.color),
+      (ArrowStyle.fire, ArrowColor.orange),
+    );
+
+    // The sides stay as they were, and so does a Leader that is added again.
+    await tap(tester, 'mine');
+    expect(_key('glow_flames'), findsOneWidget);
+    expect(_key('remove_leader'), findsNothing);
+    await tap(tester, 'add_leader');
+    expect(looks.look, mine.withLeader(number, own));
+
+    await tap(tester, 'remove_leader');
+    expect(looks.look, mine);
+    expect(_key('leader_$number'), findsNothing);
+    expect(_key('glow_flames'), findsOneWidget);
   });
 
   testWidgets('each side gets its own arrow', (tester) async {

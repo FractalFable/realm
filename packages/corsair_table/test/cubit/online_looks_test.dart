@@ -90,6 +90,30 @@ void main() {
     expect(told().last.arrow, 'brush');
   });
 
+  test('a Leader with a look of its own has it for the others, too', () async {
+    await table.joinOnlineMatch(matchId: 'm');
+    looks.look = looks.look.copyWith(
+      leaders: {
+        PlayerLook.leaderNumber(match.p1.leader.cardId): const LeaderLook(
+          side: SideLook(mat: DrawnDesign(.stars, .amber)),
+          arrow: .brush,
+          arrowColor: .orange,
+        ),
+        PlayerLook.leaderNumber(match.p2.leader.cardId): const LeaderLook(),
+      },
+    );
+    await greet();
+    expect(told(), const [
+      MatchLook(
+        mat: MatchDesign(pattern: 'stars', color: 'amber'),
+        arrow: 'brush',
+        arrowColor: 'orange',
+      ),
+    ]);
+    looks.look = looks.look.copyWith(leaders: const {});
+    expect(told().last, mine);
+  });
+
   test('an older server is told nothing', () async {
     await table.joinOnlineMatch(matchId: 'm');
     await greet(others: null);

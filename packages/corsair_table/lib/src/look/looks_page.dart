@@ -18,26 +18,38 @@ import 'design_paint.dart';
 import 'player_look.dart';
 import 'player_looks.dart';
 
-/// Lets the player choose how the table looks, in the [words] of the game.
+/// Lets the player choose how the table looks. With [catalog] and [pickLeader],
+/// a Leader can have a look of its own. [pickLeader] lets the player choose one
+/// of the Leaders and returns its ID.
 Future<void> showLooksPage(
   BuildContext context,
   PlayerLooks looks, {
-  GameWords words = const GameWords(),
+  CardCatalog? catalog,
+  Future<String?> Function(BuildContext context, List<CardDefinition> leaders)?
+  pickLeader,
 }) => showRealmPage(
   context: context,
   canDismiss: true, // Everything is kept at once.
-  builder: (_) => _LooksPage(looks: looks, words: words),
+  builder: (_) =>
+      _LooksPage(looks: looks, catalog: catalog, pickLeader: pickLeader),
 );
 
 class const _LooksPage({
   required final PlayerLooks looks,
-  required final GameWords words,
+  required final CardCatalog? catalog,
+  required final Future<String?> Function(
+    BuildContext context,
+    List<CardDefinition> leaders,
+  )?
+  pickLeader,
 }) extends StatefulWidget {
   @override
   State<_LooksPage> createState() => _LooksPageState();
 }
 
 class _LooksPageState extends State<_LooksPage> {
+  /// The Leader whose look is being changed, or `null` for that of a side.
+  String? _leader;
   bool _isMine = true;
 
   /// Whether the arrow of the preview has no target yet: after its color for
@@ -52,16 +64,59 @@ class _LooksPageState extends State<_LooksPage> {
   PlayerLooks get _looks => widget.looks;
   PlayerLook get _look => _looks.look;
 
+  /// What is being changed: that of a Leader or of a side.
+  LeaderLook get _part =>
+      _look.leaders[_leader] ?? _look.sideLook(isMine: _isMine);
+  set _part(LeaderLook part) => _looks.look = switch (_leader) {
+    final leader? => _look.withLeader(leader, part),
+    null => _look.withSideLook(part, isMine: _isMine),
+  };
+
+  /// The table of the preview, with the Leader whose look is being changed on
+  /// the side of the player.
+  PlayerLook get _sample =>
+      _leader == null ? _look : _look.withSideLook(_part, isMine: true);
+
   /// An attack of the side that is being changed.
   Widget get _preview =>
-      _Preview(look: _look, isAiming: _isAiming, isMyAttack: _isMine);
+      _Preview(look: _sample, isAiming: _isAiming, isMyAttack: _isMine);
 
   void _choose(LookKind kind, LookDesign? design) {
     setState(() => _problem = null);
-    _looks.look = _look.withSide(
-      _look.side(isMine: _isMine).change(kind, design),
-      isMine: _isMine,
-    );
+    _part = _part.copyWith(side: _part.side.change(kind, design));
+  }
+
+  void _show({String? leader, bool isMine = true}) => setState(() {
+    _leader = leader;
+    _isMine = isMine;
+    _isAiming = false;
+    _problem = null;
+  });
+
+  /// The Leader with [number] in words. This pack can lack it.
+  String _nameOf(String number) =>
+      widget.catalog?[number]?.nameWithId ?? number;
+
+  Future<void> _addLeader() async {
+    final numbers = <String>{};
+    final id = await widget.pickLeader?.call(context, [
+      for (final card in widget.catalog?.manifest.cards ?? <CardDefinition>[])
+        if (card.type == .leader &&
+            numbers.add(PlayerLook.leaderNumber(card.id)))
+          card,
+    ]);
+    if (id == null || !mounted) return;
+    final number = PlayerLook.leaderNumber(id);
+    if (!_look.leaders.containsKey(number)) {
+      // It begins as the own side is.
+      _looks.look = _look.withLeader(number, _look.sideLook(isMine: true));
+    }
+    _show(leader: number);
+  }
+
+  void _removeLeader(String number) {
+    _show();
+    _looks.look = _look.withLeader(number, null);
   }
 
   Future<void> _add(LookKind kind) async {
@@ -71,7 +126,7 @@ class _LooksPageState extends State<_LooksPage> {
     if (_looks.picturesFor(kind).length >= kind.maxPictures) {
       return tell(_tooMany(kind));
     }
-    final isMine = _isMine;
+    final (leader, isMine) = (_leader, _isMine);
     setState(() => _problem = null);
     final file = await _looks.files.pick();
     // Only one at a time. This asks after the choice, because an old browser
@@ -86,10 +141,18 @@ class _LooksPageState extends State<_LooksPage> {
       };
       if (result == .added) {
         added = id;
-        _looks.look = _look.withSide(
-          _look.side(isMine: isMine).change(kind, OwnPicture(id)),
-          isMine: isMine,
-        );
+        _looks.look = switch (_look.leaders[leader]) {
+          final part? => _look.withLeader(
+            leader!,
+            part.copyWith(side: part.side.change(kind, OwnPicture(id))),
+          ),
+          // The Leader can have lost its look by now.
+          null when leader != null => _look,
+          null => _look.withSide(
+            _look.side(isMine: isMine).change(kind, OwnPicture(id)),
+            isMine: isMine,
+          ),
+        };
       } else if (mounted) {
         tell(switch (result) {
           .tooMany => _tooMany(kind),
@@ -185,64 +248,67 @@ class _LooksPageState extends State<_LooksPage> {
         backKey: ValueKey('corsair_looks_back'),
         title: Text('Look of the table'),
       ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final options = _options(context);
-          if (box.maxWidth >= 900) {
-            return Row(
+      child: SampleLookScope(
+        look: _sample,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final options = _options(context);
+            if (box.maxWidth >= 900) {
+              return Row(
+                crossAxisAlignment: .stretch,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(child: _preview),
+                    ),
+                  ),
+                  SizedBox(
+                    width: math.max(440, box.maxWidth * 0.36),
+                    child: ColoredBox(
+                      color: context.colors.surface,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: options,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            final preview = Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: _preview,
+                ),
+              ),
+            );
+            // On a phone on its side, the preview would leave no room.
+            final isHigh = box.maxHeight >= 560;
+            return Column(
               crossAxisAlignment: .stretch,
               children: [
+                if (isHigh) preview,
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(child: _preview),
-                  ),
-                ),
-                SizedBox(
-                  width: math.max(440, box.maxWidth * 0.36),
-                  child: ColoredBox(
-                    color: context.colors.surface,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: options,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        if (!isHigh) preview,
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: options,
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
             );
-          }
-          final preview = Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: _preview,
-              ),
-            ),
-          );
-          // On a phone on its side, the preview would leave no room.
-          final isHigh = box.maxHeight >= 560;
-          return Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (isHigh) preview,
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      if (!isHigh) preview,
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: options,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       ),
     ),
   );
@@ -250,188 +316,240 @@ class _LooksPageState extends State<_LooksPage> {
   Widget _options(BuildContext context) {
     final soft = context.texts.small.copyWith(color: context.colors.inkSoft);
     final hasMat = _look.mine.mat != null || _look.theirs.mat != null;
+    final leader = _leader;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 12,
       children: [
         Wrap(
           spacing: 8,
+          runSpacing: 4,
           children: [
             for (final isMine in const [true, false])
               _marked(
                 isMine ? 'corsair_look_mine' : 'corsair_look_theirs',
                 (key) => RealmChip(
                   key: key,
-                  selected: _isMine == isMine,
-                  onSelected: (_) => setState(() {
-                    _isMine = isMine;
-                    _isAiming = false;
-                    _problem = null;
-                  }),
+                  selected: leader == null && _isMine == isMine,
+                  onSelected: (_) => _show(isMine: isMine),
                   child: Text(isMine ? 'My side' : "Bot's side"),
+                ),
+              ),
+            for (final number in _look.leaders.keys)
+              _marked(
+                'corsair_look_leader_$number',
+                (key) => RealmChip(
+                  key: key,
+                  selected: leader == number,
+                  onSelected: (_) => _show(leader: number),
+                  child: Text(_nameOf(number)),
+                ),
+              ),
+            if (widget.catalog?.words.leader case final word?
+                when widget.pickLeader != null)
+              _marked(
+                'corsair_look_add_leader',
+                (key) => RealmChip.action(
+                  key: key,
+                  icon: const Icon(RealmIcons.add),
+                  onPressed: () => unawaited(_addLeader()),
+                  child: Text('Add a $word'),
                 ),
               ),
           ],
         ),
-        Text(
-          _isMine
-              ? 'Opponents online see this side, too, with your own pictures.'
-              : 'For the other side when no other person plays it. Opponents '
-                    'online have their own look.',
-        ),
-        _switch(
-          'corsair_look_others_pictures',
-          'Show pictures of other players',
-          note: 'Those that they use online as a playmat or sleeves.',
-          value: _look.showsOthersPictures,
-          onChanged: (value) =>
-              _looks.look = _look.copyWith(showsOthersPictures: value),
-        ),
-        _heading(context, 'Playmat'),
-        if (!_isMine && _look.isOneMat)
-          const Text('Your own playmat covers the whole table.')
-        else
+        if (leader != null) ...[
+          Text(
+            'Whoever plays ${_nameOf(leader)} on this device has this playmat, '
+            'these sleeves, and this arrow: you or the bot. Opponents online '
+            'see it on your side, too.',
+          ),
+          Align(
+            alignment: .centerLeft,
+            child: _marked(
+              'corsair_look_remove_leader',
+              (key) => RealmButton.outline(
+                key: key,
+                onPressed: () => _removeLeader(leader),
+                icon: const Icon(RealmIcons.delete),
+                child: const Text('Remove this look'),
+              ),
+            ),
+          ),
+          _heading(context, 'Playmat'),
           ..._designs(context, .mat),
-        _switch(
-          'corsair_look_one_mat',
-          'My playmat covers the whole table',
-          note: 'Not online, where your opponent has their own.',
-          value: _look.isOneMat,
-          onChanged: (value) => _looks.look = _look.copyWith(isOneMat: value),
-        ),
-        if (hasMat) ...[
-          const Text('How clearly playmats show'),
-          _slider(
-            'corsair_look_strength',
-            'How clearly playmats show',
-            value: _look.matStrength,
-            max: PlayerLook.maxStrength,
+          _heading(context, 'Sleeves'),
+          ..._designs(context, .sleeve),
+          ..._arrow(context, soft),
+        ] else ...[
+          Text(
+            _isMine
+                ? 'Opponents online see this side, too, with your own pictures.'
+                : 'For the other side when no other person plays it. Opponents '
+                      'online have their own look.',
+          ),
+          _switch(
+            'corsair_look_others_pictures',
+            'Show pictures of other players',
+            note: 'Those that they use online as a playmat or sleeves.',
+            value: _look.showsOthersPictures,
             onChanged: (value) =>
-                _looks.look = _look.copyWith(matStrength: value),
+                _looks.look = _look.copyWith(showsOthersPictures: value),
           ),
-        ],
-        _switch(
-          'corsair_look_places',
-          'Mark empty places for cards',
-          value: _look.showsPlaces,
-          onChanged: (value) =>
-              _looks.look = _look.copyWith(showsPlaces: value),
-        ),
-        _heading(context, 'Sleeves'),
-        ..._designs(context, .sleeve),
-        _heading(context, 'Attack arrow'),
-        Text(
-          _isMine ? 'For your own attacks.' : "For the bot's attacks.",
-          style: soft,
-        ),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final style in ArrowStyle.values)
-              _Tile(
-                id: 'corsair_look_arrow_${style.name}',
-                label: 'Attack arrow: ${style.label}',
-                text: style.label,
-                size: const Size(108, 62),
-                isChosen: _look.arrowOf(isMine: _isMine) == style,
-                onPressed: () {
-                  setState(() => _isAiming = false);
-                  _looks.look = _look.withArrow(isMine: _isMine, style: style);
-                },
-                child: _ArrowSample(style, isMine: _isMine),
-              ),
-          ],
-        ),
-        const Text('Color on a target'),
-        ArrowColors(
-          name: 'arrow',
-          label: 'Color on a target',
-          chosen: _look.arrowColorOf(isMine: _isMine),
-          onChosen: (color) {
-            setState(() => _isAiming = false);
-            _looks.look = _look.withArrow(isMine: _isMine, color: color);
-          },
-        ),
-        // How the bot aims is not seen.
-        if (_isMine) ...[
-          const Text('Color while you aim'),
-          ArrowColors(
-            name: 'aim',
-            label: 'Color while you aim',
-            chosen: _look.aimColor,
-            onChosen: (color) {
-              setState(() => _isAiming = true);
-              _looks.look = _look.copyWith(aimColor: color);
-            },
+          _heading(context, 'Playmat'),
+          if (!_isMine && _look.isOneMat)
+            const Text('Your own playmat covers the whole table.')
+          else
+            ..._designs(context, .mat),
+          _switch(
+            'corsair_look_one_mat',
+            'My playmat covers the whole table',
+            note: 'Not where the other side has its own: online, or by its Leader.',
+            value: _look.isOneMat,
+            onChanged: (value) => _looks.look = _look.copyWith(isOneMat: value),
           ),
+          if (hasMat) ...[
+            const Text('How clearly playmats show'),
+            _slider(
+              'corsair_look_strength',
+              'How clearly playmats show',
+              value: _look.matStrength,
+              max: PlayerLook.maxStrength,
+              onChanged: (value) =>
+                  _looks.look = _look.copyWith(matStrength: value),
+            ),
+          ],
+          _switch(
+            'corsair_look_places',
+            'Mark empty places for cards',
+            value: _look.showsPlaces,
+            onChanged: (value) =>
+                _looks.look = _look.copyWith(showsPlaces: value),
+          ),
+          _heading(context, 'Sleeves'),
+          ..._designs(context, .sleeve),
+          ..._arrow(context, soft),
+          // How the bot aims is not seen.
+          if (_isMine) ...[
+            const Text('Color while you aim'),
+            ArrowColors(
+              name: 'aim',
+              label: 'Color while you aim',
+              chosen: _look.aimColor,
+              onChosen: (color) {
+                setState(() => _isAiming = true);
+                _looks.look = _look.copyWith(aimColor: color);
+              },
+            ),
+          ],
+          ..._signs(context, soft), _heading(context, 'Glow'),
+          Text('Around everything that waits for you.', style: soft),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final style in GlowStyle.values)
+                _Tile(
+                  id: 'corsair_look_glow_${style.name}',
+                  label: 'Glow: ${style.label}',
+                  text: style.label,
+                  size: const Size(108, 108),
+                  isChosen: _look.glow == style,
+                  onPressed: () => _looks.look = _look.copyWith(glow: style),
+                  child: _GlowSample(style),
+                ),
+            ],
+          ),
+          _heading(context, 'Blockers'),
+          Text(
+            'The shape of the glow around a card that can block.',
+            style: soft,
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final shape in BlockShape.values)
+                _Tile(
+                  id: 'corsair_look_block_${shape.name}',
+                  label: 'Blockers: ${shape.label}',
+                  text: shape.label,
+                  size: const Size(108, 108),
+                  isChosen: _look.blockShape == shape,
+                  onPressed: () =>
+                      _looks.look = _look.copyWith(blockShape: shape),
+                  child: _GlowSample(_look.glow, shape: shape),
+                ),
+            ],
+          ),
+          _heading(context, 'Particles'),
+          Text('Over a card with a button on it.', style: soft),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final style in SparkStyle.values)
+                _Tile(
+                  id: 'corsair_look_sparks_${style.name}',
+                  label: 'Particles: ${style.label}',
+                  text: style.label,
+                  size: const Size(108, 108),
+                  isChosen: _look.sparks == style,
+                  onPressed: () => _looks.look = _look.copyWith(sparks: style),
+                  child: _SparksSample(style),
+                ),
+            ],
+          ),
+          const OwnCardPicturesList(),
         ],
-        ..._signs(context, soft),
-        _heading(context, 'Glow'),
-        Text('Around everything that waits for you.', style: soft),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final style in GlowStyle.values)
-              _Tile(
-                id: 'corsair_look_glow_${style.name}',
-                label: 'Glow: ${style.label}',
-                text: style.label,
-                size: const Size(108, 108),
-                isChosen: _look.glow == style,
-                onPressed: () => _looks.look = _look.copyWith(glow: style),
-                child: _GlowSample(style),
-              ),
-          ],
-        ),
-        _heading(context, 'Blockers'),
-        Text(
-          'The shape of the glow around a card that can block.',
-          style: soft,
-        ),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final shape in BlockShape.values)
-              _Tile(
-                id: 'corsair_look_block_${shape.name}',
-                label: 'Blockers: ${shape.label}',
-                text: shape.label,
-                size: const Size(108, 108),
-                isChosen: _look.blockShape == shape,
-                onPressed: () =>
-                    _looks.look = _look.copyWith(blockShape: shape),
-                child: _GlowSample(_look.glow, shape: shape),
-              ),
-          ],
-        ),
-        _heading(context, 'Particles'),
-        Text('Over a card with a button on it.', style: soft),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final style in SparkStyle.values)
-              _Tile(
-                id: 'corsair_look_sparks_${style.name}',
-                label: 'Particles: ${style.label}',
-                text: style.label,
-                size: const Size(108, 108),
-                isChosen: _look.sparks == style,
-                onPressed: () => _looks.look = _look.copyWith(sparks: style),
-                child: _SparksSample(style),
-              ),
-          ],
-        ),
-        const OwnCardPicturesList(),
       ],
     );
   }
 
+  /// The arrow of what is being changed.
+  List<Widget> _arrow(BuildContext context, TextStyle soft) => [
+    _heading(context, 'Attack arrow'),
+    Text(
+      _leader != null
+          ? 'For the attacks from its side.'
+          : _isMine
+          ? 'For your own attacks.'
+          : "For the bot's attacks.",
+      style: soft,
+    ),
+    Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final style in ArrowStyle.values)
+          _Tile(
+            id: 'corsair_look_arrow_${style.name}',
+            label: 'Attack arrow: ${style.label}',
+            text: style.label,
+            size: const Size(108, 62),
+            isChosen: _part.arrow == style,
+            onPressed: () {
+              setState(() => _isAiming = false);
+              _part = _part.copyWith(arrow: style);
+            },
+            child: _ArrowSample(style, isMine: _isMine),
+          ),
+      ],
+    ),
+    const Text('Color on a target'),
+    ArrowColors(
+      name: 'arrow',
+      label: 'Color on a target',
+      chosen: _part.arrowColor,
+      onChosen: (color) {
+        setState(() => _isAiming = false);
+        _part = _part.copyWith(arrowColor: color);
+      },
+    ),
+  ];
+
   List<Widget> _signs(BuildContext context, TextStyle soft) {
-    final words = widget.words;
+    final words = widget.catalog?.words ?? const GameWords();
     final hasPicture = EnergyPictureScope.maybeOf(context) != null;
     return [
       _heading(context, 'Signs on cards'),
@@ -508,7 +626,7 @@ class _LooksPageState extends State<_LooksPage> {
   );
 
   List<Widget> _designs(BuildContext context, LookKind kind) {
-    final design = _look.side(isMine: _isMine)[kind];
+    final design = _part.side[kind];
     final color = design is DrawnDesign ? design.color : LookColor.ocean;
     final what = kind == .mat ? 'Playmat' : 'Sleeves';
     final size = kind == .mat ? const Size(108, 62) : const Size(56, 78);
