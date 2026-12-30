@@ -89,7 +89,17 @@ enum ArrowStyle {
   powerSand.of(.sand),
   powerWater.of(.water),
   powerDarkness.of(.darkness),
-  powerPoison.of(.poison);
+  powerPoison.of(.poison),
+  powerRubber.of(.rubber),
+  powerStrings.of(.strings),
+  powerSlash.of(.slash),
+  powerAura.of(.aura),
+  powerQuake.of(.quake),
+  powerMetal.of(.metal),
+  powerRoom.of(.room),
+  powerPetals.of(.petals),
+  powerHearts.of(.hearts),
+  powerMusic.of(.music);
 
   new(this._label, [this.power]);
   new of(Power this.power) : _label = null;

@@ -11,6 +11,7 @@ import 'band_mesh.dart';
 import 'custom_frame.dart';
 
 part 'attack_arrow_powers.dart';
+part 'attack_arrow_skills.dart';
 part 'attack_arrow_styles.dart';
 
 /// The red of an attack. The same in every theme: it is seen on top of pictures,
@@ -20,7 +21,7 @@ const attackColor = Color(0xFFFF2A2A);
 const _white = Color(0xFFFFFFFF);
 
 /// The dark edge around all that lies on pictures.
-const _shade = Color(0xFF14060A);
+const _shade = Power.shade;
 
 /// The way of an attack [from] one card [to] another, and how thick it is. It
 /// is bent, so that it is no edge of a card and no line of the table.
