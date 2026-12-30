@@ -442,7 +442,16 @@ class _LooksPageState extends State<_LooksPage> {
               },
             ),
           ],
-          ..._signs(context, soft), _heading(context, 'Glow'),
+          _switch(
+            'corsair_look_arrow_above',
+            'Arrow over the bar of the battle',
+            note: 'Otherwise it goes below the powers, which stay readable.',
+            value: _look.isArrowAbove,
+            onChanged: (value) =>
+                _looks.look = _look.copyWith(isArrowAbove: value),
+          ),
+          ..._signs(context, soft),
+          _heading(context, 'Glow'),
           Text('Around everything that waits for you.', style: soft),
           Wrap(
             spacing: 10,

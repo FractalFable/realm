@@ -147,6 +147,7 @@ void main() {
       arrowColor: .blue,
       theirArrow: .brush,
       theirArrowColor: .green,
+      isArrowAbove: true,
       aimColor: .white,
       glow: .flames,
       sparks: .ribbons,

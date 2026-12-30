@@ -6,6 +6,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
+import 'package:corsair_table/src/ui/attack_arrow.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -203,6 +205,54 @@ void main() {
   );
   PlayerLook shown(WidgetTester tester) =>
       LookScope.of(tester.element(find.byType(CardPile).first));
+
+  testWidgets('the arrow of an attack leaves the powers readable, or not', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      change: (state) => state.copyWith(
+        battle: ActiveBattle(
+          attackerSeat: .p1,
+          attackerInstanceId: state.p1.leader.instanceId,
+          defenderSeat: .p2,
+          targetInstanceId: state.p2.leader.instanceId,
+          step: .counter,
+        ),
+      ),
+    );
+
+    // Whether the arrow is painted before the bar with the powers.
+    bool isBelow() {
+      final types = [
+        for (final widget in tester.allWidgets) widget.runtimeType,
+      ];
+      expect(types.where((type) => type == AttackArrow), hasLength(1));
+      return types.indexOf(AttackArrow) < types.indexOf(BattlePlate);
+    }
+
+    expect(find.byType(BattlePlate), findsOneWidget);
+    expect(isBelow(), isTrue);
+    // It goes from one card to the other.
+    final arrow = tester.widget<AttackArrow>(find.byType(AttackArrow));
+    final corner = tester.getTopLeft(find.byType(AttackArrow));
+    final (from, to) = (arrow.from()!, arrow.to()!);
+    final leaders = find.byType(BoardCardTile);
+    final places = [
+      for (final leader in leaders.evaluate())
+        tester.getCenter(find.byWidget(leader.widget)),
+    ];
+    for (final rect in [from, to]) {
+      expect(
+        places.any((place) => (place - corner - rect.center).distance < 1),
+        isTrue,
+      );
+    }
+    expect(to.center.dy, lessThan(from.center.dy));
+    looks.look = _look.copyWith(isArrowAbove: true);
+    await tester.pumpAndSettle();
+    expect(isBelow(), isFalse);
+  });
 
   testWidgets('a Leader has its own look on both sides', (tester) async {
     for (final viewer in const [ViewerRole.p1, ViewerRole.p2]) {
