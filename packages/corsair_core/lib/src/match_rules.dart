@@ -659,6 +659,40 @@ extension MatchRules on MatchView {
     return cost + (continuous.cost?[card.instanceId] ?? 0);
   }
 
+  /// The cards that [trigger] saves, without those that have to leave play to
+  /// pay for it because no other card can. Empty if it only lets a card leave in
+  /// another way.
+  List<String> stayingAfter(PendingTrigger trigger, CardCatalog catalog) {
+    final leaving = <String>{};
+    for (final cost in trigger.costs) {
+      switch (cost) {
+        case TrashSelfCost():
+          leaving.add(trigger.sourceInstanceId);
+        case CardsCost(
+              kind: .moveCards || .koCards,
+              :final target,
+              :final count,
+            )
+            when target.zones.every((zone) => zone.isInPlay):
+          final payers = findTargets(
+            trigger.controller,
+            target,
+            catalog,
+            sourceInstanceId: trigger.sourceInstanceId,
+          );
+          if (payers.length <= count) {
+            leaving.addAll(payers);
+          }
+        default:
+          break;
+      }
+    }
+    return [
+      for (final id in trigger.allSaved)
+        if (!leaving.contains(id)) id,
+    ];
+  }
+
   /// The IDs of the cards that match [filter] for an ability of [controller].
   /// Hidden cards never match.
   List<String> findTargets(

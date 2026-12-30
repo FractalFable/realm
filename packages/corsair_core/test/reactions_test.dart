@@ -122,6 +122,27 @@ final _catalog = CardCatalog.fromManifest(
           {'id': 'b', 'trigger': 'onKO', 'effects': _draw},
         ],
       }),
+      _card('RUNNER', {
+        'trigger': 'insteadOfLeaving',
+        'optional': true,
+        'costs': [
+          {
+            'kind': 'moveCards',
+            'target': {..._own, 'onlySelf': true},
+            'to': 'hand',
+            'count': 1,
+          },
+        ],
+      }),
+      _card('SPENDER', {
+        'trigger': 'insteadOfLeaving',
+        'optional': true,
+        'costs': [
+          {'kind': 'trashSelf'},
+          {'kind': 'trashLife', 'count': 1},
+        ],
+        'effects': _draw,
+      }),
       _card('SURVIVOR', {
         'trigger': 'insteadOfLeaving',
         'optional': true,
@@ -492,8 +513,12 @@ void main() {
       // It is K.O.'d anyway.
       expect(uses('SMASHER', 'PHOENIX'), isFalse);
       expect(uses('SMASHER', 'SHIELD'), isFalse);
-      // The hand is better than the bottom of the deck.
+      // The hand is better than the bottom of the deck, and than the trash.
       expect(uses('LIFTER', 'SWAPPER'), isFalse);
+      expect(uses('SMASHER', 'RUNNER'), isTrue);
+      expect(uses('LIFTER', 'RUNNER'), isFalse);
+      // A card and a Life card are too much for one drawn card.
+      expect(uses('SMASHER', 'SPENDER'), isFalse);
     });
 
     test('its costs have to be paid, or nobody is asked', () {
@@ -627,6 +652,28 @@ void main() {
       final second = _answer(asked, use: true);
       expect(_question(second), ('weakener', 'giant'));
       expect(_inPlay(_answer(second, use: false), .p2), ['plain']);
+    });
+
+    test('which cards stay for sure is known before the answer', () {
+      List<String> staying(String by, List<String> theirs, [String? on]) {
+        var asked = _use(_state(own: [by], theirs: theirs), by.toLowerCase());
+        if (on != null) {
+          asked = _choose(asked, [on]);
+        }
+        final prompt = asked.pendingPrompt! as ConfirmAbilityPrompt;
+        final staying = asked.stayingAfter(prompt.trigger, _catalog);
+        // The page of the player works it out from what it sees.
+        expect(
+          projectGameState(asked, .p2).stayingAfter(prompt.trigger, _catalog),
+          staying,
+        );
+        return staying;
+      }
+
+      expect(staying('STORM', ['PLAIN', 'SHIELD']), ['plain']);
+      expect(staying('SMASHER', ['SHIELD']), isEmpty);
+      expect(staying('LIFTER', ['SWAPPER']), isEmpty);
+      expect(staying('LIFTER', ['SWAPPER', 'PLAIN'], 'swapper'), ['swapper']);
     });
 
     test('a waiting question keeps all that it saves when it is stored', () {

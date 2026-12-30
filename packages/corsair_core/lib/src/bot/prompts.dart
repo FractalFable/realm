@@ -117,9 +117,14 @@ extension _BotPrompts on SoloBot {
       );
     }
     if (trigger.saves case final saved?
-        when _onlyItselfPays(state, seat, saved, trigger)) {
+        when (trigger.trigger == .insteadOfKo ||
+                trigger.trigger == .insteadOfLeaving) &&
+            state.stayingAfter(trigger, catalog).isEmpty) {
       return ConfirmAbilityAction(
-        use: _isBetterWayOut(state, seat, saved, trigger),
+        use:
+            // Nothing else is worth paying for that.
+            trigger.costs.length == 1 &&
+            _isBetterWayOut(state, seat, saved, trigger),
       );
     }
     if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
@@ -397,38 +402,9 @@ extension _BotPrompts on SoloBot {
     return SelectTargetsAction(targetInstanceIds: chosen);
   }
 
-  /// Whether [trigger] only lets the card [saved] leave play in another way,
-  /// because no other card can pay for it.
-  bool _onlyItselfPays(
-    GameState state,
-    PlayerSeat seat,
-    String saved,
-    PendingTrigger trigger,
-  ) =>
-      // The others stay, whichever card pays.
-      trigger.savesToo.isEmpty &&
-      trigger.costs.any(
-        (cost) => switch (cost) {
-          TrashSelfCost() => trigger.sourceInstanceId == saved,
-          CardsCost(kind: .moveCards || .koCards, :final target, :final count)
-              when target.zones.every((zone) => zone.isInPlay) =>
-            state
-                    .findTargets(
-                      seat,
-                      target,
-                      catalog,
-                      sourceInstanceId: trigger.sourceInstanceId,
-                    )
-                    .where((id) => id != saved)
-                    .length <
-                count,
-          _ => false,
-        },
-      );
-
   /// Whether it helps [seat] that the card [saved] leaves play by [trigger]
-  /// instead: the ability does more, or the card is K.O.'d and has an ability
-  /// for that.
+  /// instead: the ability does more, the card goes to the hand, or it is K.O.'d
+  /// and has an ability for that.
   bool _isBetterWayOut(
     GameState state,
     PlayerSeat seat,
@@ -437,6 +413,13 @@ extension _BotPrompts on SoloBot {
   ) {
     if (trigger.effects.isNotEmpty) {
       return true;
+    }
+    final toHand = switch (state.pendingRemovals.lastOrNull?.effect) {
+      BounceToHandEffect() || MoveCardsEffect(to: .hand) => true,
+      _ => false,
+    };
+    if (trigger.costs.any((c) => c is CardsCost && c.to == .hand)) {
+      return !toHand;
     }
     final card = state.findInPlay(saved)?.$2;
     return card != null &&

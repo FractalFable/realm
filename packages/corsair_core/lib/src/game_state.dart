@@ -1163,21 +1163,6 @@ class PendingTrigger {
     isNext: isNext ?? this.isNext,
   );
 
-  /// Those of [allSaved] that stay in play whatever the player chooses. The
-  /// card with the ability does not if it always pays with itself.
-  List<String> get staying => [
-    for (final id in allSaved)
-      if (id != sourceInstanceId || !_paysWithItself) id,
-  ];
-
-  bool get _paysWithItself => costs.any(
-    (cost) => switch (cost) {
-      TrashSelfCost() => true,
-      CardsCost(kind: .moveCards || .koCards, :final target) => target.onlySelf,
-      _ => false,
-    },
-  );
-
   /// This without a card that it could be about.
   PendingTrigger withoutCard(String id) => PendingTrigger(
     controller: controller,

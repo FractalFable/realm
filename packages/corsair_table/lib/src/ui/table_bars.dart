@@ -390,7 +390,7 @@ _Status _statusOf(
     case ConfirmAbilityPrompt(:final trigger):
       final card = catalog.require(trigger.sourceCardId).nameWithId;
       final saved = [
-        for (final id in trigger.staying)
+        for (final id in active.projectedState.stayingAfter(trigger, catalog))
           if (active.projectedState.findInPlay(id) case (_, final card))
             catalog.require(card.cardId).nameWithId,
       ];
