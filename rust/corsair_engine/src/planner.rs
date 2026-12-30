@@ -485,6 +485,26 @@ impl<'a> Planner<'a> {
         sense.input.read_state(state, state.active_player, true);
         sense.run.read_state(&sense.input);
         let lead = sense.run.lead_of(&sense.input);
-        1.0 / (1.0 + (if state.active_player == seat { -lead } else { lead }).exp())
+        1.0 / (1.0 + exp(if state.active_player == seat { -lead } else { lead }))
     }
+}
+
+/// e to the power of `x`, as Dart works it out where this runs, because
+/// libraries differ in the last digit and a decision can hang on it. On a PC
+/// and a server that is the C library, which Rust uses as well. In a browser
+/// Dart asks `Math.exp`, so the module asks whoever loads it for that.
+#[cfg(not(target_arch = "wasm32"))]
+fn exp(x: f64) -> f64 {
+    x.exp()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn exp(x: f64) -> f64 {
+    #[link(wasm_import_module = "env")]
+    extern "C" {
+        #[link_name = "exp"]
+        fn host_exp(x: f64) -> f64;
+    }
+    // SAFETY: a function of numbers, which the loader has to give.
+    unsafe { host_exp(x) }
 }

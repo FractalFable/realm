@@ -143,6 +143,31 @@ the built-in cards, 60,000 of the owner's pack, and 60,000 of that pack with
 a list of banned and restricted cards put in, since the pack has none. Each
 issue that a deck without a format can have came up, at least 2,000 times.
 
+## The library
+
+`src/ffi.rs` (feature `ffi`) is the engine as a library with a C interface:
+the cards, a match, its offered moves, a move, a copy, and the bot that looks
+ahead. Texts are JSON. The same code builds as `.so` for a server on Linux,
+as `.dll` for Windows, and as WebAssembly for the browser.
+
+`./scripts/corsair_builds.sh native` and `web` build it and check it through
+that interface against matches that Dart recorded on the same machine:
+`tool/native_check.dart` loads the library with `dart:ffi`, and
+`web/check.mjs` loads the WebAssembly under Node. The `builds` jobs of the
+`parity` workflow do that after a merge on Linux, on Windows and for the web.
+
+Dart's own bot differs between a PC and a browser: `exp` has another last
+digit in JavaScript than in the Dart VM, and the bot's chances are made of
+it. So a decision can differ between the two in Dart itself. Rust follows
+each: the native library uses the `exp` of the machine, and the WebAssembly
+asks its host for `Math.exp`. For the web, the matches are therefore recorded
+by Dart compiled to JavaScript (`tool/record_matches_js.dart`,
+`web/record.mjs`).
+
+On Linux and as WebAssembly: 5,773 of 5,773 steps and 17,737 moves beside the
+real ones were the same through the library, and 1,670 of 1,670 decisions of
+the trained bot of the owner's pack, each against its own recording.
+
 ## Speed
 
 `src/bin/bench.rs` plays recorded matches again without comparing, and
@@ -168,4 +193,8 @@ recorder prints its own time.
   `careful`, and bots without a network are not ported.
 - **Reading a bot from JSON, and `BotNetwork.forCards`.** The networks come
   ready for the cards of a match.
-- Builds for Windows, the server and the browser.
+- **Anything that loads the library.** No app and no server does. Before one
+  hands a state or a move from outside to Rust: `GameState` cannot be read
+  from JSON yet (a match starts in Rust and stays there), `Iid::parse` and
+  `Action::from_json` take some texts that Dart refuses, and
+  `GameEngine.replayAction` is not ported.

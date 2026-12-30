@@ -8,6 +8,12 @@ description = "The rules of Corsair in Rust. Not in use: packages/corsair_core s
 [features]
 # Counts which abilities and steps a replay reaches. For `replay` only.
 coverage = []
+# The functions that Dart calls (`src/ffi.rs`). Without it, a crate that uses
+# this one as a library exports none of them.
+ffi = []
+
+[lib]
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "replay"

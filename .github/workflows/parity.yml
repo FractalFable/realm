@@ -11,6 +11,7 @@ on:
       - packages/corsair_core/**
       - rust/corsair_engine/**
       - scripts/corsair_parity.sh
+      - scripts/corsair_builds.sh
       - .github/workflows/parity.yml
   workflow_dispatch:
 
@@ -47,3 +48,33 @@ jobs:
       # With the log of the match, a run of its own, too: a new sentence in
       # Dart ends each match of this run where it comes up.
       - run: ./scripts/corsair_parity.sh --matches 150 --seed 5 --every-card --log
+
+  # The library that an app or a server would load, and the WebAssembly for
+  # the browser: each is built, and gives the same as Dart on the same
+  # machine. It only reports, like the job above.
+  builds:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, kind: native }
+          - { os: windows-latest, kind: native }
+          - { os: ubuntu-latest, kind: web }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - if: matrix.kind == 'web'
+        run: rustup target add wasm32-unknown-unknown
+      - run: ./scripts/corsair_builds.sh ${{ matrix.kind }}
