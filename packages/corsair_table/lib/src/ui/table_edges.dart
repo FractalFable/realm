@@ -289,6 +289,20 @@ class const _TableEdges({
   /// The room between the boards for a question.
   static const bandHeight = 56.0;
 
+  /// As high as the paper that the question is on.
+  static const _questionCardWidth = 34.0;
+
+  /// Whether a line that is [width] wide has room for buttons with [labels]
+  /// beside the question. Longer ones need a panel.
+  static bool fitsOnLine(
+    List<String> labels,
+    double width, {
+    required double textScale,
+  }) =>
+      labels.fold(420, (sum, label) => sum + 60 + label.length * 9) *
+          textScale <=
+      width;
+
   /// What a question leaves for each notice, whose button and a word of its text
   /// have to fit.
   static const _noticeLeast = 150.0;
@@ -710,6 +724,12 @@ class const _TableEdges({
           mainAxisSize: .min,
           spacing: 12,
           children: [
+            if (status.card case final card?)
+              _QuestionCard(
+                card: card,
+                words: catalog.words,
+                width: _questionCardWidth,
+              ),
             // Whose turn it is stands at the round button.
             if (!isTurn || inHand != null)
               Flexible(

@@ -16,7 +16,8 @@ import 'waiting_ring.dart';
 
 /// Cards that are not on the table, large and on top of it, with what is asked
 /// about them. The player can put it aside to look at the table. It is only there
-/// while the match waits for the answer, so it always has the [WaitingRing].
+/// while the match waits for the answer, so it always has the [WaitingRing], or
+/// put aside, its button swells.
 class const CardPanel({
   required final String title,
 
@@ -57,6 +58,8 @@ class _CardPanelState extends State<CardPanel> {
       child: InkButton(
         key: const ValueKey('corsair_panel_toggle'),
         kind: .other,
+        // Put aside, it is what brings the player back.
+        isWaiting: _isAside,
         onPressed: () => setState(() => _isAside = !_isAside),
         child: Row(
           mainAxisSize: .min,
@@ -81,7 +84,7 @@ class _CardPanelState extends State<CardPanel> {
           padding: _padding,
           child: _belowCoach(
             _buttons([
-              WaitingRing(corners: Leaf.control, child: toggle),
+              toggle,
               // They keep their room, so that the toggle stays where it is and a
               // second tap on the same spot brings the cards back.
               for (final action in widget.actions)

@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_preview.dart';
 import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
@@ -223,6 +224,174 @@ void main() {
     expect(sent().last, isA<EndMainPhaseAction>());
     expect(sent(), hasLength(2));
   });
+
+  for (final viewer in PlayerSeat.values) {
+    for (final (size, textScale) in const [
+      (Size(1920, 945), 1.0),
+      (Size(1366, 650), 1.3),
+      (Size(1280, 600), 1.0),
+    ]) {
+      testWidgets('a card that is gone asks ${viewer.name} between the boards '
+          'at $size', (tester) async {
+        final own = viewer == .p1 ? main.p1 : main.p2;
+        final event = own.deck.first;
+        final definition = catalog.require(event.cardId);
+        final prompts = <(PendingPrompt, String, GameAction)>[
+          (
+            ConfirmAbilityPrompt(
+              PendingTrigger(
+                controller: viewer,
+                sourceInstanceId: event.instanceId,
+                sourceCardId: event.cardId,
+                abilityId: 'a',
+                trigger: .onPlay,
+                effects: const [DrawCardsEffect(1)],
+              ),
+            ),
+            'corsair_use_ability',
+            const ConfirmAbilityAction(use: true),
+          ),
+          (
+            ChooseOptionPrompt(
+              player: viewer,
+              controller: viewer,
+              sourceInstanceId: event.instanceId,
+              abilityId: 'a',
+              labels: const ['Draw a card', 'No'],
+            ),
+            'corsair_option_1',
+            const ChooseOptionAction(1),
+          ),
+        ];
+        for (final (prompt, answer, action) in prompts) {
+          final trash = own.copyWith(
+            hand: own.deck.skip(1).take(10).toList(),
+            trash: [event],
+          );
+          await show(
+            tester,
+            main.copyWith(
+              activePlayer: viewer,
+              pendingPrompt: prompt,
+              p1: viewer == .p1 ? trash : null,
+              p2: viewer == .p2 ? trash : null,
+            ),
+            size: size,
+            viewer: viewer,
+            textScale: textScale,
+          );
+          // Nothing is over the table, so there is nothing to put aside.
+          expect(_key('corsair_card_panel'), findsNothing);
+          expect(_key('corsair_panel_toggle'), findsNothing);
+          final picture = _key('corsair_question_card');
+          for (final part in [picture, _key(answer)]) {
+            expect(part.hitTestable(), findsOneWidget);
+            final place = tester.getRect(part);
+            for (final card in cards(tester)) {
+              expect(card.overlaps(place), isFalse);
+            }
+          }
+          expect(
+            find.textContaining(definition.nameWithId).hitTestable(),
+            findsOneWidget,
+          );
+          // One way to skip, on the round button.
+          expect(
+            _key('corsair_skip_ability'),
+            prompt is ConfirmAbilityPrompt ? findsOneWidget : findsNothing,
+          );
+
+          final mouse = await tester.createGesture(kind: .mouse);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(picture));
+          await tester.pump(CardPreviewHost.delay);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<CardPreview>(_key('corsair_card_preview'))
+                .card
+                .definition,
+            definition,
+          );
+          await mouse.removePointer();
+          await tester.pumpAndSettle();
+
+          await tester.tap(_key(answer));
+          await tester.pump();
+          expect(sent().single.toJson(), action.toJson());
+
+          // The other player is not asked.
+          await emit(
+            tester,
+            main.copyWith(pendingPrompt: prompt),
+            viewer: viewer.opponent,
+          );
+          await tester.pumpAndSettle();
+          expect(picture, findsNothing);
+          expect(_key(answer), findsNothing);
+        }
+      });
+    }
+  }
+
+  for (final (size, textScale) in const [
+    (Size(1920, 945), 1.3),
+    (Size(1280, 600), 1.0),
+  ]) {
+    testWidgets('what is too much for the line is on a panel at $size', (
+      tester,
+    ) async {
+      final [first, second, ...] = main.p1.deck;
+      PendingTrigger of(CardInstance card, String id) => PendingTrigger(
+        controller: .p1,
+        sourceInstanceId: card.instanceId,
+        sourceCardId: card.cardId,
+        abilityId: id,
+        trigger: .onPlay,
+        optional: true,
+        effects: const [DrawCardsEffect(1)],
+      );
+      Future<void> ask(PendingPrompt prompt) => show(
+        tester,
+        main.copyWith(
+          pendingPrompt: prompt,
+          p1: main.p1.copyWith(trash: [first, second]),
+        ),
+        size: size,
+        textScale: textScale,
+      );
+      ChooseOptionPrompt choose(List<String> labels) => ChooseOptionPrompt(
+        player: .p1,
+        controller: .p1,
+        sourceInstanceId: first.instanceId,
+        abilityId: 'a',
+        labels: labels,
+      );
+      await ask(
+        choose([
+          for (var i = 0; i < 4; i++)
+            'Draw $i cards and put them back in order',
+        ]),
+      );
+      expect(_key('corsair_card_panel'), findsOneWidget);
+      expect(_key('corsair_question_card'), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        expect(_key('corsair_option_$i').hitTestable(), findsOneWidget);
+      }
+
+      // Those that fit keep their size.
+      await ask(choose(const ['Draw 2 cards', 'Give 1000 power', 'No']));
+      expect(_key('corsair_card_panel'), findsNothing);
+      expect(tester.getRect(_key('corsair_option_0')).height, greaterThan(44));
+
+      await ask(
+        ConfirmAbilityPrompt(of(first, 'a'), others: [of(second, 'b')]),
+      );
+      expect(_key('corsair_card_panel'), findsOneWidget);
+      expect(_key('corsair_question_card'), findsNothing);
+      expect(_key('corsair_skip_ability'), findsOneWidget);
+    });
+  }
 
   testWidgets('a double click skips one ability, not the next one too', (
     tester,

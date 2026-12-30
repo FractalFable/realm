@@ -13,6 +13,9 @@ class const _Status({
   /// Why something is not possible, or what a card says.
   final String? note,
 
+  /// The card that asks, where nothing else on the page shows it.
+  final CardDefinition? card,
+
   /// Turn and phase, where the title does not say enough.
   final String? turn,
 
@@ -252,8 +255,12 @@ _Status _statusOf(
       note: asked is LifeTriggerPrompt
           ? triggerTextOf(catalog.require(asked.lifeCard.cardId), words)
           : null,
+      card: hasRoundButton ? _askingCard(active, catalog, asked) : null,
       tone: .asked,
-      buttons: buttons,
+      buttons:
+          hasRoundButton && asked is ConfirmAbilityPrompt && asked.canRefuseAny
+          ? buttons.sublist(1)
+          : buttons,
     );
   }
 
@@ -329,6 +336,24 @@ _Status _statusOf(
     ],
   );
 }
+
+/// The card that [asked] names, if it is about one ability.
+CardDefinition? _askingCard(
+  TableActive active,
+  CardCatalog catalog,
+  PendingPrompt asked,
+) => switch (asked) {
+  ConfirmAbilityPrompt(:final trigger) => catalog.require(trigger.sourceCardId),
+  ChooseOptionPrompt(:final sourceInstanceId, :final targetId) =>
+    switch ((targetId == null
+            ? null
+            : _cardIn(active.projectedState, targetId)) ??
+        _cardIn(active.projectedState, sourceInstanceId)) {
+      final card? => catalog.require(card.cardId),
+      null => null,
+    },
+  _ => null,
+};
 
 /// A question in a few words, and the buttons that answer it.
 (String title, List<Widget> buttons) _questionOf(
