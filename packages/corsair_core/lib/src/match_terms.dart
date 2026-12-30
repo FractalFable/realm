@@ -62,7 +62,11 @@ class const MatchTerms({
 
   /// The players who choose the target of an effect or a cost themselves, even
   /// if they have no other choice. For the others the engine takes it, which
-  /// is what bots know.
+  /// is what bots know. Nobody is asked from which card Energy comes if only
+  /// one has any.
+  ///
+  /// They stay for the whole match, or it could not be played again. So who
+  /// plays on from a replay chooses only where its players did.
   final Set<PlayerSeat> choosers = const {},
 }) {
   /// Decodes a [MatchTerms] from JSON.

@@ -26,6 +26,20 @@ final SmallMatch _match = SmallMatch([
       ],
     },
   ),
+  // Has to trash a card first.
+  card(
+    'SLOWJUDGE',
+    effects: [
+      {
+        'kind': 'moveCards',
+        'target': at('hand'),
+        'to': 'trash',
+        'minTargets': 1,
+      },
+      ..._win,
+    ],
+    ability: {'trigger': 'onBlockerUsed', 'watch': at('character', 'opponent')},
+  ),
   card(
     'WALL',
     more: {
@@ -138,6 +152,23 @@ void main() {
     final legal = _match.engine.legalActions(state, .p2);
     expect(legal.map(blocker), contains('wall'));
     expect(bot.withoutWaste(legal, state, .p2).map(blocker), [null]);
+    // Also if the winner still has to choose the only card there is.
+    final slow = _match.attack(
+      _match.state(
+        mine: ['SLOWJUDGE', 'PLAIN'],
+        theirs: ['WALL'],
+        hand: ['PLAIN'],
+      ),
+      'plain',
+      'p2_leader',
+    );
+    for (final choosers in const <Set<PlayerSeat>>[
+      {},
+      {.p1},
+    ]) {
+      final asked = slow.copyWith(choosers: choosers);
+      expect(bot.withoutWaste(legal, asked, .p2).map(blocker), [null]);
+    }
     final early = attacked(theirLife: ['PLAIN']);
     expect(blocker(bot.chooseAction(early, .p2)), 'wall');
     final ready = _match.state(mine: ['ORACLE'], hand: ['PLAIN']);

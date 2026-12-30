@@ -401,8 +401,8 @@ class const TargetFilter({
   /// cost is accepted, so that what is paid first cannot change what fits.
   final Set<String>? onlyIds,
 
-  /// Whether the text says which card pays, though [onlyIds] does not tell. Set
-  /// by the engine together with them.
+  /// Whether the text says which card pays, or the player has chosen it, though
+  /// [onlyIds] does not tell. Set by the engine together with them.
   final bool onlyIdsAreNamed = false,
 }) {
   /// Decodes a [TargetFilter] from JSON.
@@ -864,6 +864,7 @@ final class const CardsCost({
           zone: target.zone,
           orZone: target.orZone,
           onlyIds: ids.toSet(),
+          onlyIdsAreNamed: true,
         ),
       );
 

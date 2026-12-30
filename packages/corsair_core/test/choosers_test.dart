@@ -85,7 +85,50 @@ final _cards = [
       {'kind': 'trashFromHand', 'count': 1, 'filter': _hand},
     ],
   ),
+  // These say something about the card that paid.
+  _card(
+    'BACK',
+    type: 'event',
+    effects: const [
+      {
+        'kind': 'moveCards',
+        'target': {'owner': 'self', 'zone': 'trash', 'paid': true},
+        'to': 'deckTop',
+        'minTargets': 1,
+      },
+    ],
+    costs: const [
+      {'kind': 'trashFromHand', 'count': 1},
+    ],
+  ),
+  _card(
+    'MORE',
+    type: 'event',
+    effects: const [_draw],
+    costs: const [
+      {'kind': 'trashFromHand', 'count': 1, 'orMore': true},
+    ],
+  ),
   // The text of these says which card it is.
+  _card(
+    'SELFBACK',
+    effects: const [
+      {
+        'kind': 'moveCards',
+        'target': {'owner': 'self', 'zone': 'trash', 'paid': true},
+        'to': 'deckTop',
+        'minTargets': 1,
+      },
+    ],
+    costs: const [
+      {
+        'kind': 'moveCards',
+        'target': {..._own, 'onlySelf': true},
+        'count': 1,
+        'to': 'trash',
+      },
+    ],
+  ),
   _card(
     'SELF',
     effects: const [
@@ -234,6 +277,8 @@ void main() {
         ('MUST', .p1, 'theirs0'),
         ('GIFT', .p1, 'mine'),
         ('PAYER', .p1, 'spare'),
+        ('BACK', .p1, 'spare'),
+        ('MORE', .p1, 'spare'),
         ('THEY', .p2, 'held'),
       ]) {
     test('$cardId: a player chooses the only target, and must', () {
@@ -282,7 +327,7 @@ void main() {
     expect(taken.p2.characters, isEmpty);
   });
 
-  for (final cardId in ['SELF', 'SELFPAY', 'BOSS', 'ALL', 'TOP']) {
+  for (final cardId in ['SELF', 'SELFPAY', 'SELFBACK', 'BOSS', 'ALL', 'TOP']) {
     test('$cardId: nobody chooses what the text names', () {
       expect(_play(cardId).pendingPrompt, isNull);
     });
