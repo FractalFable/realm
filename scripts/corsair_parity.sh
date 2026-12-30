@@ -18,7 +18,8 @@ while (($#)); do
     --matches) matches="$2"; shift 2 ;;
     --seed) seed="$2"; shift 2 ;;
     --strict) strict=true; shift ;;
-    *) rest+=("$1"); shift ;;
+    # The recorder runs in its package, so a file is named from here.
+    *) if [[ -f "$1" ]]; then rest+=("$(realpath "$1")"); else rest+=("$1"); fi; shift ;;
   esac
 done
 
@@ -44,13 +45,28 @@ if ! cargo build --quiet --release --features coverage \
 fi
 
 mkfifo "$work/matches"
-(cd packages/corsair_core && dart run tool/record_matches.dart \
-  --out "$work/matches" --matches "$matches" --seed "$seed" --wrong \
-  "${rest[@]}" > "$work/recorder.txt" 2>&1) &
+# The subshell holds the pipe open for writing, so that the replay reaches its
+# end also when the recorder stops before it has opened the file.
+(
+  exec 3> "$work/matches"
+  cd packages/corsair_core && dart run tool/record_matches.dart \
+    --out "$work/matches" --matches "$matches" --seed "$seed" --wrong \
+    "${rest[@]}" > "$work/recorder.txt" 2>&1
+) &
+replayed=0
 rust/corsair_engine/target/checked/release/replay "$work/matches" --show 5 \
-  | tee "$report" || true
-if ! wait $!; then
-  tail -n 30 "$work/recorder.txt"
+  2> "$work/replay.txt" | tee "$report" || replayed=$?
+recorded=0
+wait $! || recorded=$?
+# Rust first: when it stops, the recorder stops too, with a broken pipe. When
+# the recorder wrote nothing, the replay stops too, so both are shown.
+if ((replayed)); then
+  tail -n 30 "$work/replay.txt" | tee -a "$report"
+  ((recorded)) && tail -n 30 "$work/recorder.txt" | tee -a "$report"
+  differs "The Rust engine could not read the cards or finish the replay, or the recorder gave it nothing: see above."
+fi
+if ((recorded)); then
+  tail -n 30 "$work/recorder.txt" | tee -a "$report"
   differs "The recorder in Dart stopped."
 fi
 
