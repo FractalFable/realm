@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
@@ -8,7 +7,9 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/look/design_paint.dart';
 import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:corsair_table/src/ui/edge_shapes.dart';
+import 'package:corsair_table/src/ui/match_end_dialog.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,21 +207,44 @@ void main() {
   PlayerLook shown(WidgetTester tester) =>
       LookScope.of(tester.element(find.byType(CardPile).first));
 
+  GameState attacked(GameState state) => state.copyWith(
+    battle: ActiveBattle(
+      attackerSeat: .p1,
+      attackerInstanceId: state.p1.leader.instanceId,
+      defenderSeat: .p2,
+      targetInstanceId: state.p2.leader.instanceId,
+      step: .counter,
+    ),
+  );
+
+  /// Expects one arrow, from the card at the bottom to the one at the top, and
+  /// below all that [TableEffects] shows.
+  void expectArrow(WidgetTester tester) {
+    final found = find.descendant(
+      of: find.byType(MatchEndNotice),
+      matching: find.byType(AttackArrow),
+    );
+    expect(found, findsOneWidget);
+    final arrow = tester.widget<AttackArrow>(found);
+    final corner = tester.getTopLeft(found);
+    final (from, to) = (arrow.from()!, arrow.to()!);
+    final places = [
+      for (final card in find.byType(BoardCardTile).evaluate())
+        tester.getCenter(find.byWidget(card.widget)),
+    ];
+    for (final rect in [from, to]) {
+      expect(
+        places.any((place) => (place - corner - rect.center).distance < 1),
+        isTrue,
+      );
+    }
+    expect(to.center.dy, lessThan(from.center.dy));
+  }
+
   testWidgets('the arrow of an attack leaves the powers readable, or not', (
     tester,
   ) async {
-    await pump(
-      tester,
-      change: (state) => state.copyWith(
-        battle: ActiveBattle(
-          attackerSeat: .p1,
-          attackerInstanceId: state.p1.leader.instanceId,
-          defenderSeat: .p2,
-          targetInstanceId: state.p2.leader.instanceId,
-          step: .counter,
-        ),
-      ),
-    );
+    await pump(tester, change: attacked);
 
     // Whether the arrow is painted before the bar with the powers.
     bool isBelow() {
@@ -233,25 +257,29 @@ void main() {
 
     expect(find.byType(BattlePlate), findsOneWidget);
     expect(isBelow(), isTrue);
-    // It goes from one card to the other.
-    final arrow = tester.widget<AttackArrow>(find.byType(AttackArrow));
-    final corner = tester.getTopLeft(find.byType(AttackArrow));
-    final (from, to) = (arrow.from()!, arrow.to()!);
-    final leaders = find.byType(BoardCardTile);
-    final places = [
-      for (final leader in leaders.evaluate())
-        tester.getCenter(find.byWidget(leader.widget)),
-    ];
-    for (final rect in [from, to]) {
-      expect(
-        places.any((place) => (place - corner - rect.center).distance < 1),
-        isTrue,
-      );
-    }
-    expect(to.center.dy, lessThan(from.center.dy));
+    expectArrow(tester);
     looks.look = _look.copyWith(isArrowAbove: true);
     await tester.pumpAndSettle();
     expect(isBelow(), isFalse);
+    expectArrow(tester);
+  });
+
+  testWidgets('every kind of page has the arrow of an attack', (tester) async {
+    // Beside a column, and on a phone. There is no bar between the cards.
+    for (final size in const [Size(844, 390), Size(390, 844)]) {
+      await pump(tester, size: size, change: attacked);
+      expect(find.byType(BattlePlate), findsNothing);
+      expectArrow(tester);
+    }
+    // While only the cards can be seen.
+    await pump(tester, viewer: .spectator, online: const {}, change: attacked);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('corsair_watch_view_close')),
+      findsOneWidget,
+    );
+    expectArrow(tester);
   });
 
   testWidgets('a Leader has its own look on both sides', (tester) async {
