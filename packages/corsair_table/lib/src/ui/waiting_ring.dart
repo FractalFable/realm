@@ -32,6 +32,10 @@ class const WaitingRing({
 
   /// Shows this style, and not the one that the player chose.
   final GlowStyle? sample,
+
+  /// If it is there, it warns that a tap uses the [child] up. That looks the
+  /// same in every [GlowStyle], but each number has its sparks at other places.
+  final int? warning,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -46,6 +50,7 @@ class const WaitingRing({
         CustomPaint glow(Animation<double> pulse) => CustomPaint(
           foregroundPainter: _GlowPainter(
             style: sample ?? LookScope.of(context).glow,
+            warning: warning,
             shape: shape,
             pulse: pulse,
             color: color,
@@ -168,6 +173,7 @@ class _WaitingPulseState extends State<WaitingPulse>
 
 class _GlowPainter({
   required final GlowStyle style,
+  required final int? warning,
   required final BlockShape shape,
   required final Animation<double> pulse,
   required final Color color,
@@ -185,13 +191,22 @@ class _GlowPainter({
     if (size.isEmpty) return;
     if (_size != size) {
       _size = size;
-      _glow = GlowPaint(
-        style,
-        shape: shape,
-        edge: corners.toRRect(Offset.zero & size),
-        color: color,
-        reach: reach,
-      );
+      final edge = corners.toRRect(Offset.zero & size);
+      _glow = switch (warning) {
+        final seed? => GlowPaint.warning(
+          edge: edge,
+          color: color,
+          reach: reach,
+          seed: seed,
+        ),
+        null => GlowPaint(
+          style,
+          shape: shape,
+          edge: edge,
+          color: color,
+          reach: reach,
+        ),
+      };
     }
     _glow!.paint(canvas, pulse.value);
   }
@@ -199,6 +214,7 @@ class _GlowPainter({
   @override
   bool shouldRepaint(_GlowPainter old) =>
       old.style != style ||
+      old.warning != warning ||
       old.shape != shape ||
       old.pulse != pulse ||
       old.color != color ||

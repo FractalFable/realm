@@ -12,6 +12,7 @@ import 'band_mesh.dart';
 import 'card_art.dart';
 import 'coach.dart';
 import 'color_wheel.dart';
+import 'counter_mark.dart';
 import 'custom_frame.dart';
 import 'effect_text.dart';
 import 'waiting_ring.dart';
@@ -39,7 +40,9 @@ String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
 /// words for screen readers.
 enum CardCue {
   play(RealmIcons.play, 'playable'),
-  counter(RealmIcons.shieldCheck, 'can defend'),
+
+  /// It has a [CounterMark] instead of the icon.
+  counter(RealmIcons.lightning, 'can defend'),
   attack(RealmIcons.sword, 'can attack'),
   target(RealmIcons.crosshair, 'legal target'),
   block(RealmIcons.shield, 'can block'),
@@ -88,6 +91,7 @@ class BoardCardTile extends StatelessWidget {
     this.isAbout = false,
     this.isBlocker = false,
     this.isIdea = false,
+    this.isUsedAtOnce = false,
     this.onTap,
     this.onInspect,
     super.key,
@@ -185,6 +189,10 @@ class BoardCardTile extends StatelessWidget {
   /// Whether the coach has an idea about it.
   final bool isIdea;
 
+  /// Whether one tap uses it as a Counter for good, without a question. It has a
+  /// red border then, because it goes to the trash.
+  final bool isUsedAtOnce;
+
   /// Invoked when the tile is tapped.
   final VoidCallback? onTap;
 
@@ -243,6 +251,9 @@ class BoardCardTile extends StatelessWidget {
         ? this.cue
         : null;
 
+    final isCounter = cue == .counter;
+    final warns = isCounter && isUsedAtOnce && onTap != null;
+
     // Where a player is asked who blocks, the larger sign says it already.
     final showsShield = isBlocker && cue != .block;
 
@@ -257,6 +268,8 @@ class BoardCardTile extends StatelessWidget {
         ? colors.danger
         : !highlighted
         ? colors.line
+        : warns
+        ? CounterMark.bright
         : (cue?.isAsked ?? false)
         ? colors.ember
         : colors.leaf;
@@ -290,6 +303,7 @@ class BoardCardTile extends StatelessWidget {
         'not playable now',
       if (place != null) 'chosen as number $place',
       ?cue?.semantics,
+      if (warns) 'a tap uses it at once',
       if (isIdea) 'idea of the coach',
     ];
 
@@ -303,113 +317,142 @@ class BoardCardTile extends StatelessWidget {
           height: height,
           child: CoachMark(
             isOn: isIdea,
-            child: WaitingRing(
-              // The match waits for these, and they are all over the table.
-              isOn: glows || cue == .block,
-              reach: width * 0.16,
-              shape: cue == .block ? LookScope.of(context).blockShape : .card,
-              corners: .circular(10),
-              child: CustomFrameLight(
-                shape: faded || dimmed ? null : frame,
-                seed: definition.id.hashCode,
-                isFrameFree: !isPointedAt,
-                glows: borderWidth == 1 && !isPointedAt,
-                child: CustomPaint(
-                  painter: CardGroundPainter(
-                    ground: colors.raised,
-                    light: borderColor,
-                    isBright: borderWidth > 1,
-                    pointed: isPointedAt ? colors.ink : null,
-                  ),
-                  child: DecoratedBox(
-                    position: .foreground,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: borderColor,
-                        width: borderWidth,
+            // The mark lies on the border.
+            child: Stack(
+              clipBehavior: .none,
+              fit: .expand,
+              children: [
+                WaitingRing(
+                  // The match waits for these, and they are all over the table.
+                  isOn: glows || cue == .block || warns,
+                  warning: warns
+                      ? (instance?.instanceId ?? definition.id).hashCode
+                      : null,
+                  color: warns ? CounterMark.bright : null,
+                  reach: width * 0.16,
+                  shape: cue == .block
+                      ? LookScope.of(context).blockShape
+                      : .card,
+                  corners: .circular(10),
+                  child: CustomFrameLight(
+                    shape: faded || dimmed ? null : frame,
+                    seed: definition.id.hashCode,
+                    isFrameFree: !isPointedAt,
+                    glows: borderWidth == 1 && !isPointedAt,
+                    child: CustomPaint(
+                      painter: CardGroundPainter(
+                        ground: colors.raised,
+                        light: borderColor,
+                        isBright: borderWidth > 1,
+                        pointed: isPointedAt ? colors.ink : null,
                       ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: _pressable(
-                        MediaQuery(
-                          data: MediaQuery.of(context)
-                              .copyWith(textScaler: .linear(scale)),
-                          child: Stack(
-                            fit: .expand,
-                            children: [
-                              Padding(
-                                padding: framePadding,
-                                child: CardArt(
-                                  card: definition,
-                                  builder: artBuilder,
-                                  isGray: dimmed,
-                                  fallback: DrawnCard(
-                                    definition: definition,
-                                    words: words,
-                                    counter: inPlay || marks.showsCounter
-                                        ? 0
-                                        : counter,
-                                    hasTrigger: !inPlay && hasTrigger,
-                                    showsCost: !marks.showsCost,
-                                    showsPower: !marks.showsPower,
-                                    showsLife: !marks.showsLife,
+                      child: DecoratedBox(
+                        position: .foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: borderColor,
+                            width: borderWidth,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: _pressable(
+                            MediaQuery(
+                              data: MediaQuery.of(context)
+                                  .copyWith(textScaler: .linear(scale)),
+                              child: Stack(
+                                fit: .expand,
+                                children: [
+                                  Padding(
+                                    padding: framePadding,
+                                    child: CardArt(
+                                      card: definition,
+                                      builder: artBuilder,
+                                      isGray: dimmed,
+                                      fallback: DrawnCard(
+                                        definition: definition,
+                                        words: words,
+                                        counter: inPlay || marks.showsCounter
+                                            ? 0
+                                            : counter,
+                                        hasTrigger: !inPlay && hasTrigger,
+                                        showsCost: !marks.showsCost,
+                                        showsPower: !marks.showsPower,
+                                        showsLife: !marks.showsLife,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (faded || rested || cannotAttack)
+                                    ColoredBox(
+                                      key: ValueKey(
+                                        faded
+                                            ? 'corsair_tile_faded'
+                                            : rested
+                                            ? 'corsair_tile_rested'
+                                            : 'corsair_tile_cannot_attack',
+                                      ),
+                                      color: colors.ground.withValues(
+                                        alpha: faded ? 0.5 : 0.25,
+                                      ),
+                                    ),
+                                  if (dimmed) const _Dimmed(),
+                                  // Below the numbers, which stay whole.
+                                  if (frame == null) ?pointerRing,
+                                  Padding(
+                                    padding: framePadding,
+                                    child: CardMarks._(
+                                      marks,
+                                      words: words,
+                                      width: innerWidth,
+                                      scale: scale,
+                                      isReadable: CardMarks._isReadable(width),
+                                      showsShield: showsShield,
+                                      hasCounterMark: isCounter,
+                                    ),
+                                  ),
+                                  if (frame != null) ...[
+                                    CustomFrameBase(
+                                      key: const ValueKey(
+                                        'corsair_custom_border',
+                                      ),
+                                      shape: frame,
+                                      isDimmed: dimmed,
+                                    ),
+                                    ?pointerRing,
+                                  ],
+                                  if (cue != null && cue.isAsked && !isCounter)
+                                    Align(
+                                      alignment: const Alignment(0, 0.1),
+                                      child: _CueSign(
+                                        cue: cue,
+                                        size: width * 0.34,
+                                        place: place,
+                                      ),
+                                    ),
+                                ],
                               ),
-                              if (faded || rested || cannotAttack)
-                                ColoredBox(
-                                  key: ValueKey(
-                                    faded
-                                        ? 'corsair_tile_faded'
-                                        : rested
-                                        ? 'corsair_tile_rested'
-                                        : 'corsair_tile_cannot_attack',
-                                  ),
-                                  color: colors.ground.withValues(
-                                    alpha: faded ? 0.5 : 0.25,
-                                  ),
-                                ),
-                              if (dimmed) const _Dimmed(),
-                              // Below the numbers, which stay whole.
-                              if (frame == null) ?pointerRing,
-                              Padding(
-                                padding: framePadding,
-                                child: CardMarks._(
-                                  marks,
-                                  words: words,
-                                  width: innerWidth,
-                                  scale: scale,
-                                  isReadable: CardMarks._isReadable(width),
-                                  showsShield: showsShield,
-                                ),
-                              ),
-                              if (frame != null) ...[
-                                CustomFrameBase(
-                                  key: const ValueKey('corsair_custom_border'),
-                                  shape: frame,
-                                  isDimmed: dimmed,
-                                ),
-                                ?pointerRing,
-                              ],
-                              if (cue != null && cue.isAsked)
-                                Align(
-                                  alignment: const Alignment(0, 0.1),
-                                  child: _CueSign(
-                                    cue: cue,
-                                    size: width * 0.34,
-                                    place: place,
-                                  ),
-                                ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                if (isCounter)
+                  Positioned(
+                    left: -width * 0.008,
+                    top: height * 0.19,
+                    width: CounterMark.widthOn(width),
+                    height: height * 0.41,
+                    child: CounterMark(
+                      key: const ValueKey('corsair_tile_counter_mark'),
+                      word: words.counter,
+                      counter: counter,
+                      width: width,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -679,6 +722,7 @@ class CardMarks extends StatelessWidget {
     required this.scale,
     required this.isReadable,
     this.showsShield = false,
+    this.hasCounterMark = false,
     this.explains = false,
   });
 
@@ -702,6 +746,10 @@ class CardMarks extends StatelessWidget {
 
   /// Whether there is a shield, because the card can block now.
   final bool showsShield;
+
+  /// Whether a [CounterMark] is at the left edge. It says the Counter already, and
+  /// all else is beside it.
+  final bool hasCounterMark;
 
   /// Whether a card that is [width] wide with its frame has room for what it
   /// does.
@@ -753,7 +801,7 @@ class CardMarks extends StatelessWidget {
         : CustomFrameShape.overlapFor(width);
     // Below the numbers in the corners, which stay where they cover printed ones.
     final pills = [
-      if (_marks.showsCounter)
+      if (_marks.showsCounter && !hasCounterMark)
         _StatPill(
           key: const ValueKey('corsair_tile_changed_counter_pill'),
           icon: RealmIcons.shieldCheck,
@@ -842,7 +890,7 @@ class CardMarks extends StatelessWidget {
                     else if (cost != null || definition.type == .leader)
                       // The printed number stays free.
                       SizedBox(height: math.max(width * 0.16, 20 * scale)),
-                    if (explained.isEmpty) ...pills,
+                    if (explained.isEmpty && !hasCounterMark) ...pills,
                   ],
                   right: [
                     if (_marks.showsPower)
@@ -869,6 +917,21 @@ class CardMarks extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (hasCounterMark && explained.isEmpty)
+                  Padding(
+                    padding: .only(left: CounterMark.widthOn(width)),
+                    child: Align(
+                      alignment: .topLeft,
+                      child: FittedBox(
+                        fit: .scaleDown,
+                        child: Column(
+                          crossAxisAlignment: .start,
+                          spacing: 2,
+                          children: pills,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (explained.isNotEmpty)
                   Flexible(
                     child: _Explained(pills: pills, notes: explained),
