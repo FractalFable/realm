@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_protocol/corsair_protocol.dart' show SharedMatchSetup;
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -29,8 +28,8 @@ class const WatchedMatchScreen({
 }
 
 class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
-  SharedMatchSetup? _setup;
   TableCubit? _table;
+  Map<PlayerSeat, List<Treasure>> _treasures = const {};
   String? _problem;
 
   @override
@@ -52,7 +51,13 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
         );
         unawaited(table.joinOnlineMatch(matchId: widget.matchId));
         setState(() {
-          _setup = setup;
+          _treasures = {
+            for (final MapEntry(:key, :value) in setup.treasures.entries)
+              key: [
+                for (final treasure in value)
+                  treasure.picturedIn(widget.catalog),
+              ],
+          };
           _table = table;
         });
     }
@@ -65,12 +70,12 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => switch ((_table, _setup)) {
-    (final table?, final setup?) => BlocProvider.value(
+  Widget build(BuildContext context) => switch (_table) {
+    final table? => BlocProvider.value(
       value: table,
       child: GameTableScreen(
         onBack: widget.onBack,
-        treasures: setup.treasures,
+        treasures: _treasures,
         storage: widget.storage,
         onOpenSettings: (context) =>
             unawaited(showSettingsPage(context, catalog: table.catalog)),

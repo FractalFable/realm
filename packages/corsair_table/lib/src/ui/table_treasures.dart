@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -36,10 +37,7 @@ Future<void> showTreasuresDialog(BuildContext context, TreasureOwners owners) =>
                       crossAxisAlignment: .start,
                       spacing: 10,
                       children: [
-                        Padding(
-                          padding: const .only(top: 1),
-                          child: _TreasureIcon(treasure, size: 20),
-                        ),
+                        TreasurePicture(treasure, size: 44),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: .start,
@@ -68,16 +66,6 @@ Future<void> showTreasuresDialog(BuildContext context, TreasureOwners owners) =>
         );
       },
     );
-
-class const _TreasureIcon(final Treasure treasure, {required final double size})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Icon(
-    treasure.isRare ? RealmIcons.sparkle : RealmIcons.package,
-    size: size,
-    color: treasure.isRare ? context.colors.ember : context.colors.brand,
-  );
-}
 
 /// How many treasures a player has. A tap shows what they do.
 class const TreasureCount({
@@ -161,7 +149,7 @@ class const TreasureList({
                   crossAxisAlignment: .start,
                   spacing: 6,
                   children: [
-                    if (!isNarrow) _TreasureIcon(treasure, size: 18),
+                    if (!isNarrow) TreasurePicture(treasure, size: 34),
                     Expanded(
                       child: Text.rich(
                         TextSpan(

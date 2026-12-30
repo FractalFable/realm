@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -282,6 +283,7 @@ class VoyageChoice extends StatelessWidget {
     required this.label,
     required this.onPressed,
     super.key,
+    this.picture,
     this.closed = 'Not possible now.',
     this.children = const [],
   });
@@ -291,6 +293,9 @@ class VoyageChoice extends StatelessWidget {
 
   /// What it brings.
   final IconData icon;
+
+  /// Instead of the [icon], if there is something to see.
+  final Widget? picture;
 
   /// Its color.
   final VoyageTone tone;
@@ -364,7 +369,8 @@ class VoyageChoice extends StatelessWidget {
                   crossAxisAlignment: .start,
                   spacing: 14,
                   children: [
-                    VoyageBadge(icon: icon, tone: tone, isOn: isOpen),
+                    picture ??
+                        VoyageBadge(icon: icon, tone: tone, isOn: isOpen),
                     Expanded(
                       child: DefaultTextStyle.merge(
                         style: TextStyle(color: ink),
@@ -641,14 +647,7 @@ class TreasureTile extends StatelessWidget {
     crossAxisAlignment: .start,
     spacing: 12,
     children: [
-      Padding(
-        padding: const .only(top: 2),
-        child: Icon(
-          treasure.isRare ? RealmIcons.sparkle : RealmIcons.package,
-          size: 22,
-          color: context.colors.rare,
-        ),
-      ),
+      TreasurePicture(treasure, size: 52),
       Expanded(
         child: Column(
           crossAxisAlignment: .start,

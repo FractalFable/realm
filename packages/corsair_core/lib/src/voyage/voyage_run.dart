@@ -27,6 +27,7 @@ sealed class VoyageStop {
           _texts(json['news']),
           // Older runs do not have them.
           cards: _texts(json['cards'] ?? const <Object?>[]),
+          treasures: _texts(json['treasures'] ?? const <Object?>[]),
         ),
         'over' => VoyageOver(hasWon: json['hasWon']! as bool),
         final other => throw FormatException('Not a stop: $other'),
@@ -136,19 +137,28 @@ final class AtEncounter extends VoyageStop {
 
 /// Reads what came of an encounter.
 final class AfterEncounter extends VoyageStop {
-  const AfterEncounter(this.news, {this.cards = const []});
+  const AfterEncounter(
+    this.news, {
+    this.cards = const [],
+    this.treasures = const [],
+  });
 
-  /// What the player won and lost, a sentence each.
+  /// What the player won and lost, a sentence each, apart from [treasures].
   final List<String> news;
 
   /// The cards that joined the deck or got better.
   final List<String> cards;
+
+  /// IDs of the treasures that the player found. Older runs name them in [news]
+  /// instead.
+  final List<String> treasures;
 
   @override
   Map<String, Object?> toJson() => {
     'kind': 'news',
     'news': news,
     if (cards.isNotEmpty) 'cards': cards,
+    if (treasures.isNotEmpty) 'treasures': treasures,
   };
 }
 

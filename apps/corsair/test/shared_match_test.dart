@@ -114,7 +114,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
-    server.setups[_id] = setup;
+    // The device sends no pictures: they come from the cards of who watches.
+    server.setups[_id] = SharedMatchSetup(
+      matchId: setup.matchId,
+      mode: setup.mode,
+      opponentHandle: setup.opponentHandle,
+      cards: setup.cards,
+      treasures: const {
+        .p1: [Treasure(id: 'compass', name: 'Compass', text: 'More.')],
+      },
+    );
     await open(
       tester,
       at: CorsairRoutes.match(_id),
@@ -129,6 +138,8 @@ void main() {
         .read<TableCubit>();
     expect(table.catalog[state.p2.leader.cardId], isNotNull);
     expect(find.text('Ana'), findsWidgets);
+    final shown = tester.widget<GameTableScreen>(find.byType(GameTableScreen));
+    expect(shown.treasures[PlayerSeat.p1]!.single.picture, isNotEmpty);
     expect(byName('corsair_go_first'), findsNothing);
     expect(tester.takeException(), isNull);
 

@@ -877,6 +877,7 @@ void main() {
   });
 
   test('the news of an encounter name the cards that changed', () {
+    var hasTreasures = false;
     var hasNews = false;
     for (var seed = 1; seed <= 5; seed++) {
       final run = start(seed);
@@ -899,12 +900,20 @@ void main() {
           expect(named.length, changed.length);
           hasNews |= named.isNotEmpty;
           if (stop is AfterEncounter) {
-            expect((reopened(after).stop as AfterEncounter).cards, stop.cards);
+            final again = reopened(after).stop as AfterEncounter;
+            expect(again.cards, stop.cards);
+            expect(again.treasures, stop.treasures);
+            expect(
+              stop.treasures,
+              after.treasures.skip(before.treasures.length),
+            );
+            hasTreasures |= stop.treasures.isNotEmpty;
           }
         }
       }
     }
     expect(hasNews, isTrue);
+    expect(hasTreasures, isTrue);
 
     // One from before there were cards in it, and one whose card is gone.
     final old = VoyageStop.fromJson(const {
@@ -912,10 +921,18 @@ void main() {
       'news': ['A'],
     });
     expect((old as AfterEncounter).cards, isEmpty);
+    expect(old.treasures, isEmpty);
     final gone = voyage.repaired(
-      start().copyWith(stop: const AfterEncounter(['A'], cards: ['GONE-1'])),
+      start().copyWith(
+        stop: const AfterEncounter(
+          ['A'],
+          cards: ['GONE-1'],
+          treasures: ['gone'],
+        ),
+      ),
     );
     expect((gone!.stop as AfterEncounter).cards, isEmpty);
+    expect((gone.stop as AfterEncounter).treasures, isEmpty);
   });
 
   /// [run] at the boss of its sea, with [stop] to do there.

@@ -462,10 +462,12 @@ class VoyageEngine {
           hasRemoval: stop.hasRemoval,
         ),
         BeforeFight() when fightKindOf(run) == null => const OnMap(),
-        AfterEncounter(:final news, :final cards) => AfterEncounter(
-          news,
-          cards: [...cards.where(exists)],
-        ),
+        AfterEncounter(:final news, :final cards, :final treasures) =>
+          AfterEncounter(
+            news,
+            cards: [...cards.where(exists)],
+            treasures: [...treasures.where(_treasures.containsKey)],
+          ),
         AtEncounter(:final id)
             when !content.encounters.any((other) => other.id == id) =>
           const OnMap(),
@@ -803,9 +805,9 @@ class VoyageEngine {
         next = _without(next, id);
       }
     }
-    for (final id in _treasureOffers(next, choice.treasures)) {
+    final treasures = _treasureOffers(next, choice.treasures);
+    for (final id in treasures) {
       next = _withTreasure(next, id);
-      news.add('You find ${treasure(id).name}. ${treasure(id).text}');
     }
     for (final id in [
       ..._customOffers(next, choice.customCards),
@@ -830,12 +832,13 @@ class VoyageEngine {
       cards.add(id);
       news.add('${card(id).nameWithId} becomes better. ${upgrade.text}');
     }
-    return news.isEmpty
+    return news.isEmpty && treasures.isEmpty
         ? _onward(next)
         : next.copyWith(
             stop: AfterEncounter(
               List.unmodifiable(news),
               cards: List.unmodifiable(cards),
+              treasures: List.unmodifiable(treasures),
             ),
           );
   }

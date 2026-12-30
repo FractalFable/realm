@@ -601,6 +601,23 @@ void main() {
     expect(find.textContaining('Sea ${run.sea}: '), findsOneWidget);
   });
 
+  testWidgets('a treasure that an encounter brings is seen and explained', (
+    tester,
+  ) async {
+    final run = runs[OnMap]!;
+    final crown = engine.treasure('crown');
+    await pump(
+      tester,
+      run: run.copyWith(
+        treasures: [crown.id],
+        stop: AfterEncounter(const ['You lose 1 life.'], treasures: [crown.id]),
+      ),
+    );
+    expect(find.text('You lose 1 life.'), findsOneWidget);
+    expect(find.text('You find ${crown.name}. ${crown.text}'), findsOneWidget);
+    expect(byName('corsair_voyage_found_crown'), findsOneWidget);
+  });
+
   testWidgets('a new voyage can start at any time, after a question', (
     tester,
   ) async {
