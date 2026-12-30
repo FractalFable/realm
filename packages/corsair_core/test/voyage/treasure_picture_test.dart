@@ -72,19 +72,35 @@ void main() {
     expect(sent('unknown').picturedIn(catalog).picture, isEmpty);
 
     final content = VoyageContent.fromJson(hat());
-    final packed = CardCatalog.merge([
-      CardPackManifest(
-        packId: 'own',
-        name: 'Own',
-        version: '1',
-        cards: catalog.packs.first.cards,
-        voyage: content,
-      ),
-    ]);
+    CardPackManifest pack(String id, VoyageContent voyage) => CardPackManifest(
+      packId: id,
+      name: id,
+      version: '1',
+      cards: [
+        CardDefinition(
+          id: '${id.toUpperCase()}-001',
+          name: id,
+          type: .character,
+          colors: const {.red},
+          cost: 1,
+          power: 1000,
+        ),
+      ],
+      voyage: voyage,
+    );
+    final packed = CardCatalog.merge([pack('own', content)]);
     expect(
       sent('hat').picturedIn(packed).picture,
       same(content.treasures.single.picture),
     );
     expect(sent('compass').picturedIn(packed).picture, isEmpty);
+
+    // Only the first pack with a voyage counts, as for the voyage itself.
+    final two = CardCatalog.merge([
+      pack('one', const VoyageContent()),
+      pack('two', content),
+    ]);
+    expect(sent('compass').picturedIn(two).picture, isNotEmpty);
+    expect(sent('hat').picturedIn(two).picture, isEmpty);
   });
 }

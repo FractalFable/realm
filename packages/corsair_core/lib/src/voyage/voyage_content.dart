@@ -168,7 +168,7 @@ class Treasure {
   final int extraOffers;
 
   /// What it looks like, from the back to the front, in a square from -1 to 1.
-  /// Empty if nobody has drawn it.
+  /// What goes beyond 1.1 has no room for its edge. Empty if nobody has drawn it.
   final List<PlaceShape> picture;
 
   /// This treasure, where the text calls Energy [energy].
@@ -184,10 +184,15 @@ class Treasure {
   /// This treasure with the picture that it has in the voyages of [catalog].
   /// Those of a match on another device come without one.
   Treasure picturedIn(CardCatalog catalog) {
-    final inPacks = [
-      for (final pack in catalog.packs) ...?pack.voyage?.treasures,
-    ];
-    final known = (inPacks.isEmpty ? defaultTreasures : inPacks)
+    // The same ones as in a VoyageEngine: only one pack brings a voyage.
+    final given =
+        catalog.packs
+            .map((pack) => pack.voyage)
+            .nonNulls
+            .firstOrNull
+            ?.treasures ??
+        const [];
+    final known = (given.isEmpty ? defaultTreasures : given)
         .where((other) => other.id == id)
         .firstOrNull;
     return known == null ? this : withPicture(known.picture);
