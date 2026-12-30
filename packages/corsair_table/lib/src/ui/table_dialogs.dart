@@ -307,7 +307,8 @@ class _TrashDialogState extends State<_TrashDialog> {
     final isWide = MediaQuery.sizeOf(context).width >= 700;
     return RealmDialog(
       key: const ValueKey('corsair_trash_dialog'),
-      maxWidth: isWide ? 900 : 560,
+      // Seven cards in a row, if the window has the room.
+      maxWidth: isWide ? 1210 : 560,
       title: Text('${widget.title} (${cards.length})'),
       content: cards.isEmpty
           ? Text('${words.trash}: no cards.')
@@ -322,46 +323,54 @@ class _TrashDialogState extends State<_TrashDialog> {
                     key: const ValueKey('corsair_trash_summary'),
                     style: context.texts.small,
                   ),
+                // The gaps are not `spacing`, which a Wrap leaves out when it
+                // says how wide it is: the last card would go to a new row.
                 Wrap(
-                  spacing: 6,
                   runSpacing: 6,
                   children: [
                     for (final sort in CardSort.values)
-                      Semantics(
-                        identifier: 'corsair_trash_sort_${sort.name}',
-                        child: RealmChip(
-                          key: ValueKey('corsair_trash_sort_${sort.name}'),
-                          selected: sort == _sort,
-                          onSelected: (_) => _choose(sort),
-                          child: Text(sort.labelIn(words, unsorted: 'Newest')),
+                      Padding(
+                        padding: const .only(right: 6),
+                        child: Semantics(
+                          identifier: 'corsair_trash_sort_${sort.name}',
+                          child: RealmChip(
+                            key: ValueKey('corsair_trash_sort_${sort.name}'),
+                            selected: sort == _sort,
+                            onSelected: (_) => _choose(sort),
+                            child: Text(
+                              sort.labelIn(words, unsorted: 'Newest'),
+                            ),
+                          ),
                         ),
                       ),
                   ],
                 ),
                 Wrap(
-                  spacing: 8,
                   runSpacing: 8,
                   children: [
                     for (final card in cards)
                       if (catalog[card.cardId] case final def?)
-                        PreviewOnHover(
-                          card: PreviewedCard(definition: def, words: words),
-                          child: BoardCardTile(
-                            key: ValueKey(
-                              'corsair_trash_card_${card.instanceId}',
-                            ),
-                            definition: def,
-                            words: words,
-                            instance: card,
-                            width: isWide ? 156 : 92,
-                            artBuilder: widget.artBuilder,
-                            onTap: () => unawaited(
-                              showCardInspectorDialog(
-                                context,
-                                definition: def,
-                                words: words,
-                                instance: card,
-                                artBuilder: widget.artBuilder,
+                        Padding(
+                          padding: const .only(right: 8),
+                          child: PreviewOnHover(
+                            card: PreviewedCard(definition: def, words: words),
+                            child: BoardCardTile(
+                              key: ValueKey(
+                                'corsair_trash_card_${card.instanceId}',
+                              ),
+                              definition: def,
+                              words: words,
+                              instance: card,
+                              width: isWide ? 156 : 92,
+                              artBuilder: widget.artBuilder,
+                              onTap: () => unawaited(
+                                showCardInspectorDialog(
+                                  context,
+                                  definition: def,
+                                  words: words,
+                                  instance: card,
+                                  artBuilder: widget.artBuilder,
+                                ),
                               ),
                             ),
                           ),

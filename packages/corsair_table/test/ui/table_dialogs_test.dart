@@ -476,6 +476,35 @@ void main() {
     );
   });
 
+  group('the width of the trash', () {
+    for (final (count, inFirstRow) in [(4, 4), (7, 7), (10, 7)]) {
+      testWidgets('$inFirstRow of $count cards are in the first row', (
+        tester,
+      ) async {
+        await pumpDialogTrigger(
+          tester,
+          size: const Size(1920, 1080),
+          onOpen: (context) => showTrashViewerDialog(
+            context,
+            title: 'Your Trash',
+            cards: [
+              for (var i = 0; i < count; i++)
+                CardInstance(instanceId: 't$i', cardId: eventCard.id),
+            ],
+            catalog: defaultCatalog,
+          ),
+        );
+
+        final tops = [
+          for (var i = 0; i < count; i++)
+            tester.getTopLeft(_key('corsair_trash_card_t$i')).dy,
+        ];
+        expect(tops.where((top) => top == tops.last), hasLength(inFirstRow));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('confirmConcedeDialog and showShortcutsHelpDialog', () {
     testWidgets(
       'confirmConcedeDialog returns true on Concede and false on Cancel',
