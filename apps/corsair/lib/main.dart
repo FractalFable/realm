@@ -30,7 +30,7 @@ ClientEndpointConfig _resolveEndpointConfig() {
 }
 
 Future<void> main() async {
-  SmoothTouchBinding();
+  SmoothTouchBinding.ensureInitialized();
   if (kIsWeb) {
     // A right click belongs to the game. Texts then show the app's own menu.
     await BrowserContextMenu.disableContextMenu();

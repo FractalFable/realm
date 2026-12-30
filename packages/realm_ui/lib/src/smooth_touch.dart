@@ -8,22 +8,27 @@ import 'package:flutter/widgets.dart';
 /// stands still and then jumps, however fast it draws. Here each frame shows
 /// where the finger was a fixed moment ago instead.
 ///
-/// Make it first in `main`, in place of
-/// [WidgetsFlutterBinding.ensureInitialized].
+/// Call [ensureInitialized] first in `main`, in place of that of
+/// [WidgetsFlutterBinding].
 class SmoothTouchBinding extends WidgetsFlutterBinding {
-  /// Creates the binding. [isOn] is for tests.
-  SmoothTouchBinding({bool? isOn})
-    : isOn = isOn ?? (kIsWeb && defaultTargetPlatform == .iOS);
+  /// Makes this binding on an iPhone in a browser. Everywhere else it is the
+  /// usual one, or the one that a test has made. [isNeeded] is for tests.
+  static void ensureInitialized({bool? isNeeded}) {
+    if (isNeeded ?? (kIsWeb && defaultTargetPlatform == .iOS)) {
+      _made ??= SmoothTouchBinding();
+    } else {
+      WidgetsFlutterBinding.ensureInitialized();
+    }
+  }
 
-  /// Whether moves wait for the next frame.
-  final bool isOn;
+  static SmoothTouchBinding? _made;
 
   late final _moves = SmoothMoves(super.handlePointerEvent);
   bool _isWaiting = false;
 
   @override
   void handlePointerEvent(PointerEvent event) {
-    if (!isOn || event.kind != .touch) return super.handlePointerEvent(event);
+    if (event.kind != .touch) return super.handlePointerEvent(event);
     _moves.add(event);
     _waitForFrame();
   }

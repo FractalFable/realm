@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_ui/src/smooth_touch.dart';
 
@@ -179,5 +179,13 @@ void main() {
     }
     expect(first, greaterThan(16));
     expect(behind(20000), lessThan(4));
+  });
+
+  test('apps that are no page keep the binding that they have', () {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+
+    SmoothTouchBinding.ensureInitialized();
+
+    expect(WidgetsBinding.instance, same(binding));
   });
 }

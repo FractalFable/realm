@@ -6,8 +6,12 @@ import 'package:realm_ui/realm_ui.dart';
 void main() {
   // Not a widget test: there can be only one binding.
   test('moves of a finger wait for the frame, and a mouse does not', () {
-    final binding = SmoothTouchBinding(isOn: true);
+    SmoothTouchBinding.ensureInitialized(isNeeded: true);
+    final binding = WidgetsBinding.instance;
+    expect(binding, isA<SmoothTouchBinding>());
+    SmoothTouchBinding.ensureInitialized(isNeeded: true);
     expect(WidgetsBinding.instance, same(binding));
+
     final sent = <PointerEvent>[];
     binding.pointerRouter.addGlobalRoute(sent.add);
     const start = Duration(milliseconds: 100);
