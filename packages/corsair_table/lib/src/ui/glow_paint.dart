@@ -35,7 +35,7 @@ sealed class GlowPaint {
   }
 
   /// A [color] that warns, for what a tap uses up: the whole edge glows, and
-  /// short sparks jump along it, at other places for each [seed].
+  /// short bolts crackle along it, at other places for each [seed].
   factory GlowPaint.warning({
     required RRect edge,
     required Color color,
@@ -305,11 +305,15 @@ class _Warning extends GlowPaint {
   /// Below a bolt, so that it is seen on the glow.
   static const _dark = Color(0xFFA80C12);
 
-  static const _bolts = 4;
+  static const _bolts = 5;
   static const _bends = 6;
 
-  /// How often the bolts jump to other places in a beat.
-  static const _jumps = 13;
+  /// How often each bolt strikes in a beat, every time at another place.
+  static const _strikes = 5;
+
+  /// How often a bolt bends into another shape during a strike. It moves there
+  /// with every frame, because one that only jumps looks like a slow film.
+  static const _shapes = 4;
 
   @override
   void _addTo(Mesh mesh, double time) {
@@ -329,24 +333,38 @@ class _Warning extends GlowPaint {
     );
     _border(mesh, 4, _line, (_) => 1);
     if (strength < 0.1) return;
-    final jump = (time * _jumps).floor();
     for (var bolt = 0; bolt < _bolts; bolt++) {
-      final index = jump * _bolts + bolt;
-      final start = _chance(index, 1);
-      // A part of the way around.
-      final long = 0.03 + 0.05 * _chance(index, 2);
+      // They strike one after the other, not all at once.
+      final strikes = time * _strikes + bolt / _bolts;
+      final index = strikes.floor() * _bolts + bolt;
+      final age = strikes % 1.0;
+      final alpha =
+          strength *
+          GlowPaint._ease(age / 0.15) *
+          (1 - GlowPaint._ease((age - 0.6) / 0.4));
+      if (alpha < 0.02) continue;
+      // Parts of the way around. It grows, and runs on to one of the sides.
+      final long =
+          (0.03 + 0.05 * _chance(index, 2)) *
+          (0.4 + 0.6 * GlowPaint._ease(age / 0.3));
+      final run = (_chance(index, 0) < 0.5 ? -0.04 : 0.04) * age;
+      final middle = _chance(index, 1) + run;
+      final shape = (age * _shapes).floor();
+      final turned = GlowPaint._ease(age * _shapes - shape);
+      double offAt(int bend, int shape) =>
+          _chance(index, 3 + bend + shape * (_bends + 1)) - 0.3;
       final points = [
         for (var bend = 0; bend <= _bends; bend++)
           () {
-            final way = start + long * bend / _bends;
-            final spot = _between(way % 1.0);
-            final off = _chance(index, 3 + bend) - 0.3;
+            final spot = _between((middle + long * (bend / _bends - 0.5)) % 1);
+            final before = offAt(bend, shape);
+            final off = before + (offAt(bend, shape + 1) - before) * turned;
             return spot.at + spot.out * (_reach * 0.3 * off);
           }(),
       ];
       final wide = math.max<double>(0.9, _reach * 0.05);
-      _addBolt(mesh, points, wide * 2.4, _dark, 0.8 * strength);
-      _addBolt(mesh, points, wide, _hot, strength);
+      _addBolt(mesh, points, wide * 2.4, _dark, 0.8 * alpha);
+      _addBolt(mesh, points, wide, _hot, alpha);
     }
   }
 
@@ -355,7 +373,10 @@ class _Warning extends GlowPaint {
     final next = math.max(1, _spots.indexWhere((spot) => spot.way >= way));
     final (a, b) = (_spots[next - 1], _spots[next]);
     final part = b.way > a.way ? (way - a.way) / (b.way - a.way) : 0.0;
-    return (at: Offset.lerp(a.at, b.at, part)!, out: b.out);
+    return (
+      at: Offset.lerp(a.at, b.at, part)!,
+      out: Offset.lerp(a.out, b.out, part)!,
+    );
   }
 
   /// A line through [points] that fades to both sides, and is thin at its ends.

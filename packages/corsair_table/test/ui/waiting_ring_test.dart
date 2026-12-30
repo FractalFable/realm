@@ -706,4 +706,46 @@ void main() {
     expect(again.g, greaterThan(again.r));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the lightning of a warning moves with every frame', (
+    tester,
+  ) async {
+    final picture = GlobalKey();
+    await tester.pumpWidget(
+      Center(
+        child: RepaintBoundary(
+          key: picture,
+          child: const Padding(
+            padding: EdgeInsets.all(30),
+            child: WaitingRing(
+              color: Color(0xFFFF1F1F),
+              reach: 18,
+              warning: 1,
+              child: SizedBox(width: 100, height: 140),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<Uint8List> look() async => (await tester.runAsync(() async {
+      final image =
+          await (picture.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage();
+      final data = await image.toByteData();
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }))!;
+
+    // In the middle of a beat, the glow stands still, so only the bolts move.
+    await tester.pump(const Duration(milliseconds: 450));
+    var before = await look();
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final after = await look();
+      expect(after, isNot(orderedEquals(before)), reason: 'frame $frame');
+      before = after;
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 }
