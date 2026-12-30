@@ -262,10 +262,19 @@ void main() {
     );
     expect(tester.getRect(card), before);
 
+    // It goes away by itself, and comes back with the next click.
+    final toast = find.byKey(const ValueKey('realm_toast'));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(toast, findsNothing);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(toast, findsOneWidget);
+
     // The next change takes it away.
     await tester.tap(key('pool_remove_EX01-002'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
+    expect(toast, findsNothing);
     expect(tester.getRect(card), before);
     await tester.tap(card);
     await tester.pumpAndSettle();

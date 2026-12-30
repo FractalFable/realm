@@ -284,6 +284,11 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// limits with user-facing feedback.
   void addCard(String cardId, {int copies = 1}) {
     assert(copies > 0, 'Use removeCard to take cards out.');
+    // Or the same refusal again would be no change, and nobody would see it.
+    if (state case final DeckBuilderReady ready
+        when ready.statusMessage != null) {
+      emit(ready.copyWith(statusMessage: () => null));
+    }
     if (state case final DeckBuilderReady ready) {
       final normalized = cardId.trim().toUpperCase();
       final card = catalog[normalized];
