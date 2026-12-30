@@ -421,6 +421,7 @@ void main() {
 
   for (final (arrow, style, color) in const [
     ('powerIce', ArrowStyle.powerIce, ArrowColor.own),
+    ('ray', ArrowStyle.ray, ArrowColor.red),
     ('powerOfTomorrow', ArrowStyle.map, ArrowColor.red),
   ]) {
     testWidgets('an opponent online attacks with the arrow $arrow', (

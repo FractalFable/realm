@@ -212,7 +212,7 @@ void main() {
             style == .chevrons ? 1 : greaterThan(3),
           );
         } else {
-          // Many small shapes.
+          // Many small shapes. Where they are is in 'goes to its target'.
           expect(canvas.invocations.length, greaterThan(10));
         }
         for (final RecordedInvocation(:invocation) in canvas.invocations) {
