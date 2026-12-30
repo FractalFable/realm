@@ -8,6 +8,8 @@ pub mod ability;
 pub mod action;
 pub mod bot;
 pub mod deck;
+#[cfg(feature = "ffi")]
+pub mod ffi;
 pub mod planner;
 pub mod cards;
 pub mod catalog;
