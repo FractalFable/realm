@@ -35,9 +35,12 @@ jobs:
           flutter-version: ${{ steps.pin.outputs.flutter }}
           cache: true
       - run: flutter pub get
-      - run: ./scripts/corsair_parity.sh --matches 300
+      - run: ./scripts/corsair_parity.sh --matches 300 --deck-checks 5000
       - run: ./scripts/corsair_parity.sh --matches 300 --seed 2 --every-card
       # Apart from the rules: a new input of the bot's network in Dart ends
       # each match of this run at its first step, and with --bot only the
       # moves that a training bot chooses from are played.
       - run: ./scripts/corsair_parity.sh --matches 300 --seed 3 --every-card --bot
+      # The bot that looks ahead chooses the moves, a run of its own for the
+      # same reason.
+      - run: ./scripts/corsair_parity.sh --matches 40 --seed 4 --every-card --plan 2 4

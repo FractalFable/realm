@@ -7,6 +7,7 @@ use crate::ability::*;
 use crate::action::Action;
 use crate::cards::*;
 use crate::catalog::{CardId, Catalog};
+use crate::deck::{validate_deck, validate_free_deck};
 use crate::filter::*;
 use crate::ids::{Iid, Seat};
 use crate::json::*;
@@ -158,6 +159,27 @@ impl<'a> Engine<'a> {
 
     /// A shuffled match that waits for who goes first. Dart checks the decks
     /// before, which this leaves to it.
+    /// Starts a match as Dart's `createMatch` does: only with decks that may
+    /// be played, under the rules of the game or, with `free_decks`, with any
+    /// cards together.
+    pub fn start_match(&self, match_id: &str, decks: [&DeckList; 2], seed: i64, terms: [SeatTerms; 2], free_decks: bool) -> EngineResult {
+        if let Some(why) = self.refused_deck(decks, free_decks) {
+            return refuse(RuleErrorCode::InvalidDeck, why);
+        }
+        self.create_match(match_id, decks, seed, terms)
+    }
+
+    /// Why a match with `decks` does not start, if one of them may not be
+    /// played.
+    pub fn refused_deck(&self, decks: [&DeckList; 2], free_decks: bool) -> Option<String> {
+        decks.iter().zip(["P1", "P2"]).find_map(|(deck, seat)| {
+            let issues = if free_decks { validate_free_deck(deck, self.catalog) } else { validate_deck(deck, self.catalog) };
+            issues.first().map(|issue| format!("{seat} deck invalid: {}", issue.message))
+        })
+    }
+
+    /// Starts a match without looking at the decks: they have to be known
+    /// to the catalog, with a Leader. [`Engine::start_match`] checks them.
     pub fn create_match(&self, match_id: &str, decks: [&DeckList; 2], seed: i64, terms: [SeatTerms; 2]) -> EngineResult {
         let rules = &self.catalog.rules;
         for (deck, seat) in decks.iter().zip(terms) {

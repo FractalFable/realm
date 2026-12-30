@@ -143,6 +143,7 @@ pub struct GameRules {
     pub turn: PhaseGraph,
     pub attack: PhaseGraph,
     /// What the game calls Energy and a K.O., for the log.
+    pub leader_word: String,
     pub energy_word: String,
     pub knocked_out_word: String,
     pub life_word: String,
@@ -182,6 +183,7 @@ impl GameRules {
             takes_only_target: opt_bool(&choices, "takeOnlyTarget"),
             turn: PhaseGraph::from_json(obj(&json["turn"])),
             attack: PhaseGraph::from_json(obj(&json["attack"])),
+            leader_word: opt_str(&words, "leader").unwrap_or("Leader").trim().to_string(),
             energy_word: opt_str(&words, "energy").unwrap_or("Energy").trim().to_string(),
             knocked_out_word: opt_str(&words, "knockedOut").unwrap_or("KO").trim().to_string(),
             life_word: opt_str(&words, "life").unwrap_or("Life").trim().to_string(),

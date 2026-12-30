@@ -77,5 +77,10 @@ if [[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" || "${BASH_REMATCH[2]}" == 0 
 fi
 grep -qE '^abilities read and written back: [0-9]+, different: 0$' "$report" \
   || differs "Rust reads some abilities of the cards differently."
-echo "Corsair parity: SAME. ${BASH_REMATCH[2]} matches." | tee -a "$report"
+played="${BASH_REMATCH[2]}"
+decks="$(grep -E '^decks that both check the same: ' "$report" || true)"
+if [[ "$decks" =~ :\ ([0-9]+)\ of\ ([0-9]+)\  && "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]]; then
+  differs "${BASH_REMATCH[1]} of ${BASH_REMATCH[2]} decks are checked the same in Rust."
+fi
+echo "Corsair parity: SAME. $played matches." | tee -a "$report"
 [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || cat "$report" >> "$GITHUB_STEP_SUMMARY"
