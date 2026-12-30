@@ -89,6 +89,20 @@ class VoyageStartView extends StatelessWidget {
             ),
         ],
       ),
+      if (state.open.isNotEmpty)
+        VoyageSection(
+          key: const ValueKey('corsair_voyage_open'),
+          icon: RealmIcons.sailboat,
+          title: 'They sail only on voyages. Take whom you like.',
+          children: [
+            VoyageGrid(
+              children: [
+                for (final leader in state.open)
+                  _leader(leader, 'corsair_voyage_start_${leader.id}'),
+              ],
+            ),
+          ],
+        ),
       if (state.beaten.isNotEmpty)
         VoyageSection(
           key: const ValueKey('corsair_voyage_beaten'),
