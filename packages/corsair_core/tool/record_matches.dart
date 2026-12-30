@@ -1,0 +1,222 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:corsair_core/corsair_core.dart';
+
+/// Plays matches with moves chosen at random and writes down every step, for
+/// the engine in `rust/corsair_engine`, which has to reach the same state after
+/// each one. See `rust/corsair_engine/PARITY.md`.
+///
+///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
+///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
+///
+/// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
+/// what `DeckList.toJson` writes. Without them, the built-in cards play.
+/// `--log` also compares the log of the match.
+void main(List<String> args) {
+  String? option(String name) {
+    final at = args.indexOf(name);
+    return at < 0 || at + 1 >= args.length ? null : args[at + 1];
+  }
+
+  final out = option('--out');
+  if (out == null) {
+    stderr.writeln(
+      'Usage: record_matches.dart --out <file> [--matches <n>] '
+      '[--seed <n>] [--catalog <file> --decks <file>] [--log]',
+    );
+    exit(64);
+  }
+  final catalogFile = option('--catalog');
+  final catalog = catalogFile == null
+      ? buildDefaultCorsairCatalog()
+      : CardCatalog.fromJson(
+          _map(jsonDecode(File(catalogFile).readAsStringSync())),
+        );
+  final decksFile = option('--decks');
+  final decks = decksFile == null
+      ? [
+          for (final color in <CardColor>[.red, .blue, .green, .yellow])
+            buildStarterDeck(color),
+          buildEx02StarterDeck(),
+        ]
+      : [
+          for (final deck in jsonDecode(
+            File(decksFile).readAsStringSync(),
+          ) as List<Object?>)
+            DeckList.fromJson(_map(deck)),
+        ];
+  final writesLog = args.contains('--log');
+  final engine = GameEngine(catalog, writesLog: writesLog);
+  final sink = File(out).openSync(mode: .write);
+  void line(Map<String, Object?> json) =>
+      sink.writeStringSync('${jsonEncode(json)}\n');
+
+  line({
+    'catalog': {...catalog.toJson(), 'rules': catalog.rules.toJson()},
+    'writesLog': writesLog,
+  });
+  var rng = SeededRng(int.parse(option('--seed') ?? '1'));
+  int below(int max) {
+    final (value, next) = rng.nextInt(max);
+    rng = next;
+    return value;
+  }
+
+  final matches = int.parse(option('--matches') ?? '20');
+  var steps = 0;
+  for (var match = 0; match < matches; match++) {
+    final p1 = decks[below(decks.length)];
+    final p2 = decks[below(decks.length)];
+    final seed = below(0x7FFFFFFF);
+    var state = engine
+        .createMatch(matchId: 'm$match', p1Deck: p1, p2Deck: p2, seed: seed)
+        .valueOrNull!;
+    line({
+      'match': match,
+      'p1Deck': p1.toJson(),
+      'p2Deck': p2.toJson(),
+      'seed': seed,
+      'state': dumpState(state, writesLog: writesLog),
+    });
+    // No match takes this long unless something starts itself again forever.
+    for (var step = 0; step < 4000 && !state.isGameOver; step++) {
+      final seat = state.waitsFor!;
+      final legal = engine.legalActions(state, seat);
+      final action = legal[below(legal.length)];
+      state = engine.applyAction(state, seat, action).valueOrNull!;
+      line({
+        'seat': seat.name,
+        'legal': [for (final action in legal) action.toJson()],
+        'action': action.toJson(),
+        'state': dumpState(state, writesLog: writesLog),
+      });
+      steps++;
+    }
+  }
+  sink.closeSync();
+  stdout.writeln('$matches matches, $steps steps: $out');
+}
+
+Map<String, Object?> _map(Object? json) =>
+    (json! as Map).cast<String, Object?>();
+
+List<Object?> _steps(List<EffectStep> steps) => [
+  for (final step in steps) step.toJson(),
+];
+
+List<Object?> _triggers(List<PendingTrigger> triggers) => [
+  for (final trigger in triggers) trigger.toJson(),
+];
+
+List<Object?> _cards(List<CardInstance> cards) => [
+  for (final card in cards) card.toJson(),
+];
+
+/// Everything in [state] that the rules go by, also what `toJson` of its parts
+/// leaves out for the players. Only the log is left out unless [writesLog].
+Map<String, Object?> dumpState(GameState state, {required bool writesLog}) => {
+  'matchId': state.matchId,
+  'turnNumber': state.turnNumber,
+  'firstPlayer': state.firstPlayer.name,
+  'activePlayer': state.activePlayer.name,
+  'phase': state.phase.name,
+  'turnPoint': _point(state.turnPoint),
+  'p1': _board(state.p1),
+  'p2': _board(state.p2),
+  'battle': switch (state.battle) {
+    null => null,
+    final battle => {
+      ...battle.toJson(),
+      'point': _point(battle.point),
+      'metTargets': battle.metTargets.toList(),
+      'beforeDamage': switch (battle.beforeDamage) {
+        null => null,
+        final before => dumpState(before, writesLog: writesLog),
+      },
+      'isOver': battle.isOver,
+      'atEnd': _triggers(battle.atEnd),
+    },
+  },
+  'powerModifiers': [for (final m in state.powerModifiers) m.toJson()],
+  'costModifiers': [for (final m in state.costModifiers) m.toJson()],
+  'keywordModifiers': [for (final m in state.keywordModifiers) m.toJson()],
+  'restrictions': [for (final r in state.restrictions) r.toJson()],
+  'pendingPrompt': switch (state.pendingPrompt) {
+    null => null,
+    final prompt => {
+      ...prompt.toJson(),
+      ...switch (prompt) {
+        SelectTargetsPrompt(:final remainingEffects) => {
+          'remainingEffects': _steps(remainingEffects),
+        },
+        ChooseOptionPrompt(:final options, :final remainingEffects) => {
+          'options': [for (final option in options) _steps(option)],
+          'remainingEffects': _steps(remainingEffects),
+        },
+        SelectFromRevealedPrompt(
+          :final abilityId,
+          :final search,
+          :final remainingEffects,
+        ) =>
+          {
+            'abilityId': abilityId,
+            'search': search?.toJson(),
+            'remainingEffects': _steps(remainingEffects),
+          },
+        ArrangeCardsPrompt(:final controller, :final remainingEffects) => {
+          'controller': controller?.name,
+          'remainingEffects': _steps(remainingEffects),
+        },
+        _ => const <String, Object?>{},
+      },
+    },
+  },
+  'pendingTriggers': _triggers(state.pendingTriggers),
+  'pendingRemovals': [
+    for (final removal in state.pendingRemovals)
+      {
+        'controller': removal.controller.name,
+        'sourceInstanceId': removal.sourceInstanceId,
+        'abilityId': removal.abilityId,
+        'effect': removal.effect?.toJson(),
+        'targetIds': removal.targetIds,
+        'leaving': removal.leaving.toList(),
+        'offered': removal.offered.toList(),
+        'remainingEffects': _steps(removal.remainingEffects),
+        'moved': removal.moved,
+        'isDamage': removal.isDamage,
+      },
+  ],
+  'atEndOfTurn': _triggers(state.atEndOfTurn),
+  'atOpponentsMain': _triggers(state.atOpponentsMain),
+  'turnEnding': state.turnEnding,
+  'nextTurnOf': state.nextTurnOf?.name,
+  'handsTrashed': [for (final seat in state.handsTrashed) seat.name],
+  'remembered': [
+    for (final memory in state.remembered) turnMemoryToJson(memory),
+  ],
+  'moved': state.moved,
+  'abilitySteps': state.abilitySteps,
+  'rngState': state.rngState,
+  'sequence': state.sequence,
+  'winner': state.winner?.name,
+  'endReason': state.endReason?.name,
+  if (writesLog) 'log': [for (final entry in state.log) entry.toJson()],
+};
+
+Map<String, Object?>? _point(PhasePoint? point) =>
+    point == null ? null : {'id': point.id, 'stepsDone': point.stepsDone};
+
+Map<String, Object?> _board(PlayerBoardState board) => {
+  'leader': board.leader.toJson(),
+  'characters': _cards(board.characters),
+  'stage': board.stage?.toJson(),
+  'activeEnergy': board.activeEnergy,
+  'restedEnergy': board.restedEnergy,
+  'energyDeck': board.energyDeck,
+  'deck': _cards(board.deck),
+  'hand': _cards(board.hand),
+  'life': _cards(board.life),
+  'trash': _cards(board.trash),
+};
