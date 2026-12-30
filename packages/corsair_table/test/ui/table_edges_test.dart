@@ -665,6 +665,172 @@ void main() {
     expect(column, findsNothing);
   });
 
+  for (final (size, by, textScale) in const [
+    (Size(1920, 945), PlayerSeat.p1, 1.0),
+    (Size(1920, 945), PlayerSeat.p2, 1.0),
+    (Size(1280, 720), PlayerSeat.p2, 1.0),
+    (Size(1024, 768), PlayerSeat.p2, 1.0),
+    (Size(700, 600), PlayerSeat.p2, 1.0),
+    (Size(700, 600), PlayerSeat.p2, 1.3),
+  ]) {
+    testWidgets('nothing in a battle moves what is fixed, $by at $size with '
+        'text × $textScale', (tester) async {
+      Future<void> battle({int counter = 0, bool isLethal = false}) async {
+        final state = attack(by: by);
+        final life = isLethal ? const <CardInstance>[] : null;
+        await emit(
+          tester,
+          state.copyWith(
+            p1: by == .p2 ? state.p1.copyWith(life: life) : null,
+            p2: by == .p1 ? state.p2.copyWith(life: life) : null,
+            battle: state.battle!.copyWith(counterPowerBonus: counter),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      final outcome = _key('corsair_battle_outcome_badge');
+      final counterBox = _key('corsair_battle_counter_badge');
+      List<Rect> fixed() => [
+        tester.getRect(find.byType(BattlePlate)),
+        tester.getRect(outcome),
+      ];
+      String text() => tester
+          .widget<Text>(
+            find.descendant(of: outcome, matching: find.byType(Text)),
+          )
+          .data!;
+
+      await show(
+        tester,
+        attack(by: by),
+        size: size,
+        textScale: textScale,
+      );
+      final before = fixed();
+      final texts = {text()};
+      for (final (counter, isLethal) in const [
+        (2000, false),
+        (12000, false),
+        (2000, true),
+        (0, true),
+      ]) {
+        await battle(counter: counter, isLethal: isLethal);
+        texts.add(text());
+        expect(fixed(), before);
+        if (counter > 0) {
+          final box = tester.getRect(counterBox);
+          expect(box.left, greaterThan(0));
+          expect(box.right, lessThan(before.first.left));
+        }
+      }
+      expect(texts.length, greaterThan(1));
+      final lethal = _key('corsair_battle_lethal_badge');
+      final lethalBefore = tester.getSize(lethal);
+      final lethalPlace = tester.getRect(lethal);
+      await battle(counter: 2000, isLethal: true);
+      expect(tester.getSize(lethal), lethalBefore);
+      if (size.width > 1000) {
+        expect(
+          tester.getRect(lethal).right,
+          moreOrLessEquals(lethalPlace.right),
+        );
+      }
+
+      // The buttons for a chosen card are behind it all.
+      if (by == .p2) {
+        await tester.tap(_key('corsair_hand_${main.p1.hand.first.instanceId}'));
+        await tester.pumpAndSettle();
+        expect(fixed(), before);
+        expect(
+          tester.getRect(_key('corsair_unselect')).left,
+          greaterThan(before.last.right),
+        );
+      }
+      // A message is in place of the smaller boxes, until it is dismissed.
+      await battle(counter: 2000);
+      final counterBefore = tester.getRect(counterBox);
+      repo.emit(
+        MatchActionRejectedMessage(
+          code: .wrongPhase,
+          message: 'This is not possible now. ' * 8,
+          currentSequence: 100,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(fixed(), before);
+      final error = tester.getRect(_key('corsair_error_banner'));
+      expect(error.right, lessThan(before.first.left));
+      expect(counterBox, findsNothing);
+      // It can be read, and is only a little smaller in a very small window.
+      final scale =
+          error.width / tester.getSize(_key('corsair_error_banner')).width;
+      expect(scale, greaterThan(size.width > 1000 ? 0.99 : 0.65));
+      expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
+      await tester.tap(_key('corsair_dismiss_error'));
+      await tester.pumpAndSettle();
+      expect(fixed(), before);
+      expect(tester.getRect(counterBox), counterBefore);
+    });
+  }
+
+  testWidgets('a message in a battle leaves the buttons of a card free', (
+    tester,
+  ) async {
+    await show(tester, attack());
+    await tester.tap(_key('corsair_hand_${main.p1.hand.first.instanceId}'));
+    await tester.pumpAndSettle();
+    final buttons = [_key('corsair_play_counter'), _key('corsair_unselect')];
+    final before = [for (final button in buttons) tester.getRect(button)];
+    // An error would let go of the card, but this does not.
+    repo
+      ..connectError = Exception('gone')
+      ..emitDisconnect();
+    await tester.pump();
+    await tester.pump();
+    final notice = tester.getRect(_key('corsair_reconnecting_banner'));
+    expect([for (final button in buttons) tester.getRect(button)], before);
+    for (final button in buttons) {
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.getRect(button).overlaps(notice), isFalse);
+    }
+    // Lets it connect again, so that nothing waits any more.
+    repo.connectError = null;
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('a message leaves the button free that confirms a block', (
+    tester,
+  ) async {
+    final blocker = start.p1.deck.firstWhere(
+      (card) =>
+          catalog.require(card.cardId).keywords.contains(CardKeyword.blocker),
+    );
+    final state = attack(step: .block);
+    await show(
+      tester,
+      state.copyWith(p1: state.p1.copyWith(characters: [blocker])),
+      look: const PlayerLook().withTap(.block, isOneTap: false),
+    );
+    await tester.tap(_key('corsair_card_${blocker.instanceId}'));
+    await tester.pumpAndSettle();
+    final confirm = _key('corsair_confirm_tap');
+    final before = tester.getRect(confirm);
+    repo.emit(
+      const MatchActionRejectedMessage(
+        code: .wrongPhase,
+        message: 'Not now',
+        currentSequence: 100,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_key('corsair_error_banner'), findsOneWidget);
+    expect(tester.getRect(confirm), before);
+    expect(confirm.hitTestable(), findsOneWidget);
+  });
+
   for (final size in const [Size(700, 600), Size(1024, 768)]) {
     testWidgets('a question and two notices share the line on $size', (
       tester,
@@ -689,6 +855,16 @@ void main() {
       final question = tester.getRect(_key('corsair_battle_banner'));
       expect(question.width, greaterThan(100));
       expect(question.right, lessThan(size.width));
+      // The error keeps its size, and shows the other one once it is dismissed.
+      final error = _key('corsair_error_banner');
+      expect(
+        tester.getRect(error).width / tester.getSize(error).width,
+        greaterThan(size.width > 1000 ? 0.99 : 0.65),
+      );
+      await tester.tap(_key('corsair_dismiss_error'));
+      await tester.pump();
+      expect(error, findsNothing);
+      expect(_key('corsair_reconnecting_banner'), findsOneWidget);
       // Lets it connect again, so that nothing waits any more.
       repo.connectError = null;
       await tester.pump(const Duration(minutes: 1));

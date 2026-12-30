@@ -179,7 +179,7 @@ class const InkPlate({
         child: child,
         accent: InkColors.ink,
         color: color,
-        padding: const .symmetric(horizontal: 16, vertical: 8),
+        padding: paperPadding,
         cut: const (Offset(5, 2), Offset(3, -3), Offset(-5, 1), Offset(-2, 3)),
         below: const (
           Offset(1, -2),
@@ -222,6 +222,9 @@ class const InkPlate({
          ),
          key: key,
        );
+
+  /// Around what is on a [InkPlate.paper].
+  static const paperPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 8);
 
   static const _Cut _free = (
     Offset(8, 1),
@@ -459,7 +462,7 @@ class const BattlePlate({
   required final String label,
   super.key,
 }) extends StatelessWidget {
-  static const _size = Size(330, 56);
+  static const size = Size(330, 56);
 
   @override
   Widget build(BuildContext context) {
@@ -478,7 +481,7 @@ class const BattlePlate({
       child: CustomPaint(
         painter: const _BattlePainter(),
         child: SizedBox.fromSize(
-          size: _size,
+          size: size,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
