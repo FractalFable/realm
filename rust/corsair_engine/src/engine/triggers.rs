@@ -165,12 +165,12 @@ impl Engine<'_> {
                 *t = t.without_card(card.id);
             }
         };
-        detach(&mut state.at_end_of_turn);
-        detach(&mut state.at_opponents_main);
+        detach(&mut state.unseen().at_end_of_turn);
+        detach(&mut state.unseen().at_opponents_main);
         if let Some(battle) = &mut state.battle {
             detach(&mut battle.at_end);
         }
-        detach(&mut state.pending_triggers);
+        detach(&mut state.unseen().pending_triggers);
         let ctype = self.catalog.card(card.card).ctype;
         let mut triggers = self.collect_card_triggers(&state, controller, card, AbilityTrigger::OnPlay, None);
         if ctype == CardType::Event {
@@ -306,7 +306,7 @@ impl Engine<'_> {
         }
         self.replacement_for(state, &part)?;
         let mut next = state.clone();
-        next.pending_removals.push(part);
+        next.unseen().pending_removals.push(part);
         Some(next)
     }
 
@@ -358,14 +358,14 @@ impl Engine<'_> {
     pub(super) fn resolve_removal(&self, mut state: GameState) -> GameState {
         let removal = state.pending_removals.last().expect("a removal").clone();
         if let Some((key, trigger)) = self.replacement_for(&state, &removal) {
-            *state.pending_removals.last_mut().unwrap() = removal.offering(&key);
+            *state.unseen().pending_removals.last_mut().unwrap() = removal.offering(&key);
             let ask = trigger.optional;
             return self.resolve_trigger(state, trigger, ask);
         }
         // It may have paid for another one.
         let ids: Vec<Iid> = removal.target_ids.iter().copied().filter(|id| !removal.leaving.contains(id) || state.find_in_play(*id).is_some()).collect();
-        state.pending_removals.pop();
-        state.moved = removal.moved;
+        state.unseen().pending_removals.pop();
+        state.unseen().moved = removal.moved;
         let next = state;
         if removal.is_damage {
             return match &removal.effect {
@@ -419,12 +419,12 @@ impl Engine<'_> {
         let chosen: Vec<&PendingTrigger> = together.iter().map(|i| &state.pending_triggers[*i]).collect();
         if order_matters(&chosen) {
             let others = chosen[1..].iter().map(|t| (*t).clone()).collect();
-            let trigger = state.pending_triggers.remove(together[0]);
-            state.prompt = Some(Prompt::ConfirmAbility { trigger, others });
+            let trigger = state.unseen().pending_triggers.remove(together[0]);
+            state.unseen().prompt = Some(Prompt::ConfirmAbility { trigger, others });
             return state;
         }
         // Another one may still make those possible that are not.
-        let next = state.pending_triggers.remove(together.first().copied().unwrap_or(0));
+        let next = state.unseen().pending_triggers.remove(together.first().copied().unwrap_or(0));
         let ask = next.optional;
         self.resolve_trigger(state, next, ask)
     }
@@ -455,11 +455,11 @@ impl Engine<'_> {
         let is_in_play = in_play.is_some();
         let source = in_play.unwrap_or_else(|| Card::new(trigger.source, trigger.source_card));
         if ask {
-            next.prompt = Some(Prompt::ConfirmAbility { trigger, others: Vec::new() });
+            next.unseen().prompt = Some(Prompt::ConfirmAbility { trigger, others: Vec::new() });
             return next;
         }
         if let Some(saved) = trigger.saves {
-            let last = next.pending_removals.last_mut().expect("the removal that this replaces");
+            let last = next.unseen().pending_removals.last_mut().expect("the removal that this replaces");
             *last = last.sparing(saved);
         }
         if trigger.once_per_turn && is_in_play {

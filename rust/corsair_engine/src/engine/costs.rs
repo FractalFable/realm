@@ -124,7 +124,7 @@ impl Engine<'_> {
     pub(super) fn pay_costs(&self, state: GameState, actor: Seat, source: &Card, costs: &[Cost]) -> GameState {
         // What an earlier ability has moved is not about this one.
         let mut next = state;
-        next.moved = 0;
+        next.unseen().moved = 0;
         // Rested Energy can still be returned, but not the other way around.
         let is_rest = |cost: &&Cost| matches!(cost, Cost::RestEnergy { .. });
         for cost in costs.iter().filter(is_rest).chain(costs.iter().filter(|cost| !is_rest(cost))) {

@@ -88,7 +88,7 @@ impl Engine<'_> {
         }
         if self.catalog.card(top_life.card).has_ability_for(AbilityTrigger::LifeTrigger) {
             // log: lifeTriggerRevealed
-            next.prompt = Some(Prompt::LifeTrigger { player: defender, life_card: top_life, effect_of: None });
+            next.unseen().prompt = Some(Prompt::LifeTrigger { player: defender, life_card: top_life, effect_of: None });
             return next;
         }
         let board = next.board_mut(defender);

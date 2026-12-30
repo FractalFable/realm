@@ -666,18 +666,23 @@ impl Board {
 /// forgets what was worked out, so that it can never be out of date.
 #[derive(Clone, Debug)]
 pub struct GameState {
-    is: Match,
+    // Behind a pointer, so that handing a state on moves two words, and a
+    // copy that is only read costs nothing.
+    is: Rc<Match>,
     continuous: std::cell::OnceCell<Rc<crate::match_rules::Continuous>>,
 }
 
 impl GameState {
     pub fn new(is: Match) -> GameState {
-        GameState { is, continuous: std::cell::OnceCell::new() }
+        GameState { is: Rc::new(is), continuous: std::cell::OnceCell::new() }
     }
 
     /// What continuous abilities change, worked out once for each state.
-    pub(crate) fn continuous_once(&self, work_out: impl FnOnce() -> crate::match_rules::Continuous) -> Rc<crate::match_rules::Continuous> {
-        self.continuous.get_or_init(|| Rc::new(work_out())).clone()
+    pub(crate) fn continuous_once(&self, work_out: impl Fn() -> crate::match_rules::Continuous) -> Rc<crate::match_rules::Continuous> {
+        let kept = self.continuous.get_or_init(|| Rc::new(work_out())).clone();
+        #[cfg(feature = "coverage")]
+        assert!(*kept == work_out(), "what was worked out for an earlier state was kept");
+        kept
     }
 }
 
@@ -693,13 +698,24 @@ impl std::ops::DerefMut for GameState {
     #[inline]
     fn deref_mut(&mut self) -> &mut Match {
         self.continuous.take();
-        &mut self.is
+        Rc::make_mut(&mut self.is)
+    }
+}
+
+impl GameState {
+    /// For a change of what continuous abilities cannot see: the prompt, the
+    /// waiting triggers, the point of the turn, the counters, the log. What
+    /// was worked out stays. `replay` works it out again each time and stops
+    /// if this was ever used for something else.
+    #[inline]
+    pub(crate) fn unseen(&mut self) -> &mut Match {
+        Rc::make_mut(&mut self.is)
     }
 }
 
 impl PartialEq for GameState {
     fn eq(&self, other: &GameState) -> bool {
-        self.is == other.is
+        Rc::ptr_eq(&self.is, &other.is) || self.is == other.is
     }
 }
 
@@ -714,27 +730,27 @@ pub struct Match {
     pub turn_point: Option<PhasePoint>,
     pub boards: [Board; 2],
     pub battle: Option<ActiveBattle>,
-    pub power_modifiers: Vec<StatModifier>,
-    pub cost_modifiers: Vec<StatModifier>,
-    pub keyword_modifiers: Vec<KeywordModifier>,
-    pub restrictions: Vec<Restriction>,
+    pub power_modifiers: Shared<StatModifier>,
+    pub cost_modifiers: Shared<StatModifier>,
+    pub keyword_modifiers: Shared<KeywordModifier>,
+    pub restrictions: Shared<Restriction>,
     pub prompt: Option<Prompt>,
-    pub pending_triggers: Vec<PendingTrigger>,
+    pub pending_triggers: Shared<PendingTrigger>,
     /// The most urgent last.
-    pub pending_removals: Vec<PendingRemoval>,
-    pub at_end_of_turn: Vec<PendingTrigger>,
-    pub at_opponents_main: Vec<PendingTrigger>,
+    pub pending_removals: Shared<PendingRemoval>,
+    pub at_end_of_turn: Shared<PendingTrigger>,
+    pub at_opponents_main: Shared<PendingTrigger>,
     pub turn_ending: bool,
     pub next_turn_of: Option<Seat>,
-    pub hands_trashed: Vec<Seat>,
-    pub remembered: Vec<TurnMemory>,
+    pub hands_trashed: Shared<Seat>,
+    pub remembered: Shared<TurnMemory>,
     pub moved: i64,
     pub ability_steps: i64,
     pub rng_state: u32,
     pub sequence: i64,
     pub winner: Option<Seat>,
     pub end_reason: Option<EndReason>,
-    pub log: Vec<LogEntry>,
+    pub log: Shared<LogEntry>,
 }
 
 fn point_json(point: &Option<PhasePoint>) -> J {

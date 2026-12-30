@@ -39,7 +39,7 @@ impl Engine<'_> {
         }
         let price = state.attack_price(attacker);
         let mut next = state.clone();
-        next.sequence += 1;
+        next.unseen().sequence += 1;
         next = self.rest(next, actor, attacker_id, None, None);
         next.battle = Some(ActiveBattle {
             attacker_seat: actor,
@@ -94,7 +94,7 @@ impl Engine<'_> {
                 return refuse(WrongPhase, "Declare a Blocker or pass during Block Step.");
             };
             let mut next = state.clone();
-            next.sequence += 1;
+            next.unseen().sequence += 1;
             let Some(blocker_id) = *blocker else { return Ok(self.leave_phase(next)) };
             if !self.eligible_blockers(&next, battle).contains(&blocker_id) {
                 return refuse(InvalidBlocker, "Chosen card is not an active eligible [Blocker].");
@@ -115,9 +115,9 @@ impl Engine<'_> {
             // What wins the match does not wait for what else the Blocker does.
             let wins = |t: &PendingTrigger| t.effects.iter().any(|e| matches!(e, Step::WinMatch));
             if reacted.pending_triggers.iter().any(wins) {
-                let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut reacted.pending_triggers).into_iter().partition(wins);
-                reacted.pending_triggers = first;
-                reacted.pending_triggers.extend(rest);
+                let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut reacted.unseen().pending_triggers).into_iter().partition(wins);
+                reacted.unseen().pending_triggers = first.into();
+                reacted.unseen().pending_triggers.extend(rest);
             }
             return Ok(reacted);
         }
@@ -127,7 +127,7 @@ impl Engine<'_> {
         let hand_id = match action {
             Action::PassCounter => {
                 let mut next = state.clone();
-                next.sequence += 1;
+                next.unseen().sequence += 1;
                 return Ok(self.leave_phase(next));
             }
             Action::PlayCounter { hand } => *hand,
@@ -146,7 +146,7 @@ impl Engine<'_> {
                 return refuse(InvalidCounter, format!("{} has no Counter value.", def.name_with_id));
             }
             let mut next = state.clone();
-            next.sequence += 1;
+            next.unseen().sequence += 1;
             let board = next.board_mut(actor);
             let card = board.hand.remove(index);
             board.trash.push(card);
@@ -162,7 +162,7 @@ impl Engine<'_> {
             }
             let ability = &def.abilities_for(AbilityTrigger::Counter)[0];
             let mut next = state.clone();
-            next.sequence += 1;
+            next.unseen().sequence += 1;
             let board = next.board_mut(actor);
             board.active_energy -= cost;
             board.rested_energy += cost;

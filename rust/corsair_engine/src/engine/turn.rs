@@ -41,7 +41,7 @@ impl Engine<'_> {
             ModifierDuration::UntilEndOfOpponentTurn => (source == active).then_some(duration),
             ModifierDuration::UntilStartOfNextTurn | ModifierDuration::UntilEndOfNextTurn | ModifierDuration::Continuous => Some(duration),
         });
-        let to = next.next_turn_of.take().unwrap_or(active.opponent());
+        let to = next.unseen().next_turn_of.take().unwrap_or(active.opponent());
         let turn = next.turn_number + 1;
         self.start_turn(next, to, turn)
     }
@@ -57,7 +57,7 @@ impl Engine<'_> {
             }
             if let Some(prompt) = &next.prompt {
                 let is_only_order = matches!(prompt, Prompt::ConfirmAbility { others, .. } if !others.is_empty());
-                next.ability_steps = if is_only_order { steps } else { 0 };
+                next.unseen().ability_steps = if is_only_order { steps } else { 0 };
                 return next;
             }
             if !next.pending_removals.is_empty() {
@@ -69,7 +69,7 @@ impl Engine<'_> {
                 } else {
                     // Such as a card that comes back from the trash whenever
                     // it is K.O.'d. log: abilitiesStopped
-                    next.pending_triggers.clear();
+                    next.unseen().pending_triggers.clear();
                 }
             } else if next.phase == TurnPhase::Mulligan {
                 // What happens at the start of the match is done.
@@ -86,11 +86,11 @@ impl Engine<'_> {
                     let point = PhasePoint { id: phase.id.as_str().into(), steps_done: done as i64 + 1 };
                     match &mut next.battle {
                         Some(battle) => battle.point = Some(point),
-                        None => next.turn_point = Some(point),
+                        None => next.unseen().turn_point = Some(point),
                     }
                     next = self.run_step(next, &phase.auto[done]);
                 } else if self.waits_for_player(&next, phase) {
-                    next.ability_steps = 0;
+                    next.unseen().ability_steps = 0;
                     return next;
                 } else {
                     next = self.leave_phase(next);
@@ -188,14 +188,14 @@ impl Engine<'_> {
             return state;
         }
         let phase = self.rules().turn.phase(id).expect("a phase of the turn");
-        state.turn_point = Some(point);
+        state.unseen().turn_point = Some(point);
         if !phase.actions.is_empty() {
             let opponent = state.active_player.opponent();
-            let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut state.at_opponents_main).into_iter().partition(|t| t.controller == opponent);
-            state.pending_triggers.extend(due);
-            state.at_opponents_main = later;
+            let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut state.unseen().at_opponents_main).into_iter().partition(|t| t.controller == opponent);
+            state.unseen().pending_triggers.extend(due);
+            state.unseen().at_opponents_main = later.into();
         }
-        state.phase = if !phase.actions.is_empty() {
+        state.unseen().phase = if !phase.actions.is_empty() {
             TurnPhase::Main
         } else {
             match phase.auto.first() {
@@ -238,13 +238,13 @@ impl Engine<'_> {
         }
         if !state.at_end_of_turn.is_empty() {
             let active = state.active_player;
-            let (own, other): (Vec<_>, Vec<_>) = std::mem::take(&mut state.at_end_of_turn).into_iter().partition(|t| t.controller == active);
-            state.turn_ending = true;
-            state.pending_triggers = own;
-            state.pending_triggers.extend(other);
+            let (own, other): (Vec<_>, Vec<_>) = std::mem::take(&mut state.unseen().at_end_of_turn).into_iter().partition(|t| t.controller == active);
+            state.unseen().turn_ending = true;
+            state.unseen().pending_triggers = own.into();
+            state.unseen().pending_triggers.extend(other);
             return state;
         }
-        state.turn_ending = false;
+        state.unseen().turn_ending = false;
         self.finish_turn(state)
     }
 

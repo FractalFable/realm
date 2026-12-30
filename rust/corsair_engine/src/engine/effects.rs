@@ -63,7 +63,7 @@ struct Asking<'a> {
 impl Asking<'_> {
     fn option(self, mut next: GameState, options: Vec<(String, Vec<Step>)>, player: Option<Seat>, how_many: bool, target_id: Option<Iid>) -> GameState {
         let (labels, options) = options.into_iter().unzip();
-        next.prompt = Some(Prompt::ChooseOption {
+        next.unseen().prompt = Some(Prompt::ChooseOption {
             player: player.unwrap_or(self.controller),
             controller: self.controller,
             source: self.source,
@@ -79,7 +79,7 @@ impl Asking<'_> {
 
     #[allow(clippy::too_many_arguments)]
     fn targets(self, mut next: GameState, player: Seat, candidates: Vec<Iid>, min: i64, max: i64, effect: Step) -> GameState {
-        next.prompt = Some(Prompt::SelectTargets {
+        next.unseen().prompt = Some(Prompt::SelectTargets {
             player,
             controller: self.controller,
             source: self.source,
@@ -109,7 +109,7 @@ impl Engine<'_> {
             let step = &effects[i];
             if self.is_forbidden(&next, controller, source, step) {
                 if starts_to_move(step) {
-                    next.moved = 0;
+                    next.unseen().moved = 0;
                 }
                 continue;
             }
@@ -123,7 +123,7 @@ impl Engine<'_> {
 
             if starts_to_move(step) {
                 // Only an amount that is about the step before still needs that.
-                let moved = std::mem::take(&mut next.moved);
+                let moved = std::mem::take(&mut next.unseen().moved);
                 let counted = match step {
                     Step::Draw { count, owner, per: Some(per), .. } => {
                         let times = self.times_of(&next, moved, controller, per, source);
@@ -186,7 +186,7 @@ impl Engine<'_> {
                         let board = next.board_mut(seat);
                         let lost: Vec<Card> = board.life.drain(..actual as usize).collect();
                         board.trash.extend(lost.iter().map(face_down));
-                        next.moved = actual;
+                        next.unseen().moved = actual;
                         next = self.react_to_life_lost(&before, next, &lost, Some(controller));
                     }
                 }
@@ -220,7 +220,7 @@ impl Engine<'_> {
                         .map(|card| card.id)
                         .collect();
                     next.board_mut(controller).deck.drain(..actual);
-                    next.prompt = Some(Prompt::SelectFromRevealed {
+                    next.unseen().prompt = Some(Prompt::SelectFromRevealed {
                         player: controller,
                         source,
                         ability_id: ability_id.clone(),
@@ -281,7 +281,7 @@ impl Engine<'_> {
                     let seat = seat_of(*owner, controller);
                     let deck = &next.board(seat).deck;
                     let cards = deck[deck.len() - *count as usize..].to_vec();
-                    next.prompt = Some(Prompt::ArrangeCards {
+                    next.unseen().prompt = Some(Prompt::ArrangeCards {
                         player: seat,
                         source,
                         ability_id: ability_id.clone(),
@@ -319,7 +319,7 @@ impl Engine<'_> {
                     if cards.is_empty() {
                         continue;
                     }
-                    next.prompt = Some(Prompt::ArrangeCards {
+                    next.unseen().prompt = Some(Prompt::ArrangeCards {
                         player: controller,
                         source,
                         ability_id: ability_id.clone(),
@@ -346,7 +346,7 @@ impl Engine<'_> {
                         return waiting;
                     }
                     next = self.ko_characters_batch(next, &reached, Some(CardKeyword::Steadfast), Some(controller), false);
-                    next.moved = reached.iter().filter(|id| next.find_in_play(**id).is_none()).count() as i64;
+                    next.unseen().moved = reached.iter().filter(|id| next.find_in_play(**id).is_none()).count() as i64;
                 }
                 Step::PlayFromTrash { max_cost, required_trait, required_color } => {
                     if next.board(controller).characters.len() as i64 >= self.rules().max_characters {
@@ -473,7 +473,7 @@ impl Engine<'_> {
                     let (trashed, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut board.life).into_iter().partition(|card| card.face_up);
                     board.life = kept.into();
                     board.trash.extend(trashed.iter().map(face_down));
-                    next.moved = trashed.len() as i64;
+                    next.unseen().moved = trashed.len() as i64;
                     next = self.react_to_life_lost(&before, next, &trashed, Some(controller));
                 }
                 Step::ReturnEnergy { amount, owner, or_more: true, .. } => {
@@ -671,8 +671,8 @@ impl Engine<'_> {
                     // The rest waits until its player has answered.
                     let later = (!more.is_empty()).then(|| self.later(&next, controller, source, ability_id, more, AbilityTrigger::EndOfTurn).as_next());
                     next = self.react_to_damage(next, seat, Some(controller));
-                    next.pending_triggers.splice(0..0, later);
-                    next.prompt = Some(Prompt::LifeTrigger {
+                    next.unseen().pending_triggers.splice(0..0, later);
+                    next.unseen().prompt = Some(Prompt::LifeTrigger {
                         player: seat,
                         life_card: if to == CardDestination::Hand { face_down(&top) } else { top },
                         effect_of: Some(controller),
@@ -685,7 +685,7 @@ impl Engine<'_> {
                     if let Some(count) = count {
                         let mut rng = Rng { state: next.rng_state };
                         rng.shuffle(&mut cards);
-                        next.rng_state = rng.state;
+                        next.unseen().rng_state = rng.state;
                         cards.truncate((*count).max(0) as usize);
                     }
                     if cards.is_empty() {
@@ -703,7 +703,7 @@ impl Engine<'_> {
                     // controller's anyway, so that must not take an extra
                     // turn away. log: extraTurn
                     if controller == next.active_player {
-                        next.next_turn_of = Some(controller);
+                        next.unseen().next_turn_of = Some(controller);
                     }
                 }
                 Step::PutOff { effects: then, at } => {
@@ -714,8 +714,8 @@ impl Engine<'_> {
                     };
                     let later = self.later(&next, controller, source, ability_id, then.clone(), trigger);
                     match at {
-                        LaterMoment::AtEndOfTurn => next.at_end_of_turn.push(later),
-                        LaterMoment::AtOpponentsMain => next.at_opponents_main.push(later),
+                        LaterMoment::AtEndOfTurn => next.unseen().at_end_of_turn.push(later),
+                        LaterMoment::AtOpponentsMain => next.unseen().at_opponents_main.push(later),
                         LaterMoment::AtEndOfBattle => {
                             if let Some(battle) = &mut next.battle {
                                 battle.at_end.push(later);
@@ -730,7 +730,7 @@ impl Engine<'_> {
                     if !rest.is_empty() {
                         first.push(self.later(&next, controller, source, ability_id, rest, trigger).as_next());
                     }
-                    next.pending_triggers.splice(0..0, first);
+                    next.unseen().pending_triggers.splice(0..0, first);
                     return next;
                 }
                 Step::ChooseOne { options, by_opponent } => {
@@ -887,7 +887,7 @@ impl Engine<'_> {
                         let mut shuffled = candidates.clone();
                         let mut rng = Rng { state: next.rng_state };
                         rng.shuffle(&mut shuffled);
-                        next.rng_state = rng.state;
+                        next.unseen().rng_state = rng.state;
                         shuffled.truncate(max_targets.max(0) as usize);
                         by_chance = Some(shuffled);
                     }
@@ -959,7 +959,7 @@ impl Engine<'_> {
         let before = state.clone();
         let mut next = self.apply_to(state, controller, source, ability_id, effect, target_ids);
         if matches!(effect, Step::MoveCards(_) | Step::KoTarget(_) | Step::BounceToHand(_) | Step::BottomDeck(_) | Step::ReturnFromTrash(_)) {
-            next.moved = before.moved + target_ids.iter().filter(|id| before.find_in_play(**id).is_none() || next.find_in_play(**id).is_none()).count() as i64;
+            next.unseen().moved = before.moved + target_ids.iter().filter(|id| before.find_in_play(**id).is_none() || next.find_in_play(**id).is_none()).count() as i64;
         }
         if matches!(effect, Step::KoTarget(_)) {
             return next;
@@ -1278,8 +1278,8 @@ impl Engine<'_> {
         // As if it lay where such a card is otherwise.
         let seen = self.catalog.uses_trigger(AbilityTrigger::OnLifeTriggerUsed).then(|| self.move_cards(state.clone(), &[id], CardDestination::Trash, false));
         let mut next = state;
-        triggers.append(&mut next.pending_triggers);
-        next.pending_triggers = triggers;
+        triggers.append(&mut next.unseen().pending_triggers);
+        next.unseen().pending_triggers = triggers.into();
         match seen {
             Some(seen) => self.react(next, AbilityTrigger::OnLifeTriggerUsed, &Happening::new(&seen, vec![id])),
             None => next,

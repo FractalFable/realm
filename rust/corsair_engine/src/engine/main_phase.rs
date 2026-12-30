@@ -17,7 +17,7 @@ impl Engine<'_> {
             return refuse(CardNotFound, "Target Leader or Character not found on your board.");
         }
         let mut next = state.clone();
-        next.sequence += 1;
+        next.unseen().sequence += 1;
         let board = next.board_mut(actor);
         board.active_energy -= amount;
         let card = if board.leader.id == target { &mut board.leader } else { board.characters.iter_mut().find(|card| card.id == target).unwrap() };
@@ -43,7 +43,7 @@ impl Engine<'_> {
             return refuse(InsufficientEnergy, format!("Need {cost} active Energy to play {}.", def.name_with_id));
         }
         let mut next = state.clone();
-        next.sequence += 1;
+        next.unseen().sequence += 1;
         let board = next.board_mut(actor);
         board.active_energy -= cost;
         board.rested_energy += cost;
@@ -91,7 +91,7 @@ impl Engine<'_> {
         next = as_new_card(next, &card);
         next = self.react_to_leaving(state, next, None);
         // It was not there yet when it got its room.
-        next.pending_triggers.retain(|t| t.trigger != AbilityTrigger::OnCharacterLeft || t.source != card.id);
+        next.unseen().pending_triggers.retain(|t| t.trigger != AbilityTrigger::OnCharacterLeft || t.source != card.id);
         Ok(self.react_to_play(next, actor, &card, TargetZone::Hand, None, None))
     }
 
@@ -109,7 +109,7 @@ impl Engine<'_> {
             return Err(refusal);
         }
         let mut next = state.clone();
-        next.sequence += 1;
+        next.unseen().sequence += 1;
         // Bots use a free ability only once, so that they come to an end.
         if ability.once_per_turn || ability.costs.is_empty() {
             if let Some(card) = next.card_in_play_mut(actor, card.id) {

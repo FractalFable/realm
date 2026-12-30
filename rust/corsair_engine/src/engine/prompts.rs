@@ -39,8 +39,8 @@ impl Engine<'_> {
                 let mut effects = options[*index as usize].clone();
                 effects.extend(remaining_effects.iter().cloned());
                 let mut next = state.clone();
-                next.sequence += 1;
-                next.prompt = None;
+                next.unseen().sequence += 1;
+                next.unseen().prompt = None;
                 // log: optionChosen
                 Ok(self.execute_effect_queue(next, *controller, *source, ability_id, effects))
             }
@@ -51,8 +51,8 @@ impl Engine<'_> {
     }
 
     fn resolve_confirm(&self, mut state: GameState, index: Option<usize>, all: bool) -> GameState {
-        state.sequence += 1;
-        let Some(Prompt::ConfirmAbility { trigger, others }) = state.prompt.take() else { unreachable!() };
+        state.unseen().sequence += 1;
+        let Some(Prompt::ConfirmAbility { trigger, others }) = state.unseen().prompt.take() else { unreachable!() };
         // Where the others are in the queue. They were taken from it in
         // order, and equal ones are skipped or not together.
         let mut places = Vec::new();
@@ -67,8 +67,8 @@ impl Engine<'_> {
             if index == 0 {
                 return self.resolve_trigger(next, trigger, false);
             }
-            let used = next.pending_triggers.remove(places[index - 1]);
-            next.pending_triggers.insert(0, trigger);
+            let used = next.unseen().pending_triggers.remove(places[index - 1]);
+            next.unseen().pending_triggers.insert(0, trigger);
             return self.resolve_trigger(next, used, false);
         }
         let can_refuse = others.is_empty() || trigger.optional;
@@ -79,12 +79,12 @@ impl Engine<'_> {
         if all {
             for (other, at) in others.iter().zip(&places).rev() {
                 if other.optional {
-                    refused.insert(usize::from(can_refuse), next.pending_triggers.remove(*at));
+                    refused.insert(usize::from(can_refuse), next.unseen().pending_triggers.remove(*at));
                 }
             }
         }
         if !can_refuse {
-            next.pending_triggers.insert(0, trigger);
+            next.unseen().pending_triggers.insert(0, trigger);
         }
         // log: abilityDeclined, for each of `refused`
         let _ = refused;
@@ -92,11 +92,11 @@ impl Engine<'_> {
     }
 
     pub(super) fn start_with(&self, mut state: GameState, first: Seat) -> GameState {
-        state.sequence += 1;
+        state.unseen().sequence += 1;
         state.first_player = first;
         state.active_player = first;
-        state.phase = TurnPhase::Mulligan;
-        state.prompt = None;
+        state.unseen().phase = TurnPhase::Mulligan;
+        state.unseen().prompt = None;
         // log: turnOrderChosen
         let leaders = vec![state.boards[0].leader.id, state.boards[1].leader.id];
         let next = self.react_here(state, AbilityTrigger::OnGameStart, leaders, |_| {});
@@ -113,7 +113,7 @@ impl Engine<'_> {
         let mut next = self.draw_cards(state, first, rules.opening_hand, false);
         next = self.draw_cards(next, first.opponent(), rules.opening_hand + rules.extra_cards_for_second, false);
         if rules.can_mulligan {
-            next.prompt = Some(Prompt::Mulligan { player: first });
+            next.unseen().prompt = Some(Prompt::Mulligan { player: first });
             next
         } else {
             self.deal_life_and_start(next)
@@ -121,7 +121,7 @@ impl Engine<'_> {
     }
 
     fn resolve_mulligan(&self, mut next: GameState, actor: Seat, keep_hand: bool) -> GameState {
-        next.sequence += 1;
+        next.unseen().sequence += 1;
         if !keep_hand {
             let mut rng = Rng { state: next.rng_state };
             let board = next.board_mut(actor);
@@ -131,14 +131,14 @@ impl Engine<'_> {
             rng.shuffle(&mut combined);
             board.deck = combined.split_off(count).into();
             board.hand = combined;
-            next.rng_state = rng.state;
+            next.unseen().rng_state = rng.state;
         }
         // log: mulligan
         if actor == next.first_player {
-            next.prompt = Some(Prompt::Mulligan { player: actor.opponent() });
+            next.unseen().prompt = Some(Prompt::Mulligan { player: actor.opponent() });
             return next;
         }
-        next.prompt = None;
+        next.unseen().prompt = None;
         self.deal_life_and_start(next)
     }
 
@@ -150,8 +150,8 @@ impl Engine<'_> {
     }
 
     fn resolve_life_trigger(&self, mut next: GameState, defender: Seat, life_card: &Card, activate: bool, effect_of: Option<Seat>) -> GameState {
-        next.sequence += 1;
-        next.prompt = None;
+        next.unseen().sequence += 1;
+        next.unseen().prompt = None;
         if !activate {
             let to = self.hand_from_life(&next, defender, life_card);
             put(next.board_mut(defender), life_card.clone(), to, false);
@@ -164,14 +164,14 @@ impl Engine<'_> {
         let mut triggers = self.collect_card_triggers(&next, defender, life_card, AbilityTrigger::LifeTrigger, None);
         triggers.iter_mut().for_each(|t| t.is_next = true);
         if !self.catalog.uses_trigger(AbilityTrigger::OnLifeTriggerUsed) {
-            triggers.append(&mut next.pending_triggers);
-            next.pending_triggers = triggers;
+            triggers.append(&mut next.unseen().pending_triggers);
+            next.unseen().pending_triggers = triggers.into();
             return next;
         }
         // It comes before what reacts to the damage.
         let seen = next.clone();
-        triggers.append(&mut next.pending_triggers);
-        next.pending_triggers = triggers;
+        triggers.append(&mut next.unseen().pending_triggers);
+        next.unseen().pending_triggers = triggers.into();
         self.react(next, AbilityTrigger::OnLifeTriggerUsed, &Happening::new(&seen, vec![life_card.id]))
     }
 
@@ -236,8 +236,8 @@ impl Engine<'_> {
             _ => Vec::new(),
         };
         let mut next = state.clone();
-        next.sequence += 1;
-        next.prompt = None;
+        next.unseen().sequence += 1;
+        next.unseen().prompt = None;
         if to_play.is_empty() && !matches!(effect, Step::WithTarget { .. }) {
             let removal = self.removal(&next, controller, source, ability_id, effect, chosen, remaining_effects.clone());
             if let Some(waiting) = self.offer_instead(&next, removal) {
@@ -271,8 +271,8 @@ impl Engine<'_> {
         let controller = controller.unwrap_or(player);
         let order: Vec<Card> = top.iter().map(|id| by_id(id).unwrap().clone()).collect();
         let mut next = state.clone();
-        next.sequence += 1;
-        next.prompt = None;
+        next.unseen().sequence += 1;
+        next.unseen().prompt = None;
         if *at_bottom {
             let deck = &mut next.board_mut(owner).deck;
             let kept = deck.len() - order.len();
@@ -307,8 +307,8 @@ impl Engine<'_> {
             return refuse(RuleErrorCode::InvalidPromptResponse, "Chosen card is not eligible for this search effect.");
         }
         let mut next = state.clone();
-        next.sequence += 1;
-        next.prompt = None;
+        next.unseen().sequence += 1;
+        next.unseen().prompt = None;
         let board = next.board(actor);
         let picked = revealed.iter().find(|card| Some(card.id) == chosen);
         let others: Vec<Card> = revealed.iter().filter(|card| Some(card.id) != chosen).cloned().collect();
@@ -384,7 +384,7 @@ impl Engine<'_> {
         }
         // log: searchResolved
         if goes_on {
-            next.prompt = Some(Prompt::SelectFromRevealed {
+            next.unseen().prompt = Some(Prompt::SelectFromRevealed {
                 player: actor,
                 source,
                 ability_id: ability_id.clone(),
@@ -402,7 +402,7 @@ impl Engine<'_> {
         if search.as_ref().is_some_and(|search| search.look_count.is_none()) {
             let mut rng = Rng { state: next.rng_state };
             rng.shuffle(&mut next.board_mut(actor).deck);
-            next.rng_state = rng.state;
+            next.unseen().rng_state = rng.state;
         }
         // The cards that it plays come before the rest finds its place.
         let played = effects.iter().take_while(|e| matches!(e, Step::PlayCard { chosen_id: Some(_), .. })).count();

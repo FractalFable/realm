@@ -59,7 +59,7 @@ impl<'a> Happening<'a> {
 }
 
 fn enqueue(mut state: GameState, triggers: Vec<PendingTrigger>) -> GameState {
-    state.pending_triggers.extend(triggers);
+    state.unseen().pending_triggers.extend(triggers);
     state
 }
 
@@ -203,26 +203,26 @@ impl<'a> Engine<'a> {
             turn_point: None,
             boards,
             battle: None,
-            power_modifiers: Vec::new(),
-            cost_modifiers: Vec::new(),
-            keyword_modifiers: Vec::new(),
-            restrictions: Vec::new(),
+            power_modifiers: Shared::default(),
+            cost_modifiers: Shared::default(),
+            keyword_modifiers: Shared::default(),
+            restrictions: Shared::default(),
             prompt: Some(Prompt::ChooseTurnOrder { player: decider }),
-            pending_triggers: Vec::new(),
-            pending_removals: Vec::new(),
-            at_end_of_turn: Vec::new(),
-            at_opponents_main: Vec::new(),
+            pending_triggers: Shared::default(),
+            pending_removals: Shared::default(),
+            at_end_of_turn: Shared::default(),
+            at_opponents_main: Shared::default(),
             turn_ending: false,
             next_turn_of: None,
-            hands_trashed: Vec::new(),
-            remembered: Vec::new(),
+            hands_trashed: Shared::default(),
+            remembered: Shared::default(),
             moved: 0,
             ability_steps: 0,
             rng_state: rng.state,
             sequence: 0,
             winner: None,
             end_reason: None,
-            log: vec![LogEntry {
+            log: Shared::from(vec![LogEntry {
                 sequence: 0,
                 turn_number: 0,
                 actor: Some(decider),
@@ -235,11 +235,11 @@ impl<'a> Engine<'a> {
                 hidden: None,
                 hidden_for: None,
                 revealed_card_ids: Vec::new(),
-            }],
+            }]),
         });
         if !rules.chooses_turn_order {
             let mut next = state;
-            next.sequence -= 1;
+            next.unseen().sequence -= 1;
             return Ok(self.advance(self.start_with(next, decider)));
         }
         Ok(state)
@@ -250,13 +250,13 @@ impl<'a> Engine<'a> {
     }
 
     fn finish_match(&self, mut state: GameState, winner: Seat, reason: EndReason) -> GameState {
-        state.phase = TurnPhase::GameOver;
+        state.unseen().phase = TurnPhase::GameOver;
         state.battle = None;
-        state.prompt = None;
-        state.pending_triggers.clear();
-        state.pending_removals.clear();
-        state.winner = Some(winner);
-        state.end_reason = Some(reason);
+        state.unseen().prompt = None;
+        state.unseen().pending_triggers.clear();
+        state.unseen().pending_removals.clear();
+        state.unseen().winner = Some(winner);
+        state.unseen().end_reason = Some(reason);
         state
     }
 
@@ -275,7 +275,7 @@ impl<'a> Engine<'a> {
         }
         if matches!(action, Action::Concede) {
             let mut next = state.clone();
-            next.sequence += 1;
+            next.unseen().sequence += 1;
             // log: matchEnded
             return Ok(self.finish_match(next, actor.opponent(), EndReason::Concede));
         }
@@ -309,7 +309,7 @@ impl<'a> Engine<'a> {
             Action::DeclareAttack { attacker, target } => self.apply_declare_attack(state, actor, *attacker, *target),
             Action::EndMainPhase => {
                 let mut next = state.clone();
-                next.sequence += 1;
+                next.unseen().sequence += 1;
                 Ok(self.leave_phase(next))
             }
             _ => refuse(WrongPhase, "That action cannot be taken during Main Phase."),

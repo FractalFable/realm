@@ -71,7 +71,7 @@ impl Engine<'_> {
         let cards: Vec<Card> = pile.drain(start..start + count).collect();
         let place_of = |card: &Card| if is_life && step.to == CardDestination::Hand { self.hand_from_life(&state, owner, card) } else { step.to };
         put_all(board, &cards, place_of, step.face_up);
-        next.moved = state.moved + count as i64;
+        next.unseen().moved = state.moved + count as i64;
         // log: cardsMoved
         if !is_life || step.to.is_life() {
             return next;
@@ -97,7 +97,7 @@ impl Engine<'_> {
             if to == CardDestination::DeckShuffled {
                 let mut rng = Rng { state: next.rng_state };
                 rng.shuffle(&mut next.board_mut(owner).deck);
-                next.rng_state = rng.state;
+                next.unseen().rng_state = rng.state;
             }
         }
         next
@@ -306,7 +306,7 @@ impl Engine<'_> {
         let drawn: Vec<Card> = board.deck.drain(..actual as usize).collect();
         board.hand.extend(drawn);
         if effect_of.is_some() {
-            state.moved = actual;
+            state.unseen().moved = actual;
         }
         let failed = self.empty_deck_of(&state, seat) == EmptyDeck::LosesOnDraw && count > had;
         if check_deck_out && (failed || self.is_deck_out(&state, seat)) {

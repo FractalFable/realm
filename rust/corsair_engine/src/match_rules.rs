@@ -19,7 +19,7 @@ enum Stage {
 }
 
 /// A number for some cards, in the order in which they got one.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub struct Amounts(Vec<(Iid, i64)>);
 
 impl Amounts {
@@ -36,7 +36,7 @@ impl Amounts {
 
 /// What continuous abilities change at the moment. Nothing is stored in the
 /// match: this is worked out from it.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub struct Continuous {
     power: Amounts,
     base_power: Amounts,
@@ -60,17 +60,24 @@ fn within(value: i64, min: Option<i64>, max: Option<i64>) -> bool {
     value >= min.unwrap_or(value) && value <= max.unwrap_or(value)
 }
 
-fn pool(board: &Board, zone: TargetZone) -> Vec<&Card> {
-    match zone {
-        TargetZone::Leader => vec![&board.leader],
-        TargetZone::Character => board.characters.iter().collect(),
-        TargetZone::LeaderOrCharacter => std::iter::once(&board.leader).chain(&board.characters).collect(),
-        TargetZone::Field => board.in_play().collect(),
-        TargetZone::Hand => board.hand.iter().collect(),
-        TargetZone::Trash => board.trash.iter().collect(),
-        TargetZone::Life => board.life.iter().collect(),
-        TargetZone::DeckTop => board.deck.iter().collect(),
-    }
+fn pool(board: &Board, zone: TargetZone) -> impl Iterator<Item = &Card> {
+    // One chain for every zone, so that no list has to be made.
+    let (leader, characters, stage, pile): (bool, bool, bool, &[Card]) = match zone {
+        TargetZone::Leader => (true, false, false, &[]),
+        TargetZone::Character => (false, true, false, &[]),
+        TargetZone::LeaderOrCharacter => (true, true, false, &[]),
+        TargetZone::Field => (true, true, true, &[]),
+        TargetZone::Hand => (false, false, false, &board.hand),
+        TargetZone::Trash => (false, false, false, &board.trash),
+        TargetZone::Life => (false, false, false, &board.life),
+        TargetZone::DeckTop => (false, false, false, &board.deck),
+    };
+    leader
+        .then_some(&board.leader)
+        .into_iter()
+        .chain(if characters { &board.characters[..] } else { &[] })
+        .chain(if stage { board.stage.as_ref() } else { None })
+        .chain(pile)
 }
 
 const SEATS: [Seat; 2] = [Seat::P1, Seat::P2];
@@ -572,11 +579,13 @@ impl GameState {
         if filter.cost_is_attached_energy && (def.ctype == CardType::Leader || self.cost(card, catalog, continuous) != card.attached_energy) {
             return false;
         }
-        let power = self.base_power_with(card, catalog, continuous);
-        if filter.min_base_power.is_some_and(|min| power.is_none_or(|power| power < min))
-            || filter.max_base_power.is_some_and(|max| power.is_none_or(|power| power > max))
-        {
-            return false;
+        if filter.min_base_power.is_some() || filter.max_base_power.is_some() {
+            let power = self.base_power_with(card, catalog, continuous);
+            if filter.min_base_power.is_some_and(|min| power.is_none_or(|power| power < min))
+                || filter.max_base_power.is_some_and(|max| power.is_none_or(|power| power > max))
+            {
+                return false;
+            }
         }
         if filter.required_keyword.is_some_and(|keyword| !self.has_where_it_is(card, keyword, catalog, continuous)) {
             return false;
@@ -615,7 +624,7 @@ impl GameState {
         for seat in SEATS {
             let board = self.board(seat);
             for zone in [TargetZone::Field, TargetZone::Trash, TargetZone::Hand, TargetZone::Life, TargetZone::DeckTop] {
-                if let Some(card) = pool(board, zone).into_iter().find(|card| card.id == id) {
+                if let Some(card) = pool(board, zone).find(|card| card.id == id) {
                     return Some(card);
                 }
             }
@@ -773,11 +782,10 @@ impl GameState {
         let is_always_now = silencing || in_hand;
         let asks_for_costs = stage == Stage::Costs;
         let silences = |effect: &Step| matches!(effect, Step::GrantKeyword(grant) if grant.keyword == CardKeyword::Silenced);
-        let none = Continuous::default();
         for ability in &catalog.card(card.card).continuous_abilities {
             let has_effect_on_costs = ability.effects.iter().any(|effect| matches!(effect, Step::ModifyCost(_)) == asks_for_costs);
             if silencing != (catalog.can_silence() && ability.effects.iter().any(silences))
-                || silencing && self.is_given(card, CardKeyword::Silenced, &none)
+                || silencing && self.is_given(card, CardKeyword::Silenced, &Continuous::default())
                 || !is_always_now && !has_effect_on_costs
                 || card.attached_energy < ability.energy_required
                 || !self.all_met(seat, &ability.conditions, catalog, seen, card.id)
