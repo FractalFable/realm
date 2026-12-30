@@ -323,6 +323,51 @@ class const SideLook({final LookDesign? mat, final LookDesign? sleeve}) {
   int get hashCode => Object.hash(mat, sleeve);
 }
 
+/// What the player has chosen for one Leader, which shows on whichever side
+/// plays it.
+@immutable
+class const LeaderLook({
+  final SideLook side = const SideLook(),
+
+  /// The arrow of the attacks from its side.
+  final ArrowStyle arrow = .map,
+
+  /// The color of [arrow] when it is on its target.
+  final ArrowColor arrowColor = .red,
+}) {
+  factory _read(_Json json) => LeaderLook(
+    side: SideLook._read(json['side']),
+    arrow: ArrowStyle.values.asNameMap()[json['arrow']] ?? .map,
+    arrowColor: ArrowColor.values.asNameMap()[json['arrowColor']] ?? .red,
+  );
+
+  _Json _toJson() => {
+    'side': side._toJson(),
+    'arrow': arrow.name,
+    'arrowColor': arrowColor.name,
+  };
+
+  LeaderLook copyWith({
+    SideLook? side,
+    ArrowStyle? arrow,
+    ArrowColor? arrowColor,
+  }) => LeaderLook(
+    side: side ?? this.side,
+    arrow: arrow ?? this.arrow,
+    arrowColor: arrowColor ?? this.arrowColor,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LeaderLook &&
+      other.side == side &&
+      other.arrow == arrow &&
+      other.arrowColor == arrowColor;
+
+  @override
+  int get hashCode => Object.hash(side, arrow, arrowColor);
+}
+
 /// How the player gives Energy to a card.
 enum EnergyGiving(final String label) {
   /// From a pool that looks like the sound a drum makes in a manga.
@@ -422,6 +467,10 @@ class const PlayerLook({
   final ArrowStyle theirArrow = .map,
   final ArrowColor theirArrowColor = .red,
 
+  /// The Leaders with a look of their own, by [leaderNumber]. It takes the place
+  /// of that of the side on which the Leader is.
+  final Map<String, LeaderLook> leaders = const {},
+
   /// The color of an arrow while the player looks for a target.
   final ArrowColor aimColor = .gold,
 
@@ -470,6 +519,11 @@ class const PlayerLook({
         ArrowColor.values.asNameMap()[json['theirArrowColor'] ??
             json['arrowColor']] ??
         .red,
+    leaders: {
+      if (json['leaders'] case final _Json leaders)
+        for (final MapEntry(:key, :value) in leaders.entries)
+          if (value case final _Json value) key: LeaderLook._read(value),
+    },
     aimColor: ArrowColor.values.asNameMap()[json['aimColor']] ?? .gold,
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
@@ -504,6 +558,11 @@ class const PlayerLook({
     'arrowColor': arrowColor.name,
     'theirArrow': theirArrow.name,
     'theirArrowColor': theirArrowColor.name,
+    if (leaders.isNotEmpty)
+      'leaders': {
+        for (final MapEntry(:key, :value) in leaders.entries)
+          key: value._toJson(),
+      },
     'aimColor': aimColor.name,
     'glow': glow.name,
     'blockShape': blockShape.name,
@@ -553,6 +612,45 @@ class const PlayerLook({
   PlayerLook withSide(SideLook look, {required bool isMine}) =>
       isMine ? copyWith(mine: look) : copyWith(theirs: look);
 
+  /// The number of the Leader [cardId] in [leaders]. A changed copy of a card,
+  /// such as in a voyage, has that of the printed one.
+  static String leaderNumber(String cardId) =>
+      cardId.split('+').first.toUpperCase();
+
+  /// What one side gets by itself, without what [leaders] has for its Leader.
+  LeaderLook sideLook({required bool isMine}) => LeaderLook(
+    side: side(isMine: isMine),
+    arrow: arrowOf(isMine: isMine),
+    arrowColor: arrowColorOf(isMine: isMine),
+  );
+
+  /// The same with all of [look] on one side.
+  PlayerLook withSideLook(LeaderLook look, {required bool isMine}) => withSide(
+    look.side,
+    isMine: isMine,
+  ).withArrow(isMine: isMine, style: look.arrow, color: look.arrowColor);
+
+  /// The same with the look of the Leader [cardId] on one side, if it has one.
+  PlayerLook playing(String cardId, {required bool isMine}) =>
+      switch (leaders[leaderNumber(cardId)]) {
+        final look? => withSideLook(look, isMine: isMine),
+        null => this,
+      };
+
+  /// The same with [look] for the Leader [number], or without one if `null`.
+  PlayerLook withLeader(String number, LeaderLook? look) => copyWith(
+    leaders: look == null
+        ? ({...leaders}..remove(number))
+        : {...leaders, number: look},
+  );
+
+  /// Every own picture that something has.
+  Iterable<OwnPicture> get ownPictures => [
+    mine,
+    theirs,
+    for (final leader in leaders.values) leader.side,
+  ].expand((side) => [side.mat, side.sleeve]).whereType();
+
   /// The same without the picture [id].
   PlayerLook without(String id) {
     SideLook clean(SideLook side) {
@@ -561,7 +659,14 @@ class const PlayerLook({
       return SideLook(mat: keep(side.mat), sleeve: keep(side.sleeve));
     }
 
-    return copyWith(mine: clean(mine), theirs: clean(theirs));
+    return copyWith(
+      mine: clean(mine),
+      theirs: clean(theirs),
+      leaders: {
+        for (final MapEntry(:key, :value) in leaders.entries)
+          key: value.copyWith(side: clean(value.side)),
+      },
+    );
   }
 
   PlayerLook copyWith({
@@ -575,6 +680,7 @@ class const PlayerLook({
     ArrowColor? arrowColor,
     ArrowStyle? theirArrow,
     ArrowColor? theirArrowColor,
+    Map<String, LeaderLook>? leaders,
     ArrowColor? aimColor,
     GlowStyle? glow,
     BlockShape? blockShape,
@@ -595,6 +701,7 @@ class const PlayerLook({
     arrowColor: arrowColor ?? this.arrowColor,
     theirArrow: theirArrow ?? this.theirArrow,
     theirArrowColor: theirArrowColor ?? this.theirArrowColor,
+    leaders: leaders ?? this.leaders,
     aimColor: aimColor ?? this.aimColor,
     glow: glow ?? this.glow,
     blockShape: blockShape ?? this.blockShape,
@@ -619,6 +726,7 @@ class const PlayerLook({
       other.arrowColor == arrowColor &&
       other.theirArrow == theirArrow &&
       other.theirArrowColor == theirArrowColor &&
+      mapEquals(other.leaders, leaders) &&
       other.aimColor == aimColor &&
       other.glow == glow &&
       other.blockShape == blockShape &&
@@ -641,6 +749,8 @@ class const PlayerLook({
     arrowColor,
     theirArrow,
     theirArrowColor,
+    Object.hashAllUnordered(leaders.keys),
+    Object.hashAllUnordered(leaders.values),
     aimColor,
     glow,
     blockShape,

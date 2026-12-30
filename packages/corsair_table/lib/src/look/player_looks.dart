@@ -114,8 +114,10 @@ class PlayerLooks extends ChangeNotifier {
     },
   );
 
-  /// What the others at the table of an online match get to see.
-  MatchLook get shownToOthers => _look.shownToOthers(cropOf);
+  /// What the others at the table of an online match get to see while the player
+  /// has the Leader [leaderId].
+  MatchLook shownToOthers(String leaderId) =>
+      _look.playing(leaderId, isMine: true).shownToOthers(cropOf);
 
   /// The file of the picture [id], not larger than one can be that others see.
   Future<Uint8List?> fileForOthers(String id, MatchPictureKind kind) async {
@@ -204,6 +206,17 @@ class PlayerLooks extends ChangeNotifier {
   }
 }
 
+/// Shows [look] below it, whatever the player has chosen. For the page on which
+/// they choose.
+class const SampleLookScope({
+  required final PlayerLook look,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
+  @override
+  bool updateShouldNotify(SampleLookScope old) => old.look != look;
+}
+
 /// Gives the looks of the player to every table below it. Goes around the whole app, so that
 /// dialogs are in it, too. A table without this looks as the app comes.
 class const LookScope({
@@ -219,9 +232,11 @@ class const LookScope({
       context.dependOnInheritedWidgetOfExactType<LookScope>()?.notifier;
 
   /// What the player has chosen. At a table with somebody else, each side has the
-  /// look of its own player.
-  static PlayerLook of(BuildContext context) => TableLookScope.lookAt(
-    context,
-    maybeOf(context)?.look ?? const PlayerLook(),
-  );
+  /// look of its own player, and a Leader with a look of its own has that.
+  static PlayerLook of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SampleLookScope>()?.look ??
+      TableLookScope.lookAt(
+        context,
+        maybeOf(context)?.look ?? const PlayerLook(),
+      );
 }

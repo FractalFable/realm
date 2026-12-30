@@ -773,9 +773,7 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
     var hasRoom = true;
     if (look.value case final look? when _looks.look == const PlayerLook()) {
       final here = {for (final picture in _looks.pictures) picture.id};
-      final next = [look.mine, look.theirs]
-          .expand((side) => [side.mat, side.sleeve])
-          .whereType<OwnPicture>()
+      final next = look.ownPictures
           .where((picture) => !here.contains(picture.id))
           .fold(look, (look, picture) => look.without(picture.id));
       hasRoom = _looks.choose(next);

@@ -171,6 +171,12 @@ class _Device {
     );
     looks.look = const PlayerLook(
       mine: SideLook(mat: OwnPicture('sea'), sleeve: DrawnDesign(.rays, .rose)),
+      leaders: {
+        'EX01-001': LeaderLook(
+          side: SideLook(mat: OwnPicture('sea')),
+          arrow: .fire,
+        ),
+      },
     );
   }
 }
@@ -636,7 +642,10 @@ void main() {
     ]);
     expect(
       fresh.looks.look,
-      const PlayerLook(mine: SideLook(sleeve: DrawnDesign(.rays, .rose))),
+      const PlayerLook(
+        mine: SideLook(sleeve: DrawnDesign(.rays, .rose)),
+        leaders: {'EX01-001': LeaderLook(arrow: .fire)},
+      ),
     );
 
     final full = _Device();

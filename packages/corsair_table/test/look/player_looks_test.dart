@@ -140,6 +140,49 @@ void main() {
     expect(open(storage).look, const PlayerLook());
   });
 
+  test('a Leader keeps a look of its own', () {
+    const flame = LeaderLook(
+      side: SideLook(mat: OwnPicture('a'), sleeve: DrawnDesign(.rays, .amber)),
+      arrow: .fire,
+      arrowColor: .orange,
+    );
+    final storage = MemoryAppStorage();
+    final look = const PlayerLook(mine: SideLook(sleeve: OwnPicture('a')))
+        .withLeader('EX01-001', flame);
+    open(storage).look = look;
+    expect(open(storage).look, look);
+    expect(look, isNot(look.withLeader('EX01-001', const LeaderLook())));
+    expect(look.ownPictures, hasLength(2));
+
+    // Also as a changed copy, and on both sides.
+    for (final id in const ['EX01-001', 'ex01-001', 'EX01-001+2']) {
+      final both = look.playing(id, isMine: true).playing(id, isMine: false);
+      expect(both.sideLook(isMine: true), flame);
+      expect(both.sideLook(isMine: false), flame);
+    }
+    expect(look.playing('EX01-010', isMine: true), look);
+
+    final cleaned = look.without('a');
+    expect(cleaned.ownPictures, isEmpty);
+    expect(cleaned.leaders['EX01-001']!.side.sleeve, flame.side.sleeve);
+    expect(cleaned.withLeader('EX01-001', null), const PlayerLook());
+
+    // What an older or a newer app has kept.
+    for (final kept in [
+      null,
+      3,
+      {'EX01-001': 3},
+    ]) {
+      final json = const PlayerLook().toJson()..['leaders'] = kept;
+      expect(PlayerLook.fromJson(json), const PlayerLook());
+    }
+    final json = const PlayerLook().toJson()
+      ..['leaders'] = {
+        'EX01-001': {'side': 4, 'arrow': 'laser'},
+      };
+    expect(PlayerLook.fromJson(json).leaders, const {'EX01-001': LeaderLook()});
+  });
+
   test('what this version does not know looks as the app comes', () {
     final storage = MemoryAppStorage();
     storage.texts['look'] = jsonEncode({
