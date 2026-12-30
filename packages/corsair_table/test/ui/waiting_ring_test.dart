@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -651,5 +653,57 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one that is on already turns into a warning', (tester) async {
+    /// The color right at the left edge, in the middle of a beat.
+    Future<Color> edgeOf(int? warning) async {
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF00695C,
+          ),
+          home: Center(
+            child: RepaintBoundary(
+              key: const ValueKey('ring'),
+              child: Padding(
+                padding: const EdgeInsets.all(30),
+                child: WaitingRing(
+                  color: Color(warning == null ? 0xFF00C020 : 0xFFFF1F1F),
+                  reach: 18,
+                  warning: warning,
+                  child: const SizedBox(width: 100, height: 140),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('ring')),
+      );
+      final bytes = await tester.runAsync<ByteData?>(() async {
+        final image = await boundary.toImage();
+        final data = await image.toByteData();
+        image.dispose();
+        return data;
+      });
+      final at = (100 * boundary.size.width.round() + 31) * 4;
+      int part(int index) => bytes!.getUint8(at + index);
+      return Color.fromARGB(part(3), part(0), part(1), part(2));
+    }
+
+    final before = await edgeOf(null);
+    expect(before.g, greaterThan(before.r));
+    for (final warning in [1, 2]) {
+      final after = await edgeOf(warning);
+      expect(after.r, greaterThan(after.g + 0.4));
+    }
+    final again = await edgeOf(null);
+    expect(again.g, greaterThan(again.r));
+    await tester.pumpWidget(const SizedBox());
   });
 }

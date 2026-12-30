@@ -34,6 +34,15 @@ sealed class GlowPaint {
     };
   }
 
+  /// A [color] that warns, for what a tap uses up: the whole edge glows, and
+  /// short sparks jump along it, at other places for each [seed].
+  factory GlowPaint.warning({
+    required RRect edge,
+    required Color color,
+    required double reach,
+    required int seed,
+  }) => _Warning(edge, color, reach, _around(edge), seed);
+
   GlowPaint._(this._edge, this._line, this._reach, this._spots) {
     // A dark color of the light theme would look like dirt, not like light.
     final hsl = HSLColor.fromColor(_line);
@@ -280,6 +289,98 @@ sealed class GlowPaint {
       for (final (i, (at, out)) in all.indexed)
         (at: at, out: out, way: ways[i] / ways.last),
     ];
+  }
+}
+
+/// A glow that swells, with a few short bolts of lightning close to the edge.
+class _Warning extends GlowPaint {
+  _Warning(super._edge, super._line, super._reach, super._spots, this._seed)
+    : super._();
+
+  final int _seed;
+
+  double _chance(int index, int count) =>
+      sparkChance(index, count, seed: _seed);
+
+  /// Below a bolt, so that it is seen on the glow.
+  static const _dark = Color(0xFFA80C12);
+
+  static const _bolts = 4;
+  static const _bends = 6;
+
+  /// How often the bolts jump to other places in a beat.
+  static const _jumps = 13;
+
+  @override
+  void _addTo(Mesh mesh, double time) {
+    final strength = GlowPaint._strengthAt(time);
+    _shine(
+      mesh,
+      from: _line,
+      to: _line,
+      (_) => (power: 0.5 + 0.35 * strength, far: _far * 0.62),
+    );
+    // Some of it falls on the card.
+    _shine(
+      mesh,
+      from: _line,
+      to: _line,
+      (_) => (power: 0.55 * strength, far: -_reach * 0.45),
+    );
+    _border(mesh, 4, _line, (_) => 1);
+    if (strength < 0.1) return;
+    final jump = (time * _jumps).floor();
+    for (var bolt = 0; bolt < _bolts; bolt++) {
+      final index = jump * _bolts + bolt;
+      final start = _chance(index, 1);
+      // A part of the way around.
+      final long = 0.03 + 0.05 * _chance(index, 2);
+      final points = [
+        for (var bend = 0; bend <= _bends; bend++)
+          () {
+            final way = start + long * bend / _bends;
+            final spot = _between(way % 1.0);
+            final off = _chance(index, 3 + bend) - 0.3;
+            return spot.at + spot.out * (_reach * 0.3 * off);
+          }(),
+      ];
+      final wide = math.max<double>(0.9, _reach * 0.05);
+      _addBolt(mesh, points, wide * 2.4, _dark, 0.8 * strength);
+      _addBolt(mesh, points, wide, _hot, strength);
+    }
+  }
+
+  /// The place at [way] itself, and not only the next one that there is.
+  ({Offset at, Offset out}) _between(double way) {
+    final next = math.max(1, _spots.indexWhere((spot) => spot.way >= way));
+    final (a, b) = (_spots[next - 1], _spots[next]);
+    final part = b.way > a.way ? (way - a.way) / (b.way - a.way) : 0.0;
+    return (at: Offset.lerp(a.at, b.at, part)!, out: b.out);
+  }
+
+  /// A line through [points] that fades to both sides, and is thin at its ends.
+  void _addBolt(
+    Mesh mesh,
+    List<Offset> points,
+    double half,
+    Color color,
+    double alpha,
+  ) {
+    for (final (index, at) in points.indexed) {
+      final along =
+          points[math.min(index + 1, points.length - 1)] -
+          points[math.max(index - 1, 0)];
+      final side =
+          Offset(-along.dy, along.dx) / math.max(0.001, along.distance);
+      final isEnd = index == 0 || index == points.length - 1;
+      final wide = isEnd ? 0.2 : half;
+      if (index > 0) mesh.join(4);
+      mesh
+        ..add(at.dx, at.dy, side, wide * 0.6 + 0.8, 0, color: color)
+        ..add(at.dx, at.dy, side, wide * 0.6, alpha, color: color)
+        ..add(at.dx, at.dy, side, -wide * 0.6, alpha, color: color)
+        ..add(at.dx, at.dy, side, -wide * 0.6 - 0.8, 0, color: color);
+    }
   }
 }
 

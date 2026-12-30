@@ -2985,6 +2985,7 @@ class const _HandCards({
               isTurnToPlay && active.isViewerMainPhase && !canPlay,
           lacksEnergy: lacksEnergy,
           isIdea: ideaCards.contains(card.instanceId),
+          isUsedAtOnce: isOneTap,
           onTap: !active.isInteractive
               ? null
               : isAsked

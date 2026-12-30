@@ -2,8 +2,11 @@ import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/coach.dart';
 import 'package:corsair_table/src/ui/color_wheel.dart';
+import 'package:corsair_table/src/ui/counter_mark.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
@@ -864,6 +867,163 @@ void main() {
     expect(_key('corsair_tile_shield'), findsNothing);
     expect(_key('corsair_tile_cue'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('can block')), findsOneWidget);
+  });
+
+  group('a card that counts as a Counter', () {
+    WaitingRing ring(WidgetTester tester) =>
+        tester.widget<WaitingRing>(find.byType(WaitingRing));
+
+    BoardCardTile inHand({
+      double width = 114,
+      CardDefinition? definition,
+      int? counter,
+      CardCue cue = .counter,
+      bool isUsedAtOnce = true,
+      bool isIdea = false,
+      bool isSelected = false,
+      bool isMarked = false,
+      VoidCallback? onTap,
+    }) => BoardCardTile(
+      definition: definition ?? baseChar,
+      words: const GameWords(counter: 'Defense'),
+      width: width,
+      counter: counter,
+      cue: cue,
+      highlighted: true,
+      isUsedAtOnce: isUsedAtOnce,
+      isIdea: isIdea,
+      selected: isSelected,
+      effectiveCost: isMarked ? 9 : null,
+      effectivePower: isMarked ? 12000 : null,
+      grantedKeywords: isMarked ? const {.rush, .banish} : const {},
+      onTap: onTap,
+    );
+
+    testWidgets('has its mark beside all else, at every size', (tester) async {
+      for (final brightness in Brightness.values) {
+        for (final width in [48.0, 66.0, 114.0, 194.0]) {
+          await _pumpTile(
+            tester,
+            inHand(
+              width: width,
+              counter: 3000,
+              isMarked: true,
+              isIdea: true,
+              onTap: () {},
+            ),
+            brightness: brightness,
+            seed: brightness == .dark ? 0xFF0B6E4F : 0xFF6B2D5C,
+          );
+          expect(tester.takeException(), isNull);
+          final card = tester.getRect(find.byType(BoardCardTile));
+          final mark = tester.getRect(_key('corsair_tile_counter_mark'));
+          // The printed text begins below it.
+          expect(mark.bottom, lessThanOrEqualTo(card.top + card.height * 0.61));
+          for (final sign in [
+            'corsair_tile_cost_pill',
+            'corsair_tile_power_pill',
+            'corsair_granted_keyword_rush',
+            'corsair_granted_keyword_banish',
+          ]) {
+            expect(
+              tester.getRect(_key(sign)).deflate(1).overlaps(mark),
+              isFalse,
+              reason: '$sign at $width',
+            );
+          }
+          // It says what counts now, and nothing says it again.
+          expect(find.text('+3000'), findsOneWidget);
+          expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
+          expect(_key('corsair_tile_cue'), findsNothing);
+          expect(
+            find.text('DEFENSE'),
+            width > 150 ? findsOneWidget : findsNothing,
+          );
+          // The coach is above the border.
+          expect(
+            find.ancestor(
+              of: find.byType(WaitingRing),
+              matching: find.byType(CoachMark),
+            ),
+            findsOneWidget,
+          );
+        }
+      }
+    });
+
+    testWidgets('says only the word if it adds nothing', (tester) async {
+      for (final width in [48.0, 114.0, 194.0]) {
+        await _pumpTile(
+          tester,
+          inHand(width: width, definition: triggerTextEvent, onTap: () {}),
+        );
+        expect(tester.takeException(), isNull);
+        final mark = _key('corsair_tile_counter_mark');
+        expect(mark, findsOneWidget);
+        expect(
+          find.descendant(of: mark, matching: find.textContaining('+')),
+          findsNothing,
+        );
+        expect(find.text('DEFENSE'), width > 60 ? findsOne : findsNothing);
+      }
+    });
+
+    testWidgets('warns only if one tap uses it', (tester) async {
+      final handle = tester.ensureSemantics();
+      final warning = find.bySemanticsLabel(RegExp('a tap uses it at once'));
+      await _pumpTile(tester, inHand(onTap: () {}));
+      expect(ring(tester).isOn, isTrue);
+      expect(ring(tester).warning, isNotNull);
+      expect(ring(tester).color, CounterMark.bright);
+      expect(warning, findsOneWidget);
+      // All of a beat is painted.
+      for (var i = 0; i < 24; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.takeException(), isNull);
+
+      for (final (tile, hasMark) in [
+        // The first tap only chooses it.
+        (inHand(isUsedAtOnce: false, onTap: () {}), true),
+        // Nothing can be tapped, as in a replay.
+        (inHand(), true),
+        // It is played, which is no surprise.
+        (inHand(cue: .play, onTap: () {}), false),
+        (inHand(cue: .target, onTap: () {}), false),
+        (inHand(isSelected: true, onTap: () {}), false),
+      ]) {
+        await _pumpTile(tester, tile);
+        expect(ring(tester).isOn, isFalse);
+        expect(ring(tester).warning, isNull);
+        expect(warning, findsNothing);
+        expect(
+          _key('corsair_tile_counter_mark'),
+          hasMark ? findsOneWidget : findsNothing,
+        );
+      }
+      handle.dispose();
+    });
+
+    testWidgets('can be tapped on its mark', (tester) async {
+      var taps = 0;
+      await _pumpTile(tester, inHand(onTap: () => taps++));
+      await tester.tapAt(tester.getCenter(_key('corsair_tile_counter_mark')));
+      expect(taps, 1);
+    });
+
+    testWidgets('is red without motion, too', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pumpTile(tester, inHand(onTap: () {}));
+      expect(ring(tester).isOn, isTrue);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('a card of a voyage', () {

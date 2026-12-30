@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/edge_shapes.dart';
+import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -214,6 +215,106 @@ void main() {
       );
     });
   }
+
+  /// The cards of the hand that are red, because a tap uses them up.
+  List<String> warned(WidgetTester tester, GameState state, PlayerSeat seat) =>
+      [
+        for (final card in (seat == .p1 ? state.p1 : state.p2).hand)
+          if (tester
+                  .widgetList<WaitingRing>(
+                    find.descendant(
+                      of: _key('hand_${card.instanceId}'),
+                      matching: find.byType(WaitingRing),
+                    ),
+                  )
+                  .firstOrNull
+                  ?.warning !=
+              null)
+            card.instanceId,
+      ];
+
+  for (final seat in PlayerSeat.values) {
+    testWidgets('what a tap uses up is red for ${seat.name}', (tester) async {
+      final useless = charactersOf(seat)
+          .firstWhere((card) => !canCounter(card));
+      GameState withUseless(GameState state) {
+        final own = seat == .p1 ? state.p1 : state.p2;
+        return state.withBoard(
+          seat,
+          own.copyWith(hand: [...own.hand, useless]),
+        );
+      }
+
+      final state = withUseless(attacked(seat: seat));
+      final counters = [
+        for (final card in (seat == .p1 ? state.p1 : state.p2).hand)
+          if (card != useless) card.instanceId,
+      ];
+      expect(counters, isNotEmpty);
+      await show(tester, state, seat: seat);
+      expect(warned(tester, state, seat), isEmpty);
+      // The setting counts at once.
+      looks.look = looks.look.withTap(.counter, isOneTap: true);
+      await tester.pumpAndSettle();
+      expect(warned(tester, state, seat), counters);
+      // It is over, or another step.
+      answer(
+        withUseless(attacked(seat: seat, step: .block, sequence: 41)),
+        seat: seat,
+      );
+      await tester.pumpAndSettle();
+      expect(warned(tester, state, seat), isEmpty);
+
+      // The other settings change nothing.
+      await show(
+        tester,
+        state,
+        seat: seat,
+        oneTap: {
+          for (final choice in TapChoice.values)
+            if (choice != .counter) choice,
+        },
+      );
+      expect(warned(tester, state, seat), isEmpty);
+    });
+  }
+
+  testWidgets('a mark can be tapped in a hand of 30 on a small phone', (
+    tester,
+  ) async {
+    final counters = charactersOf(.p1).where(canCounter).toList();
+    final hand = [
+      for (var i = 0; i < 30; i++)
+        CardInstance(
+          instanceId: 'many_$i',
+          cardId: counters[i % counters.length].cardId,
+        ),
+    ];
+    final state = attacked();
+    await show(
+      tester,
+      state.withBoard(.p1, state.p1.copyWith(hand: hand)),
+      size: const Size(280, 653),
+      oneTap: {.counter},
+    );
+    for (final (index, id) in const [(0, 'many_0'), (29, 'many_29')]) {
+      final card = _key('hand_$id');
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(card);
+      final mark = tester.getRect(
+        find.descendant(of: card, matching: _key('tile_counter_mark')),
+      );
+      // It hardly reaches over the card before it.
+      expect(rect.left - mark.left, lessThan(1));
+      await tester.tapAt(Offset(rect.left + 3, mark.center.dy));
+      expect(sent(), hasLength(1), reason: 'card $index');
+      expect((sent().last as PlayCounterCardAction).handInstanceId, id);
+      repo.sentMessages.clear();
+      await tester.pump(const Duration(seconds: 3));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a double tap uses only one Counter', (tester) async {
     final state = attacked();
