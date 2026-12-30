@@ -85,7 +85,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('2 people are watching this match'), findsOneWidget);
       expect(find.byIcon(RealmIcons.eye), findsOneWidget);
-      await tester.pumpAndSettle(const Duration(seconds: 5));
+      // Not in steps of 5 seconds: the border of the board rests for less.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('corsair_table_menu')));
       await tester.pumpAndSettle();

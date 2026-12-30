@@ -584,7 +584,14 @@ void main() {
     expect(sparks, findsNothing);
     expect(tester.getSize(_key(activate)).height, greaterThanOrEqualTo(48));
     await tester.pump(const Duration(seconds: 3));
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    // Only the border of the board still moves: 2.4 of every 4 seconds are
+    // without a frame.
+    var still = 0;
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (!tester.binding.hasScheduledFrame) still++;
+    }
+    expect(still, greaterThanOrEqualTo(40));
 
     final before = tester.element(_key(activate));
     await tester.tap(_key('corsair_card_$leader'));

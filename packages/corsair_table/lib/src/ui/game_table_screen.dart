@@ -20,6 +20,7 @@ import '../look/player_looks.dart';
 import '../sharing/match_sharing.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
+import 'acting_border.dart';
 import 'action_log_sheet.dart';
 import 'arrange_cards.dart';
 import 'attack_arrow.dart';
@@ -1160,16 +1161,34 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 return SingleChildScrollView(
                   child: OnMat(
                     design: look.isOneMat ? look.mine.mat : null,
-                    child: Column(
-                      crossAxisAlignment: .stretch,
+                    child: Stack(
+                      fit: .passthrough,
                       children: [
-                        ?hand(active.topSeat),
-                        for (final isBottom in const [false, true])
-                          SizedBox(
-                            height: height,
-                            child: board(metrics: metrics, isBottom: isBottom),
+                        Column(
+                          crossAxisAlignment: .stretch,
+                          children: [
+                            ?hand(active.topSeat),
+                            for (final isBottom in const [false, true])
+                              SizedBox(
+                                height: height,
+                                child: board(
+                                  metrics: metrics,
+                                  isBottom: isBottom,
+                                ),
+                              ),
+                            ?hand(active.bottomSeat),
+                          ],
+                        ),
+                        Positioned.fill(
+                          child: ActingBorder(
+                            seat: active.actingSeat,
+                            bottomSeat: active.bottomSeat,
+                            top: open.contains(active.topSeat)
+                                ? OpenHand.heightFor(metrics)
+                                : 0,
+                            boardHeight: height,
                           ),
-                        ?hand(active.bottomSeat),
+                        ),
                       ],
                     ),
                   ),
@@ -2073,7 +2092,8 @@ class _BoardZoneSection extends StatelessWidget {
       ),
     );
 
-    // The half of whoever has the turn is lit up. Over a design, it is a veil:
+    // The half of whoever has the turn is lit up. Who has to act now is another
+    // question, and ActingBorder answers it. Over a design, it is a veil:
     // thinner there, and thicker the less the player wants to see of the mat.
     final ground = isActiveSeat
         ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!
@@ -2085,22 +2105,7 @@ class _BoardZoneSection extends StatelessWidget {
           : const Duration(milliseconds: 250),
       decoration: BoxDecoration(
         color: mat == null ? ground : ground.withValues(alpha: veil),
-        border: Border.symmetric(
-          horizontal: BorderSide(
-            color: isActiveSeat ? colors.brand : colors.line,
-          ),
-        ),
-      ),
-      // A thin line is lost on a design. This one takes no room.
-      foregroundDecoration: BoxDecoration(
-        border: Border.symmetric(
-          horizontal: BorderSide(
-            color: colors.brand.withValues(
-              alpha: mat != null && isActiveSeat ? 1 : 0,
-            ),
-            width: 4,
-          ),
-        ),
+        border: Border.symmetric(horizontal: BorderSide(color: colors.line)),
       ),
       // Not above: that would slide there when a match becomes a replay, while
       // the cards already have their new size.
