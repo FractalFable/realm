@@ -551,7 +551,10 @@ void main() {
     expect(before, findsOne);
     await tester.tap(find.byKey(const ValueKey('corsair_settings_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('corsair_settings_backup')));
+    final backup = find.byKey(const ValueKey('corsair_settings_backup'));
+    await tester.ensureVisible(backup);
+    await tester.pumpAndSettle();
+    await tester.tap(backup);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('corsair_backup_empty')), findsOne);
 
