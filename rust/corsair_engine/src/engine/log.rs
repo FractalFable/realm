@@ -4,8 +4,17 @@
 //! comparing the match with its mark, so an effect cannot be forgotten.
 //!
 //! Dart asks whether a list is the very same object as before. Here a list
-//! that holds the same counts as the same one, which says the same wherever a
-//! list is only ever replaced when something in it changes.
+//! that holds the same counts as the same one. Three things can come out
+//! differently because of that, and none did in the matches of `PARITY.md`:
+//!
+//! - Dart takes a new mark, with the random numbers as they are now, also
+//!   when it made new lists that hold the same (a shuffle of one card). Here
+//!   the old mark stays, so a card that goes to the deck afterwards, before
+//!   anything else changes, is not said to be on top or at the bottom.
+//! - A card that is in a pile and also shown in a prompt counts as moved in
+//!   Dart only if the pile is a new list.
+//! - A restriction that ends while one that says the same begins is new in
+//!   Dart, which compares its filter as an object, and not new here.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -229,7 +238,8 @@ impl Engine<'_> {
             kind_of: entry.kind_of.into(),
             message: entry.message,
             kind: (!entry.kind.is_empty()).then(|| entry.kind.into()),
-            source: entry.source,
+            // None if the card is hidden again (`PendingTrigger::without_card`).
+            source: entry.source.filter(|id| *id != Iid::NONE),
             targets: entry.targets,
             ability_id: entry.ability_id,
             hidden: entry.hidden,
@@ -458,12 +468,8 @@ impl Engine<'_> {
         let active = after.active_energy - before.active_energy;
         let rested = after.rested_energy - before.rested_energy - freed;
         let deck = after.energy_deck - before.energy_deck;
-        // In the order in which Dart's map has them: those that were in play
-        // before, as they stood then, and then the new ones.
-        let mut now: Vec<&Card> = before.in_play().filter_map(|card| after.in_play().find(|now| now.id == card.id)).collect();
-        now.extend(after.in_play().filter(|card| was(card.id).is_none()));
-        let attached: Vec<(&Card, i64)> = now
-            .into_iter()
+        let attached: Vec<(&Card, i64)> = after
+            .in_play()
             .map(|card| (card, card.attached_energy - was(card.id).map_or(0, |was| was.attached_energy)))
             .filter(|(_, more)| *more != 0)
             .collect();

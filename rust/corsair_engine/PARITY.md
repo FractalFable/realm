@@ -80,8 +80,8 @@ before the owner has seen the proof and said so.
    and the cards that it names. `src/engine/log.rs` finds what changed by
    comparing the match with its mark, as `match_log_writer.dart` does. Dart
    asks there whether a list is the very same object as before; Rust asks
-   whether it holds the same, which says the same as long as Dart only
-   makes a new list when something in it changes.
+   whether it holds the same. The head of `src/engine/log.rs` lists the
+   three rare cases in which that can say something else; none came up.
 
 `--every-card` builds each deck around the next Leader from the next cards of
 the catalog, the cards that name that Leader or its traits, and cards that
