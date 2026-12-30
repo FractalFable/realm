@@ -191,6 +191,14 @@ final class const TableActive({
   /// Whether the viewer can currently submit gameplay actions.
   bool get isInteractive => isPlaying && !opponentActing;
 
+  /// Who has to act now, which is not always the player whose turn it is: the
+  /// other one defends, and answers questions. Null after the match.
+  PlayerSeat? get actingSeat => projectedState.isGameOver
+      ? null
+      : projectedState.pendingPrompt?.player ??
+            projectedState.battle?.defenderSeat ??
+            projectedState.activePlayer;
+
   /// Whether the viewer has to act in their turn, in any of its phases (no
   /// pending prompt or battle).
   bool get isViewerMainPhase =>
