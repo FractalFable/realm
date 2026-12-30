@@ -12,6 +12,7 @@ pub mod engine;
 pub mod filter;
 pub mod ids;
 pub mod json;
+pub mod match_rules;
 pub mod rng;
 pub mod rules;
 pub mod state;

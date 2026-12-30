@@ -518,7 +518,8 @@ impl Prompt {
 pub struct TurnMemory {
     pub what: TurnEvent,
     pub seat: Seat,
-    pub card: CardId,
+    /// The card, or which one of the match it is if `what` is about that.
+    pub card_id: Text,
     pub cost: i64,
 }
 
@@ -731,7 +732,7 @@ impl GameState {
                     serde_json::json!({
                         "what": memory.what.name(),
                         "seat": memory.seat.name(),
-                        "cardId": catalog.card(memory.card).id.to_string(),
+                        "cardId": memory.card_id.to_string(),
                         "cost": memory.cost,
                     })
                 })

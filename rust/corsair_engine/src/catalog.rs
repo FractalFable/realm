@@ -177,6 +177,38 @@ pub struct Catalog {
     pub remembers_trashed_hands: bool,
     /// What of a turn any card asks for.
     pub remembers: Vec<TurnEvent>,
+    pub has_continuous_abilities: bool,
+    /// The keywords that cards have or can give, as bits.
+    keywords_in_use: u64,
+    /// The triggers that abilities have, as bits.
+    triggers_in_use: u64,
+}
+
+/// `steps` and all steps within them. Dart's `CardDefinition.allSteps`.
+pub fn all_steps<'a>(steps: &'a [Step], found: &mut Vec<&'a Step>) {
+    for step in steps {
+        found.push(step);
+        match step {
+            Step::Conditional { effects, otherwise, .. } => {
+                all_steps(effects, found);
+                all_steps(otherwise, found);
+            }
+            Step::ChooseOne { options, .. } => options.iter().for_each(|option| all_steps(&option.effects, found)),
+            Step::RevealTopDeck { effects, .. }
+            | Step::GuessTopDeck { effects, .. }
+            | Step::RevealHand { effects, .. }
+            | Step::PutOff { effects, .. }
+            | Step::OpponentDoes { effects }
+            | Step::WithTarget { effects, .. } => all_steps(effects, found),
+            Step::PlayCard { then, .. } => all_steps(then, found),
+            Step::MayDo { effects, if_done, otherwise, .. } => {
+                all_steps(effects, found);
+                all_steps(if_done, found);
+                all_steps(otherwise, found);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn turn_events_in(json: &J, found: &mut Vec<TurnEvent>) {
@@ -213,7 +245,31 @@ impl Catalog {
                 cards.push(card);
             }
         }
-        Catalog { cards, by_id, rules: GameRules::from_json(obj(&json["rules"])), remembers_trashed_hands, remembers }
+        let (mut keywords_in_use, mut triggers_in_use) = (0, 0);
+        for card in &cards {
+            keywords_in_use |= card.keyword_bits;
+            for ability in &card.abilities {
+                triggers_in_use |= ability.trigger.bit() | ability.or_trigger.map_or(0, |trigger| trigger.bit());
+                let mut steps = Vec::new();
+                all_steps(&ability.effects, &mut steps);
+                for step in steps {
+                    if let Step::GrantKeyword(grant) = step {
+                        keywords_in_use |= grant.keyword.bit();
+                        triggers_in_use |= grant.ability.as_ref().map_or(0, |given| given.trigger.bit());
+                    }
+                }
+            }
+        }
+        Catalog {
+            has_continuous_abilities: cards.iter().any(|card| !card.continuous_abilities.is_empty()),
+            cards,
+            by_id,
+            rules: GameRules::from_json(obj(&json["rules"])),
+            remembers_trashed_hands,
+            remembers,
+            keywords_in_use,
+            triggers_in_use,
+        }
     }
 
     pub fn find(&self, id: &str) -> Option<&CardDef> {
@@ -226,6 +282,18 @@ impl Catalog {
 
     pub fn card(&self, index: CardId) -> &CardDef {
         &self.cards[index.0 as usize]
+    }
+
+    pub fn uses_keyword(&self, keyword: CardKeyword) -> bool {
+        self.keywords_in_use & keyword.bit() != 0
+    }
+
+    pub fn can_silence(&self) -> bool {
+        self.uses_keyword(CardKeyword::Silenced)
+    }
+
+    pub fn uses_trigger(&self, trigger: AbilityTrigger) -> bool {
+        self.triggers_in_use & trigger.bit() != 0
     }
 
     pub fn energy_of(&self, leader: &CardDef) -> i64 {
