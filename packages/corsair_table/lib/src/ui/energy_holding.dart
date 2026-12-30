@@ -198,8 +198,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     return null;
   }
 
-  void _point(PointerEvent event) =>
-      _pointer.value = (at: event.localPosition, isTouch: event.kind == .touch);
+  void _point(PointerEvent event) {
+    final wasTouch = _pointer.value.isTouch;
+    final isTouch = event.kind == .touch;
+    _pointer.value = (at: event.localPosition, isTouch: isTouch);
+    // The card below it looks different for a finger.
+    if (isTouch != wasTouch && _heldOver != null) setState(() {});
+  }
 
   /// A finger that is gone points at nothing, so what it held waits at the pool.
   void _lift(PointerEvent event) {

@@ -317,6 +317,27 @@ void main() {
     });
   }
 
+  testWidgets('a finger on the card that the mouse is on changes its look', (
+    tester,
+  ) async {
+    await show(tester, 6);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(cardOf(tester));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsOneWidget);
+    final finger = await tester.startGesture(cardOf(tester));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsNothing);
+    expect(find.byType(EnergyFill), findsOneWidget);
+    await finger.cancel();
+    await tester.pump();
+    await mouse.moveTo(cardOf(tester) + const Offset(1, 1));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsOneWidget);
+  });
+
   testWidgets('the pool is above the part of the screen that a phone keeps', (
     tester,
   ) async {
