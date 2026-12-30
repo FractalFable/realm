@@ -335,6 +335,8 @@
         "--tap",
         "corsair_energy_giving_chest",
         "--tap",
+        "corsair_energy_moves_deck",
+        "--tap",
         "corsair_settings_back",
         "--tap",
         "corsair_mode_both_sides_button",

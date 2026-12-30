@@ -100,6 +100,63 @@ class const EnergyPoolArt({
   );
 }
 
+/// Paints what [EnergyPoolArt] shows into [place], in gray if it [isGray].
+void paintEnergyPool(
+  Canvas canvas,
+  Rect place, {
+  required EnergyGiving look,
+  required int count,
+  required int total,
+  bool isGray = false,
+}) {
+  canvas
+    ..save()
+    ..translate(place.left, place.top);
+  if (isGray) {
+    canvas.saveLayer(
+      (Offset.zero & place.size).inflate(8),
+      Paint()..colorFilter = EnergyPieceArt._gray,
+    );
+  }
+  _PoolPainter(
+    look: look,
+    count: count,
+    total: total,
+  ).paint(canvas, place.size);
+  if (isGray) canvas.restore();
+  canvas.restore();
+}
+
+/// The colors of [paintBoom], from the top down.
+enum BoomColors(final List<Color> fill) {
+  fire([Color(0xFFE8261C), Color(0xFFFF8A1F), Color(0xFFFFD23C)]),
+  gold([Color(0xFFFFD23C), Color(0xFFFFD23C), Color(0xFFFFD23C)]),
+  gray([Color(0xFF8B8583), Color(0xFFB5AFAC), Color(0xFFD8D3D0)]),
+  ink([_ink, _ink, _ink]),
+}
+
+/// How large the letters of [paintBoom] are at a scale of 1.
+const boomSize = Size(175, 111);
+
+/// Paints the word of the first pool around [middle].
+void paintBoom(
+  Canvas canvas,
+  Offset middle,
+  double scale, {
+  BoomColors colors = .fire,
+}) {
+  final pen = _Pen(canvas);
+  pen.at(
+    middle,
+    scale,
+    () => pen.at(
+      const Offset(-96, -54),
+      1,
+      () => pen.letters(1, fill: colors.fill),
+    ),
+  );
+}
+
 /// One Energy of a pool.
 class const EnergyPieceArt({
   required final EnergyGiving look,
@@ -437,7 +494,12 @@ class _Pen(final Canvas canvas) {
   }
 
   /// The word for a loud bang in a manga, filled up to [part] from below.
-  void letters(double part, {Color empty = const Color(0xFF4A3230)}) {
+  void letters(
+    double part, {
+    Color empty = const Color(0xFF4A3230),
+    List<Color>? fill,
+  }) {
+    final colors = fill ?? BoomColors.fire.fill;
     const word =
         'M17 15L36 11 34 95 17 99zM37 39L60 54 52 72 36 61z'
         'M45 14L54 11 61 29 52 33zM61 10L70 7 77 25 68 29z'
@@ -453,14 +515,8 @@ class _Pen(final Canvas canvas) {
       canvas
         ..save()
         ..clipPath(_pathOf(word))
-        ..drawRect(
-          Rect.fromLTRB(0, top, 190, 120),
-          Paint()..color = const Color(0xFFE8261C),
-        );
-      for (final (below, color) in const [
-        (8.0, Color(0xFFFF8A1F)),
-        (30.0, Color(0xFFFFD23C)),
-      ]) {
+        ..drawRect(Rect.fromLTRB(0, top, 190, 120), Paint()..color = colors[0]);
+      for (final (below, color) in [(8.0, colors[1]), (30.0, colors[2])]) {
         canvas
           ..save()
           ..translate(0, top + below);
