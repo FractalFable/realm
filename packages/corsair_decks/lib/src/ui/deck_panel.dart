@@ -14,6 +14,22 @@ import 'deck_card_tile.dart';
 import 'deck_color_visuals.dart';
 import 'deck_stats_panel.dart';
 
+bool _isRightSize(int total, GameRules rules) =>
+    total >= rules.minDeckSize && total <= rules.maxDeckSize;
+
+/// What keeps the deck from being legal, without a wrong number of cards. The
+/// number says that itself, and a message for it would move the deck while
+/// people add cards.
+List<DeckValidationIssue> deckIssuesBesideSize(
+  DeckBuilderReady state,
+  CardCatalog catalog,
+) => [
+  for (final issue in state.validationIssues)
+    if (_isRightSize(state.totalMainDeckCards, catalog.rules) ||
+        issue.code != .wrongMainDeckSize)
+      issue,
+];
+
 /// The open deck: its Leader, its cost curve, and all of its cards. Everything
 /// else about it is behind a button.
 class DeckPanel extends StatelessWidget {
@@ -60,15 +76,8 @@ class DeckPanel extends StatelessWidget {
     // A little less, or rounding puts the last one on the next line.
     final tileWidth = (room - _gap * (columns - 1)) / columns - 0.01;
 
-    final GameRules(:minDeckSize, :maxDeckSize) = catalog.rules;
     final total = state.totalMainDeckCards;
-    final isRightSize = total >= minDeckSize && total <= maxDeckSize;
-    // The number of cards says it itself when it is wrong. A message for it
-    // would move the deck while people add cards.
-    final issues = [
-      for (final issue in state.validationIssues)
-        if (isRightSize || issue.code != .wrongMainDeckSize) issue,
-    ];
+    final issues = deckIssuesBesideSize(state, catalog);
 
     return ListView(
       key: const ValueKey('corsair_decks_deck_panel'),
@@ -95,7 +104,7 @@ class DeckPanel extends StatelessWidget {
           size: _DeckSize(
             total: total,
             needed: catalog.rules.deckSizeLabel,
-            isRight: isRightSize,
+            isRight: _isRightSize(total, catalog.rules),
           ),
           counterCounts: computeDeckStats(state.entries, catalog).counterCounts,
           action: Semantics(

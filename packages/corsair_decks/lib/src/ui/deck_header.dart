@@ -8,6 +8,7 @@ import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
 import 'deck_card_face.dart';
 import 'deck_color_visuals.dart';
+import 'deck_panel.dart';
 import 'leave_deck_dialog.dart';
 
 /// Which deck is open, whether it is legal and saved, and what people can do
@@ -322,11 +323,11 @@ class _DeckPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final issues = state.validationIssues.length;
+    final issues = deckIssuesBesideSize(state, catalog).length;
     final statusColor = state.isLegal ? colors.inkSoft : colors.danger;
     final count = '${state.totalMainDeckCards}/${catalog.rules.deckSizeLabel}';
     final legality = switch (issues) {
-      0 => '$count Legal',
+      0 => state.isLegal ? '$count Legal' : count,
       1 => '$count, 1 issue',
       _ => '$count, $issues issues',
     };

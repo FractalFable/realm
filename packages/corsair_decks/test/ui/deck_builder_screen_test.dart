@@ -216,7 +216,7 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_pool_remove_EX01-002')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+    expect(find.text('49/50 · Not saved'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('corsair_decks_play_solo_button')),

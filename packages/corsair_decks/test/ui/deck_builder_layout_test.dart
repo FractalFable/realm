@@ -134,7 +134,7 @@ void main() {
 
     await tester.tap(_key('corsair_decks_pool_remove_EX01-002'));
     await tester.pumpAndSettle();
-    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+    expect(find.text('49/50 · Not saved'), findsOneWidget);
     expect(canSave(), isTrue);
 
     // The same cards in another order are no change.
@@ -166,7 +166,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_decks_deck_chip_starter-red'));
     await tester.pumpAndSettle();
-    expect(find.text('49/50, 1 issue · Not saved'), findsOneWidget);
+    expect(find.text('49/50 · Not saved'), findsOneWidget);
 
     await tester.tap(_key('corsair_decks_selector_strip'));
     await tester.pumpAndSettle();
