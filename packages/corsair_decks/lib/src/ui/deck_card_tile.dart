@@ -57,14 +57,19 @@ List<String> normalizedCardTraits(CardDefinition card) {
 }
 
 /// The whole picture of a card, and below it the buttons that change how many
-/// copies are in the deck. A tap on the picture shows everything about the card.
-class DeckCardTile extends StatelessWidget {
+/// copies are in the deck.
+///
+/// A click on the picture adds one copy, and one with the right button adds
+/// four. A long press shows everything about the card, and so does a button that
+/// is there while the mouse or the keyboard is on the picture.
+class DeckCardTile extends StatefulWidget {
   /// Creates a card tile for [card].
   const DeckCardTile({
     required this.card,
     required this.count,
     required this.maxCopies,
     required this.onAdd,
+    required this.onAddPlayset,
     required this.onRemove,
     super.key,
     this.art,
@@ -83,8 +88,11 @@ class DeckCardTile extends StatelessWidget {
   /// Maximum legal copies allowed for [CardDefinition.baseCardId].
   final int maxCopies;
 
-  /// Callback invoked when the user taps the `+` button.
+  /// Callback invoked when the user taps the `+` button or the picture.
   final VoidCallback onAdd;
+
+  /// Adds four copies, or as many as are still allowed.
+  final VoidCallback onAddPlayset;
 
   /// Callback invoked when the user taps the `-` button.
   final VoidCallback onRemove;
@@ -111,7 +119,28 @@ class DeckCardTile extends StatelessWidget {
   static const double controlsHeight = 48;
 
   @override
+  State<DeckCardTile> createState() => _DeckCardTileState();
+}
+
+class _DeckCardTileState extends State<DeckCardTile> {
+  bool _isPointedAt = false;
+  bool _hasFocus = false;
+
+  @override
   Widget build(BuildContext context) {
+    final DeckCardTile(
+      :card,
+      :count,
+      :maxCopies,
+      :onAdd,
+      :onAddPlayset,
+      :onRemove,
+      :art,
+      :isSmall,
+      :marksChosen,
+      :words,
+      :keyPrefix,
+    ) = widget;
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final status = deckCardCopyStatus(count: count, maxCopies: maxCopies);
     final isWrong = status == .overLimit || (status == .banned && count > 0);
@@ -139,21 +168,24 @@ class DeckCardTile extends StatelessWidget {
       isSmall: isSmall,
       keyPrefix: keyPrefix,
     );
-    final picture = Semantics(
-      identifier: '${keyPrefix}_details_${card.id}',
+    final pressable = Semantics(
+      identifier: '${keyPrefix}_card_${card.id}',
       label: [
         deckCardSummary(card, words),
         '$count of $maxCopies in the deck',
         ?warning,
       ].join(', '),
-      hint: 'Shows all of the card',
+      hint: 'Adds one to the deck. A long press shows all of the card',
       button: true,
       excludeSemantics: true,
-      onTap: () => _showDetails(context),
+      onTap: onAdd,
+      onLongPress: _showDetails,
       child: RealmPressable(
-        key: ValueKey('${keyPrefix}_details_${card.id}'),
+        key: ValueKey('${keyPrefix}_card_${card.id}'),
         corners: deckCardCorners,
-        onPressed: () => _showDetails(context),
+        onPressed: onAdd,
+        onSecondaryPressed: onAddPlayset,
+        onLongPress: _showDetails,
         child: DecoratedBox(
           key: ValueKey('${keyPrefix}_frame_${card.id}'),
           position: .foreground,
@@ -192,13 +224,40 @@ class DeckCardTile extends StatelessWidget {
       ),
     );
 
+    final picture = MouseRegion(
+      onEnter: (_) => setState(() => _isPointedAt = true),
+      onExit: (_) => setState(() => _isPointedAt = false),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (value) => setState(() => _hasFocus = value),
+        child: Stack(
+          fit: .expand,
+          children: [
+            pressable,
+            if (_isPointedAt || _hasFocus)
+              Align(
+                // Below the power, where a card has only its picture.
+                alignment: const Alignment(1, -0.7),
+                child: _DetailsButton(
+                  key: ValueKey('${keyPrefix}_details_${card.id}'),
+                  identifier: '${keyPrefix}_details_${card.id}',
+                  label: 'Show all of ${card.nameWithId}',
+                  onPressed: _showDetails,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
     return Column(
       crossAxisAlignment: .stretch,
       mainAxisSize: .min,
       children: [
         AspectRatio(aspectRatio: deckCardShape, child: picture),
         SizedBox(
-          height: controlsHeight,
+          height: DeckCardTile.controlsHeight,
           child: Row(
             mainAxisAlignment: .spaceBetween,
             children: [
@@ -240,13 +299,63 @@ class DeckCardTile extends StatelessWidget {
     );
   }
 
-  void _showDetails(BuildContext context) => showDeckCardDetails(
+  void _showDetails() => showDeckCardDetails(
     context,
-    words: words,
-    card: card,
-    traits: normalizedCardTraits(card),
-    art: art,
+    words: widget.words,
+    card: widget.card,
+    traits: normalizedCardTraits(widget.card),
+    art: widget.art,
   ).ignore();
+}
+
+/// Opens everything about a card, from on top of its picture.
+class _DetailsButton extends StatelessWidget {
+  const _DetailsButton({
+    required this.identifier,
+    required this.label,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String identifier;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      identifier: identifier,
+      child: RealmPressable.builder(
+        onPressed: onPressed,
+        builder: (context, states) => SizedBox.square(
+          dimension: 48,
+          child: Center(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: states.isEmpty ? colors.onNight : colors.brand,
+                    width: 2,
+                  ),
+                ),
+                color: colors.night,
+              ),
+              child: Padding(
+                padding: const .all(6),
+                child: Icon(
+                  RealmIcons.eye,
+                  size: 20,
+                  color: colors.onNight,
+                  semanticLabel: label,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// How many copies of a card are in the deck.

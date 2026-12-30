@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -277,9 +279,16 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
-  /// Adds one copy of [cardId] to the main deck, enforcing Leader color match
-  /// and max-copies-per-baseCardId limits with user-facing feedback.
-  void addCard(String cardId) {
+  /// Adds [copies] of [cardId] to the main deck, or as many of them as are
+  /// still allowed, enforcing Leader color match and max-copies-per-baseCardId
+  /// limits with user-facing feedback.
+  void addCard(String cardId, {int copies = 1}) {
+    assert(copies > 0, 'Use removeCard to take cards out.');
+    // Or the same refusal again would be no change, and nobody would see it.
+    if (state case final DeckBuilderReady ready
+        when ready.statusMessage != null) {
+      emit(ready.copyWith(statusMessage: () => null));
+    }
     if (state case final DeckBuilderReady ready) {
       final normalized = cardId.trim().toUpperCase();
       final card = catalog[normalized];
@@ -350,16 +359,17 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return;
       }
 
+      final added = math.min(copies, maxAllowed - currentBaseCopies);
       final nextEntries = List<DeckEntry>.of(ready.entries);
       final existingIndex = nextEntries.indexWhere((e) => e.cardId == card.id);
       if (existingIndex >= 0) {
         final existing = nextEntries[existingIndex];
         nextEntries[existingIndex] = DeckEntry(
           cardId: existing.cardId,
-          count: existing.count + 1,
+          count: existing.count + added,
         );
       } else {
-        nextEntries.add(DeckEntry(cardId: card.id, count: 1));
+        nextEntries.add(DeckEntry(cardId: card.id, count: added));
       }
 
       final issues = _validate(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -100,6 +101,25 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(presses, 3);
+  });
+
+  testWidgets('a right click does its own thing, and is heard', (tester) async {
+    final done = <String>[];
+    await pump(
+      tester,
+      PressListener(
+        onPress: () => done.add('sound'),
+        child: RealmPressable(
+          onPressed: () => done.add('left'),
+          onSecondaryPressed: () => done.add('right'),
+          child: const Text('Card'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Card'), buttons: kSecondaryButton);
+    expect(done, ['sound', 'right']);
+    await tester.tap(find.text('Card'));
+    expect(done, ['sound', 'right', 'sound', 'left']);
   });
 
   testWidgets('a control without an action is off, and says so', (

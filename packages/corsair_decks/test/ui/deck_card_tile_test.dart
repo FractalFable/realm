@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,7 @@ void main() {
     required int count,
     required int maxCopies,
     VoidCallback? onAdd,
+    VoidCallback? onAddPlayset,
     VoidCallback? onRemove,
     DeckArtBuilder? art,
     double width = 200,
@@ -76,6 +78,7 @@ void main() {
                   count: count,
                   maxCopies: maxCopies,
                   onAdd: onAdd ?? () {},
+                  onAddPlayset: onAddPlayset ?? () {},
                   onRemove: onRemove ?? () {},
                   art: art,
                   isSmall: isSmall,
@@ -313,9 +316,79 @@ void main() {
       }
     });
 
+    testWidgets('a click adds one, a right click four, a long press shows it', (
+      tester,
+    ) async {
+      final added = <int>[];
+      await pumpTile(
+        tester,
+        card: fullCard(),
+        count: 0,
+        maxCopies: 4,
+        onAdd: () => added.add(1),
+        onAddPlayset: () => added.add(4),
+      );
+      final details = find.byKey(const ValueKey('corsair_decks_card_details'));
+      await tester.tap(part('card_EX-001'));
+      await tester.tap(part('card_EX-001'));
+      expect(added, [1, 1]);
+      await tester.tap(part('card_EX-001'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(added, [1, 1, 4]);
+      expect(details, findsNothing);
+      await tester.longPress(part('card_EX-001'));
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget);
+      expect(added, [1, 1, 4]);
+    });
+
+    testWidgets('has a button for all of the card under the mouse', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      var adds = 0;
+      await pumpTile(
+        tester,
+        card: fullCard(),
+        count: 0,
+        maxCopies: 4,
+        width: 104,
+        isSmall: true,
+        onAdd: () => adds++,
+      );
+      expect(part('details_EX-001'), findsNothing);
+      final mouse = await tester.createGesture(kind: .mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(part('card_EX-001')));
+      await tester.pumpAndSettle();
+      expect(part('details_EX-001'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await tester.tap(part('details_EX-001'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('corsair_decks_card_details')),
+        findsOneWidget,
+      );
+      expect(adds, 0);
+      semantics.dispose();
+    });
+
     testWidgets('opens everything about the card by keyboard', (tester) async {
-      await pumpTile(tester, card: fullCard(), count: 4, maxCopies: 4);
+      var adds = 0;
+      await pumpTile(
+        tester,
+        card: fullCard(),
+        count: 3,
+        maxCopies: 4,
+        onAdd: () => adds++,
+      );
       Focus.of(tester.element(find.text('Harbor Vanguard'))).requestFocus();
+      await tester.pumpAndSettle();
+      expect(part('details_EX-001'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(adds, 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
