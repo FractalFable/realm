@@ -137,8 +137,14 @@ fn main() {
             step_of_match = 0;
             name = format!("match {} (seed {})", line["match"], line["seed"]);
             let decks = [DeckList::from_json(obj(&line["p1Deck"])), DeckList::from_json(obj(&line["p2Deck"]))];
+            let seat_terms = |seat: &str| {
+                let of = line.get("terms").and_then(|terms| terms.get(seat)).and_then(|of| of.as_object());
+                let number = |key: &str| of.and_then(|of| of.get(key)).and_then(|n| n.as_i64()).unwrap_or(0);
+                SeatTerms { extra_cards: number("extraCards"), extra_energy: number("extraEnergy"), more_energy: number("moreEnergy") }
+            };
+            let terms = [seat_terms("p1"), seat_terms("p2")];
             let made = catch_unwind(AssertUnwindSafe(|| {
-                engine.create_match(&format!("m{}", line["match"]), [&decks[0], &decks[1]], req_int(line, "seed"), [SeatTerms::default(); 2])
+                engine.create_match(&format!("m{}", line["match"]), [&decks[0], &decks[1]], req_int(line, "seed"), terms)
             }));
             state = match made {
                 Ok(Ok(made)) => match difference(&line["state"], &made.dump(&catalog, writes_log), "state") {
