@@ -257,10 +257,16 @@ void main() {
           await expectLater(tester, meetsGuideline(textContrastGuideline));
         }
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        // The cards of a hand lie on each other, and their names are numbers.
+        // The cards of a hand lie on each other.
+        final inHand = {
+          for (final tile in tester.widgetList<BoardCardTile>(
+            find.byType(BoardCardTile),
+          ))
+            if (!tile.inPlay) tile.definition.name,
+        };
         expect(
           (await controlsOutOfReach(tester.pumpAndSettle))
-              .where((name) => int.tryParse(name) == null),
+              .where((name) => !inHand.contains(name)),
           isEmpty,
         );
         await tap(tester, button);

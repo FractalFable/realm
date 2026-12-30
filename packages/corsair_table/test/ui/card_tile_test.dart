@@ -99,7 +99,6 @@ void main() {
           BoardCardTile(
             definition: baseChar,
             words: const GameWords(),
-            // A printed card has its cost on the picture already.
             artBuilder: (_, _, _) => const SizedBox.expand(),
             effectiveCost: cost,
             dimmed: true,
@@ -110,7 +109,11 @@ void main() {
         );
         await show();
         expect(_key('corsair_tile_dimmed'), findsOneWidget);
-        expect(_key('corsair_tile_cost_pill'), findsNothing);
+        // One that can be paid has the usual color.
+        expect(
+          _statPillDecoration(tester, 'corsair_tile_cost_pill').color,
+          RealmColors.of(Color(seed), brightness).surface,
+        );
         expect(
           find.bySemanticsLabel(RegExp('not playable now')),
           findsOneWidget,
@@ -150,7 +153,7 @@ void main() {
       expect(find.text('↑'), findsNothing);
       expect(
         _statPillDecoration(tester, 'corsair_tile_cost_pill').color,
-        colors.sunken,
+        colors.surface,
       );
 
       // Lowered cost.
@@ -549,31 +552,76 @@ void main() {
     expect(find.text('+10'), findsOneWidget);
   });
 
-  testWidgets('nothing covers a picture but what differs from the card', (
+  testWidgets('the cost and the power are on every card at all times', (
     tester,
   ) async {
-    Future<void> show({int? power, bool inPlay = false, int? cost}) =>
-        _pumpTile(
-          tester,
-          BoardCardTile(
-            definition: baseChar,
-            words: const GameWords(),
-            artBuilder: (_, _, _) => const SizedBox.expand(),
-            effectivePower: power,
-            effectiveCost: cost,
-            inPlay: inPlay,
-            highlighted: true,
-            cue: .play,
+    CardDefinition other(CardType type, {int? cost}) => CardDefinition(
+      id: 'TEST-${type.name}',
+      name: 'Example Other',
+      type: type,
+      colors: const {.red},
+      cost: cost,
+    );
+    Widget picture(BuildContext _, CardDefinition _, Widget _) =>
+        const SizedBox.expand();
+    final cards = [
+      (baseChar, ['4', '5000']),
+      (leader, ['${leader.power}']),
+      (other(.event, cost: 0), ['0']),
+      (other(.stage, cost: 3), ['3']),
+    ];
+    for (final (card, numbers) in cards) {
+      void expectNumbers(String where) => expect(
+        tester.widgetList<Text>(find.byType(Text)).map((text) => text.data),
+        numbers,
+        reason: '${card.type.name} $where',
+      );
+      // Whatever can be done with it.
+      for (final inPlay in [true, false]) {
+        for (final (highlighted, dimmed) in [
+          (false, false),
+          (true, false),
+          (false, true),
+        ]) {
+          await _pumpTile(
+            tester,
+            BoardCardTile(
+              definition: card,
+              words: const GameWords(),
+              artBuilder: picture,
+              inPlay: inPlay,
+              highlighted: highlighted,
+              dimmed: dimmed,
+              cue: .play,
+            ),
+          );
+          expectNumbers('inPlay: $inPlay, $highlighted, $dimmed');
+        }
+      }
+      await _pumpTile(
+        tester,
+        LargeCard(
+          definition: card,
+          words: const GameWords(),
+          width: 240,
+          artBuilder: picture,
+        ),
+      );
+      expectNumbers('large');
+      // On top of the trash, and in Life that is face up.
+      await _pumpTile(
+        tester,
+        CardArtScope(
+          builder: picture,
+          child: SizedBox(
+            width: 60,
+            height: 84,
+            child: CardFace(card: card, isMine: true, words: const GameWords()),
           ),
-        );
-    await show();
-    expect(find.byType(Text), findsNothing);
-    await show(cost: 2);
-    expect(find.text('2'), findsOneWidget);
-    // In play, everybody has to see the power from afar.
-    await show(inPlay: true);
-    expect(find.text('5000'), findsOneWidget);
-    expect(find.byType(Text), findsOneWidget);
+        ),
+      );
+      expectNumbers('small');
+    }
   });
 
   testWidgets('the strip in the colors of the card can be seen', (
@@ -1068,7 +1116,8 @@ void main() {
 
       // An effect that takes the upgrade back makes the picture right.
       await _pumpTile(tester, inHand(better, cost: 4));
-      expect(_key('corsair_tile_cost_pill'), findsNothing);
+      expect(within('corsair_tile_cost_pill', '4'), findsOneWidget);
+      expect(within('corsair_tile_cost_pill', '↓'), findsNothing);
     });
 
     testWidgets('has its name and numbers on a drawing of the player', (
@@ -1084,7 +1133,7 @@ void main() {
       final number = CardPictures.numberOf(baseChar);
       await pictures.add(number, Uint8List(1));
       await pump(inHand(baseChar));
-      expect(_key('corsair_tile_cost_pill'), findsNothing);
+      expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
       expect(_key('corsair_tile_true_text'), findsNothing);
 
       pictures.mark(number, isMarked: true);
@@ -1181,7 +1230,6 @@ void main() {
       Future<void> pump(Widget tile) =>
           _pumpTile(tester, CardPicturesScope(pictures: pictures, child: tile));
       void expectWords(Matcher matcher) {
-        expect(_key('corsair_tile_cost_pill'), matcher);
         expect(_key('corsair_tile_changed_counter_pill'), matcher);
         expect(_key('corsair_tile_true_text'), matcher);
       }

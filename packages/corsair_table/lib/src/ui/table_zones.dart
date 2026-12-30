@@ -6,7 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../look/design_paint.dart';
 import '../look/player_looks.dart';
-import 'card_art.dart';
 import 'card_sign.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';
@@ -306,8 +305,8 @@ class const EnergyToken({
   }
 }
 
-/// One side of a small card: the picture of [card], or a card back. A card with
-/// something that its picture does not say looks as it does in play.
+/// One side of a small card: a card back, or [card] with the same numbers as in
+/// play.
 class const CardFace({
   /// Whether it belongs to the side at the bottom of the table. Each side has
   /// its own sleeves.
@@ -331,13 +330,18 @@ class const CardFace({
   Widget build(BuildContext context) {
     final colors = context.colors;
     final corners = BorderRadius.circular(8);
-    if (card case final card? when LargeCard.saysMore(context, card)) {
-      // Its frame is its edge, and shines beyond it.
+    if (card case final card?) {
+      // A custom frame is the edge, and shines beyond it.
       return Container(
         foregroundDecoration: isMarked
             ? BoxDecoration(
                 borderRadius: corners,
                 border: Border.all(color: colors.brand, width: 2),
+              )
+            : card.changes == null
+            ? BoxDecoration(
+                borderRadius: corners,
+                border: Border.all(color: colors.lineStrong),
               )
             : null,
         // The pile or the Life says what it is.
@@ -370,15 +374,13 @@ class const CardFace({
         ),
       ),
       decoration: BoxDecoration(color: back, borderRadius: corners),
-      child: switch (card) {
-        final card? => CardArt(card: card),
-        null when sleeve != null => DesignPaint(
-          design: sleeve,
-          kind: .sleeve,
-          fallback: Center(child: plainBack),
-        ),
-        null => plainBack,
-      },
+      child: sleeve == null
+          ? plainBack
+          : DesignPaint(
+              design: sleeve,
+              kind: .sleeve,
+              fallback: Center(child: plainBack),
+            ),
     );
   }
 }

@@ -382,8 +382,6 @@ class BoardCardTile extends StatelessWidget {
                                             ? 0
                                             : counter,
                                         hasTrigger: !inPlay && hasTrigger,
-                                        showsCost: !marks.showsCost,
-                                        showsPower: !marks.showsPower,
                                         showsLife: !marks.showsLife,
                                       ),
                                     ),
@@ -596,7 +594,7 @@ class const _PointerRing({
   }
 }
 
-/// The numbers and words of a card that its picture does not have.
+/// The cost and power of a card, and what else its picture does not have.
 class _Marks {
   _Marks({
     required this.definition,
@@ -647,15 +645,10 @@ class _Marks {
   late final bool powerModified =
       power != null && printed.power != null && power != printed.power;
 
-  late final bool showsCost =
-      definition.type != .leader &&
-      cost != null &&
-      (costModified || lacksEnergy || pictured != null || isBare);
-
-  // In play, the number that counts is always in the same corner. A card in the
-  // hand has only what differs from the printed one.
-  late final bool showsPower =
-      power != null && (inPlay || powerModified || pictured != null || isBare);
+  // The cost and the power are on every card in the same corners, also where
+  // they are what is printed: numbers on only some cards look like a mistake.
+  late final bool showsCost = definition.type != .leader && cost != null;
+  late final bool showsPower = power != null;
 
   late final bool showsCounter =
       !inPlay &&
@@ -741,8 +734,8 @@ class _Marks {
   ];
 }
 
-/// What the picture of a card does not say, on top of it: changed numbers, new
-/// keywords and abilities, and printed ones that are not true. The name of the
+/// The cost and power of a card on top of its picture, and what that does not
+/// say: other changed numbers, new keywords and abilities, and printed ones that are not true. The name of the
 /// card is there, too, if the picture is that of another one.
 class CardMarks extends StatelessWidget {
   const CardMarks._(
@@ -832,6 +825,9 @@ class CardMarks extends StatelessWidget {
     final inset = definition.changes == null
         ? DrawnCard.inset
         : CustomFrameShape.overlapFor(width);
+    // The words stop growing on a very large card, but what covers the printed
+    // numbers does not.
+    final growth = math.max<double>(1, width / 110 / scale);
     // Below the numbers in the corners, which stay where they cover printed ones.
     final pills = [
       if (_marks.showsCounter && !hasCounterMark)
@@ -909,7 +905,7 @@ class CardMarks extends StatelessWidget {
                         printed: printed.cost,
                         isLowGood: true,
                         isRefused: _marks.lacksEnergy,
-                        fontSize: 14,
+                        fontSize: 14 * growth,
                         covers: Size(width * 0.2, width * 0.16),
                       )
                     else if (_marks.showsLife)
@@ -920,8 +916,8 @@ class CardMarks extends StatelessWidget {
                         value: definition.life!,
                         printed: printed.life,
                       )
-                    else if (cost != null || definition.type == .leader)
-                      // The printed number stays free.
+                    else if (definition.type == .leader)
+                      // The printed Life stays free.
                       SizedBox(height: math.max(width * 0.16, 20 * scale)),
                     if (explained.isEmpty && !hasCounterMark) ...pills,
                   ],
@@ -934,7 +930,7 @@ class CardMarks extends StatelessWidget {
                             : null,
                         value: power!,
                         printed: printed.power,
-                        fontSize: 16,
+                        fontSize: 16 * growth,
                         // The printed number, which is longer on some other cards.
                         covers: pictured == null
                             ? Size(width * 0.38, width * 0.12)
@@ -1224,10 +1220,6 @@ class const LargeCard({
   final Set<CardKeyword> grantedKeywords = const {},
   super.key,
 }) extends StatelessWidget {
-  /// Whether [card] has a frame or marks, so that its picture is not enough.
-  static bool saysMore(BuildContext context, CardDefinition card) =>
-      card.changes != null || _Marks._isBare(context, card);
-
   @override
   Widget build(BuildContext context) {
     final marks = _Marks(
@@ -1272,8 +1264,6 @@ class const LargeCard({
                           words: words,
                           counter: marks.showsCounter ? 0 : definition.counter,
                           hasTrigger: definition.hasLifeTrigger,
-                          showsCost: !marks.showsCost,
-                          showsPower: !marks.showsPower,
                           showsLife: !marks.showsLife,
                         ),
                       ),
@@ -1334,16 +1324,14 @@ class const CardTilt({
 }
 
 /// A whole card, drawn from what is known about it, for all that have no
-/// picture. Its numbers are where a printed card has them.
+/// picture. Its cost and power are in the [CardMarks] above it.
 class const DrawnCard({
   required final CardDefinition definition,
   required final GameWords words,
   required final int counter,
   required final bool hasTrigger,
 
-  /// Whether its cost, power, and Life are on it, or on something above it.
-  final bool showsCost = true,
-  final bool showsPower = true,
+  /// Whether its Life is on it, or on something above it.
   final bool showsLife = true,
   super.key,
 }) extends StatelessWidget {
@@ -1354,7 +1342,7 @@ class const DrawnCard({
   Widget build(BuildContext context) {
     final colors = context.colors;
     final texts = context.texts;
-    final CardDefinition(:keywords, :cost, :power, :type) = definition;
+    final CardDefinition(:keywords, :type) = definition;
     final below = [
       if (type == .event || type == .stage)
         Text(
@@ -1404,24 +1392,9 @@ class const DrawnCard({
                               '${definition.life ?? 0}',
                           background: colors.leafSoft,
                           foreground: colors.onLeafSoft,
-                        )
-                      else if (cost != null && showsCost && type != .leader)
-                        _StatPill(
-                          key: const ValueKey('corsair_tile_cost_pill'),
-                          label: '$cost',
-                          background: colors.sunken,
-                          foreground: colors.ink,
                         ),
                     ],
-                    right: [
-                      if (power != null && type != .stage && showsPower)
-                        _StatPill(
-                          label: '$power',
-                          background: colors.surface,
-                          foreground: colors.ink,
-                          fontSize: 14,
-                        ),
-                    ],
+                    right: const [],
                   ),
                 ),
               ],
