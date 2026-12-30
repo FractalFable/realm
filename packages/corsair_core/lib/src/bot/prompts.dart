@@ -119,7 +119,7 @@ extension _BotPrompts on SoloBot {
     if (trigger.saves case final saved?
         when (trigger.trigger == .insteadOfKo ||
                 trigger.trigger == .insteadOfLeaving) &&
-            state.stayingAfter(trigger, catalog).isEmpty) {
+            GameEngine(catalog).stayingAfter(state, trigger).isEmpty) {
       return ConfirmAbilityAction(
         use:
             // Nothing else is worth paying for that.

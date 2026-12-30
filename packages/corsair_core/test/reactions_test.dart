@@ -143,6 +143,26 @@ final _catalog = CardCatalog.fromManifest(
         ],
         'effects': _draw,
       }),
+      _card('DOUBLE', {
+        'trigger': 'insteadOfLeaving',
+        'watch': _own,
+        'optional': true,
+        'costs': [
+          {'kind': 'trashSelf'},
+          {'kind': 'moveCards', 'target': _own, 'to': 'deckBottom', 'count': 1},
+        ],
+      }),
+      _card('HUNTER', {
+        'trigger': 'insteadOfLeaving',
+        'watch': _own,
+        'optional': true,
+        'costs': [
+          {'kind': 'koCards', 'target': _own, 'count': 1},
+        ],
+      }),
+      _card('STEADY', null, {
+        'keywords': ['steadfast'],
+      }),
       _card('SURVIVOR', {
         'trigger': 'insteadOfLeaving',
         'optional': true,
@@ -661,10 +681,10 @@ void main() {
           asked = _choose(asked, [on]);
         }
         final prompt = asked.pendingPrompt! as ConfirmAbilityPrompt;
-        final staying = asked.stayingAfter(prompt.trigger, _catalog);
+        final staying = _engine.stayingAfter(asked, prompt.trigger);
         // The page of the player works it out from what it sees.
         expect(
-          projectGameState(asked, .p2).stayingAfter(prompt.trigger, _catalog),
+          _engine.stayingAfter(projectGameState(asked, .p2), prompt.trigger),
           staying,
         );
         return staying;
@@ -674,6 +694,10 @@ void main() {
       expect(staying('SMASHER', ['SHIELD']), isEmpty);
       expect(staying('LIFTER', ['SWAPPER']), isEmpty);
       expect(staying('LIFTER', ['SWAPPER', 'PLAIN'], 'swapper'), ['swapper']);
+      // It is trashed first, so only the other one can go to the deck.
+      expect(staying('SMASHER', ['DOUBLE', 'PLAIN'], 'plain'), isEmpty);
+      // An effect cannot K.O. it, so it cannot pay with that.
+      expect(staying('LIFTER', ['HUNTER', 'STEADY'], 'hunter'), isEmpty);
     });
 
     test('a waiting question keeps all that it saves when it is stored', () {

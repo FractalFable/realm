@@ -646,6 +646,45 @@ class const GameEngine(
     };
   }
 
+  /// The cards that [trigger] saves, without those that have to leave play to
+  /// pay for it because no other card can. Empty if it only lets cards leave in
+  /// another way.
+  List<String> stayingAfter(MatchView state, PendingTrigger trigger) {
+    final source =
+        state.findInPlay(trigger.sourceInstanceId)?.$2 ??
+        _sourceOutOfPlay(trigger);
+    final leaving = <String>{};
+    for (final cost in trigger.costs) {
+      switch (cost) {
+        case TrashSelfCost():
+          leaving.add(source.instanceId);
+        case CardsCost(
+              kind: .moveCards || .koCards,
+              :final step,
+              :final target,
+              :final count,
+            )
+            when target.zones.every((zone) => zone.isInPlay):
+          final payers = _payable(
+            state,
+            trigger.controller,
+            source,
+            trigger.costs,
+            step,
+          );
+          if (payers.length <= count) {
+            leaving.addAll(payers);
+          }
+        default:
+          break;
+      }
+    }
+    return [
+      for (final id in trigger.allSaved)
+        if (!leaving.contains(id)) id,
+    ];
+  }
+
   /// Enumerates representative legal actions for [actor] in [state] (used for
   /// UI highlighting, AI bots, and deterministic fuzz tests).
   List<GameAction> legalActions(GameState state, PlayerSeat actor) {

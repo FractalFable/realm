@@ -389,16 +389,25 @@ _Status _statusOf(
       return (_whichFirst, [if (canRefuseAny) _skipAllButton(context)]);
     case ConfirmAbilityPrompt(:final trigger):
       final card = catalog.require(trigger.sourceCardId).nameWithId;
-      final saved = [
-        for (final id in active.projectedState.stayingAfter(trigger, catalog))
+      List<String> named(List<String> ids) => [
+        for (final id in ids)
           if (active.projectedState.findInPlay(id) case (_, final card))
             catalog.require(card.cardId).nameWithId,
       ];
+      final saved = named(
+        GameEngine(catalog).stayingAfter(active.projectedState, trigger),
+      );
       return (
         trigger.saves == null
             ? 'Use the ability of $card?'
-            : saved.isEmpty
+            : saved.isEmpty &&
+                  trigger.savesToo.isEmpty &&
+                  trigger.saves == trigger.sourceInstanceId
             ? 'Let $card leave play by its own ability instead?'
+            : saved.isEmpty
+            ? 'Use the ability of $card to let '
+                  '${_listed(named(trigger.allSaved))} leave play in another '
+                  'way?'
             : switch (trigger.trigger) {
                 .insteadOfDamage =>
                   'Use the ability of $card and take no damage?',
