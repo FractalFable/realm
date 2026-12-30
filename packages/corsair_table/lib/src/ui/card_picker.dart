@@ -33,6 +33,12 @@ class const CardPanel({
   final bool isLow = false,
   super.key,
 }) extends StatefulWidget {
+  /// How much wider it is than the room of its cards.
+  static const sides = 32.0;
+
+  /// The width that the title and the buttons need, before the text is scaled.
+  static const leastWidth = 560.0;
+
   @override
   State<CardPanel> createState() => _CardPanelState();
 }
@@ -97,7 +103,7 @@ class _CardPanelState extends State<CardPanel> {
         ),
       );
     }
-    Widget panel(BuildContext context) => DecoratedBox(
+    Widget panel(BuildContext context, {required bool isTight}) => DecoratedBox(
       key: const ValueKey('corsair_card_panel'),
       decoration: BoxDecoration(
         color: widget.isLow ? InkColors.ink : colors.ground,
@@ -107,7 +113,9 @@ class _CardPanelState extends State<CardPanel> {
             : null,
       ),
       child: Padding(
-        padding: _padding.copyWith(top: 6),
+        padding: isTight
+            ? _padding.copyWith(top: 6)
+            : const .fromLTRB(CardPanel.sides / 2, 14, CardPanel.sides / 2, 8),
         child: Column(
           crossAxisAlignment: .stretch,
           mainAxisSize: .min,
@@ -135,7 +143,15 @@ class _CardPanelState extends State<CardPanel> {
               ],
             ),
             ?CoachOnPanel.of(context),
-            if (widget.isLow) widget.child else Expanded(child: widget.child),
+            if (widget.isLow)
+              widget.child
+            else
+              Expanded(
+                child: Padding(
+                  padding: .only(top: isTight ? 0 : 12),
+                  child: widget.child,
+                ),
+              ),
             _buttons([toggle, ...widget.actions]),
           ],
         ),
@@ -143,7 +159,16 @@ class _CardPanelState extends State<CardPanel> {
     );
     final waiting = WaitingRing(
       // On ink where it is seen on the table, as all that is beside the cards.
-      child: widget.isLow ? InkTheme(builder: panel) : Builder(builder: panel),
+      child: widget.isLow
+          ? InkTheme(builder: (context) => panel(context, isTight: true))
+          // Where there is room, the title is away from the frame and from the
+          // glow of the cards. A phone needs all of it for the cards.
+          : LayoutBuilder(
+              builder: (context, room) => panel(
+                context,
+                isTight: room.maxHeight < 400 || room.maxWidth < 550,
+              ),
+            ),
     );
     return widget.isLow ? _place(waiting) : waiting;
   }
@@ -262,6 +287,10 @@ class const CardPicker({
   final Set<String> ideaCards = const {},
   super.key,
 }) extends StatefulWidget {
+  /// How high the text of a card is, before it is scaled. Where the first tap
+  /// takes a card, only those that cannot be taken are read there.
+  static double textHeight({required bool isOneTap}) => isOneTap ? 40 : 60;
+
   @override
   State<CardPicker> createState() => _CardPickerState();
 }
@@ -399,7 +428,8 @@ class _CardPickerState extends State<CardPicker> {
           ),
           // Always as high, so that the cards stay where they are.
           SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(60),
+            height: MediaQuery.textScalerOf(context)
+                .scale(CardPicker.textHeight(isOneTap: _isOneTap)),
             child: SingleChildScrollView(
               child: read == null
                   ? _isOneTap

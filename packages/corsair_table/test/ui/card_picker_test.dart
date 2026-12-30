@@ -571,6 +571,109 @@ void main() {
     }
   });
 
+  GameState searchOf(int count) {
+    final cards = [
+      for (var i = 0; i < count; i++)
+        CardInstance(instanceId: 'r$i', cardId: revealed[i % 5].cardId),
+    ];
+    return start.copyWith(
+      pendingPrompt: SelectFromRevealedPrompt(
+        player: .p1,
+        sourceInstanceId: leader,
+        revealedCards: cards,
+        eligibleInstanceIds: [for (final c in cards) c.instanceId],
+      ),
+    );
+  }
+
+  for (final size in const [Size(1920, 1009), Size(1366, 768)]) {
+    testWidgets('the panel is as wide as its cards at $size', (tester) async {
+      final widths = <int, double>{};
+      for (final count in [1, 2, 3, 5, 7, 8, 10, 14, 30]) {
+        await show(tester, searchOf(count), size: size);
+        final panel = tester.getRect(_key('corsair_card_panel'));
+        final cards = [
+          for (var i = 0; i < count; i++)
+            tester.getRect(_key('corsair_pick_r$i')),
+        ];
+        final all = cards.reduce((a, b) => a.expandToInclude(b));
+        widths[count] = cards.first.width;
+        final reason = '$count cards: $all in $panel';
+        expect(panel.expandToInclude(all), panel, reason: reason);
+        expect(panel.center.dx, closeTo(all.center.dx, 1), reason: reason);
+        // The title and the buttons need some width, too.
+        final needed = all.width + 32 < 560 ? 560 : all.width + 32;
+        expect(panel.width, closeTo(needed, 48), reason: reason);
+        expect(panel.width, greaterThanOrEqualTo(560), reason: reason);
+        // The title is away from the frame and from the cards.
+        final title = tester.getRect(_key('corsair_prompt_step_title'));
+        expect(title.top - panel.top, greaterThan(12), reason: reason);
+        expect(all.top - title.bottom, greaterThan(16), reason: reason);
+        // No row of buttons far below them.
+        final buttons = tester.getRect(_key('corsair_take_none'));
+        expect(buttons.top - all.bottom, lessThan(110), reason: reason);
+      }
+      // The fewer they are, the larger. Many get the whole height instead.
+      expect(widths[1], greaterThanOrEqualTo(widths[2]!));
+      expect(widths[2], greaterThanOrEqualTo(widths[3]!));
+      expect(widths[3], greaterThan(widths[5]!));
+    });
+  }
+
+  for (final size in const [Size(390, 844), Size(844, 390)]) {
+    for (final (name, state) in [('cards', search), ('a question', trigger)]) {
+      testWidgets('$name keep the room of a phone at $size', (tester) async {
+        await show(tester, state, size: size);
+        final panel = tester.getRect(_key('corsair_card_panel'));
+        final title = tester.getRect(
+          // The bar of a phone has one, too.
+          find.descendant(
+            of: _key('corsair_card_panel'),
+            matching: _key('corsair_prompt_step_title'),
+          ),
+        );
+        expect(title.top - panel.top, lessThan(14));
+        // Sideways, the column beside the table takes the rest.
+        if (state == search) {
+          expect(panel.width, greaterThan(size.width * 0.7));
+        }
+      });
+    }
+  }
+
+  testWidgets('a question on a monitor keeps its size', (tester) async {
+    await show(tester, trigger, size: const Size(1920, 1009));
+    final panel = tester.getRect(_key('corsair_card_panel'));
+    final title = tester.getRect(_key('corsair_prompt_step_title'));
+    expect(panel.width, lessThanOrEqualTo(680));
+    expect(title.top - panel.top, lessThan(14));
+  });
+
+  for (final count in [1, 3, 5, 14]) {
+    testWidgets('$count cards and the buttons fit with large text', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await show(tester, searchOf(count), size: const Size(1920, 1009));
+      final panel = tester.getRect(_key('corsair_card_panel'));
+      for (final key in [
+        'corsair_take_none',
+        'corsair_panel_toggle',
+        for (var i = 0; i < count; i++) 'corsair_pick_r$i',
+      ]) {
+        expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+        final place = tester.getRect(_key(key));
+        expect(panel.expandToInclude(place), panel, reason: key);
+      }
+    });
+  }
+
+  testWidgets('the table beside a narrow panel can be used', (tester) async {
+    await show(tester, searchOf(3), size: const Size(1920, 1009));
+    expect(_key('corsair_card_$leader').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('a card of a panel gets large on top of the panel', (
     tester,
   ) async {
