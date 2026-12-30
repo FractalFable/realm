@@ -4,7 +4,8 @@ import 'package:flutter/widgets.dart';
 typedef PowerTones = (Color deep, Color body, Color light);
 
 /// A power that something can look and move like, such as the border of a card.
-/// Each has its own colors.
+/// Each has its own colors. The names are kept on the device and sent to others,
+/// so they stay as they are.
 enum Power {
   fire('Fire', (Color(0xFFD01A0A), Color(0xFFFF6A14), Color(0xFFFFD04A))),
   magma('Magma', (Color(0xFF5A0F08), Color(0xFFE8380C), Color(0xFFFFB02E))),
@@ -45,6 +46,8 @@ enum Power {
   new(this.label, this.colors);
 
   final String label;
+
+  /// The colors that it has by itself.
   final PowerTones colors;
 
   /// The dark around everything that is drawn.

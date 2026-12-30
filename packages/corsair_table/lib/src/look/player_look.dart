@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'border_look.dart';
 import 'power.dart';
 
 /// What a design is for.
@@ -157,9 +158,8 @@ enum ArrowColor {
   final Color light;
 }
 
-/// How everything glows that waits for the player. The first one is how the app
-/// comes.
-enum GlowStyle(final String label) {
+/// How a border glows. The first one is how the app comes.
+enum GlowStyle(final String label, [final Power? power]) {
   /// Lights that run around it.
   lights('Running lights'),
 
@@ -168,6 +168,26 @@ enum GlowStyle(final String label) {
 
   /// Rings of light, stars, and a gleam.
   waves('Waves and stars'),
+
+  fire('Fire', .fire),
+  magma('Magma', .magma),
+  lightning('Lightning', .lightning),
+  ice('Ice', .ice),
+  smoke('Smoke', .smoke),
+  sand('Sand', .sand),
+  water('Water', .water),
+  darkness('Darkness', .darkness),
+  poison('Poison', .poison),
+  rubber('Rubber', .rubber),
+  strings('Strings', .strings),
+  slash('Sword cuts', .slash),
+  aura('Black lightning', .aura),
+  quake('Quake', .quake),
+  metal('Magnet', .metal),
+  room('Room', .room),
+  petals('Petals', .petals),
+  hearts('Hearts', .hearts),
+  music('Music', .music),
 }
 
 /// Which shape the glow has around a card that can block. The first one is how
@@ -591,10 +611,10 @@ class const PlayerLook({
   /// The color of an arrow while the player looks for a target.
   final ArrowColor aimColor = .gold,
 
-  /// How the cards and panels glow that wait for the player.
-  final GlowStyle glow = .lights,
+  /// The borders that the player has changed. [borderOf] has all of them.
+  final Map<BorderPlace, BorderLook> borders = const {},
 
-  /// The shape of [glow] around a card that can block.
+  /// The shape of the border around a card that can block.
   final BlockShape blockShape = .shield,
 
   /// The particles over a card that the player can use.
@@ -651,7 +671,7 @@ class const PlayerLook({
       null || .own => .gold,
       final color => color,
     },
-    glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
+    borders: _readBorders(json),
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     signs: {
@@ -678,6 +698,22 @@ class const PlayerLook({
     brightness: Brightness.values.asNameMap()[json['brightness']],
   );
 
+  static Map<BorderPlace, BorderLook> _readBorders(_Json json) {
+    final kept = switch (json['borders']) {
+      final _Json borders => borders,
+      // Before, only what waits had a choice, and only of its style.
+      _ => {
+        BorderPlace.waiting.name: {'style': json['glow']},
+      },
+    };
+    return {
+      for (final place in BorderPlace.values)
+        if (BorderLook.fromJson(kept[place.name], place) case final look
+            when look != place.standard)
+          place: look,
+    };
+  }
+
   static const int maxStrength = 10;
 
   Map<String, Object?> toJson() => {
@@ -698,7 +734,10 @@ class const PlayerLook({
       },
     'arrowAbove': isArrowAbove,
     'aimColor': aimColor.name,
-    'glow': glow.name,
+    'borders': {
+      for (final MapEntry(key: place, value: look) in borders.entries)
+        place.name: look.toJson(),
+    },
     'blockShape': blockShape.name,
     'sparks': sparks.name,
     'signs': {
@@ -739,6 +778,18 @@ class const PlayerLook({
     oneTap: {
       for (final other in TapChoice.values)
         if (other == choice ? isOneTap : this.isOneTap(other)) other,
+    },
+  );
+
+  /// How the border of [place] looks.
+  BorderLook borderOf(BorderPlace place) => borders[place] ?? place.standard;
+
+  /// The same with [look] as the border of [place].
+  PlayerLook withBorder(BorderPlace place, BorderLook look) => copyWith(
+    borders: {
+      for (final MapEntry(:key, :value) in borders.entries)
+        if (key != place) key: value,
+      if (look != place.standard) place: look,
     },
   );
 
@@ -835,7 +886,7 @@ class const PlayerLook({
     Map<String, LeaderLook>? leaders,
     bool? isArrowAbove,
     ArrowColor? aimColor,
-    GlowStyle? glow,
+    Map<BorderPlace, BorderLook>? borders,
     BlockShape? blockShape,
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
@@ -859,7 +910,7 @@ class const PlayerLook({
     leaders: leaders ?? this.leaders,
     isArrowAbove: isArrowAbove ?? this.isArrowAbove,
     aimColor: aimColor ?? this.aimColor,
-    glow: glow ?? this.glow,
+    borders: borders ?? this.borders,
     blockShape: blockShape ?? this.blockShape,
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
@@ -887,7 +938,7 @@ class const PlayerLook({
       mapEquals(other.leaders, leaders) &&
       other.isArrowAbove == isArrowAbove &&
       other.aimColor == aimColor &&
-      other.glow == glow &&
+      mapEquals(other.borders, borders) &&
       other.blockShape == blockShape &&
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
@@ -913,7 +964,10 @@ class const PlayerLook({
     Object.hashAllUnordered([...leaders.keys, ...leaders.values]),
     isArrowAbove,
     aimColor,
-    glow,
+    Object.hashAllUnordered([
+      for (final MapEntry(:key, :value) in borders.entries)
+        Object.hash(key, value),
+    ]),
     blockShape,
     sparks,
     Object.hashAllUnordered(signs.values),

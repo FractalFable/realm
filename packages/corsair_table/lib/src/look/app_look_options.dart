@@ -223,7 +223,7 @@ class const ArrowColors({
   required final ArrowColor chosen,
   required final ValueChanged<ArrowColor> onChosen,
 
-  /// Whether the arrow has colors of its own.
+  /// Whether what gets the color has some of its own.
   final bool hasOwn = false,
   super.key,
 }) extends StatelessWidget {

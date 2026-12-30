@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -5,6 +7,7 @@ import 'package:corsair_table/src/ui/energy_gauge.dart';
 import 'package:corsair_table/src/ui/energy_pool.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -460,6 +463,174 @@ void main() {
         expect(others.first, closeTo(29, 0.1), reason: '$count');
       }
     }
+  });
+
+  for (final giving in EnergyGiving.values.where((look) => look.hasPool)) {
+    testWidgets('$giving: with a border, what is held is a pile of cards', (
+      tester,
+    ) async {
+      await show(tester, 10, giving: giving);
+      looks.look = looks.look.withBorder(
+        .energy,
+        const BorderLook(style: .fire),
+      );
+      await tester.pump();
+      Rect place(int card) =>
+          tester.getRect(_key('corsair_held_energy_card_$card'));
+      WaitingRing ring(int card) => tester.widget(
+        find.descendant(
+          of: _key('corsair_held_energy_card_$card'),
+          matching: find.byType(WaitingRing),
+        ),
+      );
+      const page = Size(1920, 945);
+      final mouse = await tester.createGesture(kind: .mouse, pointer: 7);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(_pool));
+      for (var count = 1; count <= 10; count++) {
+        await mouse.down(tester.getCenter(_pool));
+        await mouse.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        final top = math.min(count, 3) - 1;
+        expect(_key('corsair_held_energy_0'), findsNothing);
+        expect(_key('corsair_held_energy_card_${top + 1}'), findsNothing);
+        for (var card = 0; card <= top; card++) {
+          expect(
+            (ring(card).isOn, ring(card).place),
+            (card == top, BorderPlace.energy),
+          );
+        }
+        // The number is on the pile, and says all of them.
+        final number = _key('corsair_held_energy_count');
+        expect(
+          find.descendant(of: number, matching: find.text('$count')),
+          findsOne,
+        );
+        expect(tester.getRect(number).overlaps(place(top)), isTrue);
+      }
+      // It is beside the mouse wherever that is, and on the page.
+      for (final at in [
+        tester.getCenter(_pool),
+        cardOf(tester),
+        Offset(page.width - 3, page.height - 3),
+        Offset(page.width - 3, 3),
+        Offset(3, page.height - 3),
+      ]) {
+        await mouse.moveTo(at);
+        await tester.pump(const Duration(milliseconds: 200));
+        for (final inside in [
+          place(0),
+          place(2),
+          tester.getRect(_key('corsair_held_energy_count')),
+        ]) {
+          expect(inside.contains(at), isFalse, reason: '$at');
+          expect(inside.left, greaterThanOrEqualTo(0), reason: '$at');
+          expect(inside.top, greaterThanOrEqualTo(0), reason: '$at');
+          expect(inside.right, lessThanOrEqualTo(page.width), reason: '$at');
+          expect(inside.bottom, lessThanOrEqualTo(page.height), reason: '$at');
+        }
+      }
+      expect(tester.takeException(), isNull);
+      // A click on a card still gives all of it.
+      await mouse.moveTo(cardOf(tester));
+      await mouse.down(cardOf(tester));
+      await mouse.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(held(tester), 0);
+      expect(given().single.$2, 10);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('a pile of cards fits on a small page, and can stand still', (
+    tester,
+  ) async {
+    const at = [Offset(3, 3), Offset(150, 100), Offset(297, 197)];
+    for (final isTouch in [false, true]) {
+      final pointer = ValueNotifier((at: at.first, isTouch: isTouch));
+      addTearDown(pointer.dispose);
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = const PlayerLook().withBorder(
+          .energy,
+          const BorderLook(style: .fire, isSteady: true),
+        );
+      addTearDown(looks.dispose);
+      Future<void> hold(int count) => tester.pumpWidget(
+        LookScope(
+          looks: looks,
+          child: RealmApp(
+            title: 'Example Realm',
+            branding: AppBranding(
+              name: 'Example Venue',
+              primaryColorArgb: 0xFF00695C,
+            ),
+            home: EnergyPictureScope(
+              // It cannot be read, so the card is drawn.
+              picture: MemoryImage(Uint8List(3)),
+              child: MediaQuery(
+                data: const MediaQueryData(disableAnimations: true),
+                child: Align(
+                  alignment: .topLeft,
+                  child: SizedBox(
+                    width: 300,
+                    height: 200,
+                    child: HeldEnergyLayer(
+                      look: .chest,
+                      count: count,
+                      pointer: pointer,
+                      pool: const Rect.fromLTWH(0, 0, 50, 50),
+                      before: 5,
+                      besides: 0,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final count in [3, 1]) {
+        await hold(count);
+        for (final place in at) {
+          pointer.value = (at: place, isTouch: isTouch);
+          await tester.pump();
+          for (final key in [
+            'corsair_held_energy_card_${count - 1}',
+            'corsair_held_energy_count',
+          ]) {
+            final rect = tester.getRect(_key(key));
+            expect(rect.left, greaterThanOrEqualTo(0), reason: '$key $place');
+            expect(rect.top, greaterThanOrEqualTo(0), reason: '$key $place');
+            expect(rect.right, lessThanOrEqualTo(300), reason: '$key $place');
+            expect(rect.bottom, lessThanOrEqualTo(200), reason: '$key $place');
+          }
+        }
+        expect(_key('corsair_held_energy_card_$count'), findsNothing);
+        expect(find.byType(EnergyPieceArt), findsNWidgets(count));
+      }
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the pile of cards is above a finger', (tester) async {
+    await show(tester, 6);
+    looks.look = looks.look.withBorder(
+      .energy,
+      const BorderLook(style: .ice, isSteady: true),
+    );
+    final press = await tester.startGesture(tester.getCenter(_pool));
+    await tester.pump(const Duration(milliseconds: 400));
+    await press.moveTo(cardOf(tester));
+    await tester.pump(const Duration(milliseconds: 200));
+    final card = tester.getRect(_key('corsair_held_energy_card_0'));
+    expect(card.bottom, lessThan(cardOf(tester).dy));
+    await press.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(held(tester), 0);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('they can be dragged from the pool to a card', (tester) async {

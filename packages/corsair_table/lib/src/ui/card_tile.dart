@@ -263,6 +263,19 @@ class BoardCardTile extends StatelessWidget {
     final showsShield = isBlocker && cue != .block;
 
     final glows = isWaiting || isAbout;
+    final waits = glows || cue == .block;
+    // What can be used has a glow only if the player wants it.
+    final looks = LookScope.of(context);
+    final hasCounterGlow =
+        warns ||
+        (isCounter && !waits && looks.borderOf(.counter).style != null);
+    final hasUsableGlow =
+        highlighted &&
+        !selected &&
+        !inBattle &&
+        !waits &&
+        !hasCounterGlow &&
+        looks.borderOf(.usable).style != null;
     final borderColor = isAbout
         ? colors.ember
         : selected
@@ -329,11 +342,18 @@ class BoardCardTile extends StatelessWidget {
               children: [
                 WaitingRing(
                   // The match waits for these, and they are all over the table.
-                  isOn: glows || cue == .block || warns,
-                  warning: warns
-                      ? (instance?.instanceId ?? definition.id).hashCode
+                  isOn: waits || hasCounterGlow || hasUsableGlow,
+                  place: hasCounterGlow
+                      ? .counter
+                      : hasUsableGlow
+                      ? .usable
+                      : .waiting,
+                  seed: (instance?.instanceId ?? definition.id).hashCode,
+                  color: hasCounterGlow
+                      ? CounterMark.bright
+                      : hasUsableGlow
+                      ? borderColor
                       : null,
-                  color: warns ? CounterMark.bright : null,
                   reach: width * 0.16,
                   shape: cue == .block
                       ? LookScope.of(context).blockShape
@@ -348,7 +368,7 @@ class BoardCardTile extends StatelessWidget {
                       painter: CardGroundPainter(
                         ground: colors.raised,
                         light: borderColor,
-                        isBright: borderWidth > 1,
+                        isBright: borderWidth > 1 && !hasUsableGlow,
                         pointed: isPointedAt ? colors.ink : null,
                       ),
                       child: DecoratedBox(

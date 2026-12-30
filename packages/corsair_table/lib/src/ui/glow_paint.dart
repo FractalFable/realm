@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../look/player_look.dart';
+import '../look/power.dart';
 import 'band_mesh.dart';
 import 'custom_frame.dart' show sparkChance;
+import 'glow_powers.dart';
 
 /// A place on the edge of something: the direction out of it, and how much of
 /// the way around it is before it, from 0 to 1.
@@ -22,15 +24,25 @@ sealed class GlowPaint {
     required Color color,
     required double reach,
     BlockShape shape = .card,
+
+    /// Those of a [GlowStyle.power], if not its own.
+    PowerTones? tones,
+    int seed = 0,
   }) {
     final spots = switch (shape) {
       .card => _around(edge),
       .shield => _shieldOn(edge.outerRect),
     };
+    if (style.power case final power? when reach > 0) {
+      return _PowerBorder(edge, color, reach, spots, power, tones, seed, shape);
+    }
     return switch (style) {
+      // A power needs room around it. On what is cut off at its edge, there is
+      // only light in its color.
+      _ when style.power != null => _RunningLights(edge, color, reach, spots),
       .lights => _RunningLights(edge, color, reach, spots),
       .flames => _Flames(edge, color, reach, spots),
-      .waves => _Waves(edge, color, reach, spots),
+      _ => _Waves(edge, color, reach, spots),
     };
   }
 
@@ -95,6 +107,14 @@ sealed class GlowPaint {
     mesh.drawOn(canvas);
     if (_isInside) canvas.restore();
   }
+
+  /// How long a beat is, in seconds.
+  static const beat = 1.8;
+
+  /// Paints it [seconds] after it came: in one beat, or [isSteady] without an
+  /// end.
+  void paintAfter(Canvas canvas, double seconds, {required bool isSteady}) =>
+      paint(canvas, isSteady ? seconds / beat % 1 : seconds / beat);
 
   /// How strong all of it is: it comes quickly, stays, and goes.
   static double _strengthAt(double time) =>
@@ -631,4 +651,47 @@ class _Waves extends GlowPaint {
     gleam.drawOn(canvas);
     canvas.restore();
   }
+}
+
+/// A border that looks like a power.
+class _PowerBorder extends GlowPaint {
+  _PowerBorder(
+    super._edge,
+    super._line,
+    super._reach,
+    super._spots,
+    Power power,
+    PowerTones? tones,
+    int seed,
+    BlockShape shape,
+  ) : _glow = PowerGlow(
+        power,
+        edge: _edge.outerRect,
+        spots: [for (final (:at, :out, way: _) in _spots) (at: at, out: out)],
+        reach: _reach,
+        line: _line,
+        tones: tones,
+        seed: seed,
+        // Beside a card is mostly another one. A shield is in front of it.
+        isTight: shape == .card,
+      ),
+      super._();
+
+  final PowerGlow _glow;
+
+  @override
+  void _addTo(Mesh mesh, double time) {}
+
+  @override
+  void paint(Canvas canvas, double time) => _glow.paint(
+    canvas,
+    time * GlowPaint.beat,
+    GlowPaint._ease(time / 0.18) * (1 - GlowPaint._ease((time - 0.78) / 0.22)),
+  );
+
+  @override
+  void paintAfter(Canvas canvas, double seconds, {required bool isSteady}) =>
+      isSteady
+      ? _glow.paint(canvas, seconds, GlowPaint._ease(seconds / 0.35))
+      : super.paintAfter(canvas, seconds, isSteady: false);
 }

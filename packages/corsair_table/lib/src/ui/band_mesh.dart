@@ -189,6 +189,56 @@ class Mesh {
     }
   }
 
+  /// Adds a shape whose [corners] can all be seen from [at]. They are [scale]
+  /// times as far and [grow] further out, and the edge fades over a pixel.
+  void addShape(
+    Offset at,
+    List<Offset> corners,
+    Color color, {
+    double scale = 1,
+    double grow = 0,
+    double alpha = 1,
+  }) {
+    if (!identical(color, _used)) _use(color);
+    final start = _colors.length;
+    final full =
+        (_alpha * math.min(1, math.max(0, alpha))).round() * 0x1000000 + _rgb;
+    _places
+      ..add(at.dx)
+      ..add(at.dy);
+    _colors.add(full);
+    final count = corners.length;
+    for (var i = 0; i < count; i++) {
+      final corner = corners[i];
+      final far = corner.distance;
+      final (x, y) = far < 0.001
+          ? (0.0, 0.0)
+          : (corner.dx / far, corner.dy / far);
+      final inner = math.max(0, far * scale + grow - 0.4);
+      final outer = far * scale + grow + 0.6;
+      _places
+        ..add(at.dx + x * inner)
+        ..add(at.dy + y * inner)
+        ..add(at.dx + x * outer)
+        ..add(at.dy + y * outer);
+      _colors
+        ..add(full)
+        ..add(_rgb);
+      final here = start + 1 + 2 * i;
+      final next = start + 1 + 2 * ((i + 1) % count);
+      _indices
+        ..add(start)
+        ..add(here)
+        ..add(next)
+        ..add(here)
+        ..add(here + 1)
+        ..add(next)
+        ..add(here + 1)
+        ..add(next + 1)
+        ..add(next);
+    }
+  }
+
   /// Adds a white star with four long rays that fade, and light around it.
   void addStar(
     Offset at,

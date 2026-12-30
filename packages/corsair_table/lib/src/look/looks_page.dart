@@ -10,8 +10,12 @@ import '../ui/card_sign.dart';
 import '../ui/card_sparks.dart';
 import '../ui/card_tile.dart';
 import '../ui/counter_mark.dart';
+import '../ui/energy_card.dart';
+import '../ui/energy_pool.dart';
+import '../ui/energy_pool_art.dart';
 import '../ui/waiting_ring.dart';
 import 'app_look_options.dart';
+import 'border_look.dart';
 import 'card_picture_actions.dart';
 import 'crop_dialog.dart';
 import 'design_paint.dart';
@@ -56,6 +60,9 @@ class _LooksPageState extends State<_LooksPage> {
   /// that was chosen. After a style was chosen it is on its target, as in the
   /// tiles, because only there it has everything, such as the cross.
   bool _isAiming = false;
+
+  /// Which border is being changed.
+  BorderPlace _place = .waiting;
 
   /// What is being added now, or what went wrong with it.
   LookKind? _adding;
@@ -469,24 +476,8 @@ class _LooksPageState extends State<_LooksPage> {
                 _looks.look = _look.copyWith(isArrowAbove: value),
           ),
           ..._signs(context, soft),
-          _heading(context, 'Glow'),
-          Text('Around everything that waits for you.', style: soft),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final style in GlowStyle.values)
-                _Tile(
-                  id: 'corsair_look_glow_${style.name}',
-                  label: 'Glow: ${style.label}',
-                  text: style.label,
-                  size: const Size(108, 108),
-                  isChosen: _look.glow == style,
-                  onPressed: () => _looks.look = _look.copyWith(glow: style),
-                  child: _GlowSample(style),
-                ),
-            ],
-          ),
+          _heading(context, 'Borders'),
+          ..._borders(context),
           _heading(context, 'Blockers'),
           Text(
             'The shape of the glow around a card that can block.',
@@ -505,7 +496,7 @@ class _LooksPageState extends State<_LooksPage> {
                   isChosen: _look.blockShape == shape,
                   onPressed: () =>
                       _looks.look = _look.copyWith(blockShape: shape),
-                  child: _GlowSample(_look.glow, shape: shape),
+                  child: _GlowSample(_look.borderOf(.waiting), shape: shape),
                 ),
             ],
           ),
@@ -609,6 +600,103 @@ class _LooksPageState extends State<_LooksPage> {
                   child: _SignSample(style, word: words.counter),
                 ),
           ],
+        ),
+      ],
+    ];
+  }
+
+  /// The choices for the border of [_place].
+  List<Widget> _borders(BuildContext context) {
+    // Nothing is held where a button gives it.
+    final hasPool = _look.energyGiving.hasPool;
+    final place = _place == .energy && !hasPool ? BorderPlace.waiting : _place;
+    final energy = (widget.catalog?.words ?? const GameWords()).energy;
+    final look = _look.borderOf(place);
+    // A thin line, or loose pieces, have no color and do not move.
+    void choose(BorderLook look) => _looks.look = _look.withBorder(
+      place,
+      place != .counter && look.style == null ? const BorderLook() : look,
+    );
+    // What is held is there for a moment only, so it does not start with a rest.
+    void chooseStyle(GlowStyle? style) => choose(
+      place == .energy && look.style == null
+          ? BorderLook(style: style, isSteady: true)
+          : look.withStyle(style),
+    );
+    return [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final other in BorderPlace.values)
+            if (other != .energy || hasPool)
+              _marked(
+                'corsair_look_border_${other.name}',
+                (key) => RealmChip(
+                  key: key,
+                  selected: place == other,
+                  onSelected: (_) => setState(() => _place = other),
+                  child: Text(
+                    other == .energy ? '$energy in hand' : other.label,
+                  ),
+                ),
+              ),
+        ],
+      ),
+      Text(
+        place == .energy
+            ? 'Around a card at the mouse or finger while you hold $energy.'
+            : place.note,
+        style: context.texts.small.copyWith(color: context.colors.inkSoft),
+      ),
+      SizedBox(
+        height: 190,
+        child: _GlowSample(
+          look,
+          place: place,
+          giving: _look.energyGiving,
+          width: 92,
+          isMoving: true,
+        ),
+      ),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final style in [
+            if (place.plain != null) null,
+            ...GlowStyle.values,
+          ])
+            _Tile(
+              id: 'corsair_look_glow_${style?.name ?? 'plain'}',
+              label: '${place.label} border: ${style?.label ?? place.plain}',
+              text: style?.label ?? place.plain!,
+              size: const Size(108, 108),
+              isChosen: look.style == style,
+              onPressed: () => chooseStyle(style),
+              child: _GlowSample(
+                look.withStyle(style),
+                place: place,
+                giving: _look.energyGiving,
+              ),
+            ),
+        ],
+      ),
+      if (place == .waiting || place == .counter || look.style != null) ...[
+        const Text('Color'),
+        ArrowColors(
+          name: 'border',
+          label: 'Color of the border',
+          hasOwn: true,
+          chosen: look.color ?? .own,
+          onChosen: (color) => choose(look.withColor(color)),
+        ),
+        _switch(
+          'corsair_look_border_steady',
+          'Moves all the time',
+          note: 'Otherwise it rests for a moment after each beat.',
+          value: look.isSteady,
+          onChanged: (value) => choose(look.steady(isSteady: value)),
         ),
       ],
     ];
@@ -906,22 +994,74 @@ class const _SignSample(final SignStyle style, {required final String word})
   );
 }
 
-/// A small card that glows in one style.
-class const _GlowSample(final GlowStyle style, {final BlockShape shape = .card})
-    extends StatelessWidget {
+/// A card that glows. Only one [isMoving], because there are many of them.
+class const _GlowSample(
+  final BorderLook look, {
+  final BorderPlace place = .waiting,
+  final EnergyGiving giving = .boom,
+  final BlockShape shape = .card,
+  final double width = 48,
+  final bool isMoving = false,
+}) extends StatelessWidget {
+  /// It is drawn in the size that it has on a table, and then made smaller.
+  static const _drawn = 96.0;
+
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.colors.sunken,
-    child: Center(
-      child: WaitingRing(
-        sample: style,
-        shape: shape,
-        reach: 10,
-        corners: .circular(5),
-        child: const CardBackTile(width: 48, height: 67),
+  Widget build(BuildContext context) {
+    final hasGlow =
+        place == .waiting || place == .counter || look.style != null;
+    final line = switch (place) {
+      .waiting => null,
+      .counter => CounterMark.bright,
+      .usable => context.colors.leaf,
+      .energy => HeldEnergyLayer.glowColor,
+    };
+    const height = _drawn * 1.4;
+    Widget card = place == .energy
+        ? EnergyCard(look: giving, width: _drawn)
+        : const CardBackTile(width: _drawn, height: height);
+    if (!hasGlow && place == .energy) {
+      card = Center(
+        child: SizedBox.square(
+          dimension: 60,
+          child: EnergyPieceArt(look: giving, index: 0),
+        ),
+      );
+    } else if (!hasGlow) {
+      card = DecoratedBox(
+        position: .foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: line!, width: 4),
+        ),
+        child: card,
+      );
+    }
+    return ColoredBox(
+      color: context.colors.sunken,
+      child: Center(
+        child: SizedBox(
+          width: width,
+          height: width * 1.4,
+          child: FittedBox(
+            child: RepaintBoundary(
+              child: WaitingRing(
+                isOn: hasGlow,
+                sample: look,
+                isSample: !isMoving,
+                place: place,
+                color: line,
+                shape: shape,
+                reach: _drawn * 0.16,
+                corners: .circular(6),
+                child: card,
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A small card with particles of one style, in two colors, so that it shows
