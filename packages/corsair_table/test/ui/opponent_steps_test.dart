@@ -415,6 +415,8 @@ void main() {
               CardMoved(:final from, :final to, :final style) =>
                 '${from.id}>${to.id} ${style.name}',
               EnergyAttached(:final to) => 'energy>${to.id}',
+              EnergyMoved(:final seat, :final move) =>
+                '${seat.name} energy ${move.isGain ? '+' : '-'}${move.amount}',
               AttackEnded(:final target, :final landed) =>
                 'attack ${target.id} $landed',
               TurnPassed(:final seat, :final another) =>

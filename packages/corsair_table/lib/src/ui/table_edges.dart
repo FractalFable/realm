@@ -413,10 +413,13 @@ class const _TableEdges({
               width: pictureWidth,
               height:
                   pictureWidth * energyPoolShapeOf(look, hasRoom: !_isTight),
-              child: EnergyPoolArt(
-                look: look,
-                count: board.activeEnergy,
-                total: board.activeEnergy + board.restedEnergy + attached,
+              child: EffectAnchor(
+                place: .energyArt(board.seat),
+                child: EnergyPoolArt(
+                  look: look,
+                  count: board.activeEnergy,
+                  total: board.activeEnergy + board.restedEnergy + attached,
+                ),
               ),
             )
           : null,

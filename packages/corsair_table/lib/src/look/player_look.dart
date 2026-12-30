@@ -394,6 +394,18 @@ enum EnergyGiving(final String label) {
   bool get hasPool => this != .button;
 }
 
+/// What is seen when a player gets Energy from its deck, or returns some to it.
+enum EnergyMoveStyle(final String label) {
+  /// The Energy at the edge of the table bursts, or goes dark.
+  bang('Bang'),
+
+  /// Large letters slam across the side of the player, or are cut in two.
+  board('Across the board'),
+
+  /// The deck of Energy slides in, and the cards move out of it or back.
+  deck('From its deck'),
+}
+
 /// What the player does with a tap on a card, and may want to confirm.
 enum TapChoice {
   /// Uses a card of the hand as a Counter.
@@ -481,6 +493,9 @@ class const PlayerLook({
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
+  /// How it looks when either player gets or returns Energy.
+  final EnergyMoveStyle energyMoves = .bang,
+
   /// Those for which one tap is enough. The others have to be confirmed.
   final Set<TapChoice> oneTap = TapChoice.oneTapAtFirst,
 
@@ -523,6 +538,8 @@ class const PlayerLook({
     },
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
+    energyMoves:
+        EnergyMoveStyle.values.asNameMap()[json['energyMoves']] ?? .bang,
     oneTap: {
       for (final choice in TapChoice.values)
         if (switch (json['oneTap']) {
@@ -558,6 +575,7 @@ class const PlayerLook({
         sign.name: style.name,
     },
     'energyGiving': energyGiving.name,
+    'energyMoves': energyMoves.name,
     'oneTap': {
       for (final choice in TapChoice.values) choice.name: isOneTap(choice),
     },
@@ -642,6 +660,7 @@ class const PlayerLook({
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
     EnergyGiving? energyGiving,
+    EnergyMoveStyle? energyMoves,
     Set<TapChoice>? oneTap,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
@@ -662,6 +681,7 @@ class const PlayerLook({
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
     energyGiving: energyGiving ?? this.energyGiving,
+    energyMoves: energyMoves ?? this.energyMoves,
     oneTap: oneTap ?? this.oneTap,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
@@ -686,6 +706,7 @@ class const PlayerLook({
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
       other.energyGiving == energyGiving &&
+      other.energyMoves == energyMoves &&
       setEquals(other.oneTap, oneTap) &&
       other.appColor == appColor &&
       other.brightness == brightness;
@@ -708,6 +729,7 @@ class const PlayerLook({
     sparks,
     Object.hashAllUnordered(signs.values),
     energyGiving,
+    energyMoves,
     Object.hashAllUnordered(oneTap),
     appColor,
     brightness,

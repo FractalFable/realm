@@ -310,6 +310,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     final pool = EnergyPool(
       key: const ValueKey('corsair_energy_pool'),
       artKey: _pool,
+      artPlace: .energyArt(board.seat),
       look: _giving,
       count: _inPool,
       total: board.activeEnergy + board.restedEnergy + attached,
