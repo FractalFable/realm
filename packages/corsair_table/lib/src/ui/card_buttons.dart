@@ -49,9 +49,9 @@ class const CardButton({
   required final String label,
   required final VoidCallback onPressed,
 
-  /// What it answers, which gives it the color that it has elsewhere. `null` for
-  /// what is no answer: that has the colors of the card.
-  final InkButtonKind? kind,
+  /// Whether it turns down what the card asks. It looks as it does elsewhere,
+  /// and all others have the colors of the card.
+  final bool isRefusal = false,
 });
 
 /// A card in play with [buttons] at its base, in the colors of the card. All
@@ -131,10 +131,7 @@ class const CardButtons({
                   for (final button in buttons)
                     _Button(
                       button: button,
-                      look: switch (button.kind) {
-                        final kind? => CardButtonLook.answer(kind),
-                        null => look,
-                      },
+                      look: button.isRefusal ? CardButtonLook.refusal : look,
                       isLively: _isLively,
                       fontSize: _fontSizeFor(card.maxWidth),
                     ),
@@ -181,14 +178,14 @@ class const CardButtonLook._({
   required final List<Color> glows,
 }) {
   factory of(Set<CardColor> colors) {
-    // Yellow is too light for white words. Beside another color it is the line
-    // around a button, as gold is.
+    if (colors.length == 1 && colors.single == .yellow) return _yellow;
+    // Yellow is too light for white words. Beside another color it is a dark
+    // gold, and bright in the line around a button.
     final fills = [
       for (final color in colors)
-        if (color != .yellow) cardColorAccent(color, .light),
+        if (color == .yellow) _darkGold else cardColorAccent(color, .light),
     ];
     final glows = [for (final color in colors) cardColorAccent(color, .dark)];
-    if (fills.isEmpty && glows.isNotEmpty) return _yellow;
     if (fills.isEmpty) fills.add(cardColorAccent(.black, .light));
     return CardButtonLook._(
       fills: fills.length > 1
@@ -200,15 +197,13 @@ class const CardButtonLook._({
     );
   }
 
-  /// One that answers a question, whatever the card is.
-  factory answer(InkButtonKind kind) => kind == .go
-      ? _yellow
-      : CardButtonLook._(
-          fills: [kind.color, kind.color],
-          ink: kind.text,
-          edge: kind.edge,
-          glows: [kind.edge],
-        );
+  /// One that turns something down, whatever the card is.
+  static final refusal = CardButtonLook._(
+    fills: [InkButtonKind.no.color, InkButtonKind.no.color],
+    ink: InkButtonKind.no.text,
+    edge: InkButtonKind.no.edge,
+    glows: [InkButtonKind.no.edge],
+  );
 
   static final _yellow = CardButtonLook._(
     fills: const [_gold, Color(0xFFF9A825)],
@@ -218,6 +213,7 @@ class const CardButtonLook._({
   );
 
   static const _gold = Color(0xFFFFCA28);
+  static const _darkGold = Color(0xFF946200);
   static const _black = Color(0xFF000000);
 }
 

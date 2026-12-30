@@ -2125,7 +2125,6 @@ class _BoardZoneSection extends StatelessWidget {
                   ? 'corsair_use_ability'
                   : 'corsair_use_ability_$index',
               label: label,
-              kind: .go,
               onPressed: () => _useOffered(context, index),
             ),
         ],
@@ -2134,7 +2133,7 @@ class _BoardZoneSection extends StatelessWidget {
             CardButton(
               id: 'corsair_option_$index',
               label: label,
-              kind: _kindOfOption(label),
+              isRefusal: _kindOfOption(label) == .no,
               onPressed: () =>
                   unawaited(cubit.submitAction(ChooseOptionAction(index))),
             ),
