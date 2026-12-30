@@ -3,7 +3,8 @@
 `rust/corsair_engine` is the rules of Corsair in Rust: every card, cost,
 condition, trigger and prompt of `packages/corsair_core`, what a bot's
 network reads of a match (`src/bot.rs`), the look-ahead of a free bot
-(`src/planner.rs`), and the check of decks (`src/deck.rs`). **It is not in use.**
+(`src/planner.rs`), the check of decks (`src/deck.rs`), and the log of a
+match (`src/engine/log.rs`). **It is not in use.**
 The app, the server and the simulations run the Dart engine, and the Dart
 engine says what is right. Nothing switches over, and no Dart is removed,
 before the owner has seen the proof and said so.
@@ -74,6 +75,14 @@ before the owner has seen the proof and said so.
    checks the decks as `createMatch` does, and the replay starts every
    match with it.
 
+7. With `--log`, both engines write the log of the match, and it is part of
+   the state that is compared: every entry with its words, who may read it,
+   and the cards that it names. `src/engine/log.rs` finds what changed by
+   comparing the match with its mark, as `match_log_writer.dart` does. Dart
+   asks there whether a list is the very same object as before; Rust asks
+   whether it holds the same. The head of `src/engine/log.rs` lists the
+   three rare cases in which that can say something else; none came up.
+
 `--every-card` builds each deck around the next Leader from the next cards of
 the catalog, the cards that name that Leader or its traits, and cards that
 share a trait with it, so that conditions such as "your Leader is ..." come
@@ -114,8 +123,15 @@ with decks of every card (seeds 61 to 97), part of them with head starts.
 With `--plan`, the bot that looks ahead made the same decision with the same
 scores each time: 187,301 decisions in 1,500 matches with networks that know
 nothing (real decks with 3 guesses of 8 moves and 7 of 5, decks of every card
-with head starts with 2 of 4), and 41,145 decisions in 180 matches with the
-trained bot of the owner's pack on the real decks, with 3 guesses of 8 moves.
+with head starts with 2 of 4), and 63,320 decisions in 280 matches with the
+trained bot of the owner's pack on the real decks, with 3, 6 and 18 guesses
+of 8 moves.
+
+With `--log`, the log was the same word for word at 325,087 steps of
+2,000 matches: with the real decks, with decks of every card, with head
+starts, and with moves that are not allowed. 43 of the 45 kinds of entries
+came up. The two that did not are for abilities that would start each other
+forever, and for a change of Energy that fits no other sentence.
 
 The check of decks said the same about 140,000 of 140,000 decks: 20,000 of
 the built-in cards, 60,000 of the owner's pack, and 60,000 of that pack with
@@ -138,10 +154,6 @@ recorder prints its own time.
 
 ## Not done
 
-- **The match log** (`engine/log.dart`, `match_log_writer.dart`) is not
-  ported. `// log: <type>` marks each place, and `apply_action` refuses to
-  run with `writes_log`. Simulations play without the log; the app and the
-  server need it.
 - **Formats** in the check of decks (`validateDeck(format: ...)`): a match
   asks for none, the screens that build decks do.
 - **Bots that are not free, and styles.** `src/planner.rs` is

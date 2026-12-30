@@ -14,6 +14,45 @@ impl Engine<'_> {
             || self.can_pay_costs(state, controller, source, &ability.costs, saves).is_some()
     }
 
+    /// Why [`Engine::cannot_trigger`] says so, for the log.
+    fn why_not_triggered(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility, saves: Option<Iid>) -> String {
+        if !matches!(ability.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::OnPlay) && source.attached_energy < ability.energy_required {
+            return format!("too little {} is attached", self.rules().energy_word);
+        }
+        if ability.once_per_turn && source.used.contains(&ability.id) {
+            return "it was used in this turn".to_string();
+        }
+        if !state.conditions_met(controller, &ability.conditions, self.catalog, source.id) {
+            return "its conditions do not hold".to_string();
+        }
+        self.can_pay_costs(state, controller, source, &ability.costs, saves).map_or(String::new(), |error| error.message)
+    }
+
+    /// Why [`Engine::is_skipped`] says so, for the log.
+    fn why_skipped(&self, state: &GameState, trigger: &PendingTrigger) -> String {
+        let in_play = state.find_in_play(trigger.source).map(|(_, card)| card);
+        let requires_in_play = !trigger.delayed
+            && !matches!(trigger.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::Counter | AbilityTrigger::OnPlay);
+        if requires_in_play && in_play.is_none() {
+            return "it has left play".to_string();
+        }
+        let out_of_play = Card::new(trigger.source, trigger.source_card);
+        let source = in_play.unwrap_or(&out_of_play);
+        if requires_in_play && source.attached_energy < trigger.energy_required {
+            return format!("too little {} is attached", self.rules().energy_word);
+        }
+        if in_play.is_some() && !trigger.delayed && trigger.source_card == source.card && state.has_keyword(source, CardKeyword::Silenced, self.catalog) {
+            return "it is silenced".to_string();
+        }
+        if trigger.once_per_turn && source.used.contains(&trigger.ability_id) {
+            return "it was used in this turn".to_string();
+        }
+        if !state.conditions_met(trigger.controller, &trigger.conditions, self.catalog, source.id) {
+            return "its conditions no longer hold".to_string();
+        }
+        "its cost can no longer be paid".to_string()
+    }
+
     fn is_about(&self, ability: &CardAbility, controller: Seat, source: &Card, event: &Happening) -> bool {
         if event.whose.is_some_and(|whose| whose != controller)
             || event.count < ability.min
@@ -73,6 +112,12 @@ impl Engine<'_> {
             return out;
         }
         if timing == AbilityTrigger::OnPlay && state.loses_on_play(controller, def.ctype, self.catalog) {
+            if state.mark.is_some() {
+                let own = def.abilities_for(timing).iter().filter(|_| has_own).map(|ability| (&**ability, def.index));
+                for (printed, card_id) in own.chain(given.iter().copied()) {
+                    self.note(state, card_id, &printed.id, "an effect keeps it from happening");
+                }
+            }
             return out;
         }
         let saves = if timing.replaces() { event.map(|event| event.cards[0]) } else { None };
@@ -87,6 +132,9 @@ impl Engine<'_> {
                 Some(event) => self.is_about(&ability, controller, source, event),
             };
             if !fits || self.cannot_trigger(state, controller, source, &ability, saves) {
+                if fits && state.mark.is_some() {
+                    self.note(state, card_id, &ability.id, &self.why_not_triggered(state, controller, source, &ability, saves));
+                }
                 continue;
             }
             // Its other start is about the same event. A given one is another
@@ -449,6 +497,9 @@ impl Engine<'_> {
     pub(super) fn resolve_trigger(&self, state: GameState, trigger: PendingTrigger, ask: bool) -> GameState {
         let mut next = state;
         if self.is_skipped(&next, &trigger) {
+            if next.mark.is_some() {
+                self.note(&next, trigger.source_card, &trigger.ability_id, &self.why_skipped(&next, &trigger));
+            }
             return next;
         }
         let in_play = next.find_in_play(trigger.source).map(|(_, card)| card.clone());
@@ -480,7 +531,22 @@ impl Engine<'_> {
         }
         let mut effects = self.chosen_costs(&next, trigger.controller, &source, &trigger.costs, &trigger.effects, trigger.saves);
         next = self.pay_costs(next, trigger.controller, &source, &trigger.costs);
-        // log: abilityTriggered
+        next = self.log(next, |next| {
+            let is_public = is_in_play || SEATS.iter().any(|seat| next.board(*seat).trash.iter().any(|card| card.id == source.id));
+            let happened = |card: CardId| format!("{} of {} happened.", self.ability_name_of(trigger.trigger), self.catalog.card(card).name_with_id);
+            Entry {
+                source: is_public.then_some(source.id),
+                hidden: (!is_public).then(|| happened(source.card)),
+                hidden_for: Some(trigger.controller),
+                ability_id: is_public.then(|| trigger.ability_id.clone()),
+                ..Entry::new(
+                    trigger.controller,
+                    "abilityTriggered",
+                    "ability",
+                    if is_public { happened(trigger.source_card) } else { format!("{} used an ability.", up(trigger.controller)) },
+                )
+            }
+        });
         effects.extend(trigger.effects);
         self.execute_effect_queue(next, trigger.controller, trigger.source, &trigger.ability_id, effects)
     }

@@ -44,3 +44,6 @@ jobs:
       # The bot that looks ahead chooses the moves, a run of its own for the
       # same reason.
       - run: ./scripts/corsair_parity.sh --matches 40 --seed 4 --every-card --plan 2 4
+      # With the log of the match, a run of its own, too: a new sentence in
+      # Dart ends each match of this run where it comes up.
+      - run: ./scripts/corsair_parity.sh --matches 150 --seed 5 --every-card --log

@@ -21,6 +21,8 @@ pub struct CardDef {
     pub id: Text,
     pub name: Text,
     pub name_with_id: String,
+    /// The ID as it is printed, without what tells printings apart.
+    pub printed_id: String,
     pub ctype: CardType,
     pub colors: Vec<CardColor>,
     pub cost: Option<i64>,
@@ -81,6 +83,7 @@ impl CardDef {
         CardDef {
             index,
             name_with_id: format!("{name} ({printed_id})"),
+            printed_id,
             id,
             name,
             ctype,
@@ -278,7 +281,14 @@ impl Catalog {
             has_continuous_abilities: cards.iter().any(|card| !card.continuous_abilities.is_empty()),
             cards,
             by_id,
-            rules: GameRules::from_json(obj(&json["rules"])),
+            rules: {
+                let mut rules = GameRules::from_json(obj(&json["rules"]));
+                // Dart's `GameWords.withEnergy`: the pack's word wins.
+                if let Some(label) = opt_str(json, "resourceLabel") {
+                    rules.energy_word = label.to_string();
+                }
+                rules
+            },
             remembers_trashed_hands,
             remembers,
             keywords_in_use,

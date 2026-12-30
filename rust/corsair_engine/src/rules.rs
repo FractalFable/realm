@@ -147,10 +147,52 @@ pub struct GameRules {
     pub energy_word: String,
     pub knocked_out_word: String,
     pub life_word: String,
+    pub trash_word: String,
+    pub counter_word: String,
+    pub trigger_word: String,
+    pub characters_word: String,
     pub keyword_names: Obj,
 }
 
 impl GameRules {
+    /// What the game calls `keyword`.
+    pub fn keyword_word(&self, keyword: crate::cards::CardKeyword) -> String {
+        use crate::cards::CardKeyword::*;
+        if let Some(name) = opt_str(&self.keyword_names, keyword.name()) {
+            return name.trim().to_string();
+        }
+        let fixed = match keyword {
+            Rush => "Rush",
+            Blocker => "Blocker",
+            DoubleAttack => "Double Attack",
+            Banish => "Banish",
+            Evasive => "Evasive",
+            Steadfast => "Steadfast",
+            RushCharacters => "Rush: Characters",
+            AttacksActive => "Attacks Active",
+            DrawsAttacks => "Draws Attacks",
+            BattleProof => "No K.O. in Battle",
+            EffectProof => "Opponent Can't Remove",
+            KoProof => "No K.O. by Opponent Effects",
+            RestProof => "Opponent Can't Rest",
+            CannotAttack => "Cannot Attack",
+            CannotBlock => "Cannot Block",
+            CannotBeRested => "Cannot Be Rested",
+            StaysRested => "Stays Rested",
+            Silenced => "Silenced",
+            MoreAttributes => "Extra Attribute",
+            CheaperNextPlay => "Cheaper Next Play",
+            PlaysRested => return format!("{} Arrive Rested", self.characters_word),
+            NoOnPlay => "On Play Is Off",
+            TakesNewEnergy => return format!("Takes New {}", self.energy_word),
+            NotPlayedByEffects => "Not Played by Effects",
+            PaysToAttack => "Trashes Cards to Attack",
+            EnergyStaysRested => return format!("{} Stays Rested", self.energy_word),
+            GivenAbility => "Extra Ability",
+        };
+        fixed.to_string()
+    }
+
     pub fn from_json(json: &Obj) -> GameRules {
         let part = |key: &str| opt_obj(json, key).cloned().unwrap_or_default();
         let (deck, setup, energy, board, life, combat, choices, words) =
@@ -187,6 +229,13 @@ impl GameRules {
             energy_word: opt_str(&words, "energy").unwrap_or("Energy").trim().to_string(),
             knocked_out_word: opt_str(&words, "knockedOut").unwrap_or("KO").trim().to_string(),
             life_word: opt_str(&words, "life").unwrap_or("Life").trim().to_string(),
+            trash_word: opt_str(&words, "trash").unwrap_or("Trash").trim().to_string(),
+            counter_word: opt_str(&words, "counter").unwrap_or("Counter").trim().to_string(),
+            trigger_word: opt_str(&words, "trigger").unwrap_or("Trigger").trim().to_string(),
+            characters_word: match opt_str(&words, "characters") {
+                Some(word) => word.trim().to_string(),
+                None => format!("{}s", opt_str(&words, "character").unwrap_or("Character").trim()),
+            },
             keyword_names: part("keywordNames"),
         }
     }

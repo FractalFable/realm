@@ -72,7 +72,39 @@ impl Engine<'_> {
         let place_of = |card: &Card| if is_life && step.to == CardDestination::Hand { self.hand_from_life(&state, owner, card) } else { step.to };
         put_all(board, &cards, place_of, step.face_up);
         next.unseen().moved = state.moved + count as i64;
-        // log: cardsMoved
+        next = self.log(next, |_| {
+            let is_open = cards.iter().all(|card| card.face_up || place_of(card) == CardDestination::Trash || step.face_up && step.to.is_life());
+            let mut places: Vec<&str> = Vec::new();
+            for card in &cards {
+                let place = self.name_of(place_of(card));
+                if !places.contains(&place) {
+                    places.push(place);
+                }
+            }
+            let (places, life) = (places.join(" and "), &self.rules().life_word);
+            let names = self.names_of(&cards);
+            Entry {
+                hidden: if is_open {
+                    None
+                } else {
+                    Some(format!("{} moved {names} from {} to {places}.", up(owner), if is_life { life } else { "the deck" }))
+                },
+                hidden_for: (step.to == CardDestination::Hand).then_some(owner),
+                explained: cards.iter().map(|card| card.id).collect(),
+                ..Entry::new(
+                    controller,
+                    "cardsMoved",
+                    if is_life { "life" } else { "ability" },
+                    format!(
+                        "{} moved {count} {} card{} to {places}{}.",
+                        up(owner),
+                        if is_life { life } else { "deck" },
+                        if count == 1 { "" } else { "s" },
+                        if is_open { format!(": {names}") } else { String::new() }
+                    ),
+                )
+            }
+        });
         if !is_life || step.to.is_life() {
             return next;
         }
@@ -153,7 +185,27 @@ impl Engine<'_> {
         } else {
             board.characters.push(played.clone());
         }
-        // log: cardPlayed
+        next = self.log(next, |_| Entry {
+            source: Some(played.id),
+            explained: vec![played.id],
+            ..Entry::new(
+                controller,
+                "cardPlayed",
+                "play",
+                format!(
+                    "{} played {}{}.",
+                    up(controller),
+                    def.name_with_id,
+                    match from {
+                        TargetZone::Hand => " from hand".to_string(),
+                        TargetZone::Trash => format!(" from {}", self.rules().trash_word),
+                        TargetZone::Life => format!(" from {}", self.rules().life_word),
+                        TargetZone::DeckTop => " from the deck".to_string(),
+                        _ => String::new(),
+                    }
+                ),
+            )
+        });
         next = as_new_card(next, &played);
         self.react_to_play(next, controller, &played, from, Some(controller), character_of)
     }
@@ -188,7 +240,16 @@ impl Engine<'_> {
             played.attached_energy = 0;
             played.used.clear();
             board.characters.push(played.clone());
-            // log: cardPlayed
+            next = self.log(next, |_| Entry {
+                source: Some(played.id),
+                explained: vec![played.id],
+                ..Entry::new(
+                    controller,
+                    "cardPlayed",
+                    "play",
+                    format!("{} played {} from {}.", up(controller), self.catalog.card(played.card).name_with_id, self.rules().trash_word),
+                )
+            });
             next = as_new_card(next, &played);
             next = self.react_to_play(next, controller, &played, TargetZone::Trash, Some(controller), character_of);
         }
@@ -242,7 +303,11 @@ impl Engine<'_> {
         for (seat, _, card) in &victims {
             next = self.remove_character_to_trash(next, *seat, card.id);
             next = self.remember(next, TurnEvent::CharacterKo, *seat, card);
-            // log: characterKo
+            next = self.log(next, |_| Entry {
+                targets: vec![card.id],
+                explained: vec![card.id],
+                ..Entry::new(*seat, "characterKo", "ko", format!("{}'s {} was K.O.'d.", up(*seat), self.catalog.card(card.card).name_with_id))
+            });
         }
         let ko = |card: &Card| {
             let mut event = Happening::new(&state, vec![card.id]);
@@ -332,9 +397,8 @@ impl Engine<'_> {
     }
 
     pub(super) fn deck_out(&self, state: GameState, seat: Seat) -> GameState {
-        // log: matchEnded
         let winner = if self.empty_deck_of(&state, seat) == EmptyDeck::Wins { seat } else { seat.opponent() };
-        self.finish_match(state, winner, EndReason::DeckOut)
+        self.finish_match(state, winner, EndReason::DeckOut, seat, format!("{} ran out of cards in deck!", up(seat)))
     }
 }
 

@@ -33,7 +33,7 @@ impl Engine<'_> {
                 }
                 Ok(self.resolve_confirm(state.clone(), if *use_it { Some(index.unwrap_or(0) as usize) } else { None }, *all))
             }
-            (Prompt::ChooseOption { controller, source, ability_id, options, remaining_effects, .. }, Action::ChooseOption { index })
+            (Prompt::ChooseOption { controller, source, ability_id, options, remaining_effects, labels, target_id, .. }, Action::ChooseOption { index })
                 if *index >= 0 && (*index as usize) < options.len() =>
             {
                 let mut effects = options[*index as usize].clone();
@@ -41,7 +41,16 @@ impl Engine<'_> {
                 let mut next = state.clone();
                 next.unseen().sequence += 1;
                 next.unseen().prompt = None;
-                // log: optionChosen
+                next = self.log(next, |_| {
+                    let card = target_id.and_then(|id| self.find_card(state, id));
+                    let for_card = card.map_or(String::new(), |(_, card)| format!(" for {}", self.catalog.card(card.card).name_with_id));
+                    Entry {
+                        // It can name a card that the other player does not see.
+                        hidden: Some(format!("{} chose \"{}\"{for_card}.", up(actor), labels[*index as usize])),
+                        hidden_for: Some(actor),
+                        ..Entry::new(actor, "optionChosen", "ability", String::new())
+                    }
+                });
                 Ok(self.execute_effect_queue(next, *controller, *source, ability_id, effects))
             }
             (Prompt::ArrangeCards { .. }, Action::ArrangeCards { top, bottom }) => self.resolve_arrange(state, top, bottom),
@@ -86,9 +95,7 @@ impl Engine<'_> {
         if !can_refuse {
             next.unseen().pending_triggers.insert(0, trigger);
         }
-        // log: abilityDeclined, for each of `refused`
-        let _ = refused;
-        next
+        refused.iter().fold(next, |next, trigger| self.declined(next, trigger))
     }
 
     pub(super) fn start_with(&self, mut state: GameState, first: Seat) -> GameState {
@@ -97,7 +104,8 @@ impl Engine<'_> {
         state.active_player = first;
         state.unseen().phase = TurnPhase::Mulligan;
         state.unseen().prompt = None;
-        // log: turnOrderChosen
+        let decider = state.log.first().and_then(|entry| entry.actor);
+        state = self.log(state, |_| Entry::new(decider, "turnOrderChosen", "matchLifecycle", format!("{} will go first.", up(first))));
         let leaders = vec![state.boards[0].leader.id, state.boards[1].leader.id];
         let next = self.react_here(state, AbilityTrigger::OnGameStart, leaders, |_| {});
         if next.pending_triggers.is_empty() {
@@ -122,6 +130,7 @@ impl Engine<'_> {
 
     fn resolve_mulligan(&self, mut next: GameState, actor: Seat, keep_hand: bool) -> GameState {
         next.unseen().sequence += 1;
+        let old_hand = next.board(actor).hand.clone();
         if !keep_hand {
             let mut rng = Rng { state: next.rng_state };
             let board = next.board_mut(actor);
@@ -133,7 +142,24 @@ impl Engine<'_> {
             board.hand = combined;
             next.unseen().rng_state = rng.state;
         }
-        // log: mulligan
+        next = self.log(next, |next| {
+            let hand = &next.board(actor).hand;
+            Entry {
+                hidden: Some(if keep_hand {
+                    format!("{} kept the opening hand: {}.", up(actor), self.names_of(hand))
+                } else {
+                    format!("{} put back {}, and drew {}.", up(actor), self.names_of(&old_hand), self.names_of(hand))
+                }),
+                hidden_for: Some(actor),
+                explained: hand.iter().chain(old_hand.iter()).map(|card| card.id).collect(),
+                ..Entry::new(
+                    actor,
+                    "mulligan",
+                    "matchLifecycle",
+                    format!("{} {} opening hand.", up(actor), if keep_hand { "kept the" } else { "drew a new" }),
+                )
+            }
+        });
         if actor == next.first_player {
             next.unseen().prompt = Some(Prompt::Mulligan { player: actor.opponent() });
             return next;
@@ -155,12 +181,33 @@ impl Engine<'_> {
         if !activate {
             let to = self.hand_from_life(&next, defender, life_card);
             put(next.board_mut(defender), life_card.clone(), to, false);
-            // log: lifeAddedToHand
+            next = self.log(next, |_| Entry {
+                hidden: (to == CardDestination::Hand)
+                    .then(|| format!("{} added {} from {} to hand.", up(defender), self.catalog.card(life_card.card).name_with_id, self.rules().life_word)),
+                hidden_for: Some(defender),
+                explained: if to == CardDestination::Hand { vec![life_card.id] } else { Vec::new() },
+                ..Entry::new(
+                    defender,
+                    "lifeAddedToHand",
+                    "life",
+                    format!("{} added the {} card to {}.", up(defender), self.rules().life_word, self.name_of(to)),
+                )
+            });
             return if to == CardDestination::Hand { self.react_to_life_in_hand(next, defender, effect_of) } else { next };
         }
         // The card goes to the trash, and what its trigger says happens.
         next.board_mut(defender).trash.push(face_down(life_card));
-        // log: lifeTriggerActivated
+        next = self.log(next, |_| Entry {
+            source: Some(life_card.id),
+            revealed: vec![life_card.card],
+            explained: vec![life_card.id],
+            ..Entry::new(
+                defender,
+                "lifeTriggerActivated",
+                "ability",
+                format!("{} used the [{}] of {}.", up(defender), self.rules().trigger_word, self.catalog.card(life_card.card).name_with_id),
+            )
+        });
         let mut triggers = self.collect_card_triggers(&next, defender, life_card, AbilityTrigger::LifeTrigger, None);
         triggers.iter_mut().for_each(|t| t.is_next = true);
         if !self.catalog.uses_trigger(AbilityTrigger::OnLifeTriggerUsed) {
@@ -270,6 +317,7 @@ impl Engine<'_> {
         }
         let controller = controller.unwrap_or(player);
         let order: Vec<Card> = top.iter().map(|id| by_id(id).unwrap().clone()).collect();
+        let who = up(player);
         let mut next = state.clone();
         next.unseen().sequence += 1;
         next.unseen().prompt = None;
@@ -277,23 +325,59 @@ impl Engine<'_> {
             let deck = &mut next.board_mut(owner).deck;
             let kept = deck.len() - order.len();
             deck.truncate(kept);
-            deck.extend(order);
-            // log: cardsArranged
+            deck.extend(order.iter().cloned());
+            next = self.log(next, |_| Entry {
+                hidden: Some(format!("{who} ordered the cards at the bottom of the deck. The last one is at the end: {}.", self.names_of(&order))),
+                hidden_for: Some(player),
+                ..Entry::new(player, "cardsArranged", "ability", format!("{who} ordered the {} cards at the bottom of the deck.", order.len()))
+            });
         } else if *first_to_deck {
-            // log: cardsArranged
             let before = next.clone();
             let board = next.board_mut(owner);
             board.life = order[1..].to_vec().into();
             board.deck.insert(0, face_down(&order[0]));
+            next = self.log(next, |_| {
+                let life = &self.rules().life_word;
+                let others = if order.len() < 2 { String::new() } else { format!(". From the top of {life}: {}", self.names_of(&order[1..])) };
+                Entry {
+                    hidden: Some(format!("{who} put {} from {life} on top of the deck{others}.", self.names_of(&order[..1]))),
+                    hidden_for: Some(player),
+                    ..Entry::new(player, "cardsArranged", "ability", format!("{who} looked at all {life} cards and put one on top of the deck."))
+                }
+            });
             next = self.react_to_life_lost(&before, next, &order[..1], Some(controller));
         } else {
             let board = next.board_mut(owner);
             let pile = if *life { &mut board.life } else { &mut board.deck };
-            let mut arranged = order;
+            let mut arranged = order.clone();
             arranged.extend(pile.drain(..).skip(cards.len()));
-            arranged.extend(bottom.iter().map(|id| by_id(id).unwrap().clone()));
+            let at_bottom: Vec<Card> = bottom.iter().map(|id| by_id(id).unwrap().clone()).collect();
+            arranged.extend(at_bottom.iter().cloned());
             *pile = arranged.into();
-            // log: cardsArranged
+            next = self.log(next, |_| {
+                let pile = if *life { self.rules().life_word.as_str() } else { "deck" };
+                Entry {
+                    hidden: Some(format!(
+                        "{who} looked at the {pile} of {}. From the top: {}{}.",
+                        up(owner),
+                        if order.is_empty() { "nothing".to_string() } else { self.names_of(&order) },
+                        if at_bottom.is_empty() { String::new() } else { format!(". At the bottom: {}", self.names_of(&at_bottom)) }
+                    )),
+                    hidden_for: Some(player),
+                    ..Entry::new(
+                        player,
+                        "cardsArranged",
+                        "ability",
+                        format!(
+                            "{who} looked at {} {pile} card{} of {} and put {} at the bottom.",
+                            ids.len(),
+                            if ids.len() == 1 { "" } else { "s" },
+                            up(owner),
+                            at_bottom.len()
+                        ),
+                    )
+                }
+            });
         }
         Ok(self.execute_effect_queue(next, controller, source, ability_id, remaining_effects.clone()))
     }
@@ -357,6 +441,7 @@ impl Engine<'_> {
         let to_hand = search.as_ref().is_none_or(|search| search.to == CardDestination::Hand);
         let picked_in_trash = picked.is_some_and(is_in_trash);
         let rest_count = rest.len();
+        let rest_ids: Vec<Iid> = rest.iter().map(|card| card.id).collect();
 
         let board = next.board_mut(actor);
         if let Some(picked) = picked {
@@ -382,7 +467,73 @@ impl Engine<'_> {
                 board.life.insert(above, first);
             }
         }
-        // log: searchResolved
+        next = self.log(next, |_| {
+            let name = picked.map_or("", |picked| self.catalog.card(picked.card).name_with_id.as_str());
+            let into_life = !to_hand && search.as_ref().is_some_and(|search| search.to.is_life());
+            // The opponent does not see which one goes face down to Life. They
+            // see one for the hand only to know that it fits, so not where
+            // every card does.
+            let is_secret = picked.is_some()
+                && search.as_ref().is_some_and(|search| {
+                    if into_life {
+                        !search.face_up
+                    } else {
+                        to_hand && !search.reveal && search.filter.is_without_limits() && search.filter.card_types.is_empty()
+                    }
+                });
+            // Cards that go to the trash have an entry of their own.
+            let place = if goes_on {
+                String::new()
+            } else if search.as_ref().is_some_and(|search| search.look_count.is_none()) {
+                "shuffled the deck".to_string()
+            } else if rest_count == 0 || to == CardDestination::Trash {
+                String::new()
+            } else {
+                format!(
+                    "put {rest_count} card{} {}",
+                    if rest_count == 1 { "" } else { "s" },
+                    match to {
+                        CardDestination::DeckTop => "on top of the deck",
+                        CardDestination::DeckBottom => "at the bottom of the deck",
+                        _ => "back",
+                    }
+                )
+            };
+            let resolved = |card: &str| {
+                let took = if picked.is_none() {
+                    "took none of them".to_string()
+                } else if into_life {
+                    format!("added {card} to {}", self.rules().life_word)
+                } else if !to_hand {
+                    format!("put {card} into {}", self.rules().trash_word)
+                } else if is_secret {
+                    format!("added {card} to hand")
+                } else {
+                    format!("revealed {card}{}", if search.as_ref().is_some_and(|search| search.play) { "" } else { " and added it to hand" })
+                };
+                let joint = if place.is_empty() {
+                    ""
+                } else if picked.is_none() {
+                    " and "
+                } else {
+                    ", and "
+                };
+                format!("{} {took}{joint}{place}.", up(actor))
+            };
+            let mut explained: Vec<Iid> = picked.map(|picked| picked.id).into_iter().collect();
+            if to != CardDestination::Trash {
+                explained.extend(&rest_ids);
+            }
+            Entry {
+                source: Some(source),
+                hidden: is_secret.then(|| resolved(name)),
+                hidden_for: Some(actor),
+                // Everywhere else, both players see it where it goes.
+                revealed: picked.filter(|_| to_hand && !is_secret).map(|picked| picked.card).into_iter().collect(),
+                explained,
+                ..Entry::new(actor, "searchResolved", "search", resolved(if is_secret { "a card" } else { name }))
+            }
+        });
         if goes_on {
             next.unseen().prompt = Some(Prompt::SelectFromRevealed {
                 player: actor,

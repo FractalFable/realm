@@ -25,8 +25,8 @@ impl Engine<'_> {
         next.active_player = active;
         next.hands_trashed.clear();
         next.remembered.clear();
-        // log: turnStarted
-        self.enter_phase(next, &self.rules().turn.start)
+        next = self.enter_phase(next, &self.rules().turn.start);
+        self.log(next, |_| Entry::new(active, "turnStarted", "turn", format!("Turn {turn_number} started. It is {}'s turn.", up(active))))
     }
 
     fn finish_turn(&self, state: GameState) -> GameState {
@@ -52,14 +52,15 @@ impl Engine<'_> {
         let mut steps = next.ability_steps;
         while !next.is_game_over() {
             if let Some(loser) = self.without_life(&next) {
-                // log: matchEnded
-                return self.finish_match(next, loser.opponent(), EndReason::ZeroLifeDamage);
+                let message = format!("{} ran out of {}!", up(loser), self.rules().life_word);
+                return self.finish_match(next, loser.opponent(), EndReason::ZeroLifeDamage, loser.opponent(), message);
             }
             if let Some(prompt) = &next.prompt {
                 let is_only_order = matches!(prompt, Prompt::ConfirmAbility { others, .. } if !others.is_empty());
                 next.unseen().ability_steps = if is_only_order { steps } else { 0 };
                 return next;
             }
+            next = self.catch_up(next, None, None, None, &[], false);
             if !next.pending_removals.is_empty() {
                 next = self.resolve_removal(next);
             } else if !next.pending_triggers.is_empty() {
@@ -68,8 +69,11 @@ impl Engine<'_> {
                     next = self.resolve_next_trigger(next);
                 } else {
                     // Such as a card that comes back from the trash whenever
-                    // it is K.O.'d. log: abilitiesStopped
+                    // it is K.O.'d.
                     next.unseen().pending_triggers.clear();
+                    next = self.log(next, |_| {
+                        Entry::new(None, "abilitiesStopped", "", "These abilities would start each other forever, so they stop here.".to_string())
+                    });
                 }
             } else if next.phase == TurnPhase::Mulligan {
                 // What happens at the start of the match is done.
@@ -279,9 +283,13 @@ impl Engine<'_> {
                 }
                 board.active_energy += board.rested_energy - kept + attached;
                 board.rested_energy = kept;
-                // log: energyKeptRested
                 state.keyword_modifiers.retain(|m| m.keyword != CardKeyword::EnergyStaysRested || m.target != leader);
-                state
+                if kept == 0 {
+                    return state;
+                }
+                self.log(state, |_| {
+                    Entry::new(active, "energyKeptRested", "energy", format!("{kept} {} of {} stayed rested.", self.rules().energy_word, up(active)))
+                })
             }
             RulesStepKind::Draw => self.draw_cards(state, active, step.count, true),
             RulesStepKind::GainEnergy => {
@@ -295,8 +303,21 @@ impl Engine<'_> {
                 board.active_energy += added - to_leader;
                 board.energy_deck -= added;
                 board.leader.attached_energy += to_leader;
-                let leader = board.leader.id;
-                // log: energyGained
+                let (leader, leader_card) = (board.leader.id, board.leader.card);
+                state = self.log(state, |_| Entry {
+                    explains_energy: true,
+                    ..Entry::new(
+                        active,
+                        "energyGained",
+                        "energy",
+                        format!(
+                            "{} gained {added} {}{}.",
+                            up(active),
+                            self.rules().energy_word,
+                            if to_leader == 0 { String::new() } else { format!(", and {to_leader} of it went to {}", self.catalog.card(leader_card).name_with_id) }
+                        ),
+                    )
+                });
                 if to_leader == 0 {
                     state
                 } else {
