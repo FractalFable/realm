@@ -283,6 +283,8 @@ class const EnergyCount({
         child: ExcludeSemantics(
           child: Wrap(
             spacing: isLarge ? 8 : 5,
+            // In a narrow place, the number is below the middle of the picture.
+            alignment: picture == null ? .start : .center,
             crossAxisAlignment: .center,
             children: [
               picture ??

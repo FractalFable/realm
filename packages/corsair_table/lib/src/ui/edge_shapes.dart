@@ -100,16 +100,26 @@ class const InkPlate({
        );
 
   /// One that comes in from the right edge of the page.
-  const new right({required Widget child, required Color accent, Key? key})
-    : this(
-        child: child,
-        accent: accent,
-        padding: const .fromLTRB(16, 5, 6, 6),
-        cut: const (Offset(6, 2), Offset(9, -3), Offset(9, 1), Offset(-3, 0)),
-        below: const (Offset(1, 0), Offset(9, -6), Offset(9, 5), Offset(-6, 6)),
-        tilt: -0.035,
-        key: key,
-      );
+  const new right({
+    required Widget child,
+    required Color accent,
+    Color color = InkColors.ink,
+    Key? key,
+  }) : this(
+         child: child,
+         accent: accent,
+         color: color,
+         padding: const .fromLTRB(16, 5, 6, 6),
+         cut: const (Offset(6, 2), Offset(9, -3), Offset(9, 1), Offset(-3, 0)),
+         below: const (
+           Offset(1, 0),
+           Offset(9, -6),
+           Offset(9, 5),
+           Offset(-6, 6),
+         ),
+         tilt: -0.035,
+         key: key,
+       );
 
   /// The one in the top right corner of the page. If it [isNarrow], a pile of
   /// cards is right beside it.
@@ -583,6 +593,9 @@ class const HandFan({
 
   /// Whether there is little room for it.
   final bool isSmall = false,
+
+  /// Whether it is to be seen from further away.
+  final bool isLarge = false,
   super.key,
 }) extends StatelessWidget {
   /// More than these would only be thinner, and the number says how many.
@@ -590,8 +603,11 @@ class const HandFan({
 
   @override
   Widget build(BuildContext context) {
-    final card = isSmall ? const Size(27, 38) : const Size(34, 48);
-    final badge = isSmall ? 34.0 : 40.0;
+    final (card, badge, number) = isLarge
+        ? (const Size(42, 59), 52.0, 26.0)
+        : isSmall
+        ? (const Size(27, 38), 34.0, 18.0)
+        : (const Size(34, 48), 40.0, 18.0);
     final shown = math.min(count, _most);
     final middle = (shown - 1) / 2;
     return Semantics(
@@ -648,7 +664,7 @@ class const HandFan({
                           textScaler: .noScaling,
                           style: context.texts.name.copyWith(
                             color: InkColors.ink,
-                            fontSize: 18,
+                            fontSize: number,
                             fontWeight: .w800,
                             height: 1,
                           ),

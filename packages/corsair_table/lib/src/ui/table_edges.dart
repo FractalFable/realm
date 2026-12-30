@@ -330,15 +330,6 @@ class const _TableEdges({
         _ => null,
       };
 
-  /// The color of a side: that of its mat, or else one of the app.
-  Color _accentOf(BuildContext context, {required bool isMine}) {
-    final look = LookScope.of(context);
-    return switch (look.side(isMine: isMine).mat) {
-      DrawnDesign(:final color) when !look.isOneMat => color.accent,
-      _ => isMine ? context.colors.brand : InkColors.coral,
-    };
-  }
-
   /// What the treasures of the opponent do, below the icons. `null` where only
   /// their number fits.
   Widget? _treasureList(BuildContext context) {
@@ -360,80 +351,20 @@ class const _TableEdges({
     };
   }
 
-  /// The name of a player. The number of a card has a line of its own, so that
-  /// the name of that card stays in one piece.
-  Widget _name(BuildContext context, String handle, {required bool hasTurn}) {
-    final color = hasTurn ? InkColors.ink : context.colors.ink;
-    final style = context.texts.name.copyWith(color: color, height: 1.2);
-    final parts = RegExp(r'^(.+) (\([^()]*\d[^()]*\))$').firstMatch(handle);
-    if (parts == null) {
-      return Text(
-        handle,
-        maxLines: 2,
-        overflow: .ellipsis,
-        textAlign: .center,
-        style: style,
-      );
-    }
-    return Semantics(
-      label: handle,
-      excludeSemantics: true,
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          FittedBox(
-            fit: .scaleDown,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width * 1.5),
-              child: Text(
-                parts[1]!,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: style,
-              ),
-            ),
-          ),
-          FittedBox(
-            fit: .scaleDown,
-            child: Text(
-              parts[2]!,
-              style: context.texts.small.copyWith(color: color, height: 1.2),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _player(BuildContext context, {required bool isBottom}) {
     final board = isBottom ? active.bottomBoard : active.topBoard;
     final handle = isBottom ? active.bottomHandle : active.topHandle;
-    final hasTurn = active.projectedState.activePlayer == board.seat;
-    final look = LookScope.of(context).energyGiving;
-    final attached = [
-      board.leader,
-      ...board.characters,
-    ].fold(0, (sum, card) => sum + card.attachedEnergy);
-    final hasPicture = look.hasPool && catalog.rules.uses(.attach);
-    final pictureWidth = _isTight ? 44.0 : 60.0;
+    final hasPicture = _hasEnergyPicture(context, catalog);
     final count = EnergyCount(
       board: board,
       label: catalog.words.energy,
       isLarge: width > 120,
       // The same as the own pool, but small.
       picture: hasPicture
-          ? SizedBox(
-              width: pictureWidth,
-              height:
-                  pictureWidth * energyPoolShapeOf(look, hasRoom: !_isTight),
-              child: EffectAnchor(
-                place: .energyArt(board.seat),
-                child: EnergyPoolArt(
-                  look: look,
-                  count: board.activeEnergy,
-                  total: board.activeEnergy + board.restedEnergy + attached,
-                ),
-              ),
+          ? _EnergyPicture(
+              board: board,
+              width: _isTight ? 44 : 60,
+              hasRoom: !_isTight,
             )
           : null,
     );
@@ -443,16 +374,11 @@ class const _TableEdges({
           (isBottom ? pool : null) ??
           (hasPicture ? count : InkPlate.tag(child: count)),
     );
-    final accent = _accentOf(context, isMine: isBottom);
-    // Whoever has the turn has the bright one.
-    final name = InkPlate.left(
-      accent: hasTurn ? InkColors.white : accent,
-      color: hasTurn ? accent : InkColors.ink,
-      child: NameWithCoach(
-        active: active,
-        seat: board.seat,
-        name: _name(context, handle, hasTurn: hasTurn),
-      ),
+    final name = _NamePlate(
+      active: active,
+      seat: board.seat,
+      handle: handle,
+      width: width,
     );
     return ReactionBubbleArea(
       seat: board.seat,
@@ -1101,4 +1027,127 @@ class const _LinePlaces(
   /// For the buttons behind all that is fixed.
   ({double left, double width}) get buttons =>
       (left: after.left, width: math.min(buttonsLeast, after.width));
+}
+
+/// The color of a side: that of its mat, or else one of the app.
+Color _accentOf(BuildContext context, {required bool isMine}) {
+  final look = LookScope.of(context);
+  return switch (look.side(isMine: isMine).mat) {
+    DrawnDesign(:final color) when !look.isOneMat => color.accent,
+    _ => isMine ? context.colors.brand : InkColors.coral,
+  };
+}
+
+/// The name of a player on a piece of paper that comes in from the edge of the
+/// page. Whoever has the turn has the bright one.
+class const _NamePlate({
+  required final TableActive active,
+  required final PlayerSeat seat,
+  required final String handle,
+
+  /// How wide the column is that it is in.
+  required final double width,
+
+  /// Whether that column is on the right.
+  final bool isRight = false,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final hasTurn = active.projectedState.activePlayer == seat;
+    final side = _accentOf(context, isMine: seat == active.bottomSeat);
+    final accent = hasTurn ? InkColors.white : side;
+    final color = hasTurn ? side : InkColors.ink;
+    final name = NameWithCoach(
+      active: active,
+      seat: seat,
+      name: _name(context, hasTurn: hasTurn),
+    );
+    return isRight
+        ? InkPlate.right(accent: accent, color: color, child: name)
+        : InkPlate.left(accent: accent, color: color, child: name);
+  }
+
+  /// The number of a card has a line of its own, so that the name of that card
+  /// stays in one piece.
+  Widget _name(BuildContext context, {required bool hasTurn}) {
+    final color = hasTurn ? InkColors.ink : context.colors.ink;
+    final style = context.texts.name.copyWith(color: color, height: 1.2);
+    final parts = RegExp(r'^(.+) (\([^()]*\d[^()]*\))$').firstMatch(handle);
+    if (parts == null) {
+      return Text(
+        handle,
+        maxLines: 2,
+        overflow: .ellipsis,
+        textAlign: .center,
+        style: style,
+      );
+    }
+    return Semantics(
+      label: handle,
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: .min,
+        children: [
+          FittedBox(
+            fit: .scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: width * (isRight ? 0.95 : 1.5),
+              ),
+              child: Text(
+                parts[1]!,
+                // Only on the right is there room for a second line.
+                maxLines: isRight ? 2 : 1,
+                textAlign: .center,
+                textWidthBasis: .longestLine,
+                overflow: .ellipsis,
+                style: style,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: .scaleDown,
+            child: Text(
+              parts[2]!,
+              style: context.texts.small.copyWith(color: color, height: 1.2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether the Energy of a player is shown as a picture, and not with its name.
+bool _hasEnergyPicture(BuildContext context, CardCatalog catalog) =>
+    LookScope.of(context).energyGiving.hasPool && catalog.rules.uses(.attach);
+
+/// The pool of the player of [board], with what is still active in it.
+class const _EnergyPicture({
+  required final ProjectedPlayerBoard board,
+  required final double width,
+
+  /// Whether it can be as high as it wants.
+  required final bool hasRoom,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final look = LookScope.of(context).energyGiving;
+    final attached = [
+      board.leader,
+      ...board.characters,
+    ].fold(0, (sum, card) => sum + card.attachedEnergy);
+    return SizedBox(
+      width: width,
+      height: width * energyPoolShapeOf(look, hasRoom: hasRoom),
+      child: EffectAnchor(
+        place: .energyArt(board.seat),
+        child: EnergyPoolArt(
+          look: look,
+          count: board.activeEnergy,
+          total: board.activeEnergy + board.restedEnergy + attached,
+        ),
+      ),
+    );
+  }
 }

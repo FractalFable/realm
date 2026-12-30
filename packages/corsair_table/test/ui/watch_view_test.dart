@@ -1,6 +1,8 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/edge_shapes.dart';
+import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
+
+import '../with_energy_button.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
@@ -56,6 +60,7 @@ void main() {
     double textScale = 1,
     Brightness brightness = .light,
     int color = 0xFF6B2D5C,
+    bool hasEnergyButton = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -78,9 +83,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpWidget(
-      screen is _Screen ? _Listener(screen: screen, child: app) : app,
-    );
+    final page = screen is _Screen
+        ? _Listener(screen: screen, child: app)
+        : app;
+    await tester.pumpWidget(hasEnergyButton ? withEnergyButton(page) : page);
     await tester.pumpAndSettle();
   }
 
@@ -104,6 +110,7 @@ void main() {
   Future<(TableCubit, FakeMatchSessionRepository)> online(
     WidgetTester tester, {
     ViewerRole viewer = .spectator,
+    int? handOfP2,
   }) async {
     final catalog = buildDefaultCorsairCatalog();
     final server = FakeMatchSessionRepository();
@@ -120,7 +127,16 @@ void main() {
         .valueOrNull!;
     server.emit(
       MatchSnapshotMessage(
-        state: projectGameState(match, viewer),
+        state: projectGameState(
+          handOfP2 == null
+              ? match
+              : match.copyWith(
+                  p2: match.p2.copyWith(
+                    hand: match.p2.deck.take(handOfP2).toList(),
+                  ),
+                ),
+          viewer,
+        ),
         p1Handle: 'Alpha',
         p2Handle: 'Beta',
       ),
@@ -239,6 +255,73 @@ void main() {
       }
     });
   }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('beside the cards, the hand and the Energy are pictures, '
+        '${brightness.name}', (tester) async {
+      final cubit = await bots(tester);
+      for (var i = 0; i < 6; i++) {
+        cubit.stepReplayTurn();
+      }
+      await show(tester, cubit, size: desktop, brightness: brightness);
+      await tap(tester, _open);
+      for (final board in [table(cubit).topBoard, table(cubit).bottomBoard]) {
+        final isTop = board == table(cubit).topBoard;
+        final fan = find.byWidgetPredicate(
+          (widget) => widget is HandFan && widget.isMine != isTop,
+        );
+        expect(tester.widget<HandFan>(fan).count, board.handCount);
+        final pool = find.byWidgetPredicate(
+          (widget) =>
+              widget is EnergyPoolArt && widget.count == board.activeEnergy,
+        );
+        expect(pool, findsAtLeastNWidgets(1));
+        // All of it is in the column, and on the half of its player.
+        final cards = tester.getRect(_key('corsair_drop_zone'));
+        for (final what in [fan, _key('corsair_energy_${board.seat.name}')]) {
+          final place = tester.getRect(what);
+          expect(place.left, greaterThanOrEqualTo(cards.right));
+          expect(place.right, lessThanOrEqualTo(desktop.width));
+          expect(place.center.dy < desktop.height / 2, isTop);
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('who takes Energy with a button sees its number and its name', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      await bots(tester),
+      size: desktop,
+      hasEnergyButton: true,
+    );
+    await tap(tester, _open);
+    expect(find.byType(EnergyPoolArt), findsNothing);
+    expect(find.byType(HandFan), findsNWidgets(2));
+    expect(find.text('Energy'), findsNWidgets(2));
+    expect(_key('corsair_energy_p1').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a hand of no cards and one of many fit', (tester) async {
+    for (final count in const [0, 1, 30]) {
+      final (cubit, _) = await online(tester, handOfP2: count);
+      await show(tester, cubit, size: desktop);
+      await tap(tester, _open);
+      expect(tester.takeException(), isNull);
+      final fan = find.byWidgetPredicate(
+        (widget) => widget is HandFan && !widget.isMine,
+      );
+      expect(
+        find.descendant(of: fan, matching: find.text('$count')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets('who plays has no such button, and F does nothing', (
     tester,

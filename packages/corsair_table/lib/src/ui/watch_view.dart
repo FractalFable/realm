@@ -133,11 +133,111 @@ class const _WatchEdge({
   static const columnWidth = 112.0;
   static const lineHeight = 48.0;
 
+  /// From how high half of the column is on there is room for pictures.
+  static const _pictureHeight = 300.0;
+
   /// Whoever only watches taps no card, and would rather see all of them.
   static const minCardWidth = 40.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => isColumn
+      ? LayoutBuilder(
+          builder: (context, box) => box.maxHeight < _pictureHeight
+              ? _withText(context)
+              // The pieces of paper are dark in each theme.
+              : _around(InkTheme(builder: _withPictures)),
+        )
+      : _withText(context);
+
+  /// As beside the cards of somebody who plays: the hand and the Energy can be
+  /// read from further away than the cards.
+  Widget _withPictures(BuildContext context) {
+    final board = isTop ? active.topBoard : active.bottomBoard;
+    final handle = active.handleOf(board.seat);
+    const width = columnWidth - 12;
+    final energy = EnergyCount(
+      board: board,
+      label: catalog.words.energy,
+      isLarge: true,
+      picture: _hasEnergyPicture(context, catalog)
+          ? _EnergyPicture(board: board, width: 92, hasRoom: true)
+          : null,
+    );
+    final notes = [
+      ?_result(context, board.seat),
+      if (isTop) ...[
+        if (_clock(context) case final clock?) InkPlate.tag(child: clock),
+        ?_offlineChip(context, active, nowMs),
+      ],
+    ];
+    return ReactionBubbleArea(
+      seat: board.seat,
+      handle: handle,
+      reaction: active.emotes[board.seat],
+      // Large text makes it higher than the page.
+      child: FittedBox(
+        fit: .scaleDown,
+        child: SizedBox(
+          width: width,
+          child: Column(
+            mainAxisSize: .min,
+            spacing: 14,
+            children: [
+              Align(
+                alignment: .centerRight,
+                child: _NamePlate(
+                  active: active,
+                  seat: board.seat,
+                  handle: handle,
+                  width: width,
+                  isRight: true,
+                ),
+              ),
+              EffectAnchor(
+                place: .hand(board.seat),
+                child: HandFan(
+                  count: board.handCount,
+                  isMine: !isTop,
+                  isLarge: true,
+                ),
+              ),
+              EffectAnchor(
+                place: .energy(board.seat),
+                child: _hasEnergyPicture(context, catalog)
+                    ? energy
+                    : FittedBox(
+                        fit: .scaleDown,
+                        child: InkPlate.tag(child: energy),
+                      ),
+              ),
+              for (final note in notes) FittedBox(fit: .scaleDown, child: note),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Who has won, beside the one who has.
+  Widget? _result(BuildContext context, PlayerSeat seat) {
+    final ProjectedGameState(:isGameOver, :winner) = active.projectedState;
+    if (!isGameOver || winner != null && winner != seat) return null;
+    return _HeaderBadge(
+      key: ValueKey('corsair_watch_result_${seat.name}'),
+      label: winner == null ? 'Draw' : 'Winner',
+      background: context.colors.leaf,
+      foreground: context.colors.ground,
+    );
+  }
+
+  Widget? _clock(BuildContext context) => _turnClock(
+    active,
+    nowMs,
+    style: context.texts.small.copyWith(color: context.colors.ink),
+    isBelowOpponent: true,
+  );
+
+  Widget _withText(BuildContext context) {
     final colors = context.colors;
     final texts = context.texts;
     final projected = active.projectedState;
@@ -167,23 +267,8 @@ class const _WatchEdge({
         place: .energy(board.seat),
         child: EnergyCount(board: board, label: catalog.words.energy),
       ),
-      if (projected.isGameOver &&
-          (projected.winner == null || projected.winner == board.seat))
-        _HeaderBadge(
-          key: ValueKey('corsair_watch_result_${board.seat.name}'),
-          label: projected.winner == null ? 'Draw' : 'Winner',
-          background: colors.leaf,
-          foreground: colors.ground,
-        ),
-      if (isTop) ...[
-        ?_turnClock(
-          active,
-          nowMs,
-          style: texts.small.copyWith(color: colors.ink),
-          isBelowOpponent: true,
-        ),
-        ?_offlineChip(context, active, nowMs),
-      ],
+      ?_result(context, board.seat),
+      if (isTop) ...[?_clock(context), ?_offlineChip(context, active, nowMs)],
     ];
     final player = ReactionBubbleArea(
       seat: board.seat,
@@ -207,6 +292,11 @@ class const _WatchEdge({
             : Row(spacing: 10, children: [name, ...facts]),
       ),
     );
+    return _around(player);
+  }
+
+  /// The [player] with the button of this end.
+  Widget _around(Widget player) {
     final button = isTop
         ? _WatchViewButton(isOn: true, onPressed: onClose)
         : active.mode == .replay
