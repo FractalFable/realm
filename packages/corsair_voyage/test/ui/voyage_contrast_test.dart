@@ -13,7 +13,7 @@ import '../runs.dart';
 /// letters are mostly edges at this size, which the guideline takes for the
 /// color of the text. The letters of the test font are solid.
 void main() {
-  final engine = VoyageEngine(buildDefaultCorsairCatalog());
+  final engine = testEngine();
   final runs = runsAtEveryStop(engine);
 
   Future<void> pump(

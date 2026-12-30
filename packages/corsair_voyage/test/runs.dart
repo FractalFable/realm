@@ -2,6 +2,38 @@ import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
 
+/// The Leader of [testEngine] that nobody has to beat first.
+const openLeaderId = 'OPEN-1';
+
+/// The built-in voyages, and one Leader for players that no opponent has.
+VoyageEngine testEngine() {
+  final catalog = buildDefaultCorsairCatalog();
+  final given = VoyageEngine(catalog).content;
+  return VoyageEngine(
+    catalog,
+    content: VoyageContent(
+      cards: [
+        ...given.cards,
+        CardDefinition(
+          id: openLeaderId,
+          name: 'Free Captain',
+          type: .leader,
+          colors: const {.red},
+          life: 6,
+          power: 7000,
+        ),
+      ],
+      upgrades: given.upgrades,
+      treasures: given.treasures,
+      opponents: given.opponents,
+      encounters: given.encounters,
+      seas: given.seas,
+      starts: given.starts,
+      places: given.places,
+    ),
+  );
+}
+
 /// Plays voyages by chance until there is a run at every kind of stop, and
 /// returns one of each, by what the stop is.
 Map<Type, VoyageRun> runsAtEveryStop(VoyageEngine engine) {
@@ -110,6 +142,6 @@ VoyageProgress muchProgress(VoyageEngine engine) => VoyageProgress(
   won: 8,
   leaders: {
     for (final card in engine.content.cards)
-      if (card.type == .leader) card.id,
+      if (card.type == .leader && card.id != openLeaderId) card.id,
   },
 );

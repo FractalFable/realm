@@ -19,6 +19,7 @@ final class VoyageChoosing extends VoyageState {
   const VoyageChoosing({
     required this.seed,
     required this.leaders,
+    this.open = const [],
     this.beaten = const [],
     this.others = const [],
     this.level = 1,
@@ -32,6 +33,9 @@ final class VoyageChoosing extends VoyageState {
 
   /// The Leaders that the seed offers.
   final List<CardDefinition> leaders;
+
+  /// Leaders that exist only in voyages, and can always set out.
+  final List<CardDefinition> open;
 
   /// Leaders that exist only in voyages, and whom the player has beaten.
   final List<CardDefinition> beaten;
@@ -55,6 +59,7 @@ final class VoyageChoosing extends VoyageState {
   /// Whether the player can set out with the Leader with [id].
   bool offers(String id) => [
     leaders,
+    open,
     beaten,
     others,
   ].any((some) => some.any((leader) => leader.id == id));
@@ -63,6 +68,7 @@ final class VoyageChoosing extends VoyageState {
   VoyageChoosing on(int level) => VoyageChoosing(
     seed: seed,
     leaders: leaders,
+    open: open,
     beaten: beaten,
     others: others,
     level: level,

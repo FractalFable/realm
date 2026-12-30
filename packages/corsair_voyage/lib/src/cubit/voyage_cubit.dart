@@ -36,7 +36,13 @@ class VoyageCubit extends Cubit<VoyageState> {
     return VoyageChoosing(
       seed: seed,
       leaders: engine.startLeaders(seed),
-      beaten: engine.customLeaders(_progress.leaders),
+      open: engine.openLeaders,
+      beaten: engine.customLeaders(
+        // Cards can change, so that nobody has to be beaten first any more.
+        _progress.leaders.difference({
+          for (final leader in engine.openLeaders) leader.id,
+        }),
+      ),
       others: _progress.won > 0 ? engine.leaders : const [],
       level: _progress.level,
       openLevel: _progress.level,

@@ -212,11 +212,19 @@ class VoyageEngine {
       base.rules.dealt(maxVoyageLife) < minVoyageDeckSize;
 
   /// Those of [leaders] that exist only in voyages, and can lead one. The
-  /// player has to beat them first: see [unlockedIn].
+  /// player has to beat them first, except for [openLeaders]: see [unlockedIn].
   List<CardDefinition> customLeaders(Set<String> leaders) => [
     for (final card in _customCards.values)
       if (leaders.contains(card.id) && _canLead(card)) card,
   ];
+
+  /// Leaders that exist only in voyages, and are there for players: no opponent
+  /// has them, so nobody can beat them first. Every voyage can start with them.
+  late final List<CardDefinition> openLeaders = customLeaders(
+    {
+      for (final card in content.cards) card.id,
+    }.difference({for (final opponent in content.opponents) opponent.leaderId}),
+  );
 
   // ---------------------------------------------------------------------------
   // Looking things up
@@ -392,7 +400,7 @@ class VoyageEngine {
       level < 8 ? maxVoyageLives : maxVoyageLives - 1;
 
   /// Sets out with one of [startLeaders] or, if the player has them, another of
-  /// [leaders] or one of [customLeaders].
+  /// [leaders], one of [openLeaders], or one of [customLeaders].
   VoyageRun start({
     required int seed,
     required String leaderId,
