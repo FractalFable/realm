@@ -3,6 +3,7 @@ import '../card_catalog.dart';
 import '../ex02_pack.dart';
 import '../starter_pack.dart';
 import 'card_upgrade.dart';
+import 'treasure_pictures.dart';
 import 'voyage_content.dart';
 
 /// What voyages bring if no pack says otherwise.
@@ -203,7 +204,12 @@ const _ownFighter = TargetFilter(owner: .self, zone: .leaderOrCharacter);
 const _enemy = TargetFilter(owner: .opponent, zone: .character);
 
 /// Treasures that work with any cards.
-const List<Treasure> defaultTreasures = [
+final List<Treasure> defaultTreasures = List.unmodifiable([
+  for (final treasure in _treasures)
+    treasure.withPicture(treasurePictures[treasure.id]!),
+]);
+
+const _treasures = [
   Treasure(
     id: 'compass',
     name: 'Brass Compass',

@@ -1,7 +1,7 @@
 # packages/corsair_voyage
 
 - **Purpose**: Screens of Voyage, a solo mode in which a deck grows from fight to fight.
-- **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_client`, `realm_ui`.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `flutter_bloc`, `meta`, `realm_client`, `realm_ui`.
 - **Public API**: `lib/corsair_voyage.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_voyage`.
 - **Invariants**:

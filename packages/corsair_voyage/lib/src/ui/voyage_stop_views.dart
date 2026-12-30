@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -75,7 +76,8 @@ abstract class _StopView extends StatelessWidget {
     final treasure = engine.treasure(id);
     return VoyageChoice(
       name: name,
-      icon: treasure.isRare ? RealmIcons.sparkle : RealmIcons.package,
+      icon: RealmIcons.package,
+      picture: TreasurePicture(treasure, size: 76, isOn: onPressed != null),
       tone: .treasure,
       label: treasure.name,
       closed: _tooPoor,
@@ -423,6 +425,14 @@ class VoyageNewsView extends _StopView {
           title: 'What happened',
           children: [
             for (final line in stop.news) GoldText(line),
+            for (final treasure in stop.treasures.map(engine.treasure)) ...[
+              TreasurePicture(
+                treasure,
+                key: ValueKey('corsair_voyage_found_${treasure.id}'),
+                size: 112,
+              ),
+              Text('You find ${treasure.name}. ${treasure.text}'),
+            ],
             if (stop.cards.isEmpty)
               Padding(padding: const .only(top: 8), child: leave),
           ],

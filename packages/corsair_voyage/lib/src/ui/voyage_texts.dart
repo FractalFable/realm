@@ -127,7 +127,8 @@ List<OutcomePart> outcomeParts(EncounterChoice choice) {
       _ => (icon: outcomeParts(choice).first.icon, tone: .calm),
     };
 
-/// What makes the opponent of [fight] stronger than its deck.
+/// What makes the opponent of [fight] stronger than its deck, apart from its
+/// treasures.
 List<String> strengthsOf(VoyageFight fight) => [
   switch (fight.difficulty) {
     .novice => 'Plays like a beginner',
@@ -137,8 +138,6 @@ List<String> strengthsOf(VoyageFight fight) => [
   },
   if (fight.opponentUpgrades > 0)
     'Has upgraded ${counted(fight.opponentUpgrades, 'card')}',
-  for (final treasure in fight.opponentTreasures)
-    '${treasure.name}: ${treasure.text}',
 ];
 
 /// What the upgrades of [card] say, a line each, or `null` if it has none. They

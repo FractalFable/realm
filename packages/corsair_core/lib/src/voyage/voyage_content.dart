@@ -69,6 +69,7 @@ class Treasure {
     this.lives = 0,
     this.goldPerFight = 0,
     this.extraOffers = 0,
+    this.picture = const [],
   });
 
   /// Reads a treasure from a pack file.
@@ -83,6 +84,7 @@ class Treasure {
       'lives',
       'goldPerFight',
       'extraOffers',
+      'picture',
     });
     final id = read.id('id');
     CardUpgrade? upgrade(String key) => switch (read.object(key)) {
@@ -116,6 +118,10 @@ class Treasure {
       lives: read.number('lives', min: 0, max: 3),
       goldPerFight: read.number('goldPerFight', min: 0),
       extraOffers: read.number('extraOffers', min: 0, max: 2),
+      picture: List.unmodifiable([
+        for (final (index, shape) in read.objects('picture').indexed)
+          PlaceShape.fromJson(shape, '$where.picture[$index]'),
+      ]),
     );
   }
 
@@ -161,22 +167,58 @@ class Treasure {
   /// More cards to choose from after each fight.
   final int extraOffers;
 
+  /// What it looks like, from the back to the front, in a square from -1 to 1.
+  /// What goes beyond 1.1 has no room for its edge. Empty if nobody has drawn it.
+  final List<PlaceShape> picture;
+
   /// This treasure, where the text calls Energy [energy].
-  Treasure withWord(String energy) => Treasure(
+  Treasure withWord(String energy) => _copyWith(
+    text: text.replaceAll('Energy', energy),
+    leader: leader?.withWord(energy),
+    cards: cards?.withWord(energy),
+  );
+
+  /// This treasure, looking like [picture].
+  Treasure withPicture(List<PlaceShape> picture) => _copyWith(picture: picture);
+
+  /// This treasure with the picture that it has in the voyages of [catalog].
+  /// Those of a match on another device come without one.
+  Treasure picturedIn(CardCatalog catalog) {
+    // The same ones as in a VoyageEngine: only one pack brings a voyage.
+    final given =
+        catalog.packs
+            .map((pack) => pack.voyage)
+            .nonNulls
+            .firstOrNull
+            ?.treasures ??
+        const [];
+    final known = (given.isEmpty ? defaultTreasures : given)
+        .where((other) => other.id == id)
+        .firstOrNull;
+    return known == null ? this : withPicture(known.picture);
+  }
+
+  Treasure _copyWith({
+    String? text,
+    CardUpgrade? leader,
+    CardUpgrade? cards,
+    List<PlaceShape>? picture,
+  }) => Treasure(
     id: id,
     name: name,
-    text: text.replaceAll('Energy', energy),
+    text: text ?? this.text,
     isRare: isRare,
     extraCards: extraCards,
     extraEnergy: extraEnergy,
     moreEnergy: moreEnergy,
-    leader: leader?.withWord(energy),
-    cards: cards?.withWord(energy),
+    leader: leader ?? this.leader,
+    cards: cards ?? this.cards,
     matcher: matcher,
     gold: gold,
     lives: lives,
     goldPerFight: goldPerFight,
     extraOffers: extraOffers,
+    picture: picture ?? this.picture,
   );
 
   /// Whether it does something in a fight, and so also for an opponent.

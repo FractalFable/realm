@@ -62,6 +62,8 @@ class VoyageFightView extends StatelessWidget {
         if (fight.opponent.text case final text?) Text(text),
         for (final strength in strengthsOf(fight))
           Text('• $strength', style: context.texts.small),
+        for (final treasure in fight.opponentTreasures)
+          TreasureTile(treasure: treasure),
         Text(
           'In sea ${run.sea}, you can have up to ${fight.energyLimit} '
           '${fight.catalog.words.energy}, and get '

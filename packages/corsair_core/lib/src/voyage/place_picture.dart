@@ -31,7 +31,7 @@ enum PlaceAir {
 /// `C` (curves, with where they end last), none for `Z` (back to the start).
 typedef PathStep = ({String kind, List<double> points});
 
-/// One patch of color in a [PlacePicture].
+/// One patch of color in a [PlacePicture], or in the picture of a treasure.
 @immutable
 class PlaceShape {
   /// Creates a [PlaceShape].
@@ -41,6 +41,10 @@ class PlaceShape {
     this.stroke = 0,
     this.blur = 0,
   });
+
+  /// Creates a [PlaceShape] whose outline is written as in a pack file.
+  PlaceShape.written(this.color, String path, {this.stroke = 0, this.blur = 0})
+    : path = _pathOf(path, 'picture');
 
   /// Reads a shape from a pack file.
   factory PlaceShape.fromJson(Map<String, Object?> json, String where) {
