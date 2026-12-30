@@ -169,10 +169,8 @@ List<DeckList> soloOpponentDecks({
 
 /// What [deck] is called in a list. Those of [ownDecks] are marked, because a
 /// changed starter deck can keep its name.
-String soloDeckLabel(DeckList deck, List<DeckList> ownDecks) => [
-  '${deck.name} (${deck.leaderId})',
-  if (ownDecks.contains(deck)) 'Your deck',
-].join(' • ');
+String soloDeckLabel(DeckList deck, List<DeckList> ownDecks) =>
+    [deck.nameWithLeader, if (ownDecks.contains(deck)) 'Your deck'].join(' • ');
 
 /// Two of [decks] to begin with: [preferred] if it is one of them, and one that
 /// fits against it. `null` if there is none.

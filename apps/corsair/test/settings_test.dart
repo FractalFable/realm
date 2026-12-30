@@ -108,6 +108,17 @@ void main() {
     expect(last.isFullscreen, isFalse);
   });
 
+  testWidgets('fullscreen for a match is not remembered', (tester) async {
+    final window = newWindow();
+    await window.fill(isFilled: true);
+    expect(window.isFilled, isTrue);
+    expect(calls, [('setFullscreen', true)]);
+    expect(storage.read('window.fullscreen'), isNull);
+    await window.fill(isFilled: false);
+    expect(window.isFilled, isFalse);
+    expect(calls.last, ('setFullscreen', false));
+  });
+
   testWidgets('a window that cannot change says so', (tester) async {
     answer((_) async => throw PlatformException(code: 'not_changed'));
     final window = newWindow();

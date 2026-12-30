@@ -53,6 +53,11 @@ class DeckList {
   /// Card ID of the deck's Leader.
   final String leaderId;
 
+  /// The [name] with the number of the Leader, unless the player has already put
+  /// that into it.
+  String get nameWithLeader =>
+      name.toUpperCase().contains('($leaderId)') ? name : '$name ($leaderId)';
+
   /// Main deck card entries (Characters, Events, Stages).
   final List<DeckEntry> mainDeck;
 
@@ -430,9 +435,6 @@ List<DeckValidationIssue> validateDeck(
 /// What the two sides of a match are called where nobody is "you": by their
 /// decks, with a number where those look the same.
 (String, String) soloSideNames(DeckList first, DeckList second) {
-  final (a, b) = (
-    '${first.name} (${first.leaderId})',
-    '${second.name} (${second.leaderId})',
-  );
+  final (a, b) = (first.nameWithLeader, second.nameWithLeader);
   return a == b ? ('$a #1', '$b #2') : (a, b);
 }

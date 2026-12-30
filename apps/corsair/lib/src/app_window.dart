@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_table/corsair_table.dart' show WholeScreen;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -7,7 +8,7 @@ import 'package:realm_client/realm_client.dart';
 
 /// The window of the app, where it has one of its own. It remembers whether it
 /// fills the screen. The other side is `windows/runner/window_controls.cpp`.
-class AppWindow extends ChangeNotifier {
+class AppWindow extends ChangeNotifier implements WholeScreen {
   /// Reads from [_storage] what the player chose.
   AppWindow(this._storage);
 
@@ -34,8 +35,17 @@ class AppWindow extends ChangeNotifier {
     }
   }
 
-  /// Fills the screen, or goes back to a normal window.
-  Future<void> setFullscreen(bool value) async {
+  @override
+  bool get isFilled => _isFullscreen;
+
+  /// The next start does not repeat this, because it is only for a match.
+  @override
+  Future<void> fill({required bool isFilled}) =>
+      setFullscreen(isFilled, isKept: false);
+
+  /// Fills the screen, or goes back to a normal window. If it [isKept], the app
+  /// starts like that the next time.
+  Future<void> setFullscreen(bool value, {bool isKept = true}) async {
     if (value == _isFullscreen) return;
     _change(value);
     try {
@@ -48,7 +58,7 @@ class AppWindow extends ChangeNotifier {
       return;
     }
     // Somebody can have changed it again meanwhile.
-    if (_isFullscreen != value) return;
+    if (_isFullscreen != value || !isKept) return;
     if (value) {
       _storage.write(_name, 'true');
     } else {

@@ -118,6 +118,8 @@ abstract final class RealmIcons {
   static const confetti = IconData(0xe81a, fontFamily: _o, fontPackage: _p);
   static const cookingPot = IconData(0xe764, fontFamily: _o, fontPackage: _p);
   static const copy = IconData(0xe1ca, fontFamily: _o, fontPackage: _p);
+  static const cornersIn = IconData(0xe1ce, fontFamily: _o, fontPackage: _p);
+  static const cornersOut = IconData(0xe1d0, fontFamily: _o, fontPackage: _p);
   static const creditCard = IconData(0xe1d2, fontFamily: _o, fontPackage: _p);
   static const crosshair = IconData(0xe1d6, fontFamily: _o, fontPackage: _p);
   static const delete = IconData(0xe4a6, fontFamily: _o, fontPackage: _p);

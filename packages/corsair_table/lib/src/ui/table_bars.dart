@@ -1147,6 +1147,9 @@ class const _TableIcons({
   /// menu.
   required final bool hasCoachButton,
 
+  /// Leaves only the cards on the page. `null` where that is not here.
+  required final VoidCallback? onWatchView,
+
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
   final ValueChanged<BuildContext>? onOpenSettings,
@@ -1178,6 +1181,8 @@ class const _TableIcons({
           onPressed: onToggleActionLog,
         ),
       ),
+      if (onWatchView case final onPressed?)
+        _WatchViewButton(isOn: false, onPressed: onPressed),
       if (onToggleCoach case final onToggle? when hasCoachButton)
         Semantics(
           identifier: 'corsair_coach',
