@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+import 'package:realm_ui/testing.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
@@ -44,6 +45,7 @@ void main() {
     Brightness brightness = .light,
     int seed = 0xFF00695C,
     Size size = const Size(1280, 800),
+    RealmFinish finish = .leaf,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -52,6 +54,7 @@ void main() {
         title: 'Example Realm',
         branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
         brightness: brightness,
+        finish: finish,
         home: RealmPage(
           child: Builder(
             builder: (context) => Center(
@@ -242,6 +245,98 @@ void main() {
       expect(find.textContaining('Cost:'), findsNothing);
       expect(_key('corsair_inspector_cost_tag'), findsNothing);
     });
+  });
+
+  group('showCardInspectorDialog with pictures', () {
+    Future<void> open(
+      WidgetTester tester,
+      Size size, {
+      Brightness brightness = .light,
+      RealmFinish finish = .ink,
+    }) {
+      // The size of the surface alone is not what a MediaQuery says.
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      return pumpDialogTrigger(
+        tester,
+        size: size,
+        brightness: brightness,
+        finish: finish,
+        onOpen: (context) => showCardInspectorDialog(
+          context,
+          definition: freeMainCard,
+          words: const GameWords(),
+          artBuilder: (_, _, fallback) => fallback,
+          canActivateAbilities: true,
+          onActivateAbility: (_) {},
+        ),
+      );
+    }
+
+    for (final (size, least) in const [
+      (Size(1920, 1080), 550.0),
+      (Size(1280, 800), 380.0),
+      (Size(844, 390), 240.0),
+    ]) {
+      testWidgets('the card is large, beside its text, on $size', (
+        tester,
+      ) async {
+        await open(tester, size);
+        expect(tester.takeException(), isNull);
+        final card = tester.getRect(find.byType(LargeCard));
+        final tag = tester.getRect(_key('corsair_inspector_cost_tag'));
+        expect(card.width, greaterThanOrEqualTo(least));
+        expect(tag.left, greaterThan(card.right));
+        if (size.height >= 800) {
+          // All of it is in sight without scrolling.
+          final close = tester.getRect(_key('corsair_inspector_close'));
+          expect(card.bottom, lessThanOrEqualTo(close.top));
+        }
+        expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      });
+    }
+
+    for (final size in const [Size(390, 844), Size(280, 568)]) {
+      testWidgets('the card is above its text on $size', (tester) async {
+        await open(tester, size);
+        expect(tester.takeException(), isNull);
+        final card = tester.getRect(find.byType(LargeCard));
+        final tag = tester.getRect(_key('corsair_inspector_cost_tag'));
+        expect(card.left, greaterThanOrEqualTo(0));
+        expect(card.right, lessThanOrEqualTo(size.width));
+        expect(card.height / card.width, closeTo(88 / 63, 0.02));
+        expect(tag.top, greaterThan(card.bottom));
+        expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      });
+    }
+
+    for (final (brightness, finish) in [
+      for (final finish in RealmFinish.values)
+        for (final brightness in Brightness.values) (brightness, finish),
+    ]) {
+      testWidgets('the line below the name can be read: $finish, $brightness', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          const Size(1280, 800),
+          brightness: brightness,
+          finish: finish,
+        );
+        final line = find.textContaining(' · CHARACTER · ');
+        final style = RealmStyle.of(tester.element(line));
+        final color = tester.widget<Text>(line).style!.color!;
+        final ground = style.isInk ? style.colors.night : style.colors.raised;
+        final lights = [color.computeLuminance(), ground.computeLuminance()]
+          ..sort();
+        expect(
+          (lights.last + 0.05) / (lights.first + 0.05),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
   });
 
   group('showCardInspectorDialog Activate: Main labels and gating', () {
