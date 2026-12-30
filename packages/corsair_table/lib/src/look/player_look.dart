@@ -546,6 +546,10 @@ class const PlayerLook({
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
+  /// Whether the wheel of the mouse takes Energy from the pool and puts it back,
+  /// over the pool and over a card that can get it.
+  final bool scrollsEnergy = true,
+
   /// How it looks when either player gets or returns Energy.
   final EnergyMoveStyle energyMoves = .bang,
 
@@ -597,6 +601,7 @@ class const PlayerLook({
     },
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
+    scrollsEnergy: json['scrollsEnergy'] != false,
     energyMoves:
         EnergyMoveStyle.values.asNameMap()[json['energyMoves']] ?? .bang,
     oneTap: {
@@ -640,6 +645,7 @@ class const PlayerLook({
         sign.name: style.name,
     },
     'energyGiving': energyGiving.name,
+    'scrollsEnergy': scrollsEnergy,
     'energyMoves': energyMoves.name,
     'oneTap': {
       for (final choice in TapChoice.values) choice.name: isOneTap(choice),
@@ -773,6 +779,7 @@ class const PlayerLook({
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
     EnergyGiving? energyGiving,
+    bool? scrollsEnergy,
     EnergyMoveStyle? energyMoves,
     Set<TapChoice>? oneTap,
     LookColor? Function()? appColor,
@@ -796,6 +803,7 @@ class const PlayerLook({
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
     energyGiving: energyGiving ?? this.energyGiving,
+    scrollsEnergy: scrollsEnergy ?? this.scrollsEnergy,
     energyMoves: energyMoves ?? this.energyMoves,
     oneTap: oneTap ?? this.oneTap,
     appColor: appColor == null ? this.appColor : appColor(),
@@ -823,6 +831,7 @@ class const PlayerLook({
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
       other.energyGiving == energyGiving &&
+      other.scrollsEnergy == scrollsEnergy &&
       other.energyMoves == energyMoves &&
       setEquals(other.oneTap, oneTap) &&
       other.appColor == appColor &&
@@ -848,6 +857,7 @@ class const PlayerLook({
     sparks,
     Object.hashAllUnordered(signs.values),
     energyGiving,
+    scrollsEnergy,
     energyMoves,
     Object.hashAllUnordered(oneTap),
     appColor,
