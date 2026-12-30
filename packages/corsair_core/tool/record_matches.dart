@@ -9,7 +9,7 @@ import 'package:corsair_core/corsair_core.dart';
 ///
 ///     dart run tool/record_matches.dart --out matches.jsonl [--matches 20]
 ///         [--seed 1] [--catalog catalog.json --decks decks.json] [--log]
-///         [--every-card]
+///         [--every-card] [--wrong] [--time]
 ///
 /// `--catalog` is what `CardCatalog.toJson` writes and `--decks` a list of
 /// what `DeckList.toJson` writes. Without them, the built-in cards play.
@@ -88,6 +88,8 @@ void main(List<String> args) {
   final writesLog = args.contains('--log');
   // Only plays, to measure how long the rules take.
   final timed = args.contains('--time');
+  // Also tries moves that are not allowed, and writes down what happened.
+  final triesWrong = args.contains('--wrong');
   final clock = Stopwatch()..start();
   final engine = GameEngine(catalog, writesLog: writesLog);
   final sink = File(out).openSync(mode: .write);
@@ -149,25 +151,73 @@ void main(List<String> args) {
           terms: MatchTerms(freeDecks: everyCard),
         )
         .valueOrNull!;
-    if (!timed) line({
-      'match': match,
-      'p1Deck': p1.toJson(),
-      'p2Deck': p2.toJson(),
-      'seed': seed,
-      'state': dumpState(state, writesLog: writesLog),
-    });
+    if (!timed) {
+      line({
+        'match': match,
+        'p1Deck': p1.toJson(),
+        'p2Deck': p2.toJson(),
+        'seed': seed,
+        'state': dumpState(state, writesLog: writesLog),
+      });
+    }
+    final earlier = <GameAction>[];
     // No match takes this long unless something starts itself again forever.
     for (var step = 0; step < 4000 && !state.isGameOver; step++) {
       final seat = state.waitsFor!;
       final legal = engine.legalActions(state, seat);
       final action = legal[below(legal.length)];
+      // Moves that should be refused: this one by the other player, and two
+      // that were right at some earlier point.
+      final wrong = <Map<String, Object?>>[];
+      if (triesWrong) {
+        final allowed = {
+          for (final action in legal) jsonEncode(action.toJson()),
+        };
+        // One of them of a kind that is allowed now, where there is one, so
+        // that what it names is what gets refused.
+        final kinds = {for (final action in legal) action.runtimeType};
+        final alike = [
+          for (final move in earlier)
+            if (kinds.contains(move.runtimeType)) move,
+        ];
+        final tries = [
+          (seat.opponent, action),
+          if (alike.isNotEmpty) (seat, alike[below(alike.length)]),
+          for (var i = 0; i < 2 && earlier.isNotEmpty; i++)
+            (seat, earlier[below(earlier.length)]),
+        ];
+        for (final (by, move) in tries) {
+          if (by == seat && allowed.contains(jsonEncode(move.toJson()))) {
+            continue;
+          }
+          final result = engine.applyAction(state, by, move);
+          wrong.add({
+            'seat': by.name,
+            'action': move.toJson(),
+            'code': ?result.errorOrNull?.code.name,
+            'message': ?result.errorOrNull?.message,
+            'state': ?switch (result.valueOrNull) {
+              null => null,
+              final next => dumpState(next, writesLog: writesLog),
+            },
+          });
+        }
+        if (earlier.length < 40) {
+          earlier.add(action);
+        } else {
+          earlier[below(40)] = action;
+        }
+      }
       state = engine.applyAction(state, seat, action).valueOrNull!;
-      if (!timed) line({
-        'seat': seat.name,
-        'legal': [for (final action in legal) action.toJson()],
-        'action': action.toJson(),
-        'state': dumpState(state, writesLog: writesLog),
-      });
+      if (!timed) {
+        line({
+          'seat': seat.name,
+          'legal': [for (final action in legal) action.toJson()],
+          'action': action.toJson(),
+          'wrong': ?wrong.isEmpty ? null : wrong,
+          'state': dumpState(state, writesLog: writesLog),
+        });
+      }
       steps++;
     }
   }

@@ -94,6 +94,14 @@ pub enum RuleErrorCode {
     InvalidTarget,
 }
 
+impl RuleErrorCode {
+    /// The name in Dart.
+    pub fn name(self) -> String {
+        let name = format!("{self:?}");
+        name[..1].to_lowercase() + &name[1..]
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct RuleError {
     pub code: RuleErrorCode,

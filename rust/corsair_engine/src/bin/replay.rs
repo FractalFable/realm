@@ -76,6 +76,11 @@ fn panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
     panic.downcast_ref::<String>().cloned().or(panic.downcast_ref::<&str>().map(|text| text.to_string())).unwrap_or("panic".into())
 }
 
+thread_local! {
+    /// The moves that were not allowed and came out as in Dart.
+    static WRONG: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let path = args.get(1).expect("usage: replay <matches.jsonl> [--show <n>]");
@@ -164,6 +169,24 @@ fn main() {
             if let Some(why) = difference(&line["legal"], &legal, "legal") {
                 return Err(why);
             }
+            // What Dart refused, or took although it was not offered.
+            for tried in opt_list(line, "wrong") {
+                let tried = obj(tried);
+                let by = Seat::from_name(req_str(tried, "seat"));
+                let wrong = Action::from_json(obj(&tried["action"]));
+                let dart = match tried.get("code") {
+                    Some(code) => serde_json::json!({"code": code, "message": tried["message"]}),
+                    None => tried["state"].clone(),
+                };
+                let rust = match engine.apply_action(&before, by, &wrong) {
+                    Ok(next) => next.dump(&catalog, writes_log),
+                    Err(error) => serde_json::json!({"code": error.code.name(), "message": error.message}),
+                };
+                if let Some(why) = difference(&dart, &rust, "wrong move") {
+                    return Err(format!("{} by {}: {why}", wrong.to_json()["kind"], by.name()));
+                }
+                WRONG.with(|count| count.set(count.get() + 1));
+            }
             match engine.apply_action(&before, seat, &action) {
                 Ok(next) => match difference(&line["state"], &next.dump(&catalog, writes_log), "state") {
                     None => Ok(next),
@@ -186,6 +209,7 @@ fn main() {
     }
     println!("matches the same to the end: {whole} of {matches}");
     println!("steps the same before the first difference: {same} of {steps}");
+    println!("moves that were not allowed and came out the same: {}", WRONG.with(|count| count.get()));
 
     // What of the cards these matches have reached in Rust. A step that
     // differs ends its match, so this counts only what was the same.
