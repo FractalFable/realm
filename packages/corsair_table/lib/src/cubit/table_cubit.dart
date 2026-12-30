@@ -755,7 +755,7 @@ class TableCubit extends Cubit<TableState> {
         _localP1Deck != null &&
         _localP2Deck != null &&
         _tried == null &&
-        _localTerms == .standard &&
+        _localTerms.isFair &&
         _localMatches?.slot == null;
   }
 
@@ -2127,12 +2127,17 @@ class TableCubit extends Cubit<TableState> {
   }) {
     _stopReplayTimer();
     _clearLocalMatch();
+    // Only people choose where there is no choice. Bots play as they learned.
+    final played = terms.withChoosers({
+      _localSeat,
+      if (mode == .bothSides) _localSeat.opponent,
+    });
     final created = _engine.createMatch(
       matchId: matchId,
       p1Deck: playerDeck,
       p2Deck: opponentDeck,
       seed: seed,
-      terms: terms,
+      terms: played,
     );
     switch (created) {
       case EngineOk(:final value):
@@ -2144,7 +2149,7 @@ class TableCubit extends Cubit<TableState> {
           seed: seed,
           p1Handle: p1Handle,
           p2Handle: p2Handle,
-          terms: terms,
+          terms: played,
           keep: replacesKept || _localMatches?.load(mode) == null,
         );
       case EngineErr(:final error):

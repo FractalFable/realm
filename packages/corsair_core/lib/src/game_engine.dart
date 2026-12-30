@@ -504,6 +504,7 @@ class const GameEngine(
         trash: const [],
       ),
       pendingPrompt: ChooseTurnOrderPrompt(player: decider),
+      choosers: terms.choosers,
       rngState: rng.state,
       sequence: 0,
       log: [

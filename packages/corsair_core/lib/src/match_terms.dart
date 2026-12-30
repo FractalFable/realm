@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 
 import 'card_catalog.dart';
 import 'deck.dart';
+import 'game_state.dart';
 
 /// Fewest cards in a deck under [MatchTerms.freeDecks], unless the rules of the
 /// game allow even smaller ones.
@@ -50,7 +51,7 @@ class const SeatTerms({
 
 /// What differs from a normal match, for modes in which a player builds up a
 /// deck little by little and opponents may be stronger than they should be.
-/// Never used online.
+/// Online, only [choosers] differ.
 @immutable
 class const MatchTerms({
   /// Whether decks may have any size from [minFreeDeckSize], and any copies and
@@ -58,13 +59,29 @@ class const MatchTerms({
   final bool freeDecks = false,
   final SeatTerms p1 = const SeatTerms(),
   final SeatTerms p2 = const SeatTerms(),
+
+  /// The players who choose the target of an effect or a cost themselves, even
+  /// if they have no other choice. For the others the engine takes it, which
+  /// is what bots know.
+  final Set<PlayerSeat> choosers = const {},
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
     freeDecks: (json['freeDecks'] as bool?) ?? false,
     p1: SeatTerms.fromJson((json['p1'] as Map<String, Object?>?) ?? const {}),
     p2: SeatTerms.fromJson((json['p2'] as Map<String, Object?>?) ?? const {}),
+    choosers: {
+      for (final seat in json['choosers'] as List<Object?>? ?? const [])
+        PlayerSeat.fromName(seat! as String),
+    },
   );
+
+  /// These terms with other [choosers].
+  MatchTerms withChoosers(Set<PlayerSeat> choosers) =>
+      MatchTerms(freeDecks: freeDecks, p1: p1, p2: p2, choosers: choosers);
+
+  /// Whether the decks and the start are those of a normal match.
+  bool get isFair => withChoosers(const {}) == standard;
 
   /// A normal match.
   static const standard = MatchTerms();
@@ -74,6 +91,11 @@ class const MatchTerms({
     if (freeDecks) 'freeDecks': true,
     if (p1 != const SeatTerms()) 'p1': p1.toJson(),
     if (p2 != const SeatTerms()) 'p2': p2.toJson(),
+    if (choosers.isNotEmpty)
+      'choosers': [
+        for (final seat in PlayerSeat.values)
+          if (choosers.contains(seat)) seat.name,
+      ],
   };
 
   @override
@@ -81,10 +103,13 @@ class const MatchTerms({
       other is MatchTerms &&
       other.freeDecks == freeDecks &&
       other.p1 == p1 &&
-      other.p2 == p2;
+      other.p2 == p2 &&
+      other.choosers.length == choosers.length &&
+      other.choosers.containsAll(choosers);
 
   @override
-  int get hashCode => Object.hash(freeDecks, p1, p2);
+  int get hashCode =>
+      Object.hash(freeDecks, p1, p2, Object.hashAllUnordered(choosers));
 }
 
 const _onlyForFullDecks = {

@@ -83,7 +83,14 @@ String? _play(int seed, Set<String> used) {
         p1Deck: deck('L0'),
         p2Deck: deck('L1'),
         seed: seed + 1,
-        terms: const MatchTerms(freeDecks: true),
+        terms: MatchTerms(
+          freeDecks: true,
+          // Also players who choose each target themselves.
+          choosers: {
+            for (final seat in PlayerSeat.values)
+              if (random.nextBool()) seat,
+          },
+        ),
       )
       .valueOrNull!;
   final recorder = MatchRecorder(catalog, state);
