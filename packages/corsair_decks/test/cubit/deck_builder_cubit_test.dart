@@ -377,6 +377,26 @@ void main() {
       },
     );
 
+    test('adds several copies, but never more than are allowed', () async {
+      final cubit = DeckBuilderCubit(repository: buildRepo(), catalog: catalog);
+      addTearDown(cubit.close);
+      await cubit.load();
+      DeckBuilderReady ready() => cubit.state as DeckBuilderReady;
+
+      cubit
+        ..createEmptyDeck('EX01-001')
+        ..addCard('EX01-002', copies: 4);
+      expect(ready().countOf('EX01-002'), 4);
+      cubit
+        ..removeCard('EX01-002')
+        ..addCard('EX01-002', copies: 4);
+      expect(ready().countOf('EX01-002'), 4);
+      expect(ready().statusMessage, isNull);
+      cubit.addCard('EX01-002', copies: 4);
+      expect(ready().countOf('EX01-002'), 4);
+      expect(ready().statusMessage, contains('Max 4 copies'));
+    });
+
     test('rejects off-color card additions with clear feedback', () async {
       final cubit = DeckBuilderCubit(repository: buildRepo(), catalog: catalog);
       addTearDown(cubit.close);

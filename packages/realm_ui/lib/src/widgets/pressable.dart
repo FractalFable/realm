@@ -35,6 +35,7 @@ class RealmPressable extends StatefulWidget {
     RealmPart? part,
     super.key,
     this.onLongPress,
+    this.onSecondaryPressed,
     this.focusNode,
     this.autofocus = false,
     this.isButton = true,
@@ -54,6 +55,7 @@ class RealmPressable extends StatefulWidget {
     required this.builder,
     super.key,
     this.onLongPress,
+    this.onSecondaryPressed,
     this.focusNode,
     this.autofocus = false,
     this.isButton = true,
@@ -67,6 +69,10 @@ class RealmPressable extends StatefulWidget {
 
   /// What happens after a long press.
   final VoidCallback? onLongPress;
+
+  /// What happens after a click with the right mouse button. Only a shortcut,
+  /// because nobody has it on a phone or by keyboard.
+  final VoidCallback? onSecondaryPressed;
 
   /// Draws the control.
   final PressableBuilder builder;
@@ -107,13 +113,17 @@ class _RealmPressableState extends State<RealmPressable> {
 
   void _activate(Intent _) => _press();
 
-  void _press() {
-    if (widget.onPressed case final onPressed?) {
+  void _press() => _run(widget.onPressed);
+
+  void _pressSecondary() => _run(widget.onSecondaryPressed);
+
+  void _run(VoidCallback? action) {
+    if (action != null) {
       Feedback.forTap(context).ignore();
       try {
         context.getInheritedWidgetOfExactType<PressListener>()?.onPress();
       } finally {
-        onPressed(); // Whatever the listener does.
+        action(); // Whatever the listener does.
       }
     }
   }
@@ -157,6 +167,9 @@ class _RealmPressableState extends State<RealmPressable> {
           behavior: .opaque,
           onTap: widget.onPressed == null ? null : _press,
           onLongPress: widget.onLongPress,
+          onSecondaryTap: widget.onSecondaryPressed == null
+              ? null
+              : _pressSecondary,
           onTapDown: isEnabled ? (_) => _setPressed(isPressed: true) : null,
           onTapUp: isEnabled ? (_) => _setPressed(isPressed: false) : null,
           onTapCancel: isEnabled ? () => _setPressed(isPressed: false) : null,

@@ -78,6 +78,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     final initial = context.read<DeckBuilderCubit>().state;
     if (initial is DeckBuilderReady) {
       _syncControllers(initial);
+      _shownMessage = initial.statusMessage;
     }
   }
 
@@ -207,6 +208,23 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         deckName: state.draftName,
       );
 
+  String? _shownMessage;
+
+  /// Shows what the cubit says above the page, so that no card moves away from
+  /// under the mouse. It goes away by itself, or with the next change.
+  void _showMessage(BuildContext context, String? message) {
+    if (message == _shownMessage) {
+      return;
+    }
+    _shownMessage = message;
+    final toasts = RealmToasts.of(context);
+    if (message == null) {
+      toasts.clear();
+    } else {
+      toasts.show(message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) =>
       BlocConsumer<DeckBuilderCubit, DeckBuilderState>(
@@ -214,6 +232,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         listener: (context, state) {
           if (state is DeckBuilderReady) {
             _syncControllers(state);
+            _showMessage(context, state.statusMessage);
           }
         },
         builder: (context, state) => switch (state) {
@@ -250,8 +269,6 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 onShowMissing: widget.onShowMissing,
                 onGetHelp: widget.onGetHelp,
               ),
-              if (state.statusMessage case final message?)
-                _StatusBanner(message: message),
               const RealmDivider(space: 1),
               Expanded(
                 child: isExpanded
@@ -326,31 +343,6 @@ class _FailureView extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusBanner extends StatelessWidget {
-  const _StatusBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: ColoredBox(
-        color: colors.leafSoft,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text(
-            message,
-            key: const ValueKey('corsair_decks_status_message'),
-            style: texts.body.copyWith(color: colors.onLeafSoft),
-          ),
         ),
       ),
     );
@@ -545,7 +537,9 @@ class _CardPoolPane extends StatelessWidget {
                   DeckPoolActiveFilters(state: state, catalog: catalog),
                   Text(
                     '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} • '
-                    '$colorSummary',
+                    '$colorSummary'
+                    // Phones have no room for it, and no right click.
+                    '${isSmall ? '' : ' • Click adds 1, right-click adds 4'}',
                     style: texts.tiny,
                   ),
                 ],
@@ -590,6 +584,7 @@ class _CardPoolPane extends StatelessWidget {
                     format: state.selectedFormat(catalog),
                   ),
                   onAdd: () => cubit.addCard(card.id),
+                  onAddPlayset: () => cubit.addCard(card.id, copies: 4),
                   onRemove: () => cubit.removeCard(card.id),
                 );
               },

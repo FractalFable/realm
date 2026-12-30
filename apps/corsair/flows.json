@@ -72,6 +72,27 @@
       ]
     },
     {
+      "name": "add_cards_by_mouse",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_empty",
+        "--tap",
+        "corsair_decks_leader_option_EX01-001",
+        "--tap",
+        "corsair_decks_pool_card_EX01-002",
+        "--right-tap",
+        "corsair_decks_pool_card_EX01-003",
+        "--expect",
+        "5/50"
+      ]
+    },
+    {
       "name": "import_decklist",
       "args": [
         "--tap",

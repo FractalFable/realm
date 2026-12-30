@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -232,6 +233,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('50/50 Legal · Saved'), findsOneWidget);
     expect(issues, findsNothing);
+  });
+
+  testWidgets('no card moves while copies are added', (tester) async {
+    final cubit = await pumpBuilder(tester);
+    Finder key(String name) => find.byKey(ValueKey('corsair_decks_$name'));
+    int count() => (cubit.state as DeckBuilderReady).countOf('EX01-002');
+    final card = key('pool_card_EX01-002');
+    // The letters of tests are so wide that the line about a deck with issues
+    // is two lines high, so it has some all the time.
+    final other = (cubit.state as DeckBuilderReady).entries.firstWhere(
+      (entry) => entry.cardId != 'EX01-002',
+    );
+    cubit.removeCard(other.cardId);
+    await tester.pumpAndSettle();
+    final before = tester.getRect(card);
+
+    // One too many: the reason is above the page, not in it.
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(count(), 4);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('realm_toast')),
+        matching: find.textContaining('Max 4 copies of'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getRect(card), before);
+
+    // The next change takes it away.
+    await tester.tap(key('pool_remove_EX01-002'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
+    expect(tester.getRect(card), before);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(count(), 4);
+    expect(tester.getRect(card), before);
+  });
+
+  testWidgets('a right click fills up to four copies, in both lists', (
+    tester,
+  ) async {
+    final cubit = await pumpBuilder(tester);
+    int count() => (cubit.state as DeckBuilderReady).countOf('EX01-002');
+    for (final list in ['pool', 'deck']) {
+      cubit
+        ..removeCard('EX01-002')
+        ..removeCard('EX01-002')
+        ..removeCard('EX01-002');
+      await tester.pumpAndSettle();
+      expect(count(), 1);
+      await tester.tap(
+        find.byKey(ValueKey('corsair_decks_${list}_card_EX01-002')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(count(), 4, reason: list);
+      expect(find.byKey(const ValueKey('realm_toast')), findsNothing);
+    }
   });
 
   testWidgets('shows the pictures of all cards, and the statistics on demand', (

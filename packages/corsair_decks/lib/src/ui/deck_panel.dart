@@ -121,6 +121,8 @@ class DeckPanel extends StatelessWidget {
                         format: format,
                       ),
                       onAdd: () => cubit.addCard(entry.cardId),
+                      onAddPlayset: () =>
+                          cubit.addCard(entry.cardId, copies: 4),
                       onRemove: () => cubit.removeCard(entry.cardId),
                     ),
                   )

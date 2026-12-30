@@ -5,6 +5,7 @@
 //
 // Usage: node scripts/preview_app.mjs <app> [options]
 //   --tap <id>         Click a Semantics(identifier: ...) node; repeatable, in order
+//   --right-tap <id>   Click it with the right mouse button; repeatable, in order with --tap
 //   --type <id>=<text> Fill a text field by identifier; repeatable, in order with --tap
 //   --pick <id>=<path>  Click a node that asks for a file, and give it this file or folder; repeatable
 //   --expect <text>    Fail unless this text is in the semantics tree at the end; repeatable
@@ -46,6 +47,7 @@ while (args.length) {
   const arg = args.shift();
   const value = () => args.shift() ?? fail(`${arg} needs a value`);
   if (arg === '--tap') opts.steps.push({ id: value() });
+  else if (arg === '--right-tap') opts.steps.push({ id: value(), button: 'right' });
   else if (arg === '--type') {
     const [id, ...text] = value().split('=');
     if (!id || !text.length) fail('--type needs <id>=<text>');
@@ -195,7 +197,7 @@ try {
       await enable.evaluate((node) => node.click());
       const node = (id) => page.locator(`[flt-semantics-identifier="${id}"]`).first();
       await page.locator('flt-semantics').first().waitFor({ state: 'attached', timeout: 10000 });
-      for (const { id, text, file } of opts.steps) {
+      for (const { id, text, file, button } of opts.steps) {
         const target = node(id);
         const chooser = file && page.waitForEvent('filechooser', { timeout: 15000 });
         chooser?.catch(() => {}); // Reported below, unless the tap failed first.
@@ -220,7 +222,7 @@ try {
         await target.click({ trial: true, timeout: 2500 }).catch(() =>
           target.evaluate((element) => element.scrollIntoView({ block: 'center' })),
         );
-        await target.click({ timeout: 15000 });
+        await target.click({ timeout: 15000, button });
         if (text !== undefined) {
           await page.waitForTimeout(150); // Flutter empties the field once it has the focus.
           await page.keyboard.insertText(text);
