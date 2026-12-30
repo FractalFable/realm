@@ -211,9 +211,9 @@ impl Engine<'_> {
             // Its own effects come before the reactions to it, and can ask.
             next = self.remember(next, TurnEvent::EventPlayed, actor, &card);
             let seen = self.catalog.uses_trigger(AbilityTrigger::OnEventPlayed).then(|| next.clone());
-            if next.conditions_met(actor, &ability.conditions, self.catalog, card.id) && self.can_pay_costs(&next, actor, &card, &ability.costs, None).is_none() {
+            if next.conditions_met(actor, &ability.conditions, self.catalog, card.id) && self.can_pay_costs(&next, actor, &card, &ability.costs).is_none() {
                 crate::seen_ability!(def.id, ability.id);
-                let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects, None);
+                let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects);
                 next = self.pay_costs(next, actor, &card, &ability.costs);
                 effects.extend(ability.effects.iter().cloned());
                 next = self.execute_effect_queue(next, actor, card.id, &ability.id, effects);

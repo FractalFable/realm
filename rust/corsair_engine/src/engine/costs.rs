@@ -16,7 +16,7 @@ fn count_with(count: i64, all: bool, life: usize) -> i64 {
 }
 
 impl Engine<'_> {
-    pub(super) fn can_pay_costs(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost], saves: Option<Iid>) -> Option<RuleError> {
+    pub(super) fn can_pay_costs(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost]) -> Option<RuleError> {
         use RuleErrorCode::*;
         let board = state.board(actor);
         let (mut needed_active, mut needed_any, mut attached, mut needed_hand, mut needed_life) = (0, 0, 0, 0, 0);
@@ -68,7 +68,7 @@ impl Engine<'_> {
                             continue;
                         }
                     }
-                    let payable = self.payable(state, actor, source, costs, step, saves).len() as i64;
+                    let payable = self.payable(state, actor, source, costs, step).len() as i64;
                     if cards.or_energy && payable < cards.count {
                         needed_active += cards.count - payable;
                     } else if payable < cards.count {
@@ -76,9 +76,6 @@ impl Engine<'_> {
                     }
                 }
                 Cost::TrashSelf => {
-                    if Some(source.id) == saves {
-                        return cannot(AbilityUnavailable, "A card cannot be trashed to keep itself in play.");
-                    }
                     if state.find_in_play(source.id).is_none() {
                         return cannot(CardNotFound, "Source card is not in play.");
                     }
@@ -179,12 +176,12 @@ impl Engine<'_> {
     }
 
     /// The steps for what a player chooses to pay with.
-    pub(super) fn chosen_costs(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost], effects: &[Step], saves: Option<Iid>) -> Vec<Step> {
+    pub(super) fn chosen_costs(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost], effects: &[Step]) -> Vec<Step> {
         if costs.is_empty() {
             return Vec::new();
         }
         let fixed = |cost: &CardsCost| {
-            let ids = unique(self.payable(state, actor, source, costs, &cost.step(), saves).into_iter());
+            let ids = unique(self.payable(state, actor, source, costs, &cost.step()).into_iter());
             let count = ids.len() as i64;
             let mut target = TargetFilter::new(cost.target.owner, cost.target.zone);
             target.or_zone = cost.target.or_zone;
@@ -244,15 +241,15 @@ impl Engine<'_> {
         steps
     }
 
-    fn payable(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost], step: &Step, saves: Option<Iid>) -> Vec<Iid> {
+    fn payable(&self, state: &GameState, actor: Seat, source: &Card, costs: &[Cost], step: &Step) -> Vec<Iid> {
         let rests = matches!(step, Step::RestTarget { .. });
         // Another cost may use this card first.
         let uses_self = costs.iter().any(|c| matches!(c, Cost::TrashSelf) || matches!(c, Cost::RestSelf) && rests);
         self.candidates(state, actor, step, source.id)
             .into_iter()
-            // A card that leaves play to pay cannot be what the ability keeps
-            // there.
-            .filter(|id| (!uses_self || *id != source.id) && (Some(*id) != saves || rests || matches!(step, Step::ModifyPower(_))))
+            // It can be the one that the ability is about: a card may leave
+            // play in this way instead of another one.
+            .filter(|id| !uses_self || *id != source.id)
             .collect()
     }
 }

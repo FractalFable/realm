@@ -6,16 +6,16 @@ use super::*;
 impl Engine<'_> {
     /// Why `ability` of `source` cannot start now. Dart gives the reason in
     /// words, which only the log uses.
-    pub(super) fn cannot_trigger(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility, saves: Option<Iid>) -> bool {
+    pub(super) fn cannot_trigger(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility) -> bool {
         !matches!(ability.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::OnPlay)
             && source.attached_energy < ability.energy_required
             || ability.once_per_turn && source.used.contains(&ability.id)
             || !state.conditions_met(controller, &ability.conditions, self.catalog, source.id)
-            || self.can_pay_costs(state, controller, source, &ability.costs, saves).is_some()
+            || self.can_pay_costs(state, controller, source, &ability.costs).is_some()
     }
 
     /// Why [`Engine::cannot_trigger`] says so, for the log.
-    fn why_not_triggered(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility, saves: Option<Iid>) -> String {
+    fn why_not_triggered(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility) -> String {
         if !matches!(ability.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::OnPlay) && source.attached_energy < ability.energy_required {
             return format!("too little {} is attached", self.rules().energy_word);
         }
@@ -25,7 +25,7 @@ impl Engine<'_> {
         if !state.conditions_met(controller, &ability.conditions, self.catalog, source.id) {
             return "its conditions do not hold".to_string();
         }
-        self.can_pay_costs(state, controller, source, &ability.costs, saves).map_or(String::new(), |error| error.message)
+        self.can_pay_costs(state, controller, source, &ability.costs).map_or(String::new(), |error| error.message)
     }
 
     /// Why [`Engine::is_skipped`] says so, for the log.
@@ -131,9 +131,9 @@ impl Engine<'_> {
                 None => ability.by.is_empty(),
                 Some(event) => self.is_about(&ability, controller, source, event),
             };
-            if !fits || self.cannot_trigger(state, controller, source, &ability, saves) {
+            if !fits || self.cannot_trigger(state, controller, source, &ability) {
                 if fits && state.mark.is_some() {
-                    self.note(state, card_id, &ability.id, &self.why_not_triggered(state, controller, source, &ability, saves));
+                    self.note(state, card_id, &ability.id, &self.why_not_triggered(state, controller, source, &ability));
                 }
                 continue;
             }
@@ -164,6 +164,7 @@ impl Engine<'_> {
                 // A life trigger only gets here after its player said yes.
                 optional: ability.optional && timing != AbilityTrigger::LifeTrigger,
                 saves,
+                saves_too: Vec::new(),
                 delayed: false,
                 is_next: false,
             });
@@ -348,9 +349,7 @@ impl Engine<'_> {
         // not answer that again.
         let mut part = removal;
         for whole in &state.pending_removals {
-            for key in &whole.offered {
-                part = part.offering(key);
-            }
+            part = part.offering(&whole.offered);
         }
         self.replacement_for(state, &part)?;
         let mut next = state.clone();
@@ -358,7 +357,10 @@ impl Engine<'_> {
         Some(next)
     }
 
-    fn replacement_for(&self, state: &GameState, removal: &PendingRemoval) -> Option<(String, PendingTrigger)> {
+    /// The next ability that can replace how a card leaves play, for all
+    /// cards that it is about. Those of the card itself come first, then
+    /// those of the turn player.
+    fn replacement_for(&self, state: &GameState, removal: &PendingRemoval) -> Option<PendingTrigger> {
         let replacements = removal.replacements();
         if !replacements.iter().any(|trigger| self.catalog.uses_trigger(*trigger)) {
             return None;
@@ -372,11 +374,12 @@ impl Engine<'_> {
         } else {
             None
         };
-        for id in &removal.target_ids {
-            let Some((owner, card)) = state.find_in_play(*id).filter(|_| removal.leaving.contains(id)) else { continue };
+        // What can replace that the card `id` leaves.
+        let replacing = |id: &Iid| -> Vec<PendingTrigger> {
+            let Some((owner, card)) = state.find_in_play(*id).filter(|_| removal.leaving.contains(id)) else { return Vec::new() };
             // It may have paid for another one.
             if matches!(removal.effect, Some(Step::RestTarget { .. })) && card.rested || self.is_saved(state, card, saved_by) {
-                continue;
+                return Vec::new();
             }
             let mut event = Happening::new(state, vec![*id]);
             if removal.effect.is_some() {
@@ -393,11 +396,17 @@ impl Engine<'_> {
                 }
             }
             let (own, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|t| t.source == *id);
-            for trigger in own.into_iter().chain(others) {
-                let key = format!("{} {} {}", id.text(), trigger.source.text(), trigger.ability_id);
-                if !removal.offered.contains(&key) {
-                    return Some((key, trigger));
-                }
+            own.into_iter().chain(others).filter(|trigger| !removal.offered.contains(&replacement_key(*id, trigger))).collect()
+        };
+        for (i, id) in removal.target_ids.iter().enumerate() {
+            if let Some(mut trigger) = replacing(id).into_iter().next() {
+                // Once is enough for all that leave together.
+                trigger.saves_too = removal.target_ids[i + 1..]
+                    .iter()
+                    .copied()
+                    .filter(|other| replacing(other).iter().any(|same| trigger.does_the_same_as(same)))
+                    .collect();
+                return Some(trigger);
             }
         }
         None
@@ -405,8 +414,9 @@ impl Engine<'_> {
 
     pub(super) fn resolve_removal(&self, mut state: GameState) -> GameState {
         let removal = state.pending_removals.last().expect("a removal").clone();
-        if let Some((key, trigger)) = self.replacement_for(&state, &removal) {
-            *state.unseen().pending_removals.last_mut().unwrap() = removal.offering(&key);
+        if let Some(trigger) = self.replacement_for(&state, &removal) {
+            let keys: Vec<String> = trigger.all_saved().into_iter().map(|id| replacement_key(id, &trigger)).collect();
+            *state.unseen().pending_removals.last_mut().unwrap() = removal.offering(&keys);
             let ask = trigger.optional;
             return self.resolve_trigger(state, trigger, ask);
         }
@@ -491,7 +501,7 @@ impl Engine<'_> {
             || in_play.is_some() && !trigger.delayed && trigger.source_card == source.card && state.has_keyword(source, CardKeyword::Silenced, self.catalog)
             || trigger.once_per_turn && source.used.contains(&trigger.ability_id)
             || !state.conditions_met(trigger.controller, &trigger.conditions, self.catalog, source.id)
-            || self.can_pay_costs(state, trigger.controller, source, &trigger.costs, trigger.saves).is_some()
+            || self.can_pay_costs(state, trigger.controller, source, &trigger.costs).is_some()
     }
 
     pub(super) fn resolve_trigger(&self, state: GameState, trigger: PendingTrigger, ask: bool) -> GameState {
@@ -509,9 +519,9 @@ impl Engine<'_> {
             next.unseen().prompt = Some(Prompt::ConfirmAbility { trigger, others: Vec::new() });
             return next;
         }
-        if let Some(saved) = trigger.saves {
+        if trigger.saves.is_some() {
             let last = next.unseen().pending_removals.last_mut().expect("the removal that this replaces");
-            *last = last.sparing(saved);
+            *last = last.sparing(&trigger.all_saved());
         }
         if trigger.once_per_turn && is_in_play {
             if let Some(card) = next.card_in_play_mut(trigger.controller, source.id) {
@@ -529,7 +539,7 @@ impl Engine<'_> {
         for condition in &trigger.conditions {
             crate::seen_part!("condition", condition.to_json());
         }
-        let mut effects = self.chosen_costs(&next, trigger.controller, &source, &trigger.costs, &trigger.effects, trigger.saves);
+        let mut effects = self.chosen_costs(&next, trigger.controller, &source, &trigger.costs, &trigger.effects);
         next = self.pay_costs(next, trigger.controller, &source, &trigger.costs);
         next = self.log(next, |next| {
             let is_public = is_in_play || SEATS.iter().any(|seat| next.board(*seat).trash.iter().any(|card| card.id == source.id));
@@ -579,4 +589,8 @@ fn order_matters(triggers: &[&PendingTrigger]) -> bool {
                 _ => false,
             })
     })
+}
+
+fn replacement_key(saved: Iid, trigger: &PendingTrigger) -> String {
+    format!("{} {} {}", saved.text(), trigger.source.text(), trigger.ability_id)
 }
