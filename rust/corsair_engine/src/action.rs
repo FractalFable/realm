@@ -3,7 +3,7 @@
 use crate::ids::Iid;
 use crate::json::*;
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Action {
     ChooseTurnOrder { go_first: bool },
     Mulligan { keep_hand: bool },

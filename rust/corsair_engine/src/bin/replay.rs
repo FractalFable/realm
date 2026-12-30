@@ -11,6 +11,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use corsair_engine::ability::CardAbility;
 use corsair_engine::action::Action;
+use corsair_engine::bot::{distinct_moves, free_moves, NetworkInput, Places};
 use corsair_engine::catalog::Catalog;
 use corsair_engine::engine::{DeckList, Engine, SeatTerms};
 use corsair_engine::ids::Seat;
@@ -79,6 +80,8 @@ fn panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
 thread_local! {
     /// The moves that were not allowed and came out as in Dart.
     static WRONG: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The steps at which the bot's network read the same as in Dart.
+    static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn main() {
@@ -111,6 +114,10 @@ fn main() {
     println!("abilities read and written back: {abilities}, different: {wrong}");
 
     let catalog = Catalog::from_json(catalog_json);
+    let places = head.get("bot").map(|bot| {
+        let bot = obj(bot);
+        Places::new(&catalog, str_list(bot, "cards").collect::<Vec<_>>().into_iter(), req_int(bot, "first") as usize, req_int(bot, "second") as usize)
+    });
     let engine = Engine::new(&catalog, writes_log);
     std::panic::set_hook(Box::new(|_| {}));
 
@@ -171,9 +178,34 @@ fn main() {
         let seat = Seat::from_name(req_str(line, "seat"));
         let action = Action::from_json(obj(&line["action"]));
         let done = catch_unwind(AssertUnwindSafe(|| {
-            let legal = J::Array(engine.legal_actions(&before, seat).iter().map(Action::to_json).collect());
+            let offered = engine.legal_actions(&before, seat);
+            let legal = J::Array(offered.iter().map(Action::to_json).collect());
             if let Some(why) = difference(&line["legal"], &legal, "legal") {
                 return Err(why);
+            }
+            // What the bot's network reads, and the moves that it chooses
+            // from.
+            if let (Some(places), Some(dart)) = (&places, line.get("bot")) {
+                let free = free_moves(offered, &before, &catalog);
+                let moves = distinct_moves(&before, seat, &free, 0, &catalog);
+                let mut input = NetworkInput::new(places, &catalog);
+                input.read_state(&before, seat, false);
+                input.read_moves(&before, seat, &moves, None);
+                let mut rust = serde_json::json!({
+                    "moves": moves.iter().map(Action::to_json).collect::<Vec<J>>(),
+                    "rows": input.rows,
+                    "dense": input.dense.to_vec(),
+                    "moveStarts": input.move_starts,
+                    "moveFeatures": input.move_features,
+                    "moveAmounts": input.move_amounts,
+                });
+                input.read_state(&before, seat, true);
+                rust["allRows"] = serde_json::json!(input.rows);
+                rust["allDense"] = serde_json::json!(input.dense.to_vec());
+                if let Some(why) = difference(dart, &rust, "bot") {
+                    return Err(why);
+                }
+                SHOWN.with(|count| count.set(count.get() + 1));
             }
             // What Dart refused, or took although it was not offered.
             for tried in opt_list(line, "wrong") {
@@ -216,6 +248,9 @@ fn main() {
     println!("matches the same to the end: {whole} of {matches}");
     println!("steps the same before the first difference: {same} of {steps}");
     println!("moves that were not allowed and came out the same: {}", WRONG.with(|count| count.get()));
+    if places.is_some() {
+        println!("steps at which the bot's network read the same: {} of {steps}", SHOWN.with(|count| count.get()));
+    }
 
     // What of the cards these matches have reached in Rust. A step that
     // differs ends its match, so this counts only what was the same.
