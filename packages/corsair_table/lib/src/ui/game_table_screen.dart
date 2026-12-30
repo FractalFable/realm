@@ -760,9 +760,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     }
     if (hasRail) {
       // The panel can be over the line of the coach, so it brings its own.
-      final panelHeight = panel == null || !isRoomy
-          ? null
-          : _panelHeight(Size(room.width - besides, room.height), textScale);
+      final space = Size(room.width - besides, room.height);
+      final panelSize = panel == null || !isRoomy
+          ? space
+          : _panelSize(space, textScale);
+      final panelSide = edge + (space.width - panelSize.width) / 2;
       return CardPreviewHost(
         isEnabled: _canPreview,
         above: floatsLog,
@@ -802,15 +804,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                       ),
                     if (panel != null)
                       Positioned(
-                        left: edge,
-                        right: edge,
+                        left: panelSide,
+                        right: panelSide,
                         bottom: 0,
-                        height: panelHeight == null
-                            ? room.height
-                            : math.min(
-                                panelHeight + (hasEdges ? coachHeight : 0),
-                                room.height,
-                              ),
+                        height: math.min(
+                          panelSize.height + (hasEdges ? coachHeight : 0),
+                          room.height,
+                        ),
                         child: AboveTableEffects(
                           child: CoachOnPanel(
                             line: hasEdges ? coachLine : null,
@@ -1499,10 +1499,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     return prompt.life ? board.lifeCount : board.deckCount;
   }
 
-  /// How high the panel with the cards has to be, so that the table stays in
-  /// sight above a few of them. `null` if they need all of the [room].
-  double? _panelHeight(Size room, double textScale) {
-    final (count, piles) = switch (_askedOf(widget.active)) {
+  /// How large the panel is, in the [room] that there is: only as wide as its
+  /// cards, and so low that the table stays in sight above a few of them. The
+  /// fewer they are, the larger is each.
+  Size _panelSize(Size room, double textScale) {
+    final prompt = _askedOf(widget.active);
+    final (count, piles) = switch (prompt) {
       SelectTargetsPrompt(:final candidateInstanceIds) => (
         candidateInstanceIds.length,
         1,
@@ -1520,14 +1522,53 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
             : (prompt.cards.length, 1),
       _ => (0, 0),
     };
-    if (count == 0) return null;
-    final width = (room.height * 0.21).clamp(120, 320);
-    final columns = math.max(1, (room.width - 16) ~/ (width + 8));
-    final rows = (count / columns).ceil() * piles;
+    if (count == 0) return room;
+    final isOneTap =
+        prompt is SelectFromRevealedPrompt && _isOneTap(.search) ||
+        prompt is SelectTargetsPrompt &&
+            prompt.maxTargets == 1 &&
+            _isOneTap(.elsewhere);
     // The title, the text of a card or the words above each, and the buttons.
-    final height =
-        rows * (width * BoardCardTile.ratio + 12) + 84 + 100 * textScale;
-    return height > room.height * 0.65 ? null : height;
+    final besides =
+        102 +
+        40 * textScale +
+        CardPicker.textHeight(isOneTap: isOneTap) * textScale;
+    final inside = room.width - CardPanel.sides;
+    final least = room.height * 0.21;
+    final most = math.min(
+      room.height * (0.21 + 0.02 * (5 - count).clamp(0, 3)),
+      (room.height * 0.6 - besides) / BoardCardTile.ratio,
+    );
+    final wanted = math.max(least, most).clamp(120, 320);
+    final columns = math.max(1, (inside + 8) ~/ (wanted + 8));
+    final rows = (count / columns).ceil() * piles;
+    final low = rows * (wanted * BoardCardTile.ratio + 12) + besides;
+    final height = low > room.height * 0.65 ? room.height : low;
+    // A question about a single ability has its own width.
+    if (prompt case ConfirmAbilityPrompt(others: [])) {
+      return Size(room.width, height);
+    }
+    final width = cardWidthFor(
+      count,
+      Size(inside, (height - besides) / piles - 12),
+    );
+    final inRow = math.max(1, math.min(count, (inside + 8) ~/ (width + 8)));
+    // Of all ways to have as many rows, the narrowest one is taken.
+    final lines = (count / inRow).ceil();
+    final perRow = (count / lines).ceil();
+    return Size(
+      math.min(
+        room.width,
+        math.max(
+          CardPanel.leastWidth * textScale,
+          perRow * (width + 8) - 8 + CardPanel.sides,
+        ),
+      ),
+      math.min(
+        height,
+        lines * piles * (width * BoardCardTile.ratio + 12) + besides,
+      ),
+    );
   }
 
   Widget _question(
