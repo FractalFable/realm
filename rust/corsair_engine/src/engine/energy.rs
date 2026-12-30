@@ -58,12 +58,25 @@ impl Engine<'_> {
         state
     }
 
-    pub(super) fn attached(&self, mut state: GameState, seat: Seat, target: Iid, count: i64) -> GameState {
+    pub(super) fn attached(&self, mut state: GameState, controller: Seat, seat: Seat, target: Iid, count: i64) -> GameState {
         if let Some(card) = state.card_in_play_mut(seat, target) {
             card.attached_energy += count;
         }
-        // log: energyAttached
-        state
+        self.log(state, |state| Entry {
+            targets: vec![target],
+            explains_energy: true,
+            ..Entry::new(
+                controller,
+                "energyAttached",
+                "energy",
+                format!(
+                    "{} attached {count} {} to {}.",
+                    up(controller),
+                    self.rules().energy_word,
+                    self.catalog.card(state.find_in_play(target).expect("the card").1.card).name_with_id
+                ),
+            )
+        })
     }
 
     pub(super) fn react_to_attached(&self, state: GameState, id: Iid) -> GameState {

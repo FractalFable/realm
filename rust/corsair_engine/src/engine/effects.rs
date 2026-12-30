@@ -95,7 +95,31 @@ impl Asking<'_> {
 }
 
 impl Engine<'_> {
+    /// Does `effects` one after the other, and writes down what each has done.
     pub(super) fn execute_effect_queue(&self, state: GameState, controller: Seat, source: Iid, ability_id: &Text, effects: Vec<Step>) -> GameState {
+        let done = self.run_effects(state, controller, source, ability_id, effects);
+        self.catch_up(done, Some(controller), Some(source), Some(ability_id), &[], false)
+    }
+
+    /// Tells both players which cards `seat` shows them.
+    fn log_revealed(&self, state: GameState, seat: Seat, source: Iid, cards: &[Card]) -> GameState {
+        self.log(state, |_| Entry {
+            source: Some(source),
+            revealed: cards.iter().map(|card| card.card).collect(),
+            ..Entry::new(
+                seat,
+                "cardsRevealed",
+                "ability",
+                format!(
+                    "{} revealed {}.",
+                    up(seat),
+                    cards.iter().map(|card| self.catalog.card(card.card).name_with_id.as_str()).collect::<Vec<_>>().join(", ")
+                ),
+            )
+        })
+    }
+
+    fn run_effects(&self, state: GameState, controller: Seat, source: Iid, ability_id: &Text, effects: Vec<Step>) -> GameState {
         let mut next = state;
         macro_rules! resolve {
             ($effects:expr) => {
@@ -107,7 +131,16 @@ impl Engine<'_> {
                 return next;
             }
             let step = &effects[i];
+            next = self.catch_up(next, Some(controller), Some(source), Some(ability_id), &[], false);
+            let note = |next: &GameState, why: &str| {
+                if self.writes_log {
+                    if let Some((_, card)) = self.find_card(next, source) {
+                        self.note(next, card.card, ability_id, &format!("{}: {why}", step.to_json()["kind"].as_str().unwrap_or_default()));
+                    }
+                }
+            };
             if self.is_forbidden(&next, controller, source, step) {
+                note(&next, "an earlier effect forbids it");
                 if starts_to_move(step) {
                     next.unseen().moved = 0;
                 }
@@ -213,7 +246,10 @@ impl Engine<'_> {
                     if revealed.is_empty() {
                         continue;
                     }
-                    // log: cardsRevealed, if `search.reveal`
+                    if search.reveal {
+                        next = self.log_revealed(next, controller, source, &revealed);
+                    }
+                    let fits = |card: &Card| next.matches_filter(controller, card, &search.filter, self.catalog, source);
                     let eligible = revealed
                         .iter()
                         .filter(|card| (!search.play || self.can_put_into_play(&next, controller, card, false, 0)) && fits(card))
@@ -233,8 +269,9 @@ impl Engine<'_> {
                     return next;
                 }
                 Step::RevealTopDeck { life: true, filter, effects: then, .. } => {
-                    let Some(top) = next.board(controller).life.first() else { continue };
-                    // log: cardsRevealed
+                    let Some(top) = next.board(controller).life.first().cloned() else { continue };
+                    next = self.log_revealed(next, controller, source, std::slice::from_ref(&top));
+                    let top = &top;
                     if next.matches_filter(controller, top, filter, self.catalog, source) {
                         let bound = self.with_chosen(&next, then, &[top.id]);
                         resolve!(with_rest(bound));
@@ -252,8 +289,9 @@ impl Engine<'_> {
                         }
                         continue;
                     }
-                    let Some(top) = next.board(controller).deck.first() else { continue };
-                    // log: cardsRevealed
+                    let Some(top) = next.board(controller).deck.first().cloned() else { continue };
+                    next = self.log_revealed(next, controller, source, std::slice::from_ref(&top));
+                    let top = &top;
                     if next.matches_filter(controller, top, filter, self.catalog, source) {
                         let mut bound = self.with_chosen(&next, then, &[top.id]);
                         bound.push(Step::RevealTopDeck { filter: filter.clone(), effects: Vec::new(), to: *to, revealed_id: Some(top.id), life: false });
@@ -272,7 +310,8 @@ impl Engine<'_> {
                             .collect();
                         return asking().option(next, options, None, false, None);
                     };
-                    // log: cardsRevealed
+                    let top = top.clone();
+                    next = self.log_revealed(next, seat, source, std::slice::from_ref(&top));
                     if self.catalog.card(top.card).cost == Some(*cost) {
                         resolve!(with_rest(then.clone()));
                     }
@@ -564,7 +603,7 @@ impl Engine<'_> {
                         };
                         board.rested_energy -= rested;
                         board.active_energy -= n - rested;
-                        next = self.attached(next, seat, target, n);
+                        next = self.attached(next, controller, seat, target, n);
                         next = self.react_to_attached_by(next, target, Some(controller));
                         continue;
                     }
@@ -578,7 +617,7 @@ impl Engine<'_> {
                     if let Some(card) = next.card_in_play_mut(seat, giver) {
                         card.attached_energy -= 1;
                     }
-                    next = self.attached(next, seat, target, 1);
+                    next = self.attached(next, controller, seat, target, 1);
                     resolve!(with_rest(vec![Step::AttachEnergy(attach.to(target, Some(count - 1), None, true))]));
                 }
                 Step::TurnLife { count, face_up, or_bottom: true, .. } => {
@@ -643,8 +682,8 @@ impl Engine<'_> {
                         }
                     }
                     let Some(top) = next.board(seat).life.first().cloned() else {
-                        // log: matchEnded
-                        return self.finish_match(next, seat.opponent(), EndReason::ZeroLifeDamage);
+                        let message = format!("{} took damage at 0 {}!", up(seat), self.rules().life_word);
+                        return self.finish_match(next, seat.opponent(), EndReason::ZeroLifeDamage, controller, message);
                     };
                     let to = self.hand_from_life(&next, seat, &top);
                     let has_trigger = self.catalog.card(top.card).has_ability_for(AbilityTrigger::LifeTrigger);
@@ -654,7 +693,31 @@ impl Engine<'_> {
                     if !has_trigger {
                         put(board, top.clone(), to, false);
                     }
-                    // log: lifeTriggerRevealed or lifeTaken
+                    next = self.log(next, |next| {
+                        let (life, name) = (&self.rules().life_word, &self.catalog.card(top.card).name_with_id);
+                        Entry {
+                            source: Some(source),
+                            targets: vec![next.board(seat).leader.id],
+                            hidden: (has_trigger || to == CardDestination::Hand).then(|| format!("{} took 1 {life}: {name}.", up(seat))),
+                            hidden_for: Some(seat),
+                            explained: vec![top.id],
+                            ..Entry::new(
+                                seat,
+                                if has_trigger { "lifeTriggerRevealed" } else { "lifeTaken" },
+                                "damage",
+                                if has_trigger {
+                                    format!("{} took 1 {life} and may use its [{}].", up(seat), self.rules().trigger_word)
+                                } else {
+                                    format!(
+                                        "{} took 1 {life} into {}{}.",
+                                        up(seat),
+                                        self.name_of(to),
+                                        if to == CardDestination::Hand { String::new() } else { format!(": {name}") }
+                                    )
+                                },
+                            )
+                        }
+                    });
                     next = self.react_to_life_lost(&before, next, std::slice::from_ref(&top), Some(controller));
                     let mut more = Vec::new();
                     if *count > 1 {
@@ -691,19 +754,25 @@ impl Engine<'_> {
                     if cards.is_empty() {
                         continue;
                     }
-                    // log: cardsRevealed
+                    next = self.log_revealed(next, seat, source, &cards);
                     if filter.as_ref().is_some_and(|filter| cards.iter().any(|card| next.matches_filter(seat, card, filter, self.catalog, source))) {
                         resolve!(with_rest(then.clone()));
                     }
                 }
-                // log: matchEnded
-                Step::WinMatch => return self.finish_match(next, controller, EndReason::Effect),
+                Step::WinMatch => {
+                    let by = self.find_card(&next, source).map_or(String::new(), |(_, card)| format!(" by {}", self.catalog.card(card.card).name_with_id));
+                    return self.finish_match(next, controller, EndReason::Effect, controller, format!("{} won the match{by}!", up(controller)));
+                }
                 Step::ExtraTurn => {
                     // After a turn of the opponent, the next one is the
                     // controller's anyway, so that must not take an extra
-                    // turn away. log: extraTurn
+                    // turn away.
                     if controller == next.active_player {
                         next.unseen().next_turn_of = Some(controller);
+                        next = self.log(next, |_| Entry {
+                            source: Some(source),
+                            ..Entry::new(controller, "extraTurn", "turn", format!("{} takes another turn after this one.", up(controller)))
+                        });
                     }
                 }
                 Step::PutOff { effects: then, at } => {
@@ -877,6 +946,7 @@ impl Engine<'_> {
                         candidates = self.playable(&next, controller, &candidates, &aim.target, source, Some(ability_id));
                     }
                     if candidates.is_empty() {
+                        note(&next, "no card fits");
                         if matches!(step, Step::PayOrMore { .. }) {
                             resolve!(with_paid(&remaining(), 0, &[], &[]));
                         }
@@ -995,8 +1065,10 @@ impl Engine<'_> {
             Step::ReturnEnergy { owner, detaches, .. } => {
                 return target_ids.iter().fold(state, |next, id| self.return_energy(next, seat_of(*owner, controller), *id, *detaches));
             }
-            // log: cardsRevealed
-            Step::RevealFromHand(_) => return state,
+            Step::RevealFromHand(_) => {
+                let cards: Vec<Card> = target_ids.iter().filter_map(|id| self.find_card(&state, *id)).map(|(_, card)| card).collect();
+                return self.log_revealed(state, controller, source, &cards);
+            }
             Step::UseLifeTrigger { .. } => return target_ids.iter().fold(state, |next, id| self.use_life_trigger(next, *id)),
             Step::MoveCards(moving) => {
                 if moving.to != CardDestination::Trash {
@@ -1009,9 +1081,24 @@ impl Engine<'_> {
                 let mut next = state;
                 if let (Some(battle), Some(target)) = (&mut next.battle, target_ids.first()) {
                     // Counters were played for the card that was attacked
-                    // before. log: attackRedirected
+                    // before.
                     battle.target = *target;
                     battle.counter_power_bonus = 0;
+                    let target = *target;
+                    return self.log(next, |next| Entry {
+                        source: Some(source),
+                        targets: target_ids.to_vec(),
+                        ..Entry::new(
+                            controller,
+                            "attackRedirected",
+                            "attack",
+                            format!(
+                                "{} turned the attack to {}.",
+                                up(controller),
+                                self.catalog.card(next.find_in_play(target).expect("the new target").1.card).name_with_id
+                            ),
+                        )
+                    });
                 }
                 return next;
             }
@@ -1272,7 +1359,15 @@ impl Engine<'_> {
 
     fn use_life_trigger(&self, state: GameState, id: Iid) -> GameState {
         let Some((seat, card)) = self.find_card(&state, id) else { return state };
-        // log: lifeTriggerActivated
+        let state = self.log(state, |_| Entry {
+            revealed: vec![card.card],
+            ..Entry::new(
+                seat,
+                "lifeTriggerActivated",
+                "ability",
+                format!("{} showed {} and used its [{}].", up(seat), self.catalog.card(card.card).name_with_id, self.rules().trigger_word),
+            )
+        });
         let mut triggers: Vec<PendingTrigger> =
             self.collect_card_triggers(&state, seat, &card, AbilityTrigger::LifeTrigger, None).iter().map(|trigger| trigger.from_hand().as_next()).collect();
         // As if it lay where such a card is otherwise.
@@ -1293,7 +1388,11 @@ impl Engine<'_> {
         let mut next = state;
         take(&mut next, controller, &card);
         put(next.board_mut(controller), card.clone(), CardDestination::Trash, false);
-        // log: cardPlayed
+        next = self.log(next, |_| Entry {
+            source: Some(id),
+            explained: vec![card.id],
+            ..Entry::new(controller, "cardPlayed", "play", format!("{} used {}.", up(controller), self.catalog.card(card.card).name_with_id))
+        });
         next = as_new_card(next, &card);
         self.react_to_play(next, controller, &card, from, None, None)
     }

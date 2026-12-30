@@ -56,7 +56,17 @@ impl Engine<'_> {
             is_over: false,
             at_end: Vec::new(),
         });
-        // log: attackDeclared
+        next = self.log(next, |next| Entry {
+            source: Some(attacker_id),
+            targets: vec![target_id],
+            explained: vec![attacker_id],
+            ..Entry::new(
+                actor,
+                "attackDeclared",
+                "attack",
+                format!("{} attacked {}'s {} with {}.", up(actor), up(actor.opponent()), self.with_power(next, target_id), self.with_power(next, attacker_id)),
+            )
+        });
         next = self.enter_phase(next, &rules.attack.start);
         if price == 0 {
             return Ok(next);
@@ -104,7 +114,12 @@ impl Engine<'_> {
             next = self.rest(next, actor, blocker_id, None, None);
             let now = next.battle.as_mut().unwrap();
             *now = ActiveBattle { target: blocker_id, blocker_used: true, ..battle.clone() };
-            // log: blockerDeclared
+            next = self.log(next, |next| Entry {
+                source: Some(blocker_id),
+                targets: vec![battle.attacker],
+                explained: vec![blocker_id],
+                ..Entry::new(actor, "blockerDeclared", "block", format!("{} blocked with {}.", up(actor), self.with_power(next, blocker_id)))
+            });
             let triggers = self.collect_card_triggers(&next, actor, &blocker, AbilityTrigger::OnBlock, None);
             let mut reacted = if self.catalog.uses_trigger(AbilityTrigger::OnBlockerUsed) {
                 let seen = next.clone();
@@ -149,9 +164,21 @@ impl Engine<'_> {
             next.unseen().sequence += 1;
             let board = next.board_mut(actor);
             let card = board.hand.remove(index);
+            let card_id = card.id;
             board.trash.push(card);
             next.battle.as_mut().unwrap().counter_power_bonus += counter;
-            // log: counterPlayed
+            let target = battle.target;
+            next = self.log(next, |next| Entry {
+                source: Some(card_id),
+                targets: vec![target],
+                explained: vec![card_id],
+                ..Entry::new(
+                    actor,
+                    "counterPlayed",
+                    "counter",
+                    format!("{} countered with {} (+{counter}){}.", up(actor), def.name_with_id, self.power_now(next, target)),
+                )
+            });
             return Ok(next);
         }
         // An Event with a Counter ability, which is paid for.
@@ -168,7 +195,19 @@ impl Engine<'_> {
             board.rested_energy += cost;
             board.hand.remove(index);
             board.trash.push(card.clone());
-            // log: counterEventPlayed
+            let target = battle.target;
+            next = self.log(next, |_| Entry {
+                source: Some(card.id),
+                targets: vec![target],
+                explained: vec![card.id],
+                explains_energy: true,
+                ..Entry::new(
+                    actor,
+                    "counterEventPlayed",
+                    "counter",
+                    format!("{} played the [{}] {} for {cost} {}.", up(actor), self.rules().counter_word, def.name_with_id, self.rules().energy_word),
+                )
+            });
             // Its own effects come before the reactions to it, and can ask.
             next = self.remember(next, TurnEvent::EventPlayed, actor, &card);
             let seen = self.catalog.uses_trigger(AbilityTrigger::OnEventPlayed).then(|| next.clone());
@@ -206,8 +245,16 @@ impl Engine<'_> {
         let rules = self.rules();
         let hits = attacker_power > defender_power || attacker_power == defender_power && rules.tie_hits;
         let attacker_falls = rules.weaker_attacker_falls && attacker_power <= defender_power && target_is_character;
-        // log: attackBlockedOrDefended or attackHit
-        let mut next = state;
+        let (attacker_id, target_id) = (attacker.id, target.id);
+        let mut next = self.log(state, |_| Entry {
+            source: Some(attacker_id),
+            targets: vec![target_id],
+            ..if hits {
+                Entry::new(attacker_seat, "attackHit", "battle", format!("The attack hit ({attacker_power} against {defender_power})."))
+            } else {
+                Entry::new(defender_seat, "attackBlockedOrDefended", "battle", format!("The attack failed ({attacker_power} against {defender_power})."))
+            }
+        });
         if target_is_character {
             next = self.remember(next, TurnEvent::BattledCharacter, attacker_seat, &attacker);
         }
@@ -251,9 +298,9 @@ impl Engine<'_> {
         let attacker = state.find_in_play(battle.attacker).expect("the attacker").1;
         let life = state.board(battle.defender_seat).life.len() as i64;
         if life == 0 {
-            // log: matchEnded
             let winner = battle.attacker_seat;
-            return self.finish_match(state, winner, EndReason::ZeroLifeDamage);
+            let message = format!("{} dealt the last damage at 0 {}!", up(winner), self.rules().life_word);
+            return self.finish_match(state, winner, EndReason::ZeroLifeDamage, winner, message);
         }
         let hits = if state.has_keyword(attacker, CardKeyword::DoubleAttack, self.catalog) { 2 } else { 1 };
         let battle = state.battle.as_mut().unwrap();

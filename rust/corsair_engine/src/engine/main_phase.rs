@@ -22,7 +22,17 @@ impl Engine<'_> {
         board.active_energy -= amount;
         let card = if board.leader.id == target { &mut board.leader } else { board.characters.iter_mut().find(|card| card.id == target).unwrap() };
         card.attached_energy += amount;
-        // log: energyAttached
+        let name = &self.catalog.card(card.card).name_with_id;
+        next = self.log(next, |next| Entry {
+            targets: vec![target],
+            explains_energy: true,
+            ..Entry::new(
+                actor,
+                "energyAttached",
+                "energy",
+                format!("{} attached {amount} {} to {name}{}.", up(actor), self.rules().energy_word, self.power_now(next, target)),
+            )
+        });
         Ok(self.react_to_attached(next, target))
     }
 
@@ -83,7 +93,13 @@ impl Engine<'_> {
             }
             CardType::Leader => return refuse(CardNotFound, "Leaders cannot be played from hand."),
         }
-        // log: cardPlayed
+        next = self.log(next, |_| Entry {
+            source: Some(card.id),
+            targets: trash_character.into_iter().collect(),
+            explained: vec![card.id],
+            explains_energy: true,
+            ..Entry::new(actor, "cardPlayed", "play", format!("{} played {} for {cost} {}.", up(actor), def.name_with_id, rules.energy_word))
+        });
         let used: Vec<KeywordModifier> = state.discounts_of(actor, &card, self.catalog).into_iter().cloned().collect();
         if !used.is_empty() {
             next.keyword_modifiers.retain(|m| !used.contains(m));
@@ -129,7 +145,16 @@ impl Engine<'_> {
         }
         let mut effects = self.chosen_costs(&next, actor, &card, &ability.costs, &ability.effects, None);
         next = self.pay_costs(next, actor, &card, &ability.costs);
-        // log: abilityActivated
+        next = self.log(next, |_| Entry {
+            source: Some(card.id),
+            ability_id: Some(ability.id.clone()),
+            ..Entry::new(
+                actor,
+                "abilityActivated",
+                "ability",
+                format!("{} used {} of {}.", up(actor), self.ability_name_of(ability.trigger), self.catalog.card(card.card).name_with_id),
+            )
+        });
         effects.extend(ability.effects.iter().cloned());
         Ok(self.execute_effect_queue(next, actor, card.id, &ability.id, effects))
     }

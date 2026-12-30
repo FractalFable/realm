@@ -670,11 +670,13 @@ pub struct GameState {
     // copy that is only read costs nothing.
     is: Rc<Match>,
     continuous: std::cell::OnceCell<Rc<crate::match_rules::Continuous>>,
+    /// The match as the log last saw it, while a log is written.
+    pub(crate) mark: Option<Rc<crate::engine::LogMark>>,
 }
 
 impl GameState {
     pub fn new(is: Match) -> GameState {
-        GameState { is: Rc::new(is), continuous: std::cell::OnceCell::new() }
+        GameState { is: Rc::new(is), continuous: std::cell::OnceCell::new(), mark: None }
     }
 
     /// What continuous abilities change, worked out once for each state.

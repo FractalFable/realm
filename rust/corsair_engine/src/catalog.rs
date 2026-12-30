@@ -21,6 +21,8 @@ pub struct CardDef {
     pub id: Text,
     pub name: Text,
     pub name_with_id: String,
+    /// The ID as it is printed, without what tells printings apart.
+    pub printed_id: String,
     pub ctype: CardType,
     pub colors: Vec<CardColor>,
     pub cost: Option<i64>,
@@ -81,6 +83,7 @@ impl CardDef {
         CardDef {
             index,
             name_with_id: format!("{name} ({printed_id})"),
+            printed_id,
             id,
             name,
             ctype,
