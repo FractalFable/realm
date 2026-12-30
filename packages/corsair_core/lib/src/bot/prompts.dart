@@ -404,24 +404,27 @@ extension _BotPrompts on SoloBot {
     PlayerSeat seat,
     String saved,
     PendingTrigger trigger,
-  ) => trigger.costs.any(
-    (cost) => switch (cost) {
-      TrashSelfCost() => trigger.sourceInstanceId == saved,
-      CardsCost(kind: .moveCards || .koCards, :final target, :final count)
-          when target.zones.every((zone) => zone.isInPlay) =>
-        state
-                .findTargets(
-                  seat,
-                  target,
-                  catalog,
-                  sourceInstanceId: trigger.sourceInstanceId,
-                )
-                .where((id) => id != saved)
-                .length <
-            count,
-      _ => false,
-    },
-  );
+  ) =>
+      // The others stay, whichever card pays.
+      trigger.savesToo.isEmpty &&
+      trigger.costs.any(
+        (cost) => switch (cost) {
+          TrashSelfCost() => trigger.sourceInstanceId == saved,
+          CardsCost(kind: .moveCards || .koCards, :final target, :final count)
+              when target.zones.every((zone) => zone.isInPlay) =>
+            state
+                    .findTargets(
+                      seat,
+                      target,
+                      catalog,
+                      sourceInstanceId: trigger.sourceInstanceId,
+                    )
+                    .where((id) => id != saved)
+                    .length <
+                count,
+          _ => false,
+        },
+      );
 
   /// Whether it helps [seat] that the card [saved] leaves play by [trigger]
   /// instead: the ability does more, or the card is K.O.'d and has an ability
@@ -470,17 +473,22 @@ extension _BotPrompts on SoloBot {
             );
   }
 
-  /// Whether the card [saved] is worth more than what [trigger] costs.
+  /// Whether the cards that [trigger] saves are worth more than what it costs.
+  /// If one of them pays, it counts on both sides.
   bool _isWorthSaving(
     GameState state,
     PlayerSeat seat,
     String saved,
     PendingTrigger trigger,
   ) {
-    final found = state.findInPlay(saved);
-    return found != null &&
-        found.$1 == seat &&
-        _worthOf(state, seat, found.$2) > _priceOf(state, seat, saved, trigger);
+    final worth = [
+      for (final id in trigger.allSaved)
+        if (state.findInPlay(id) case (final owner, final card)
+            when owner == seat)
+          _worthOf(state, seat, card),
+    ];
+    return worth.isNotEmpty &&
+        worth.reduce((a, b) => a + b) > _priceOf(state, seat, saved, trigger);
   }
 
   /// Whether taking the damage is worse than what [trigger] costs. The last
@@ -513,7 +521,8 @@ extension _BotPrompts on SoloBot {
     return loss > _priceOf(state, seat, trigger.saves!, trigger);
   }
 
-  /// Whether [seat] would rather pay for [trigger] than have [saved] rested.
+  /// Whether [seat] would rather pay for [trigger] than have the cards rested
+  /// that it saves.
   bool _isWorthStanding(
     GameState state,
     PlayerSeat seat,
@@ -528,6 +537,7 @@ extension _BotPrompts on SoloBot {
       (_, final card) => hindrance.lossOf(card, rest) ?? 0,
       null => 0,
     };
+    final loss = trigger.allSaved.fold(0, (sum, id) => sum + lossOf(id));
     final rested = [
       for (final cost in trigger.costs)
         if (cost case CardsCost(kind: .restCards, :final target))
@@ -537,11 +547,11 @@ extension _BotPrompts on SoloBot {
             catalog,
             sourceInstanceId: trigger.sourceInstanceId,
           ))
-            if (id != saved) lossOf(id),
+            if (!trigger.allSaved.contains(id)) lossOf(id),
     ];
     return rested.isEmpty
-        ? _priceOf(state, seat, saved, trigger) < lossOf(saved)
-        : rested.reduce(min) < lossOf(saved);
+        ? _priceOf(state, seat, saved, trigger) < loss
+        : rested.reduce(min) < loss;
   }
 
   int _worthOf(GameState state, PlayerSeat seat, CardInstance card) =>
@@ -589,7 +599,7 @@ extension _BotPrompts on SoloBot {
                     sourceInstanceId: trigger.sourceInstanceId,
                   ))
                     if (state.findInPlay(id) case (_, final card)
-                        when id != saved)
+                        when id != saved || trigger.savesToo.isNotEmpty)
                       worth(card),
                 ]..sort()).take(count).fold(0, (sum, value) => sum + value),
       };

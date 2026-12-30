@@ -389,24 +389,25 @@ _Status _statusOf(
       return (_whichFirst, [if (canRefuseAny) _skipAllButton(context)]);
     case ConfirmAbilityPrompt(:final trigger):
       final card = catalog.require(trigger.sourceCardId).nameWithId;
-      final saved = switch (trigger.saves) {
-        final id? => active.projectedState.findInPlay(id)?.$2,
-        null => null,
-      };
+      final saved = [
+        for (final id in trigger.staying)
+          if (active.projectedState.findInPlay(id) case (_, final card))
+            catalog.require(card.cardId).nameWithId,
+      ];
       return (
-        saved == null
+        trigger.saves == null
             ? 'Use the ability of $card?'
-            : trigger.onlyMovesSaved
+            : saved.isEmpty
             ? 'Let $card leave play by its own ability instead?'
             : switch (trigger.trigger) {
                 .insteadOfDamage =>
                   'Use the ability of $card and take no damage?',
                 .insteadOfRest =>
                   'Use the ability of $card to keep '
-                      '${catalog.require(saved.cardId).nameWithId} active?',
+                      '${_listed(saved)} active?',
                 _ =>
                   'Use the ability of $card to keep '
-                      '${catalog.require(saved.cardId).nameWithId} in play?',
+                      '${_listed(saved)} in play?',
               },
         [
           _actionButton(
@@ -2369,3 +2370,10 @@ class const _RailActions({
     );
   }
 }
+
+/// `A`, `A and B`, or `A, B, and C`.
+String _listed(List<String> names) => switch (names) {
+  [final one] => one,
+  [final first, final second] => '$first and $second',
+  _ => '${names.take(names.length - 1).join(', ')}, and ${names.last}',
+};

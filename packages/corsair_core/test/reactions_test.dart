@@ -157,6 +157,21 @@ final _catalog = CardCatalog.fromManifest(
           {'kind': 'returnEnergy', 'amount': 1, 'choice': true},
         ],
       }),
+      _card('WEAKENER', {
+        'trigger': 'insteadOfKo',
+        'watch': {..._own, 'excludeSelf': true},
+        'by': 'opponentEffect',
+        'optional': true,
+        'costs': [
+          {
+            'kind': 'modifyPower',
+            'target': {..._own, 'triggerCard': true},
+            'delta': -1000,
+            'duration': 'thisTurn',
+            'count': 1,
+          },
+        ],
+      }),
       _card('TYRANT', {
         'trigger': 'insteadOfKo',
         'watch': {..._own, 'excludeSelf': true},
@@ -560,19 +575,70 @@ void main() {
       expect(_inPlay(_choose(asked, ['plain']), .p2), ['tyrant', 'giant']);
     });
 
-    test('one that works once saves the card that the player chooses', () {
+    test('one use saves all that would leave together', () {
       final asked = _use(
         _state(own: ['STORM'], theirs: ['PLAIN', 'GIANT', 'MEDIC']),
         'storm',
       );
-      expect(_question(asked)?.$2, 'plain');
-      final second = _answer(asked, use: false);
-      expect(_question(second)?.$2, 'giant');
-      final paid = _answer(second, use: true);
-      // All others fall together, after the last question.
+      expect((asked.pendingPrompt! as ConfirmAbilityPrompt).trigger.allSaved, [
+        'plain',
+        'giant',
+        'medic',
+      ]);
+      final paid = _answer(asked, use: true);
       expect(paid.pendingPrompt, isNull);
-      expect(_inPlay(paid, .p2), ['giant']);
+      expect(_inPlay(paid, .p2), ['plain', 'giant', 'medic']);
       expect(paid.p2.energyDeck, 6);
+      // Nobody is asked again for the others.
+      final refused = _answer(asked, use: false);
+      expect(refused.pendingPrompt, isNull);
+      expect(_inPlay(refused, .p2), isEmpty);
+    });
+
+    test('the one that pays for all of them is gone', () {
+      for (final theirs in [
+        ['PLAIN', 'GIANT', 'SHIELD'],
+        ['SHIELD', 'PLAIN', 'GIANT'],
+      ]) {
+        final asked = _use(_state(own: ['STORM'], theirs: theirs), 'storm');
+        expect(
+          (_question(asked)?.$1, asked.pendingRemovals.length),
+          ('shield', 1),
+        );
+        final saved = _answer(asked, use: true);
+        expect(saved.pendingPrompt, isNull);
+        expect(_inPlay(saved, .p2), ['plain', 'giant']);
+        expect(saved.p2.trash.single.instanceId, 'shield');
+        // The bot gives it for two better ones.
+        expect(
+          SoloBot(_catalog).chooseAction(asked, .p2),
+          isA<ConfirmAbilityAction>().having((a) => a.use, 'use', isTrue),
+        );
+      }
+    });
+
+    test('one that is about the card itself is asked for each', () {
+      final asked = _use(
+        _state(own: ['STORM'], theirs: ['PLAIN', 'GIANT', 'WEAKENER']),
+        'storm',
+      );
+      final trigger = (asked.pendingPrompt! as ConfirmAbilityPrompt).trigger;
+      expect(trigger.allSaved, ['plain']);
+      final second = _answer(asked, use: true);
+      expect(_question(second), ('weakener', 'giant'));
+      expect(_inPlay(_answer(second, use: false), .p2), ['plain']);
+    });
+
+    test('a waiting question keeps all that it saves when it is stored', () {
+      final asked = _use(
+        _state(own: ['STORM'], theirs: ['PLAIN', 'MEDIC']),
+        'storm',
+      );
+      final trigger = (asked.pendingPrompt! as ConfirmAbilityPrompt).trigger;
+      final read = PendingTrigger.fromJson(
+        (jsonDecode(jsonEncode(trigger.toJson())) as Map).cast(),
+      );
+      expect(read.allSaved, ['plain', 'medic']);
     });
   });
 

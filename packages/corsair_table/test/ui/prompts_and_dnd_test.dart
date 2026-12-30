@@ -224,6 +224,31 @@ void main() {
       findsOneWidget,
     );
 
+    // What pays for the others is not one of those that stay.
+    final other = initial.p2.leader;
+    await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          costs: const [TrashSelfCost()],
+          effects: const [],
+          saves: initial.p1.leader.instanceId,
+          savesToo: [other.instanceId],
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Use the ability of $leader to keep '
+        '${catalog.require(other.cardId).nameWithId} in play?',
+      ),
+      findsOneWidget,
+    );
+
     await show(
       ChooseOptionPrompt(
         player: .p1,
