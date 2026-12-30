@@ -1032,14 +1032,24 @@ class const _LinePlaces(
   double get start => hasCoach ? coach.width + 8 : 0;
   double get _room => width - start;
 
-  /// On a narrow page, all that is fixed gets smaller, so that there is still
-  /// room on both sides of it.
-  double get _scale => math.max(0, math.min(1, _roomForFixed / _fixedWidth));
-  double get _roomForFixed =>
-      _room - 2 * (hasCoach ? _room * 0.08 : math.min(124, _room * 0.18));
+  /// What is kept free before and behind all that is fixed, which gets smaller
+  /// for it on a narrow page. Before it, a message has to fit, unless it can
+  /// have the room of the coach.
+  double get _leastBefore => hasCoach
+      ? _room * 0.08
+      : math.min(_TableEdges._noticeLeast + gap, _room * 0.24);
+  double get _leastAfter =>
+      hasCoach ? _room * 0.08 : math.min(110, _room * 0.1);
 
-  /// The middle of the page, or of what the coach leaves.
-  double get _fixedLeft => start + (_room - _fixedWidth * _scale) / 2;
+  double get _scale => math.max(
+    0,
+    math.min(1, (_room - _leastBefore - _leastAfter) / _fixedWidth),
+  );
+
+  /// In the middle of the page, or of what the coach leaves, if that keeps
+  /// enough free before it.
+  double get _fixedLeft =>
+      start + math.max(_leastBefore, (_room - _fixedWidth * _scale) / 2);
 
   /// The powers of a battle and what is needed, or what is asked.
   ({double left, double width}) get words =>

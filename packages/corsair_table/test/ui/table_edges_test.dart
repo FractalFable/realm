@@ -665,16 +665,16 @@ void main() {
     expect(column, findsNothing);
   });
 
-  for (final (size, by) in const [
-    (Size(1920, 945), PlayerSeat.p1),
-    (Size(1920, 945), PlayerSeat.p2),
-    (Size(1280, 720), PlayerSeat.p2),
-    (Size(1024, 768), PlayerSeat.p2),
-    (Size(700, 600), PlayerSeat.p2),
+  for (final (size, by, textScale) in const [
+    (Size(1920, 945), PlayerSeat.p1, 1.0),
+    (Size(1920, 945), PlayerSeat.p2, 1.0),
+    (Size(1280, 720), PlayerSeat.p2, 1.0),
+    (Size(1024, 768), PlayerSeat.p2, 1.0),
+    (Size(700, 600), PlayerSeat.p2, 1.0),
+    (Size(700, 600), PlayerSeat.p2, 1.3),
   ]) {
-    testWidgets('nothing in a battle moves what is fixed, $by at $size', (
-      tester,
-    ) async {
+    testWidgets('nothing in a battle moves what is fixed, $by at $size with '
+        'text × $textScale', (tester) async {
       Future<void> battle({int counter = 0, bool isLethal = false}) async {
         final state = attack(by: by);
         final life = isLethal ? const <CardInstance>[] : null;
@@ -702,7 +702,12 @@ void main() {
           )
           .data!;
 
-      await show(tester, attack(by: by), size: size);
+      await show(
+        tester,
+        attack(by: by),
+        size: size,
+        textScale: textScale,
+      );
       final before = fixed();
       final texts = {text()};
       for (final (counter, isLethal) in const [
@@ -759,8 +764,10 @@ void main() {
       final error = tester.getRect(_key('corsair_error_banner'));
       expect(error.right, lessThan(before.first.left));
       expect(counterBox, findsNothing);
-      // It can be read, if only just in a very small window.
-      expect(error.width, greaterThan(size.width > 1000 ? 100 : 70));
+      // It can be read, and is only a little smaller in a very small window.
+      final scale =
+          error.width / tester.getSize(_key('corsair_error_banner')).width;
+      expect(scale, greaterThan(size.width > 1000 ? 0.99 : 0.65));
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
       await tester.tap(_key('corsair_dismiss_error'));
       await tester.pumpAndSettle();

@@ -347,34 +347,43 @@ void main() {
     });
   }
 
-  for (final size in const [
-    Size(700, 600),
-    Size(1024, 768),
-    Size(1280, 720),
-    Size(1920, 945),
+  for (final (size, textScale) in const [
+    (Size(700, 600), 1.0),
+    (Size(700, 600), 1.3),
+    (Size(1024, 768), 1.0),
+    (Size(1280, 720), 1.0),
+    (Size(1920, 945), 1.0),
   ]) {
-    testWidgets('gives way to a message in a battle on $size', (tester) async {
-      await show(
-        tester,
-        size: size,
-        at: (state) => state.waitsFor == .p1 && state.battle?.step == .counter,
-      );
-      await say(tester, adviceTo('do not counter'));
-      Rect battle() => tester.getRect(_key('corsair_battle_banner'));
-      final battleBefore = battle();
-      final lineBefore = tester.getRect(_key(_line));
-      await table.submitAction(const PlayCardAction(handInstanceId: 'nothing'));
-      await settle(tester);
-      final error = tester.getRect(_key('corsair_error_banner'));
-      expect(error.width, greaterThan(120));
-      expect(error.right, lessThan(battleBefore.left));
-      expect(battle(), battleBefore);
-      await tester.tap(_key('corsair_dismiss_error'));
-      await settle(tester);
-      expect(_key('corsair_error_banner'), findsNothing);
-      expect(battle(), battleBefore);
-      expect(tester.getRect(_key(_line)), lineBefore);
-    });
+    testWidgets(
+      'gives way to a message in a battle on $size with text × $textScale',
+      (tester) async {
+        await show(
+          tester,
+          size: size,
+          textScale: textScale,
+          at: (state) =>
+              state.waitsFor == .p1 && state.battle?.step == .counter,
+        );
+        await say(tester, adviceTo('do not counter'));
+        Rect battle() => tester.getRect(_key('corsair_battle_banner'));
+        final battleBefore = battle();
+        final lineBefore = tester.getRect(_key(_line));
+        await table.submitAction(
+          const PlayCardAction(handInstanceId: 'nothing'),
+        );
+        await settle(tester);
+        final error = tester.getRect(_key('corsair_error_banner'));
+        final natural = tester.getSize(_key('corsair_error_banner')).width;
+        expect(error.width / natural, greaterThan(0.95));
+        expect(error.right, lessThan(battleBefore.left));
+        expect(battle(), battleBefore);
+        await tester.tap(_key('corsair_dismiss_error'));
+        await settle(tester);
+        expect(_key('corsair_error_banner'), findsNothing);
+        expect(battle(), battleBefore);
+        expect(tester.getRect(_key(_line)), lineBefore);
+      },
+    );
   }
 
   testWidgets('is there without an end where its words have no room', (
