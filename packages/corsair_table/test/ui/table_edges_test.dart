@@ -721,6 +721,17 @@ void main() {
         }
       }
       expect(texts.length, greaterThan(1));
+      final lethal = _key('corsair_battle_lethal_badge');
+      final lethalBefore = tester.getSize(lethal);
+      final lethalPlace = tester.getRect(lethal);
+      await battle(counter: 2000, isLethal: true);
+      expect(tester.getSize(lethal), lethalBefore);
+      if (size.width > 1000) {
+        expect(
+          tester.getRect(lethal).right,
+          moreOrLessEquals(lethalPlace.right),
+        );
+      }
 
       // The buttons for a chosen card are behind it all.
       if (by == .p2) {
@@ -756,6 +767,65 @@ void main() {
       expect(_key('corsair_dismiss_error').hitTestable(), findsOneWidget);
     });
   }
+
+  testWidgets('a message in a battle leaves the buttons of a card free', (
+    tester,
+  ) async {
+    await show(tester, attack());
+    // A refusal lets go of the card, so the next one is chosen beside it.
+    repo.emit(
+      MatchActionRejectedMessage(
+        code: .wrongPhase,
+        message: 'This is not possible now. ' * 8,
+        currentSequence: 100,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_hand_${main.p1.hand.first.instanceId}'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_error_banner'), findsOneWidget);
+    final buttons = [_key('corsair_play_counter'), _key('corsair_unselect')];
+    final error = tester.getRect(_key('corsair_error_banner'));
+    final before = [for (final button in buttons) tester.getRect(button)];
+    for (final button in buttons) {
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.getRect(button).overlaps(error), isFalse);
+    }
+    await tester.tap(_key('corsair_dismiss_error'));
+    await tester.pumpAndSettle();
+    expect(_key('corsair_error_banner'), findsNothing);
+    expect([for (final button in buttons) tester.getRect(button)], before);
+  });
+
+  testWidgets('a message leaves the button free that confirms a block', (
+    tester,
+  ) async {
+    final blocker = start.p1.deck.firstWhere(
+      (card) =>
+          catalog.require(card.cardId).keywords.contains(CardKeyword.blocker),
+    );
+    final state = attack(step: .block);
+    await show(
+      tester,
+      state.copyWith(p1: state.p1.copyWith(characters: [blocker])),
+      look: const PlayerLook().withTap(.block, isOneTap: false),
+    );
+    await tester.tap(_key('corsair_card_${blocker.instanceId}'));
+    await tester.pumpAndSettle();
+    final confirm = _key('corsair_confirm_tap');
+    final before = tester.getRect(confirm);
+    repo.emit(
+      const MatchActionRejectedMessage(
+        code: .wrongPhase,
+        message: 'Not now',
+        currentSequence: 100,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_key('corsair_error_banner'), findsOneWidget);
+    expect(tester.getRect(confirm), before);
+    expect(confirm.hitTestable(), findsOneWidget);
+  });
 
   for (final size in const [Size(700, 600), Size(1024, 768)]) {
     testWidgets('a question and two notices share the line on $size', (

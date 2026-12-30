@@ -592,13 +592,28 @@ class const _TableEdges({
     Widget place(
       ({double left, double width}) at,
       Alignment alignment,
-      Widget child,
-    ) => Positioned(
+      Widget child, {
+      double least = 0,
+    }) => Positioned(
       left: at.left,
       width: at.width,
       top: 0,
       bottom: 0,
-      child: FittedBox(fit: .scaleDown, alignment: alignment, child: child),
+      child: FittedBox(
+        fit: .scaleDown,
+        alignment: alignment,
+        // Up to this width, how large it is depends only on the page, and not
+        // on how much there is.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: least),
+          child: Align(
+            alignment: alignment,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: child,
+          ),
+        ),
+      ),
     );
     return [
       if (sides != null && extras.isNotEmpty)
@@ -609,6 +624,7 @@ class const _TableEdges({
             spacing: _LinePlaces.gap,
             children: [for (final badge in extras) _inkBadge(context, badge)],
           ),
+          least: _LinePlaces.extrasLeast,
         ),
       if (sides != null)
         place(
@@ -654,6 +670,7 @@ class const _TableEdges({
               if (hasChosen) chosen,
             ],
           ),
+          least: _LinePlaces.buttonsLeast,
         ),
     ];
   }
@@ -896,6 +913,9 @@ class const _TableEdges({
                         caption == null ||
                         box.maxWidth >= 1000);
                 final start = places.start;
+                final noticeWidth = places.noticeWidth(
+                  hasButtons: _hasChosen || status.buttons.isNotEmpty,
+                );
                 return Stack(
                   children: [
                     if (hasCoach)
@@ -913,7 +933,7 @@ class const _TableEdges({
                       if (told.isNotEmpty)
                         Positioned(
                           right: 0,
-                          width: places.noticeWidth(hasButtons: _hasChosen),
+                          width: noticeWidth,
                           top: 0,
                           bottom: 0,
                           child: FittedBox(
@@ -921,7 +941,7 @@ class const _TableEdges({
                             alignment: .centerRight,
                             child: SizedBox(
                               width: math.max(
-                                places.noticeWidth(hasButtons: _hasChosen),
+                                noticeWidth,
                                 told.length * _noticeLeast,
                               ),
                               height: band,
@@ -987,6 +1007,11 @@ class const _LinePlaces(
 }) {
   static const gap = 14.0;
 
+  /// The room for a counter and a word before the powers, and for the buttons
+  /// behind them.
+  static const extrasLeast = 240.0;
+  static const buttonsLeast = 360.0;
+
   /// Wide enough for a need of five digits, and for the button to skip.
   double get outcomeWidth => 190 * math.max(1, textScale);
   double get _skipWidth => 84 * math.max(1, textScale);
@@ -1036,7 +1061,9 @@ class const _LinePlaces(
   }
 
   /// How much of the end of the line is for what the match has to say during a
-  /// battle. The buttons for a chosen card keep their room, if there is enough.
-  double noticeWidth({required bool hasButtons}) =>
-      math.max(_TableEdges._noticeLeast, after.width - (hasButtons ? 360 : 0));
+  /// battle. The buttons that confirm or are for a chosen card keep their room, if there is enough.
+  double noticeWidth({required bool hasButtons}) => math.max(
+    _TableEdges._noticeLeast,
+    after.width - (hasButtons ? buttonsLeast : 0),
+  );
 }
