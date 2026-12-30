@@ -251,6 +251,8 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   /// The page, and on top of it what the player holds.
   Widget _withHeldEnergy(Size size, List<Widget> page) => Listener(
     key: _ground,
+    // Also where the page is empty, or the last card would still show it.
+    behavior: .translucent,
     onPointerHover: _follow,
     onPointerMove: (event) {
       _follow(event);

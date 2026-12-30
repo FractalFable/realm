@@ -125,6 +125,44 @@ class _EnergyFillState extends State<EnergyFill> {
   );
 }
 
+/// Over a card, as large as it: what it becomes with the Energy that the player
+/// holds, in the place of its power.
+class const EnergyResult({required final EnergyStep step, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ClickThrough(
+      child: LayoutBuilder(
+        builder: (context, card) => Align(
+          alignment: .topRight,
+          child: Container(
+            key: const ValueKey('corsair_energy_result'),
+            // Enough to cover the power, also on a small card.
+            height: math.max(24, card.maxWidth * 0.25),
+            padding: EdgeInsets.symmetric(
+              horizontal: card.maxWidth * 0.05,
+              vertical: 2,
+            ),
+            decoration: BoxDecoration(
+              color: colors.raised,
+              borderRadius: const BorderRadius.only(
+                topRight: Radius.circular(12),
+                bottomLeft: Radius.circular(12),
+              ),
+              border: Border.all(
+                color: colors.brand,
+                width: card.maxWidth < 100 ? 2 : 3,
+              ),
+            ),
+            child: FittedBox(child: _Outcome(step: step)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The levels on the card itself, which can still be seen below them.
 class const _CardLevels({
   required final List<EnergyStep> steps,
