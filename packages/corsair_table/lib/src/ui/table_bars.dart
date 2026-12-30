@@ -16,6 +16,9 @@ class const _Status({
   /// The card that asks, where nothing else on the page shows it.
   final CardDefinition? card,
 
+  /// The colors of the card that the [title] asks about.
+  final Set<CardColor>? colors,
+
   /// Turn and phase, where the title does not say enough.
   final String? turn,
 
@@ -204,6 +207,7 @@ _Status _statusOf(
       return _Status(
         key: key,
         title: title,
+        colors: _askingCard(active, catalog, asked)?.colors,
         tone: .asked,
         isAnsweredHere: false,
         buttons: [
@@ -256,6 +260,7 @@ _Status _statusOf(
           ? triggerTextOf(catalog.require(asked.lifeCard.cardId), words)
           : null,
       card: hasRoundButton ? _askingCard(active, catalog, asked) : null,
+      colors: _askingCard(active, catalog, asked)?.colors,
       tone: .asked,
       buttons:
           hasRoundButton && asked is ConfirmAbilityPrompt && asked.canRefuseAny
@@ -337,13 +342,18 @@ _Status _statusOf(
   );
 }
 
-/// The card that [asked] names, if it is about one ability.
+/// The card that [asked] names, or whose abilities it is about. `null` if those
+/// are of several cards.
 CardDefinition? _askingCard(
   TableActive active,
   CardCatalog catalog,
   PendingPrompt asked,
 ) => switch (asked) {
-  ConfirmAbilityPrompt(:final trigger) => catalog.require(trigger.sourceCardId),
+  ConfirmAbilityPrompt(:final trigger, :final others)
+      when others.every(
+        (other) => other.sourceInstanceId == trigger.sourceInstanceId,
+      ) =>
+    catalog.require(trigger.sourceCardId),
   ChooseOptionPrompt(:final sourceInstanceId, :final targetId) =>
     switch ((targetId == null
             ? null
