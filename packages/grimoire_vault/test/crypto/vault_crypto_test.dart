@@ -83,7 +83,13 @@ void main() {
     final sealed = await vault.key.sealNote(_note(), revision: 0);
     final sent = jsonEncode([vault.keys.toJson(), sealed.toJson()]);
     final bytes = latin1.decode(base64Decode(sealed.ciphertextBase64));
-    for (final secret in [_passphrase, vault.recoveryKey, 'Secret', 'Ana']) {
+    // A short word, such as only the name, can be in random letters by chance.
+    for (final secret in [
+      _passphrase,
+      vault.recoveryKey,
+      'Secret title',
+      'at 7, call Ana',
+    ]) {
       expect(sent, isNot(contains(secret)));
       expect(bytes, isNot(contains(secret)));
     }
