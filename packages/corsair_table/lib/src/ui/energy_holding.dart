@@ -159,17 +159,15 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     if (!LookScope.of(context).scrollsEnergy || !_usesPool || _drag.isHeld) {
       return;
     }
-    if (_held == 0) {
-      final canTake =
-          event.scrollDelta.dy < 0 &&
-          _canTake &&
-          _inPool > 0 &&
-          (card == null ||
-              _resolveHints(
-                widget.active,
-                widget.catalog,
-              ).energyTargetIds.contains(card));
-      if (!canTake) return;
+    if (_held == 0 && (event.scrollDelta.dy > 0 || !_canTake || _inPool == 0)) {
+      return;
+    }
+    if (card != null) {
+      // Not a Stage, for example.
+      final targets = _held > 0
+          ? _heldTargets
+          : _resolveHints(widget.active, widget.catalog).energyTargetIds;
+      if (!targets.contains(card)) return;
     }
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final notch = _wheel.count(event);

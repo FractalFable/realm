@@ -1081,6 +1081,40 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('leaves a Stage alone, also with some in the hand', (
+      tester,
+    ) async {
+      await show(tester, 5);
+      final stage = CardInstance(
+        instanceId: 'stage',
+        cardId: catalog.byId.values.firstWhere((c) => c.type == .stage).id,
+      );
+      final now = withEnergy(5, sequence: 41);
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            now.withBoard(.p1, now.p1.copyWith(stage: stage)),
+            .p1,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final at = tester.getCenter(_key('corsair_card_stage'));
+      await wheel(tester, at);
+      expect(held(tester), 0);
+      await wheel(tester, cardOf(tester), times: 2);
+      final mouse = await mouseAt(tester, cardOf(tester));
+      await mouse.moveTo(at);
+      await tester.pumpAndSettle();
+      await wheel(tester, at);
+      await wheel(tester, at, by: 100);
+      await wheel(tester, at, by: 100);
+      expect((held(tester), inPool(tester)), (2, 3));
+      expect(find.byType(EnergyResult), findsNothing);
+    });
+
     testWidgets('can be turned off, also during a match', (tester) async {
       await show(tester, 5);
       await wheel(tester, tester.getCenter(_pool));
