@@ -265,11 +265,20 @@ void main() {
   });
 
   testWidgets('every kind of page has the arrow of an attack', (tester) async {
+    /// Without a bar between the cards, there is nothing to be over or below.
+    Future<void> expectSame() async {
+      for (final isAbove in const [false, true]) {
+        looks.look = _look.copyWith(isArrowAbove: isAbove);
+        await tester.pumpAndSettle();
+        expectArrow(tester);
+      }
+    }
+
     // Beside a column, and on a phone. There is no bar between the cards.
     for (final size in const [Size(844, 390), Size(390, 844)]) {
       await pump(tester, size: size, change: attacked);
       expect(find.byType(BattlePlate), findsNothing);
-      expectArrow(tester);
+      await expectSame();
     }
     // While only the cards can be seen.
     await pump(tester, viewer: .spectator, online: const {}, change: attacked);
@@ -279,7 +288,7 @@ void main() {
       find.byKey(const ValueKey('corsair_watch_view_close')),
       findsOneWidget,
     );
-    expectArrow(tester);
+    await expectSame();
   });
 
   testWidgets('a Leader has its own look on both sides', (tester) async {

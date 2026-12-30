@@ -446,8 +446,9 @@ class _LooksPageState extends State<_LooksPage> {
             'corsair_look_arrow_above',
             'Arrow over the bar of the battle',
             note:
-                'Otherwise it goes below the powers, which stay readable. A '
-                'narrow page has them beside the cards.',
+                'Otherwise it goes below the powers, which stay readable. '
+                'Where no bar is between the cards, as on a phone or while '
+                'only the cards show, this changes nothing.',
             value: _look.isArrowAbove,
             onChanged: (value) =>
                 _looks.look = _look.copyWith(isArrowAbove: value),
