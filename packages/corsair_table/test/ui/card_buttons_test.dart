@@ -834,7 +834,7 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('answers have colors of their own, and other buttons do not', (
+  testWidgets('buttons have the colors of their card, and a refusal does not', (
     tester,
   ) async {
     List<Color> fills(String key) {
@@ -850,8 +850,10 @@ void main() {
       return faces.map((face) => face.gradient).nonNulls.single.colors;
     }
 
-    final yes = CardButtonLook.answer(.go).fills;
-    final no = CardButtonLook.answer(.no).fills;
+    final yes = CardButtonLook.of(catalog.require(character.cardId).colors)
+        .fills;
+    final no = CardButtonLook.refusal.fills;
+    expect(yes, isNot(no));
     await pump(tester, prompt: choose(['Yes', 'No']));
     expect(fills('corsair_option_0'), yes);
     expect(fills('corsair_option_1'), no);
@@ -891,13 +893,17 @@ void main() {
           expect(shown.any(accents.contains), isTrue, reason: '$one $other');
           expect(look.glows, contains(accents.last));
         }
+        // A button of two colors goes from one to the other.
+        if (one != other) {
+          expect(look.fills, hasLength(2));
+          expect(look.fills.toSet(), hasLength(2));
+        }
       }
     }
+    for (final fill in CardButtonLook.refusal.fills) {
+      expect(contrast(fill, CardButtonLook.refusal.ink), greaterThan(4.5));
+    }
     for (final kind in InkButtonKind.values) {
-      final look = CardButtonLook.answer(kind);
-      for (final fill in look.fills) {
-        expect(contrast(fill, look.ink), greaterThan(4.5), reason: '$kind');
-      }
       expect(contrast(kind.color, kind.text), greaterThan(4.5));
       expect(contrast(kind.color, kind.edge), greaterThan(1.4));
     }
