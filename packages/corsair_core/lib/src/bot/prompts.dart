@@ -116,6 +116,17 @@ extension _BotPrompts on SoloBot {
         use: _isTurnWorthIt(state, seat, trigger.sourceInstanceId),
       );
     }
+    if (trigger.saves case final saved?
+        when (trigger.trigger == .insteadOfKo ||
+                trigger.trigger == .insteadOfLeaving) &&
+            GameEngine(catalog).stayingAfter(state, trigger).isEmpty) {
+      return ConfirmAbilityAction(
+        use:
+            // Nothing else is worth paying for that.
+            trigger.costs.length == 1 &&
+            _isBetterWayOut(state, seat, saved, trigger),
+      );
+    }
     if (!_areCostsWorthwhile(state, seat, trigger.costs)) {
       return const ConfirmAbilityAction(use: false);
     }
@@ -391,17 +402,76 @@ extension _BotPrompts on SoloBot {
     return SelectTargetsAction(targetInstanceIds: chosen);
   }
 
-  /// Whether the card [saved] is worth more than what [trigger] costs.
+  /// Whether it helps [seat] that the card [saved] leaves play by [trigger]
+  /// instead: the ability does more, the card goes to the hand, or it is K.O.'d
+  /// and has an ability for that.
+  bool _isBetterWayOut(
+    GameState state,
+    PlayerSeat seat,
+    String saved,
+    PendingTrigger trigger,
+  ) {
+    if (trigger.effects.isNotEmpty) {
+      return true;
+    }
+    final toHand = switch (state.pendingRemovals.lastOrNull?.effect) {
+      BounceToHandEffect() || MoveCardsEffect(to: .hand) => true,
+      _ => false,
+    };
+    if (trigger.costs.any((c) => c is CardsCost && c.to == .hand)) {
+      return !toHand;
+    }
+    final card = state.findInPlay(saved)?.$2;
+    return card != null &&
+        !(state.pendingRemovals.lastOrNull?.isKo ?? true) &&
+        trigger.costs.any((c) => c is CardsCost && c.kind == .koCards) &&
+        !state.hasKeyword(card, .silenced, catalog) &&
+        catalog
+            .of(card)
+            .abilitiesFor(.onKO)
+            .any(
+              (ability) =>
+                  state.conditionsMet(
+                    seat,
+                    ability.conditions,
+                    catalog,
+                    sourceInstanceId: saved,
+                  ) &&
+                  ability.costs.every(
+                    (cost) => switch (cost) {
+                      TrashFromHandCost(:final count, :final filter) =>
+                        (filter == null
+                                    ? state.boardOf(seat).hand
+                                    : state.findTargets(
+                                        seat,
+                                        filter,
+                                        catalog,
+                                        sourceInstanceId: saved,
+                                      ))
+                                .length >=
+                            count,
+                      _ => true,
+                    },
+                  ),
+            );
+  }
+
+  /// Whether the cards that [trigger] saves are worth more than what it costs.
+  /// If one of them pays, it counts on both sides.
   bool _isWorthSaving(
     GameState state,
     PlayerSeat seat,
     String saved,
     PendingTrigger trigger,
   ) {
-    final found = state.findInPlay(saved);
-    return found != null &&
-        found.$1 == seat &&
-        _worthOf(state, seat, found.$2) > _priceOf(state, seat, saved, trigger);
+    final worth = [
+      for (final id in trigger.allSaved)
+        if (state.findInPlay(id) case (final owner, final card)
+            when owner == seat)
+          _worthOf(state, seat, card),
+    ];
+    return worth.isNotEmpty &&
+        worth.reduce((a, b) => a + b) > _priceOf(state, seat, saved, trigger);
   }
 
   /// Whether taking the damage is worse than what [trigger] costs. The last
@@ -434,7 +504,8 @@ extension _BotPrompts on SoloBot {
     return loss > _priceOf(state, seat, trigger.saves!, trigger);
   }
 
-  /// Whether [seat] would rather pay for [trigger] than have [saved] rested.
+  /// Whether [seat] would rather pay for [trigger] than have the cards rested
+  /// that it saves.
   bool _isWorthStanding(
     GameState state,
     PlayerSeat seat,
@@ -449,6 +520,7 @@ extension _BotPrompts on SoloBot {
       (_, final card) => hindrance.lossOf(card, rest) ?? 0,
       null => 0,
     };
+    final loss = trigger.allSaved.fold(0, (sum, id) => sum + lossOf(id));
     final rested = [
       for (final cost in trigger.costs)
         if (cost case CardsCost(kind: .restCards, :final target))
@@ -458,11 +530,11 @@ extension _BotPrompts on SoloBot {
             catalog,
             sourceInstanceId: trigger.sourceInstanceId,
           ))
-            if (id != saved) lossOf(id),
+            if (!trigger.allSaved.contains(id)) lossOf(id),
     ];
     return rested.isEmpty
-        ? _priceOf(state, seat, saved, trigger) < lossOf(saved)
-        : rested.reduce(min) < lossOf(saved);
+        ? _priceOf(state, seat, saved, trigger) < loss
+        : rested.reduce(min) < loss;
   }
 
   int _worthOf(GameState state, PlayerSeat seat, CardInstance card) =>
@@ -510,7 +582,7 @@ extension _BotPrompts on SoloBot {
                     sourceInstanceId: trigger.sourceInstanceId,
                   ))
                     if (state.findInPlay(id) case (_, final card)
-                        when id != saved)
+                        when id != saved || trigger.savesToo.isNotEmpty)
                       worth(card),
                 ]..sort()).take(count).fold(0, (sum, value) => sum + value),
       };

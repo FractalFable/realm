@@ -2157,7 +2157,12 @@ class _BoardZoneSection extends StatelessWidget {
         isWaiting: answersOn.contains(card.instanceId),
         isAbout:
             !answersOn.contains(card.instanceId) &&
-            _aboutOf(active) == card.instanceId,
+            (_aboutOf(active) == card.instanceId ||
+                switch (_askedOf(active)) {
+                  ConfirmAbilityPrompt(:final trigger) =>
+                    trigger.savesToo.contains(card.instanceId),
+                  _ => false,
+                }),
         isBlocker: projected.isBlocker(card, catalog),
         isIdea: ideaCards.contains(card.instanceId),
         onTap: !active.isInteractive

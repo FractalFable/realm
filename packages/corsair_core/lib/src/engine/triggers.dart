@@ -7,9 +7,8 @@ extension _Triggers on GameEngine {
     GameState state,
     PlayerSeat controller,
     CardInstance source,
-    CardAbility ability, {
-    String? saves,
-  }) {
+    CardAbility ability,
+  ) {
     if (ability.trigger != .onKO &&
         ability.trigger != .lifeTrigger &&
         ability.trigger != .onPlay &&
@@ -28,13 +27,7 @@ extension _Triggers on GameEngine {
     )) {
       return 'its conditions do not hold';
     }
-    return _canPayCosts(
-      state,
-      controller,
-      source,
-      ability.costs,
-      saves: saves,
-    )?.message;
+    return _canPayCosts(state, controller, source, ability.costs)?.message;
   }
 
   /// Whether [ability] of [source] reacts to or replaces [event].
@@ -132,13 +125,7 @@ extension _Triggers on GameEngine {
       if (event == null
           ? ability.by.isEmpty
           : _isAbout(ability, controller, source, event)) {
-        final why = _whyNotTriggered(
-          state,
-          controller,
-          source,
-          ability,
-          saves: saves,
-        );
+        final why = _whyNotTriggered(state, controller, source, ability);
         if (why != null) {
           _note(state, cardId, ability.id, why);
           continue;
@@ -418,19 +405,17 @@ extension _Triggers on GameEngine {
     // answer that again.
     final part = state.pendingRemovals.fold(
       removal,
-      (part, whole) => whole.offered.fold(part, (p, key) => p.offering(key)),
+      (part, whole) => part.offering(whole.offered),
     );
     return _replacementFor(state, part) == null
         ? null
         : state.copyWith(pendingRemovals: [...state.pendingRemovals, part]);
   }
 
-  /// The next ability that can replace how a card leaves play, with a key for
-  /// it. Those of the card itself come first, then those of the turn player.
-  (String, PendingTrigger)? _replacementFor(
-    GameState state,
-    PendingRemoval removal,
-  ) {
+  /// The next ability that can replace how a card leaves play, for all cards
+  /// that it is about. Those of the card itself come first, then those of the
+  /// turn player.
+  PendingTrigger? _replacementFor(GameState state, PendingRemoval removal) {
     if (!catalog.triggersInUse.any(removal.replacements.contains)) {
       return null;
     }
@@ -441,7 +426,9 @@ extension _Triggers on GameEngine {
         : removal.isKo
         ? CardKeyword.steadfast
         : null;
-    for (final id in removal.targetIds) {
+
+    /// What can replace that the card [id] leaves.
+    List<PendingTrigger> replacing(String id) {
       final card = removal.leaving.contains(id)
           ? state.findInPlay(id)?.$2
           : null;
@@ -449,7 +436,7 @@ extension _Triggers on GameEngine {
           // It may have paid for another one.
           removal.effect is RestTargetEffect && card.rested ||
           _isSaved(state, card, savedBy)) {
-        continue;
+        return const [];
       }
       final event = _Happening(
         seen: state,
@@ -471,18 +458,29 @@ extension _Triggers on GameEngine {
           for (final timing in removal.replacements)
             ..._collectBoardTriggers(state, seat, timing, event),
       ];
-      for (final trigger in [
-        ...all.where((t) => t.sourceInstanceId == id),
-        ...all.where((t) => t.sourceInstanceId != id),
-      ]) {
-        final key = '$id ${trigger.sourceInstanceId} ${trigger.abilityId}';
-        if (!removal.offered.contains(key)) {
-          return (key, trigger);
-        }
+      return [
+        for (final trigger in [
+          ...all.where((t) => t.sourceInstanceId == id),
+          ...all.where((t) => t.sourceInstanceId != id),
+        ])
+          if (!removal.offered.contains(_replacementKey(id, trigger))) trigger,
+      ];
+    }
+
+    for (final (i, id) in removal.targetIds.indexed) {
+      if (replacing(id).firstOrNull case final trigger?) {
+        // Once is enough for all that leave together.
+        return trigger.savingToo([
+          for (final other in removal.targetIds.skip(i + 1))
+            if (replacing(other).any(trigger.doesTheSameAs)) other,
+        ]);
       }
     }
     return null;
   }
+
+  String _replacementKey(String saved, PendingTrigger trigger) =>
+      '$saved ${trigger.sourceInstanceId} ${trigger.abilityId}';
 
   /// Offers the next replacement for the removal that comes first, or removes
   /// the cards if there is none left.
@@ -492,9 +490,16 @@ extension _Triggers on GameEngine {
       0,
       state.pendingRemovals.length - 1,
     );
-    if (_replacementFor(state, removal) case (final key, final trigger)) {
+    if (_replacementFor(state, removal) case final trigger?) {
       return _resolveTrigger(
-        state.copyWith(pendingRemovals: [...others, removal.offering(key)]),
+        state.copyWith(
+          pendingRemovals: [
+            ...others,
+            removal.offering([
+              for (final id in trigger.allSaved) _replacementKey(id, trigger),
+            ]),
+          ],
+        ),
         trigger,
         ask: trigger.optional,
       );
@@ -672,13 +677,7 @@ extension _Triggers on GameEngine {
     )) {
       return 'its conditions no longer hold';
     }
-    return _canPayCosts(
-              state,
-              trigger.controller,
-              source,
-              trigger.costs,
-              saves: trigger.saves,
-            ) !=
+    return _canPayCosts(state, trigger.controller, source, trigger.costs) !=
             null
         ? 'its cost can no longer be paid'
         : null;
@@ -704,12 +703,12 @@ extension _Triggers on GameEngine {
     if (ask) {
       return next.copyWith(pendingPrompt: ConfirmAbilityPrompt(trigger));
     }
-    if (trigger.saves case final saved?) {
+    if (trigger.saves != null) {
       final waiting = next.pendingRemovals;
       next = next.copyWith(
         pendingRemovals: [
           ...waiting.take(waiting.length - 1),
-          waiting.last.sparing(saved),
+          waiting.last.sparing(trigger.allSaved),
         ],
       );
     }
@@ -732,7 +731,6 @@ extension _Triggers on GameEngine {
       source,
       trigger.costs,
       effects: trigger.effects,
-      saves: trigger.saves,
     );
     next = _payCosts(next, trigger.controller, source, trigger.costs);
     final isPublic =

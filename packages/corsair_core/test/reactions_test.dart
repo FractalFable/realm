@@ -94,6 +94,75 @@ final _catalog = CardCatalog.fromManifest(
           {'kind': 'trashSelf'},
         ],
       }),
+      _card('LEAVER', {
+        'trigger': 'insteadOfLeaving',
+        'by': ['opponentEffect', 'ko'],
+        'costs': [
+          {'kind': 'trashSelf'},
+        ],
+        'effects': _draw,
+      }),
+      _card('PHOENIX', null, {
+        'abilities': [
+          {
+            'id': 'a',
+            'trigger': 'insteadOfLeaving',
+            'watch': _own,
+            'by': 'opponentEffect',
+            'optional': true,
+            'costs': [
+              {
+                'kind': 'koCards',
+                'target': {..._own, 'onlySelf': true},
+                'count': 1,
+              },
+            ],
+            'effects': <Object?>[],
+          },
+          {'id': 'b', 'trigger': 'onKO', 'effects': _draw},
+        ],
+      }),
+      _card('RUNNER', {
+        'trigger': 'insteadOfLeaving',
+        'optional': true,
+        'costs': [
+          {
+            'kind': 'moveCards',
+            'target': {..._own, 'onlySelf': true},
+            'to': 'hand',
+            'count': 1,
+          },
+        ],
+      }),
+      _card('SPENDER', {
+        'trigger': 'insteadOfLeaving',
+        'optional': true,
+        'costs': [
+          {'kind': 'trashSelf'},
+          {'kind': 'trashLife', 'count': 1},
+        ],
+        'effects': _draw,
+      }),
+      _card('DOUBLE', {
+        'trigger': 'insteadOfLeaving',
+        'watch': _own,
+        'optional': true,
+        'costs': [
+          {'kind': 'trashSelf'},
+          {'kind': 'moveCards', 'target': _own, 'to': 'deckBottom', 'count': 1},
+        ],
+      }),
+      _card('HUNTER', {
+        'trigger': 'insteadOfLeaving',
+        'watch': _own,
+        'optional': true,
+        'costs': [
+          {'kind': 'koCards', 'target': _own, 'count': 1},
+        ],
+      }),
+      _card('STEADY', null, {
+        'keywords': ['steadfast'],
+      }),
       _card('SURVIVOR', {
         'trigger': 'insteadOfLeaving',
         'optional': true,
@@ -127,6 +196,21 @@ final _catalog = CardCatalog.fromManifest(
         'optional': true,
         'costs': [
           {'kind': 'returnEnergy', 'amount': 1, 'choice': true},
+        ],
+      }),
+      _card('WEAKENER', {
+        'trigger': 'insteadOfKo',
+        'watch': {..._own, 'excludeSelf': true},
+        'by': 'opponentEffect',
+        'optional': true,
+        'costs': [
+          {
+            'kind': 'modifyPower',
+            'target': {..._own, 'triggerCard': true},
+            'delta': -1000,
+            'duration': 'thisTurn',
+            'count': 1,
+          },
         ],
       }),
       _card('TYRANT', {
@@ -369,25 +453,92 @@ void main() {
       expect(_inPlay(_answer(asked, use: false), .p2), ['shield']);
     });
 
-    test('a card does not pay with itself to stay', () {
-      final alone = _use(
-        _state(own: ['SMASHER'], theirs: ['SHIELD']),
-        'smasher',
-      );
-      expect(_question(alone), isNull);
-      expect(_inPlay(alone, .p2), isEmpty);
+    test('a card can leave play in its own way instead', () {
+      GameState hit(String by, List<String> theirs) =>
+          _use(_state(own: [by, 'MOURNER'], theirs: theirs), by.toLowerCase());
 
-      expect(
-        _question(_use(_state(own: ['LIFTER'], theirs: ['SWAPPER']), 'lifter')),
-        isNull,
+      // It is trashed and not K.O.'d, so nobody sees a K.O.
+      for (final by in ['SMASHER', 'LIFTER']) {
+        final left = hit(by, ['LEAVER']);
+        expect(left.pendingPrompt, isNull);
+        expect(left.pendingRemovals, isEmpty);
+        expect(left.p2.trash.single.instanceId, 'leaver');
+        expect(_hand(left, .p2), 1, reason: 'only the card that it draws');
+        expect(_hand(left, .p1), 0);
+      }
+      final fought = _fight(
+        _state(own: ['GIANT', 'MOURNER'], theirRested: ['LEAVER']),
+        'giant',
+        'leaver',
       );
-      final other = _choose(
-        _use(_state(own: ['LIFTER'], theirs: ['SWAPPER', 'PLAIN']), 'lifter'),
-        ['swapper'],
+      expect(fought.battle, isNull);
+      expect(fought.p2.trash.single.instanceId, 'leaver');
+      expect((_hand(fought, .p2), _hand(fought, .p1)), (1, 0));
+
+      final asked = hit('SMASHER', ['SHIELD']);
+      expect(_question(asked), ('shield', 'shield'));
+      final trashed = _answer(asked, use: true);
+      expect(trashed.p2.trash.single.instanceId, 'shield');
+      expect(_hand(trashed, .p1), 0);
+      expect(_hand(_answer(asked, use: false), .p1), 1);
+    });
+
+    test("a card can be K.O.'d instead of going back to the hand", () {
+      final asked = _use(
+        _state(own: ['LIFTER', 'MOURNER'], theirs: ['PHOENIX']),
+        'lifter',
       );
-      final paid = _answer(other, use: true);
-      expect(_inPlay(paid, .p2), ['swapper']);
-      expect(paid.p2.deck.last.instanceId, 'plain');
+      expect(_question(asked), ('phoenix', 'phoenix'));
+      final fallen = _answer(asked, use: true);
+      expect(fallen.pendingPrompt, isNull);
+      expect(fallen.p2.trash.single.instanceId, 'phoenix');
+      expect(_hand(fallen, .p2), 1, reason: 'the draw for its K.O.');
+      expect(_hand(fallen, .p1), 1, reason: 'somebody saw the K.O.');
+    });
+
+    test('a chosen card that pays can be the one that would leave', () {
+      final alone = _use(
+        _state(own: ['LIFTER'], theirs: ['SWAPPER']),
+        'lifter',
+      );
+      expect(_question(alone), ('swapper', 'swapper'));
+      expect(_answer(alone, use: true).p2.deck.last.instanceId, 'swapper');
+
+      final two = _answer(
+        _choose(
+          _use(_state(own: ['LIFTER'], theirs: ['SWAPPER', 'PLAIN']), 'lifter'),
+          ['swapper'],
+        ),
+        use: true,
+      );
+      final other = _choose(two, ['plain']);
+      expect(_inPlay(other, .p2), ['swapper']);
+      expect(other.p2.deck.last.instanceId, 'plain');
+      final same = _choose(two, ['swapper']);
+      expect(_inPlay(same, .p2), ['plain']);
+      expect(same.p2.deck.last.instanceId, 'swapper');
+    });
+
+    test('the bot lets a card leave in its own way if that helps', () {
+      final bot = SoloBot(_catalog);
+      bool uses(String by, String card) {
+        final asked = _use(_state(own: [by], theirs: [card]), by.toLowerCase());
+        return switch (bot.chooseAction(asked, .p2)) {
+          ConfirmAbilityAction(:final use) => use,
+          final other => fail('$other'),
+        };
+      }
+
+      expect(uses('LIFTER', 'PHOENIX'), isTrue);
+      // It is K.O.'d anyway.
+      expect(uses('SMASHER', 'PHOENIX'), isFalse);
+      expect(uses('SMASHER', 'SHIELD'), isFalse);
+      // The hand is better than the bottom of the deck, and than the trash.
+      expect(uses('LIFTER', 'SWAPPER'), isFalse);
+      expect(uses('SMASHER', 'RUNNER'), isTrue);
+      expect(uses('LIFTER', 'RUNNER'), isFalse);
+      // A card and a Life card are too much for one drawn card.
+      expect(uses('SMASHER', 'SPENDER'), isFalse);
     });
 
     test('its costs have to be paid, or nobody is asked', () {
@@ -469,19 +620,96 @@ void main() {
       expect(_inPlay(_choose(asked, ['plain']), .p2), ['tyrant', 'giant']);
     });
 
-    test('one that works once saves the card that the player chooses', () {
+    test('one use saves all that would leave together', () {
       final asked = _use(
         _state(own: ['STORM'], theirs: ['PLAIN', 'GIANT', 'MEDIC']),
         'storm',
       );
-      expect(_question(asked)?.$2, 'plain');
-      final second = _answer(asked, use: false);
-      expect(_question(second)?.$2, 'giant');
-      final paid = _answer(second, use: true);
-      // All others fall together, after the last question.
+      expect((asked.pendingPrompt! as ConfirmAbilityPrompt).trigger.allSaved, [
+        'plain',
+        'giant',
+        'medic',
+      ]);
+      final paid = _answer(asked, use: true);
       expect(paid.pendingPrompt, isNull);
-      expect(_inPlay(paid, .p2), ['giant']);
+      expect(_inPlay(paid, .p2), ['plain', 'giant', 'medic']);
       expect(paid.p2.energyDeck, 6);
+      // Nobody is asked again for the others.
+      final refused = _answer(asked, use: false);
+      expect(refused.pendingPrompt, isNull);
+      expect(_inPlay(refused, .p2), isEmpty);
+    });
+
+    test('the one that pays for all of them is gone', () {
+      for (final theirs in [
+        ['PLAIN', 'GIANT', 'SHIELD'],
+        ['SHIELD', 'PLAIN', 'GIANT'],
+      ]) {
+        final asked = _use(_state(own: ['STORM'], theirs: theirs), 'storm');
+        expect(
+          (_question(asked)?.$1, asked.pendingRemovals.length),
+          ('shield', 1),
+        );
+        final saved = _answer(asked, use: true);
+        expect(saved.pendingPrompt, isNull);
+        expect(_inPlay(saved, .p2), ['plain', 'giant']);
+        expect(saved.p2.trash.single.instanceId, 'shield');
+        // The bot gives it for two better ones.
+        expect(
+          SoloBot(_catalog).chooseAction(asked, .p2),
+          isA<ConfirmAbilityAction>().having((a) => a.use, 'use', isTrue),
+        );
+      }
+    });
+
+    test('one that is about the card itself is asked for each', () {
+      final asked = _use(
+        _state(own: ['STORM'], theirs: ['PLAIN', 'GIANT', 'WEAKENER']),
+        'storm',
+      );
+      final trigger = (asked.pendingPrompt! as ConfirmAbilityPrompt).trigger;
+      expect(trigger.allSaved, ['plain']);
+      final second = _answer(asked, use: true);
+      expect(_question(second), ('weakener', 'giant'));
+      expect(_inPlay(_answer(second, use: false), .p2), ['plain']);
+    });
+
+    test('which cards stay for sure is known before the answer', () {
+      List<String> staying(String by, List<String> theirs, [String? on]) {
+        var asked = _use(_state(own: [by], theirs: theirs), by.toLowerCase());
+        if (on != null) {
+          asked = _choose(asked, [on]);
+        }
+        final prompt = asked.pendingPrompt! as ConfirmAbilityPrompt;
+        final staying = _engine.stayingAfter(asked, prompt.trigger);
+        // The page of the player works it out from what it sees.
+        expect(
+          _engine.stayingAfter(projectGameState(asked, .p2), prompt.trigger),
+          staying,
+        );
+        return staying;
+      }
+
+      expect(staying('STORM', ['PLAIN', 'SHIELD']), ['plain']);
+      expect(staying('SMASHER', ['SHIELD']), isEmpty);
+      expect(staying('LIFTER', ['SWAPPER']), isEmpty);
+      expect(staying('LIFTER', ['SWAPPER', 'PLAIN'], 'swapper'), ['swapper']);
+      // It is trashed first, so only the other one can go to the deck.
+      expect(staying('SMASHER', ['DOUBLE', 'PLAIN'], 'plain'), isEmpty);
+      // An effect cannot K.O. it, so it cannot pay with that.
+      expect(staying('LIFTER', ['HUNTER', 'STEADY'], 'hunter'), isEmpty);
+    });
+
+    test('a waiting question keeps all that it saves when it is stored', () {
+      final asked = _use(
+        _state(own: ['STORM'], theirs: ['PLAIN', 'MEDIC']),
+        'storm',
+      );
+      final trigger = (asked.pendingPrompt! as ConfirmAbilityPrompt).trigger;
+      final read = PendingTrigger.fromJson(
+        (jsonDecode(jsonEncode(trigger.toJson())) as Map).cast(),
+      );
+      expect(read.allSaved, ['plain', 'medic']);
     });
   });
 

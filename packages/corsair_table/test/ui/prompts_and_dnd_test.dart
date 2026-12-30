@@ -151,9 +151,15 @@ void main() {
         .valueOrNull!;
     const inHand = TargetFilter(owner: .self, zone: .hand);
     final card = initial.p1.deck.first;
+    final inPlay = initial.p1.deck.lastWhere(
+      (c) => catalog.of(c).type == .character,
+    );
     Future<void> show(PendingPrompt prompt) async {
       final state = initial
-          .withBoard(.p1, initial.p1.copyWith(hand: [card]))
+          .withBoard(
+            .p1,
+            initial.p1.copyWith(hand: [card], characters: [inPlay]),
+          )
           .copyWith(pendingPrompt: prompt);
       repo.emit(
         MatchSnapshotMessage(
@@ -202,6 +208,82 @@ void main() {
     );
     expect(
       find.text('Use the ability of $leader to keep $leader in play?'),
+      findsOneWidget,
+    );
+
+    await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          costs: const [TrashSelfCost()],
+          effects: const [],
+          saves: initial.p1.leader.instanceId,
+        ),
+      ),
+    );
+    expect(
+      find.text('Let $leader leave play by its own ability instead?'),
+      findsOneWidget,
+    );
+
+    // The card that asks is not always the one that leaves.
+    final (asker, leaver) = (initial.p1.leader, inPlay);
+    await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: asker.instanceId,
+          sourceCardId: asker.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          costs: const [
+            CardsCost(
+              kind: .moveCards,
+              target: TargetFilter(owner: .self, zone: .character),
+              count: 1,
+              to: .deckBottom,
+            ),
+          ],
+          effects: const [],
+          saves: leaver.instanceId,
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Use the ability of ${catalog.require(asker.cardId).nameWithId} to '
+        'let ${catalog.require(leaver.cardId).nameWithId} leave play in '
+        'another way?',
+      ),
+      findsOneWidget,
+    );
+
+    // What pays for the others is not one of those that stay.
+    final other = initial.p2.leader;
+    await show(
+      ConfirmAbilityPrompt(
+        PendingTrigger(
+          controller: .p1,
+          sourceInstanceId: initial.p1.leader.instanceId,
+          sourceCardId: initial.p1.leader.cardId,
+          abilityId: 'a',
+          trigger: .insteadOfKo,
+          costs: const [TrashSelfCost()],
+          effects: const [],
+          saves: initial.p1.leader.instanceId,
+          savesToo: [other.instanceId],
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Use the ability of $leader to keep '
+        '${catalog.require(other.cardId).nameWithId} in play?',
+      ),
       findsOneWidget,
     );
 

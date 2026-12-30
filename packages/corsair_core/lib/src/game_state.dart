@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 
 import 'ability.dart';
@@ -1035,9 +1037,11 @@ class PendingTrigger {
     this.oncePerTurn = false,
     this.optional = false,
     this.saves,
+    List<String> savesToo = const [],
     this.delayed = false,
     this.isNext = false,
   }) : effects = List.unmodifiable(effects),
+       savesToo = List.unmodifiable(savesToo),
        costs = List.unmodifiable(costs),
        conditions = List.unmodifiable(conditions);
 
@@ -1064,6 +1068,7 @@ class PendingTrigger {
     oncePerTurn: (json['oncePerTurn'] as bool?) ?? false,
     optional: (json['optional'] as bool?) ?? false,
     saves: json['saves'] as String?,
+    savesToo: [...?(json['savesToo'] as List<Object?>?)?.cast<String>()],
     delayed: json['delayed'] as bool? ?? false,
     isNext: json['isNext'] as bool? ?? false,
   );
@@ -1105,6 +1110,23 @@ class PendingTrigger {
   /// how it leaves.
   final String? saves;
 
+  /// The others that would leave with [saves] and stay, too.
+  final List<String> savesToo;
+
+  /// All cards that stay in play if this resolves, except one that pays for it.
+  List<String> get allSaved => [?saves, ...savesToo];
+
+  /// Whether [other] is the same ability and does the same. One that does
+  /// something with the card that it saves does not, for another card.
+  bool doesTheSameAs(PendingTrigger other) =>
+      sourceInstanceId == other.sourceInstanceId &&
+      sourceCardId == other.sourceCardId &&
+      abilityId == other.abilityId &&
+      jsonEncode([costs, effects]) == jsonEncode([other.costs, other.effects]);
+
+  /// This replacement for the cards [ids] as well.
+  PendingTrigger savingToo(List<String> ids) => _with(savesToo: ids);
+
   /// Whether its ability has started already and put this off. Then it happens
   /// even without its source.
   final bool delayed;
@@ -1119,23 +1141,27 @@ class PendingTrigger {
   /// This life trigger if its card is in the hand of its player.
   PendingTrigger get fromHand => _with(effects: asFromHand(effects));
 
-  PendingTrigger _with({List<EffectStep>? effects, bool? isNext}) =>
-      PendingTrigger(
-        controller: controller,
-        sourceInstanceId: sourceInstanceId,
-        sourceCardId: sourceCardId,
-        abilityId: abilityId,
-        trigger: trigger,
-        effects: effects ?? this.effects,
-        costs: costs,
-        conditions: conditions,
-        energyRequired: energyRequired,
-        oncePerTurn: oncePerTurn,
-        optional: optional,
-        saves: saves,
-        delayed: delayed,
-        isNext: isNext ?? this.isNext,
-      );
+  PendingTrigger _with({
+    List<EffectStep>? effects,
+    List<String>? savesToo,
+    bool? isNext,
+  }) => PendingTrigger(
+    controller: controller,
+    sourceInstanceId: sourceInstanceId,
+    sourceCardId: sourceCardId,
+    abilityId: abilityId,
+    trigger: trigger,
+    effects: effects ?? this.effects,
+    costs: costs,
+    conditions: conditions,
+    energyRequired: energyRequired,
+    oncePerTurn: oncePerTurn,
+    optional: optional,
+    saves: saves,
+    savesToo: savesToo ?? this.savesToo,
+    delayed: delayed,
+    isNext: isNext ?? this.isNext,
+  );
 
   /// This without a card that it could be about.
   PendingTrigger withoutCard(String id) => PendingTrigger(
@@ -1164,6 +1190,7 @@ class PendingTrigger {
     if (oncePerTurn) 'oncePerTurn': true,
     if (optional) 'optional': true,
     if (saves != null) 'saves': saves,
+    if (savesToo.isNotEmpty) 'savesToo': savesToo,
     if (delayed) 'delayed': true,
     if (isNext) 'isNext': true,
   };
@@ -1213,14 +1240,15 @@ class const PendingRemoval({
     ],
   ];
 
-  /// This removal after the replacement [key] was offered.
-  PendingRemoval offering(String key) => _with(offered: {...offered, key});
+  /// This removal after the replacements [keys] were offered.
+  PendingRemoval offering(Iterable<String> keys) =>
+      _with(offered: {...offered, ...keys});
 
-  /// This removal without the card [instanceId], which stays in play.
-  PendingRemoval sparing(String instanceId) => _with(
+  /// This removal without the cards [ids], which stay in play.
+  PendingRemoval sparing(List<String> ids) => _with(
     targetIds: [
       for (final id in targetIds)
-        if (id != instanceId) id,
+        if (!ids.contains(id)) id,
     ],
   );
 
