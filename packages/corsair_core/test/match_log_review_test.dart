@@ -204,6 +204,43 @@ void main() {
     );
   });
 
+  test('a chosen place for a Character is no other move', () {
+    final log = play(1);
+    final states = review.replay(log);
+    final record = log.record.toJson();
+    var chosen = 0;
+    final placed = changed(log, {
+      'record': {
+        ...record,
+        'actions': [
+          for (final (i, entry) in log.record.actions.indexed)
+            switch (entry.action) {
+              PlayCardAction(:final handInstanceId)
+                  when entry.actor == .p2 &&
+                      states[i + 1].p2.characters.length >
+                          states[i].p2.characters.length =>
+                ReplayActionEntry(
+                  seq: entry.seq,
+                  actor: entry.actor,
+                  action: PlayCardAction(
+                    handInstanceId: handInstanceId,
+                    spot: (chosen++).isEven
+                        ? states[i].p2.firstFreeSpot
+                        : [4, 3, 2, 1, 0].firstWhere(
+                            (spot) => states[i].p2.characterOn(spot) == null,
+                          ),
+                  ),
+                ).toJson(),
+              _ => entry.toJson(),
+            },
+        ],
+      },
+    });
+    expect(chosen, greaterThan(0));
+    expect(review.replay(placed), hasLength(states.length));
+    expect(review.otherMoves(placed, seats: {.p2}), isEmpty);
+  });
+
   test('counts who wins, with which Leaders and cards', () {
     final logs = [for (var seed = 1; seed <= 6; seed++) play(seed)];
     final lines = review.statistics([...logs, play(7, most: 10)]);

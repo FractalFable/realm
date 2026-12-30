@@ -130,13 +130,15 @@ class const MatchLogReview(final CardCatalog catalog) {
     String told(GameState before, GameState? after, GameAction action) =>
         after?.log.skip(before.log.length).firstOrNull?.fullMessage ??
         '${action.toJson()}';
+    // A bot never chooses the place of a Character, which changes nothing.
+    String move(GameAction action) => '${action.toJson()..remove('spot')}';
     return [
       for (final (i, entry) in log.record.actions.indexed)
         if (i + 1 < known &&
             people.contains(entry.actor) &&
             engine.legalActions(states[i], entry.actor).length > 1)
           if (bot.chooseAction(states[i], entry.actor) case final other
-              when '${other.toJson()}' != '${entry.action.toJson()}')
+              when move(other) != move(entry.action))
             OtherMove(
               step: i + 1,
               turn: states[i].turnNumber,
