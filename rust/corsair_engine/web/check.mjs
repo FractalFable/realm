@@ -140,6 +140,7 @@ export async function check(bytes, text) {
           floats(moves.values),
           judge ? floats(judge.values) : null,
         );
+        if (!bot) differs('the bot, which the library could not make');
       }
       continue;
     }
@@ -150,7 +151,12 @@ export async function check(bytes, text) {
       differs('the moves that are offered');
       continue;
     }
-    if (line.plan && bot) {
+    if (line.plan && !bot) {
+      // `--networks` or `--weights` of the recorder writes what it needs.
+      differs('a decision of the bot, which has no bot to compare with');
+      continue;
+    }
+    if (line.plan) {
       const found = lib.decide(bot, game, seat);
       if (!same(found.moves, line.plan.moves) || !same(found.scores, line.plan.scores) || !same(found.chances, line.plan.chances)) {
         differs(`what the bot decided: ${JSON.stringify(found).slice(0, 700)} instead of ${JSON.stringify(line.plan).slice(0, 700)}`);

@@ -94,6 +94,10 @@ void main(List<String> args) {
           values(_map(networks)['moves']),
           judge == null ? null : values(judge),
         );
+        if (bot == nullptr) {
+          bot = null;
+          differs('the bot, which the library could not make');
+        }
       }
       continue;
     }
@@ -119,6 +123,10 @@ void main(List<String> args) {
           continue;
         }
         decided++;
+      } else {
+        // `--networks` or `--weights` of the recorder writes what it needs.
+        differs('a decision of the bot, which has no bot to compare with');
+        continue;
       }
     }
     for (final wrong in (line['wrong'] as List<Object?>?) ?? const []) {
