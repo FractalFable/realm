@@ -70,6 +70,15 @@ impl Iid {
         }
     }
 
+    /// The card that `text` names in what Rust or the catalog wrote, where
+    /// a text that names none is a mistake and not a move to refuse.
+    pub fn known(text: &str) -> Iid {
+        match Iid::parse(text) {
+            Iid::UNKNOWN => panic!("unknown card of a match: {text}"),
+            id => id,
+        }
+    }
+
     pub fn text(self) -> String {
         match self.0 {
             0 => String::new(),
