@@ -530,8 +530,8 @@ Future<void> showShortcutsHelpDialog(
     final colors = dialogContext.colors;
     final texts = dialogContext.texts;
     final rules = catalog.rules;
-    final hasPool =
-        rules.uses(.attach) && LookScope.of(context).energyGiving.hasPool;
+    final look = LookScope.of(context);
+    final hasPool = rules.uses(.attach) && look.energyGiving.hasPool;
     final phases = rules.turn.phases.values.where((p) => p.actions.isNotEmpty);
     final end = phases.length == 1
         ? 'End Turn (${phases.single.name})'
@@ -545,6 +545,12 @@ Future<void> showShortcutsHelpDialog(
       ),
       if (rules.uses(.attach)) ('E', 'Give ${catalog.words.energy} to a card'),
       if (hasPool) ('A', 'Take all ${catalog.words.energy} from the pool'),
+      if (hasPool && look.scrollsEnergy)
+        (
+          'Wheel',
+          'Take ${catalog.words.energy} or put it back, over the pool or your '
+              'cards',
+        ),
       ('L', 'Toggle Action Log'),
       ('M', 'Set a checkpoint'),
       ('Esc', 'Unselect, like a right-click or a click beside the cards'),

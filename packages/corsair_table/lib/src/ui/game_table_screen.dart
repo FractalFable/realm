@@ -346,7 +346,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   late CardSort _handSort = .recall(widget.storage, 'hand');
   late CardSort _trashSort = .recall(widget.storage, 'trash');
 
-  /// The card that the player drags.
+  @override
   final _drag = TableDrag();
 
   @override
@@ -1061,6 +1061,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       held: _held,
       heldOver: _heldOver,
       isHeldByTouch: _pointer.value.isTouch,
+      onWheel: _onWheel,
       drag: _drag,
       onDragStart: _startDrag,
       onDropAttack: _dropAttack,
@@ -1898,6 +1899,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.held,
     required this.heldOver,
     required this.isHeldByTouch,
+    required this.onWheel,
     required this.drag,
     required this.onDragStart,
     required this.onDropAttack,
@@ -1944,6 +1946,7 @@ class _BoardZoneSection extends StatelessWidget {
   final int held;
   final String? heldOver;
   final bool isHeldByTouch;
+  final void Function(PointerSignalEvent event, {String? card}) onWheel;
 
   /// The card that the player drags.
   final TableDrag drag;
@@ -2444,6 +2447,9 @@ class _BoardZoneSection extends StatelessWidget {
       isOwn: isBottom,
       held: heldOver == card.instanceId ? held : 0,
       isHeldByTouch: isHeldByTouch,
+      onWheel: isBottom
+          ? (event) => onWheel(event, card: card.instanceId)
+          : null,
       child: wrappedSource,
     );
   }

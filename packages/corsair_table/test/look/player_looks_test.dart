@@ -69,6 +69,18 @@ void main() {
     }
   });
 
+  test('whether the wheel takes Energy is kept, and it does by default', () {
+    const look = PlayerLook();
+    expect(look.scrollsEnergy, isTrue);
+    final off = look.copyWith(scrollsEnergy: false);
+    expect(off, isNot(look));
+    expect(PlayerLook.fromJson(off.toJson()), off);
+    for (final kept in [null, 'something else', 3]) {
+      final json = look.toJson()..['scrollsEnergy'] = kept;
+      expect(PlayerLook.fromJson(json), look);
+    }
+  });
+
   test('each sign has its first design until another one is chosen', () {
     var look = const PlayerLook();
     for (final sign in CardSign.values) {

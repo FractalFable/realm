@@ -944,6 +944,236 @@ void main() {
     semantics.dispose();
   });
 
+  group('the wheel of the mouse', () {
+    var clock = Duration.zero;
+
+    /// Turns it over [at]: up if [by] is negative, 100 for each notch.
+    Future<void> wheel(
+      WidgetTester tester,
+      Offset at, {
+      double by = -100,
+      int times = 1,
+      Duration pause = const Duration(milliseconds: 300),
+      PointerDeviceKind kind = .mouse,
+    }) async {
+      final pointer = TestPointer(9, kind)..hover(at);
+      for (var i = 0; i < times; i++) {
+        clock += pause;
+        await tester.sendEventToBinding(
+          pointer.scroll(Offset(0, by), timeStamp: clock),
+        );
+      }
+      await tester.pumpAndSettle();
+    }
+
+    String leader() => 'corsair_card_${start.p1.leader.instanceId}';
+
+    testWidgets('takes one over the pool, and puts one back', (tester) async {
+      await show(tester, 5);
+      final pool = tester.getCenter(_pool);
+      // Nothing is held yet.
+      await wheel(tester, pool, by: 100);
+      expect((held(tester), inPool(tester)), (0, 5));
+      expect(heard.all, isEmpty);
+      await wheel(tester, pool, times: 3);
+      expect((held(tester), inPool(tester)), (3, 2));
+      expect(heard.sounds, List.filled(3, TableSound.poolBoom));
+      await wheel(tester, pool, by: 100);
+      expect((held(tester), inPool(tester)), (2, 3));
+      // More than there is does nothing, and is not heard as an error.
+      await wheel(tester, pool, times: 9);
+      expect((held(tester), inPool(tester)), (5, 0));
+      expect(heard.sounds, isNot(contains(TableSound.refused)));
+      await wheel(tester, pool, by: 100, times: 9);
+      expect((held(tester), inPool(tester)), (0, 5));
+      expect((cubit.state as TableActive).attachingEnergy, isFalse);
+      expect(given(), isEmpty);
+    });
+
+    for (final seat in PlayerSeat.values) {
+      testWidgets(
+        'takes it over a card of ${seat.name}, and a click gives it',
+        (tester) async {
+          await show(tester, 5, seat: seat);
+          final card = cardOf(tester, 1, seat);
+          final mouse = await mouseAt(tester, Offset.zero);
+          await mouse.moveTo(card);
+          await wheel(tester, card, times: 3);
+          await wheel(tester, card, by: 100);
+          expect((held(tester), inPool(tester)), (2, 3));
+          // It is at the mouse, and the card says what comes of it.
+          expect(result(tester), 2);
+          expect(
+            (tester.getCenter(_key('corsair_held_energy_0')) - card).distance,
+            lessThan(40),
+          );
+          await mouse.down(card);
+          await mouse.up();
+          await tester.pump();
+          expect(given(), [(charactersOf(seat)[1].instanceId, 2)]);
+          answer(3, seat: seat);
+          await tester.pumpAndSettle();
+          expect((held(tester), inPool(tester)), (0, 3));
+          // And again, although the mouse has not moved.
+          await wheel(tester, card);
+          expect((held(tester), result(tester)), (1, 1));
+        },
+      );
+    }
+
+    testWidgets('takes it over the Leader for another card, or back', (
+      tester,
+    ) async {
+      await show(tester, 5);
+      final at = tester.getCenter(_key(leader()));
+      await wheel(tester, at, times: 2);
+      expect((held(tester), result(tester)), (2, 2));
+      await rightClick(tester, at);
+      expect((held(tester), inPool(tester)), (0, 5));
+      await wheel(tester, at, times: 2);
+      await tester.tapAt(cardOf(tester), kind: .mouse);
+      await tester.pump();
+      expect(given(), [(charactersOf(.p1)[1].instanceId, 2)]);
+      // Until the match has answered, nothing more is taken.
+      await tester.sendEventToBinding(
+        (TestPointer(9, .mouse)..hover(at)).scroll(
+          const Offset(0, -100),
+          timeStamp: clock += const Duration(seconds: 1),
+        ),
+      );
+      await tester.pump();
+      expect(held(tester), 0);
+      answer(3);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('does nothing where or when nothing can be given', (
+      tester,
+    ) async {
+      await show(tester, 5);
+      await wheel(
+        tester,
+        tester.getCenter(_key('corsair_card_${start.p2.leader.instanceId}')),
+      );
+      await wheel(tester, const Offset(960, 940));
+      expect(held(tester), 0);
+      answer(0);
+      await tester.pumpAndSettle();
+      await wheel(tester, cardOf(tester));
+      await wheel(tester, tester.getCenter(_pool));
+      expect(held(tester), 0);
+      expect(heard.all, isEmpty);
+      // In the turn of the other player.
+      repo.emit(
+        MatchSnapshotMessage(
+          state: projectGameState(
+            withEnergy(5, sequence: 44).copyWith(activePlayer: .p2),
+            .p1,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Beta',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await wheel(tester, cardOf(tester));
+      await wheel(tester, tester.getCenter(_pool));
+      expect((held(tester), inPool(tester)), (0, 5));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('can be turned off, also during a match', (tester) async {
+      await show(tester, 5);
+      await wheel(tester, tester.getCenter(_pool));
+      looks.look = looks.look.copyWith(scrollsEnergy: false);
+      await tester.pumpAndSettle();
+      await wheel(tester, tester.getCenter(_pool));
+      await wheel(tester, cardOf(tester));
+      expect((held(tester), inPool(tester)), (1, 4));
+      // The button has no hand that could hold it.
+      looks.look = looks.look.copyWith(
+        scrollsEnergy: true,
+        energyGiving: .button,
+      );
+      await tester.pumpAndSettle();
+      await wheel(tester, cardOf(tester));
+      expect(held(tester), 0);
+      expect((cubit.state as TableActive).attachingEnergy, isFalse);
+    });
+
+    testWidgets('counts the small steps of a smooth wheel or a touchpad', (
+      tester,
+    ) async {
+      await show(tester, 10);
+      final pool = tester.getCenter(_pool);
+      const quick = Duration(milliseconds: 10);
+      // One notch in eight parts.
+      await wheel(tester, pool, by: -0.1);
+      await wheel(tester, pool, by: -12.5, times: 7, pause: quick);
+      expect(held(tester), 1);
+      await wheel(
+        tester,
+        pool,
+        by: -40,
+        times: 6,
+        pause: quick,
+        kind: .trackpad,
+      );
+      expect(held(tester), 3);
+      // The other way counts at once.
+      await wheel(tester, pool, by: 5, pause: quick);
+      expect(held(tester), 2);
+      // Notches of a quick turn are never lost.
+      await wheel(tester, pool, times: 4, pause: quick);
+      expect(held(tester), 6);
+    });
+
+    testWidgets('does not reach a card through the log', (tester) async {
+      await show(tester, 5);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.pumpAndSettle();
+      final log = tester.getRect(_key('corsair_action_log_sheet'));
+      final card = cardOf(tester);
+      await tester.dragFrom(
+        log.topCenter + const Offset(-60, 12),
+        card - log.center,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(_key('corsair_action_log_sheet')).contains(card),
+        isTrue,
+      );
+      await wheel(tester, card);
+      expect(held(tester), 0);
+    });
+
+    testWidgets('scrolls a small table when there is nothing to take', (
+      tester,
+    ) async {
+      await show(tester, 1, size: const Size(700, 420));
+      final table = tester
+          .stateList<ScrollableState>(find.byType(Scrollable))
+          .firstWhere(
+            (s) =>
+                s.position.axis == Axis.vertical &&
+                s.position.maxScrollExtent > 0,
+          )
+          .position;
+      table.jumpTo(table.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final before = table.pixels;
+      final card = _key(leader()).hitTestable();
+      await wheel(tester, tester.getCenter(card));
+      expect((held(tester), table.pixels), (1, before));
+      await wheel(tester, tester.getCenter(card), by: 100);
+      expect((held(tester), table.pixels), (0, before));
+      answer(0);
+      await tester.pumpAndSettle();
+      await wheel(tester, tester.getCenter(card), by: -20);
+      expect(held(tester), 0);
+      expect(table.pixels, lessThan(before));
+    });
+  });
+
   testWidgets('the settings show what each choice does', (tester) async {
     final looks = PlayerLooks(MemoryAppStorage());
     addTearDown(looks.dispose);
@@ -967,6 +1197,13 @@ void main() {
         giving.hasPool ? findsOneWidget : findsNothing,
       );
       expect(PlayerLook.fromJson(looks.look.toJson()).energyGiving, giving);
+      final wheel = _key('corsair_scrolls_energy');
+      expect(wheel, giving.hasPool ? findsOneWidget : findsNothing);
+      if (!giving.hasPool) continue;
+      final was = looks.look.scrollsEnergy;
+      await tester.tap(wheel);
+      await tester.pumpAndSettle();
+      expect(looks.look.scrollsEnergy, !was);
     }
   });
 
@@ -996,6 +1233,11 @@ void main() {
         ),
       );
       expect(find.textContaining(back), findsOneWidget);
+      // Only a mouse has a wheel.
+      expect(
+        _key('corsair_scrolls_energy'),
+        size.width > 1000 ? findsOneWidget : findsNothing,
+      );
     });
   }
 

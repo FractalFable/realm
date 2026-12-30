@@ -53,6 +53,23 @@ class const EnergyGivingOptions({
                         'card.',
               style: soft,
             ),
+            // A phone has no wheel.
+            if (chosen.hasPool && !isPhone)
+              Semantics(
+                identifier: 'corsair_scrolls_energy',
+                child: RealmSwitchTile(
+                  key: const ValueKey('corsair_scrolls_energy'),
+                  padding: .zero,
+                  title: const Text('Mouse wheel'),
+                  subtitle: Text(
+                    'Over the pool or one of your cards, scroll up for one more '
+                    '$label, and down to put one back',
+                  ),
+                  value: looks.look.scrollsEnergy,
+                  onChanged: (value) =>
+                      looks.look = looks.look.copyWith(scrollsEnergy: value),
+                ),
+              ),
           ],
         );
       },

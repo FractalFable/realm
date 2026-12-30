@@ -37,6 +37,11 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   /// The last Energy that has landed on a card.
   ({Key key, Rect place, int amount})? _burst;
 
+  final _wheel = WheelNotches();
+
+  /// The card that the player drags.
+  TableDrag get _drag;
+
   bool _hasEdges(Size page);
   double _widthBesidesTable(Size page);
 
@@ -145,6 +150,46 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       );
     }
     return true;
+  }
+
+  /// The wheel over the pool, or over the own [card]: up takes one, and down
+  /// puts one back. What it does not use is left to what scrolls around it.
+  void _onWheel(PointerSignalEvent event, {String? card}) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    if (!LookScope.of(context).scrollsEnergy || !_usesPool || _drag.isHeld) {
+      return;
+    }
+    if (_held == 0) {
+      final canTake =
+          event.scrollDelta.dy < 0 &&
+          _canTake &&
+          _inPool > 0 &&
+          (card == null ||
+              _resolveHints(
+                widget.active,
+                widget.catalog,
+              ).energyTargetIds.contains(card));
+      if (!canTake) return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final notch = _wheel.count(event);
+      if (notch == 0) return;
+      // The mouse may not have moved since the page was opened.
+      final at = _onGround(event.position & .zero).topLeft;
+      _pointer.value = (at: at, isTouch: false);
+      if (notch < 0) {
+        _putOneBack();
+      } else if (_inPool > 0 && _takeEnergy() && card != null) {
+        // The card shows what comes of it at once, also without a move.
+        setState(() => _heldOver = card);
+      }
+    });
+  }
+
+  void _putOneBack() {
+    if (_held <= 1) return _putEnergyBack();
+    SoundScope.play(context, takeSoundOf(_giving), pitch: takePitchOf(_held));
+    setState(() => _held--);
   }
 
   void _putEnergyBack() {
@@ -336,6 +381,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       onLetGo: (at) {
         if (_cardAt(at) case final id?) _giveHeld(id);
       },
+      onWheel: _onWheel,
     );
     return KeyedSubtree(key: _poolHome, child: pool);
   }
