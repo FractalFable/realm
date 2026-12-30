@@ -263,11 +263,20 @@ try {
         const covered = await page.evaluate(({ top, right, bottom, left }) =>
           [...document.querySelectorAll('flt-semantics[flt-tappable], flt-semantics[role=button]')].flatMap((element) => {
             const box = element.getBoundingClientRect();
-            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-            const isCovered = y < top || x < left || y > innerHeight - bottom || x > innerWidth - right;
+            // What closes a dialog is as large as the page.
+            if (box.width > innerWidth * 0.9 && box.height > innerHeight * 0.9) return [];
+            const strips = [
+              [0, 0, innerWidth, top], [0, 0, left, innerHeight],
+              [0, innerHeight - bottom, innerWidth, innerHeight], [innerWidth - right, 0, innerWidth, innerHeight],
+            ];
+            const isCovered = strips.some(([x1, y1, x2, y2]) => {
+              const [l, r] = [Math.max(box.left, x1), Math.min(box.right, x2)];
+              const [t, b] = [Math.max(box.top, y1), Math.min(box.bottom, y2)];
+              // A few pixels do no harm. Nothing is there for one that is scrolled out of its list.
+              return r - l > 4 && b - t > 4 && element.contains(document.elementFromPoint((l + r) / 2, (t + b) / 2));
+            });
             const name = element.closest('[flt-semantics-identifier]')?.getAttribute('flt-semantics-identifier');
-            // Nothing is there for one that is outside of the page, or scrolled out of its list.
-            return isCovered && element.contains(document.elementFromPoint(x, y)) ? [name ?? element.textContent.slice(0, 60)] : [];
+            return isCovered ? [name ?? element.textContent.slice(0, 60)] : [];
           }), insets);
         for (const id of covered) problems.push(`${label}: under the edge of the phone: ${id}`);
       }
