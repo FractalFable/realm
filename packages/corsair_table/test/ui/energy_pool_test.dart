@@ -808,7 +808,9 @@ void main() {
       expect(tester.getRect(_pool), before);
       await press.moveTo(cardOf(tester));
       await tester.pump();
-      expect(result(tester), 3);
+      // What the finger holds covers the power on the card, so it is beside it.
+      expect(find.byType(EnergyResult), findsNothing);
+      expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
       // The finger does not hide them.
       final number = tester.getRect(_key('corsair_held_energy_count'));
       expect(number.bottom, lessThan(cardOf(tester).dy - 28));
@@ -835,6 +837,7 @@ void main() {
       expect(held(tester), 1);
       expect(given(), isEmpty);
       expect(find.byType(EnergyResult), findsNothing);
+      expect(find.byType(EnergyFill), findsNothing);
       final waiting = tester.getRect(_key('corsair_held_energy_count'));
       expect((waiting.center - atPool.center).distance, lessThan(30));
     });
