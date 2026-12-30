@@ -1351,8 +1351,12 @@ impl Step {
     /// The cards that this step is about, if it is one of Dart's
     /// `TargetedEffect`.
     pub fn targeted(&self) -> Option<Targeted<'_>> {
-        let of = |aim: &'_ Aim| Targeted { target: &aim.target, max: aim.max, min: aim.min, all: aim.all };
-        let one = |target, min| Targeted { target, max: 1, min, all: false };
+        fn of(aim: &Aim) -> Targeted<'_> {
+            Targeted { target: &aim.target, max: aim.max, min: aim.min, all: aim.all }
+        }
+        fn one(target: &TargetFilter, min: i64) -> Targeted<'_> {
+            Targeted { target, max: 1, min, all: false }
+        }
         Some(match self {
             Step::MoveCards(MoveCards { aim, .. })
             | Step::PlayCard { aim, .. }

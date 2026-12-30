@@ -7,7 +7,7 @@ impl Engine<'_> {
     /// Why `ability` of `source` cannot start now. Dart gives the reason in
     /// words, which only the log uses.
     pub(super) fn cannot_trigger(&self, state: &GameState, controller: Seat, source: &Card, ability: &CardAbility, saves: Option<Iid>) -> bool {
-        !matches!(ability.trigger, AbilityTrigger::OnKO | AbilityTrigger::LifeTrigger | AbilityTrigger::OnPlay)
+        !matches!(ability.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::OnPlay)
             && source.attached_energy < ability.energy_required
             || ability.once_per_turn && source.used.contains(&ability.id)
             || !state.conditions_met(controller, &ability.conditions, self.catalog, source.id)
@@ -432,7 +432,7 @@ impl Engine<'_> {
     fn is_skipped(&self, state: &GameState, trigger: &PendingTrigger) -> bool {
         let in_play = state.find_in_play(trigger.source).map(|(_, card)| card);
         let requires_in_play = !trigger.delayed
-            && !matches!(trigger.trigger, AbilityTrigger::OnKO | AbilityTrigger::LifeTrigger | AbilityTrigger::Counter | AbilityTrigger::OnPlay);
+            && !matches!(trigger.trigger, AbilityTrigger::OnKo | AbilityTrigger::LifeTrigger | AbilityTrigger::Counter | AbilityTrigger::OnPlay);
         if requires_in_play && in_play.is_none() {
             return true;
         }

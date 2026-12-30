@@ -16,7 +16,7 @@ impl Engine<'_> {
             (Prompt::LifeTrigger { life_card, effect_of, .. }, Action::ResolveLifeTrigger { activate }) => {
                 Ok(self.resolve_life_trigger(state.clone(), actor, life_card, *activate, *effect_of))
             }
-            (Prompt::SelectTargets { .. }, Action::SelectTargets { target_ids }) => self.resolve_select_targets(state, target_ids),
+            (Prompt::SelectTargets { .. }, Action::SelectTargets { targets }) => self.resolve_select_targets(state, targets),
             (Prompt::ConfirmAbility { trigger, others }, Action::ConfirmAbility { use_it, index, all }) => {
                 let can_refuse = others.is_empty() || trigger.optional;
                 let can_refuse_any = can_refuse || others.iter().any(|t| t.optional);
@@ -45,7 +45,7 @@ impl Engine<'_> {
                 Ok(self.execute_effect_queue(next, *controller, *source, ability_id, effects))
             }
             (Prompt::ArrangeCards { .. }, Action::ArrangeCards { top, bottom }) => self.resolve_arrange(state, top, bottom),
-            (Prompt::SelectFromRevealed { .. }, Action::SelectRevealedCard { chosen }) => self.resolve_select_revealed(state, actor, *chosen),
+            (Prompt::SelectFromRevealed { .. }, Action::SelectRevealed { chosen }) => self.resolve_select_revealed(state, actor, *chosen),
             _ => must_answer(),
         }
     }

@@ -564,6 +564,10 @@ impl Board {
         std::iter::once(&self.leader).chain(&self.characters).chain(&self.stage)
     }
 
+    pub fn in_play_mut(&mut self) -> impl Iterator<Item = &mut Card> {
+        std::iter::once(&mut self.leader).chain(self.characters.iter_mut()).chain(self.stage.iter_mut())
+    }
+
     pub fn total_energy(&self) -> i64 {
         self.energy_deck
             + self.active_energy
@@ -637,6 +641,11 @@ impl GameState {
 
     pub fn board_mut(&mut self, seat: Seat) -> &mut Board {
         &mut self.boards[seat.index()]
+    }
+
+    /// The card `id` of `seat` if it is in play, to change it.
+    pub fn card_in_play_mut(&mut self, seat: Seat, id: Iid) -> Option<&mut Card> {
+        self.board_mut(seat).in_play_mut().find(|card| card.id == id)
     }
 
     pub fn is_game_over(&self) -> bool {

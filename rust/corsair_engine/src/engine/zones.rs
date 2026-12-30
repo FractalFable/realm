@@ -254,7 +254,7 @@ impl Engine<'_> {
         let mut queued = Vec::new();
         for (seat, _, card) in &victims {
             if !state.has_keyword(card, CardKeyword::Silenced, self.catalog) {
-                queued.extend(self.collect_card_triggers(&next, *seat, card, AbilityTrigger::OnKO, Some(&ko(card))));
+                queued.extend(self.collect_card_triggers(&next, *seat, card, AbilityTrigger::OnKo, Some(&ko(card))));
             }
         }
         next = enqueue(next, queued);

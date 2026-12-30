@@ -284,6 +284,14 @@ impl Catalog {
         &self.cards[index.0 as usize]
     }
 
+    /// The costs that cards here have, from the lowest.
+    pub fn costs(&self) -> Vec<i64> {
+        let mut costs: Vec<i64> = self.cards.iter().filter_map(|card| card.cost).collect();
+        costs.sort();
+        costs.dedup();
+        costs
+    }
+
     pub fn uses_keyword(&self, keyword: CardKeyword) -> bool {
         self.keywords_in_use & keyword.bit() != 0
     }

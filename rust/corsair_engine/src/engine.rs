@@ -1,12 +1,78 @@
 //! `GameEngine` of `game_engine.dart`: the start of a match, and what a move
 //! does to it. The parts by topic are in `engine/`, as in Dart.
 
+use std::rc::Rc;
+
+use crate::ability::*;
 use crate::action::Action;
-use crate::catalog::Catalog;
+use crate::cards::*;
+use crate::catalog::{CardId, Catalog};
+use crate::filter::*;
 use crate::ids::{Iid, Seat};
 use crate::json::*;
 use crate::rng::Rng;
+use crate::rules::*;
 use crate::state::*;
+use crate::steps::*;
+
+mod battle;
+mod costs;
+mod effects;
+mod energy;
+mod life;
+mod main_phase;
+mod prompts;
+mod targets;
+mod triggers;
+mod turn;
+mod zones;
+
+use effects::draw;
+use life::{face_down, from_own_life, turnable};
+use prompts::arrangements;
+use targets::{starts_to_move, target_combinations};
+use turn::without_modifiers;
+use zones::{as_new_card, put, put_all, take};
+
+const SEATS: [Seat; 2] = [Seat::P1, Seat::P2];
+
+/// Something that abilities can react to. Dart's `_Happening`.
+struct Happening<'a> {
+    /// The match as it was when that happened.
+    seen: &'a GameState,
+    cards: Vec<Iid>,
+    effect_of: Option<Seat>,
+    character_of: Option<Seat>,
+    in_battle: bool,
+    is_ko: bool,
+    whose: Option<Seat>,
+    to_hand_of: Option<Seat>,
+    from: Option<TargetZone>,
+    is_in_hand: bool,
+    count: i64,
+}
+
+impl<'a> Happening<'a> {
+    fn new(seen: &'a GameState, cards: Vec<Iid>) -> Happening<'a> {
+        Happening { seen, cards, effect_of: None, character_of: None, in_battle: false, is_ko: false, whose: None, to_hand_of: None, from: None, is_in_hand: false, count: 1 }
+    }
+}
+
+fn enqueue(mut state: GameState, triggers: Vec<PendingTrigger>) -> GameState {
+    state.pending_triggers.extend(triggers);
+    state
+}
+
+/// `ids` without those that come again, as a set of Dart keeps them.
+fn unique(ids: impl Iterator<Item = Iid>) -> Vec<Iid> {
+    let mut all = Vec::new();
+    for id in ids {
+        if !all.contains(&id) {
+            all.push(id);
+        }
+    }
+    all
+}
 
 /// Why a move is refused. Dart's `RuleErrorCode`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -172,15 +238,85 @@ impl<'a> Engine<'a> {
             }],
         };
         if !rules.chooses_turn_order {
-            unimplemented!("a game without a choice of who goes first");
+            let mut next = state;
+            next.sequence -= 1;
+            return Ok(self.advance(self.start_with(next, decider)));
         }
         Ok(state)
     }
 
-    pub fn apply_action(&self, _state: &GameState, _actor: Seat, action: &Action) -> EngineResult {
-        unimplemented!("action {}", action.to_json()["kind"])
+    fn rules(&self) -> &GameRules {
+        &self.catalog.rules
     }
 
+    fn finish_match(&self, mut state: GameState, winner: Seat, reason: EndReason) -> GameState {
+        state.phase = TurnPhase::GameOver;
+        state.battle = None;
+        state.prompt = None;
+        state.pending_triggers.clear();
+        state.pending_removals.clear();
+        state.winner = Some(winner);
+        state.end_reason = Some(reason);
+        state
+    }
+
+    /// What `action` of `actor` makes of `state`, or why it is refused.
+    pub fn apply_action(&self, state: &GameState, actor: Seat, action: &Action) -> EngineResult {
+        if self.writes_log {
+            unimplemented!("the log of a match");
+        }
+        self.apply(state, actor, action).map(|next| self.advance(next))
+    }
+
+    fn apply(&self, state: &GameState, actor: Seat, action: &Action) -> EngineResult {
+        use RuleErrorCode::*;
+        if state.is_game_over() {
+            return refuse(MatchAlreadyOver, "Match is already over.");
+        }
+        if matches!(action, Action::Concede) {
+            let mut next = state.clone();
+            next.sequence += 1;
+            // log: matchEnded
+            return Ok(self.finish_match(next, actor.opponent(), EndReason::Concede));
+        }
+        if state.prompt.is_some() {
+            return self.apply_prompt_action(state, actor, action);
+        }
+        if state.battle.is_some() {
+            return self.apply_battle_action(state, actor, action);
+        }
+        if state.phase != TurnPhase::Main {
+            return refuse(WrongPhase, format!("Actions are not permitted during phase {}.", state.phase.name()));
+        }
+        if actor != state.active_player {
+            return refuse(NotYourTurn, "It is not your turn.");
+        }
+        let phase = self.phase_of(state).0;
+        let kind = match action {
+            Action::AttachEnergy { .. } => Some(RulesAction::Attach),
+            Action::PlayCard { .. } => Some(RulesAction::Play),
+            Action::ActivateAbility { .. } => Some(RulesAction::Activate),
+            Action::DeclareAttack { .. } => Some(RulesAction::Attack),
+            _ => None,
+        };
+        if kind.is_some_and(|kind| !phase.actions.contains(&kind)) {
+            return refuse(WrongPhase, format!("That cannot be done in the phase {}.", phase.name));
+        }
+        match action {
+            Action::AttachEnergy { target, amount } => self.apply_attach_energy(state, actor, *target, *amount),
+            Action::PlayCard { hand, trash_character } => self.apply_play_card(state, actor, *hand, *trash_character),
+            Action::ActivateAbility { source, ability_id } => self.apply_activate_ability(state, actor, *source, ability_id),
+            Action::DeclareAttack { attacker, target } => self.apply_declare_attack(state, actor, *attacker, *target),
+            Action::EndMainPhase => {
+                let mut next = state.clone();
+                next.sequence += 1;
+                Ok(self.leave_phase(next))
+            }
+            _ => refuse(WrongPhase, "That action cannot be taken during Main Phase."),
+        }
+    }
+
+    /// What `actor` can do now, in the order in which Dart lists it.
     pub fn legal_actions(&self, state: &GameState, actor: Seat) -> Vec<Action> {
         if state.is_game_over() {
             return Vec::new();
@@ -193,9 +329,123 @@ impl<'a> Engine<'a> {
                 Prompt::ChooseTurnOrder { .. } => vec![Action::ChooseTurnOrder { go_first: true }, Action::ChooseTurnOrder { go_first: false }],
                 Prompt::Mulligan { .. } => vec![Action::Mulligan { keep_hand: true }, Action::Mulligan { keep_hand: false }],
                 Prompt::LifeTrigger { .. } => vec![Action::ResolveLifeTrigger { activate: true }, Action::ResolveLifeTrigger { activate: false }],
-                _ => unimplemented!("legal actions of this prompt"),
+                Prompt::ConfirmAbility { trigger, others } => {
+                    let mut actions = Vec::new();
+                    if others.is_empty() {
+                        actions.push(Action::ConfirmAbility { use_it: true, index: None, all: false });
+                    } else {
+                        actions.extend((0..=others.len() as i64).map(|i| Action::ConfirmAbility { use_it: true, index: Some(i), all: false }));
+                    }
+                    if others.is_empty() || trigger.optional {
+                        actions.push(Action::ConfirmAbility { use_it: false, index: None, all: false });
+                    }
+                    actions
+                }
+                Prompt::ChooseOption { labels, .. } => (0..labels.len() as i64).map(|index| Action::ChooseOption { index }).collect(),
+                Prompt::ArrangeCards { cards, to_bottom, .. } => arrangements(cards, *to_bottom),
+                Prompt::SelectFromRevealed { eligible, .. } => {
+                    eligible.iter().map(|id| Action::SelectRevealed { chosen: Some(*id) }).chain([Action::SelectRevealed { chosen: None }]).collect()
+                }
+                Prompt::SelectTargets { candidates, min_targets, max_targets, .. } => {
+                    let mut actions = Vec::new();
+                    if *min_targets == 0 {
+                        actions.push(Action::SelectTargets { targets: Vec::new() });
+                    }
+                    if *min_targets <= 1 && *max_targets >= 1 {
+                        actions.extend(candidates.iter().map(|id| Action::SelectTargets { targets: vec![*id] }));
+                    }
+                    if *min_targets > 1 && candidates.len() as i64 >= *min_targets {
+                        actions.extend(target_combinations(candidates, *min_targets as usize, 12).into_iter().map(|targets| Action::SelectTargets { targets }));
+                    }
+                    actions
+                }
             };
         }
-        unimplemented!("legal actions without a prompt")
+        if let Some(battle) = &state.battle {
+            if battle.defender_seat != actor {
+                return Vec::new();
+            }
+            let board = state.board(actor);
+            return match battle.step {
+                BattleStep::Block => {
+                    self.eligible_blockers(state, battle).into_iter().map(|id| Action::DeclareBlocker { blocker: Some(id) }).chain([Action::DeclareBlocker { blocker: None }]).collect()
+                }
+                BattleStep::Counter => {
+                    let mut actions = Vec::new();
+                    for card in &board.hand {
+                        let def = self.catalog.card(card.card);
+                        if state.counter_of(card, self.catalog) > 0
+                            || def.ctype == CardType::Event
+                                && def.has_ability_for(AbilityTrigger::Counter)
+                                && board.active_energy >= state.effective_cost(card, self.catalog)
+                        {
+                            actions.push(Action::PlayCounter { hand: card.id });
+                        }
+                    }
+                    actions.push(Action::PassCounter);
+                    actions
+                }
+                _ => Vec::new(),
+            };
+        }
+        if state.phase != TurnPhase::Main || state.active_player != actor {
+            return Vec::new();
+        }
+        let rules = self.rules();
+        let board = state.board(actor);
+        let opponent = state.board(actor.opponent());
+        let allowed = &self.phase_of(state).0.actions;
+        let mut actions = Vec::new();
+        if allowed.contains(&RulesAction::Play) {
+            for card in &board.hand {
+                let def = self.catalog.card(card.card);
+                if board.active_energy < state.play_cost(actor, card, self.catalog) || !state.may_play(actor, card, self.catalog, true) {
+                    continue;
+                }
+                let play = |trash_character| Action::PlayCard { hand: card.id, trash_character };
+                match def.ctype {
+                    CardType::Event => {
+                        if def.has_ability_for(AbilityTrigger::OnPlay) {
+                            actions.push(play(None));
+                        }
+                    }
+                    CardType::Stage => actions.push(play(None)),
+                    CardType::Character => {
+                        if (board.characters.len() as i64) < rules.max_characters {
+                            actions.push(play(None));
+                        } else if rules.full_board == FullBoard::Replace {
+                            actions.extend(board.characters.iter().map(|existing| play(Some(existing.id))));
+                        }
+                    }
+                    CardType::Leader => {}
+                }
+            }
+        }
+        if allowed.contains(&RulesAction::Attach) && board.active_energy > 0 {
+            actions.extend(std::iter::once(&board.leader).chain(&board.characters).map(|card| Action::AttachEnergy { target: card.id, amount: 1 }));
+        }
+        if allowed.contains(&RulesAction::Activate) {
+            for card in state.cards_in_play(actor) {
+                for ability in self.catalog.card(card.card).abilities_for(AbilityTrigger::ActivateMain) {
+                    if self.can_activate_ability(state, actor, card, ability).is_none() {
+                        actions.push(Action::ActivateAbility { source: card.id, ability_id: ability.id.to_string() });
+                    }
+                }
+            }
+        }
+        if allowed.contains(&RulesAction::Attack) {
+            for card in std::iter::once(&board.leader).chain(&board.characters) {
+                if !state.can_attack(card, self.catalog) {
+                    continue;
+                }
+                for target in std::iter::once(&opponent.leader).chain(&opponent.characters) {
+                    if state.can_be_attacked(target, self.catalog, card) {
+                        actions.push(Action::DeclareAttack { attacker: card.id, target: target.id });
+                    }
+                }
+            }
+        }
+        actions.push(Action::EndMainPhase);
+        actions
     }
 }

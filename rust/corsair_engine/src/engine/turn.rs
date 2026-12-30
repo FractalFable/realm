@@ -208,6 +208,12 @@ impl Engine<'_> {
         state
     }
 
+    /// The phase that comes after the one that `state` is in.
+    pub(super) fn exit_of(&self, state: &GameState) -> &str {
+        let exits = &self.phase_of(state).0.exits;
+        &exits.iter().find(|exit| self.holds(state, &exit.when)).expect("an exit of the phase").to
+    }
+
     fn holds(&self, state: &GameState, conditions: &[Condition]) -> bool {
         state.conditions_met(state.active_player, conditions, self.catalog, state.board(state.active_player).leader.id)
     }
@@ -223,12 +229,7 @@ impl Engine<'_> {
                 return self.end_battle(state);
             }
         }
-        let to = if state.turn_ending {
-            FINISH_PHASE.to_string()
-        } else {
-            let exits = &self.phase_of(&state).0.exits;
-            exits.iter().find(|exit| self.holds(&state, &exit.when)).expect("an exit of the phase").to.clone()
-        };
+        let to = if state.turn_ending { FINISH_PHASE.to_string() } else { self.exit_of(&state).to_string() };
         if to != FINISH_PHASE {
             return self.enter_phase(state, &to);
         }
@@ -333,7 +334,7 @@ impl Engine<'_> {
 }
 
 /// `state` with the modifiers that `left` keeps, for as long as it says.
-fn without_modifiers(mut state: GameState, left: impl Fn(ModifierDuration, Seat) -> Option<ModifierDuration>) -> GameState {
+pub(super) fn without_modifiers(mut state: GameState, left: impl Fn(ModifierDuration, Seat) -> Option<ModifierDuration>) -> GameState {
     for modifiers in [&mut state.power_modifiers, &mut state.cost_modifiers] {
         modifiers.retain_mut(|m| left(m.duration, m.source_seat).map(|d| m.duration = d).is_some());
     }
