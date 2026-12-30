@@ -280,6 +280,21 @@ void main() {
     }
   });
 
+  testWidgets('every sign on cards can be chosen', (tester) async {
+    await open(tester);
+    var look = const PlayerLook();
+    for (final style in [
+      ...SignStyle.values.where((style) => style != .picture),
+      SignStyle.letters,
+    ]) {
+      await tap(tester, 'sign_${style.name}');
+      look = look.withSign(style);
+      expect(looks.look, look);
+    }
+    // There is no picture for it.
+    expect(_key('sign_picture'), findsNothing);
+  });
+
   testWidgets('every kind of particles can be chosen', (tester) async {
     await open(tester);
     expect(looks.look.sparks, SparkStyle.colors);

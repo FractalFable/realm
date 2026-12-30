@@ -39,6 +39,7 @@ export 'src/ui/card_art.dart'
 export 'src/ui/card_picker.dart' show cardWidthFor;
 export 'src/ui/card_preview.dart'
     show CardPreviewHost, PreviewOnHover, PreviewedCard;
+export 'src/ui/card_sign.dart' show EnergyPictureScope;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
 export 'src/ui/log_text.dart' show LogCards;

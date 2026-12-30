@@ -1901,6 +1901,7 @@ class CardPackManifest {
     this.revision,
     String? resourceLabel,
     this.imageBaseUrl,
+    this.energyImagePath,
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
     List<GameFormat> formats = const [],
@@ -2032,6 +2033,7 @@ class CardPackManifest {
           ? rawResourceLabel
           : null,
       imageBaseUrl: parsedBase,
+      energyImagePath: fields['energyImagePath'] as String?,
       cards: cards,
       bannedBaseIds: _optStrList(json, 'bannedBaseIds').toSet(),
       restrictedBaseIds: _parseRestrictedBaseIds(json['restrictedBaseIds']),
@@ -2126,6 +2128,10 @@ class CardPackManifest {
   /// Optional runtime-configured base URL for resolving [CardDefinition.imagePath].
   final Uri? imageBaseUrl;
 
+  /// Where the picture of one Energy is below [imageBaseUrl]. The app shows its
+  /// middle, see [CardCatalog.energyImageUri].
+  final String? energyImagePath;
+
   /// All card definitions included in this pack.
   final List<CardDefinition> cards;
 
@@ -2195,6 +2201,7 @@ class CardPackManifest {
     if (resourceLabel != (rules?.words ?? const GameWords()).energy)
       'resourceLabel': resourceLabel,
     if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
+    'energyImagePath': ?energyImagePath,
     if (isWhole) 'cards': [for (final c in cards) c.toJson()],
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
@@ -2291,6 +2298,7 @@ class CardCatalog {
             revision: manifests.map((m) => m.revision).nonNulls.firstOrNull,
             resourceLabel: resourceLabel ?? manifests.first.resourceLabel,
             imageBaseUrl: manifests.first.imageBaseUrl,
+            energyImagePath: manifests.first.energyImagePath,
             cards: allCards,
             bannedBaseIds: banned,
             restrictedBaseIds: restricted,
@@ -2676,7 +2684,18 @@ class CardCatalog {
     final base = sourcePack != null
         ? sourcePack.imageBaseUrl
         : manifest.imageBaseUrl;
-    final path = card.imagePath?.trim();
+    return _imageUri(base, card.imagePath);
+  }
+
+  /// The picture of one Energy, from the first pack that brings one, or `null`.
+  /// It has to be as safe as one of [imageUriFor].
+  Uri? get energyImageUri => packs
+      .map((pack) => _imageUri(pack.imageBaseUrl, pack.energyImagePath))
+      .nonNulls
+      .firstOrNull;
+
+  static Uri? _imageUri(Uri? base, String? imagePath) {
+    final path = imagePath?.trim();
     if (base == null || path == null || path.isEmpty) {
       return null;
     }

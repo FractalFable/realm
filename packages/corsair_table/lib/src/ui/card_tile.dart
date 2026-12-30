@@ -6,10 +6,12 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../look/card_pictures.dart';
 import '../look/design_paint.dart';
+import '../look/player_look.dart';
 import '../look/player_looks.dart';
 import 'ability_labels.dart';
 import 'band_mesh.dart';
 import 'card_art.dart';
+import 'card_sign.dart';
 import 'coach.dart';
 import 'color_wheel.dart';
 import 'counter_mark.dart';
@@ -39,27 +41,26 @@ String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
 /// What the player can do with a highlighted card: a sign on the card, and
 /// words for screen readers.
 enum CardCue {
-  play(RealmIcons.play, 'playable'),
-
-  /// It has a [CounterMark] instead of the icon.
-  counter(RealmIcons.lightning, 'can defend'),
-  attack(RealmIcons.sword, 'can attack'),
-  target(RealmIcons.crosshair, 'legal target'),
-  block(RealmIcons.shield, 'can block'),
-  charge(RealmIcons.lightning, 'can take a token'),
-  chosen(RealmIcons.check),
+  play(null, 'playable'),
+  counter(.counter, 'can defend'),
+  attack(null, 'can attack'),
+  target(.target, 'legal target'),
+  block(.block, 'can block'),
+  charge(.energy, 'can take a token'),
+  chosen(.chosen),
 
   /// A question is about it, that something else answers.
-  about(RealmIcons.crosshair, 'the card that the question is about');
+  about(.target, 'the card that the question is about');
 
-  const CardCue(this.icon, [this.semantics]);
+  const CardCue(this.sign, [this.semantics]);
 
-  final IconData icon;
+  /// What can be done at any time of a turn has none, and only a border, so that
+  /// the pictures stay free.
+  final CardSign? sign;
   final String? semantics;
 
-  /// Whether the match waits for this choice. What can be done at any time of a
-  /// turn has only a border, so that the pictures stay free.
-  bool get isAsked => this != .play && this != .attack;
+  /// Whether the match waits for this choice.
+  bool get isAsked => sign != null;
 }
 
 /// Self-contained board or hand card tile rendered directly from
@@ -252,6 +253,10 @@ class BoardCardTile extends StatelessWidget {
         : null;
 
     final isCounter = cue == .counter;
+    final sign = switch (cue?.sign) {
+      final sign? => LookScope.of(context).signOf(sign),
+      null => null,
+    };
     final warns = isCounter && isUsedAtOnce && onTap != null;
 
     // Where a player is asked who blocks, the larger sign says it already.
@@ -409,6 +414,8 @@ class BoardCardTile extends StatelessWidget {
                                       isReadable: CardMarks._isReadable(width),
                                       showsShield: showsShield,
                                       hasCounterMark: isCounter,
+                                      hasRoundCounter:
+                                          isCounter && sign != .edge,
                                     ),
                                   ),
                                   if (frame != null) ...[
@@ -421,12 +428,18 @@ class BoardCardTile extends StatelessWidget {
                                     ),
                                     ?pointerRing,
                                   ],
-                                  if (cue != null && cue.isAsked && !isCounter)
+                                  if (sign != null && !isCounter)
                                     Align(
                                       alignment: const Alignment(0, 0.1),
-                                      child: _CueSign(
-                                        cue: cue,
-                                        size: width * 0.34,
+                                      child: SignArt(
+                                        key: const ValueKey('corsair_tile_cue'),
+                                        style: sign,
+                                        // Letters need more room than a drawing.
+                                        size:
+                                            width *
+                                            (sign.sign == .energy
+                                                ? 0.44
+                                                : 0.34),
                                         place: place,
                                       ),
                                     ),
@@ -439,7 +452,24 @@ class BoardCardTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isCounter)
+                if (sign != null && isCounter && sign != .edge)
+                  // At the left, because the next card in the hand can cover
+                  // the rest, and above the printed text.
+                  Positioned(
+                    left: width * 0.03,
+                    top: height * 0.6 - width * 0.44,
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: SignArt(
+                          key: const ValueKey('corsair_tile_counter_mark'),
+                          style: sign,
+                          size: width * 0.44,
+                          counter: counter,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (sign == .edge)
                   Positioned(
                     left: -width * 0.008,
                     top: height * 0.19,
@@ -723,6 +753,7 @@ class CardMarks extends StatelessWidget {
     required this.isReadable,
     this.showsShield = false,
     this.hasCounterMark = false,
+    this.hasRoundCounter = false,
     this.explains = false,
   });
 
@@ -747,9 +778,11 @@ class CardMarks extends StatelessWidget {
   /// Whether there is a shield, because the card can block now.
   final bool showsShield;
 
-  /// Whether a [CounterMark] is at the left edge. It says the Counter already, and
-  /// all else is beside it.
+  /// Whether a sign at the left says the Counter already. All else is beside it.
   final bool hasCounterMark;
+
+  /// Whether that sign is a round one, and not a [CounterMark].
+  final bool hasRoundCounter;
 
   /// Whether a card that is [width] wide with its frame has room for what it
   /// does.
@@ -919,7 +952,11 @@ class CardMarks extends StatelessWidget {
                 ),
                 if (hasCounterMark && explained.isEmpty)
                   Padding(
-                    padding: .only(left: CounterMark.widthOn(width)),
+                    padding: .only(
+                      left: hasRoundCounter
+                          ? width * 0.48
+                          : CounterMark.widthOn(width),
+                    ),
                     child: Align(
                       alignment: .topLeft,
                       child: FittedBox(
@@ -1156,8 +1193,11 @@ class const _Shield({required final double size}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    const key = ValueKey('corsair_tile_shield');
+    final style = LookScope.of(context).signOf(.block);
+    if (style != .shield) return SignArt(key: key, style: style, size: size);
     return Container(
-      key: const ValueKey('corsair_tile_shield'),
+      key: key,
       width: size,
       height: size,
       decoration: BoxDecoration(
@@ -1166,44 +1206,6 @@ class const _Shield({required final double size}) extends StatelessWidget {
         border: Border.all(color: colors.surface, width: 2),
       ),
       child: Icon(RealmIcons.shield, size: size * 0.62, color: colors.onBrand),
-    );
-  }
-}
-
-/// The round sign on a card that can be chosen, or that is chosen.
-class const _CueSign({
-  required final CardCue cue,
-  required final double size,
-  final int? place,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final isChosen = cue == .chosen;
-    return Container(
-      key: const ValueKey('corsair_tile_cue'),
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: .circle,
-        color: isChosen ? colors.brand : colors.ember,
-        border: Border.all(color: colors.surface, width: 2),
-      ),
-      child: place == null
-          ? Icon(
-              cue.icon,
-              size: size * 0.6,
-              color: isChosen ? colors.onBrand : colors.ground,
-            )
-          : FittedBox(
-              child: Padding(
-                padding: const .symmetric(horizontal: 8),
-                child: Text(
-                  '$place',
-                  style: context.texts.label.copyWith(color: colors.onBrand),
-                ),
-              ),
-            ),
     );
   }
 }

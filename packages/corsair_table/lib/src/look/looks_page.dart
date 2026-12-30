@@ -6,8 +6,10 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/attack_arrow.dart';
+import '../ui/card_sign.dart';
 import '../ui/card_sparks.dart';
 import '../ui/card_tile.dart';
+import '../ui/counter_mark.dart';
 import '../ui/waiting_ring.dart';
 import 'app_look_options.dart';
 import 'card_picture_actions.dart';
@@ -440,7 +442,7 @@ class _LooksPageState extends State<_LooksPage> {
               },
             ),
           ],
-          _heading(context, 'Glow'),
+          ..._signs(context, soft), _heading(context, 'Glow'),
           Text('Around everything that waits for you.', style: soft),
           Wrap(
             spacing: 10,
@@ -545,6 +547,40 @@ class _LooksPageState extends State<_LooksPage> {
       },
     ),
   ];
+
+  List<Widget> _signs(BuildContext context, TextStyle soft) {
+    final words = widget.catalog?.words ?? const GameWords();
+    final hasPicture = EnergyPictureScope.maybeOf(context) != null;
+    return [
+      _heading(context, 'Signs on cards'),
+      for (final sign in CardSign.values) ...[
+        Text(switch (sign) {
+          .energy => 'A card that can take ${words.energy}',
+          .counter => 'A card that you can use as a ${words.counter}',
+          .target => 'A card that you can choose',
+          .block => 'A card that can block',
+          .chosen => 'A card that you have chosen',
+        }),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final style in sign.styles)
+              if (style != .picture || hasPicture)
+                _Tile(
+                  id: 'corsair_look_sign_${style.name}',
+                  label: 'Sign: ${style.label}',
+                  text: style.label,
+                  size: const Size(84, 84),
+                  isChosen: _look.signOf(sign) == style,
+                  onPressed: () => _looks.look = _look.withSign(style),
+                  child: _SignSample(style, word: words.counter),
+                ),
+          ],
+        ),
+      ],
+    ];
+  }
 
   static Widget _heading(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.only(top: 12),
@@ -800,6 +836,39 @@ class const _ArrowSample(final ArrowStyle style, {required final bool isMine})
           sample: style,
         ),
       ),
+    ),
+  );
+}
+
+/// One sign, or the edge of a card with it.
+class const _SignSample(final SignStyle style, {required final String word})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: Center(
+      child: style == .edge
+          ? SizedBox(
+              width: 54,
+              height: 76,
+              child: Stack(
+                children: [
+                  const CardBackTile(width: 54, height: 76),
+                  Positioned(
+                    left: 0,
+                    top: 10,
+                    width: 14,
+                    height: 56,
+                    child: CounterMark(word: word, counter: 1000, width: 54),
+                  ),
+                ],
+              ),
+            )
+          : SignArt(
+              style: style,
+              size: 62,
+              counter: style.sign == .counter ? 1000 : 0,
+            ),
     ),
   );
 }

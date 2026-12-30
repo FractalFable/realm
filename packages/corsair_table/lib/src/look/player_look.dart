@@ -145,6 +145,59 @@ enum SparkStyle(final String label) {
   ribbons('Ribbons of light'),
 }
 
+/// What a sign on a card says.
+enum CardSign {
+  /// It can take Energy.
+  energy,
+
+  /// It can be used as a Counter.
+  counter,
+
+  /// It can be chosen, or a question is about it.
+  target,
+  block,
+  chosen;
+
+  /// How it can look. The first one is how the app comes.
+  List<SignStyle> get styles => [
+    for (final style in SignStyle.values)
+      if (style.sign == this) style,
+  ];
+}
+
+/// The designs of the signs on cards.
+enum SignStyle(final CardSign sign, final String label) {
+  /// The letters of [EnergyGiving.boom].
+  letters(.energy, 'Boom!!'),
+
+  /// The same letters in black on white, with lines that point at them.
+  print(.energy, 'Black and white'),
+
+  /// The picture that the operator has for Energy. Only where there is one.
+  picture(.energy, 'As on the card'),
+  coin(.energy, 'Gold coin'),
+  berry(.energy, 'Swirl berry'),
+  bolt(.energy, 'Lightning'),
+
+  /// Along the left edge of the card.
+  edge(.counter, 'Red edge'),
+  burst(.counter, 'Burst'),
+  seal(.counter, 'Red circle'),
+
+  crosshair(.target, 'Crosshair'),
+  bullseye(.target, 'Bullseye'),
+  cross(.target, 'Red cross'),
+  arrow(.target, 'Arrow'),
+
+  shield(.block, 'Shield'),
+  roundShield(.block, 'Round shield'),
+  crest(.block, 'Crest'),
+
+  check(.chosen, 'Check mark'),
+  stamp(.chosen, 'Green stamp'),
+  star(.chosen, 'Gold star'),
+}
+
 typedef _Json = Map<String, Object?>;
 
 /// How a playmat or a sleeve looks. Where there is none, it looks as the app
@@ -483,6 +536,9 @@ class const PlayerLook({
   /// The particles over a card that the player can use.
   final SparkStyle sparks = .colors,
 
+  /// The designs of signs on cards, where it is not the first one of a sign.
+  final Map<CardSign, SignStyle> signs = const {},
+
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
@@ -528,6 +584,12 @@ class const PlayerLook({
     glow: GlowStyle.values.asNameMap()[json['glow']] ?? .lights,
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
+    signs: {
+      if (json['signs'] case final _Json kept)
+        for (final sign in CardSign.values)
+          for (final style in sign.styles.skip(1))
+            if (style.name == kept[sign.name]) sign: style,
+    },
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
     energyMoves:
@@ -567,6 +629,10 @@ class const PlayerLook({
     'glow': glow.name,
     'blockShape': blockShape.name,
     'sparks': sparks.name,
+    'signs': {
+      for (final MapEntry(key: sign, value: style) in signs.entries)
+        sign.name: style.name,
+    },
     'energyGiving': energyGiving.name,
     'energyMoves': energyMoves.name,
     'oneTap': {
@@ -578,6 +644,19 @@ class const PlayerLook({
 
   /// How much of the color of the table lies over a mat, from 0 to 1.
   double get veil => (maxStrength - matStrength) * 0.08;
+
+  /// How [sign] looks.
+  SignStyle signOf(CardSign sign) => signs[sign] ?? sign.styles.first;
+
+  /// The same with [style] for its sign.
+  PlayerLook withSign(SignStyle style) => copyWith(
+    signs: {
+      for (final sign in CardSign.values)
+        if (sign == style.sign ? style : signs[sign] case final style?
+            when style != sign.styles.first)
+          sign: style,
+    },
+  );
 
   /// Whether a tap for [choice] counts at once.
   bool isOneTap(TapChoice choice) => oneTap.contains(choice);
@@ -685,6 +764,7 @@ class const PlayerLook({
     GlowStyle? glow,
     BlockShape? blockShape,
     SparkStyle? sparks,
+    Map<CardSign, SignStyle>? signs,
     EnergyGiving? energyGiving,
     EnergyMoveStyle? energyMoves,
     Set<TapChoice>? oneTap,
@@ -706,6 +786,7 @@ class const PlayerLook({
     glow: glow ?? this.glow,
     blockShape: blockShape ?? this.blockShape,
     sparks: sparks ?? this.sparks,
+    signs: signs ?? this.signs,
     energyGiving: energyGiving ?? this.energyGiving,
     energyMoves: energyMoves ?? this.energyMoves,
     oneTap: oneTap ?? this.oneTap,
@@ -731,6 +812,7 @@ class const PlayerLook({
       other.glow == glow &&
       other.blockShape == blockShape &&
       other.sparks == sparks &&
+      mapEquals(other.signs, signs) &&
       other.energyGiving == energyGiving &&
       other.energyMoves == energyMoves &&
       setEquals(other.oneTap, oneTap) &&
@@ -738,7 +820,7 @@ class const PlayerLook({
       other.brightness == brightness;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     mine,
     theirs,
     isOneMat,
@@ -754,10 +836,11 @@ class const PlayerLook({
     glow,
     blockShape,
     sparks,
+    Object.hashAllUnordered(signs.values),
     energyGiving,
     energyMoves,
     Object.hashAllUnordered(oneTap),
     appColor,
     brightness,
-  );
+  ]);
 }

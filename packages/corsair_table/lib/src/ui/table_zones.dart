@@ -7,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../look/design_paint.dart';
 import '../look/player_looks.dart';
 import 'card_art.dart';
+import 'card_sign.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';
 
@@ -278,7 +279,8 @@ class const EnergyCount({
   }
 }
 
-/// One token: full and with a bolt while active, an empty ring once rested.
+/// One token: with the sign that the player chose for it while active, an empty
+/// ring once rested.
 class const EnergyToken({
   required final bool active,
   required final double size,
@@ -287,6 +289,8 @@ class const EnergyToken({
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final style = LookScope.of(context).signOf(.energy);
+    if (active && style != .bolt) return SignArt(style: style, size: size);
     return Container(
       width: size,
       height: size,
