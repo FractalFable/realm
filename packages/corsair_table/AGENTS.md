@@ -19,6 +19,7 @@
   - Test a row of cards also with far more than usual (30) on the narrowest phone (280 px): hit-test the edges of the card that matters, because a neighbor may cover it.
   - Test what is new on the picture of a card together with all other marks at once (cost, Counter, keywords, upgrades): they share its height, and the printed text stays free.
   - A handle can be "You", and a replay can be seen from the other side: a sentence about a player asks `TableActive.ownSeat` or `ownerOf`, not `viewer.seat` or the handle alone.
+  - What moves between the two sides compares seats, not "bottom" and "top": when the table turns, the boards jump, and nothing may slide after them. Test it with a change of `viewer`.
   - What is found by comparing two states is tested on those of `projectGameState`, for both viewers, as `life_moves_test.dart` does: a face-down Life card has another ID there, which made-up states hide.
   - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.
