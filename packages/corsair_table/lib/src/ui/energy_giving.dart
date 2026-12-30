@@ -16,7 +16,8 @@ List<EnergyStep> _energySteps(
 );
 
 /// A card on the board on which Energy can be dropped if it is an own one. It
-/// fills up to the pointer.
+/// fills up to the pointer, or only shows its new power if the player already
+/// holds a certain amount with a mouse.
 class const _CardDropTarget({
   required final TableActive active,
   required final CardCatalog catalog,
@@ -26,6 +27,10 @@ class const _CardDropTarget({
 
   /// How much Energy the player holds over this card.
   required final int held,
+
+  /// Whether a finger holds it. What it holds is drawn above it, where it would
+  /// cover the new power on the card.
+  required final bool isHeldByTouch,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -89,7 +94,21 @@ class _CardDropTargetState extends State<_CardDropTarget> {
             ),
             child: widget.child,
           ),
-          if (_amount ?? (widget.held > 0 ? widget.held : null)
+          // How much it is was chosen at the pool already.
+          if (_amount == null &&
+              widget.held > 0 &&
+              !widget.isHeldByTouch &&
+              most > 0)
+            Positioned.fill(
+              child: EnergyResult(
+                step: _energySteps(
+                  widget.active,
+                  widget.catalog,
+                  widget.card,
+                )[math.min(widget.held, most) - 1],
+              ),
+            )
+          else if (_amount ?? (widget.held > 0 ? widget.held : null)
               case final amount? when most > 0)
             Positioned.fill(
               child: EnergyFill(

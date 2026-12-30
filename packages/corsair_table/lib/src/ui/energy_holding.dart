@@ -198,8 +198,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     return null;
   }
 
-  void _point(PointerEvent event) =>
-      _pointer.value = (at: event.localPosition, isTouch: event.kind == .touch);
+  void _point(PointerEvent event) {
+    final wasTouch = _pointer.value.isTouch;
+    final isTouch = event.kind == .touch;
+    _pointer.value = (at: event.localPosition, isTouch: isTouch);
+    // The card below it looks different for a finger.
+    if (isTouch != wasTouch && _heldOver != null) setState(() {});
+  }
 
   /// A finger that is gone points at nothing, so what it held waits at the pool.
   void _lift(PointerEvent event) {
@@ -251,6 +256,8 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   /// The page, and on top of it what the player holds.
   Widget _withHeldEnergy(Size size, List<Widget> page) => Listener(
     key: _ground,
+    // Also where the page is empty, or the last card would still show it.
+    behavior: .translucent,
     onPointerHover: _follow,
     onPointerMove: (event) {
       _follow(event);

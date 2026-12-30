@@ -1041,6 +1041,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       ideaCards: _ideaCards,
       held: _held,
       heldOver: _heldOver,
+      isHeldByTouch: _pointer.value.isTouch,
       drag: _drag,
       onDragStart: _startDrag,
       onDropAttack: _dropAttack,
@@ -1818,6 +1819,7 @@ class _BoardZoneSection extends StatelessWidget {
     required this.givingTo,
     required this.held,
     required this.heldOver,
+    required this.isHeldByTouch,
     required this.drag,
     required this.onDragStart,
     required this.onDropAttack,
@@ -1863,6 +1865,7 @@ class _BoardZoneSection extends StatelessWidget {
   /// How much Energy the player holds, and the card that the pointer is on.
   final int held;
   final String? heldOver;
+  final bool isHeldByTouch;
 
   /// The card that the player drags.
   final TableDrag drag;
@@ -2376,6 +2379,7 @@ class _BoardZoneSection extends StatelessWidget {
       card: card,
       isOwn: isBottom,
       held: heldOver == card.instanceId ? held : 0,
+      isHeldByTouch: isHeldByTouch,
       child: wrappedSource,
     );
   }

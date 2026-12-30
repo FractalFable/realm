@@ -146,6 +146,10 @@ void main() {
       ? 0
       : tester.widget<HeldEnergyLayer>(find.byType(HeldEnergyLayer)).count;
 
+  /// How much the card below the pointer says that it gets.
+  int result(WidgetTester tester) =>
+      tester.widget<EnergyResult>(find.byType(EnergyResult)).step.amount;
+
   int inPool(WidgetTester tester) => tester.widget<EnergyPool>(_pool).count;
 
   List<(String, int)> given() => [
@@ -218,7 +222,7 @@ void main() {
     final card = cardOf(tester);
     await mouse.moveTo(card);
     await tester.pump();
-    expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
+    expect(result(tester), 3);
     expect(inTheWay(tester), isEmpty);
     // The card itself still takes it.
     final node = tester.getSemantics(
@@ -243,6 +247,95 @@ void main() {
     expect((held(tester), inPool(tester)), (1, 1));
     // No gauge asks how much.
     expect(_key('corsair_energy_gauge'), findsNothing);
+  });
+
+  for (final (size, energy, brightness, brand) in const [
+    (Size(1920, 945), 5, Brightness.light, 0xFF00695C),
+    (Size(1920, 945), 25, Brightness.dark, 0xFFC2185B),
+    (Size(390, 844), 25, Brightness.dark, 0xFF00695C),
+    (Size(280, 653), 25, Brightness.light, 0xFFC2185B),
+  ]) {
+    testWidgets('a card shows only its new power with $energy at $size', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        energy,
+        size: size,
+        brightness: brightness,
+        brand: brand,
+      );
+      final card = charactersOf(.p1)[1];
+      final power = catalog.require(card.cardId).power!;
+      for (var i = 0; i < energy; i++) {
+        await tester.tap(_pool);
+      }
+      await tester.pumpAndSettle();
+      final mouse = await mouseAt(tester, Offset.zero);
+      expect(find.byType(EnergyResult), findsNothing);
+      await mouse.moveTo(cardOf(tester));
+      await tester.pumpAndSettle();
+      final shown = find.descendant(
+        of: find.byType(EnergyResult),
+        matching: find.byType(Text),
+      );
+      expect(
+        [for (final text in tester.widgetList<Text>(shown)) text.data],
+        ['+$energy', '${power + 1000 * energy}'],
+      );
+      // Nothing is beside the card, or over the rest of it.
+      expect(find.byType(EnergyFill), findsNothing);
+      expect(_key('corsair_energy_level_1'), findsNothing);
+      final whole = tester.getRect(_key('corsair_card_${card.instanceId}'));
+      final result = tester.getRect(_key('corsair_energy_result'));
+      expect(whole.inflate(0.5).contains(result.topLeft), isTrue);
+      expect(whole.inflate(0.5).contains(result.bottomRight), isTrue);
+      expect(result.height, lessThan(whole.height * 0.36));
+      // The old power is below it.
+      final old = tester.getRect(
+        find.descendant(
+          of: _key('corsair_card_${card.instanceId}'),
+          matching: find.text('$power'),
+        ),
+      );
+      expect(result.contains(old.topLeft), isTrue);
+      expect(result.contains(old.bottomRight), isTrue);
+      // On the way to another card, it goes along, and away beside the cards.
+      final leader = _key('corsair_card_${start.p1.leader.instanceId}');
+      await mouse.moveTo(tester.getCenter(leader));
+      await tester.pumpAndSettle();
+      expect(find.byType(EnergyResult), findsOneWidget);
+      expect(
+        tester
+            .getRect(leader)
+            .contains(tester.getCenter(_key('corsair_energy_result'))),
+        isTrue,
+      );
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(find.byType(EnergyResult), findsNothing);
+    });
+  }
+
+  testWidgets('a finger on the card that the mouse is on changes its look', (
+    tester,
+  ) async {
+    await show(tester, 6);
+    await tester.tap(_pool);
+    await tester.pumpAndSettle();
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(cardOf(tester));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsOneWidget);
+    final finger = await tester.startGesture(cardOf(tester));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsNothing);
+    expect(find.byType(EnergyFill), findsOneWidget);
+    await finger.cancel();
+    await tester.pump();
+    await mouse.moveTo(cardOf(tester) + const Offset(1, 1));
+    await tester.pump();
+    expect(find.byType(EnergyResult), findsOneWidget);
   });
 
   testWidgets('the pool is above the part of the screen that a phone keeps', (
@@ -736,6 +829,8 @@ void main() {
       expect(tester.getRect(_pool), before);
       await press.moveTo(cardOf(tester));
       await tester.pump();
+      // What the finger holds covers the power on the card, so it is beside it.
+      expect(find.byType(EnergyResult), findsNothing);
       expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 3);
       // The finger does not hide them.
       final number = tester.getRect(_key('corsair_held_energy_count'));
@@ -762,6 +857,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(held(tester), 1);
       expect(given(), isEmpty);
+      expect(find.byType(EnergyResult), findsNothing);
       expect(find.byType(EnergyFill), findsNothing);
       final waiting = tester.getRect(_key('corsair_held_energy_count'));
       expect((waiting.center - atPool.center).distance, lessThan(30));
