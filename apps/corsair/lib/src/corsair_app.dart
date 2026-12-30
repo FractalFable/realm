@@ -1384,12 +1384,15 @@ class _CorsairAppState extends State<CorsairApp> {
                       actionsFor: (card) => CardPictureActions(card: card),
                       child: StandardColor(
                         color: Color(branding.primaryColorArgb),
-                        child: RealmApp.router(
-                          title: branding.name,
-                          branding: _colored(branding, look.appColor),
-                          brightness: look.brightness ?? widget.brightness,
-                          finish: .ink,
-                          routerConfig: _router,
+                        child: EnergyPictureScope(
+                          picture: _energyPicture(context),
+                          child: RealmApp.router(
+                            title: branding.name,
+                            branding: _colored(branding, look.appColor),
+                            brightness: look.brightness ?? widget.brightness,
+                            finish: .ink,
+                            routerConfig: _router,
+                          ),
                         ),
                       ),
                     );
@@ -1402,6 +1405,16 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
     );
   }
+
+  /// The picture that the cards bring for Energy.
+  ImageProvider? _energyPicture(BuildContext context) =>
+      switch (_activeCatalog.energyImageUri) {
+        final uri? => NetworkImage(
+          uri.toString(),
+          headers: CardPictureHeaders.of(context, uri),
+        ),
+        null => null,
+      };
 
   Widget _withSharing(Widget child) => switch (_sharing) {
     final sharing? => MatchSharingScope(sharing: sharing, child: child),

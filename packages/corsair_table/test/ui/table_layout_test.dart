@@ -5,6 +5,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
+import 'package:corsair_table/src/ui/card_sign.dart';
 import 'package:corsair_table/src/ui/hand_row.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/gestures.dart';
@@ -1631,18 +1632,12 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pump(tester, const Size(390, 844));
       BoardCardTile tileOf(String key) => tester.widget(_key(key));
-      IconData? signOf(String key) => tester
-          .widgetList<Icon>(
-            find.descendant(
-              of: find.descendant(
-                of: _key(key),
-                matching: _key('corsair_tile_cue'),
-              ),
-              matching: find.byType(Icon),
-            ),
+      SignStyle? signOf(String key) => tester
+          .widgetList<SignArt>(
+            find.descendant(of: _key(key), matching: _key('corsair_tile_cue')),
           )
           .firstOrNull
-          ?.icon;
+          ?.style;
       String labelOf(String key) => tester.getSemantics(_key(key)).label;
       // What can be done at any time covers no picture.
       expect(tileOf('corsair_hand_h2').highlighted, isTrue);
@@ -1655,10 +1650,10 @@ void main() {
 
       await tester.tap(_key('corsair_card_a1'));
       await tester.pumpAndSettle();
-      expect(signOf('corsair_card_a1'), RealmIcons.check);
+      expect(signOf('corsair_card_a1'), SignStyle.check);
       expect(signOf('corsair_card_b1'), isNull);
       expect(tileOf('corsair_card_b1').faded, isTrue);
-      expect(signOf('corsair_card_b2'), RealmIcons.crosshair);
+      expect(signOf('corsair_card_b2'), SignStyle.crosshair);
       expect(tileOf('corsair_card_b2').faded, isFalse);
       expect(labelOf('corsair_card_b2'), contains('legal target'));
       semantics.dispose();
