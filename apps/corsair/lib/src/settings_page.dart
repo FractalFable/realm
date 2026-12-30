@@ -87,6 +87,13 @@ class const _SettingsPage({
             EnergyGivingOptions(looks: looks, label: catalog.words.energy),
           ],
         ),
+      if (looks != null)
+        _Section(
+          title: 'New and returned ${catalog.words.energy}',
+          children: [
+            EnergyMoveOptions(looks: looks, label: catalog.words.energy),
+          ],
+        ),
       if (sounds != null)
         _Section(
           title: 'Sound',
