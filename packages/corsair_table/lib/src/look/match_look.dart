@@ -98,9 +98,14 @@ class const TableLookScope({
     final looks = table?.looks;
     if (table == null) return chosen;
     if (looks == null) {
-      return chosen
+      final top = table.topBoard.leader.cardId;
+      final look = chosen
           .playing(table.bottomBoard.leader.cardId, isMine: true)
-          .playing(table.topBoard.leader.cardId, isMine: false);
+          .playing(top, isMine: false);
+      // One playmat below both sides would cover that of the other Leader.
+      return look.leaders.containsKey(PlayerLook.leaderNumber(top))
+          ? look.copyWith(isOneMat: false)
+          : look;
     }
     PlayerLook give(PlayerLook look, PlayerSeat seat, {required bool isMine}) =>
         seat == table.ownSeat

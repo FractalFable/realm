@@ -221,6 +221,16 @@ void main() {
       final mat = tester.getRect(_paint(flame.side.mat!));
       expect(mat == before, isMine);
       expect(_paint(isMine ? _myMat : _theirMat), findsNothing);
+
+      // One playmat for both sides is that of the own Leader, but does not
+      // cover that of the other one.
+      looks.look = looks.look.copyWith(isOneMat: true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(_paint(flame.side.mat!)).height,
+        isMine ? greaterThan(before.height) : mat.height,
+      );
+      expect(_paint(_myMat), isMine ? findsNothing : findsOneWidget);
     }
   });
 

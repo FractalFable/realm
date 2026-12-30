@@ -402,7 +402,7 @@ class _LooksPageState extends State<_LooksPage> {
           _switch(
             'corsair_look_one_mat',
             'My playmat covers the whole table',
-            note: 'Not online, where your opponent has their own.',
+            note: 'Not where the other side has its own: online, or by its Leader.',
             value: _look.isOneMat,
             onChanged: (value) => _looks.look = _look.copyWith(isOneMat: value),
           ),
