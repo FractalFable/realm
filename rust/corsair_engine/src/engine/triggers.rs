@@ -470,9 +470,11 @@ impl Engine<'_> {
             }
         }
         crate::seen_ability!(self.catalog.card(trigger.source_card).id, trigger.ability_id);
+        #[cfg(feature = "coverage")]
         for cost in &trigger.costs {
             crate::seen_part!("cost", cost.to_json());
         }
+        #[cfg(feature = "coverage")]
         for condition in &trigger.conditions {
             crate::seen_part!("condition", condition.to_json());
         }

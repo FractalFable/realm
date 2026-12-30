@@ -119,9 +119,11 @@ impl Engine<'_> {
             }
         }
         crate::seen_ability!(def.id, ability.id);
+        #[cfg(feature = "coverage")]
         for cost in &ability.costs {
             crate::seen_part!("cost", cost.to_json());
         }
+        #[cfg(feature = "coverage")]
         for condition in &ability.conditions {
             crate::seen_part!("condition", condition.to_json());
         }
