@@ -34,6 +34,9 @@ class const _CardDropTarget({
 
   /// The wheel of the mouse was turned over this card.
   required final ValueChanged<PointerSignalEvent>? onWheel,
+
+  /// Energy was let go over this card.
+  required final ValueChanged<int> onGive,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -67,14 +70,7 @@ class _CardDropTargetState extends State<_CardDropTarget> {
       math.max(1, widget.active.bottomBoard.activeEnergy),
     );
     setState(() => _amount = null);
-    unawaited(
-      context.read<TableCubit>().submitAction(
-        AttachEnergyAction(
-          targetInstanceId: widget.card.instanceId,
-          amount: amount,
-        ),
-      ),
-    );
+    widget.onGive(amount);
   }
 
   @override
