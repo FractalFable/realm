@@ -964,6 +964,44 @@ void main() {
     expect(onCard(tester, id), (power + 2000, 2));
   });
 
+  testWidgets('a second drag before the answer changes nothing', (
+    tester,
+  ) async {
+    await show(tester, 5, giving: .button);
+    final first = charactersOf(.p1)[1].instanceId;
+    final second = charactersOf(.p1)[2].instanceId;
+    final (power, _) = onCard(tester, first);
+    final before = onCard(tester, second);
+    Future<void> dragTo(String id) async {
+      final drag = await tester.startGesture(
+        tester.getCenter(_key('corsair_attach_energy')),
+        kind: .mouse,
+      );
+      final card = tester.getRect(_key('corsair_card_$id'));
+      for (final part in const [0.15, 0.1]) {
+        await drag.moveTo(card.bottomCenter - Offset(0, card.height * part));
+        await tester.pump();
+      }
+      await drag.up();
+      await tester.pump();
+    }
+
+    await dragTo(first);
+    await dragTo(second);
+    expect(given(), [(first, 1)]);
+    expect(onCard(tester, first), (power + 1000, 1));
+    expect(onCard(tester, second), before);
+    // After the answer, the next one can be given.
+    gave(first, 1);
+    await tester.pumpAndSettle();
+    await dragTo(second);
+    expect(given(), [(first, 1), (second, 1)]);
+    expect(onCard(tester, first), (power + 1000, 1));
+    expect(onCard(tester, second), (before.$1 + 1000, 1));
+    gave(second, 1);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the gauge leaves the new power on the card, too', (
     tester,
   ) async {
