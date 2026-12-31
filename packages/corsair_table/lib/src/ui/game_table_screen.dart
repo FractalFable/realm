@@ -894,19 +894,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                         height: noteHeight,
                         child: AboveTableEffects(child: note),
                       ),
-                    // An error is in the column beside the table here.
-                    if (_flagNote(active) case final flagNote?)
-                      Positioned.fill(
-                        child: AboveTableEffects(
-                          child: Align(
-                            alignment: .topCenter,
-                            child: Padding(
-                              padding: const .all(8),
-                              child: ReplayFlagNote(note: flagNote),
-                            ),
-                          ),
-                        ),
-                      ),
+                    ?_flagNoteOnTable(active),
                     if (floatsLog) Positioned.fill(child: _logWindow(edge)),
                   ],
                 ),

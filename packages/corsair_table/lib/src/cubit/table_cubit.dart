@@ -1268,19 +1268,13 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// How fast a replay can play, in the order in which
-  /// [toggleReplaySpeed] goes through them.
-  static const List<num> replaySpeeds = [1, 2, 0.5];
-
-  /// Plays a replay at the next of [replaySpeeds].
+  /// Plays a replay at the next of [ReplayFlag.speeds].
   void toggleReplaySpeed() {
     final current = state;
     if (current is! TableActive || current.mode != .replay) {
       return;
     }
-    final next = replaySpeeds.indexOf(current.replaySpeed) + 1;
-    final nextSpeed = replaySpeeds[next % replaySpeeds.length];
-    _replaySpeed.choose(nextSpeed);
+    final nextSpeed = _replaySpeed.next(current.replaySpeed);
     emit(current.copyWith(replaySpeed: nextSpeed));
     // A flag holds the replay for as long at each speed.
     if (current.replayPlaying && !_isHeldByFlag) {
@@ -1407,15 +1401,10 @@ class TableCubit extends Cubit<TableState> {
     final current = state;
     if (current is! TableActive || current.mode != .replay) return true;
     _replayFlags = flags;
-    final speed = _replaySpeed.at(
-      _replayFlags,
-      current.replayStep ?? 0,
-      current.replaySpeed,
-    );
+    final TableActive(:replayStep, replaySpeed: old) = current;
+    final speed = _replaySpeed.at(flags, replayStep ?? 0, old);
     emit(current.copyWith(replayFlags: flags, replaySpeed: speed));
-    if (current.replayPlaying &&
-        !_isHeldByFlag &&
-        speed != current.replaySpeed) {
+    if (current.replayPlaying && !_isHeldByFlag && speed != old) {
       _scheduleReplayTick(speed);
     }
     // Nobody can open the match of two bots again.

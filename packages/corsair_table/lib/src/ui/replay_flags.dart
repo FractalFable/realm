@@ -236,7 +236,7 @@ class _FlagDialogState extends State<_FlagDialog> {
           'Speed from here on',
           [
             ('speed_same', 'No change', null),
-            for (final speed in [...TableCubit.replaySpeeds]..sort())
+            for (final speed in [...ReplayFlag.speeds]..sort())
               ('speed_$speed', '${speed}x', speed),
           ],
           chosen: _speed,

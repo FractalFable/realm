@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import 'table_cubit.dart' show TableCubit;
-
 /// What a replay that plays by itself does when it gets to a flag.
 enum ReplayFlagStop {
   /// Stops until somebody plays it again.
@@ -21,7 +19,7 @@ class const ReplayFlag({
   required final int step,
   final ReplayFlagStop stop = .pause,
 
-  /// How fast the replay plays from here on, one of `TableCubit.replaySpeeds`.
+  /// How fast the replay plays from here on, one of [speeds].
   /// `null` changes nothing.
   final num? speed,
 
@@ -33,12 +31,17 @@ class const ReplayFlag({
     step: json['step']! as int,
     stop: .values.byName(json['stop']! as String),
     speed: switch (json['speed']) {
-      final num speed when !TableCubit.replaySpeeds.contains(speed) =>
-        throw FormatException('Not a speed: $speed'),
+      final num speed when !speeds.contains(speed) => throw FormatException(
+        'Not a speed: $speed',
+      ),
       final speed => speed as num?,
     },
     note: json['note'] as String? ?? '',
   );
+
+  /// How fast a replay can play, in the order in which a button goes through
+  /// them.
+  static const List<num> speeds = [1, 2, 0.5];
 
   /// How long [ReplayFlagStop.wait] holds the replay.
   static const waitTime = Duration(seconds: 3);
@@ -138,8 +141,11 @@ class ReplaySpeed {
         : flag?.speed ?? _own;
   }
 
-  /// Remembers the [speed] that the player chose.
-  void choose(num speed) {
+  /// The speed after [now], which the player chooses with it.
+  num next(num now) {
+    const speeds = ReplayFlag.speeds;
+    final speed = speeds[(speeds.indexOf(now) + 1) % speeds.length];
     if (_flag == null) _own = speed;
+    return speed;
   }
 }

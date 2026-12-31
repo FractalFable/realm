@@ -107,7 +107,7 @@ final class const TableActive({
   final bool replayPlaying = false,
 
   /// How many steps auto-play makes in the time of one, see
-  /// `TableCubit.replaySpeeds`.
+  /// [ReplayFlag.speeds].
   final num replaySpeed = 1,
 
   /// Where something happens while the replay plays.

@@ -8,6 +8,22 @@ String? _flagNote(TableActive active) => active.mode == .replay
       )
     : null;
 
+/// The [_flagNote] on a table that has its errors in the column beside it.
+Widget? _flagNoteOnTable(TableActive active) => switch (_flagNote(active)) {
+  final note? => Positioned.fill(
+    child: AboveTableEffects(
+      child: Align(
+        alignment: .topCenter,
+        child: Padding(
+          padding: const .all(8),
+          child: ReplayFlagNote(note: note),
+        ),
+      ),
+    ),
+  ),
+  null => null,
+};
+
 /// What the player has to know, on top of the boards, where it moves nothing.
 /// The page beside a wide table has its own place for it.
 class const _TableNotes({
