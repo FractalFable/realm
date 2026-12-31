@@ -455,14 +455,30 @@ void main() {
   });
 
   test('the program takes its settings, until an admin decides', () async {
-    final url = {'DATABASE_URL': venue.databaseUrl};
+    // It starts six times. Compiling it for each took longer than the test may.
+    final folder = await Directory.systemTemp.createTemp('tavern_program');
+    addTearDown(() => folder.delete(recursive: true));
+    final program = '${folder.path}/tavern_server.dill';
+    final compiled = await Process.run(Platform.resolvedExecutable, [
+      'compile',
+      'kernel',
+      'bin/tavern_server.dart',
+      '-o',
+      program,
+    ]);
+    expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+    final url = {
+      'DATABASE_URL': venue.databaseUrl,
+      'MIGRATIONS_DIR': 'migrations',
+      'AUTH_MIGRATIONS_DIR': '../../packages/realm_auth/migrations',
+    };
     Future<(VenueCapabilities, String)> run(
       Map<String, String> settings, {
       Future<void> Function(Browser boss)? check,
     }) async {
       final process = await Process.start(
         Platform.resolvedExecutable,
-        ['run', 'bin/tavern_server.dart'],
+        [program],
         environment: {...url, ...settings, 'PORT': '0'},
       );
       final lines = <String>[];
@@ -553,7 +569,7 @@ void main() {
     // The rest still counts.
     final failed = await Process.run(
       Platform.resolvedExecutable,
-      ['run', 'bin/tavern_server.dart'],
+      [program],
       environment: {...url, 'EVENTS': 'perhaps', 'PORT': '0'},
     );
     expect(failed.exitCode, 1);
