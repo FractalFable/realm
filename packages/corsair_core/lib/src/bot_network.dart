@@ -9,6 +9,7 @@ import 'game_engine.dart';
 import 'game_state.dart';
 import 'json_fields.dart';
 import 'match_rules.dart';
+import 'packed_numbers.dart';
 import 'planning_bot.dart';
 import 'rng.dart';
 
@@ -20,7 +21,7 @@ import 'rng.dart';
 /// about, and from how these work together. Cards that it has never seen count only through what
 /// [PositionFeature] says about them.
 class BotNetwork {
-  BotNetwork._(this.cards, this.values, this.layout)
+  BotNetwork._(this.cards, this._values, this.layout, [this._packed])
     : _placeOf = {for (final (i, id) in cards.indexed) id: i};
 
   factory BotNetwork._empty(List<String> cards, int first, int second) {
@@ -95,6 +96,9 @@ class BotNetwork {
     final [first, second] = layers.isEmpty ? [48, 32] : layers.cast<int>();
     final layout = NetworkLayout(cards.length, first: first, second: second);
     final sizes = fields.list('sizes');
+    if (fields.has('rows')) {
+      return _readPacked(fields, cards, layout, had, sizes);
+    }
     final Uint8List bytes;
     try {
       bytes = base64Decode(fields.text('values'));
@@ -122,6 +126,43 @@ class BotNetwork {
       version == _version ? values : _grown(values, cards, layout, had),
       layout,
     );
+  }
+
+  /// What [packed] wrote.
+  static BotNetwork _readPacked(
+    JsonFields fields,
+    List<String> cards,
+    NetworkLayout layout,
+    NetworkShape had,
+    List<Object?> sizes,
+  ) {
+    final PackedNumbers packed;
+    try {
+      packed = PackedNumbers.read(
+        parts: layout.partsOf(had),
+        widths: layout.rowWidths,
+        steps: [
+          for (final size in sizes)
+            if (size is num && size.isFinite && size > 0)
+              size.toDouble()
+            else
+              fields.refuse('sizes', 'must be positive numbers.'),
+        ],
+        plain: fields.text('values'),
+        rowSteps: fields.text('rowSizes'),
+        rows: fields.text('rows'),
+      );
+    } on FormatException {
+      fields.refuse('rows', 'does not fit its cards.');
+    }
+    fields.done();
+    return had == _shape
+        ? BotNetwork._(cards, null, layout, packed)
+        : BotNetwork._(
+            cards,
+            _grown(packed.whole(), cards, layout, had),
+            layout,
+          );
   }
 
   /// Goes up when the numbers mean something else than before.
@@ -161,8 +202,11 @@ class BotNetwork {
   /// missing in a card pack, which does no harm.
   final List<String> cards;
 
-  /// All its numbers, in the order of [layout]. The trainer changes them.
-  final Float32List values;
+  /// All its numbers, in the order of [layout]. The trainer changes them, but not
+  /// those of a [packed] one.
+  Float32List get values => _values ??= _packed!.whole().asUnmodifiableView();
+  Float32List? _values;
+  final PackedNumbers? _packed;
   final NetworkLayout layout;
   final Map<String, int> _placeOf;
 
@@ -237,6 +281,38 @@ class BotNetwork {
       copy(to.topAt, second);
     }
     return result;
+  }
+
+  /// The same for a device that only plays, about a quarter of the size in a file
+  /// and in the memory. It plays as well, but cannot learn. A row that is still
+  /// as in [start], where the training began, was never in use and gets lost.
+  BotNetwork packed({BotNetwork? start}) {
+    if (start != null &&
+        (start.layout.length != layout.length ||
+            jsonEncode(start.cards) != jsonEncode(cards))) {
+      throw ArgumentError('It did not start like this.');
+    }
+    // Both may have been written to a file, which rounds them.
+    final own = _sizes();
+    final theirs = start?._sizes();
+    return BotNetwork._(
+      cards,
+      null,
+      layout,
+      PackedNumbers.of(
+        values,
+        parts: layout.parts,
+        widths: layout.rowWidths,
+        isUnused: (part, from, to) {
+          if (start == null) return false;
+          final most = .51 * (own[part] + theirs![part]);
+          for (var i = from; i < to; i++) {
+            if ((values[i] - start.values[i]).abs() > most) return false;
+          }
+          return true;
+        },
+      ),
+    );
   }
 
   /// A copy that also knows [more] cards. They start with nothing.
@@ -320,6 +396,10 @@ class BotNetwork {
     final to = result.layout;
     final numbers = result.values;
     void add(int from, int at, int count) {
+      if (_packed case final packed?) {
+        packed.addTo(numbers, from, at, count);
+        return;
+      }
       for (var i = 0; i < count; i++) {
         numbers[at + i] += values[from + i];
       }
@@ -368,6 +448,9 @@ class BotNetwork {
   /// Throws a [StateError] if a training went so wrong that a number is not
   /// finite.
   Map<String, Object?> toJson() {
+    if (_packed != null) {
+      return (jsonDecode(jsonPieces.join()) as Map).cast();
+    }
     final sizes = _sizes();
     return {
       ..._head(sizes),
@@ -377,6 +460,13 @@ class BotNetwork {
 
   /// [toJson] as text. See [CardCatalog.jsonPieces].
   Iterable<String> get jsonPieces sync* {
+    if (_packed case final packed?) {
+      final head = jsonEncode(_head(null));
+      yield '${head.substring(0, head.length - 1)},';
+      yield* packed.pieces;
+      yield '}';
+      return;
+    }
     final sizes = _sizes();
     final head = jsonEncode(_head(sizes));
     yield '${head.substring(0, head.length - 1)},"values":"';
@@ -389,12 +479,12 @@ class BotNetwork {
     yield '"}';
   }
 
-  Map<String, Object?> _head(List<double> sizes) => {
+  Map<String, Object?> _head(List<double>? sizes) => {
     'version': _version,
     'cards': cards,
     if (layout.first != 48 || layout.second != 32)
       'layers': [layout.first, layout.second],
-    'sizes': sizes,
+    'sizes': ?sizes,
   };
 
   /// What one step is worth in each part of [values].
@@ -507,6 +597,18 @@ class const NetworkLayout(
         (at, at += count),
     ];
   }
+
+  /// How long a row is in each of [parts] that has one for each card, or `null`
+  /// for the others.
+  List<int?> get rowWidths => [
+    first,
+    null,
+    null,
+    null,
+    second + 1,
+    second,
+    null,
+  ];
 
   int cardRow(CardZone zone, int card) => (zone.index * cards + card) * first;
   int moveRow(int feature) => moveAt + feature * (second + 1);
