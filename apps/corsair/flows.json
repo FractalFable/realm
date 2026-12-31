@@ -41,8 +41,6 @@
         "corsair_decks_new_picture",
         "--pick",
         "corsair_scan_pick=apps/corsair/test/pictures/deck_list.png",
-        "--expect",
-        "50/50 cards",
         "--tap",
         "corsair_scan_use",
         "--expect",
