@@ -143,25 +143,21 @@ class _BothSidesSetupDialogState extends State<_BothSidesSetupDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_both_setup_cancel_button',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_both_setup_cancel_button'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_both_setup_cancel_button',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Cancel',
         ),
-        Semantics(
-          identifier: 'corsair_both_setup_start_button',
-          child: RealmButton(
-            key: const ValueKey('corsair_both_setup_start_button'),
-            onPressed: chosen == null
-                ? null
-                : () => Navigator.of(context).pop(
-                    BothSidesSetupDraft(first: chosen.$1, second: chosen.$2),
-                  ),
-            child: const Text('Start Match'),
-          ),
+        NamedButton(
+          name: 'corsair_both_setup_start_button',
+          kind: RealmButton.new,
+          onPressed: chosen == null
+              ? null
+              : () => Navigator.of(
+                  context,
+                ).pop(BothSidesSetupDraft(first: chosen.$1, second: chosen.$2)),
+          label: 'Start Match',
         ),
       ],
     );

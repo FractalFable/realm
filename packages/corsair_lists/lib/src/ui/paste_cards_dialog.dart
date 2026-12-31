@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -160,23 +161,19 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
               ],
             ),
             actions: [
-              Semantics(
-                identifier: 'corsair_lists_paste_cancel',
-                child: RealmButton.quiet(
-                  key: const ValueKey('corsair_lists_paste_cancel'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
+              NamedButton(
+                name: 'corsair_lists_paste_cancel',
+                kind: RealmButton.quiet,
+                onPressed: () => Navigator.of(context).pop(),
+                label: 'Cancel',
               ),
-              Semantics(
-                identifier: 'corsair_lists_paste_save',
-                child: RealmButton(
-                  key: const ValueKey('corsair_lists_paste_save'),
-                  onPressed: read.copies.isEmpty || isTooLong
-                      ? null
-                      : () => unawaited(_save(read.copies, replaces: replaces)),
-                  child: Text(replaces ? 'Replace' : 'Add'),
-                ),
+              NamedButton(
+                name: 'corsair_lists_paste_save',
+                kind: RealmButton.new,
+                onPressed: read.copies.isEmpty || isTooLong
+                    ? null
+                    : () => unawaited(_save(read.copies, replaces: replaces)),
+                label: replaces ? 'Replace' : 'Add',
               ),
             ],
           );

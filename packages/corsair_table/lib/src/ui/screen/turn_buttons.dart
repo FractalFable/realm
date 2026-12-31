@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
@@ -57,13 +58,11 @@ class const BattlePowers({
 }
 
 /// Skips the steps of the bot.
-Widget skipButton(BuildContext context) => Semantics(
-  identifier: 'corsair_skip_opponent',
-  child: RealmButton.soft(
-    key: const ValueKey('corsair_skip_opponent'),
-    onPressed: context.read<TableCubit>().skipOpponentSteps,
-    child: const Text('Skip'),
-  ),
+Widget skipButton(BuildContext context) => NamedButton(
+  name: 'corsair_skip_opponent',
+  kind: RealmButton.soft,
+  onPressed: context.read<TableCubit>().skipOpponentSteps,
+  label: 'Skip',
 );
 
 /// Gives Energy to a card: pressed before the card, or dragged onto it. `null`
@@ -154,15 +153,13 @@ class const TurnButtons({
               child: active.opponentActing ? attach : pool,
             ),
           );
-    final endTurn = Semantics(
-      identifier: 'corsair_end_turn',
-      child: RealmButton(
-        key: const ValueKey('corsair_end_turn'),
-        onPressed: active.isViewerMainPhase
-            ? () => unawaited(cubit.endTurn())
-            : null,
-        child: Text(endLabelOf(active, catalog)),
-      ),
+    final endTurn = NamedButton(
+      name: 'corsair_end_turn',
+      kind: RealmButton.new,
+      onPressed: active.isViewerMainPhase
+          ? () => unawaited(cubit.endTurn())
+          : null,
+      label: endLabelOf(active, catalog),
     );
     return stacked
         ? Column(

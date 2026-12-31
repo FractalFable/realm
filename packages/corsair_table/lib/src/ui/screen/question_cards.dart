@@ -291,28 +291,24 @@ Widget activateButton(
 ) {
   final id = 'corsair_board_activate_${ability.id}';
   final canUse = usableAbilities(active, catalog, card).contains(ability);
-  return Semantics(
-    identifier: id,
-    child: RealmButton.soft(
-      key: ValueKey(id),
-      onPressed: canUse
-          ? () => unawaited(
-              context.read<TableCubit>().activateAbility(
-                card.instanceId,
-                ability.id,
-              ),
-            )
-          : null,
-      child: Text(
-        activateMainLabel(
-          ability,
-          card: catalog.require(card.cardId),
-          words: catalog.words,
-          alreadyUsed:
-              ability.oncePerTurn &&
-              card.usedOncePerTurnAbilityIds.contains(ability.id),
-        ),
-      ),
+  return NamedButton(
+    name: id,
+    kind: RealmButton.soft,
+    onPressed: canUse
+        ? () => unawaited(
+            context.read<TableCubit>().activateAbility(
+              card.instanceId,
+              ability.id,
+            ),
+          )
+        : null,
+    label: activateMainLabel(
+      ability,
+      card: catalog.require(card.cardId),
+      words: catalog.words,
+      alreadyUsed:
+          ability.oncePerTurn &&
+          card.usedOncePerTurnAbilityIds.contains(ability.id),
     ),
   );
 }

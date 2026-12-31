@@ -113,14 +113,12 @@ class DeckPanel extends StatelessWidget {
               state.entries,
               catalog,
             ).counterCounts,
-            action: Semantics(
-              identifier: 'corsair_decks_stats_button',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_decks_stats_button'),
-                onPressed: () => _showStats(context),
-                icon: const Icon(RealmIcons.chartBar),
-                child: const Text('Statistics'),
-              ),
+            action: NamedButton(
+              name: 'corsair_decks_stats_button',
+              kind: RealmButton.quiet,
+              onPressed: () => _showStats(context),
+              icon: RealmIcons.chartBar,
+              label: 'Statistics',
             ),
           ),
           const SizedBox(height: 16),
@@ -280,13 +278,10 @@ class _LeaderBanner extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            Semantics(
-              identifier: 'corsair_decks_leader_picker',
-              child: RealmButton.outline(
-                key: const ValueKey('corsair_decks_leader_picker'),
-                onPressed: onPickLeader,
-                child: Text('Change ${words.leader}'),
-              ),
+            NamedButton(
+              name: 'corsair_decks_leader_picker',
+              onPressed: onPickLeader,
+              label: 'Change ${words.leader}',
             ),
             Semantics(
               identifier: 'corsair_decks_format_picker',

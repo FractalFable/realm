@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -145,21 +146,17 @@ class _ReportProblemDialogState extends State<_ReportProblemDialog> {
             if (_kept.any((id) => id != _log?.id))
               Align(
                 alignment: .centerLeft,
-                child: Semantics(
-                  identifier: 'corsair_report_all',
-                  child: RealmButton.quiet(
-                    key: const ValueKey('corsair_report_all'),
-                    icon: const Icon(RealmIcons.download),
-                    onPressed: () => _save(
-                      'corsair-matches',
-                      matchLogsToJson(widget.cubit.loadMatchLogs()),
-                    ),
-                    child: Text(
-                      _kept.length == 1
-                          ? 'Save the last match'
-                          : 'Save the last ${_kept.length} matches',
-                    ),
+                child: NamedButton(
+                  name: 'corsair_report_all',
+                  kind: RealmButton.quiet,
+                  onPressed: () => _save(
+                    'corsair-matches',
+                    matchLogsToJson(widget.cubit.loadMatchLogs()),
                   ),
+                  icon: RealmIcons.download,
+                  label: _kept.length == 1
+                      ? 'Save the last match'
+                      : 'Save the last ${_kept.length} matches',
                 ),
               ),
           ],
@@ -171,13 +168,11 @@ class _ReportProblemDialogState extends State<_ReportProblemDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        Semantics(
-          identifier: 'corsair_report_save',
-          child: RealmButton(
-            key: const ValueKey('corsair_report_save'),
-            onPressed: _report,
-            child: Text(isLocal ? 'Save file' : 'Copy text'),
-          ),
+        NamedButton(
+          name: 'corsair_report_save',
+          kind: RealmButton.new,
+          onPressed: _report,
+          label: isLocal ? 'Save file' : 'Copy text',
         ),
       ],
     );

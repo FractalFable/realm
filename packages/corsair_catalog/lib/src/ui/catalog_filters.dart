@@ -66,16 +66,12 @@ class ActiveFilterRow extends StatelessWidget {
       spacing: 8,
       crossAxisAlignment: .center,
       children: [
-        Semantics(
-          identifier: 'corsair_catalog_filters_button',
-          child: RealmButton.soft(
-            key: const ValueKey('corsair_catalog_filters_button'),
-            onPressed: onOpenFilters,
-            icon: const Icon(RealmIcons.sliders),
-            child: Text(
-              active.isEmpty ? 'Filters' : 'Filters (${active.length})',
-            ),
-          ),
+        NamedButton(
+          name: 'corsair_catalog_filters_button',
+          kind: RealmButton.soft,
+          onPressed: onOpenFilters,
+          icon: RealmIcons.sliders,
+          label: active.isEmpty ? 'Filters' : 'Filters (${active.length})',
         ),
         for (final (name, label, clear) in active)
           Semantics(
@@ -118,15 +114,11 @@ Future<void> showCatalogFilters(BuildContext context) {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                    child: Semantics(
-                      identifier: 'corsair_catalog_filters_done',
-                      child: RealmButton(
-                        key: const ValueKey('corsair_catalog_filters_done'),
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                        child: Text(
-                          'Show cards (${state.filteredCards.length})',
-                        ),
-                      ),
+                    child: NamedButton(
+                      name: 'corsair_catalog_filters_done',
+                      kind: RealmButton.new,
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      label: 'Show cards (${state.filteredCards.length})',
                     ),
                   ),
                 ],
@@ -138,14 +130,12 @@ Future<void> showCatalogFilters(BuildContext context) {
 
 class const _ClearFilters() extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'corsair_catalog_clear_filters',
-    child: RealmButton.quiet(
-      key: const ValueKey('corsair_catalog_clear_filters'),
-      onPressed: context.read<CatalogCubit>().clearFilters,
-      icon: const Icon(RealmIcons.funnelX),
-      child: const Text('Clear all'),
-    ),
+  Widget build(BuildContext context) => NamedButton(
+    name: 'corsair_catalog_clear_filters',
+    kind: RealmButton.quiet,
+    onPressed: context.read<CatalogCubit>().clearFilters,
+    icon: RealmIcons.funnelX,
+    label: 'Clear all',
   );
 }
 

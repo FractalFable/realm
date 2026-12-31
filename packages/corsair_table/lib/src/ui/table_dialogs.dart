@@ -206,13 +206,11 @@ Future<void> showCardInspectorDialog(
           ),
         ),
         actions: [
-          Semantics(
-            identifier: 'corsair_inspector_close',
-            child: RealmButton.quiet(
-              key: const ValueKey('corsair_inspector_close'),
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
+          NamedButton(
+            name: 'corsair_inspector_close',
+            kind: RealmButton.quiet,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            label: 'Close',
           ),
         ],
       );
@@ -299,24 +297,20 @@ Widget _buildInspectorActivateButton(
       !instance.rested ||
       !ability.costs.any((c) => c is RestSelfCost);
   final canUse = !alreadyUsed && hasEnoughEnergy && canPayRestSelf;
-  return Semantics(
-    identifier: 'corsair_activate_${ability.id}',
-    child: RealmButton.soft(
-      key: ValueKey('corsair_activate_${ability.id}'),
-      onPressed: canUse
-          ? () {
-              Navigator.of(dialogContext).pop();
-              onActivateAbility(ability.id);
-            }
-          : null,
-      child: Text(
-        activateMainLabel(
-          ability,
-          card: card,
-          words: words,
-          alreadyUsed: alreadyUsed,
-        ),
-      ),
+  return NamedButton(
+    name: 'corsair_activate_${ability.id}',
+    kind: RealmButton.soft,
+    onPressed: canUse
+        ? () {
+            Navigator.of(dialogContext).pop();
+            onActivateAbility(ability.id);
+          }
+        : null,
+    label: activateMainLabel(
+      ability,
+      card: card,
+      words: words,
+      alreadyUsed: alreadyUsed,
     ),
   );
 }
@@ -450,13 +444,11 @@ class _TrashDialogState extends State<_TrashDialog> {
               ],
             ),
       actions: [
-        Semantics(
-          identifier: 'corsair_trash_close',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_trash_close'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_trash_close',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Close',
         ),
       ],
     );
@@ -507,13 +499,11 @@ Future<bool> confirmConcedeDialog(BuildContext context, {String? who}) async {
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: const Text('Cancel'),
         ),
-        Semantics(
-          identifier: 'corsair_concede_confirm',
-          child: RealmButton(
-            key: const ValueKey('corsair_concede_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Concede'),
-          ),
+        NamedButton(
+          name: 'corsair_concede_confirm',
+          kind: RealmButton.new,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          label: 'Concede',
         ),
       ],
     ),
@@ -603,13 +593,11 @@ Future<void> showShortcutsHelpDialog(
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_shortcuts_close',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_shortcuts_close'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_shortcuts_close',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          label: 'Close',
         ),
       ],
     );

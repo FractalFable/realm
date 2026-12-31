@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -108,15 +109,14 @@ class const ReplayFlagButtons({required final TableActive active, super.key})
           ),
         ),
         // It is always here, so that nothing beside it moves.
-        Semantics(
-          identifier: 'corsair_replay_flags',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_replay_flags'),
-            onPressed: flags.all.isEmpty
-                ? null
-                : () => unawaited(_showFlags(context, cubit)),
-            child: const Text('Flags', semanticsLabel: 'All flags'),
-          ),
+        NamedButton(
+          name: 'corsair_replay_flags',
+          kind: RealmButton.quiet,
+          onPressed: flags.all.isEmpty
+              ? null
+              : () => unawaited(_showFlags(context, cubit)),
+          label: 'Flags',
+          semanticsLabel: 'All flags',
         ),
       ],
     );
@@ -256,36 +256,30 @@ class _FlagDialogState extends State<_FlagDialog> {
       ],
     ),
     actions: [
-      Semantics(
-        identifier: 'corsair_flag_remove',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_flag_remove'),
-          onPressed: () => _close(null),
-          child: const Text('Remove flag'),
-        ),
+      NamedButton(
+        name: 'corsair_flag_remove',
+        kind: RealmButton.quiet,
+        onPressed: () => _close(null),
+        label: 'Remove flag',
       ),
-      Semantics(
-        identifier: 'corsair_flag_cancel',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_flag_cancel'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
+      NamedButton(
+        name: 'corsair_flag_cancel',
+        kind: RealmButton.quiet,
+        onPressed: () => Navigator.of(context).pop(),
+        label: 'Cancel',
       ),
-      Semantics(
-        identifier: 'corsair_flag_save',
-        child: RealmButton(
-          key: const ValueKey('corsair_flag_save'),
-          onPressed: () => _close(
-            ReplayFlag(
-              step: widget.flag.step,
-              stop: _stop,
-              speed: _speed,
-              note: _note.text.trim(),
-            ),
+      NamedButton(
+        name: 'corsair_flag_save',
+        kind: RealmButton.new,
+        onPressed: () => _close(
+          ReplayFlag(
+            step: widget.flag.step,
+            stop: _stop,
+            speed: _speed,
+            note: _note.text.trim(),
           ),
-          child: const Text('Save'),
         ),
+        label: 'Save',
       ),
     ],
   );
@@ -333,21 +327,17 @@ class const _FlagsDialog({required final List<(ReplayFlag, int turn)> flags})
       ),
     ),
     actions: [
-      Semantics(
-        identifier: 'corsair_flags_remove_all',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_flags_remove_all'),
-          onPressed: () => Navigator.of(context).pop((step: null)),
-          child: const Text('Remove all'),
-        ),
+      NamedButton(
+        name: 'corsair_flags_remove_all',
+        kind: RealmButton.quiet,
+        onPressed: () => Navigator.of(context).pop((step: null)),
+        label: 'Remove all',
       ),
-      Semantics(
-        identifier: 'corsair_flags_close',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_flags_close'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
+      NamedButton(
+        name: 'corsair_flags_close',
+        kind: RealmButton.quiet,
+        onPressed: () => Navigator.of(context).pop(),
+        label: 'Close',
       ),
     ],
   );

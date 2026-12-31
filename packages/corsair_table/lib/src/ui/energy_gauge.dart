@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
@@ -717,13 +718,11 @@ class _EnergyGaugeState extends State<EnergyGauge> {
             ),
           ),
         ),
-        button: Semantics(
-          identifier: 'corsair_give_energy',
-          child: RealmButton(
-            key: const ValueKey('corsair_give_energy'),
-            onPressed: _give,
-            child: Text('Give $_amount'),
-          ),
+        button: NamedButton(
+          name: 'corsair_give_energy',
+          kind: RealmButton.new,
+          onPressed: _give,
+          label: 'Give $_amount',
         ),
       ),
     );

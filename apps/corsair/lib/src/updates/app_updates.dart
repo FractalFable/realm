@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -231,13 +232,11 @@ class const UpdateNotice({
                       'A new version is ready.',
                       style: texts.name.copyWith(color: colors.onBrandSoft),
                     ),
-                    Semantics(
-                      identifier: 'corsair_update_button',
-                      child: RealmButton(
-                        key: const ValueKey('corsair_update_button'),
-                        onPressed: () => unawaited(_restart(context, updates)),
-                        child: const Text('Update Now'),
-                      ),
+                    NamedButton(
+                      name: 'corsair_update_button',
+                      kind: RealmButton.new,
+                      onPressed: () => unawaited(_restart(context, updates)),
+                      label: 'Update Now',
                     ),
                   ],
                 ),

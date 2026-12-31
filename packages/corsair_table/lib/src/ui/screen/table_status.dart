@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
@@ -723,14 +724,12 @@ TableStatus _gameOverStatus(
   };
   final cubit = context.read<TableCubit>();
   final hasCheckpoint = cubit.canGoBackToCheckpoint;
-  final checkpoint = Semantics(
-    identifier: 'corsair_back_to_checkpoint',
-    child: RealmButton(
-      key: const ValueKey('corsair_back_to_checkpoint'),
-      onPressed: () => unawaited(goBackToCheckpoint(context, cubit)),
-      icon: const Icon(RealmIcons.flagPennant),
-      child: Text(isPhone ? 'Checkpoint' : 'Back to Checkpoint'),
-    ),
+  final checkpoint = NamedButton(
+    name: 'corsair_back_to_checkpoint',
+    kind: RealmButton.new,
+    onPressed: () => unawaited(goBackToCheckpoint(context, cubit)),
+    icon: RealmIcons.flagPennant,
+    label: isPhone ? 'Checkpoint' : 'Back to Checkpoint',
   );
   // Only one button is the main one.
   Widget button({
@@ -762,16 +761,14 @@ TableStatus _gameOverStatus(
     tone: .over,
     buttons: [
       if (openRematch(active) case final rematch?)
-        Semantics(
-          identifier: 'corsair_rematch',
-          child: RealmButton(
-            key: const ValueKey('corsair_rematch'),
-            onPressed: active.reconnecting
-                ? null
-                : () => unawaited(cubit.askForRematch()),
-            icon: const Icon(RealmIcons.arrowCounterClockwise),
-            child: Text(rematchLabel(rematch)),
-          ),
+        NamedButton(
+          name: 'corsair_rematch',
+          kind: RealmButton.new,
+          onPressed: active.reconnecting
+              ? null
+              : () => unawaited(cubit.askForRematch()),
+          icon: RealmIcons.arrowCounterClockwise,
+          label: rematchLabel(rematch),
         ),
       if (active.isTry) ...[
         if (!hasCheckpoint)

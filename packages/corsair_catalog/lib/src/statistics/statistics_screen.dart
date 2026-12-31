@@ -228,18 +228,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           onChanged: (set) => _filter(() => _set = set),
         ),
       if (_isFiltered)
-        Semantics(
-          identifier: 'corsair_statistics_clear',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_statistics_clear'),
-            onPressed: () => _filter(() {
-              _color = null;
-              _type = null;
-              _set = null;
-            }),
-            icon: const Icon(RealmIcons.funnelX),
-            child: const Text('Clear filters'),
-          ),
+        NamedButton(
+          name: 'corsair_statistics_clear',
+          kind: RealmButton.quiet,
+          onPressed: () => _filter(() {
+            _color = null;
+            _type = null;
+            _set = null;
+          }),
+          icon: RealmIcons.funnelX,
+          label: 'Clear filters',
         ),
     ],
   );

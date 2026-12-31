@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -88,18 +89,14 @@ class ReplayDock extends StatelessWidget {
                         icon: const Icon(RealmIcons.skipBack),
                         onPressed: step > 0 ? () => cubit.seekReplay(0) : null,
                       ),
-                      Semantics(
-                        identifier: 'corsair_replay_prev_turn',
-                        child: RealmButton.quiet(
-                          key: const ValueKey('corsair_replay_prev_turn'),
-                          onPressed: step > 0
-                              ? () => cubit.stepReplayTurn(isBack: true)
-                              : null,
-                          child: const Text(
-                            '« Turn',
-                            semanticsLabel: 'Previous Turn',
-                          ),
-                        ),
+                      NamedButton(
+                        name: 'corsair_replay_prev_turn',
+                        kind: RealmButton.quiet,
+                        onPressed: step > 0
+                            ? () => cubit.stepReplayTurn(isBack: true)
+                            : null,
+                        label: '« Turn',
+                        semanticsLabel: 'Previous Turn',
                       ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_prev'),
@@ -124,18 +121,14 @@ class ReplayDock extends StatelessWidget {
                             ? () => cubit.stepReplay(1)
                             : null,
                       ),
-                      Semantics(
-                        identifier: 'corsair_replay_next_turn',
-                        child: RealmButton.quiet(
-                          key: const ValueKey('corsair_replay_next_turn'),
-                          onPressed: step < total || goesOn
-                              ? cubit.stepReplayTurn
-                              : null,
-                          child: const Text(
-                            'Turn »',
-                            semanticsLabel: 'Next Turn',
-                          ),
-                        ),
+                      NamedButton(
+                        name: 'corsair_replay_next_turn',
+                        kind: RealmButton.quiet,
+                        onPressed: step < total || goesOn
+                            ? cubit.stepReplayTurn
+                            : null,
+                        label: 'Turn »',
+                        semanticsLabel: 'Next Turn',
                       ),
                       RealmIconButton(
                         key: const ValueKey('corsair_replay_end'),
@@ -455,13 +448,11 @@ class _ImportReplayDialogState extends State<_ImportReplayDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        Semantics(
-          identifier: 'corsair_import_replay_submit',
-          child: RealmButton(
-            key: const ValueKey('corsair_import_replay_submit'),
-            onPressed: _submit,
-            child: const Text('Load Replay'),
-          ),
+        NamedButton(
+          name: 'corsair_import_replay_submit',
+          kind: RealmButton.new,
+          onPressed: _submit,
+          label: 'Load Replay',
         ),
       ],
     );

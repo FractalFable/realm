@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/services.dart';
@@ -442,14 +443,12 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
             runSpacing: 8,
             children: [
               if (onContinueSolo != null)
-                Semantics(
-                  identifier: 'corsair_continue_solo_button',
-                  child: RealmButton(
-                    key: const ValueKey('corsair_continue_solo_button'),
-                    onPressed: onContinueSolo,
-                    icon: const Icon(RealmIcons.play),
-                    child: const Text('Continue Match'),
-                  ),
+                NamedButton(
+                  name: 'corsair_continue_solo_button',
+                  kind: RealmButton.new,
+                  onPressed: onContinueSolo,
+                  icon: RealmIcons.play,
+                  label: 'Continue Match',
                 ),
               Semantics(
                 identifier: 'corsair_quick_solo_button',
@@ -468,14 +467,11 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                       ),
               ),
               if (onSoloSetup != null)
-                Semantics(
-                  identifier: 'corsair_solo_setup_button',
-                  child: RealmButton.outline(
-                    key: const ValueKey('corsair_solo_setup_button'),
-                    onPressed: onSoloSetup,
-                    icon: const Icon(RealmIcons.sliders),
-                    child: const Text('Solo Setup'),
-                  ),
+                NamedButton(
+                  name: 'corsair_solo_setup_button',
+                  onPressed: onSoloSetup,
+                  icon: RealmIcons.sliders,
+                  label: 'Solo Setup',
                 ),
             ],
           ),
@@ -488,36 +484,30 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
       links: Wrap(
         children: [
           if (decks.length > 1)
-            Semantics(
-              identifier: 'corsair_lobby_change_deck_button',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_lobby_change_deck_button'),
-                onPressed: _canChangeDeck(state)
-                    ? () => unawaited(_chooseDeck(decks, deck?.id))
-                    : null,
-                icon: const Icon(RealmIcons.arrowsLeftRight),
-                child: const Text('Change Deck'),
-              ),
+            NamedButton(
+              name: 'corsair_lobby_change_deck_button',
+              kind: RealmButton.quiet,
+              onPressed: _canChangeDeck(state)
+                  ? () => unawaited(_chooseDeck(decks, deck?.id))
+                  : null,
+              icon: RealmIcons.arrowsLeftRight,
+              label: 'Change Deck',
             ),
           if (widget.onOpenDeckBuilder != null)
-            Semantics(
-              identifier: 'corsair_lobby_deck_builder_button',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_lobby_deck_builder_button'),
-                onPressed: widget.onOpenDeckBuilder,
-                icon: const Icon(RealmIcons.cards),
-                child: const Text('Deck Builder'),
-              ),
+            NamedButton(
+              name: 'corsair_lobby_deck_builder_button',
+              kind: RealmButton.quiet,
+              onPressed: widget.onOpenDeckBuilder,
+              icon: RealmIcons.cards,
+              label: 'Deck Builder',
             ),
           if (widget.onOpenResults != null)
-            Semantics(
-              identifier: 'corsair_lobby_results_button',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_lobby_results_button'),
-                onPressed: widget.onOpenResults,
-                icon: const Icon(RealmIcons.chartBar),
-                child: const Text('Win Rates'),
-              ),
+            NamedButton(
+              name: 'corsair_lobby_results_button',
+              kind: RealmButton.quiet,
+              onPressed: widget.onOpenResults,
+              icon: RealmIcons.chartBar,
+              label: 'Win Rates',
             ),
         ],
       ),
@@ -615,14 +605,12 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
           'Playing against other people needs an account. It also gives '
           'you rooms, ranked matches, and replays.',
       children: [
-        Semantics(
-          identifier: 'corsair_lobby_sign_in_button',
-          child: RealmButton.soft(
-            key: const ValueKey('corsair_lobby_sign_in_button'),
-            onPressed: widget.onOpenSignIn,
-            icon: const Icon(RealmIcons.signIn),
-            child: const Text('Sign in to play online'),
-          ),
+        NamedButton(
+          name: 'corsair_lobby_sign_in_button',
+          kind: RealmButton.soft,
+          onPressed: widget.onOpenSignIn,
+          icon: RealmIcons.signIn,
+          label: 'Sign in to play online',
         ),
       ],
     ),

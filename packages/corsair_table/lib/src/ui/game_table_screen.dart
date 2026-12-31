@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
@@ -136,16 +137,13 @@ class GameTableScreen extends StatelessWidget {
         title: 'No Active Match',
         message: 'Start a solo, goldfish, online, or replay session to play.',
         onBack: onBack,
-        extraAction: Semantics(
-          identifier: 'corsair_import_replay_button',
-          child: RealmButton.outline(
-            key: const ValueKey('corsair_import_replay_button'),
-            onPressed: () => unawaited(
-              openImportReplayDialog(context, context.read<TableCubit>()),
-            ),
-            icon: const Icon(RealmIcons.fileArrowUp),
-            child: const Text('Import Replay JSON'),
+        extraAction: NamedButton(
+          name: 'corsair_import_replay_button',
+          onPressed: () => unawaited(
+            openImportReplayDialog(context, context.read<TableCubit>()),
           ),
+          icon: RealmIcons.fileArrowUp,
+          label: 'Import Replay JSON',
         ),
       ),
       TableConnecting(:final matchId) => _StatusPlaceholder(
