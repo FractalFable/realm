@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -680,21 +681,21 @@ class _LeaderOptionCard extends StatelessWidget {
                             RealmTag(child: Text('Power ${leader.power ?? 0}')),
                             if (packId case final pack?)
                               RealmTag(tone: .brand, child: Text(pack)),
-                            for (final keyword in leader.keywords)
-                              RealmTag(
-                                tone: .brand,
-                                child: Text(words.keyword(keyword)),
-                              ),
+                            for (final keyword in keywordsBesideText(
+                              leader,
+                              words,
+                            ))
+                              KeywordSign(keyword, style: texts.small),
                             for (final trait in traits)
                               RealmTag(child: Text(trait)),
                           ],
                         ),
                         if (effectPreview.isNotEmpty)
-                          Text(
+                          EffectText(
                             effectPreview,
+                            words: words,
                             style: texts.small.copyWith(color: colors.inkSoft),
                             maxLines: 2,
-                            overflow: .ellipsis,
                           ),
                       ],
                     ),

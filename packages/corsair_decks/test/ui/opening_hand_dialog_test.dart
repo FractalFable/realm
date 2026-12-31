@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
 import 'package:corsair_decks/corsair_decks.dart';
@@ -5,6 +6,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
+);
 
 void main() {
   final catalog = buildDefaultCorsairCatalog();
@@ -304,7 +314,7 @@ void main() {
           expect(
             find.descendant(
               of: detail,
-              matching: find.text(firstCard.effectText.trim()),
+              matching: _cardText(firstCard.effectText.trim()),
             ),
             findsOneWidget,
           );
@@ -313,7 +323,7 @@ void main() {
           expect(
             find.descendant(
               of: detail,
-              matching: find.text('Trigger: ${firstCard.triggerText.trim()}'),
+              matching: _cardText(firstCard.triggerText.trim()),
             ),
             findsOneWidget,
           );

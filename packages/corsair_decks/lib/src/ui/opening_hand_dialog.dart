@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -426,15 +427,10 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
                 ),
                 if (statParts.isNotEmpty)
                   Text(statParts.join(' • '), style: tt.small),
-                if (effect.isNotEmpty) Text(effect, style: tt.body),
+                if (effect.isNotEmpty)
+                  EffectText(effect, words: words, style: tt.body),
                 if (trigger.isNotEmpty)
-                  Text(
-                    '${words.trigger}: $trigger',
-                    style: tt.small.copyWith(
-                      color: cs.brand,
-                      fontWeight: .w600,
-                    ),
-                  ),
+                  TriggerText(trigger, words: words, style: tt.body),
                 if (effect.isEmpty && trigger.isEmpty)
                   Text(
                     'No effect text.',

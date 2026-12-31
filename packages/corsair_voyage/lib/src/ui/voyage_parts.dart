@@ -703,6 +703,8 @@ class VoyageCard extends StatelessWidget {
     required this.picture,
     super.key,
     this.captions = const [],
+    this.cardText,
+    this.words = const GameWords(),
     this.button,
   });
 
@@ -711,6 +713,12 @@ class VoyageCard extends StatelessWidget {
 
   /// What there is to say about it, one line each.
   final List<String> captions;
+
+  /// What it does that is not on its picture, below the [captions].
+  final String? cardText;
+
+  /// How the game calls things, for the [cardText].
+  final GameWords words;
 
   /// What the player can do with it.
   final Widget? button;
@@ -732,6 +740,13 @@ class VoyageCard extends StatelessWidget {
               style: context.texts.small.copyWith(color: context.colors.ink),
               textAlign: .center,
             ),
+          if (cardText case final text?)
+            EffectText(
+              text,
+              words: words,
+              style: context.texts.small.copyWith(color: context.colors.ink),
+              textAlign: .center,
+            ),
         ],
       ),
       ?button,
@@ -746,6 +761,7 @@ class VoyageOffer {
   const VoyageOffer({
     required this.id,
     required this.card,
+    required this.words,
     required this.picture,
     required this.captions,
     required this.button,
@@ -756,6 +772,9 @@ class VoyageOffer {
 
   /// What it is, with its upgrades.
   final CardDefinition card;
+
+  /// How the game calls things.
+  final GameWords words;
 
   /// How it looks.
   final Widget picture;
@@ -788,7 +807,9 @@ class VoyageOffers extends StatelessWidget {
                 VoyageCard(
                   key: offer._key,
                   picture: offer.picture,
-                  captions: [...offer.captions, ?upgradesText(offer.card)],
+                  captions: offer.captions,
+                  cardText: upgradesText(offer.card),
+                  words: offer.words,
                   button: offer.button,
                 ),
             ],
@@ -816,7 +837,7 @@ class _OfferRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final VoyageOffer(:card, :picture, :captions, :button) = offer;
+    final VoyageOffer(:card, :words, :picture, :captions, :button) = offer;
     final texts = context.texts;
     final small = texts.small.copyWith(color: context.colors.ink);
     // On its own, so that a long text before it does not cut it off.
@@ -843,13 +864,14 @@ class _OfferRow extends StatelessWidget {
                     Text(card.nameWithId, style: texts.label),
                     // The whole text is on the large card, which a tap opens.
                     if (printed.isNotEmpty)
-                      Text(
+                      EffectText(
                         printed,
+                        words: words,
                         style: small,
                         maxLines: 4,
-                        overflow: .ellipsis,
                       ),
-                    if (added.isNotEmpty) Text(added, style: small),
+                    if (added.isNotEmpty)
+                      EffectText(added, words: words, style: small),
                     if (captions.isNotEmpty)
                       Text(captions.join(' · '), style: texts.small),
                   ],

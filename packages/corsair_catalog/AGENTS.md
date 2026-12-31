@@ -1,7 +1,7 @@
 # packages/corsair_catalog
 
 - **Purpose**: Card pack loader, searchable/filterable catalog state (`CatalogCubit`), and zero-IP geometric card frame and inspector UI widgets for Corsair.
-- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`. Never import sibling `corsair_<feature>` packages.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`. Never import sibling `corsair_<feature>` packages.
 - **Public API**: `lib/corsair_catalog.dart`. The app adds what belongs to other features to `CatalogScreen` through `headerAction` and `cardActions`.
 - **Commands**: `dart format packages/corsair_catalog`, `dart analyze --fatal-infos packages/corsair_catalog`, `(cd packages/corsair_catalog && flutter test --reporter=failures-only)`, `./scripts/check.sh --quiet packages/corsair_catalog`.
 - **Invariants**:

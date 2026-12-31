@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:flutter/gestures.dart';
@@ -6,6 +7,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
+);
 
 void main() {
   CardDefinition fullCard({
@@ -191,11 +201,15 @@ void main() {
         'Harbor Vanguard',
         'EX-001 • Character',
         'Counter +1000',
-        'Draw 1 card when this Character enters play.',
-        '[Trigger] Draw 1 card.',
         '1/4',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
+      }
+      for (final text in [
+        'Draw 1 card when this Character enters play.',
+        '[Trigger] Draw 1 card.',
+      ]) {
+        expect(_cardText(text), findsOneWidget, reason: text);
       }
       expect(
         find.descendant(
@@ -221,7 +235,7 @@ void main() {
         count: 0,
         maxCopies: 4,
       );
-      expect(find.text('[Trigger] Recover 1 Life.'), findsOneWidget);
+      expect(_cardText('[Trigger] Recover 1 Life.'), findsOneWidget);
     });
 
     testWidgets('shows all of the picture, in the shape of a card', (
@@ -393,7 +407,14 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       final details = find.byKey(const ValueKey('corsair_decks_card_details'));
-      for (final text in ['Vanguard', 'Fleet', '[Trigger] Draw 1 card.']) {
+      expect(
+        find.descendant(
+          of: details,
+          matching: _cardText('[Trigger] Draw 1 card.'),
+        ),
+        findsOneWidget,
+      );
+      for (final text in ['Vanguard', 'Fleet']) {
         expect(
           find.descendant(of: details, matching: find.text(text)),
           findsOneWidget,

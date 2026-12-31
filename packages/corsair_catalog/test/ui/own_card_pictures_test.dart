@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
@@ -12,6 +13,15 @@ import 'package:realm_ui/realm_ui.dart';
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9'
   'awAAAABJRU5ErkJggg==',
+);
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
 );
 
 void main() {
@@ -90,12 +100,12 @@ void main() {
     await open(tester, _png, CardDetailSheet(card: better, catalog: catalog));
     for (final text in [
       if (card.effectText.isNotEmpty) card.effectText,
-      for (final upgrade in upgrades) ...[
-        'Upgrade: ${upgrade.name}',
-        upgrade.text,
-      ],
+      for (final upgrade in upgrades) upgrade.text,
     ]) {
-      expect(find.text(text), findsOneWidget, reason: text);
+      expect(_cardText(text), findsOneWidget, reason: text);
+    }
+    for (final upgrade in upgrades) {
+      expect(find.text('Upgrade: ${upgrade.name}'), findsOneWidget);
     }
   });
 
@@ -144,6 +154,6 @@ void main() {
     await open(tester, _png, tile(other));
     expect(find.text(other.name), findsOneWidget);
     expect(find.textContaining(other.printedId), findsOneWidget);
-    expect(find.text(other.effectText), findsOneWidget);
+    expect(_cardText(other.effectText), findsOneWidget);
   });
 }

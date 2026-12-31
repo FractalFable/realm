@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -100,7 +101,7 @@ class _DrawnCard extends StatelessWidget {
         if (card.colors.contains(color)) cardColorAccent(color, brightness),
     ];
     final effect = card.effectText.trim();
-    final trigger = deckTriggerLine(card, words);
+    final trigger = triggerLine(card, words);
     final number = card.cost ?? card.life;
     return ColoredBox(
       color: colors.surface,
@@ -170,18 +171,18 @@ class _DrawnCard extends StatelessWidget {
                             style: texts.tiny,
                           ),
                         if (effect.isNotEmpty)
-                          Text(
+                          EffectText(
                             effect,
+                            words: words,
                             style: texts.tiny,
                             maxLines: 5,
-                            overflow: .ellipsis,
                           ),
                         if (trigger.isNotEmpty)
-                          Text(
+                          EffectText(
                             trigger,
-                            style: texts.tiny.copyWith(color: colors.ember),
+                            words: words,
+                            style: texts.tiny,
                             maxLines: 2,
-                            overflow: .ellipsis,
                           ),
                       ],
                     ],
@@ -194,13 +195,4 @@ class _DrawnCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What the trigger of [card] does, with the word for it in front, or nothing.
-String deckTriggerLine(CardDefinition card, GameWords words) {
-  final text = card.triggerText.trim();
-  final label = '[${words.trigger}]';
-  return text.isEmpty || text.toLowerCase().startsWith(label.toLowerCase())
-      ? text
-      : '$label $text';
 }

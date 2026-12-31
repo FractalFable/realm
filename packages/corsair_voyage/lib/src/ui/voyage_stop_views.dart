@@ -37,6 +37,7 @@ abstract class _StopView extends StatelessWidget {
     return VoyageOffer(
       id: id,
       card: card,
+      words: engine.base.words,
       picture: cardBuilder(card),
       captions: [
         if (engine.isCustom(id)) 'Rare: only on voyages',
@@ -446,10 +447,9 @@ class VoyageNewsView extends _StopView {
                   VoyageCard(
                     key: ValueKey('corsair_voyage_news_$id'),
                     picture: cardBuilder(engine.cardIn(run, id)),
-                    captions: [
-                      counted(run.deck[id] ?? 0, 'copy', 'copies'),
-                      ?upgradesText(engine.cardIn(run, id)),
-                    ],
+                    captions: [counted(run.deck[id] ?? 0, 'copy', 'copies')],
+                    cardText: upgradesText(engine.cardIn(run, id)),
+                    words: engine.base.words,
                   ),
               ],
             ),
