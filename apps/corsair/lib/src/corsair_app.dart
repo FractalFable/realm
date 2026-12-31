@@ -2047,10 +2047,11 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     required bool resume,
     required Future<void> Function() start,
   }) async {
-    if (resume && await table.resumeLocalMatch(mode)) {
-      return;
-    }
-    if (!table.isClosed && mounted) {
+    // Asked before, because the answer of the other call comes only after the
+    // first frame, which would show a table without a match.
+    if (resume && table.canResumeLocalMatch(mode)) {
+      await table.resumeLocalMatch(mode);
+    } else {
       await start();
     }
   }
