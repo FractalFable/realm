@@ -6,7 +6,7 @@ The rules are in `corsair_core`, the screens in a package for each mode.
 
 ## Arena
 
-- **Arena (`src/arena/`)**: the rules of the solo mode in which a player drafts a deck. `ArenaEngine` turns one `ArenaRun` into the next, like `VoyageEngine`: a step that is not possible returns the same run, and all chance follows from its seed. `take` does an `ArenaStep`, which is a step as JSON, for the server.
+- **Arena (`src/arena/`)**: the rules of the solo mode in which a player drafts a deck. `ArenaEngine` turns one `ArenaRun` into the next, like `VoyageEngine`: a step that is not possible returns the same run, and all chance follows from its seed. `take` does an `ArenaStep`, which is a step as JSON, for the server. Cards of which nothing can work with the chosen Leader (`isDeadWith`, read from the scripts) are never on offer, for players and bots alike.
   - One of 3 Leaders, then one of 3 cards again and again, 2 copies each, until the deck is full. The deck always follows the normal rules. The first offer and every eighth after it are rare, and others sometimes.
   - `CardDefinition.rarity` comes from the card pack and is optional. If no card of a Leader has one, the quarter with the most `DeckForge.worth` counts as rare. Promos have none and count as normal.
   - A run ends after 7 wins or 3 losses. A win brings 1 rare offer to trade 2 copies for, and a loss 3 offers. Opponents draft by the same rules (`choiceIn`), better with each win, and `planning` plays them all.
