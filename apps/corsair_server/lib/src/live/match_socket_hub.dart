@@ -261,7 +261,7 @@ class MatchSocketHub(
     }
 
     _send(peer, MatchLooksMessage(looks: room.looks));
-    _send(peer, _snapshotFor(match, room, viewer));
+    _send(peer, _snapshotFor(match, room, viewer, withDeck: true));
     for (final seat in PlayerSeat.values) {
       if (room.graceLeft(seat, clock().toUtc()) case final left?) {
         _send(peer, _awayFor(seat, left));
@@ -365,7 +365,7 @@ class MatchSocketHub(
         _send(peer, const MatchPongMessage());
       case RequestResyncMessage():
         final latest = await _matches.loadMatch(match.meta.id) ?? match;
-        _send(peer, _snapshotFor(latest, room, peer.viewer));
+        _send(peer, _snapshotFor(latest, room, peer.viewer, withDeck: true));
         if (latest.state.isGameOver) {
           _announceRematch(latest, room);
         }
@@ -701,8 +701,9 @@ class MatchSocketHub(
   MatchSnapshotMessage _snapshotFor(
     ActiveMatch match,
     _MatchRoom room,
-    ViewerRole viewer,
-  ) => MatchSnapshotMessage(
+    ViewerRole viewer, {
+    bool withDeck = false,
+  }) => MatchSnapshotMessage(
     state: projectGameState(match.state, viewer),
     p1Handle: match.p1Handle,
     p2Handle: match.p2Handle,
@@ -718,6 +719,13 @@ class MatchSocketHub(
     },
     allowsCoach: _allowsCoach(match),
     coachedSeats: match.meta.coachedSeats,
+    ownDeck: withDeck
+        ? switch (viewer.seat) {
+            .p1 => match.meta.p1Deck,
+            .p2 => match.meta.p2Deck,
+            null => null,
+          }
+        : null,
   );
 
   void _broadcastSnapshots(ActiveMatch match, _MatchRoom room) {

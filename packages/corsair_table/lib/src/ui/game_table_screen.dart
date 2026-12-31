@@ -33,6 +33,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'coach.dart';
+import 'deck_dialog.dart';
 import 'edge_shapes.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
@@ -544,6 +545,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         const SingleActivator(LogicalKeyboardKey.keyA, includeRepeats: false):
             _onAllEnergyShortcut,
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyD, includeRepeats: false):
+            _onDeckShortcut,
         const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
         const SingleActivator(LogicalKeyboardKey.keyF, includeRepeats: false):
             _onWatchViewShortcut,
@@ -1389,6 +1392,11 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     unawaited(_toggleActionLog());
   }
 
+  void _onDeckShortcut() {
+    if (_isTextInputFocused()) return;
+    deckOpener(context, widget.active)?.call();
+  }
+
   void _onMarkShortcut() {
     if (_isTextInputFocused()) return;
     markMoment(context, context.read<TableCubit>());
@@ -2146,6 +2154,8 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ),
     );
+    // The opponent's stays closed.
+    final onOpenDeck = isBottom ? deckOpener(context, active) : null;
     final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
     final topOfTrash = catalog[board.trash.lastOrNull?.cardId ?? ''];
     final trash = CardPile(
@@ -2172,13 +2182,19 @@ class _BoardZoneSection extends StatelessWidget {
     final piles = [
       EffectAnchor(
         place: .deck(seat),
-        child: CardPile(
-          label: 'Deck',
-          words: words,
-          isMine: isBottom,
-          count: board.deckCount,
-          width: sideWidth,
-          height: pileHeight,
+        child: Semantics(
+          identifier: onOpenDeck == null ? null : 'corsair_deck_pile',
+          tooltip: onOpenDeck == null ? null : 'Look through the deck',
+          child: CardPile(
+            key: ValueKey('corsair_deck_${seat.name}'),
+            label: 'Deck',
+            words: words,
+            isMine: isBottom,
+            count: board.deckCount,
+            width: sideWidth,
+            height: pileHeight,
+            onPressed: onOpenDeck,
+          ),
         ),
       ),
       EffectAnchor(

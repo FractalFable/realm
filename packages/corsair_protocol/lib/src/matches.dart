@@ -588,6 +588,12 @@ sealed class MatchServerMessage {
             for (final seat in (json['coachedSeats'] as List<Object?>?) ?? [])
               PlayerSeat.fromName(seat! as String),
           },
+          ownDeck: switch (json['ownDeck']) {
+            final Map<Object?, Object?> deck => DeckList.fromJson(
+              Map<String, Object?>.from(deck),
+            ),
+            _ => null,
+          },
         ),
         'coach' => CoachAnswerMessage(
           sequence: json['sequence']! as int,
@@ -661,6 +667,11 @@ final class const MatchSnapshotMessage({
 
   /// Who has asked it so far.
   final Set<PlayerSeat> coachedSeats = const {},
+
+  /// The deck of the player who gets this, and never that of anybody else. It
+  /// stays the same for the whole match, so only the first snapshot of a
+  /// connection and the answer to a [RequestResyncMessage] have it.
+  final DeckList? ownDeck,
 }) extends MatchServerMessage {
   @override
   Map<String, Object?> toJson() => {
@@ -674,6 +685,7 @@ final class const MatchSnapshotMessage({
     if (allowsCoach) 'allowsCoach': true,
     if (coachedSeats.isNotEmpty)
       'coachedSeats': [for (final seat in coachedSeats) seat.name],
+    'ownDeck': ?ownDeck?.toJson(),
   };
 }
 

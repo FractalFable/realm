@@ -553,6 +553,7 @@ Future<void> showShortcutsHelpDialog(
           'Take ${catalog.words.energy} or put it back, over the pool or your '
               'cards',
         ),
+      ('D', 'Look through your deck'),
       ('L', 'Toggle Action Log'),
       ('M', 'Set a checkpoint'),
       ('Esc', 'Unselect, like a right-click or a click beside the cards'),
