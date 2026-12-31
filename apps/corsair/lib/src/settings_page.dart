@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'app_window.dart';
+import 'updates/app_updates.dart';
 
 /// Opens everything that the player can set for this device. Each change counts
 /// at once. [catalog] has the words for the keyboard shortcuts.
@@ -146,6 +147,15 @@ class const _SettingsPage({
               subtitle: 'Decks, matches, and progress on this device',
               icon: RealmIcons.save,
               onPressed: () => onOpen(context),
+            ),
+          if (AppUpdatesScope.maybeOf(context)?.saveWindowsApp case final save?)
+            _Link(
+              id: 'corsair_settings_windows_app',
+              title: 'Get the app for Windows',
+              subtitle: 'In a window of its own. It updates itself',
+              icon: RealmIcons.save,
+              opensPage: false,
+              onPressed: save,
             ),
           // A phone has no keyboard.
           if (MediaQuery.sizeOf(context).width >= 600)

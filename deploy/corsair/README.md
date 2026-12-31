@@ -49,7 +49,7 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
   1. **Self-hosted (recommended, no CSP change)**: place files in `branding/`, run `chmod -R a+rX branding`, and point your pack's `imageBaseUrl` at `https://<DOMAIN>/branding/`. Only players who are signed in can open what is in there.
   2. **External artwork host**: if `CORSAIR_CARD_PACK_URL` references card images on a separate HTTPS CDN (for example `https://cards.example.com`), use a `Caddyfile` of your own. Updates leave it alone, so after each update, run the first command again and compare the two.
      ```bash
-     docker run --rm "$(docker compose config --images | grep caddy)" cat /etc/caddy/Caddyfile > Caddyfile.new \
+     docker run --rm "$(docker compose config --images | grep caddy | head -n 1)" cat /etc/caddy/Caddyfile > Caddyfile.new \
        && cp -n Caddyfile.new Caddyfile
      ```
      A `Caddyfile` that was there already, such as the one of a clone, is kept: compare the two, and replace it with the new one if you never changed it. Append that exact origin to `img-src` in it. Never use `*`.
@@ -63,13 +63,23 @@ Settings live in `.env` (non-secret) and `secrets/` (mounted into containers und
          volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
      ```
 
+### The app for Windows
+
+Players on Windows can have Corsair in a window of its own: **Settings → More → Get the app for Windows**, or `https://<DOMAIN>/windows/Corsair.exe`. They open that file once. It installs itself without an administrator, knows this server, and from then on gets each new version from here.
+
+- The service `windows_app` looks for a new version every 10 minutes and takes the newest that is not newer than this server. So nobody has to do anything for it, and after an update of the server the app follows by itself, about half an hour later if the server was built right after a change. `docker compose logs windows_app` says which version players get.
+- The source keeps the last 30 versions. A server that is older than all of them offers none until its next update. One that has an app already keeps it.
+- `CORSAIR_WINDOWS_APP_URL` in `.env` says where it comes from. Leave it empty to offer none. The files are signed there, and an app refuses what is not, even from this server ([Git Workflow](../../docs/GIT_WORKFLOW.md#windows-app)). An app with changes of your own needs a fork with its own key.
+- Windows warns about a program that it does not know: **More info → Run anyway**. Only a certificate that costs money prevents that.
+- If you use a `Caddyfile` of your own, add the part for `/windows/` from the new one.
+
 ### Who can get in
 
 With `CORSAIR_REGISTRATION_MODE=inviteOnly`, only the people you send an invite link. Set it before the first start, because accounts that were made while it was `open` stay.
 
 These parts answer everyone, because the app needs them before anybody is signed in:
 
-- the files of the web app, without your cards and pictures,
+- the files of the web app and of the app for Windows, without your cards and pictures,
 - the name, the color, and the public settings of the server (`/api/v1/bootstrap`, `/api/v1/manifest.json`, `/api/v1/corsair/config`),
 - signing in, and the forms behind the links for an invite, a new password, and the first admin. Without a valid link, the forms do nothing.
 

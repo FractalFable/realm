@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair/src/app_window.dart';
 import 'package:corsair/src/corsair_app.dart';
+import 'package:corsair/src/updates/app_updates.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,21 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
+
+/// A page of a server that has the app for Windows.
+class _Page extends AppUpdates {
+  int saved = 0;
+
+  @override
+  void Function()? get saveWindowsApp =>
+      () => saved++;
+
+  @override
+  Future<bool> fetch() async => false;
+
+  @override
+  Future<void> restart() async {}
+}
 
 Finder _key(String name) => find.byKey(ValueKey('corsair_$name'));
 
@@ -44,6 +60,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     AppWindow? window,
+    AppUpdates? updates,
     Size size = const Size(1920, 1080),
     double textScale = 1,
     Brightness brightness = .light,
@@ -56,12 +73,15 @@ void main() {
     await tester.pumpWidget(
       AppWindowScope(
         window: window,
-        child: CorsairApp(
-          brightness: brightness,
-          dependencies: CorsairDependencies.offline(
-            catalogRepository: const FakeCatalogRepository(),
-            storage: storage,
-            branding: AppBranding(name: 'Example', primaryColorArgb: color),
+        child: AppUpdatesScope(
+          updates: updates,
+          child: CorsairApp(
+            brightness: brightness,
+            dependencies: CorsairDependencies.offline(
+              catalogRepository: const FakeCatalogRepository(),
+              storage: storage,
+              branding: AppBranding(name: 'Example', primaryColorArgb: color),
+            ),
           ),
         ),
       ),
@@ -181,6 +201,22 @@ void main() {
     expect(_key('settings_fullscreen'), findsNothing);
     expect(_key('settings_quit'), findsNothing);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('a page offers the app for Windows if its server has it', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'settings_button');
+    expect(_key('settings_windows_app'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    final page = _Page();
+    addTearDown(page.dispose);
+    await open(tester, updates: page);
+    await tap(tester, 'settings_button');
+    await tap(tester, 'settings_windows_app');
+    expect(page.saved, 1);
   });
 
   testWidgets('each choice has its own switch for one tap', (tester) async {
