@@ -691,6 +691,11 @@ final class SelectTargetsPrompt extends PendingPrompt {
   };
 }
 
+/// Whether [prompt] only asks where a Character is to lie, which makes no
+/// difference to anything.
+bool asksForSpot(PendingPrompt? prompt) =>
+    prompt is ChooseOptionPrompt && prompt.spots != null;
+
 /// Player picks one of several things that an ability can do.
 @immutable
 final class const ChooseOptionPrompt({
@@ -716,6 +721,11 @@ final class const ChooseOptionPrompt({
   /// that many, or goes there. [labels] do not name it, so clients have to show
   /// which one it is.
   final String? targetId,
+
+  /// If this asks where the Character [targetId] is to lie, which an effect has
+  /// just played: the spot behind each of [labels]. The last one is where it is
+  /// now. See [BoardView.characterSpots].
+  final List<int>? spots,
 }) extends PendingPrompt {
   @override
   Map<String, Object?> toJson() => {
@@ -727,6 +737,7 @@ final class const ChooseOptionPrompt({
     'labels': labels,
     if (howMany) 'howMany': true,
     if (targetId != null) 'targetId': targetId,
+    'spots': ?spots,
   };
 }
 
@@ -1072,6 +1083,20 @@ class PlayerBoardState implements BoardView {
       leader.attachedEnergy +
       characters.fold<int>(0, (sum, c) => sum + c.attachedEnergy);
 
+  /// This board with the Character [instanceId] on [spot]. One that lies there
+  /// takes its spot instead.
+  PlayerBoardState moved(String instanceId, int spot) {
+    final index = characters.indexWhere((c) => c.instanceId == instanceId);
+    if (index < 0) return this;
+    final before = characterSpots[index];
+    return copyWith(
+      characterSpots: List.unmodifiable([
+        for (final other in characterSpots)
+          if (other == before) spot else if (other == spot) before else other,
+      ]),
+    );
+  }
+
   /// Returns an updated copy of this board state. Of the [characters], a new
   /// one lies on [newSpot], or on the first free spot.
   ///
@@ -1081,6 +1106,7 @@ class PlayerBoardState implements BoardView {
     CardInstance? leader,
     List<CardInstance>? characters,
     int? newSpot,
+    List<int>? characterSpots,
     CardInstance? stage,
     bool clearStage = false,
     int? activeEnergy,
@@ -1096,10 +1122,10 @@ class PlayerBoardState implements BoardView {
     leader: leader ?? this.leader,
     characters: _frozenOr(characters, this.characters),
     characterSpots: characters == null
-        ? characterSpots
+        ? characterSpots ?? this.characterSpots
         : _spotsAfter(
             this.characters,
-            characterSpots,
+            this.characterSpots,
             characters,
             chosen: newSpot,
           ),
@@ -1631,6 +1657,8 @@ class GameState implements MatchView {
     this.moved = 0,
     this.abilitySteps = 0,
     this.choosers = const {},
+    this.choosersPlace = false,
+    this.unplaced = const [],
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -1673,6 +1701,8 @@ class GameState implements MatchView {
     required this.moved,
     required this.abilitySteps,
     required this.choosers,
+    required this.choosersPlace,
+    required this.unplaced,
     required this.rngState,
     required this.sequence,
     required this.winner,
@@ -1770,6 +1800,14 @@ class GameState implements MatchView {
   /// `MatchTerms.choosers`.
   final Set<PlayerSeat> choosers;
 
+  /// Whether [choosers] are asked for the spot of a Character that an effect
+  /// plays. See `MatchTerms.choosersPlace`.
+  final bool choosersPlace;
+
+  /// The Characters that effects have played for [choosers], who have not been
+  /// asked for their spots yet.
+  final List<String> unplaced;
+
   /// Deterministic 32-bit PRNG state for subsequent shuffles.
   final int rngState;
 
@@ -1835,6 +1873,8 @@ class GameState implements MatchView {
     int? moved,
     int? abilitySteps,
     Set<PlayerSeat>? choosers,
+    bool? choosersPlace,
+    List<String>? unplaced,
     int? rngState,
     int? sequence,
     PlayerSeat? winner,
@@ -1868,6 +1908,8 @@ class GameState implements MatchView {
     moved: moved ?? this.moved,
     abilitySteps: abilitySteps ?? this.abilitySteps,
     choosers: choosers ?? this.choosers,
+    choosersPlace: choosersPlace ?? this.choosersPlace,
+    unplaced: _frozenOr(unplaced, this.unplaced),
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
     winner: winner ?? this.winner,

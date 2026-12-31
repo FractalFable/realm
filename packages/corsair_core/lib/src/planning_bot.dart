@@ -649,6 +649,10 @@ class PlanningBot {
   PlannedMove decide(GameState state, PlayerSeat seat) {
     _meet(state);
     final all = _engine.legalActions(state, seat);
+    // Where a Character lies changes nothing.
+    if (asksForSpot(state.pendingPrompt)) {
+      return PlannedMove([all.last], const [0], why: .onlyMove);
+    }
     final legal = _isFree
         ? freeMoves(all, state, catalog)
         : _policy.withoutWaste(all, state, seat);

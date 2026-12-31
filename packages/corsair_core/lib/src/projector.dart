@@ -299,6 +299,7 @@ sealed class ProjectedPrompt {
           ],
           howMany: json['howMany'] == true,
           targetId: json['targetId'] as String?,
+          spots: (json['spots'] as List<Object?>?)?.cast<int>(),
         ),
       ),
       'arrangeCards' => VisiblePrompt(

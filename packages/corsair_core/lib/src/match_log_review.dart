@@ -136,6 +136,7 @@ class const MatchLogReview(final CardCatalog catalog) {
       for (final (i, entry) in log.record.actions.indexed)
         if (i + 1 < known &&
             people.contains(entry.actor) &&
+            !asksForSpot(states[i].pendingPrompt) &&
             engine.legalActions(states[i], entry.actor).length > 1)
           if (bot.chooseAction(states[i], entry.actor) case final other
               when move(other) != move(entry.action))

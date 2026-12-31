@@ -2136,7 +2136,7 @@ class TableCubit extends Cubit<TableState> {
     final played = terms.withChoosers({
       _localSeat,
       if (mode == .bothSides) _localSeat.opponent,
-    });
+    }, place: true);
     final created = _engine.createMatch(
       matchId: matchId,
       p1Deck: playerDeck,

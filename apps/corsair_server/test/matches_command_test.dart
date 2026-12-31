@@ -50,6 +50,13 @@ void main() {
       allowCoach: true,
       startedAt: DateTime.utc(2026),
     )).valueOrNull!;
+    // People play both sides, so the match asks both of them.
+    final terms = MatchTerms(
+      choosers: PlayerSeat.values.toSet(),
+      choosersPlace: true,
+    );
+    expect(row.terms, terms);
+    expect((await matches.findById(row.id))!.terms, terms);
     final catalog = buildDefaultCorsairCatalog();
     final engine = GameEngine(catalog);
     var state = engine

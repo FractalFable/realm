@@ -27,6 +27,35 @@ void main() {
         {'kind': 'playCard', 'target': at('hand'), 'maxTargets': 1},
       ],
     ),
+    card(
+      'TWO',
+      effects: [
+        {
+          'kind': 'playCard',
+          'target': at('hand'),
+          'minTargets': 2,
+          'maxTargets': 2,
+        },
+      ],
+    ),
+    card(
+      'LAST',
+      effects: [
+        {'kind': 'playFromTrash', 'maxCost': 9},
+      ],
+      ability: {'trigger': 'onKO'},
+    ),
+    card(
+      'LIFE',
+      effects: [
+        {
+          'kind': 'playCard',
+          'target': at('trash', 'self', {'onlySelf': true}),
+          'minTargets': 1,
+        },
+      ],
+      ability: {'trigger': 'lifeTrigger'},
+    ),
   ]);
 
   /// The ID of the Character on each of the five spots.
@@ -151,5 +180,196 @@ void main() {
     expect((read as PlayCardAction).spot, 3);
     const without = PlayCardAction(handInstanceId: 'h_new');
     expect(without.toJson().containsKey('spot'), isFalse);
+  });
+
+  group('a player is asked for the spot when an effect plays a Character', () {
+    GameState choosing(GameState state, [Set<PlayerSeat> who = const {.p1}]) =>
+        state.copyWith(choosers: who, choosersPlace: true);
+
+    ChooseOptionPrompt asked(GameState state) =>
+        state.pendingPrompt! as ChooseOptionPrompt;
+
+    GameState answer(GameState state, int spot) {
+      final spots = asked(state).spots!;
+      return match.act(
+        state,
+        ChooseOptionAction(spots.indexOf(spot), spot: spot),
+      );
+    }
+
+    /// `h_call` on the second spot has just played `h_new`.
+    GameState called([Set<PlayerSeat> who = const {.p1}]) {
+      final state = playTo(
+        choosing(match.state(mine: ['PLAIN'], hand: ['CALL', 'NEW']), who),
+        'call',
+        1,
+      );
+      final used = match.use(state, 'h_call');
+      return used.pendingPrompt is SelectTargetsPrompt
+          ? match.choose(used, ['h_new'])
+          : used;
+    }
+
+    test('from the hand, with where it is now as the last answer', () {
+      final state = called();
+      expect(asked(state).player, PlayerSeat.p1);
+      expect(asked(state).targetId, 'h_new');
+      expect(asked(state).spots, [3, 4, 2]);
+      expect(asked(state).labels, ['Place 4', 'Place 5', 'Place 3']);
+      expect(
+        match.engine.legalActions(state, .p1).map((a) => a.toJson()['spot']),
+        [3, 4, 2],
+      );
+      final moved = answer(state, 4);
+      expect(spots(moved.p1), ['plain', 'h_call', null, null, 'h_new']);
+      expect(moved.pendingPrompt, isNull);
+      expect(idsOf(moved.p1.characters), ['plain', 'h_call', 'h_new']);
+      expect(spots(answer(state, 2).p1), [
+        'plain',
+        'h_call',
+        'h_new',
+        null,
+        null,
+      ]);
+      // An app that does not know spots only sends the index.
+      final old = match.act(state, const ChooseOptionAction(0));
+      expect(spots(old.p1), ['plain', 'h_call', null, 'h_new', null]);
+      expect(
+        match.engine
+            .applyAction(state, .p1, const ChooseOptionAction(0, spot: 2))
+            .isOk,
+        isFalse,
+      );
+    });
+
+    test('but no bot is', () {
+      final state = called(const {});
+      expect(state.pendingPrompt, isNull);
+      expect(state.unplaced, isEmpty);
+      expect(called(const {.p2}).pendingPrompt, isNull);
+    });
+
+    test('from a life trigger, in the turn of the opponent', () {
+      var state = choosing(
+        match.state(mine: ['PLAIN'], theirLife: ['LIFE', 'PLAIN']),
+        {.p2},
+      );
+      state = match.letThrough(match.attack(state, 'p1_leader', 'p2_leader'));
+      state = match.act(
+        state,
+        const ResolveLifeTriggerAction(activateTrigger: true),
+      );
+      expect(asked(state).player, PlayerSeat.p2);
+      expect(asked(state).spots, [1, 2, 3, 4, 0]);
+      state = answer(state, 3);
+      expect(spots(state.p2), [null, null, null, 'l_life', null]);
+      expect(state.battle, isNull);
+      expect(state.waitsFor, PlayerSeat.p1);
+    });
+
+    test('from the trash, by a Character that is K.O.', () {
+      var state = choosing(match.state(mine: ['LAST', 'KO'], trash: ['PLAIN']));
+      state = match.choose(match.use(state, 'ko'), ['last']);
+      if (state.pendingPrompt is SelectTargetsPrompt) {
+        state = match.choose(state, ['t_plain']);
+      }
+      expect(asked(state).targetId, 't_plain');
+      state = answer(state, 3);
+      expect(spots(state.p1), [null, 'ko', null, 't_plain', null]);
+    });
+
+    test('for each of several, which can change places', () {
+      var state = choosing(match.state(mine: ['TWO'], hand: ['NEW', 'ALSO']));
+      state = match.use(state, 'two');
+      if (state.pendingPrompt is SelectTargetsPrompt) {
+        state = match.choose(state, ['h_new', 'h_also']);
+      }
+      expect(spots(state.p1), ['two', 'h_new', 'h_also', null, null]);
+      expect(asked(state).targetId, 'h_new');
+      state = answer(state, 2);
+      expect(spots(state.p1), ['two', 'h_also', 'h_new', null, null]);
+      expect(asked(state).targetId, 'h_also');
+      // The first one has its place now.
+      expect(asked(state).spots, [3, 4, 1]);
+      state = answer(state, 1);
+      expect(state.pendingPrompt, isNull);
+    });
+
+    test('unless only one is free', () {
+      final state = match.use(
+        choosing(
+          match.state(mine: ['PLAIN', 'PLAIN', 'PLAIN', 'CALL'], hand: ['NEW']),
+        ),
+        'call',
+      );
+      final done = state.pendingPrompt is SelectTargetsPrompt
+          ? match.choose(state, ['h_new'])
+          : state;
+      expect(done.pendingPrompt, isNull);
+      expect(done.p1.characters, hasLength(5));
+    });
+
+    test('who sees it, also through JSON', () {
+      ProjectedPrompt? seen(ViewerRole viewer) => ProjectedGameState.fromJson(
+        jsonDecode(jsonEncode(projectGameState(called(), viewer).toJson()))
+            as Map<String, Object?>,
+      ).pendingPrompt;
+      final own = (seen(.p1)! as VisiblePrompt).prompt as ChooseOptionPrompt;
+      expect(own.spots, [3, 4, 2]);
+      expect(seen(.p2), isA<WaitingOnOpponentPrompt>());
+    });
+
+    test('but not in a match from before that question', () {
+      final state = playTo(
+        match
+            .state(mine: ['PLAIN'], hand: ['CALL', 'NEW'])
+            .copyWith(choosers: const {.p1}),
+        'call',
+        1,
+      );
+      final done = match.choose(match.use(state, 'h_call'), ['h_new']);
+      expect(done.pendingPrompt, isNull);
+      expect(spots(done.p1), ['plain', 'h_call', 'h_new', null, null]);
+
+      const old = MatchTerms(choosers: {.p1});
+      final asks = old.withChoosers(const {.p1}, place: true);
+      for (final terms in [old, asks]) {
+        final json = jsonDecode(jsonEncode(terms.toJson()));
+        expect(MatchTerms.fromJson(json as Map<String, Object?>), terms);
+        expect(terms.isFair, isTrue);
+      }
+      expect(old.toJson().keys, ['choosers']);
+      expect(asks, isNot(old));
+    });
+
+    test('and each answer replays as it was given', () {
+      final state = called();
+      for (final action in const [
+        ChooseOptionAction(1),
+        ChooseOptionAction(1, spot: 4),
+        ConcedeAction(),
+      ]) {
+        final live = match.act(state, action);
+        final again = match.engine
+            .replayAction(state, .p1, action)
+            .valueOrNull!;
+        expect(matchChecksum(again), matchChecksum(live));
+        expect(again.p1.characterSpots, live.p1.characterSpots);
+      }
+    });
+
+    test('a bot in the place of a player keeps the spot', () {
+      for (final difficulty in BotDifficulty.values) {
+        final action = SoloBot(
+          match.catalog,
+          difficulty: difficulty,
+        ).chooseAction(called(), .p1);
+        expect((action as ChooseOptionAction).spot, 2, reason: '$difficulty');
+      }
+    });
+
+    test('nobody gets advice about it', () {
+      expect(MatchCoach(match.catalog).advise(called(), .p1), isNull);
+    });
   });
 }

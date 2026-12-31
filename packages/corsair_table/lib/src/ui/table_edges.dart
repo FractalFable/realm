@@ -37,6 +37,7 @@ _MainAction _mainActionOf(
       asked.abilityId,
       asked.remainingEffects.length,
     ),
+    ChooseOptionPrompt(:final targetId, spots: _?) => targetId,
     _ => state.battle?.attackerInstanceId,
   };
   _MainAction pass(String id, String label, IconData icon, GameAction action) =>
@@ -56,6 +57,14 @@ _MainAction _mainActionOf(
         'Skip',
         RealmIcons.skipForward,
         SelectTargetsAction(targetInstanceIds: const []),
+      );
+    }
+    if (_placedIn(active) case final placed?) {
+      return pass(
+        'corsair_keep_spot',
+        _keepSpot,
+        RealmIcons.check,
+        _keptSpot(placed),
       );
     }
     if (asked is ConfirmAbilityPrompt && asked.canRefuseAny) {

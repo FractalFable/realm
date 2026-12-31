@@ -161,7 +161,9 @@ CREATE TABLE matches (
   p1_coached boolean NOT NULL DEFAULT false,
   p2_coached boolean NOT NULL DEFAULT false,
   -- Whether players choose a target themselves even if only one fits.
-  players_choose boolean NOT NULL DEFAULT false
+  players_choose boolean NOT NULL DEFAULT false,
+  -- Whether they choose where a Character goes that an effect plays.
+  players_place boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

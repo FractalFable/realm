@@ -177,6 +177,9 @@ class MatchCoach {
   );
 
   CoachAdvice? _advise(GameState state, PlayerSeat seat) {
+    if (asksForSpot(state.pendingPrompt)) {
+      return null;
+    }
     final legal = [
       for (final action in _engine.legalActions(state, seat))
         if (action is! ConcedeAction) action,

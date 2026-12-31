@@ -144,7 +144,10 @@ sealed class GameAction {
           index: json['index'] as int?,
           all: json['all'] as bool? ?? false,
         ),
-        'chooseOption' => ChooseOptionAction(json['index']! as int),
+        'chooseOption' => ChooseOptionAction(
+          json['index']! as int,
+          spot: json['spot'] as int?,
+        ),
         'arrangeCards' => ArrangeCardsAction(
           top: _idsOf(json['top']),
           bottom: _idsOf(json['bottom']),
@@ -340,9 +343,19 @@ final class const ConfirmAbilityAction({
 
 /// Picks one of the labels of a [ChooseOptionPrompt].
 @immutable
-final class const ChooseOptionAction(final int index) extends GameAction {
+final class const ChooseOptionAction(
+  final int index, {
+
+  /// The one of [ChooseOptionPrompt.spots] that it is, if the prompt has any.
+  /// An app that does not know them leaves it out.
+  final int? spot,
+}) extends GameAction {
   @override
-  Map<String, Object?> toJson() => {'kind': 'chooseOption', 'index': index};
+  Map<String, Object?> toJson() => {
+    'kind': 'chooseOption',
+    'index': index,
+    'spot': ?spot,
+  };
 }
 
 List<String> _idsOf(Object? raw) => [
@@ -505,6 +518,7 @@ class const GameEngine(
       ),
       pendingPrompt: ChooseTurnOrderPrompt(player: decider),
       choosers: terms.choosers,
+      choosersPlace: terms.choosersPlace,
       rngState: rng.state,
       sequence: 0,
       log: [
@@ -724,8 +738,9 @@ class const GameEngine(
               ConfirmAbilityAction(use: true, index: i),
           if (canRefuse) const ConfirmAbilityAction(use: false),
         ],
-        ChooseOptionPrompt(:final labels) => [
-          for (var i = 0; i < labels.length; i++) ChooseOptionAction(i),
+        ChooseOptionPrompt(:final labels, :final spots) => [
+          for (var i = 0; i < labels.length; i++)
+            ChooseOptionAction(i, spot: spots?[i]),
         ],
         final ArrangeCardsPrompt prompt => _arrangements(prompt),
         SelectFromRevealedPrompt(:final eligibleInstanceIds) => [

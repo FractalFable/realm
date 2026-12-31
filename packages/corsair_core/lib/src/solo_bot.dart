@@ -101,6 +101,8 @@ class const SoloBot(
         'No legal actions available for ${seat.name} in phase ${state.phase.name}.',
       );
     }
+    // Where a Character lies changes nothing.
+    if (asksForSpot(state.pendingPrompt)) return legal.last;
 
     return switch (difficulty) {
       .novice => _chooseNoviceAction(

@@ -82,7 +82,7 @@ void main() {
     expect(table(normal).p1Handle, 'Normal');
     expect(
       normal.localReplayRecord!.terms,
-      const MatchTerms(choosers: {.p1}),
+      const MatchTerms(choosers: {.p1}, choosersPlace: true),
       reason: 'The player chooses each target, and the bot does not.',
     );
     final again = openRun();
@@ -91,7 +91,10 @@ void main() {
     expect(await again.resumeLocalMatch(.soloBot, matchId: 'fight-3'), isTrue);
     expect(table(again).p1Handle, 'Run');
     expect(again.localReplayRecord!.toJson(), run.localReplayRecord!.toJson());
-    expect(again.localReplayRecord!.terms, terms.withChoosers(const {.p1}));
+    expect(
+      again.localReplayRecord!.terms,
+      terms.withChoosers(const {.p1}, place: true),
+    );
   });
 
   test(

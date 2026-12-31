@@ -278,6 +278,9 @@ extension _Zones on GameEngine {
             )
           : b.copyWith(characters: [...b.characters, played]),
     );
+    if (def.type == .character) {
+      next = _leaveSpotOpen(next, controller, played.instanceId);
+    }
     next = _appendLog(
       next,
       actor: controller,
@@ -304,6 +307,50 @@ extension _Zones on GameEngine {
       effectOf: controller,
       characterOf: characterOf,
     );
+  }
+
+  /// Has [player] asked where the Character [id] goes, which an effect has just
+  /// played, if they choose such things.
+  GameState _leaveSpotOpen(GameState state, PlayerSeat player, String id) =>
+      state.choosersPlace && state.choosers.contains(player)
+      ? state.copyWith(unplaced: [...state.unplaced, id])
+      : state;
+
+  /// Asks where the first of [GameState.unplaced] goes, if there is a choice.
+  GameState _askForSpot(GameState state) {
+    final [id, ...others] = state.unplaced;
+    final next = state.copyWith(unplaced: others);
+    for (final player in state.choosers) {
+      final board = state.boardOf(player);
+      final index = board.characters.indexWhere((c) => c.instanceId == id);
+      if (index < 0) continue;
+      final own = board.characterSpots[index];
+      // Of a board without a limit, those that the table shows.
+      final last = board.characterSpots.fold(0, max);
+      final count = min(_rules.maxCharacters, max(last + 2, 8));
+      final spots = [
+        for (var spot = 0; spot < count; spot++)
+          if (spot != own)
+            // Those that wait for their own spots make room.
+            if (board.characterOn(spot) case final there
+                when there == null || others.contains(there.instanceId))
+              spot,
+        own,
+      ];
+      if (spots.length < 2) return next;
+      return next.copyWith(
+        pendingPrompt: ChooseOptionPrompt(
+          player: player,
+          controller: player,
+          sourceInstanceId: id,
+          abilityId: 'spot',
+          labels: [for (final spot in spots) 'Place ${spot + 1}'],
+          targetId: id,
+          spots: List.unmodifiable(spots),
+        ),
+      );
+    }
+    return next;
   }
 
   /// [state] in which [card], just played, has nothing left of the power, cost,
@@ -386,6 +433,7 @@ extension _Zones on GameEngine {
         controller,
         b.copyWith(trash: trash, characters: [...b.characters, played]),
       );
+      next = _leaveSpotOpen(next, controller, id);
       next = _appendLog(
         next,
         actor: controller,

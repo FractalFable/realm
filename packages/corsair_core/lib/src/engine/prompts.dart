@@ -55,6 +55,21 @@ extension _Prompts on GameEngine {
               : index == null && (all ? p.canRefuseAny : p.canRefuse) =>
         EngineOk(_resolveConfirm(state, p, use ? index ?? 0 : null, all: all)),
       (
+        ChooseOptionPrompt(:final spots?, :final targetId?),
+        ChooseOptionAction(:final index, :final spot),
+      )
+          when index >= 0 &&
+              index < spots.length &&
+              (spot == null || spot == spots[index]) =>
+        EngineOk(
+          _bumpSeq(state)
+              .withBoard(
+                actor,
+                state.boardOf(actor).moved(targetId, spots[index]),
+              )
+              .copyWith(clearPrompt: true),
+        ),
+      (
         ChooseOptionPrompt(
           :final labels,
           :final controller,

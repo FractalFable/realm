@@ -68,6 +68,11 @@ class const MatchTerms({
   /// They stay for the whole match, or it could not be played again. So who
   /// plays on from a replay chooses only where its players did.
   final Set<PlayerSeat> choosers = const {},
+
+  /// Whether [choosers] are also asked for the spot of each Character that an
+  /// effect plays. Matches from before that question have no answers to it, so
+  /// they go on without.
+  final bool choosersPlace = false,
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
@@ -78,11 +83,18 @@ class const MatchTerms({
       for (final seat in json['choosers'] as List<Object?>? ?? const [])
         PlayerSeat.fromName(seat! as String),
     },
+    choosersPlace: (json['choosersPlace'] as bool?) ?? false,
   );
 
-  /// These terms with other [choosers].
-  MatchTerms withChoosers(Set<PlayerSeat> choosers) =>
-      MatchTerms(freeDecks: freeDecks, p1: p1, p2: p2, choosers: choosers);
+  /// These terms with other [choosers], who are asked for spots if [place].
+  MatchTerms withChoosers(Set<PlayerSeat> choosers, {bool place = false}) =>
+      MatchTerms(
+        freeDecks: freeDecks,
+        p1: p1,
+        p2: p2,
+        choosers: choosers,
+        choosersPlace: place,
+      );
 
   /// Whether the decks and the start are those of a normal match.
   bool get isFair => withChoosers(const {}) == standard;
@@ -100,6 +112,7 @@ class const MatchTerms({
         for (final seat in PlayerSeat.values)
           if (choosers.contains(seat)) seat.name,
       ],
+    if (choosersPlace) 'choosersPlace': true,
   };
 
   @override
@@ -109,11 +122,17 @@ class const MatchTerms({
       other.p1 == p1 &&
       other.p2 == p2 &&
       other.choosers.length == choosers.length &&
-      other.choosers.containsAll(choosers);
+      other.choosers.containsAll(choosers) &&
+      other.choosersPlace == choosersPlace;
 
   @override
-  int get hashCode =>
-      Object.hash(freeDecks, p1, p2, Object.hashAllUnordered(choosers));
+  int get hashCode => Object.hash(
+    freeDecks,
+    p1,
+    p2,
+    Object.hashAllUnordered(choosers),
+    choosersPlace,
+  );
 }
 
 const _onlyForFullDecks = {
