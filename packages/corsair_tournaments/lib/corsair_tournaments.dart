@@ -1,0 +1,7 @@
+/// Tournaments between the players of a Corsair server: sign-up, pairings,
+/// standings, and the bracket.
+library;
+
+export 'src/cubit/tournaments_cubit.dart';
+export 'src/cubit/tournaments_state.dart';
+export 'src/repositories/tournament_repository.dart';

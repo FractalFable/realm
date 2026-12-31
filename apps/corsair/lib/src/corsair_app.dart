@@ -27,6 +27,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'backup_parts.dart';
+import 'catalog_actions.dart';
 import 'decks_tab.dart';
 import 'match_review.dart';
 import 'mode_match.dart';
@@ -342,7 +343,7 @@ class _CorsairAppState extends State<CorsairApp> {
           GoRoute(
             path: CorsairRoutes.catalog,
             builder: (_, _) => CatalogScreen(
-              headerAction: _CatalogActions(
+              headerAction: CatalogActions(
                 onOpenLists: () => _router.go(CorsairRoutes.cardLists),
                 onOpenStatistics: () =>
                     _router.go(CorsairRoutes.cardStatistics),
@@ -1751,57 +1752,6 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
               ? 'A new match replaces the unfinished one.'
               : 'Pick two decks and play against yourself.',
           onOpen: widget.onPlayBothSides,
-        ),
-      ],
-    );
-  }
-}
-
-class _CatalogActions extends StatelessWidget {
-  const _CatalogActions({
-    required this.onOpenLists,
-    required this.onOpenStatistics,
-  });
-
-  final VoidCallback onOpenLists;
-  final VoidCallback onOpenStatistics;
-
-  @override
-  Widget build(BuildContext context) {
-    // A phone has no room for a second text beside the name of the pack.
-    final isNarrow =
-        MediaQuery.sizeOf(context).width <
-        720 * MediaQuery.textScalerOf(context).scale(1);
-    return Row(
-      mainAxisSize: .min,
-      spacing: 8,
-      children: [
-        Semantics(
-          identifier: 'corsair_catalog_statistics_button',
-          child: isNarrow
-              ? RealmIconButton(
-                  key: const ValueKey('corsair_catalog_statistics_button'),
-                  tooltip: 'Card statistics',
-                  onPressed: onOpenStatistics,
-                  icon: const Icon(RealmIcons.chartBar),
-                )
-              : RealmButton.soft(
-                  key: const ValueKey('corsair_catalog_statistics_button'),
-                  onPressed: onOpenStatistics,
-                  icon: const Icon(RealmIcons.chartBar),
-                  child: const Text('Statistics'),
-                ),
-        ),
-        Flexible(
-          child: Semantics(
-            identifier: 'corsair_catalog_lists_button',
-            child: RealmButton.soft(
-              key: const ValueKey('corsair_catalog_lists_button'),
-              onPressed: onOpenLists,
-              icon: const Icon(RealmIcons.listChecks),
-              child: const Text('My Lists'),
-            ),
-          ),
         ),
       ],
     );

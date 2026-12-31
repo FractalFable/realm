@@ -147,7 +147,6 @@ class TournamentDto {
   };
 
   /// The pairing of whoever asks in the current round, unless it is over.
-  // realm-allow-unused: the app shows it in the next PR.
   TournamentPairing? get myPairing => switch ((status, me, tournament)) {
     (.running, final me?, final tournament?) => switch (tournament.pairingOf(
       me,
