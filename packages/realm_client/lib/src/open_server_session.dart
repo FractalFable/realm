@@ -9,8 +9,10 @@ import 'sealed_app_storage.dart';
 import 'server_session.dart';
 
 /// The session with the server named by [config]. On Windows it stays in
-/// [storage], where only the same Windows user can read it. On other systems,
-/// it ends with the app.
+/// [storage], where only the same Windows user can read it. On a Mac it stays
+/// there as it is, in a folder that nobody else can open: the keychain asks the
+/// person again after each new build of an app that no developer has signed. On
+/// other systems, it ends with the app.
 ServerSession openServerSession(
   ClientEndpointConfig config,
   AppStorage storage,
@@ -18,8 +20,9 @@ ServerSession openServerSession(
   if (Platform.isWindows) {
     trustCommonRoots();
   }
-  return DeviceSession(
-    config,
-    Platform.isWindows ? SealedAppStorage(storage) : MemoryAppStorage(),
-  );
+  return DeviceSession(config, switch (Platform.operatingSystem) {
+    'windows' => SealedAppStorage(storage),
+    'macos' => storage,
+    _ => MemoryAppStorage(),
+  });
 }

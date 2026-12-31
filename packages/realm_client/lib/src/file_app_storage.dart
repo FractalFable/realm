@@ -6,8 +6,18 @@ import 'app_storage.dart';
 ///
 /// A full disk, or a program that holds a file, can refuse. That is no reason
 /// for an app to stop.
-final class const FileAppStorage(final Directory _folder)
-    implements AppStorage {
+final class const FileAppStorage(
+  final Directory _folder, {
+
+  /// Makes the folder before each text, because somebody can have deleted it.
+  /// Nothing is written if it says that this did not work.
+  final bool Function(Directory folder) _prepare = _create,
+}) implements AppStorage {
+  static bool _create(Directory folder) {
+    folder.createSync(recursive: true);
+    return true;
+  }
+
   @override
   String? read(String name) => _try(() {
     final file = _file(name);
@@ -17,7 +27,9 @@ final class const FileAppStorage(final Directory _folder)
   @override
   bool write(String name, String text) =>
       _try(() {
-        _folder.createSync(recursive: true);
+        if (!_prepare(_folder)) {
+          return false;
+        }
         // If the app or the power goes in the middle, the old text is still there.
         File('${_file(name).path}.new')
           ..writeAsStringSync(text, flush: true)
