@@ -258,6 +258,52 @@ void main() {
     );
   });
 
+  test('says of each card that it went to the same end of the deck', () {
+    final writer = MatchLogWriter(builtIn);
+    final match = GameEngine(builtIn)
+        .createMatch(
+          matchId: 'm',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 1,
+        )
+        .valueOrNull!;
+    final [a, b, c, ...deck] = match.p1.deck;
+    final marked = writer.begin(
+      match.withBoard(.p1, match.p1.copyWith(deck: deck, trash: [a, b, c])),
+    );
+    List<String> lines(List<CardInstance> deck) => [
+      for (final entry
+          in writer
+              .catchUp(
+                marked.withBoard(
+                  .p1,
+                  marked.p1.copyWith(deck: deck, trash: const []),
+                ),
+              )
+              .log
+              .skip(marked.log.length))
+        entry.fullMessage,
+    ];
+
+    expect(lines([...deck, c, a, b]), [
+      endsWith("Trash to the bottom of P1's deck."),
+    ]);
+    expect(lines([b, c, a, ...deck]), [
+      endsWith("Trash to the top of P1's deck."),
+    ]);
+    expect(lines([b, ...deck, c, a]), [
+      endsWith("Trash to the bottom of P1's deck."),
+      endsWith("Trash to the top of P1's deck."),
+    ]);
+    // One in the middle is at neither end.
+    expect(lines([a, deck.first, b, ...deck.skip(1), c]), [
+      endsWith("Trash to the top of P1's deck."),
+      endsWith("Trash to P1's deck."),
+      endsWith("Trash to the bottom of P1's deck."),
+    ]);
+  });
+
   group('an entry', () {
     const drawn = GameLogEntry(
       sequence: 1,

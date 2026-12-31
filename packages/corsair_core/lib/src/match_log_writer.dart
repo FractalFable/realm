@@ -93,6 +93,15 @@ class const MatchLogWriter(final CardCatalog catalog) {
       state.pendingPrompt,
     );
     final shuffled = mark.rngState != state.rngState;
+    // Several cards can go to one end together, not only the outermost one.
+    final deck = state.boardOf(seat).deck;
+    bool isNew(CardInstance card) =>
+        after.containsKey(card.instanceId) &&
+        before[card.instanceId]?.place != .deck;
+    final onTop = {for (final card in deck.takeWhile(isNew)) card.instanceId};
+    final atBottom = {
+      for (final card in deck.reversed.takeWhile(isNew)) card.instanceId,
+    };
     final groups = <(_Place, _Place, bool, String), List<CardInstance>>{};
     for (final id in {...before.keys, ...after.keys}) {
       final old = before[id];
@@ -113,13 +122,12 @@ class const MatchLogWriter(final CardCatalog catalog) {
           to == .trash ||
           from == .life && old!.card.faceUp ||
           to == .life && now!.card.faceUp;
-      final deck = state.boardOf(seat).deck;
       // After a shuffle nobody may learn where the card is.
       final end = to != .deck || shuffled
           ? ''
-          : deck.first.instanceId == id
+          : onTop.contains(id)
           ? 'the top of '
-          : deck.last.instanceId == id
+          : atBottom.contains(id)
           ? 'the bottom of '
           : '';
       (groups[(from, to, isPublic, end)] ??= []).add((now ?? old!).card);
