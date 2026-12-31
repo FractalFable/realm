@@ -42,6 +42,7 @@ Set<String> _read(CardDefinition card) {
 }
 
 /// [factsOf] of all cards in [catalog] that at least [cards] of them share.
+// realm-allow-unused: the training of the bots uses it.
 Set<String> commonFactsOf(CardCatalog catalog, {required int cards}) {
   final counts = <String, int>{};
   for (final card in catalog.manifest.cards) {

@@ -376,6 +376,7 @@ class const MatchRecord({
   }
 
   /// This log with what the player wrote about it, and the [table] then.
+  @visibleForTesting
   MatchRecord withNote(String? note, Map<String, Object?>? table) =>
       MatchRecord(
         id: id,

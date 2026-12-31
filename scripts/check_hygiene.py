@@ -6,6 +6,7 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+from collections import Counter
 
 import reserved_names
 
@@ -317,6 +318,176 @@ def check_offline_workers(errors: list[str]) -> None:
             )
 
 
+# Corsair grew the fastest, so its files and notes have limits. A long file here may
+# not grow past its number. Lower the number when it gets shorter, and add no file.
+LONGEST_FILE = 1500
+LONG_FILES = {
+    "apps/corsair/lib/src/corsair_app.dart": 2250,
+    "packages/corsair_core/lib/src/ability.dart": 4150,
+    "packages/corsair_core/lib/src/bot_network.dart": 1750,
+    "packages/corsair_core/lib/src/card_catalog.dart": 2950,
+    "packages/corsair_core/lib/src/engine/effects.dart": 2250,
+    "packages/corsair_core/lib/src/game_state.dart": 2000,
+    "packages/corsair_core/lib/src/starter_pack.dart": 1850,
+    "packages/corsair_table/lib/src/cubit/table_cubit.dart": 2950,
+    "packages/corsair_table/lib/src/ui/card_tile.dart": 1650,
+    "packages/corsair_table/lib/src/ui/game_table_screen.dart": 4150,
+    "packages/corsair_table/lib/src/ui/glow_powers.dart": 1800,
+    "packages/corsair_table/lib/src/ui/table_bars.dart": 2500,
+    "packages/corsair_table/lib/src/ui/table_effects.dart": 1750,
+}
+LONGEST_NOTE = 30_000  # Bytes. An agent reads the whole note for each task.
+LONGEST_INDEX = 15_000
+
+
+def check_corsair_sizes(errors: list[str]) -> None:
+    lengths = {
+        str(p.relative_to(ROOT)): p.read_text(encoding="utf-8").count("\n")
+        for base in ("packages", "apps")
+        for p in ROOT.glob(f"{base}/corsair*/lib/**/*.dart")
+    }
+    for rel, lines in sorted(lengths.items()):
+        limit = LONG_FILES.get(rel, LONGEST_FILE)
+        if lines > limit:
+            errors.append(
+                f"{rel}: {lines} lines, over its limit of {limit}; "
+                "move a topic of its own into another file"
+            )
+    for rel in sorted(LONG_FILES):
+        if lengths.get(rel, 0) <= LONGEST_FILE:
+            errors.append(
+                f"scripts/check_hygiene.py: {rel} is short enough now; "
+                "take it out of LONG_FILES"
+            )
+    index = ROOT / "docs" / "apps" / "CORSAIR.md"
+    for note in (index, *sorted(ROOT.glob("docs/apps/corsair/*.md"))):
+        if not note.is_file():
+            continue
+        size, limit = note.stat().st_size, LONGEST_INDEX if note == index else LONGEST_NOTE
+        if size > limit:
+            errors.append(
+                f"{note.relative_to(ROOT)}: {size} bytes, over its limit of {limit}; "
+                "split it by topic"
+            )
+
+
+TEXT_OR_COMMENT_RE = re.compile(
+    r"(?P<text>'''.*?'''|\"\"\".*?\"\"\"|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\")"
+    r"|//[^\n]*|/\*.*?\*/",
+    re.DOTALL,
+)
+WORD_RE = re.compile(r"[A-Za-z_]\w*")
+TYPE_RE = re.compile(r"^(?:[a-z]+ )*(class|enum|mixin|typedef|extension(?: type)?)(?: const)? (\w+)")
+# What comes before a public name where a file or a class of it declares the name.
+BEFORE_NAME_RE = re.compile(
+    r"^(?:  (?:const |factory )?[A-Z]\w*\."
+    r"|(?:  )?(?!(?:return|await|else|case|throw|yield|new|assert|if|for|while|switch"
+    r"|import|export|part|library|extension|on|extends|with|implements)\b)[A-Za-z(]"
+    r"(?:(?! (?:=|=>|extends|with|implements|on) ).)* )$"
+)
+AFTER_NAME_RE = re.compile(r"(?:<[^()]*>)?(?:\(| =|;| a?sync| \{|$)")
+# A field in the constructor beside the name of a class.
+FIELD_RE = re.compile(r"\bfinal (?:[^=;]*? )?(\w+)(?= = |[,)}]|$)")
+# What a function takes that is a type: its names belong to nobody.
+TAKES_RE = re.compile(r"\bFunction(?:<[^()]*>)?\([^()]*\)")
+# The type of a function or method whose name did not fit on the same line.
+LONE_TYPE_RE = re.compile(r"^(?:  )?(?:static )?[A-Z(][^=;{]*[\w>)?]$")
+KEEP_RE = re.compile(r"@override|@visibleForTesting|@Preview|@pragma|realm-allow-unused: \S")
+
+
+def _without_comments(text: str) -> str:
+    return TEXT_OR_COMMENT_RE.sub(lambda m: m["text"] or "", text)
+
+
+def _only_code(text: str) -> list[str]:
+    """The lines without comments and without what stands in quotes."""
+    return TEXT_OR_COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n"), text).split("\n")
+
+
+def _declared(line: str, before: str) -> set[str]:
+    """The public names that a line declares for other files. [before] is the line above."""
+    while TAKES_RE.search(line):  # From the inside out.
+        line = TAKES_RE.sub("Function", line)
+    if start := TYPE_RE.match(line):
+        names = set() if start[1] == "extension" else {start[2]}
+        return names | set(FIELD_RE.findall(line))
+    if line[:1] == "}" or line[:3] == "   ":
+        return set()
+    names = set(FIELD_RE.findall(line))
+    if LONE_TYPE_RE.match(before) and (alone := re.match(r"(?:  )?(\w+)(?:<[^()]*>)?\(", line)):
+        names.add(alone[1])
+    return names | {
+        word[0]
+        for word in WORD_RE.finditer(line)
+        if BEFORE_NAME_RE.match(line[: word.start()]) and AFTER_NAME_RE.match(line, word.end())
+    }
+
+
+def _is_kept(lines: list[str], index: int) -> bool:
+    """Whether an annotation or a comment above line [index] says that it stays."""
+    above = index
+    while above > 0:
+        start = above - 1
+        if lines[start].lstrip().startswith(")"):  # Perhaps of an annotation of many lines.
+            indent = len(lines[start]) - len(lines[start].lstrip())
+            while start > 0 and (not lines[start].strip() or lines[start][indent] in " )"):
+                start -= 1
+        if not lines[start].lstrip().startswith(("//", "@")):
+            break
+        above = start
+    return bool(KEEP_RE.search("\n".join(lines[above : index + 1])))
+
+
+def unused_names(text: str, uses: Counter[str]) -> list[tuple[int, str]]:
+    """The names in a file that nothing but their own declaration mentions.
+
+    Leaves out the values of enums, which can be found by a name that was stored,
+    what a fake repository has for tests, and what has one of [KEEP_RE] above it.
+    """
+    found: list[tuple[int, str]] = []
+    lines = text.split("\n")
+    owner = ""
+    before = ""
+    for index, line in enumerate(_only_code(text)):
+        if start := TYPE_RE.match(line):
+            owner = start[2]
+        found += [
+            (index + 1, name)
+            for name in sorted(_declared(line, before))
+            if uses[name] == 1
+            and not name.startswith("_")
+            and not owner.startswith("Fake")
+            and not _is_kept(lines, index)
+        ]
+        before = line
+    return found
+
+
+def check_unused_names(errors: list[str]) -> None:
+    """The analyzer only finds unused private names. This finds public ones in Corsair.
+
+    It compares words, so it misses one whose name is also used for something else.
+    """
+    texts = {
+        p: p.read_text(encoding="utf-8")
+        for base in ("packages", "apps")
+        for p in ROOT.glob(f"{base}/*/**/*.dart")
+        if not {"build", ".dart_tool", "test", "integration_test"} & set(p.relative_to(ROOT).parts)
+    }
+    uses: Counter[str] = Counter()
+    for text in texts.values():
+        uses.update(WORD_RE.findall(_without_comments(text)))
+    for path, text in sorted(texts.items()):
+        rel = path.relative_to(ROOT)
+        if not rel.parts[1].startswith("corsair") or rel.parts[2] != "lib" or rel.name == "testing.dart":
+            continue
+        for line_no, name in unused_names(text, uses):
+            errors.append(
+                f"{rel}:{line_no}: nothing outside of tests uses '{name}'; remove it, "
+                "or say why it stays (@visibleForTesting, or `// realm-allow-unused: <why>`)"
+            )
+
+
 def main() -> int:
     errors: list[str] = []
     check_markdown_files(errors)
@@ -327,6 +498,8 @@ def main() -> int:
     check_dart_lib_urls(errors)
     check_test_clocks(errors)
     check_offline_workers(errors)
+    check_corsair_sizes(errors)
+    check_unused_names(errors)
     errors += reserved_names.workspace_problems()
     if errors:
         for err in errors:
