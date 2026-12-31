@@ -1241,6 +1241,57 @@ void main() {
       expect(note, findsNothing);
     });
 
+    testWidgets('has all of its time again if the same thing is refused', (
+      tester,
+    ) async {
+      // On a wide page, too.
+      for (final size in const [Size(390, 844), Size(1280, 800)]) {
+        final repo = await pump(tester, size);
+        for (var i = 0; i < 2; i++) {
+          repo.emit(refusal('No.'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 3));
+          expect(note, findsOneWidget, reason: '$size');
+        }
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(note, findsNothing, reason: '$size');
+      }
+    });
+
+    testWidgets('is above a question, and moves nothing of it', (tester) async {
+      final repo = await pump(
+        tester,
+        const Size(390, 844),
+        prompt: const VisiblePrompt(
+          ChooseOptionPrompt(
+            player: .p1,
+            sourceInstanceId: 'a1',
+            abilityId: 'example',
+            controller: .p1,
+            labels: ['Top', 'Bottom'],
+            options: [
+              [DrawCardsEffect(1)],
+              [DrawCardsEffect(2)],
+            ],
+          ),
+        ),
+      );
+      final answers = [find.text('Top'), find.text('Bottom')];
+      final before = [for (final answer in answers) tester.getRect(answer)];
+      repo.emit(refusal());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect([for (final answer in answers) tester.getRect(answer)], before);
+      expect(tester.getRect(note).bottom, lessThan(before.first.top));
+      for (final answer in answers) {
+        expect(answer.hitTestable(), findsOneWidget);
+      }
+      await tester.tap(_key('corsair_dismiss_error'));
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+    });
+
     testWidgets('stays for people who use a screen reader', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(accessibleNavigation: true);

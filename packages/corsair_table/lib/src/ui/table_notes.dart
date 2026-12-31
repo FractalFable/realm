@@ -21,8 +21,9 @@ class const _TableNotes({
             child: switch (active.errorBanner) {
               final message? => _ErrorNote(
                 // A new one has all of its time, and comes in again.
-                key: ValueKey(message),
+                key: ValueKey((active.errorCount, message)),
                 message: message,
+                count: active.errorCount,
                 isBrief: active.isErrorBrief,
                 onDismiss: context.read<TableCubit>().clearErrorBanner,
               ),
@@ -64,6 +65,7 @@ class const _TableNotes({
 /// Why something did not work. A tap anywhere on it takes it away.
 class const _ErrorNote({
   required final String message,
+  required final int count,
   required final bool isBrief,
   required final VoidCallback onDismiss,
   super.key,
@@ -71,6 +73,7 @@ class const _ErrorNote({
   @override
   Widget build(BuildContext context) => _GoesAway(
     message: isBrief ? message : null,
+    count: count,
     onGone: onDismiss,
     child: TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -147,6 +150,9 @@ class const _ErrorNote({
 /// and for people who use a screen reader or a similar aid.
 class const _GoesAway({
   required final String? message,
+
+  /// See [TableActive.errorCount].
+  required final int count,
   required final VoidCallback onGone,
   required final Widget child,
 }) extends StatefulWidget {
@@ -170,7 +176,10 @@ class _GoesAwayState extends State<_GoesAway> {
   @override
   void didUpdateWidget(covariant _GoesAway oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.message != oldWidget.message) _start();
+    if (widget.message != oldWidget.message ||
+        widget.count != oldWidget.count) {
+      _start();
+    }
   }
 
   void _start() {

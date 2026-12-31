@@ -92,6 +92,9 @@ final class const TableActive({
   /// Whether [errorBanner] only says why nothing happened, so that it can go away
   /// by itself.
   final bool isErrorBrief = false,
+
+  /// How many errors there were, so that the same one again is a new one.
+  final int errorCount = 0,
   final int? replayStep,
   final int? replayTotalSteps,
   final ReplayRecord? replayRecord,
@@ -285,6 +288,9 @@ final class const TableActive({
     isErrorBrief:
         !clearErrorBanner &&
         (errorBanner == null ? this.isErrorBrief : isErrorBrief),
+    errorCount: errorBanner == null || clearErrorBanner
+        ? errorCount
+        : errorCount + 1,
     replayStep: replayStep ?? this.replayStep,
     replayTotalSteps: replayTotalSteps ?? this.replayTotalSteps,
     replayRecord: replayRecord ?? this.replayRecord,
@@ -322,6 +328,7 @@ final class const TableActive({
           other.attachingEnergy == attachingEnergy &&
           other.errorBanner == errorBanner &&
           other.isErrorBrief == isErrorBrief &&
+          other.errorCount == errorCount &&
           other.replayStep == replayStep &&
           other.replayTotalSteps == replayTotalSteps &&
           other.replayRecord == replayRecord &&
@@ -357,7 +364,7 @@ final class const TableActive({
     selectedHandInstanceId,
     selectedAttackerInstanceId,
     attachingEnergy,
-    Object.hash(errorBanner, isErrorBrief),
+    Object.hash(errorBanner, isErrorBrief, errorCount),
     replayStep,
     replayTotalSteps,
     replayRecord,

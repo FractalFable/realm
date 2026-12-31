@@ -899,9 +899,13 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 ),
                 arrow,
                 if (panel != null)
-                  Positioned.fill(child: AboveTableEffects(child: panel)),
+                  Positioned.fill(
+                    key: const ValueKey('corsair_phone_panel'),
+                    child: AboveTableEffects(child: panel),
+                  ),
                 if (active.reconnecting || active.errorBanner != null)
                   Positioned.fill(
+                    key: const ValueKey('corsair_table_notes'),
                     bottom: notesEnd,
                     child: AboveTableEffects(
                       child: _TableNotes(
@@ -1828,6 +1832,7 @@ class _ErrorBanner extends StatelessWidget {
     required this.message,
     required this.onDismiss,
     required this.isBrief,
+    required this.count,
     required this.maxLines,
   });
 
@@ -1838,6 +1843,9 @@ class _ErrorBanner extends StatelessWidget {
 
   /// See [TableActive.isErrorBrief].
   final bool isBrief;
+
+  /// See [TableActive.errorCount].
+  final int count;
   final VoidCallback onDismiss;
 
   @override
@@ -1845,6 +1853,7 @@ class _ErrorBanner extends StatelessWidget {
     final colors = context.colors;
     return _GoesAway(
       message: isBrief ? message : null,
+      count: count,
       onGone: onDismiss,
       child: ColoredBox(
         key: const ValueKey('corsair_error_banner'),
