@@ -5,6 +5,7 @@ import 'package:corsair_table/src/ui/card_preview.dart';
 import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
+import 'package:corsair_table/src/ui/screen/side_rail.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -911,9 +912,7 @@ void main() {
   testWidgets('large text, and who only watches, keep the column', (
     tester,
   ) async {
-    final column = find.byWidgetPredicate(
-      (widget) => '${widget.runtimeType}' == '_SideRail',
-    );
+    final column = find.byType(SideRail);
     await show(tester, main, textScale: 1.4);
     expect(column, findsOneWidget);
     await show(tester, main, viewer: null);

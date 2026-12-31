@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/src/look/moment_look.dart';
+import 'package:corsair_table/src/table_changes.dart';
 import 'package:corsair_table/src/ui/moment_events.dart';
-import 'package:corsair_table/src/ui/table_effects.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A Character that an effect plays moves once: to the place that its player

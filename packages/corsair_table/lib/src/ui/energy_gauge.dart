@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../table_changes.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
 import 'energy_pool.dart' show WheelNotches;

@@ -9,7 +9,7 @@ An effect that works alone is half of the work. Almost every first review failed
 
 ## 1. List the neighbors
 
-Open `lib/src/ability.dart` and write down, before you build, each part that:
+Open `lib/src/ability.dart` and the parts of it in `lib/src/ability/`, and write down, before you build, each part that:
 
 - does the same thing in another way (as an effect, a cost, an attack, or a rule of the game)
 - takes from the same place: hand, Life, deck, trash, active, rested, or attached Energy
@@ -33,8 +33,8 @@ Open `lib/src/ability.dart` and write down, before you build, each part that:
 
 ## 3. Build all of its parts in one PR
 
-1. The type in `ability.dart`, with `fromJson` and `toJson`, and the engine in `lib/src/engine/`
-2. The loader (`card_catalog.dart`, `_checkAbilities`): refuse what the engine would play wrong
+1. The type in the part of `lib/src/ability/` that fits, with `fromJson` and `toJson`, and the engine in `lib/src/engine/`
+2. The loader (`card_catalog/ability_checks.dart`): refuse what the engine would play wrong
 3. **The bot** (`lib/src/bot/`): what it chooses, for its own cards and for the opponent's, and what a card with this is worth. An option that harms its player is declined. If a rule moves, the bot uses the moved one in the same PR
 4. The hidden information: what each player may see (`projector.dart`), and one log line that says what happened
 5. The screen: a new prompt or a longer text at the sizes of the `preview` skill

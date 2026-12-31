@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../table_changes.dart';
 import '../ui/energy_moves.dart';
 import '../ui/energy_pool_art.dart';
 import 'player_look.dart';

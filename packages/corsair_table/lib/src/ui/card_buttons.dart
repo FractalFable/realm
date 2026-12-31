@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../table_changes.dart';
 import 'card_sparks.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';

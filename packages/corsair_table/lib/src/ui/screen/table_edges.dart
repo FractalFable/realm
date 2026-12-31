@@ -1,4 +1,29 @@
-part of 'game_table_screen.dart';
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import '../../cubit/table_cubit.dart';
+import '../../cubit/table_state.dart';
+import '../card_buttons.dart';
+import '../card_sort.dart';
+import '../edge_shapes.dart';
+import '../reactions.dart';
+import '../table_effects.dart';
+import '../table_treasures.dart';
+import '../table_zones.dart';
+import '../waiting_ring.dart';
+import 'hand_cards.dart';
+import 'match_questions.dart';
+import 'player_strip.dart';
+import 'question_cards.dart';
+import 'table_menu.dart';
+import 'table_messages.dart';
+import 'table_status.dart';
+import 'turn_buttons.dart';
 
 /// The one thing that goes on with the match without a card: ending the turn,
 /// or passing what was offered.
@@ -26,7 +51,7 @@ _MainAction _mainActionOf(
 }) {
   final cubit = context.read<TableCubit>();
   final state = active.projectedState;
-  final question = switch (_askedOf(active)) {
+  final question = switch (askedOf(active)) {
     ConfirmAbilityPrompt(:final trigger, :final others) => (
       trigger.sourceInstanceId,
       trigger.abilityId,
@@ -50,7 +75,7 @@ _MainAction _mainActionOf(
         onPressed: () => unawaited(cubit.submitAction(action)),
       );
   if (!isOnPanel) {
-    final asked = _askedOf(active);
+    final asked = askedOf(active);
     if (asked is SelectTargetsPrompt && asked.minTargets == 0) {
       return pass(
         'corsair_skip_targets',
@@ -59,12 +84,12 @@ _MainAction _mainActionOf(
         SelectTargetsAction(targetInstanceIds: const []),
       );
     }
-    if (_placedIn(active) case final placed?) {
+    if (placedIn(active) case final placed?) {
       return pass(
         'corsair_keep_spot',
-        _keepSpot,
+        keepSpot,
         RealmIcons.check,
-        _keptSpot(placed),
+        keptSpot(placed),
       );
     }
     if (asked is ConfirmAbilityPrompt && asked.canRefuseAny) {
@@ -101,7 +126,7 @@ _MainAction _mainActionOf(
   }
   return _MainAction(
     id: 'corsair_end_turn',
-    label: _endLabel(active, catalog),
+    label: endLabelOf(active, catalog),
     icon: RealmIcons.check,
     onPressed: active.isViewerMainPhase
         ? () => unawaited(cubit.endTurn())
@@ -120,7 +145,7 @@ class const _RoundButton({
   required final String? refusal,
 
   /// What it is about, which gives it its color.
-  required final _Tone tone,
+  required final StatusTone tone,
 
   /// How far the burst around it reaches from its middle.
   required final double reach,
@@ -256,11 +281,11 @@ class _RoundButtonState extends State<_RoundButton>
 /// What is beside the cards on a wide page, on the mats themselves: the opponent
 /// and the Energy on the left, the icons and the round button on the right. The
 /// middle line says what is asked, and only then.
-class const _TableEdges({
+class const TableEdges({
   required final TableActive active,
   required final CardCatalog catalog,
-  required final _Status status,
-  required final _TableIcons icons,
+  required final TableStatus status,
+  required final TableIcons icons,
   required final bool isOnPanel,
 
   /// Whether the player already holds Energy, which says enough.
@@ -293,6 +318,7 @@ class const _TableEdges({
   required final double coachHeight,
   final VoidCallback? onBack,
   final int Function()? nowMs,
+  super.key,
 }) extends StatelessWidget {
   /// How wide each side is on a page that is [page] wide.
   /// A page of 1280 pixels keeps cards that two answers fit on.
@@ -366,14 +392,14 @@ class const _TableEdges({
   Widget _player(BuildContext context, {required bool isBottom}) {
     final board = isBottom ? active.bottomBoard : active.topBoard;
     final handle = isBottom ? active.bottomHandle : active.topHandle;
-    final hasPicture = _hasEnergyPicture(context, catalog);
+    final hasPicture = hasEnergyPicture(context, catalog);
     final count = EnergyCount(
       board: board,
       label: catalog.words.energy,
       isLarge: width > 120,
       // The same as the own pool, but small.
       picture: hasPicture
-          ? _EnergyPicture(
+          ? EnergyPicture(
               board: board,
               width: _isTight ? 44 : 60,
               hasRoom: !_isTight,
@@ -386,7 +412,7 @@ class const _TableEdges({
           (isBottom ? pool : null) ??
           (hasPicture ? count : InkPlate.tag(child: count)),
     );
-    final name = _NamePlate(
+    final name = NamePlate(
       active: active,
       seat: board.seat,
       handle: handle,
@@ -418,14 +444,14 @@ class const _TableEdges({
           else
             FittedBox(fit: .scaleDown, child: energy),
           if (isBottom && pool == null && active.isPlaying)
-            ?_giveButton(context, active, catalog, isInk: true),
+            ?giveButton(context, active, catalog, isInk: true),
           // Always there and as high, so that nothing moves.
           if (isBottom && pool != null)
             SizedBox(
               height: 48,
               child: FittedBox(
                 fit: .scaleDown,
-                child: _takeAllButton(onTakeAll),
+                child: takeAllButton(onTakeAll),
               ),
             ),
           if (_treasureCount(board.seat) case final count?
@@ -480,7 +506,7 @@ class const _TableEdges({
 
   /// What counts in a battle, on a piece of paper of its own.
   /// With [width], it is as wide with any text.
-  Widget _inkBadge(BuildContext context, _HeaderBadge badge, {double? width}) {
+  Widget _inkBadge(BuildContext context, HeaderBadge badge, {double? width}) {
     final (color, foreground) = switch (badge.key) {
       const ValueKey('corsair_battle_lethal_badge') => (
         InkColors.red,
@@ -512,7 +538,7 @@ class const _TableEdges({
     );
   }
 
-  _SelectionActions get _chosen => _SelectionActions(
+  SelectionActions get _chosen => SelectionActions(
     active: active,
     catalog: catalog,
     onPlay: onPlay,
@@ -532,7 +558,7 @@ class const _TableEdges({
   }) {
     const outcomeKey = ValueKey('corsair_battle_outcome_badge');
     const counterKey = ValueKey('corsair_battle_counter_badge');
-    final badges = status.badges.whereType<_HeaderBadge>();
+    final badges = status.badges.whereType<HeaderBadge>();
     final outcome = badges
         .where((badge) => badge.key == outcomeKey)
         .firstOrNull;
@@ -617,7 +643,7 @@ class const _TableEdges({
           ),
         ),
       if (active.opponentActing)
-        place(places.skip, .center, _skipButton(context)),
+        place(places.skip, .center, skipButton(context)),
       if (sides != null && status.buttons.isNotEmpty || hasChosen)
         place(
           places.buttons,
@@ -671,7 +697,7 @@ class const _TableEdges({
           spacing: 12,
           children: [
             if (status.card case final card?)
-              _QuestionCard(
+              QuestionCard(
                 card: card,
                 words: catalog.words,
                 width: _questionCardWidth,
@@ -733,13 +759,13 @@ class const _TableEdges({
           ),
         Text(
           'Turn ${active.projectedState.turnNumber} · '
-          '${_phaseLabel(active.projectedState, catalog)}',
+          '${phaseLabelOf(active.projectedState, catalog)}',
           textAlign: .center,
           style: small.copyWith(color: context.colors.inkSoft),
         ),
       ],
     );
-    final isQuiet = isHolding || isOnPanel || status.key == _endingKey;
+    final isQuiet = isHolding || isOnPanel || status.key == endingKey;
     final isFixed =
         !isQuiet && (status.powers != null || active.opponentActing);
     final caption = isQuiet || isFixed ? null : _caption(context);
@@ -749,9 +775,9 @@ class const _TableEdges({
     final isColumn = list == null && 8 + buttons.length * 48 <= middle - _burst;
     // They share the line with the question, because cards are all around it.
     final notices = [
-      if (active.reconnecting) const _ReconnectingBanner(),
+      if (active.reconnecting) const ReconnectingBanner(),
       if (active.errorBanner case final message?)
-        _ErrorBanner(
+        ErrorBanner(
           message: message,
           isBrief: active.isErrorBrief,
           count: active.errorCount,
@@ -769,10 +795,10 @@ class const _TableEdges({
             crossAxisAlignment: .start,
             spacing: _isTight ? 4 : 8,
             children: [
-              if (_backButton(context, active, onBack) case final back?)
+              if (backButton(context, active, onBack) case final back?)
                 InkPlate.back(child: back),
               _player(context, isBottom: false),
-              if (_offlineChip(context, active, nowMs) case final chip?)
+              if (offlineChip(context, active, nowMs) case final chip?)
                 FittedBox(fit: .scaleDown, child: chip),
             ],
           ),
@@ -793,7 +819,7 @@ class const _TableEdges({
             spacing: 12,
             children: [
               InkPlate.corner(
-                accent: _accentOf(context, isMine: false),
+                accent: accentOfSeat(context, isMine: false),
                 isNarrow: !isColumn,
                 child: isColumn
                     ? Column(mainAxisSize: .min, children: buttons)
@@ -826,7 +852,7 @@ class const _TableEdges({
                   child: Column(
                     children: [
                       turn,
-                      ?_turnClock(active, nowMs, style: small),
+                      ?turnClock(active, nowMs, style: small),
                     ],
                   ),
                 ),
@@ -840,7 +866,7 @@ class const _TableEdges({
                       ),
                     ),
                     child: SingleChildScrollView(
-                      child: _PendingTriggerQueueTray(
+                      child: PendingTriggerQueueTray(
                         active: active,
                         catalog: catalog,
                         compact: true,
@@ -1015,7 +1041,7 @@ class const _LinePlaces(
   /// have the room of the coach.
   double get _leastBefore => hasCoach
       ? _room * 0.08
-      : math.min(_TableEdges._noticeLeast + gap, _room * 0.24);
+      : math.min(TableEdges._noticeLeast + gap, _room * 0.24);
   double get _leastAfter =>
       hasCoach ? _room * 0.08 : math.min(110, _room * 0.1);
 
@@ -1051,127 +1077,4 @@ class const _LinePlaces(
   /// For the buttons behind all that is fixed.
   ({double left, double width}) get buttons =>
       (left: after.left, width: math.min(buttonsLeast, after.width));
-}
-
-/// The color of a side: that of its mat, or else one of the app.
-Color _accentOf(BuildContext context, {required bool isMine}) {
-  final look = LookScope.of(context);
-  return switch (look.side(isMine: isMine).mat) {
-    DrawnDesign(:final color) when !look.isOneMat => color.accent,
-    _ => isMine ? context.colors.brand : InkColors.coral,
-  };
-}
-
-/// The name of a player on a piece of paper that comes in from the edge of the
-/// page. Whoever has the turn has the bright one.
-class const _NamePlate({
-  required final TableActive active,
-  required final PlayerSeat seat,
-  required final String handle,
-
-  /// How wide the column is that it is in.
-  required final double width,
-
-  /// Whether that column is on the right.
-  final bool isRight = false,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final hasTurn = active.projectedState.activePlayer == seat;
-    final side = _accentOf(context, isMine: seat == active.bottomSeat);
-    final accent = hasTurn ? InkColors.white : side;
-    final color = hasTurn ? side : InkColors.ink;
-    final name = NameWithCoach(
-      active: active,
-      seat: seat,
-      name: _name(context, hasTurn: hasTurn),
-    );
-    return isRight
-        ? InkPlate.right(accent: accent, color: color, child: name)
-        : InkPlate.left(accent: accent, color: color, child: name);
-  }
-
-  /// The number of a card has a line of its own, so that the name of that card
-  /// stays in one piece.
-  Widget _name(BuildContext context, {required bool hasTurn}) {
-    final color = hasTurn ? InkColors.ink : context.colors.ink;
-    final style = context.texts.name.copyWith(color: color, height: 1.2);
-    final parts = RegExp(r'^(.+) (\([^()]*\d[^()]*\))$').firstMatch(handle);
-    if (parts == null) {
-      return Text(
-        handle,
-        maxLines: 2,
-        overflow: .ellipsis,
-        textAlign: .center,
-        style: style,
-      );
-    }
-    return Semantics(
-      label: handle,
-      excludeSemantics: true,
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          FittedBox(
-            fit: .scaleDown,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: width * (isRight ? 0.95 : 1.5),
-              ),
-              child: Text(
-                parts[1]!,
-                // Only on the right is there room for a second line.
-                maxLines: isRight ? 2 : 1,
-                textAlign: isRight ? .center : null,
-                textWidthBasis: isRight ? .longestLine : null,
-                overflow: .ellipsis,
-                style: style,
-              ),
-            ),
-          ),
-          FittedBox(
-            fit: .scaleDown,
-            child: Text(
-              parts[2]!,
-              style: context.texts.small.copyWith(color: color, height: 1.2),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Whether the Energy of a player is shown as a picture, and not with its name.
-bool _hasEnergyPicture(BuildContext context, CardCatalog catalog) =>
-    LookScope.of(context).energyGiving.hasPool && catalog.rules.uses(.attach);
-
-/// The pool of the player of [board], with what is still active in it.
-class const _EnergyPicture({
-  required final ProjectedPlayerBoard board,
-  required final double width,
-
-  /// Whether it can be as high as it wants.
-  required final bool hasRoom,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final look = LookScope.of(context).energyGiving;
-    final attached = [
-      board.leader,
-      ...board.characters,
-    ].fold(0, (sum, card) => sum + card.attachedEnergy);
-    return SizedBox(
-      width: width,
-      height: width * energyPoolShapeOf(look, hasRoom: hasRoom),
-      child: EffectAnchor(
-        place: .energyArt(board.seat),
-        child: EnergyPoolArt(
-          look: look,
-          count: board.activeEnergy,
-          total: board.activeEnergy + board.restedEnergy + attached,
-        ),
-      ),
-    );
-  }
 }

@@ -323,18 +323,11 @@ def check_offline_workers(errors: list[str]) -> None:
 LONGEST_FILE = 1500
 LONG_FILES = {
     "apps/corsair/lib/src/corsair_app.dart": 2250,
-    "packages/corsair_core/lib/src/ability.dart": 4150,
     "packages/corsair_core/lib/src/bot_network.dart": 1750,
-    "packages/corsair_core/lib/src/card_catalog.dart": 2950,
     "packages/corsair_core/lib/src/engine/effects.dart": 2250,
-    "packages/corsair_core/lib/src/game_state.dart": 2000,
     "packages/corsair_core/lib/src/starter_pack.dart": 1850,
-    "packages/corsair_table/lib/src/cubit/table_cubit.dart": 2950,
     "packages/corsair_table/lib/src/ui/card_tile.dart": 1650,
-    "packages/corsair_table/lib/src/ui/game_table_screen.dart": 4150,
     "packages/corsair_table/lib/src/ui/glow_powers.dart": 1800,
-    "packages/corsair_table/lib/src/ui/table_bars.dart": 2500,
-    "packages/corsair_table/lib/src/ui/table_effects.dart": 1750,
 }
 LONGEST_NOTE = 30_000  # Bytes. An agent reads the whole note for each task.
 LONGEST_INDEX = 15_000

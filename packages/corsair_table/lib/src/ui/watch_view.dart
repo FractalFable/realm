@@ -20,7 +20,7 @@ mixin _WatchView on State<_ActivePlaymat> {
   }
 
   /// Whether only the cards are here, and what belongs to them.
-  bool get _onlyCards => _isWatchView && !_isSeated(widget.active);
+  bool get _onlyCards => _isWatchView && !isSeated(widget.active);
 
   @override
   void didChangeDependencies() {
@@ -35,7 +35,7 @@ mixin _WatchView on State<_ActivePlaymat> {
   void didUpdateWidget(covariant _ActivePlaymat oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Whoever plays needs their buttons.
-    if (_isWatchView && _isSeated(widget.active)) {
+    if (_isWatchView && isSeated(widget.active)) {
       _isWatchView = false;
       _giveBackSoon();
     }
@@ -56,7 +56,7 @@ mixin _WatchView on State<_ActivePlaymat> {
   }
 
   void _toggleWatchView() {
-    if (_isSeated(widget.active)) return;
+    if (isSeated(widget.active)) return;
     setState(() {
       _isWatchView = !_isWatchView;
       _isPointerParked = _isWatchView;
@@ -80,43 +80,6 @@ mixin _WatchView on State<_ActivePlaymat> {
 
   /// Others may listen to the screen, and cannot be built while this is.
   void _giveBackSoon() => scheduleMicrotask(() => unawaited(_giveBack()));
-}
-
-/// The button that begins or ends the view with only the cards.
-class const _WatchViewButton({
-  required final bool isOn,
-  required final VoidCallback onPressed,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final id = isOn ? 'corsair_watch_view_close' : 'corsair_watch_view';
-    return Semantics(
-      identifier: id,
-      child: RealmIconButton(
-        key: ValueKey(id),
-        tooltip: isOn ? 'Show the controls (F)' : 'Full screen (F)',
-        icon: Icon(isOn ? RealmIcons.cornersIn : RealmIcons.cornersOut),
-        onPressed: onPressed,
-      ),
-    );
-  }
-}
-
-/// Plays or pauses the replay [active].
-class const _PlayPauseButton({required final TableActive active})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'corsair_replay_play_pause',
-    child: RealmIconButton(
-      key: const ValueKey('corsair_replay_play_pause'),
-      tooltip: active.replayPlaying ? 'Pause Replay' : 'Play Replay',
-      icon: Icon(active.replayPlaying ? RealmIcons.pause : RealmIcons.play),
-      onPressed: (active.replayTotalSteps ?? 0) > 0 || active.replayGoesOn
-          ? context.read<TableCubit>().toggleReplayAutoPlay
-          : null,
-    ),
-  );
 }
 
 /// All that is left beside the cards for whoever only watches: who plays, what
@@ -160,15 +123,15 @@ class const _WatchEdge({
       label: catalog.words.energy,
       isLarge: true,
       alignment: .center,
-      picture: _hasEnergyPicture(context, catalog)
-          ? _EnergyPicture(board: board, width: 92, hasRoom: true)
+      picture: hasEnergyPicture(context, catalog)
+          ? EnergyPicture(board: board, width: 92, hasRoom: true)
           : null,
     );
     final notes = [
       ?_result(context, board.seat),
       if (isTop) ...[
         if (_clock(context) case final clock?) InkPlate.tag(child: clock),
-        ?_offlineChip(context, active, nowMs),
+        ?offlineChip(context, active, nowMs),
       ],
     ];
     return ReactionBubbleArea(
@@ -186,7 +149,7 @@ class const _WatchEdge({
             children: [
               Align(
                 alignment: .centerRight,
-                child: _NamePlate(
+                child: NamePlate(
                   active: active,
                   seat: board.seat,
                   handle: handle,
@@ -204,7 +167,7 @@ class const _WatchEdge({
               ),
               EffectAnchor(
                 place: .energy(board.seat),
-                child: _hasEnergyPicture(context, catalog)
+                child: hasEnergyPicture(context, catalog)
                     ? energy
                     : FittedBox(
                         fit: .scaleDown,
@@ -223,7 +186,7 @@ class const _WatchEdge({
   Widget? _result(BuildContext context, PlayerSeat seat) {
     final ProjectedGameState(:isGameOver, :winner) = active.projectedState;
     if (!isGameOver || winner != null && winner != seat) return null;
-    return _HeaderBadge(
+    return HeaderBadge(
       key: ValueKey('corsair_watch_result_${seat.name}'),
       label: winner == null ? 'Draw' : 'Winner',
       background: context.colors.leaf,
@@ -231,7 +194,7 @@ class const _WatchEdge({
     );
   }
 
-  Widget? _clock(BuildContext context) => _turnClock(
+  Widget? _clock(BuildContext context) => turnClock(
     active,
     nowMs,
     style: context.texts.small.copyWith(color: context.colors.ink),
@@ -258,7 +221,7 @@ class const _WatchEdge({
       if (board.visibleHand == null || active.mode == .replay)
         EffectAnchor(
           place: .hand(board.seat),
-          child: _HandCount(
+          child: HandCount(
             count: board.handCount,
             isMine: !isTop,
             isLarge: false,
@@ -269,7 +232,7 @@ class const _WatchEdge({
         child: EnergyCount(board: board, label: catalog.words.energy),
       ),
       ?_result(context, board.seat),
-      if (isTop) ...[?_clock(context), ?_offlineChip(context, active, nowMs)],
+      if (isTop) ...[?_clock(context), ?offlineChip(context, active, nowMs)],
     ];
     final player = ReactionBubbleArea(
       seat: board.seat,
@@ -299,9 +262,9 @@ class const _WatchEdge({
   /// The [player] with the button of this end.
   Widget _around(Widget player) {
     final button = isTop
-        ? _WatchViewButton(isOn: true, onPressed: onClose)
+        ? WatchViewButton(isOn: true, onPressed: onClose)
         : active.mode == .replay
-        ? _PlayPauseButton(active: active)
+        ? PlayPauseButton(active: active)
         : null;
     final padded = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),

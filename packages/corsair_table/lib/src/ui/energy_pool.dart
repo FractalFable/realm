@@ -8,6 +8,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
 import '../sound/table_sound.dart';
+import '../table_changes.dart';
 import 'edge_shapes.dart';
 import 'energy_card.dart';
 import 'energy_pool_art.dart';

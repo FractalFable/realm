@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
-import '../ui/table_effects.dart';
+import '../table_changes.dart';
 import 'game_sounds.dart';
 import 'table_sound.dart';
 

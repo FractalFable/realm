@@ -4,24 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../look/player_look.dart';
+import '../table_changes.dart';
 import 'band_mesh.dart';
 import 'edge_shapes.dart';
 import 'energy_pool_art.dart';
-
-/// Energy that a player got from its deck or returned to it.
-@immutable
-class const EnergyMove({
-  required final bool isGain,
-
-  /// How much it was.
-  required final int amount,
-
-  /// What is in the deck afterwards.
-  required final int left,
-
-  /// Whether it arrived rested, or was rested when it left.
-  final bool isRested = false,
-});
 
 /// Where the things are that an [EnergyMove] is about.
 @immutable
