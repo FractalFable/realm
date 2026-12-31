@@ -103,8 +103,6 @@ void main() {
     final opponent = (json['opponents']! as List<Object?>).single;
     (opponent! as Map<String, Object?>)['leaderId'] = 'ZZ-2';
     expect(parse(json).voyage!.opponents.single.leaderId, 'ZZ-2');
-    final catalog = CardCatalog.fromManifest(parse(json));
-    expect(VoyageEngine(catalog).openLeaders, isEmpty);
     // Its first deck, for a player who has beaten it.
     json['starts'] = {
       'zz-2': [

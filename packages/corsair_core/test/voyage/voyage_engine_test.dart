@@ -1072,41 +1072,6 @@ void main() {
       expect(voyage.customLeaders({'GONE-1', 'EX01-001'}), isEmpty);
     });
 
-    test('a Leader that no opponent has can lead from the start', () {
-      expect(voyage.openLeaders, isEmpty);
-      final given = voyage.content;
-      final engine = VoyageEngine(
-        catalog,
-        content: VoyageContent(
-          cards: [
-            CardDefinition(
-              id: 'NEW-1',
-              name: 'New',
-              type: .leader,
-              colors: {.red},
-              life: 6,
-              power: 7000,
-            ),
-            CardDefinition(
-              id: 'NEW-2',
-              name: 'New',
-              type: .event,
-              colors: {.red},
-              cost: 1,
-            ),
-            ...given.cards,
-          ],
-          opponents: given.opponents,
-        ),
-      );
-      expect(engine.openLeaders.map((card) => card.id), ['NEW-1']);
-      // The three that the seed offers stay normal ones.
-      expect(engine.leaders, voyage.leaders);
-      final run = engine.start(seed: 1, leaderId: 'NEW-1');
-      expect(run.deckSize, voyageStartSize);
-      expect(engine.repaired(run)?.toJson(), run.toJson());
-    });
-
     test('a treasure on the way opens nothing', () {
       var checked = 0;
       for (var seed = 1; seed <= 30; seed++) {

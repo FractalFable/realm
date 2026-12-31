@@ -6,7 +6,7 @@ import 'package:realm_client/realm_client.dart';
 import '../runs.dart';
 
 void main() {
-  final engine = testEngine();
+  final engine = VoyageEngine(buildDefaultCorsairCatalog());
   late MemoryAppStorage storage;
 
   setUp(() => storage = MemoryAppStorage());
@@ -57,22 +57,6 @@ void main() {
         ..chooseLevel(2)
         ..chooseLevel(0);
       expect(cubit.state, same(first));
-    });
-
-    test('does not matter for a Leader that no opponent has', () {
-      final cubit = open();
-      expect(choosing(cubit).open.single.id, openLeaderId);
-      cubit.start(openLeaderId);
-      expect(runOf(cubit).leaderId, openLeaderId);
-    });
-
-    test('names a Leader once that had to be beaten before', () {
-      VoyageStore(
-        storage,
-      ).saveProgress(VoyageProgress(leaders: const {openLeaderId, 'VX01-L09'}));
-      final now = choosing(open());
-      expect(now.open.single.id, openLeaderId);
-      expect(now.beaten.single.id, 'VX01-L09');
     });
 
     test('a boss that was beaten can set out, whatever comes later', () {

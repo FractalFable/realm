@@ -582,8 +582,7 @@ class VoyageContent {
   final List<String> leaders;
 
   /// Cards that exist only in voyages, usually far too strong. A Leader among
-  /// them that an opponent has is for the player once it is beaten. One that no
-  /// opponent has is for players from the start.
+  /// them is for opponents, until the player has beaten it.
   final List<CardDefinition> cards;
 
   /// Upgrades for single cards, by the ID of the card. They are always among
