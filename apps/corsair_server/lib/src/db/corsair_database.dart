@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:corsair_core/corsair_core.dart';
@@ -29,6 +30,8 @@ import '../profiles/profile_repository.dart';
 import '../profiles/profile_service.dart';
 import '../rooms/room_repository.dart';
 import '../rooms/room_service.dart';
+import '../tournaments/tournament_repository.dart';
+import '../tournaments/tournament_service.dart';
 
 /// Corsair's Postgres database, migrations, and wired application services.
 final class CorsairDatabase._(
@@ -195,6 +198,8 @@ final class CorsairDatabase._(
     onMatchFinished: (matchId) async {
       await _roomRepository.markMatchFinished(matchId);
       live.publish(CorsairLiveEvents.roomsChanged);
+      // Not awaited, because the match still waits for this.
+      unawaited(tournaments.settleAll());
     },
     onRematchStarted: _publishLobby,
   );
@@ -226,6 +231,19 @@ final class CorsairDatabase._(
     matches,
     _catalog,
     clock: _clock,
+    onMatchStarted: _publishLobby,
+  );
+
+  /// Tournaments, with sign-up, pairings, and a bracket.
+  late final TournamentService tournaments = TournamentService(
+    TournamentRepository(_pool),
+    matches,
+    decks,
+    profiles,
+    giveUp: (matchId, accountId) => matchSockets.giveUp(matchId, accountId),
+    enforceTime: () => matchSockets.enforceTime(),
+    clock: _clock,
+    onChanged: () => live.publish(CorsairLiveEvents.tournamentsChanged),
     onMatchStarted: _publishLobby,
   );
 
@@ -285,6 +303,7 @@ final class CorsairDatabase._(
 
   /// Closes active match sockets, timers, and the Postgres connection pool.
   Future<void> close() async {
+    await tournaments.close();
     await matchSockets.close();
     await sharedMatches.close();
     onlinePlayers.close();

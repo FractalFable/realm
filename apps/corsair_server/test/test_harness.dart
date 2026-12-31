@@ -158,6 +158,8 @@ Future<RunningCorsairServer> openCorsairServer(
     clock: clock,
   ))!;
 
+  // Tests say themselves when time passes.
+  await database.tournaments.open(interval: const Duration(days: 1));
   final app = createCorsairServerApp(
     config: config,
     cardPack: cardPack,
@@ -169,6 +171,7 @@ Future<RunningCorsairServer> openCorsairServer(
     rooms: database.rooms,
     matchmaking: database.matchmaking,
     arena: database.arena,
+    tournaments: database.tournaments,
     matches: database.matches,
     live: database.live,
     onlinePlayers: database.onlinePlayers,

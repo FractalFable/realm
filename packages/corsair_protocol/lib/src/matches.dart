@@ -21,7 +21,6 @@ abstract final class CorsairLiveEvents {
 
   /// Something happened in a tournament (clients refetch
   /// `/api/v1/tournaments`).
-  // realm-allow-unused: the server's side of tournaments comes in the next PR.
   static const String tournamentsChanged = 'corsair.tournaments_changed';
 }
 

@@ -665,6 +665,18 @@ class MatchService(
       );
     }
 
+    // It shows both decks, and everybody keeps theirs to the end.
+    if (await _repository.isInRunningTournament(matchId)) {
+      return Err(
+        ApiError(
+          code: .forbidden,
+          message:
+              'You can watch this again once the tournament is over, because '
+              'it shows both decks.',
+        ),
+      );
+    }
+
     final actions = await _repository.loadActions(matchId);
     final marked = await _repository.loadCheckpoints(
       matchId: matchId,
