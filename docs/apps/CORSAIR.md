@@ -284,7 +284,22 @@ The same app in a window of its own. `apps/corsair/windows/` is Flutter's templa
 - **On the device**: `openAppStorage` keeps everything in `%APPDATA%\Realm\corsair`, one file for each text, and nothing is shared with the app in a browser. The player's own pictures for cards are next to it, in `corsair-card-pictures`. `saveTextFile` saves to Downloads. Closing the window asks about unsaved deck changes.
 - **Fullscreen**: the switch in the settings, or F11 on every page (`AppWindow`, `app_window.dart`). The app remembers it for the next start. A window without a frame has no button to close it, so the settings have one, too.
 - **No plugins**: with a single one that has a Windows part, Flutter builds only where the Developer Mode of Windows is on. So whatever needs Windows itself is in `windows/runner/`, behind a `MethodChannel`.
+<<<<<<< HEAD
 - **CI** builds, tests (`integration_test/`), and opens it on Windows, and installs, updates, and removes the file for players, if `release_plan` in `check.yml` finds a file that matters. Its screenshots are in the artifact `windows`.
+=======
+- **CI** builds, tests (`integration_test/desktop_test.dart`), and opens it on Windows if `release_plan` in `check.yml` finds a file that matters. Its screenshots are in the artifact `windows`.
+
+### macOS
+
+What the Windows app does, `apps/corsair/macos/` does on a Mac with macOS 12 or newer, for Apple and Intel processors. It is Flutter's template without the tests and the sandbox, with `SoundPlayer.swift`, `PicturePicker.swift`, and `WindowControls.swift` on the same channels. Another brand changes the icon, `AppInfo.xcconfig`, and the names in `Runner.xcodeproj`. What differs:
+
+- **Run it** with [Xcode](https://apps.apple.com/app/xcode/id497799835): `flutter run -d macos --release` in `apps/corsair`. `flutter build macos` makes `build/macos/Build/Products/Release/Corsair.app`.
+- **Not signed by a developer**: macOS opens it at once where it was built. A downloaded copy opens only after **System Settings > Privacy & Security > Open Anyway**. Avoiding that takes a paid Apple developer account.
+- **On the device**: `~/Library/Application Support/Realm/corsair`, which only its owner can open. The session is there as it is, because the keychain would ask again after each new build that is not signed. macOS asks once before the app may use Downloads.
+- **Fullscreen** is that of macOS: Control + Command + F, the green button, or the menu. So the window tells `AppWindow` when it changes (`fullscreenChanged`).
+- **Touchpad**: outside a browser, two fingers are no wheel. Whatever listens for a wheel uses `WheelListener`.
+- **CI**: `release_plan` in `check.yml` says when, on a line of its own. The job runs `integration_test/` and `scripts/test_macos_app.sh`, and keeps screenshots in the artifact `macos`.
+>>>>>>> 5d130e81 (feat(corsair): Corsair is an app for macOS)
 
 ## 6. Deployment
 
