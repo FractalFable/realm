@@ -1,0 +1,19 @@
+name: realm_installed_app
+description: "Installed Windows apps that update themselves from their server."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  crypto: ^3.0.7
+  cryptography: ^2.9.0
+  http: ^1.7.0
+  meta: ^1.17.0
+
+dev_dependencies:
+  realm_lints: ^0.1.0
+  test: ^1.30.0
