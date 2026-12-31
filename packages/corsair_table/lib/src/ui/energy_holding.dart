@@ -230,10 +230,10 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     _sendEnergy(id, amount);
   }
 
-  /// Gives [amount] to the card [id], and waits for the match to say so. Until
-  /// then, there is no second gift.
+  /// Gives [amount] to the card [id], and waits for the match to say so. While
+  /// the card shows it already, there is no second gift.
   void _sendEnergy(String id, int amount) {
-    if (_isAwaited) {
+    if (_unanswered != null) {
       SoundScope.play(context, .refused);
       return;
     }

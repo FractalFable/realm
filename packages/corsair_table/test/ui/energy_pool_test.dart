@@ -998,6 +998,12 @@ void main() {
     expect(given(), [(first, 1), (second, 1)]);
     expect(onCard(tester, first), (power + 1000, 1));
     expect(onCard(tester, second), (before.$1 + 1000, 1));
+    // Without an answer, it can be tried again after a while.
+    await tester.pump(const Duration(seconds: 2));
+    expect(onCard(tester, second), before);
+    await dragTo(second);
+    expect(given(), [(first, 1), (second, 1), (second, 1)]);
+    expect(onCard(tester, second), (before.$1 + 1000, 1));
     gave(second, 1);
     await tester.pumpAndSettle();
   });
