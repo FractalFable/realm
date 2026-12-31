@@ -89,6 +89,7 @@ class GameTableScreen extends StatelessWidget {
     this.openCoach,
     this.lesson,
     this.onOpenSettings,
+    this.onOpenMusic,
     this.exitLabel = 'Return to Lobby',
     this.treasures = const {},
     this.connectingMessage,
@@ -100,6 +101,9 @@ class GameTableScreen extends StatelessWidget {
 
   /// Opens the settings of the app from the menu of the table, if there are any.
   final ValueChanged<BuildContext>? onOpenSettings;
+
+  /// Opens the music of the app from there, if it can play any.
+  final ValueChanged<BuildContext>? onOpenMusic;
 
   /// What the button that calls [onBack] says at the end of a match.
   final String exitLabel;
@@ -186,6 +190,7 @@ class GameTableScreen extends StatelessWidget {
               storage: storage,
               reviewBuilder: reviewBuilder,
               onOpenSettings: onOpenSettings,
+              onOpenMusic: onOpenMusic,
             ),
           ),
         ),
@@ -284,11 +289,13 @@ class _ActivePlaymat extends StatefulWidget {
     this.storage,
     this.reviewBuilder,
     this.onOpenSettings,
+    this.onOpenMusic,
   });
 
   final TableActive active;
   final ReplayReviewBuilder? reviewBuilder;
   final ValueChanged<BuildContext>? onOpenSettings;
+  final ValueChanged<BuildContext>? onOpenMusic;
   final CardCatalog catalog;
   final String exitLabel;
   final Map<PlayerSeat, List<Treasure>> treasures;
@@ -521,6 +528,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
       onOpenSettings: widget.onOpenSettings,
+      onOpenMusic: widget.onOpenMusic,
       // Where there is room beside the table, they are in sight.
       onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,

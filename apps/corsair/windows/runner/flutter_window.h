@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "music_player.h"
 #include "picture_picker.h"
 #include "sound_player.h"
 #include "win32_window.h"
@@ -33,6 +34,9 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
   std::unique_ptr<SoundPlayer> sound_player_;
+
+  // Plays the music of the app.
+  std::unique_ptr<MusicPlayer> music_player_;
 
   // Asks for a picture of the player.
   std::unique_ptr<PicturePicker> picture_picker_;

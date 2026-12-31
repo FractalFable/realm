@@ -88,6 +88,7 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
                   'the match is in the background. You see the match as soon '
                   'as it answers.',
         storage: widget.storage,
+        onOpenMusic: musicOpener(context),
         onOpenSettings: (context) =>
             unawaited(showSettingsPage(context, catalog: table.catalog)),
         cardArtBuilder: (context, card, fallback) => CorsairCardArt(

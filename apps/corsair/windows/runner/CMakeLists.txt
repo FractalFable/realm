@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
+  "music_player.cpp"
   "picture_picker.cpp"
   "sound_player.cpp"
   "utils.cpp"
@@ -37,9 +38,9 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
-# For sound_player.cpp.
+# For sound_player.cpp and music_player.cpp.
 target_link_libraries(${BINARY_NAME} PRIVATE "xaudio2.lib" "mfplat.lib"
-  "mfreadwrite.lib" "mfuuid.lib" "shlwapi.lib" "delayimp.lib")
+  "mfreadwrite.lib" "mfuuid.lib" "oleaut32.lib" "shlwapi.lib" "delayimp.lib")
 target_link_options(${BINARY_NAME} PRIVATE "/DELAYLOAD:mfplat.dll"
   "/DELAYLOAD:mfreadwrite.dll")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

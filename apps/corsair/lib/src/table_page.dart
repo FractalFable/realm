@@ -377,6 +377,7 @@ class _TablePageState extends State<TablePage> {
             storage: widget.storage,
             reviewBuilder: buildMatchReview,
             openCoach: openCoach,
+            onOpenMusic: musicOpener(context),
             onOpenSettings: (context) => unawaited(
               showSettingsPage(
                 context,
