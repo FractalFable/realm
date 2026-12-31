@@ -102,7 +102,10 @@ extension on _TableEffectsState {
     final state = widget.active.projectedState;
     final kind = moment.moment;
     final style = _look.momentStyle(kind);
-    final isAtHome = card != null && state.findInPlay(card.instanceId) != null;
+    final isAtHome =
+        card != null &&
+        state.findInPlay(card.instanceId) != null &&
+        !state.boardOf(seat).unplaced.contains(card.instanceId);
     final home = isAtHome ? _rectOf(.card(card.instanceId)) : null;
     if (isAtHome && home == null) return null;
     // A card in play has this size, whatever that in a hand or a pile is.

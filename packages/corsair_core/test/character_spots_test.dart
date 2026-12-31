@@ -369,6 +369,31 @@ void main() {
           projectGameState(state, .p1).p1.unplaced;
       expect(unplaced(choosingOneOf(['plain'])), ['h_new']);
       expect(unplaced(choosingOneOf(['plain', 'h_new'])), isEmpty);
+      // Its buttons are on the card.
+      List<String> withOption(String source) => unplaced(
+        asked.copyWith(
+          unplaced: ['h_new'],
+          pendingPrompt: ChooseOptionPrompt(
+            player: .p1,
+            controller: .p1,
+            sourceInstanceId: source,
+            abilityId: 'a',
+            labels: const ['One', 'Two'],
+          ),
+        ),
+      );
+      expect(withOption('h_call'), ['h_new']);
+      expect(withOption('h_new'), isEmpty);
+    });
+
+    test('and so does the end of the match', () {
+      final over = match.act(called(), const ConcedeAction());
+      expect(over.isGameOver, isTrue);
+      expect(projectGameState(over, .p2).p1.unplaced, isEmpty);
+      expect(
+        projectGameState(over.copyWith(unplaced: ['h_new']), .p2).p1.unplaced,
+        isEmpty,
+      );
     });
 
     test('but not in a match from before that question', () {

@@ -832,7 +832,8 @@ List<ProjectedPendingTrigger> _projectPendingTriggers(GameState state) {
 Set<String> _unplacedIn(GameState state) {
   final prompt = state.pendingPrompt;
   final isAsked = asksForSpot(prompt);
-  if (state.unplaced.isEmpty && !isAsked) return const {};
+  // After the end, nobody is asked any more.
+  if (state.isGameOver || state.unplaced.isEmpty && !isAsked) return const {};
   return {
     ...state.unplaced,
     if (prompt case ChooseOptionPrompt(:final targetId?, spots: _?)) targetId,
@@ -841,7 +842,12 @@ Set<String> _unplacedIn(GameState state) {
       ...switch (prompt) {
         SelectTargetsPrompt(:final candidateInstanceIds) =>
           candidateInstanceIds,
-        ChooseOptionPrompt(:final targetId?) => [targetId],
+        ChooseOptionPrompt(:final targetId, :final sourceInstanceId) => [
+          targetId ?? sourceInstanceId,
+        ],
+        ConfirmAbilityPrompt(:final all) => [
+          for (final trigger in all) trigger.sourceInstanceId,
+        ],
         _ => const <String>[],
       },
   });
