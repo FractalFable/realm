@@ -617,14 +617,21 @@ class _CorsairAppState extends State<CorsairApp> {
   /// and the player waits for nobody.
   bool _mayRestart() {
     final navigator = _router.routerDelegate.navigatorKey.currentState;
-    final focus = FocusManager.instance.primaryFocus?.context;
     return CorsairRoutes.canOpenAgain(_router.state.uri.path) &&
         // Not with a dialog on top of the page.
         navigator != null &&
         !navigator.canPop() &&
-        focus?.findAncestorWidgetOfExactType<EditableText>() == null &&
         !_deckBuilderCubit.hasWorkToLose &&
         !_onlineArenaCubit.isWaiting &&
+        // Nobody keeps what these have found.
+        switch (_metaCubit.state) {
+          MetaState(:final report, :final improvements, :final isRunning) =>
+            !isRunning && report == null && improvements.isEmpty,
+        } &&
+        switch (_deckHelperCubit.state) {
+          DeckHelperState(:final advice, :final isRunning) =>
+            !isRunning && advice == null,
+        } &&
         switch (_lobbyCubit.state) {
           LobbyReady(:final queueStatus, :final rooms) =>
             !queueStatus.inQueue &&

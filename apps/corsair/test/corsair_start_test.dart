@@ -9,6 +9,7 @@ import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,6 +32,9 @@ class _Server {
 
   /// Whether its cards need a newer version of the app.
   bool isTooNew = false;
+
+  /// Whether the page of a network answers in its place.
+  bool isBehindLogin = false;
 
   String botVersion = 'one';
 
@@ -55,6 +59,9 @@ class _Server {
       }
       if (isBusy && request.url.path == getCardPack.path) {
         return Response('', 503);
+      }
+      if (isBehindLogin) {
+        return Response('<html>Sign in to our network.</html>', 200);
       }
       if (isTooNew && request.url.path == getCardPack.path) {
         return Response(jsonEncode({'pack': 'something new'}), 200);
@@ -527,11 +534,36 @@ void main() {
 
     testWidgets('waits for somebody who writes', (tester) async {
       await start(tester, updates: updates, address: CorsairRoutes.catalog);
-      await tester.showKeyboard(find.byType(EditableText).first);
+      final field = find.byType(EditableText).first;
+      await tester.enterText(field, 'lamp');
+      updates.isThere = true;
+      await updates.check();
+      await comeBack(tester);
+      expect(updates.restarts, 0);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await comeBack(tester);
+      expect(updates.restarts, 0, reason: 'the text is still there');
+      expect(notice, findsOneWidget);
+
+      await tester.enterText(field, '');
+      await comeBack(tester);
+      expect(updates.restarts, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('waits while somebody would lose a simulation', (tester) async {
+      await start(tester, updates: updates);
+      final meta = tester
+          .element(find.byType(CorsairLobbyScreen))
+          .read<MetaCubit>();
+      unawaited(meta.simulate());
+      expect(meta.state.isRunning, isTrue);
       updates.isThere = true;
       await comeBack(tester);
       expect(updates.restarts, 0);
-      expect(notice, findsOneWidget);
+      meta.reset();
+      await comeBack(tester);
+      expect(updates.restarts, 1);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -566,11 +598,20 @@ void main() {
 
       await start(tester);
       expect(find.byKey(const ValueKey('corsair_too_old')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('corsair_too_old_retry')),
-        findsNothing,
-        reason: 'this app cannot update itself',
-      );
+      server.isTooNew = false;
+      await tester.tap(find.byKey(const ValueKey('corsair_too_old_retry')));
+      await settle(tester);
+      expect(gameOf(tester), 'lanterns', reason: 'the server went back');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is not what an answer from somebody else means', (
+      tester,
+    ) async {
+      server.isBehindLogin = true;
+      await start(tester, updates: updates);
+      expect(find.byKey(const ValueKey('corsair_too_old')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('does not stop somebody who has cards from last time', (

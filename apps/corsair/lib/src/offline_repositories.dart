@@ -402,25 +402,32 @@ final class ServerCards {
     if (version == null) return false;
     final now = (version.catalogFingerprint, version.botVersion);
     if (now == _seen || now == (catalog.fingerprint, botVersion)) return false;
-    final response = (await _api.call(
+    final answer = await _api.call(
       getCardPack,
       const EmptyPayload(),
       timeout: _packTimeout,
-    )).valueOrNull;
-    if (response == null) return false;
-    _seen = now;
+    );
+    final response = answer.valueOrNull;
+    if (response == null) {
+      if (answer.errorOrNull?.message == ApiClient.unreadable) _seen = now;
+      return false;
+    }
     final CardCatalog next;
     try {
       next = buildDefaultCorsairCatalog(customPack: response.pack);
       // Only a newer version can read them, whatever is wrong.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
+      _seen = now;
       return false;
     }
-    // A server of another version can count the same cards differently.
-    return (next.fingerprint, response.botVersion) !=
-            (catalog.fingerprint, botVersion) &&
-        storage.write(_name, jsonEncode(response.toJson()));
+    if (next.fingerprint == catalog.fingerprint &&
+        response.botVersion == botVersion) {
+      // A server of another version can count the same cards differently.
+      _seen = now;
+      return false;
+    }
+    return storage.write(_name, jsonEncode(response.toJson()));
   }
 
   /// Throws unless the server plays with the same cards as [catalog]. Both the

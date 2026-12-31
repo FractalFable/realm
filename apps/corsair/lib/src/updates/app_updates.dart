@@ -75,7 +75,8 @@ class const AppUpdatesScope({
 /// player comes back to the app, and every [interval].
 ///
 /// The app starts again by itself only if nobody has touched it since it was
-/// opened or came back, and [mayRestart] agrees. Otherwise [UpdateNotice] offers
+/// opened or came back, no text field has anything in it, and [mayRestart]
+/// agrees. Otherwise [UpdateNotice] offers
 /// it.
 class const UpdateWatch({
   /// Whether nothing would be lost, and nobody would be disturbed.
@@ -136,9 +137,26 @@ class _UpdateWatchState extends State<UpdateWatch> {
     if (updates != null &&
         updates.isReady &&
         !_isTouched &&
+        !_hasText() &&
         widget.mayRestart()) {
       unawaited(updates.restart());
     }
+  }
+
+  /// Whether a text field has something in it, which a new start would lose.
+  bool _hasText() {
+    var isFound = false;
+    void visit(Element element) {
+      if (isFound) return;
+      isFound = switch (element.widget) {
+        EditableText(:final controller) => controller.text.isNotEmpty,
+        _ => false,
+      };
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return isFound;
   }
 
   bool _onKey(KeyEvent event) {

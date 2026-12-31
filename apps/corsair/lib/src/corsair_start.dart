@@ -201,6 +201,7 @@ class _CorsairStartState extends State<CorsairStart>
       return true;
     }
     if (cards == null) {
+      _isTooOld = false;
       // The browser did not keep the session. The page starts over.
       _api.close();
       setState(() => _api = widget.openApi());
@@ -214,6 +215,7 @@ class _CorsairStartState extends State<CorsairStart>
         _location = CorsairRoutes.profile;
         _readLink(null);
       }
+      _isTooOld = false;
       _app = _open(cards);
     });
     _tellUpdates();
@@ -230,7 +232,7 @@ class _CorsairStartState extends State<CorsairStart>
         initialLocation: _location,
       ),
     ),
-    null when _isTooOld => _TooOld(branding: _branding),
+    null when _isTooOld => _TooOld(branding: _branding, onRetry: _signedIn),
     null => _SignInFirst(
       key: ObjectKey(_api),
       api: _api,
@@ -353,8 +355,12 @@ class const _StillPage({required final Widget child}) extends Page<void> {
 }
 
 /// Gets the version that the cards of the server need, and starts the app again.
-class const _TooOld({required final AppBranding branding})
-    extends StatefulWidget {
+class const _TooOld({
+  required final AppBranding branding,
+
+  /// Asks the server for its cards again.
+  required final Future<void> Function() onRetry,
+}) extends StatefulWidget {
   @override
   State<_TooOld> createState() => _TooOldState();
 }
@@ -372,14 +378,18 @@ class _TooOldState extends State<_TooOld> {
     }
   }
 
-  Future<void> _look() async {
+  Future<void> _look({bool asksServer = false}) async {
     final updates = AppUpdatesScope.maybeOf(context);
-    if (updates == null) return;
     setState(() => _isLooking = true);
-    await updates.check();
-    if (updates.isReady) {
+    await updates?.check();
+    if (updates != null && updates.isReady) {
       await updates.restart();
-    } else if (mounted) {
+      return;
+    }
+    if (asksServer && mounted) {
+      await widget.onRetry();
+    }
+    if (mounted) {
       setState(() => _isLooking = false);
     }
   }
@@ -408,12 +418,11 @@ class _TooOldState extends State<_TooOld> {
                       'not know, and there is no newer version here yet.',
                       textAlign: .center,
                     ),
-                    if (AppUpdatesScope.maybeOf(context) != null)
-                      RealmButton(
-                        key: const ValueKey('corsair_too_old_retry'),
-                        onPressed: () => unawaited(_look()),
-                        child: const Text('Try again'),
-                      ),
+                    RealmButton(
+                      key: const ValueKey('corsair_too_old_retry'),
+                      onPressed: () => unawaited(_look(asksServer: true)),
+                      child: const Text('Try again'),
+                    ),
                   ],
           ),
         ),

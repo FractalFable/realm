@@ -56,9 +56,16 @@ class ApiClient({
     if (response.statusCode < 200 || response.statusCode >= 300) {
       return Err(_errorFrom(response.statusCode, json));
     }
-    final value = json == null
-        ? null
-        : _tryDecode(endpoint.decodeResponse, json);
+    if (json == null) {
+      // Not from the server, but from the page of a hotel's network, for example.
+      return Err(
+        ApiError(
+          code: .internalError,
+          message: 'Something else than the server answered.',
+        ),
+      );
+    }
+    final value = _tryDecode(endpoint.decodeResponse, json);
     return value == null
         ? Err(ApiError(code: .internalError, message: unreadable))
         : Ok(value);
