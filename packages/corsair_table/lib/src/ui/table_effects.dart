@@ -193,11 +193,13 @@ List<TableEffect> tableEffectsBetween(
 }) {
   final reveals = cardsRevealedBetween(before, after, isWatched: isWatched);
   // They go to the trash from the middle, after they have been read.
-  final triggers = {for (final cards in reveals) ?cards.lifeCardId};
+  final read = {
+    for (final cards in reveals) ...[?cards.lifeCardId, ...cards.trashedIds],
+  };
   bool isRead(TableEffect effect) =>
       effect is CardMoved &&
       effect.to == TablePlace.trash(effect.seat) &&
-      triggers.contains(effect.card?.instanceId);
+      read.contains(effect.card?.instanceId);
   return [
     ?_blowBetween(before, after),
     for (final seat in PlayerSeat.values)
@@ -219,27 +221,6 @@ List<TableEffect> tableEffectsBetween(
           before.turnNumber < after.turnNumber)
         TurnPassed(after.activePlayer, another: true),
   ];
-}
-
-/// How long revealed cards wait for what else is large in the middle.
-Duration _beforeReveals(List<TableEffect> effects) =>
-    effects.any((effect) => effect is TurnPassed)
-    ? _TurnBanner.time
-    : effects.any((effect) => effect is CardMoved && effect.style == .shown)
-    ? _Flight.shownTime
-    : .zero;
-
-/// How long it takes until everything that was revealed between [before] and
-/// [after] has been read.
-Duration timeToRead(ProjectedGameState before, ProjectedGameState after) {
-  final effects = tableEffectsBetween(before, after);
-  final reveals = effects.whereType<CardsRevealed>();
-  return reveals.isEmpty
-      ? .zero
-      : reveals.fold(
-          _beforeReveals(effects),
-          (sum, reveal) => sum + revealTime(reveal.cards),
-        );
 }
 
 /// The names of the cards that were played between [before] and [after] and
@@ -550,6 +531,9 @@ class _TableEffectsState extends State<TableEffects> {
   /// Revealed cards that come when those before them have been read.
   final List<_ToRead> _nextReveals = [];
 
+  /// Tells when the player presses anything on the table.
+  final ValueNotifier<int> _presses = ValueNotifier(0);
+
   /// Cards that are still on their way to where they already are.
   Set<TablePlace> _arriving = const {};
 
@@ -627,6 +611,7 @@ class _TableEffectsState extends State<TableEffects> {
       drag._table = null;
     }
     _scrolled.dispose();
+    _presses.dispose();
     _shake.dispose();
     super.dispose();
   }
@@ -983,14 +968,20 @@ class _TableEffectsState extends State<TableEffects> {
                   cards: definitions,
                   words: widget.catalog.words,
                   by: by,
+                  isTrashed: cards.reason == .trashed,
+                  // The player goes on, and needs the table.
+                  leaves: cards.reason == .trashed ? _presses : null,
                   isMine: isMine,
                   boards: boards,
-                  from: cards.reason == .taken
-                      ? _rectOf(.deck(cards.seat))
-                      : null,
-                  to: cards.reason == .taken
-                      ? _rectOf(.hand(cards.seat))
-                      : null,
+                  from: switch (cards.reason) {
+                    .taken || .trashed => _rectOf(.deck(cards.seat)),
+                    .shown || .trigger => null,
+                  },
+                  to: switch (cards.reason) {
+                    .taken => _rectOf(.hand(cards.seat)),
+                    .trashed => _rectOf(.trash(cards.seat)),
+                    .shown || .trigger => null,
+                  },
                   time: time,
                   delay: wait,
                   onDone: _onDone,
@@ -1070,7 +1061,11 @@ class _TableEffectsState extends State<TableEffects> {
               _scrolled.value++;
               return false;
             },
-            child: ShakenTable(shake: _shake, child: widget.child),
+            child: Listener(
+              behavior: .translucent,
+              onPointerDown: (_) => _presses.value++,
+              child: ShakenTable(shake: _shake, child: widget.child),
+            ),
           ),
         ),
         Positioned.fill(
@@ -1226,7 +1221,15 @@ class const _Once({
 
   /// Whether it takes as long for people who do not want things to move.
   final bool isToRead = false,
+
+  /// Sends it to its last [leaveTime] at once, if it was there for [leastTime].
+  final Listenable? leaves,
 }) extends StatefulWidget {
+  static const leaveTime = Duration(milliseconds: 300);
+
+  /// So that a double click does not send away what the first one has started.
+  static const leastTime = Duration(milliseconds: 900);
+
   @override
   State<_Once> createState() => _OnceState();
 }
@@ -1249,6 +1252,16 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
         if (status.isCompleted) widget.onDone();
       })
       ..forward();
+    widget.leaves?.addListener(_leave);
+  }
+
+  void _leave() {
+    final whole = _controller.duration! * _controller.value;
+    final last = _controller.duration! - _Once.leaveTime;
+    if (whole < widget.delay + _Once.leastTime || whole >= last) return;
+    _controller.forward(
+      from: last.inMicroseconds / _controller.duration!.inMicroseconds,
+    );
   }
 
   void _startWhenDue() {
@@ -1263,6 +1276,7 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.leaves?.removeListener(_leave);
     _controller.dispose();
     super.dispose();
   }

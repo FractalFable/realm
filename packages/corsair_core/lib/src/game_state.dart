@@ -1492,7 +1492,8 @@ class const GameLogEntry({
   /// The player who sees [hidden] instead of [message], if any does.
   final PlayerSeat? hiddenFor,
 
-  /// The IDs of the cards that [actor] showed to both players. Not which copies
+  /// The IDs of the cards that [actor] showed to both players, or that went
+  /// from a deck to the trash, where both players see them. Not which copies
   /// they are, because those can go back to where nobody may follow them.
   final List<String> revealedCardIds = const [],
 }) {

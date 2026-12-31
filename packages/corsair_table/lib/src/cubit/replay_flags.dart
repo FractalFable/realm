@@ -46,6 +46,10 @@ class const ReplayFlag({
   /// How long [ReplayFlagStop.wait] holds the replay.
   static const waitTime = Duration(seconds: 3);
 
+  /// How long that is where revealed cards take [toRead] to be read.
+  static Duration waitFor(Duration toRead) =>
+      toRead > waitTime ? toRead : waitTime;
+
   /// How long a [note] can be.
   static const maxNoteLength = 200;
 

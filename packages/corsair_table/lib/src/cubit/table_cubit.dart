@@ -15,8 +15,9 @@ import '../repositories/match_picture_repository.dart';
 import '../repositories/match_replay_repository.dart';
 import '../repositories/match_repository.dart';
 import '../repositories/replay_flag_store.dart';
-import '../ui/table_effects.dart' show timeToRead;
+import '../ui/table_effects.dart' show readingTime;
 import 'checkpoint.dart';
+import 'goldfish_action.dart';
 import 'match_logger.dart';
 import 'open_replay.dart';
 import 'replay_flags.dart';
@@ -154,9 +155,9 @@ class TableCubit extends Cubit<TableState> {
   /// The step at the table was shown long enough, but there is no other yet.
   bool _isStepDue = false;
 
-  /// After how many intervals the next step comes, if the last one revealed
-  /// cards that the player has to read first.
-  int _stepsToWait = 0;
+  /// How long the bot or a replay still waits for cards that the last step
+  /// revealed.
+  Duration _toRead = .zero;
 
   /// The turn that the bot thinks about elsewhere, or `null`. Another one means
   /// that nobody waits for the answer any more.
@@ -1348,11 +1349,18 @@ class TableCubit extends Cubit<TableState> {
   }
 
   void _scheduleReplayTick(num speed) {
-    _stopReplayTimer();
-    final intervalMs = (replayStepInterval.inMilliseconds / speed).round();
-    final interval = Duration(milliseconds: intervalMs < 1 ? 1 : intervalMs);
-    _replayTimer = Timer.periodic(interval, (_) => _playNextStep());
+    _replayTimer?.cancel();
+    _isHeldByFlag = false;
+    final interval = replayStepInterval * (1 / speed);
+    _replayTimer = Timer.periodic(
+      interval,
+      (_) => _hasToRead(interval) ? null : _playNextStep(),
+    );
   }
+
+  /// Whether another [interval] goes by before the next step.
+  bool _hasToRead(Duration interval) =>
+      interval > .zero && (_toRead -= interval) > .zero;
 
   /// The next step of auto-play, and what a flag there says.
   void _playNextStep() {
@@ -1371,16 +1379,22 @@ class TableCubit extends Cubit<TableState> {
       return;
     }
     final stop = _replayFlags?.at(nextStep)?.stop;
-    if (!_applyReplaySeek(nextStep, stopAutoPlay: stop == .pause)) return;
-    final speed = (state as TableActive).replaySpeed;
+    if (!_applyReplaySeek(nextStep, stopAutoPlay: stop == .pause) ||
+        stop == .pause) {
+      return;
+    }
+    final next = state as TableActive;
+    final speed = next.replaySpeed;
+    _toRead = readingTime(current, next);
     if (stop == .wait) {
+      final wait = ReplayFlag.waitFor(_toRead);
       _stopReplayTimer();
       _isHeldByFlag = true;
-      _replayTimer = Timer(ReplayFlag.waitTime, () {
+      _replayTimer = Timer(wait, () {
         _scheduleReplayTick((state as TableActive).replaySpeed);
         _playNextStep();
       });
-    } else if (stop != .pause && speed != current.replaySpeed) {
+    } else if (speed != current.replaySpeed) {
       _scheduleReplayTick(speed);
     }
   }
@@ -1522,14 +1536,12 @@ class TableCubit extends Cubit<TableState> {
   }
 
   void _showStep(TableActive table, GameState step) {
-    final projected = projectGameState(step, _localViewer);
-    if (opponentStepInterval > Duration.zero) {
-      _stepsToWait =
-          (timeToRead(table.projectedState, projected).inMicroseconds /
-                  opponentStepInterval.inMicroseconds)
-              .ceil();
-    }
-    emit(table.copyWith(projectedState: projected, opponentActing: true));
+    final next = table.copyWith(
+      projectedState: projectGameState(step, _localViewer),
+      opponentActing: true,
+    );
+    _toRead = readingTime(table, next);
+    emit(next);
   }
 
   /// Shows [_nextSteps] one after the other, and then the outcome.
@@ -1538,7 +1550,7 @@ class TableCubit extends Cubit<TableState> {
     _opponentTimer?.cancel();
     _opponentTimer = Timer.periodic(
       opponentStepInterval,
-      (_) => _stepsToWait > 1 ? _stepsToWait-- : _showNextStep(),
+      (_) => _hasToRead(opponentStepInterval) ? null : _showNextStep(),
     );
   }
 
@@ -2532,7 +2544,7 @@ class TableCubit extends Cubit<TableState> {
           : null;
       final action = switch (mode) {
         .soloBot => planned?.action,
-        .goldfish => _chooseGoldfishAction(current, legal),
+        .goldfish => chooseGoldfishAction(current, legal),
         .bothSides || .online || .replay => null,
       };
       if (action == null) {
@@ -2563,56 +2575,6 @@ class TableCubit extends Cubit<TableState> {
       }
     }
     return current;
-  }
-
-  GameAction _chooseGoldfishAction(GameState state, List<GameAction> legal) {
-    final prompt = state.pendingPrompt;
-    if (prompt != null) {
-      return switch (prompt) {
-        ChooseTurnOrderPrompt() => const ChooseTurnOrderAction(goFirst: false),
-        MulliganPrompt() => const MulliganAction(keepHand: true),
-        LifeTriggerPrompt() => const ResolveLifeTriggerAction(
-          activateTrigger: false,
-        ),
-        ConfirmAbilityPrompt(canRefuse: true) => const ConfirmAbilityAction(
-          use: false,
-        ),
-        ConfirmAbilityPrompt() => const ConfirmAbilityAction(
-          use: true,
-          index: 0,
-        ),
-        ChooseOptionPrompt(:final labels) => ChooseOptionAction(
-          labels.length - 1,
-        ),
-        ArrangeCardsPrompt(:final cards) => ArrangeCardsAction(
-          top: [for (final card in cards) card.instanceId],
-        ),
-        SelectFromRevealedPrompt() => const SelectRevealedCardAction(),
-        SelectTargetsPrompt(:final minTargets, :final candidateInstanceIds) =>
-          SelectTargetsAction(
-            targetInstanceIds: minTargets == 0
-                ? const []
-                : candidateInstanceIds.take(minTargets).toList(),
-          ),
-      };
-    }
-
-    final battle = state.battle;
-    if (battle != null) {
-      if (battle.step == .block) {
-        return const DeclareBlockerAction();
-      }
-      if (battle.step == .counter) {
-        return const PassCounterStepAction();
-      }
-    }
-
-    for (final action in legal) {
-      if (action is EndMainPhaseAction) {
-        return action;
-      }
-    }
-    return legal.last;
   }
 
   // ---------------------------------------------------------------------------
@@ -2912,7 +2874,7 @@ class TableCubit extends Cubit<TableState> {
     _opponentTimer = null;
     _nextSteps.clear();
     _isStepDue = false;
-    _stepsToWait = 0;
+    _toRead = .zero;
   }
 
   /// Nobody waits any more for what the bot still thinks about.
@@ -2930,6 +2892,7 @@ class TableCubit extends Cubit<TableState> {
   void _stopReplayTimer() {
     _replayTimer?.cancel();
     _replayTimer = null;
+    _toRead = .zero;
     _isHeldByFlag = false;
   }
 

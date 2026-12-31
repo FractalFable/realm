@@ -64,6 +64,7 @@ void main() {
                 lifeCardId: final id?,
                 cardIds: _,
                 reason: _,
+                trashedIds: _,
               ),
             )
             when owner == seat && now[id] == 'trash')
