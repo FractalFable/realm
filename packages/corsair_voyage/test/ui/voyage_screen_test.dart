@@ -390,6 +390,9 @@ void main() {
       expect({for (final id in cards) offer(id).top}, hasLength(1));
       expect({for (final id in cards) button(id).top}, hasLength(1));
       expect({for (final id in cards) button(id).left}, hasLength(3));
+      for (final id in cards) {
+        expect(button(id).bottom, offer(id).bottom);
+      }
     }
 
     // Below each other on a phone, with the name and number beside the card.
@@ -398,7 +401,9 @@ void main() {
     expect({for (final id in cards) button(id).width}, hasLength(1));
     for (final id in cards) {
       expect(find.text(engine.cardIn(run, id).nameWithId), findsOneWidget);
-      expect(offer(id).contains(button(id).center), isTrue);
+      expect(button(id).bottom, offer(id).bottom);
+      // As tall as the card beside it, however little there is to say.
+      expect(offer(id).height, greaterThanOrEqualTo(162));
     }
     expect(offer(cards[1]).top, greaterThan(offer(cards[0]).bottom));
   });
