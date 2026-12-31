@@ -1,4 +1,5 @@
 import 'package:corsair_arena/corsair_arena.dart';
+import 'package:corsair_arena/src/ui/arena_parts.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -125,6 +126,65 @@ void main() {
     }
     await tap(tester, 'corsair_arena_play');
     expect(played.single.id, cubit.match!.id);
+  });
+
+  testWidgets('light around a card shows its rarity, also to a screen reader', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    Future<List<Color>> linesOf(ArenaTier tier) async {
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Test',
+          branding: AppBranding(name: 'Test', primaryColorArgb: 0xFF1D4ED8),
+          home: RealmPage(
+            child: ArenaCard(picture: const Text('A card'), tier: tier),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(tierText(tier)), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp(tierText(tier))),
+        tier == .normal ? findsNothing : findsOneWidget,
+      );
+      return tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(ArenaCard),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .expand((decoration) => decoration.boxShadow ?? const <BoxShadow>[])
+          // The line itself, without the light around it.
+          .where((shadow) => shadow.blurRadius == 0)
+          .map((shadow) => shadow.color)
+          .toList();
+    }
+
+    expect(await linesOf(.normal), isEmpty);
+    for (final tier in ArenaTier.values.skip(1)) {
+      expect(await linesOf(tier), [tierGlow(tier)]);
+    }
+    expect(ArenaTier.values.map(tierGlow).toSet(), hasLength(4));
+    handle.dispose();
+  });
+
+  testWidgets('copies in the deck are only said where it is not in sight', (
+    tester,
+  ) async {
+    var run = begun(engine);
+    bool hasOne() =>
+        engine.offerIn(run)!.cards.any((card) => run.deck[card.id] != null);
+    for (var i = 0; i < 20 && !hasOne(); i++) {
+      run = engine.pick(run, engine.offerIn(run)!.cards.first.id);
+    }
+    await pump(tester, run: run, size: const Size(390, 844));
+    expect(find.textContaining('You have '), findsWidgets);
+    await pump(tester, run: run, size: const Size(1830, 950));
+    expect(find.textContaining('You have '), findsNothing);
   });
 
   testWidgets('a full HD screen shows all of a whole deck at once', (
