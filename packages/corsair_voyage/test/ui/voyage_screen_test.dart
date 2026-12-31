@@ -361,6 +361,72 @@ void main() {
     expect(runOf(cubit).stop, isNot(isA<AtReward>()));
   });
 
+  testWidgets('three offers are tidy, whatever is said about each', (
+    tester,
+  ) async {
+    final run = runs[AtReward]!;
+    final rare = engine.content.cards.first.id;
+    final common = run.deck.keys
+        .where((id) => !engine.isCustom(id))
+        .take(2)
+        .toList();
+    final cards = [rare, ...common];
+    final atReward = run.copyWith(
+      deck: {...run.deck, common.first: 2}..remove(common.last),
+      stop: AtReward(gold: 20, cards: cards, treasures: const []),
+    );
+    Rect button(String id) => tester.getRect(byName('corsair_voyage_take_$id'));
+    Rect offer(String id) => tester.getRect(byName('corsair_voyage_offer_$id'));
+
+    // Side by side, with level buttons.
+    for (final scale in [1.0, 2.0]) {
+      await pump(
+        tester,
+        run: atReward,
+        size: const Size(1920, 5000),
+        textScale: scale,
+      );
+      expect(find.text('Rare: only on voyages'), findsOneWidget);
+      expect({for (final id in cards) offer(id).top}, hasLength(1));
+      expect({for (final id in cards) button(id).top}, hasLength(1));
+      expect({for (final id in cards) button(id).left}, hasLength(3));
+    }
+
+    // Below each other on a phone, with the name and number beside the card.
+    await pump(tester, run: atReward);
+    expect({for (final id in cards) button(id).left}, hasLength(1));
+    expect({for (final id in cards) button(id).width}, hasLength(1));
+    for (final id in cards) {
+      expect(find.text(engine.cardIn(run, id).nameWithId), findsOneWidget);
+      expect(offer(id).contains(button(id).center), isTrue);
+    }
+    expect(offer(cards[1]).top, greaterThan(offer(cards[0]).bottom));
+  });
+
+  testWidgets('an upgrade of an offer is never cut off', (tester) async {
+    final run = runs[AtReward]!;
+    final (id, upgraded) = [
+      for (final id in run.deck.keys)
+        for (final upgrade in engine.upgradesFor(run, id))
+          (
+            id,
+            run.copyWith(
+              upgrades: {
+                id: [upgrade.id],
+              },
+              stop: AtReward(gold: 20, cards: [id], treasures: const []),
+            ),
+          ),
+    ].firstWhere((it) => upgradesText(engine.cardIn(it.$2, it.$1)) != null);
+    final added = upgradesText(engine.cardIn(upgraded, id))!;
+    expect(added, isNotEmpty);
+    for (final size in const [Size(390, 5000), Size(1920, 5000)]) {
+      await pump(tester, run: upgraded, size: size);
+      final text = tester.widget<Text>(find.text(added));
+      expect(text.maxLines, isNull);
+    }
+  });
+
   testWidgets('gold has its color and icon where the player gets it', (
     tester,
   ) async {

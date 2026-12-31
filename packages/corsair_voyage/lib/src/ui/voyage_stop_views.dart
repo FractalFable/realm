@@ -31,16 +31,16 @@ abstract class _StopView extends StatelessWidget {
   VoyageEngine get engine => cubit.engine;
 
   /// A card that the player could get.
-  Widget offer(String id, {required Widget button, String? price}) {
+  VoyageOffer offer(String id, {required Widget button}) {
+    final card = engine.cardIn(run, id);
     final has = run.deck[id] ?? 0;
-    return VoyageCard(
-      key: ValueKey('corsair_voyage_offer_$id'),
-      picture: cardBuilder(engine.cardIn(run, id)),
+    return VoyageOffer(
+      id: id,
+      card: card,
+      picture: cardBuilder(card),
       captions: [
         if (engine.isCustom(id)) 'Rare: only on voyages',
         if (has > 0) 'You have $has',
-        ?price,
-        ?upgradesText(engine.cardIn(run, id)),
       ],
       button: button,
     );
@@ -188,8 +188,8 @@ class VoyageRewardView extends _StopView {
             title: 'Choose a card',
             children: [
               const Text('$copiesPerOffer copies of it join your deck.'),
-              VoyageGrid(
-                children: [
+              VoyageOffers(
+                offers: [
                   for (final id in reward.cards)
                     offer(
                       id,
@@ -248,8 +248,8 @@ class VoyageMarketView extends _StopView {
           title: 'Cards',
           children: [
             const Text('You get $copiesPerOffer copies of each.'),
-            VoyageGrid(
-              children: [
+            VoyageOffers(
+              offers: [
                 for (final id in market.cards)
                   offer(
                     id,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -552,7 +553,8 @@ class VoyageButton extends StatelessWidget {
 const double cardPageWidth = 1240;
 
 /// Things of the same width side by side, two or more in a row. A few of them
-/// get larger.
+/// get larger. Those of one row are equally tall, so that the buttons of
+/// [VoyageCard]s are level, no matter what is said about each card.
 class VoyageGrid extends StatelessWidget {
   /// Creates a [VoyageGrid].
   const VoyageGrid({required this.children, super.key});
@@ -566,15 +568,15 @@ class VoyageGrid extends StatelessWidget {
   static const double _narrowest = 220;
   static const double _widest = 300;
 
+  /// How many fit side by side in [width] and can be read.
+  static int _fitting(double width) => (width + _gap) ~/ (_narrowest + _gap);
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final columns = math.max(
         2,
-        math.min(
-          children.length,
-          (constraints.maxWidth + _gap) ~/ (_narrowest + _gap),
-        ),
+        math.min(children.length, _fitting(constraints.maxWidth)),
       );
       final width = math.min(
         _widest,
@@ -582,20 +584,119 @@ class VoyageGrid extends StatelessWidget {
       );
       // Side by side, their texts would copy as a jumble.
       return SelectionContainer.disabled(
-        child: Wrap(
-          alignment: children.length <= columns ? .center : .start,
-          spacing: _gap,
-          runSpacing: 16,
-          children: [
-            for (final child in children) SizedBox(width: width, child: child),
-          ],
+        child: _LevelGrid(
+          columns: columns,
+          childWidth: width,
+          gap: _gap,
+          runGap: 16,
+          children: children,
         ),
       );
     },
   );
 }
 
-/// A card with words and a button below it.
+/// Lays out its children in rows, and makes those of one row as tall as the
+/// tallest. An [IntrinsicHeight] can't, because the pictures of cards have a
+/// [LayoutBuilder].
+class _LevelGrid extends MultiChildRenderObjectWidget {
+  const _LevelGrid({
+    required this.columns,
+    required this.childWidth,
+    required this.gap,
+    required this.runGap,
+    required super.children,
+  });
+
+  final int columns;
+  final double childWidth;
+  final double gap;
+  final double runGap;
+
+  @override
+  _RenderLevelGrid createRenderObject(BuildContext context) =>
+      _RenderLevelGrid(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLevelGrid object) =>
+      object.grid = this;
+}
+
+class _LevelGridSlot extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderLevelGrid extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _LevelGridSlot>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _LevelGridSlot> {
+  _RenderLevelGrid(this._grid);
+
+  _LevelGrid _grid;
+
+  _LevelGrid get grid => _grid;
+
+  set grid(_LevelGrid grid) {
+    final old = _grid;
+    _grid = grid;
+    if (old.columns != grid.columns ||
+        old.childWidth != grid.childWidth ||
+        old.gap != grid.gap ||
+        old.runGap != grid.runGap) {
+      markNeedsLayout();
+    }
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _LevelGridSlot) {
+      child.parentData = _LevelGridSlot();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final _LevelGrid(:columns, :childWidth, :gap, :runGap) = _grid;
+    final children = getChildrenAsList();
+    final rowWidth = columns * (childWidth + gap) - gap;
+    final width = constraints.hasBoundedWidth ? constraints.maxWidth : rowWidth;
+    // A single row is in the middle, and more of them start at the left.
+    final used = children.length <= columns
+        ? children.length * (childWidth + gap) - gap
+        : width;
+    final left = math.max<double>(0, (width - used) / 2);
+    var top = 0.0;
+    for (final row in [
+      for (var i = 0; i < children.length; i += columns)
+        children.sublist(i, math.min(i + columns, children.length)),
+    ]) {
+      final free = BoxConstraints.tightFor(width: childWidth);
+      var height = 0.0;
+      for (final child in row) {
+        child.layout(free, parentUsesSize: true);
+        height = math.max(height, child.size.height);
+      }
+      for (final (column, child) in row.indexed) {
+        child.layout(free.copyWith(minHeight: height), parentUsesSize: true);
+        (child.parentData! as _LevelGridSlot).offset = Offset(
+          left + column * (childWidth + gap),
+          top,
+        );
+      }
+      top += height + runGap;
+    }
+    size = constraints.constrain(Size(width, math.max(0, top - runGap)));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+/// A card with words and a button below it. In a [VoyageGrid], the button is at
+/// the bottom of the row.
 class VoyageCard extends StatelessWidget {
   /// Creates a [VoyageCard].
   const VoyageCard({
@@ -617,20 +718,150 @@ class VoyageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .stretch,
+    mainAxisAlignment: .spaceBetween,
     spacing: 6,
     children: [
-      picture,
-      for (final caption in captions)
-        Center(
-          child: Text(
-            caption,
-            style: context.texts.small.copyWith(color: context.colors.ink),
-            textAlign: .center,
-          ),
-        ),
+      Column(
+        crossAxisAlignment: .stretch,
+        spacing: 6,
+        children: [
+          picture,
+          for (final caption in captions)
+            Text(
+              caption,
+              style: context.texts.small.copyWith(color: context.colors.ink),
+              textAlign: .center,
+            ),
+        ],
+      ),
       ?button,
     ],
   );
+}
+
+/// A card that the player could get.
+@immutable
+class VoyageOffer {
+  /// Creates a [VoyageOffer].
+  const VoyageOffer({
+    required this.id,
+    required this.card,
+    required this.picture,
+    required this.captions,
+    required this.button,
+  });
+
+  /// The card before any upgrades, whose number an upgraded one does not have.
+  final String id;
+
+  /// What it is, with its upgrades.
+  final CardDefinition card;
+
+  /// How it looks.
+  final Widget picture;
+
+  /// What there is to say about it that is not on it, one line each.
+  final List<String> captions;
+
+  /// Gets it.
+  final Widget button;
+
+  Key get _key => ValueKey('corsair_voyage_offer_$id');
+}
+
+/// The cards that the player can choose from: side by side, or on a phone below
+/// each other with the words beside them, so that three are in sight at once.
+class VoyageOffers extends StatelessWidget {
+  /// Creates [VoyageOffers].
+  const VoyageOffers({required this.offers, super.key});
+
+  /// From left to right, or from the top to the bottom.
+  final List<VoyageOffer> offers;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        VoyageGrid._fitting(constraints.maxWidth) >= 3
+        ? VoyageGrid(
+            children: [
+              for (final offer in offers)
+                VoyageCard(
+                  key: offer._key,
+                  picture: offer.picture,
+                  captions: [...offer.captions, ?upgradesText(offer.card)],
+                  button: offer.button,
+                ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: .stretch,
+            spacing: 14,
+            children: [
+              for (final offer in offers) _OfferRow(offer, key: offer._key),
+            ],
+          ),
+  );
+}
+
+class _OfferRow extends StatelessWidget {
+  const _OfferRow(this.offer, {super.key});
+
+  final VoyageOffer offer;
+
+  /// Three of them fit a phone, between its bars.
+  static const double _pictureWidth = 116;
+
+  /// As tall as a card of that width, so that the button ends where it does.
+  static const double _height = _pictureWidth * 88 / 63;
+
+  @override
+  Widget build(BuildContext context) {
+    final VoyageOffer(:card, :picture, :captions, :button) = offer;
+    final texts = context.texts;
+    final small = texts.small.copyWith(color: context.colors.ink);
+    // On its own, so that a long text before it does not cut it off.
+    final added = upgradesText(card) ?? '';
+    final text = card.effectText;
+    final printed = text.substring(0, text.length - added.length).trimRight();
+    return Row(
+      crossAxisAlignment: .start,
+      spacing: 14,
+      children: [
+        SizedBox(width: _pictureWidth, child: picture),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _height),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              mainAxisAlignment: .spaceBetween,
+              spacing: 6,
+              children: [
+                Column(
+                  crossAxisAlignment: .stretch,
+                  spacing: 4,
+                  children: [
+                    Text(card.nameWithId, style: texts.label),
+                    // The whole text is on the large card, which a tap opens.
+                    if (printed.isNotEmpty)
+                      Text(
+                        printed,
+                        style: small,
+                        maxLines: 4,
+                        overflow: .ellipsis,
+                      ),
+                    if (added.isNotEmpty) Text(added, style: small),
+                    if (captions.isNotEmpty)
+                      Text(captions.join(' · '), style: texts.small),
+                  ],
+                ),
+                button,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// A treasure that the player has, with what it does.
