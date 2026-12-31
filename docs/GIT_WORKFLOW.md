@@ -7,12 +7,19 @@
 
 ## Releases
 
-Merging never releases anything. The owner starts [`release.yml`](../.github/workflows/release.yml) on GitHub (**Actions → release → Run workflow**) with an app and a version. It builds the images for Intel/AMD and ARM servers, installs and tests them with `scripts/test_deploy*.sh --release` and `scripts/test_install.sh`, and only then uploads them, with a draft release that holds the files for a server and [`install.sh`](../deploy/install.sh) ([`release_bundle.py`](../scripts/release_bundle.py)). Owners run that script to install, to update, and to switch over from a clone. The owner publishes the draft, which adds the tag, such as `tavern-v0.1.0`.
+Merging never releases anything, except the [Windows app](#windows-app). The owner starts [`release.yml`](../.github/workflows/release.yml) on GitHub (**Actions → release → Run workflow**) with an app and a version. It builds the images for Intel/AMD and ARM servers, installs and tests them with `scripts/test_deploy*.sh --release` and `scripts/test_install.sh`, and only then uploads them, with a draft release that holds the files for a server and [`install.sh`](../deploy/install.sh) ([`release_bundle.py`](../scripts/release_bundle.py)). Owners run that script to install, to update, and to switch over from a clone. The owner publishes the draft, which adds the tag, such as `tavern-v0.1.0`.
 
 A PR that could break a release (`./scripts/changes.py --releases`) builds and tests it the same way, without the upload, as part of the required `check` ([`release_build.yml`](../.github/workflows/release_build.yml)).
 
 - **Agents never start this workflow, publish a draft, or make an image public** unless the owner asks for that release.
 - GitHub makes the first images of an app private. Before the first draft is published, the owner makes both public: their profile or organization → **Packages** → the image → **Package settings → Change visibility**.
+
+### Windows app
+
+The owner asked for one exception: [`windows_app.yml`](../.github/workflows/windows_app.yml) publishes Corsair's Windows app after every merge that can change it, so that players never have to build anything. It adds the version to the prerelease `corsair-windows`, which keeps the last 30, and servers choose from there. Nothing in it is private: no cards, no pictures, no bots.
+
+- **The key**: apps install only what is signed with the repository's secret `CORSAIR_UPDATE_KEY`, 64 random hexadecimal digits. Without it, the workflow does nothing. A fork needs its own. **Never replace or lose it**: apps that people have would refuse every later version, and everybody would have to install by hand once. Never print it.
+- **A broken version**: fix it on `develop`. Apps never go back to a lower number, so deleting a version only helps those who do not have it yet.
 
 ## Rules for Agents
 - Default to `develop` as the base/target branch (do not assume `main` or `master`).

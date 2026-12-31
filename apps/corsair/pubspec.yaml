@@ -32,6 +32,7 @@ dependencies:
   realm_build_version: ^0.1.0
   realm_client: ^0.1.0
   realm_core: ^0.1.0
+  realm_installed_app: ^0.1.0
   realm_protocol: ^0.1.0
   realm_ui: ^0.1.0
   web: ^1.1.1

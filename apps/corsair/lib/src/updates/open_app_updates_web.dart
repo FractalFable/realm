@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:js_interop';
 
+import 'package:realm_installed_app/realm_installed_app.dart';
 import 'package:web/web.dart';
 
 import 'app_updates.dart';
 
-/// What updates the app, or `null` where it cannot update itself.
-AppUpdates? openAppUpdates() => _PageUpdates();
+/// What updates the app. There is no installed app in a browser.
+AppUpdates? openAppUpdates(InstalledApp? _) => _PageUpdates();
 
 /// `web/offline_worker.js` gets each new version, and a page that loads again
 /// opens with it.

@@ -233,15 +233,19 @@ class _CorsairStartState extends State<CorsairStart>
       ),
     ),
     null when _isTooOld => _TooOld(branding: _branding, onRetry: _signedIn),
-    null => _SignInFirst(
-      key: ObjectKey(_api),
-      api: _api,
-      storage: widget.storage,
-      branding: _branding,
-      inviteCode: _inviteCode,
-      resetToken: _resetToken,
-      onResetDone: _leaveReset,
-      onSignedIn: _signedIn,
+    // It never starts again while somebody signs in.
+    null => UpdateWatch(
+      mayRestart: () => false,
+      child: _SignInFirst(
+        key: ObjectKey(_api),
+        api: _api,
+        storage: widget.storage,
+        branding: _branding,
+        inviteCode: _inviteCode,
+        resetToken: _resetToken,
+        onResetDone: _leaveReset,
+        onSignedIn: _signedIn,
+      ),
     ),
   };
 }
@@ -382,7 +386,7 @@ class _TooOldState extends State<_TooOld> {
     final updates = AppUpdatesScope.maybeOf(context);
     setState(() => _isLooking = true);
     await updates?.check();
-    if (updates != null && updates.isReady) {
+    if (updates != null && updates.isReady && updates.mayRestartUnasked) {
       await updates.restart();
       return;
     }
@@ -393,6 +397,35 @@ class _TooOldState extends State<_TooOld> {
       setState(() => _isLooking = false);
     }
   }
+
+  /// What to do about it: the new version, if it waits for a tap, or another
+  /// look for it.
+  List<Widget> _choices(AppUpdates? updates) =>
+      updates != null && updates.isReady
+      ? [
+          const Text(
+            'The server has cards that need the new version of the app. It is '
+            'ready.',
+            textAlign: .center,
+          ),
+          RealmButton(
+            key: const ValueKey('corsair_too_old_update'),
+            onPressed: () => unawaited(updates.restart()),
+            child: const Text('Update Now'),
+          ),
+        ]
+      : [
+          const Text(
+            'The server has cards that this version of the app does '
+            'not know, and there is no newer version here yet.',
+            textAlign: .center,
+          ),
+          RealmButton(
+            key: const ValueKey('corsair_too_old_retry'),
+            onPressed: () => unawaited(_look(asksServer: true)),
+            child: const Text('Try again'),
+          ),
+        ];
 
   @override
   Widget build(BuildContext context) => RealmApp.still(
@@ -412,18 +445,7 @@ class _TooOldState extends State<_TooOld> {
                     RealmSpinner(semanticsLabel: 'Getting the new version'),
                     Text('Getting the new version.', textAlign: .center),
                   ]
-                : [
-                    const Text(
-                      'The server has cards that this version of the app does '
-                      'not know, and there is no newer version here yet.',
-                      textAlign: .center,
-                    ),
-                    RealmButton(
-                      key: const ValueKey('corsair_too_old_retry'),
-                      onPressed: () => unawaited(_look(asksServer: true)),
-                      child: const Text('Try again'),
-                    ),
-                  ],
+                : _choices(AppUpdatesScope.maybeOf(context)),
           ),
         ),
       ),

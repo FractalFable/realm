@@ -174,6 +174,9 @@ class _Updates extends AppUpdates {
   int restarts = 0;
 
   @override
+  bool mayRestartUnasked = true;
+
+  @override
   Future<bool> fetch() async {
     checks++;
     return isThere;
@@ -580,6 +583,43 @@ void main() {
       await start(tester, updates: next);
       await comeBack(tester);
       expect(next.isReady, isFalse, reason: 'the app has them now');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('only comes with a tap where the window would close', (
+      tester,
+    ) async {
+      updates.mayRestartUnasked = false;
+      await start(tester, updates: updates);
+      updates.isThere = true;
+      await comeBack(tester);
+      expect(updates.restarts, 0);
+      await tester.tap(button);
+      await settle(tester);
+      expect(updates.restarts, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('also waits for a tap if the app is too old', (tester) async {
+      server.isTooNew = true;
+      updates
+        ..mayRestartUnasked = false
+        ..isThere = true;
+      await start(tester, updates: updates);
+      expect(updates.restarts, 0);
+      final update = find.byKey(const ValueKey('corsair_too_old_update'));
+      await tester.tap(update);
+      await settle(tester);
+      expect(updates.restarts, 1);
+      expect(update, findsOneWidget, reason: 'it may not have worked');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('also comes while nobody is signed in', (tester) async {
+      server.isSignedIn = false;
+      updates.isThere = true;
+      await start(tester, updates: updates);
+      expect((updates.isReady, updates.restarts), (true, 0));
       await tester.pumpWidget(const SizedBox());
     });
 

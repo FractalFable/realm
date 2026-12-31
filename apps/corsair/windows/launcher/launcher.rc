@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+#include <windows.h>
+
+1 ICON "../runner/resources/app_icon.ico"
+1 RT_MANIFEST "launcher.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904e4"
+    BEGIN
+      VALUE "CompanyName", "Realm" "\0"
+      VALUE "FileDescription", "Corsair" "\0"
+      VALUE "LegalCopyright", "See the license of Realm" "\0"
+      VALUE "OriginalFilename", "Corsair.exe" "\0"
+      VALUE "ProductName", "Corsair" "\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1252
+  END
+END

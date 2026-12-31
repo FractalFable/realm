@@ -1,0 +1,179 @@
+name: windows_app
+
+# Every commit on develop that can change Corsair's Windows app becomes a version of
+# it, signed and tested. Unlike release.yml, nobody has to press a button: the
+# servers of owners hand it out to players, and only one that is not newer than the
+# server itself. An app installs only what is signed with CORSAIR_UPDATE_KEY.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - .flutter-version
+      - .github/workflows/windows_app.yml
+      - apps/corsair/**
+      - packages/corsair_*/**
+      - packages/realm_*/**
+      - pubspec.*
+      - scripts/windows_app.py
+      - "!**/AGENTS.md"
+      - "!**/test/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Not one group for all: a new commit would cancel the one that waits, and a server
+# made from that would have no app that fits.
+concurrency:
+  group: windows_app-${{ github.sha }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE: corsair-windows
+  KEPT: 30 # versions, about two weeks
+
+jobs:
+  key:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      public: ${{ steps.key.outputs.public }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - id: key
+        env:
+          REALM_UPDATE_KEY: ${{ secrets.CORSAIR_UPDATE_KEY }}
+        run: |
+          if [[ -z "$REALM_UPDATE_KEY" ]]; then
+            echo "::warning::Without the secret CORSAIR_UPDATE_KEY there are no versions for Windows. See docs/GIT_WORKFLOW.md."
+            exit 0
+          fi
+          public="$(dart run packages/realm_installed_app/bin/release.dart public-key)"
+          echo "public=$public" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: key
+    if: needs.key.outputs.public != ''
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - run: python scripts/windows_app.py build "$PUBLIC" "$RUNNER_TEMP/windows"
+        env:
+          PUBLIC: ${{ needs.key.outputs.public }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built
+          path: ${{ runner.temp }}/windows
+          retention-days: 3
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - uses: actions/download-artifact@v8
+        with:
+          name: built
+          path: ${{ runner.temp }}/windows
+      - run: ./scripts/windows_app.py pack "$RUNNER_TEMP/windows" "$RUNNER_TEMP/packed"
+        env:
+          REALM_UPDATE_KEY: ${{ secrets.CORSAIR_UPDATE_KEY }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packed
+          path: ${{ runner.temp }}/packed
+          retention-days: 3
+
+  test:
+    needs: sign
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packed
+          path: ${{ runner.temp }}/packed
+      - run: python scripts/windows_app.py test "$RUNNER_TEMP/packed"
+
+  upload:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packed
+          path: ${{ runner.temp }}/packed
+      - name: Add it to the versions that servers choose from
+        working-directory: ${{ runner.temp }}
+        run: |
+          version="$("$GITHUB_WORKSPACE/scripts/windows_app.py" version)"
+          file="corsair-windows-$version.tar.gz"
+          tar -czf "$file" -C packed .
+          release() { gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE" --jq .id 2> /dev/null; }
+          # The build of another commit can be faster.
+          id="$(release)" || gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Corsair for Windows" \
+            --notes "The last versions of the Windows app. Servers get them from here, see deploy/corsair/README.md. Players get the app from their server." \
+            || true
+          id="$(release)"
+          gh release upload "$RELEASE" "$file" --repo "$GITHUB_REPOSITORY" --clobber
+          # The number, the file, and the SHA-256 of each version, the newest first.
+          list() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[]
+              | select(.state == "uploaded") | select(.name | startswith("corsair-windows-"))
+              | "\(.name | split("-")[2]) \(.name) \(.digest | ltrimstr("sha256:"))"' | sort -rn
+          }
+          # Builds of other commits write this list, too. Whoever is last has all.
+          for try in 1 2 3 4 5; do
+            list > all.txt
+            head -n "$KEPT" all.txt > index.txt
+            gh release upload "$RELEASE" index.txt --repo "$GITHUB_REPOSITORY" --clobber || { sleep 10; continue; }
+            sleep 5
+            list > again.txt
+            ! cmp --silent all.txt again.txt || break
+          done
+          cmp all.txt again.txt
+          grep -qF "$(sha256sum "$file" | cut -d' ' -f1)" index.txt
+          # Only now, because no list names them any more.
+          tail -n "+$((KEPT + 1))" all.txt | while read -r _ name _; do
+            gh release delete-asset "$RELEASE" "$name" --repo "$GITHUB_REPOSITORY" --yes \
+              || echo "::warning::$name is still there. Another build may be deleting it."
+          done
+          cat index.txt
