@@ -351,7 +351,6 @@ def check_web_twins(errors: list[str]) -> None:
 # not grow past its number. Lower the number when it gets shorter, and add no file.
 LONGEST_FILE = 1500
 LONG_FILES = {
-    "apps/corsair/lib/src/corsair_app.dart": 2250,
     "packages/corsair_core/lib/src/bot_network.dart": 1750,
     "packages/corsair_core/lib/src/engine/effects.dart": 2250,
     "packages/corsair_core/lib/src/starter_pack.dart": 1850,
