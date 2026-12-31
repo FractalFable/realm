@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -79,87 +80,100 @@ class DeckPanel extends StatelessWidget {
     final total = state.totalMainDeckCards;
     final issues = deckIssuesBesideSize(state, catalog);
 
-    return ListView(
-      key: const ValueKey('corsair_decks_deck_panel'),
-      padding: const .fromLTRB(16, 12, 16, 24),
-      children: [
-        _LeaderBanner(
-          width: room,
-          catalog: catalog,
-          state: state,
-          art: art,
-          onPickLeader: onPickLeader,
-        ),
-        if (issues.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _Issues(issues: issues),
-        ],
-        const SizedBox(height: 12),
-        DeckCostCurveChart(
-          words: catalog.words,
-          key: const ValueKey('corsair_decks_cost_curve'),
-          costCounts: state.costCurve(catalog),
-          totalCards: state.totalMainDeckCards,
-          showsDetails: false,
-          size: _DeckSize(
-            total: total,
-            needed: catalog.rules.deckSizeLabel,
-            isRight: _isRightSize(total, catalog.rules),
+    return DeckHighlighter(
+      cards: [for (final entry in entries) catalog[entry.cardId]],
+      deck: state.activeDeckId,
+      child: ListView(
+        key: const ValueKey('corsair_decks_deck_panel'),
+        padding: const .fromLTRB(16, 12, 16, 24),
+        children: [
+          _LeaderBanner(
+            width: room,
+            catalog: catalog,
+            state: state,
+            art: art,
+            onPickLeader: onPickLeader,
           ),
-          counterCounts: computeDeckStats(state.entries, catalog).counterCounts,
-          action: Semantics(
-            identifier: 'corsair_decks_stats_button',
-            child: RealmButton.quiet(
-              key: const ValueKey('corsair_decks_stats_button'),
-              onPressed: () => _showStats(context),
-              icon: const Icon(RealmIcons.chartBar),
-              child: const Text('Statistics'),
+          if (issues.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _Issues(issues: issues),
+          ],
+          const SizedBox(height: 12),
+          DeckCostCurveChart(
+            words: catalog.words,
+            key: const ValueKey('corsair_decks_cost_curve'),
+            costCounts: state.costCurve(catalog),
+            totalCards: state.totalMainDeckCards,
+            showsDetails: false,
+            size: _DeckSize(
+              total: total,
+              needed: catalog.rules.deckSizeLabel,
+              isRight: _isRightSize(total, catalog.rules),
+            ),
+            counterCounts: computeDeckStats(
+              state.entries,
+              catalog,
+            ).counterCounts,
+            action: Semantics(
+              identifier: 'corsair_decks_stats_button',
+              child: RealmButton.quiet(
+                key: const ValueKey('corsair_decks_stats_button'),
+                onPressed: () => _showStats(context),
+                icon: const Icon(RealmIcons.chartBar),
+                child: const Text('Statistics'),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        if (entries.isEmpty)
-          Text(
-            'Add cards from the Card Pool to build your deck.',
-            style: texts.body.copyWith(color: colors.inkSoft),
-          )
-        else
-          Wrap(
-            spacing: _gap,
-            runSpacing: 4,
-            children: [
-              for (final entry in entries)
-                if (catalog[entry.cardId] case final card?)
-                  SizedBox(
-                    key: ValueKey('corsair_decks_deck_row_${entry.cardId}'),
-                    width: tileWidth,
-                    child: DeckCardTile(
-                      card: card,
-                      art: art,
-                      isSmall: true,
-                      marksChosen: false,
-                      words: catalog.words,
-                      keyPrefix: 'corsair_decks_deck',
-                      count: entry.count,
-                      maxCopies: catalog.maxCopiesFor(
-                        card.baseCardId,
-                        format: format,
+          const SizedBox(height: 16),
+          if (entries.isEmpty)
+            Text(
+              'Add cards from the Card Pool to build your deck.',
+              style: texts.body.copyWith(color: colors.inkSoft),
+            )
+          else
+            Wrap(
+              spacing: _gap,
+              runSpacing: 4,
+              children: [
+                for (final entry in entries)
+                  if (catalog[entry.cardId] case final card?)
+                    SizedBox(
+                      key: ValueKey('corsair_decks_deck_row_${entry.cardId}'),
+                      width: tileWidth,
+                      child: HighlightedCard(
+                        card: card,
+                        child: DeckCardTile(
+                          card: card,
+                          art: art,
+                          isSmall: true,
+                          marksChosen: false,
+                          words: catalog.words,
+                          keyPrefix: 'corsair_decks_deck',
+                          count: entry.count,
+                          maxCopies: catalog.maxCopiesFor(
+                            card.baseCardId,
+                            format: format,
+                          ),
+                          onAdd: () => cubit.addCard(entry.cardId),
+                          onAddPlayset: () =>
+                              cubit.addCard(entry.cardId, copies: 4),
+                          onRemove: () => cubit.removeCard(entry.cardId),
+                        ),
                       ),
-                      onAdd: () => cubit.addCard(entry.cardId),
-                      onAddPlayset: () =>
-                          cubit.addCard(entry.cardId, copies: 4),
-                      onRemove: () => cubit.removeCard(entry.cardId),
+                    )
+                  else
+                    HighlightedCard(
+                      key: ValueKey('corsair_decks_deck_row_${entry.cardId}'),
+                      card: null,
+                      child: _UnknownCard(
+                        entry: entry,
+                        onRemove: () => cubit.removeCard(entry.cardId),
+                      ),
                     ),
-                  )
-                else
-                  _UnknownCard(
-                    key: ValueKey('corsair_decks_deck_row_${entry.cardId}'),
-                    entry: entry,
-                    onRemove: () => cubit.removeCard(entry.cardId),
-                  ),
-            ],
-          ),
-      ],
+              ],
+            ),
+        ],
+      ),
     );
   }
 
@@ -310,23 +324,27 @@ class _LeaderBanner extends StatelessWidget {
         ? null
         : SizedBox(
             width: 112,
-            child: Semantics(
-              identifier: 'corsair_decks_leader_details',
-              label: deckCardSummary(leader, words),
-              hint: 'Shows all of the card',
-              button: true,
-              excludeSemantics: true,
-              onTap: () => _showLeader(context, leader),
-              child: RealmPressable(
-                key: const ValueKey('corsair_decks_leader_details'),
-                corners: deckCardCorners,
-                onPressed: () => _showLeader(context, leader),
-                child: DeckCardFace(
-                  card: leader,
-                  art: art,
-                  words: words,
-                  isSmall: true,
-                  keyPrefix: 'corsair_decks_leader',
+            child: HighlightedCard(
+              card: leader,
+              isLeader: true,
+              child: Semantics(
+                identifier: 'corsair_decks_leader_details',
+                label: deckCardSummary(leader, words),
+                hint: 'Shows all of the card',
+                button: true,
+                excludeSemantics: true,
+                onTap: () => _showLeader(context, leader),
+                child: RealmPressable(
+                  key: const ValueKey('corsair_decks_leader_details'),
+                  corners: deckCardCorners,
+                  onPressed: () => _showLeader(context, leader),
+                  child: DeckCardFace(
+                    card: leader,
+                    art: art,
+                    words: words,
+                    isSmall: true,
+                    keyPrefix: 'corsair_decks_leader',
+                  ),
                 ),
               ),
             ),
@@ -445,7 +463,7 @@ class _Issues extends StatelessWidget {
 
 /// A card in the deck that the catalog does not know. It can only go away.
 class _UnknownCard extends StatelessWidget {
-  const _UnknownCard({required this.entry, required this.onRemove, super.key});
+  const _UnknownCard({required this.entry, required this.onRemove});
 
   final DeckEntry entry;
   final VoidCallback onRemove;

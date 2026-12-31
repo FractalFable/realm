@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -636,4 +637,53 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('a cost or a counter under the mouse dims the other cards', (
+    tester,
+  ) async {
+    final cubit = await pumpBuilder(tester, size: const Size(1920, 1400));
+    final deck = (cubit.state as DeckBuilderReady).entries;
+    Set<String> bright() => {
+      for (final entry in deck)
+        if (tester
+                .widget<AnimatedOpacity>(
+                  find
+                      .descendant(
+                        of: find.byKey(
+                          ValueKey('corsair_decks_deck_row_${entry.cardId}'),
+                        ),
+                        matching: find.byType(AnimatedOpacity),
+                      )
+                      .first,
+                )
+                .opacity ==
+            1)
+          entry.cardId,
+    };
+    Set<String> where(DeckHighlight highlight) => {
+      for (final entry in deck)
+        if (highlight.holds(catalog[entry.cardId])) entry.cardId,
+    };
+    final all = {for (final entry in deck) entry.cardId};
+    expect(bright(), all);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    for (final (key, highlight) in const [
+      ('corsair_decks_cost_count_2', CostHighlight(2)),
+      ('corsair_decks_cost_label_4', CostHighlight(4)),
+      ('corsair_decks_counter_1000', CounterHighlight(1000)),
+      ('corsair_decks_counter_0', CounterHighlight(0)),
+    ]) {
+      await mouse.moveTo(tester.getCenter(find.byKey(ValueKey(key))));
+      await tester.pumpAndSettle();
+      expect(where(highlight), isNotEmpty);
+      expect(where(highlight), isNot(all));
+      expect(bright(), where(highlight), reason: key);
+    }
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(bright(), all);
+  });
 }

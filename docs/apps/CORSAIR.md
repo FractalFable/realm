@@ -44,7 +44,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | :--- | :--- |
 | `packages/corsair_core` | Pure-Dart multi-pack card catalog, game formats, `<count>x<cardId>` deck parser/validator, deterministic rules engine, hidden-info projector, replay runner, `EX01` starter pack, `EX02` Tidebreak pack, `SoloBot` (`BotDifficulty`), and the meta simulator |
 | `packages/corsair_protocol` | Pure-Dart wire DTOs, typed `Endpoint` constants (including leaderboard, live matches, and active match rejoin), and match WebSocket message contracts (including `MatchEmote`) |
-| `packages/corsair_art` | Draws what packs and Corsair describe in simple shapes: places (`paintShapes`), treasures (`TreasurePicture`), and the text of cards as on printed ones (`EffectText`, `TriggerText`). Not a feature, so any of them may use it |
+| `packages/corsair_art` | Draws what packs and Corsair describe in simple shapes: places (`paintShapes`), treasures (`TreasurePicture`), and the text of cards as on printed ones (`EffectText`, `TriggerText`). `DeckHighlighter` dims the cards of a deck that a hovered cost or counter does not count. Not a feature, so any of them may use it |
 | `packages/corsair_arena` | Arena: a player drafts a deck and improves it from match to match, against bots or people (`ArenaScreen`, `ArenaCubit`, `ArenaStore`, `OnlineArenaScreen`, `OnlineArenaCubit`) |
 | `packages/corsair_auth_ui` | Sign-in, self-registration (with an invite code while `RegistrationMode.inviteOnly`), and player profile UI (`PlayerAuthCubit`) |
 | `packages/corsair_backup` | Saves what is on the device to a file and restores it: `showBackupDialog`, `BackupCubit`, `BackupPart` |
