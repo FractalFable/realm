@@ -12,6 +12,7 @@ import '../ui/table_shake.dart';
 import 'moment_look.dart';
 import 'player_look.dart';
 import 'player_looks.dart';
+import 'power.dart';
 
 /// Lets the player choose how each [CardMoment] looks, and shows it at once on
 /// a small table.
@@ -33,6 +34,9 @@ class _MomentOptionsState extends State<MomentOptions> {
   /// What the small table shows, or showed last.
   (CardMoment, MomentStyle)? _shown;
   int _times = 0;
+
+  /// Each time another one, so that all of them can be seen.
+  Power get _power => Power.values[_times % Power.values.length];
 
   void _choose(MomentStyle style) {
     widget.looks.look = widget.looks.look.withMoments(switch (_moment) {
@@ -94,6 +98,7 @@ class _MomentOptionsState extends State<MomentOptions> {
             giving: look.energyGiving,
             shown: _shown,
             times: _times,
+            power: _power,
             // Also what was chosen another time.
             onAgain: switch (_shown ?? (.play, look.momentStyle(.play))) {
               (_, .plain) => null,
@@ -139,7 +144,13 @@ class _MomentOptionsState extends State<MomentOptions> {
                 ),
             ],
           ),
-          Text(chosen?.about ?? 'Not all look the same now.', style: small),
+          Text(switch (chosen) {
+            .power =>
+              'The power of the card does it. This is ${_power.label}: tap '
+                  'the small table for the next one.',
+            final style? => style.about,
+            null => 'Not all look the same now.',
+          }, style: small),
         ],
       );
     },
@@ -170,6 +181,7 @@ class const _SmallTable({
   required final CardCatalog catalog,
   required final EnergyGiving giving,
   required final (CardMoment, MomentStyle)? shown,
+  required final Power power,
 
   /// How often something was shown.
   required final int times,
@@ -338,11 +350,16 @@ class _SmallTableState extends State<_SmallTable> {
                         : _middle(actor, size)) /
                     _scale,
               ),
+        power: widget.power,
         from: switch (moment) {
           .play || .event || .counter => at(0.5, 1.25),
           .energy => at(0.08, 0.8),
           .block => (
             at: _middle(.leader, size) / _scale,
+            width: MomentPen.cardWidth,
+          ),
+          .knockOut || .life => (
+            at: _middle(.character, size) / _scale,
             width: MomentPen.cardWidth,
           ),
           _ => null,

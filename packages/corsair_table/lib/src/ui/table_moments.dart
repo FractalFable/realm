@@ -252,6 +252,17 @@ extension on _TableEffectsState {
           ]
         : const <int>[];
 
+    final isMine = seat == widget.active.bottomSeat;
+    // Nobody in particular does it: then it is the Leader.
+    final by = moment.by ?? card ?? state.boardOf(seat).leader;
+    final power = switch (widget.catalog[by.cardId]) {
+      final by? => powerOfCard(
+        by,
+        arrow: _look.arrowOf(isMine: isMine),
+        powers: widget.catalog.manifest.powers,
+      ),
+      null => Power.fire,
+    };
     MomentScene scene(List<CardDrawing> pictures) {
       final all = [
         for (final (:before, :after, :hit, :at, :to) in targets)
@@ -291,7 +302,8 @@ extension on _TableEffectsState {
         targets: isEnergy ? const [] : all,
         word: moment.word,
         energy: [for (final index in energy) pictures[index]],
-        isMine: seat == widget.active.bottomSeat,
+        power: power,
+        isMine: isMine,
       );
     }
 

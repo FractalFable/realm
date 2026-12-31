@@ -35,6 +35,10 @@ class const CardPose({
   final double gray = 0,
   final double red = 0,
   final double white = 0,
+
+  /// Another color over it, and how strong that is.
+  final Color tint = InkColors.white,
+  final double tinted = 0,
 });
 
 /// Draws the parts of which every moment is made. A card is [cardWidth] wide,
@@ -123,6 +127,7 @@ class MomentPen(
       final tints = [
         if (pose.red > 0) (InkColors.red, pose.red),
         if (pose.white > 0) (InkColors.white, pose.white),
+        if (pose.tinted > 0) (pose.tint, pose.tinted),
       ];
       // What lies on the card must not change what is below it.
       if (isClear || pose.gray > 0) {

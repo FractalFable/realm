@@ -1902,6 +1902,7 @@ class CardPackManifest {
     String? resourceLabel,
     this.imageBaseUrl,
     this.energyImagePath,
+    Map<String, String> powers = const {},
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
     List<GameFormat> formats = const [],
@@ -1918,6 +1919,7 @@ class CardPackManifest {
            resourceLabel ?? (rules?.words ?? const GameWords()).energy,
        starterDecks = List.unmodifiable(starterDecks),
        learning = List.unmodifiable(learning),
+       powers = Map.unmodifiable(powers),
        cards = List.unmodifiable(cards),
        bannedBaseIds = Set.unmodifiable({
          for (final id in bannedBaseIds) normalizeBaseCardId(id),
@@ -2034,6 +2036,12 @@ class CardPackManifest {
           : null,
       imageBaseUrl: parsedBase,
       energyImagePath: fields['energyImagePath'] as String?,
+      powers: {
+        for (final MapEntry(:key, :value) in _castMap(
+          fields['powers'] ?? const <String, Object?>{},
+        ).entries)
+          key: value! as String,
+      },
       cards: cards,
       bannedBaseIds: _optStrList(json, 'bannedBaseIds').toSet(),
       restrictedBaseIds: _parseRestrictedBaseIds(json['restrictedBaseIds']),
@@ -2138,6 +2146,10 @@ class CardPackManifest {
   /// Base card IDs banned from constructed play.
   final Set<String> bannedBaseIds;
 
+  /// What each card with this name fights with, such as `fire`, as the app calls
+  /// it. It is only for the eyes and changes no rule.
+  final Map<String, String> powers;
+
   /// Base card IDs restricted to fewer than 4 copies.
   final Map<String, int> restrictedBaseIds;
 
@@ -2202,6 +2214,7 @@ class CardPackManifest {
       'resourceLabel': resourceLabel,
     if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
     'energyImagePath': ?energyImagePath,
+    if (powers.isNotEmpty) 'powers': powers,
     if (isWhole) 'cards': [for (final c in cards) c.toJson()],
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
@@ -2299,6 +2312,7 @@ class CardCatalog {
             resourceLabel: resourceLabel ?? manifests.first.resourceLabel,
             imageBaseUrl: manifests.first.imageBaseUrl,
             energyImagePath: manifests.first.energyImagePath,
+            powers: {for (final pack in manifests) ...pack.powers},
             cards: allCards,
             bannedBaseIds: banned,
             restrictedBaseIds: restricted,

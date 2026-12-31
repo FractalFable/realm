@@ -33,7 +33,11 @@ class const TableMoment({
   final CardInstance? card,
   final List<MomentHit> hits = const [],
 
-  /// Where [card] comes from, or for a block, the card that it protects.
+  /// The card whose power does it, if that is not [card].
+  final CardInstance? by,
+
+  /// Where [card] comes from, for a block, the card that it protects, and for an
+  /// attack, the card that attacks.
   final TablePlace? from,
 
   /// Where [card] goes.
@@ -143,6 +147,7 @@ class _Reader(
     final target = _cardOf(before, battle.targetInstanceId);
     if (target == null) return;
     final id = target.instanceId;
+    final by = _cardOf(before, battle.attackerInstanceId);
     if (id == before.boardOf(ended.seat).leader.instanceId) {
       if (!_isShown(.life)) return;
       _moments.add(
@@ -150,6 +155,8 @@ class _Reader(
           moment: .life,
           seat: battle.attackerSeat,
           hits: [_hit(ended.seat, target)],
+          by: by,
+          from: .card(battle.attackerInstanceId),
           shows: {ended},
         ),
       );
@@ -159,6 +166,8 @@ class _Reader(
           moment: .knockOut,
           seat: battle.attackerSeat,
           hits: [_hit(ended.seat, target, move: move)],
+          by: by,
+          from: .card(battle.attackerInstanceId),
           shows: {ended, move},
         ),
       );
@@ -243,6 +252,7 @@ class _Reader(
           TableMoment(
             moment: .energy,
             seat: attached.seat,
+            by: card,
             hits: [hit],
             from: .energy(attached.seat),
             energy: amount,
@@ -425,6 +435,7 @@ class _Reader(
         seat: seat,
         // Not once more, if it is one of those that change.
         card: hits.any((hit) => hit.card.instanceId == id) ? null : card,
+        by: _find(id),
         from: card == null ? .trash(seat) : .card(id),
         hits: hits,
         word: _wordFor(use),
@@ -452,7 +463,19 @@ class _Reader(
         if (card.instanceId == id) return card;
       }
     }
-    return null;
+    // It went back to a hand or a deck.
+    return _cardOf(before, id);
+  }
+
+  /// What was used last before the first knockout, or what asked for it.
+  GameLogEntry? get _knockOutCause {
+    final uses = _news
+        .takeWhile((entry) => entry.type != 'characterKo')
+        .where(_canAsk);
+    return uses.lastOrNull ??
+        (before.pendingPrompt == null
+            ? null
+            : before.log.where(_canAsk).lastOrNull);
   }
 
   CardType? _typeOf(String? id) => catalog[_find(id)?.cardId ?? '']?.type;
@@ -489,10 +512,12 @@ class _Reader(
       }
     }
     if (hits.isEmpty) return;
+    final cause = _knockOutCause;
     _moments.add(
       TableMoment(
         moment: .knockOut,
-        seat: hits.first.seat.opponent,
+        seat: cause?.actor ?? hits.first.seat.opponent,
+        by: _find(cause?.sourceInstanceId),
         hits: hits,
         shows: shows,
       ),
