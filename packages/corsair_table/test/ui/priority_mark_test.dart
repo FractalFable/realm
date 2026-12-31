@@ -354,10 +354,17 @@ void main() {
     for (final style in PriorityStyle.values) {
       looks.look = PlayerLook(priority: style);
       final piles = <List<List<int>>>[];
-      final grounds = <List<int>>[];
-      for (final state in [turnOf(.p1), attack(.p1)]) {
+      final grounds = <List<List<int>>>[];
+      for (final (state, seat) in [
+        (turnOf(.p1), PlayerSeat.p1),
+        (attack(.p1), PlayerSeat.p2),
+      ]) {
         await show(state);
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<PriorityMark>(find.byType(PriorityMark)).seat,
+          seat,
+        );
         final found = find.byType(CardPile);
         expect(found, findsNWidgets(4));
         piles.add([
@@ -365,13 +372,23 @@ void main() {
             // Its corners are round, and the ground shows there.
             await colorsIn(tester.getRect(found.at(i)).deflate(12)),
         ]);
-        final board = tester.getRect(
-          find.byKey(const ValueKey('corsair_ground_p1')),
-        );
-        grounds.add(await colorsIn(board.topLeft & Size(board.width, 20)));
+        grounds.add([
+          for (final seat in PlayerSeat.values)
+            await colorsIn(
+              tester.getRect(
+                find.byKey(ValueKey('corsair_ground_${seat.name}')),
+              ),
+            ),
+        ]);
       }
       expect(piles[1], piles[0], reason: style.name);
-      expect(grounds[1], isNot(grounds[0]), reason: style.name);
+      for (final seat in PlayerSeat.values) {
+        expect(
+          grounds[1][seat.index],
+          isNot(grounds[0][seat.index]),
+          reason: '${style.name} on $seat',
+        );
+      }
     }
   });
 
