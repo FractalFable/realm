@@ -8,12 +8,6 @@ import 'voyage_parts.dart';
 String counted(int count, String one, [String? many]) =>
     '$count ${count == 1 ? one : many ?? '${one}s'}';
 
-/// The colors of [card], as in `Red / Blue`.
-String colorsText(CardDefinition card) => [
-  for (final color in CardColor.values)
-    if (card.colors.contains(color)) colorText(color),
-].join(' / ');
-
 /// The name of [color], as in `Red`.
 String colorText(CardColor color) =>
     '${color.name[0].toUpperCase()}${color.name.substring(1)}';
