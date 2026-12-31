@@ -83,6 +83,7 @@ final class CatalogReady extends CatalogState {
       selectedTrait != null;
 
   /// Whether the active catalog is the single built-in starter pack.
+  @visibleForTesting
   bool get isStarterPack => catalog.manifest.packId == starterPackId;
 
   /// Whether [catalog] is one that the player imported.

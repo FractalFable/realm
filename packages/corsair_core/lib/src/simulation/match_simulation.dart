@@ -27,6 +27,7 @@ const int maxSimulatedActions = 2000;
 /// [first] takes the first turn. Both play at [difficulty], unless [second] has
 /// a [secondDifficulty]. The same arguments always give the same match.
 /// Throws [ArgumentError] if a deck is not legal in [catalog].
+// realm-allow-unused: tools that play many matches use it.
 SimulatedMatch simulateMatch(
   CardCatalog catalog, {
   required DeckList first,

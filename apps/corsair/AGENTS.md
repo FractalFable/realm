@@ -1,6 +1,6 @@
 # apps/corsair
 
-- **Purpose**: Responsive Flutter shell, for browsers and as a Windows app ([Windows App](../../docs/apps/CORSAIR.md#5-windows-app)), for the Corsair online card battle simulator (lobby, deck builder, card catalog, auth/profile, and playmat).
+- **Purpose**: Responsive Flutter shell, for browsers and as a Windows app ([Windows App](../../docs/apps/corsair/windows.md)), for the Corsair online card battle simulator (lobby, deck builder, card catalog, auth/profile, and playmat).
 - **Allowed deps**: `corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair_catalog`, `corsair_core`, `corsair_decks`, `corsair_learning`, `corsair_lobby`, `corsair_meta`, `corsair_protocol`, `corsair_results`, `corsair_review`, `corsair_table`, `corsair_voyage`, `flutter_bloc`, `go_router`, `realm_build_version`, `realm_client`, `realm_core`, `realm_installed_app`, `realm_protocol`, `realm_ui`, `web` (zero `dart:io` in `lib/`, zero plugins with a Windows part, zero `tavern_*`, zero `grimoire_*`).
 - **Public API**: `lib/src/corsair_app.dart`, `lib/src/routes.dart`, `lib/src/offline_repositories.dart`, `lib/src/mode_match.dart` (`ModeMatchScreen`, the table for every solo mode), `lib/src/backup_parts.dart` (what a backup has), and `lib/main.dart`.
 - **Commands**: `(cd apps/corsair && flutter test --no-pub --reporter=failures-only)`, `(cd apps/corsair && flutter build web --no-pub)`, and `./scripts/check.sh --quiet`; preview against `corsair_server` with `node scripts/run_flows.mjs corsair`.
