@@ -48,6 +48,7 @@ void main() {
     Brightness brightness = .dark,
     int color = 0xFF6B2D5C,
     Size size = const Size(1920, 1080),
+    PlayerLooks? looks,
   }) async {
     tester.view
       ..physicalSize = size
@@ -66,7 +67,13 @@ void main() {
         title: 'Example Realm',
         branding: AppBranding(name: 'Example Venue', primaryColorArgb: color),
         brightness: brightness,
-        home: BlocProvider.value(value: cubit, child: const GameTableScreen()),
+        home: LookScope(
+          looks: looks ?? PlayerLooks(MemoryAppStorage()),
+          child: BlocProvider.value(
+            value: cubit,
+            child: const GameTableScreen(),
+          ),
+        ),
       ),
     );
     Future<void> show(GameState state, {ViewerRole viewer = .p1}) async {
@@ -194,8 +201,26 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the mark moves, and rests in between', (tester) async {
+  testWidgets('in the spotlight, nothing moves while a player thinks', (
+    tester,
+  ) async {
     final show = await open(tester);
+    await show(turnOf(.p1));
+    await show(attack(.p1));
+    await tester.pump(PriorityPainter.timeOf(.spotlight));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(painter(tester).shift.value, 1);
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(painter(tester).beat!.value, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+  });
+
+  testWidgets('another mark moves, and rests in between', (tester) async {
+    final looks = PlayerLooks(MemoryAppStorage())
+      ..look = const PlayerLook(priority: .lights);
+    final show = await open(tester, looks: looks);
     await show(turnOf(.p1));
     await tester.pumpAndSettle();
     expect(tester.binding.hasScheduledFrame, isFalse);
@@ -381,6 +406,22 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('another style begins to move, and the spotlight ends it', (
+      tester,
+    ) async {
+      await pump(tester, .p1);
+      await tester.pumpAndSettle();
+      looks.look = const PlayerLook(priority: .page);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(painter(tester).beat!.value, greaterThan(0));
+      looks.look = const PlayerLook();
+      await tester.pump();
+      expect(painter(tester).beat!.value, 0);
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
     testWidgets('it goes back from where it is in another style', (
       tester,
     ) async {
@@ -508,10 +549,13 @@ void main() {
           }
           // Between two beats, it stands still where the last one ended.
           expect(await at(1, beat: 1), await at(1));
-          // Fire has a clock instead.
-          if (style != .fire) {
-            expect(await at(1, beat: 0.5), isNot(await at(1)));
-          }
+          // Spotlight stands still, and Fire has a clock instead.
+          expect(
+            await at(1, beat: 0.5),
+            style == .spotlight || style == .fire
+                ? await at(1)
+                : isNot(await at(1)),
+          );
         }
       });
 

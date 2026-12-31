@@ -65,17 +65,18 @@ class _PriorityMarkState extends State<PriorityMark>
 
   void _breathe() {
     _timer?.cancel();
+    if (_style == .spotlight) return _beat.reset(); // It stands still.
     _beat.forward(from: 0);
   }
 
   /// Reads the style. On the way, another one would jump to another place, so
-  /// it arrives at once.
+  /// it arrives at once. A new style also moves at once and does not rest first,
+  /// so that the player sees what they chose.
   void _readStyle() {
     final style = LookScope.of(context).priority;
     if (style == _style) return;
     _style = style;
-    if (!_shift.isAnimating) return;
-    _shift.value = 1;
+    if (_shift.isAnimating) _shift.value = 1;
     if (_isMoving) _breathe();
   }
 
