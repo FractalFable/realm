@@ -39,6 +39,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     required List<DeckEntry> entries,
     required List<DeckValidationIssue> validationIssues,
     this.activeDeckId,
+    this.opening = 0,
     this.searchQuery = '',
     this.typeFilter,
     this.packFilter,
@@ -56,6 +57,10 @@ final class DeckBuilderReady extends DeckBuilderState {
   /// Identifier of the currently selected saved deck, or `null` for an unsaved
   /// draft.
   final String? activeDeckId;
+
+  /// Another number for each deck that is opened, also for an unsaved one, and
+  /// the same while people change and save it.
+  final int opening;
 
   /// Editable deck title.
   final String draftName;
@@ -214,6 +219,7 @@ final class DeckBuilderReady extends DeckBuilderState {
   DeckBuilderReady copyWith({
     List<SavedDeckDto>? decks,
     String? Function()? activeDeckId,
+    int? opening,
     String? draftName,
     String? leaderId,
     List<DeckEntry>? entries,
@@ -228,6 +234,7 @@ final class DeckBuilderReady extends DeckBuilderState {
   }) => DeckBuilderReady(
     decks: decks ?? this.decks,
     activeDeckId: activeDeckId != null ? activeDeckId() : this.activeDeckId,
+    opening: opening ?? this.opening,
     draftName: draftName ?? this.draftName,
     leaderId: leaderId ?? this.leaderId,
     entries: entries ?? this.entries,
@@ -248,6 +255,7 @@ final class DeckBuilderReady extends DeckBuilderState {
       identical(this, other) ||
       (other is DeckBuilderReady &&
           other.activeDeckId == activeDeckId &&
+          other.opening == opening &&
           other.draftName == draftName &&
           other.leaderId == leaderId &&
           other.searchQuery == searchQuery &&
@@ -264,6 +272,7 @@ final class DeckBuilderReady extends DeckBuilderState {
   @override
   int get hashCode => Object.hash(
     activeDeckId,
+    opening,
     draftName,
     leaderId,
     searchQuery,

@@ -1,5 +1,6 @@
 import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_arena/src/ui/arena_parts.dart';
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -199,6 +200,40 @@ void main() {
     final panel = tester.getRect(byName('corsair_arena_deck_panel'));
     expect(panel.width, 480);
     expect(panel.bottom, lessThan(950));
+  });
+
+  testWidgets('a tap on a counter of the deck dims the other cards', (
+    tester,
+  ) async {
+    final cubit = await pump(
+      tester,
+      run: after(engine, drafted(engine), hasWon: true),
+      size: const Size(1830, 950),
+    );
+    final cards = [
+      for (final id in runOf(cubit).deck.keys) engine.catalog.require(id),
+    ];
+    void expectBright(bool Function(CardDefinition card) isBright) {
+      for (final card in cards) {
+        final fade = find.descendant(
+          of: byName('corsair_arena_row_${card.id}'),
+          matching: find.byType(AnimatedOpacity),
+        );
+        expect(
+          tester.widget<AnimatedOpacity>(fade.first).opacity == 1,
+          isBright(card),
+          reason: card.nameWithId,
+        );
+      }
+    }
+
+    const highlight = CounterHighlight(1000);
+    expect(cards.where(highlight.holds), isNotEmpty);
+    expectBright((_) => true);
+    await tap(tester, 'corsair_arena_counter_1000');
+    expectBright(highlight.holds);
+    await tap(tester, 'corsair_arena_counter_1000');
+    expectBright((_) => true);
   });
 
   testWidgets('a phone shows the three cards side by side', (tester) async {

@@ -38,6 +38,9 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// was asked for the one before then no longer counts.
   int _player = 0;
 
+  /// How many decks were opened so far.
+  int _openings = 0;
+
   /// The save or delete that is going on.
   Future<bool>? _change;
 
@@ -156,6 +159,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       );
       emit(
         ready.copyWith(
+          opening: ++_openings,
           activeDeckId: () => deck.id,
           draftName: deck.name,
           leaderId: deck.leaderId,
@@ -193,6 +197,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       );
       emit(
         ready.copyWith(
+          opening: ++_openings,
           activeDeckId: () => null,
           draftName: draft.name,
           leaderId: draft.leaderId,
@@ -220,6 +225,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       );
       emit(
         ready.copyWith(
+          opening: ++_openings,
           activeDeckId: () => null,
           draftName: copyName,
           entries: entries,
@@ -562,6 +568,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         emit(
           ready.copyWith(
             leaderId: parsed.leaderId,
+            opening: ++_openings,
             entries: parsed.mainDeck,
             validationIssues: result.issues,
             statusMessage: () => message,
@@ -789,6 +796,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         formatId: selectedFormatId,
       );
       return DeckBuilderReady(
+        opening: ++_openings,
         decks: decks,
         activeDeckId: selected.id,
         draftName: selected.name,
@@ -812,6 +820,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       formatId: selectedFormatId,
     );
     return DeckBuilderReady(
+      opening: ++_openings,
       decks: decks,
       draftName: fallback.name,
       leaderId: fallback.leaderId,

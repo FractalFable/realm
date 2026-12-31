@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -263,69 +264,80 @@ class const DeckPanel({
     final costs = rows.isEmpty
         ? Text('The cards that you take go here.', style: context.texts.small)
         : _Costs(rows: rows);
-    return RealmCard(
-      key: const ValueKey('corsair_arena_deck_panel'),
-      padding: const .all(16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final room = constraints.maxWidth;
-          final columns = math.max(2, (room + _gap) ~/ (_narrowest + _gap));
-          // A little less, or rounding puts the last one on the next line.
-          final width = (room - _gap * (columns - 1)) / columns - 0.01;
-          final leaderCard = SizedBox(
-            key: const ValueKey('corsair_arena_panel_leader'),
-            width: width,
-            child: SelectionContainer.disabled(child: cardBuilder(leader)),
-          );
-          // Large text needs all of the width for the costs.
-          final isNarrow =
-              room < 280 * MediaQuery.textScalerOf(context).scale(1);
-          return Column(
-            crossAxisAlignment: .stretch,
-            spacing: 12,
-            children: [
-              Row(
-                crossAxisAlignment: .start,
-                spacing: 12,
-                children: [
-                  leaderCard,
-                  Expanded(
-                    child: isNarrow
-                        ? title
-                        : Column(
-                            crossAxisAlignment: .stretch,
-                            spacing: 8,
-                            children: [title, costs],
+    return DeckHighlighter(
+      cards: [for (final (card, _) in rows) card],
+      deck: leader.id,
+      child: RealmCard(
+        key: const ValueKey('corsair_arena_deck_panel'),
+        padding: const .all(16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final room = constraints.maxWidth;
+            final columns = math.max(2, (room + _gap) ~/ (_narrowest + _gap));
+            // A little less, or rounding puts the last one on the next line.
+            final width = (room - _gap * (columns - 1)) / columns - 0.01;
+            final leaderCard = SizedBox(
+              key: const ValueKey('corsair_arena_panel_leader'),
+              width: width,
+              child: HighlightedCard(
+                card: leader,
+                isLeader: true,
+                child: SelectionContainer.disabled(child: cardBuilder(leader)),
+              ),
+            );
+            // Large text needs all of the width for the costs.
+            final isNarrow =
+                room < 280 * MediaQuery.textScalerOf(context).scale(1);
+            return Column(
+              crossAxisAlignment: .stretch,
+              spacing: 12,
+              children: [
+                Row(
+                  crossAxisAlignment: .start,
+                  spacing: 12,
+                  children: [
+                    leaderCard,
+                    Expanded(
+                      child: isNarrow
+                          ? title
+                          : Column(
+                              crossAxisAlignment: .stretch,
+                              spacing: 8,
+                              children: [title, costs],
+                            ),
+                    ),
+                  ],
+                ),
+                if (isNarrow) costs,
+                if (rows.isNotEmpty) ...[
+                  _Counters(rows: rows, word: catalog.words.counter),
+                  // Side by side, their texts would copy as a jumble.
+                  SelectionContainer.disabled(
+                    child: Wrap(
+                      spacing: _gap,
+                      runSpacing: _gap,
+                      children: [
+                        for (final (card, count) in rows)
+                          SizedBox(
+                            key: ValueKey('corsair_arena_row_${card.id}'),
+                            width: width,
+                            child: HighlightedCard(
+                              card: card,
+                              child: _CountedCard(
+                                count: count,
+                                cost: card.cost,
+                                child: cardBuilder(card),
+                              ),
+                            ),
                           ),
+                      ],
+                    ),
                   ),
                 ],
-              ),
-              if (isNarrow) costs,
-              if (rows.isNotEmpty) ...[
-                _Counters(rows: rows, word: catalog.words.counter),
-                // Side by side, their texts would copy as a jumble.
-                SelectionContainer.disabled(
-                  child: Wrap(
-                    spacing: _gap,
-                    runSpacing: _gap,
-                    children: [
-                      for (final (card, count) in rows)
-                        SizedBox(
-                          key: ValueKey('corsair_arena_row_${card.id}'),
-                          width: width,
-                          child: _CountedCard(
-                            count: count,
-                            cost: card.cost,
-                            child: cardBuilder(card),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               ],
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -393,28 +405,31 @@ class const _Counters({
       children: [
         for (final counter in counts.keys.toList()..sort())
           Expanded(
-            child: Semantics(
-              container: true,
-              label:
-                  '${counted(counts[counter]!, 'card')} with '
-                  '${counter == 0 ? 'no $word' : '$word +$counter'}',
-              excludeSemantics: true,
-              child: Container(
-                key: ValueKey('corsair_arena_counter_$counter'),
-                padding: const .symmetric(horizontal: 4, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: .circular(6),
-                ),
-                child: Column(
-                  children: [
-                    Text('${counts[counter]}', style: texts.label),
-                    Text(
-                      counter == 0 ? 'No $word' : '$word +$counter',
-                      textAlign: .center,
-                      style: texts.tiny,
-                    ),
-                  ],
+            child: HighlightSource(
+              highlight: CounterHighlight(counter),
+              child: Semantics(
+                container: true,
+                label:
+                    '${counted(counts[counter]!, 'card')} with '
+                    '${counter == 0 ? 'no $word' : '$word +$counter'}',
+                excludeSemantics: true,
+                child: Container(
+                  key: ValueKey('corsair_arena_counter_$counter'),
+                  padding: const .symmetric(horizontal: 4, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colors.sunken,
+                    borderRadius: .circular(6),
+                  ),
+                  child: Column(
+                    children: [
+                      Text('${counts[counter]}', style: texts.label),
+                      Text(
+                        counter == 0 ? 'No $word' : '$word +$counter',
+                        textAlign: .center,
+                        style: texts.tiny,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -427,8 +442,7 @@ class const _Counters({
 /// How many cards a deck has of each cost, as bars.
 class const _Costs({required final List<(CardDefinition, int)> rows})
     extends StatelessWidget {
-  /// Costs from here on share a bar.
-  static const int _last = 7;
+  static const int _last = CostHighlight.last;
 
   @override
   Widget build(BuildContext context) {
@@ -446,24 +460,32 @@ class const _Costs({required final List<(CardDefinition, int)> rows})
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: .end,
-        spacing: 4,
         children: [
           for (final (cost, count) in counts.indexed)
             Expanded(
-              child: Column(
-                children: [
-                  Text(count == 0 ? '' : '$count', style: context.texts.tiny),
-                  Container(
-                    height: 2 + 46 * count / most,
-                    decoration: BoxDecoration(
-                      color: count == 0
-                          ? context.colors.line
-                          : context.colors.brand,
-                      borderRadius: const .vertical(top: .circular(3)),
-                    ),
+              child: HighlightSource(
+                highlight: CostHighlight(cost),
+                child: Padding(
+                  padding: const .symmetric(horizontal: 2),
+                  child: Column(
+                    children: [
+                      Text(
+                        count == 0 ? '' : '$count',
+                        style: context.texts.tiny,
+                      ),
+                      Container(
+                        height: 2 + 46 * count / most,
+                        decoration: BoxDecoration(
+                          color: count == 0
+                              ? context.colors.line
+                              : context.colors.brand,
+                          borderRadius: const .vertical(top: .circular(3)),
+                        ),
+                      ),
+                      Text(name(cost), style: context.texts.tiny),
+                    ],
                   ),
-                  Text(name(cost), style: context.texts.tiny),
-                ],
+                ),
               ),
             ),
         ],

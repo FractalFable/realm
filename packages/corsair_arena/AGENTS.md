@@ -1,7 +1,7 @@
 # packages/corsair_arena
 
 - **Purpose**: Arena: a player drafts a deck and improves it from match to match, against bots or against people.
-- **Allowed deps**: `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_protocol`, `realm_ui`.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_protocol`, `realm_ui`.
 - **Public API**: `lib/corsair_arena.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_arena`.
 - **Invariants**:

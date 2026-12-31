@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -260,16 +261,23 @@ class DeckCostCurveChart extends StatelessWidget {
                     height: 26 + MediaQuery.textScalerOf(context).scale(36),
                     child: Row(
                       crossAxisAlignment: .end,
-                      spacing: 6,
                       children: [
                         for (var cost = 0; cost <= 7; cost++)
                           Expanded(
-                            child: _CostBar(
-                              bucket: cost,
-                              label: cost == 7 ? '7+' : '$cost',
-                              count: summary.buckets[cost],
-                              peak: peak,
-                              isPeak: summary.peakBuckets.contains(cost),
+                            child: HighlightSource(
+                              highlight: CostHighlight(cost),
+                              // No gap between them, or all cards would flash
+                              // while the mouse goes from one to the next.
+                              child: Padding(
+                                padding: const .symmetric(horizontal: 3),
+                                child: _CostBar(
+                                  bucket: cost,
+                                  label: cost == 7 ? '7+' : '$cost',
+                                  count: summary.buckets[cost],
+                                  peak: peak,
+                                  isPeak: summary.peakBuckets.contains(cost),
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -349,29 +357,32 @@ class const _Counters({
       children: [
         for (final counter in counts.keys.toList()..sort())
           Expanded(
-            child: Semantics(
-              container: true,
-              label:
-                  '${counts[counter]} '
-                  '${counts[counter] == 1 ? 'card' : 'cards'} with '
-                  '${counter == 0 ? 'no $word' : '$word +$counter'}',
-              excludeSemantics: true,
-              child: Container(
-                key: ValueKey('corsair_decks_counter_$counter'),
-                padding: const .all(4),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: .circular(4),
-                ),
-                child: Column(
-                  children: [
-                    Text('${counts[counter]}', style: texts.label),
-                    Text(
-                      counter == 0 ? 'No $word' : '$word +$counter',
-                      textAlign: .center,
-                      style: texts.tiny,
-                    ),
-                  ],
+            child: HighlightSource(
+              highlight: CounterHighlight(counter),
+              child: Semantics(
+                container: true,
+                label:
+                    '${counts[counter]} '
+                    '${counts[counter] == 1 ? 'card' : 'cards'} with '
+                    '${counter == 0 ? 'no $word' : '$word +$counter'}',
+                excludeSemantics: true,
+                child: Container(
+                  key: ValueKey('corsair_decks_counter_$counter'),
+                  padding: const .all(4),
+                  decoration: BoxDecoration(
+                    color: colors.sunken,
+                    borderRadius: .circular(4),
+                  ),
+                  child: Column(
+                    children: [
+                      Text('${counts[counter]}', style: texts.label),
+                      Text(
+                        counter == 0 ? 'No $word' : '$word +$counter',
+                        textAlign: .center,
+                        style: texts.tiny,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
