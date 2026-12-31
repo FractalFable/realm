@@ -32,6 +32,7 @@ List<BackupPart> corsairBackupParts({
   ArenaBackup(storage),
   LearningBackup(storage, packId: learningPackOf(catalog)),
   MatchesBackup(MatchLogStore(storage)),
+  ReplayFlagsBackup(ReplayFlagStore(storage)),
   UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
   DecksBackup(decks, catalog),
   CardListsBackup(cardLists),
@@ -481,6 +482,40 @@ final class MatchesBackup(final MatchLogStore _logs) implements BackupPart {
         '${_results(counted.leftOut)} could not be added here.',
       if (lostResults > 0)
         '${_results(lostResults)} cannot be read by this version of the app.',
+    ];
+  }
+}
+
+/// The flags that the player has put into replays.
+final class ReplayFlagsBackup(final ReplayFlagStore _flags)
+    implements BackupPart {
+  @override
+  String get name => 'replayFlags';
+
+  @override
+  String get label => 'Flags in replays';
+
+  static String _replays(int count) => 'Flags in ${counted(count, 'replay')}';
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final all = _flags.loadAll();
+    return Ok(all.isEmpty ? null : replayFlagsToJson(all));
+  }
+
+  @override
+  String? describe(Object json) => switch (replayFlagsFromJson(json).length) {
+    0 => null,
+    final count => _replays(count),
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final (:added, :noRoom) = _flags.restore(replayFlagsFromJson(json));
+    return [
+      if (added > 0) '${_replays(added)} are back.',
+      if (noRoom > 0) '${_replays(noRoom)} found no room on this device.',
+      if (added == 0 && noRoom == 0) 'Flags in replays: all of them were here.',
     ];
   }
 }

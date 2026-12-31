@@ -505,6 +505,36 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a tap on a flag of a slider chooses its number exactly', (
+    tester,
+  ) async {
+    int? chosen;
+    await pump(
+      tester,
+      SizedBox(
+        width: 124,
+        child: RealmSlider(
+          label: 'Step',
+          value: 0,
+          max: 200,
+          marks: const [0, 100, 106],
+          onChanged: (value) => chosen = value,
+        ),
+      ),
+    );
+    final slider = tester.getTopLeft(find.byType(RealmSlider));
+    // Two numbers are one pixel. The flag that is closer counts.
+    await tester.tapAt(slider + const Offset(12 + 52, 8));
+    expect(chosen, 106);
+    await tester.tapAt(slider + const Offset(12 + 48, 8));
+    expect(chosen, 100);
+    // Beside the flags, and on the line below them.
+    await tester.tapAt(slider + const Offset(12 + 80, 8));
+    expect(chosen, 160);
+    await tester.tapAt(slider + const Offset(12 + 48, 30));
+    expect(chosen, 96);
+  });
+
   testWidgets('tabs open a page when it is needed, and keep it', (
     tester,
   ) async {

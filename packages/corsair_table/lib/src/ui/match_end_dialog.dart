@@ -146,6 +146,10 @@ String? matchEndReason(TableActive end, GameWords words) {
     .disconnectForfeit => '$who lost the connection for too long.',
     .effect => 'The effect of a card decided the match.',
     .timeLimit => '$who ran out of time.',
+    .roundTime =>
+      'The time for this game was over, and '
+          '${end.ownSeat == winner ? 'you were' : '${end.handleOf(winner)} was'} '
+          'ahead.',
     null => null,
   };
 }

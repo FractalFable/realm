@@ -1,5 +1,29 @@
 part of 'game_table_screen.dart';
 
+/// What a flag of the replay says about the step that is shown.
+String? _flagNote(TableActive active) => active.mode == .replay
+    ? active.replayFlags.noteAt(
+        active.replayStep ?? 0,
+        isPlaying: active.replayPlaying,
+      )
+    : null;
+
+/// The [_flagNote] on a table that has its errors in the column beside it.
+Widget? _flagNoteOnTable(TableActive active) => switch (_flagNote(active)) {
+  final note? => Positioned.fill(
+    child: AboveTableEffects(
+      child: Align(
+        alignment: .topCenter,
+        child: Padding(
+          padding: const .all(8),
+          child: ReplayFlagNote(note: note),
+        ),
+      ),
+    ),
+  ),
+  null => null,
+};
+
 /// What the player has to know, on top of the boards, where it moves nothing.
 /// The page beside a wide table has its own place for it.
 class const _TableNotes({
@@ -27,7 +51,10 @@ class const _TableNotes({
                 isBrief: active.isErrorBrief,
                 onDismiss: context.read<TableCubit>().clearErrorBanner,
               ),
-              null => null,
+              null => switch (_flagNote(active)) {
+                final note? => ReplayFlagNote(note: note),
+                null => null,
+              },
             },
           ),
         ),

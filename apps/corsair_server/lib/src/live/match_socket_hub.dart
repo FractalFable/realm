@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show stderr;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
@@ -12,6 +13,7 @@ import 'package:relic/relic.dart' hide Result;
 import 'package:web_socket/web_socket.dart'
     show BinaryDataReceived, TextDataReceived, WebSocketEvent;
 
+import '../matches/match_repository.dart';
 import '../matches/match_service.dart';
 import '../matches/turn_clock.dart';
 import 'coach_desk.dart';
@@ -131,6 +133,36 @@ class MatchSocketHub(
           _dropIfEmpty(matchId, room);
         }
         return const Ok(EmptyPayload());
+    }
+  }
+
+  /// Lets [accountId] give up their match, and tells those at the table.
+  Future<ApiResult<EmptyPayload>> giveUp(String matchId, String accountId) =>
+      _giveUp(matchId, accountId);
+
+  /// Ends the matches whose time is over, or begins their last turns.
+  Future<void> enforceTime() async {
+    for (final matchId in await _matches.listTimed()) {
+      final atTable = _matches.cachedMatch(matchId);
+      ActiveMatch? changed;
+      try {
+        changed = await _matches.enforceTime(matchId);
+      } on Object catch (e) {
+        // The next one still gets its turn. This one may be over all the same.
+        stderr.writeln('match_time($matchId): ${e.runtimeType}');
+        if (atTable != null && atTable.state.isGameOver) {
+          changed = atTable;
+        }
+      }
+      final room = _rooms[matchId];
+      if (changed == null || room == null) {
+        continue;
+      }
+      if (changed.state.isGameOver) {
+        room.cancelAllTimers();
+      }
+      _broadcastSnapshots(changed, room);
+      _dropIfEmpty(matchId, room);
     }
   }
 
@@ -557,8 +589,9 @@ class MatchSocketHub(
     _announceRematch(match, room);
   }
 
-  /// In the arena, both go on with their runs, against others.
-  bool _allowsRematch(ActiveMatch match) => match.meta.mode != 'arena';
+  /// In the arena and in tournaments, both go on against others.
+  bool _allowsRematch(ActiveMatch match) =>
+      !const {'arena', 'tournament'}.contains(match.meta.mode);
 
   /// Tells both players whether there will be another match.
   void _announceRematch(ActiveMatch match, _MatchRoom room) {
@@ -714,6 +747,21 @@ class MatchSocketHub(
         TurnClockDto(
           seat: seat,
           remainingMs: leftAt(clock().toUtc()).inMilliseconds,
+        ),
+      _ => null,
+    },
+    gameClock: switch (match.meta) {
+      MatchRow(:final endsAt?, :final lastTurn) when !match.state.isGameOver =>
+        GameClockDto(
+          remainingMs: math.max(
+            0,
+            (lastTurn == null
+                    ? endsAt
+                    : endsAt.add(TournamentRules.lastTurnsTime))
+                .difference(clock().toUtc())
+                .inMilliseconds,
+          ),
+          lastTurn: lastTurn,
         ),
       _ => null,
     },

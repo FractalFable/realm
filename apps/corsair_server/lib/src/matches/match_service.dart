@@ -97,6 +97,10 @@ class MatchService(
 
   /// Validates both decks and inserts a new match inside [session].
   ///
+  /// [turnOrderChooser] says whether they go first; otherwise, it is chance who
+  /// does. After [limit], its last turns begin ([enforceTime]). [tournamentId]
+  /// names the tournament to which it belongs.
+  ///
   /// Callers should follow up with [loadMatch] (or let the first WebSocket
   /// connect load it) after the enclosing transaction commits.
   Future<ApiResult<MatchRow>> insertValidatedMatch(
@@ -108,7 +112,16 @@ class MatchService(
     required DeckList p2Deck,
     required bool allowSpectators,
     bool allowCoach = true,
+    PlayerSeat? turnOrderChooser,
+    Duration? limit,
+    String? tournamentId,
   }) async {
+    final now = clock().toUtc();
+    var seed = nextSeed();
+    while (turnOrderChooser != null &&
+        GameEngine.turnOrderChooser(seed) != turnOrderChooser) {
+      seed = nextSeed();
+    }
     final p1Issues = validateDeck(p1Deck, _catalog);
     if (p1Issues.isNotEmpty) {
       return Err(
@@ -132,13 +145,15 @@ class MatchService(
       mode: mode,
       p1AccountId: p1AccountId,
       p2AccountId: p2AccountId,
-      seed: nextSeed(),
+      seed: seed,
       packVersion: packVersion,
       p1Deck: p1Deck,
       p2Deck: p2Deck,
       allowSpectators: allowSpectators,
       allowCoach: allowCoach,
-      startedAt: clock().toUtc(),
+      startedAt: now,
+      endsAt: limit == null ? null : now.add(limit),
+      tournamentId: tournamentId,
     );
     return Ok(row);
   }
@@ -294,6 +309,17 @@ class MatchService(
       try {
         // With other cards, the same moves may already have ended it.
         final match = await _buildActiveMatch(row, actions);
+        if (match.state
+            case GameState(isGameOver: true, :final winner?, :final endReason)
+            when row.packVersion == packVersion) {
+          // The server stopped right after the last move.
+          await _finalizeMatch(
+            match,
+            winnerSeat: winner,
+            endReason: endReason ?? .concede,
+          );
+          continue;
+        }
         canContinue = !match.state.isGameOver;
         // Thrown by it, and by the engine for a card that is gone.
         // ignore: avoid_catching_errors
@@ -362,7 +388,14 @@ class MatchService(
         );
       }
 
-      switch (_engine.applyAction(match.state, seat, action)) {
+      GameState? lastTurnEnded;
+      final engine = match.meta.lastTurn == null
+          ? _engine
+          : GameEngine(
+              _catalog,
+              onTurnEnded: (state) => lastTurnEnded ??= state,
+            );
+      switch (engine.applyAction(match.state, seat, action)) {
         case EngineErr(:final error):
           return MatchActionRejected(
             MatchActionRejectedMessage(
@@ -386,6 +419,10 @@ class MatchService(
               winnerSeat: nextState.winner!,
               endReason: nextState.endReason ?? .concede,
             );
+          } else if (match.meta.lastTurn case final last?
+              when nextState.turnNumber > last) {
+            // The next turn has begun, and its player has drawn a card.
+            await _endOnTime(match, judged: lastTurnEnded);
           }
           return MatchActionAccepted(match);
       }
@@ -448,6 +485,67 @@ class MatchService(
     PlayerSeat seat, {
     required int sequence,
   }) => _forfeit(matchId, seat, .timeLimit, onlyAt: sequence);
+
+  /// The IDs of all active matches for which [enforceTime] may have something to
+  /// do.
+  Future<List<String>> listTimed() => _repository.listTimed();
+
+  /// Begins the last turns of a match whose time is over, or ends it if they
+  /// take too long as well. Also ends one that was decided when the database did
+  /// not answer. Returns `null` if nothing has changed.
+  Future<ActiveMatch?> enforceTime(String matchId) async {
+    final match = await loadMatch(matchId);
+    if (match == null) {
+      return null;
+    }
+    return await match.runSerialized(() async {
+      final MatchRow(:endsAt, :lastTurn) = match.meta;
+      final now = clock().toUtc();
+      if (match.state case GameState(isGameOver: true, :final winner)) {
+        if (match.meta.isFinished || winner == null) {
+          return null;
+        }
+        await _finalizeMatch(
+          match,
+          winnerSeat: winner,
+          endReason: match.state.endReason ?? .concede,
+        );
+        return match;
+      }
+      if (endsAt == null || now.isBefore(endsAt)) {
+        return null;
+      }
+      if (lastTurn == null) {
+        final last = match.state.turnNumber + TournamentRules.lastTurns;
+        await _repository.setLastTurn(matchId, last);
+        match.meta = match.meta.endingAfter(last);
+        return match;
+      }
+      if (now.isBefore(endsAt.add(TournamentRules.lastTurnsTime))) {
+        return null;
+      }
+      await _endOnTime(match);
+      return match;
+    });
+  }
+
+  /// Gives the match to whoever is ahead now, or was when it was as [judged].
+  Future<void> _endOnTime(ActiveMatch match, {GameState? judged}) async {
+    final winner = TournamentRules.winnerOnTime(judged ?? match.state);
+    final ended = _applyForfeit(
+      match.state,
+      loser: winner.opponent,
+      reason: .roundTime,
+    );
+    try {
+      await _finalizeMatch(match, winnerSeat: winner, endReason: .roundTime);
+    } finally {
+      // It goes on if the database does not know that it is over.
+      if (match.meta.isFinished) {
+        match.state = ended;
+      }
+    }
+  }
 
   Future<ActiveMatch?> _forfeit(
     String matchId,
@@ -702,9 +800,13 @@ GameState _applyForfeit(
         turnNumber: state.turnNumber,
         actor: loser,
         type: reason.name,
-        message: reason == .timeLimit
-            ? '$name ran out of time.'
-            : '$name forfeited by disconnect.',
+        message: switch (reason) {
+          .timeLimit => '$name ran out of time.',
+          .roundTime =>
+            'The time is over, and ${loser.opponent.name.toUpperCase()} is '
+                'ahead.',
+          _ => '$name forfeited by disconnect.',
+        },
       ),
     ],
   );

@@ -2,6 +2,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/foundation.dart';
 
+import 'replay_flags.dart';
+
 /// Play mode active on the game table.
 enum TableMode {
   soloBot,
@@ -105,8 +107,11 @@ final class const TableActive({
   final bool replayPlaying = false,
 
   /// How many steps auto-play makes in the time of one, see
-  /// `TableCubit.replaySpeeds`.
+  /// [ReplayFlag.speeds].
   final num replaySpeed = 1,
+
+  /// Where something happens while the replay plays.
+  final ReplayFlags replayFlags = .none,
   final TableLegalHints? legalHints,
 
   /// Whether the steps of the bot are being shown, one after another. The match
@@ -257,6 +262,7 @@ final class const TableActive({
     bool? replayGoesOn,
     bool? replayPlaying,
     num? replaySpeed,
+    ReplayFlags? replayFlags,
     TableLegalHints? legalHints,
     bool? opponentActing,
     MatchRematchMessage? rematch,
@@ -297,6 +303,7 @@ final class const TableActive({
     replayGoesOn: replayGoesOn ?? this.replayGoesOn,
     replayPlaying: replayPlaying ?? this.replayPlaying,
     replaySpeed: replaySpeed ?? this.replaySpeed,
+    replayFlags: replayFlags ?? this.replayFlags,
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
     replayOwnSeat: replayOwnSeat,
@@ -335,6 +342,7 @@ final class const TableActive({
           other.replayGoesOn == replayGoesOn &&
           other.replayPlaying == replayPlaying &&
           other.replaySpeed == replaySpeed &&
+          other.replayFlags == replayFlags &&
           other.legalHints == legalHints &&
           other.opponentActing == opponentActing &&
           other.replayOwnSeat == replayOwnSeat &&
@@ -377,6 +385,7 @@ final class const TableActive({
       triedFrom,
       rematch,
       replayGoesOn,
+      replayFlags,
     ),
   );
 }

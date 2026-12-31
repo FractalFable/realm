@@ -101,6 +101,63 @@ void main() {
     });
   }
 
+  testWidgets('sends the table when nobody sees the page any more', (
+    tester,
+  ) async {
+    await pump(tester, const Size(1280, 800));
+    final heard = <String>[];
+    lines.single.events.listen((event) {
+      if (event case TextDataReceived(:final text)) heard.add(text);
+    });
+    await tester.pumpAndSettle();
+    bool isTable(String text) => text.startsWith('{"type":"table"');
+    expect(heard, isNot(contains(predicate(isTable))));
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pump();
+    expect(heard.where(isTable), hasLength(1));
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
+  testWidgets('sends the table of a match that opens where nobody sees it', (
+    tester,
+  ) async {
+    sharing.isOn = false;
+    await pump(tester, const Size(1280, 800));
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    final heard = <String>[];
+    server.onOpen = (_) async {
+      final (device, end) = fakes();
+      end.events.listen((event) {
+        if (event case TextDataReceived(:final text)) heard.add(text);
+      });
+      return device;
+    };
+    sharing.isOn = true;
+    // A page that nobody sees draws nothing.
+    tester.binding.buildOwner!.buildScope(tester.binding.rootElement!);
+    await tester.pump(const Duration(seconds: 1));
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    expect(heard.where((it) => it.startsWith('{"type":"table"')), isNotEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
   testWidgets('stops at once when the player does not want it, or signs out', (
     tester,
   ) async {

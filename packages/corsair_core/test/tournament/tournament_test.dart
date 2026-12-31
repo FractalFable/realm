@@ -106,7 +106,7 @@ void main() {
     final byes = <int>[];
     while (!tournament.isOver) {
       final bye = tournament.rounds.last.pairings.last;
-      expect((bye.isBye, bye.isOver, bye.winner), (true, true, bye.first));
+      expect((bye.second, bye.isOver, bye.winner), (null, true, bye.first));
       byes.add(bye.first);
       tournament = playRound(tournament, winnerOf: _better);
     }
@@ -426,12 +426,7 @@ void main() {
       tournament = playRound(tournament, winnerOf: _better);
     }
     final [one, other] = tournament.rounds.last.pairings;
-    tournament = TournamentRules.finishGame(
-      TournamentRules.startGame(tournament, one, 'a'),
-      'a',
-      winner: one.first,
-      now: _start,
-    );
+    // The first of them wins, because the other one leaves.
     tournament = TournamentRules.drop(tournament, one.second!);
     tournament = TournamentRules.drop(tournament, one.first);
     tournament = TournamentRules.drop(tournament, other.first);

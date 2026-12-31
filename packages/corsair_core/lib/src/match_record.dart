@@ -225,7 +225,12 @@ class const MatchResult({
   /// Whether a match can have ended so if it is at [end] after its last action.
   bool fits(GameState end) => end.isGameOver
       ? end.winner == winner
-      : winner == null || reason == .disconnectForfeit || reason == .timeLimit;
+      : winner == null ||
+            const {
+              EndReason.disconnectForfeit,
+              EndReason.timeLimit,
+              EndReason.roundTime,
+            }.contains(reason);
 
   /// Encodes this result to JSON.
   Map<String, Object?> toJson() => {
@@ -719,6 +724,11 @@ String cardsChecksum(CardCatalog catalog, Iterable<DeckList> decks) {
   }
   return '$sum';
 }
+
+/// A short text that is the same for two copies of one replay, also if other
+/// checkpoints were set in them.
+String replayChecksum(ReplayRecord record) =>
+    '${_Checksum()..add(jsonEncode(record.withCheckpoints(const []).toJson()))}';
 
 /// The whole table in words, with hidden cards, and what each player could do.
 /// This makes a match log useful without the cards it was played with.

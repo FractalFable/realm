@@ -2,6 +2,7 @@
 library;
 
 export 'src/cubit/checkpoint.dart';
+export 'src/cubit/replay_flags.dart' hide ReplaySpeed;
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
 export 'src/look/app_look_options.dart' show AppLookOptions, StandardColor;
@@ -24,6 +25,7 @@ export 'src/repositories/match_log_store.dart';
 export 'src/repositories/match_picture_repository.dart';
 export 'src/repositories/match_replay_repository.dart';
 export 'src/repositories/match_repository.dart';
+export 'src/repositories/replay_flag_store.dart';
 export 'src/sharing/match_sharer.dart';
 export 'src/sharing/match_sharing.dart'
     show

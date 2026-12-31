@@ -612,6 +612,23 @@ void main() {
       expect(engine.legalActions(next, .p2), isNotEmpty);
     });
 
+    test('whoever listens gets the match after it, before the other turn', () {
+      final ended = <GameState>[];
+      final before = _use(_state(['WAKER']), 'waker');
+      final next = GameEngine(
+        _catalog,
+        onTurnEnded: ended.add,
+      ).applyAction(before, .p1, const EndMainPhaseAction()).valueOrNull!;
+      final end = ended.single;
+      expect(
+        (end.activePlayer, end.turnNumber),
+        (PlayerSeat.p1, before.turnNumber),
+      );
+      expect(end.p1.hand, hasLength(1));
+      expect(end.p2.deck, hasLength(before.p2.deck.length));
+      expect(next.p2.deck, hasLength(before.p2.deck.length - 1));
+    });
+
     test('effects of this turn still count then', () {
       final next = _end(_use(_state(['STRONG']), 'strong'));
       expect(next.p1.hand, hasLength(1));
