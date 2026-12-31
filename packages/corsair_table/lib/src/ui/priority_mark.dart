@@ -65,6 +65,7 @@ class _PriorityMarkState extends State<PriorityMark>
 
   void _breathe() {
     _timer?.cancel();
+    if (_style == .spotlight) return _beat.reset(); // It stands still.
     _beat.forward(from: 0);
   }
 
@@ -74,8 +75,7 @@ class _PriorityMarkState extends State<PriorityMark>
     final style = LookScope.of(context).priority;
     if (style == _style) return;
     _style = style;
-    if (!_shift.isAnimating) return;
-    _shift.value = 1;
+    if (_shift.isAnimating) _shift.value = 1;
     if (_isMoving) _breathe();
   }
 

@@ -387,7 +387,8 @@ class _Scene {
     canvas.drawPath(path, Paint()..color = color);
   }
 
-  // The board that waits is dark, and light flows over the other one.
+  // The board that waits is dark, and light flows over the other one. Then
+  // nothing moves, so that it does not distract a player who thinks.
   void spotlight() {
     final gone = _inOut(p);
     final dark = paint.darkness;
@@ -405,9 +406,7 @@ class _Scene {
       final isNow = bottom == isBottom;
       final way = bottom ? 1 : -1;
       final color = colorOf(bottom: bottom);
-      final power = isNow
-          ? gone * (0.85 + 0.15 * _hump(beat))
-          : 0.85 * (1 - gone);
+      final power = 0.85 * (isNow ? gone : 1 - gone);
       final bend = middle + way * height * 0.28;
       fade(mesh, middle, bend, 0.42 * power, 0.13 * power, color);
       fade(
@@ -428,22 +427,6 @@ class _Scene {
       // Its front is soft, and does not leave the board.
       final rest = math.min(24 * unit, height * (1 - gone));
       fade(mesh, front, front + way * rest, wave, 0, bright);
-    }
-    if (beat > 0) {
-      for (var i = 0; i < 26; i++) {
-        final v = _part(beat, 0.35 * _chance(i), 0.6 + 0.4 * _chance(i, 1));
-        final up = (0.08 + 0.5 * _chance(i, 2)) + 0.3 * v;
-        orb(
-          mesh,
-          Offset(
-            width * _chance(i, 3) + 18 * unit * math.sin(v * 3 + i),
-            middle + way * height * up,
-          ),
-          7 + 8 * _chance(i, 4),
-          now,
-          0.7 * _hump(v),
-        );
-      }
     }
     shine(
       mesh,
