@@ -75,19 +75,22 @@ run_tests_in() {
 # Several packages at once, because one seldom keeps more than one core busy. Each
 # waits for its turn, and all run, so that one round shows every failure.
 run_tests() {
-  local dir pid slots before="" failed=0
-  local pids=()
+  local dir slots before="" failed=0 passed
+  # Each leaves a file behind when it has passed. In a long run, bash forgets how
+  # the first ones ended, because their process numbers are used again.
+  passed="$(mktemp -d)"
   for dir in "$@"; do
     slots="$JOBS"
     [[ "${dir%/}" != "$ALONE" && "$before" != "$ALONE" ]] || slots=1
     while [[ "$(jobs -rp | wc -l)" -ge "$slots" ]]; do sleep 0.2; done
     before="${dir%/}"
-    run_tests_in "$dir" &
-    pids+=("$!")
+    { run_tests_in "$dir"; touch "$passed/$(basename "$dir")"; } &
   done
-  for pid in ${pids[@]+"${pids[@]}"}; do
-    wait "$pid" || failed=1
+  wait
+  for dir in "$@"; do
+    [[ -e "$passed/$(basename "$dir")" ]] || { echo "FAILED: the tests in $dir" >&2; failed=1; }
   done
+  rm -r "$passed"
   return "$failed"
 }
 
