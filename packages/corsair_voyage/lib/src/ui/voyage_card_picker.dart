@@ -298,7 +298,6 @@ class _LeaderPageState extends State<_LeaderPage> {
               VoyageCard(
                 key: ValueKey(leader.id),
                 picture: widget.cardBuilder(leader),
-                captions: [colorsText(leader)],
                 button: VoyageButton(
                   name: 'corsair_voyage_pick_${leader.id}',
                   label: 'Set Sail',

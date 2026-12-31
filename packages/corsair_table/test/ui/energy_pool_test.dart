@@ -1460,6 +1460,34 @@ void main() {
       expect(given(), isEmpty);
     });
 
+    // Not as a wheel, unlike in a browser.
+    testWidgets('takes it with two fingers on a touchpad', (tester) async {
+      await show(tester, 5);
+      final fingers = await tester.createGesture(kind: .trackpad);
+      final pool = tester.getCenter(_pool);
+      await fingers.panZoomStart(pool);
+      Future<void> move(double to) async {
+        clock += const Duration(milliseconds: 16);
+        await fingers.panZoomUpdate(pool, pan: Offset(0, to), timeStamp: clock);
+        await tester.pump();
+      }
+
+      await move(5);
+      expect(held(tester), 1);
+      for (var to = 10.0; to <= 100; to += 10) {
+        await move(to);
+      }
+      expect(held(tester), 1);
+      await move(115);
+      expect((held(tester), inPool(tester)), (2, 3));
+      // And back.
+      await move(110);
+      expect((held(tester), inPool(tester)), (1, 4));
+      await fingers.panZoomEnd();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
     for (final seat in PlayerSeat.values) {
       testWidgets(
         'takes it over a card of ${seat.name}, and a click gives it',

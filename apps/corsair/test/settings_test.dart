@@ -79,12 +79,18 @@ void main() {
   bool isOn(WidgetTester tester) =>
       tester.widget<RealmSwitchTile>(_key('settings_fullscreen')).value;
 
-  test('only the Windows app has a window of its own', () {
+  test('only the apps for Windows and macOS have a window of their own', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    debugDefaultTargetPlatformOverride = .windows;
-    final window = AppWindow.open(storage);
-    expect(window, isNotNull);
-    window?.dispose();
+    for (final (platform, keys) in [
+      (TargetPlatform.windows, 'F11'),
+      (TargetPlatform.macOS, 'Control + Command + F'),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final window = AppWindow.open(storage);
+      expect(window, isNotNull);
+      window?.dispose();
+      expect(AppWindow.fullscreenKeys, keys);
+    }
     debugDefaultTargetPlatformOverride = .linux;
     expect(AppWindow.open(storage), isNull);
   });
@@ -106,6 +112,38 @@ void main() {
     final last = newWindow();
     await last.restore();
     expect(last.isFullscreen, isFalse);
+  });
+
+  testWidgets('follows the player who uses the window itself', (tester) async {
+    Future<void> tell(bool value, [String how = 'fullscreenChanged']) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          AppWindow.channel.name,
+          AppWindow.channel.codec.encodeMethodCall(MethodCall(how, value)),
+          (_) {},
+        );
+    final window = newWindow();
+    await window.restore();
+    await tell(true);
+    expect(window.isFullscreen, isTrue);
+    expect(storage.read('window.fullscreen'), isNotNull);
+    await tell(false);
+    expect(window.isFullscreen, isFalse);
+    expect(storage.read('window.fullscreen'), isNull);
+
+    // macOS could not do it, and the next start tries again.
+    await window.setFullscreen(true);
+    await tell(false, 'fullscreenFailed');
+    expect(window.isFullscreen, isFalse);
+    expect(storage.read('window.fullscreen'), isNotNull);
+    await window.setFullscreen(true);
+    await window.setFullscreen(false);
+    calls.clear();
+
+    // This is only the answer to what the app did for a match.
+    await window.fill(isFilled: true);
+    await tell(true);
+    expect(storage.read('window.fullscreen'), isNull);
+    expect(calls, [('setFullscreen', true)]);
   });
 
   testWidgets('fullscreen for a match is not remembered', (tester) async {

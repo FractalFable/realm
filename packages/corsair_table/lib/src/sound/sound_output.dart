@@ -24,12 +24,16 @@ abstract interface class SoundOutput {
   void stop({bool onlyWaiting = false});
 }
 
-/// Plays sounds in the Windows app. Outside of it and of browsers, nothing can.
-SoundOutput openSoundOutput() =>
-    defaultTargetPlatform == .windows ? WindowsSoundOutput() : const _Silence();
+/// Plays sounds in the apps for Windows and macOS. Outside of them and of
+/// browsers, nothing can.
+SoundOutput openSoundOutput() => switch (defaultTargetPlatform) {
+  .windows || .macOS => DeviceSoundOutput(),
+  _ => const _Silence(),
+};
 
-/// Plays sounds with `windows/runner/sound_player.cpp` of the app.
-class WindowsSoundOutput implements SoundOutput {
+/// Plays sounds with `windows/runner/sound_player.cpp` or
+/// `macos/Runner/SoundPlayer.swift` of the app.
+class DeviceSoundOutput implements SoundOutput {
   /// The way to that player.
   static const channel = MethodChannel('corsair/sounds');
 

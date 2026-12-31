@@ -8,7 +8,6 @@ import '../cubit/voyage_cubit.dart';
 import '../cubit/voyage_state.dart';
 import 'voyage_card_picker.dart';
 import 'voyage_parts.dart';
-import 'voyage_texts.dart';
 
 /// Explains the voyage and lets the player choose a Leader.
 class VoyageStartView extends StatelessWidget {
@@ -108,7 +107,6 @@ class VoyageStartView extends StatelessWidget {
 
   Widget _leader(CardDefinition leader, String name) => VoyageCard(
     picture: cardBuilder(leader),
-    captions: [colorsText(leader)],
     button: VoyageButton(
       name: name,
       label: 'Set Sail',

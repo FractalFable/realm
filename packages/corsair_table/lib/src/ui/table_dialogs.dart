@@ -562,6 +562,7 @@ Future<void> showShortcutsHelpDialog(
       ('F', 'Only the cards, while you watch'),
       // The app has it, and so do browsers there.
       if (defaultTargetPlatform == .windows) ('F11', 'Fullscreen on or off'),
+      if (defaultTargetPlatform == .macOS) ('⌃ ⌘ F', 'Fullscreen on or off'),
     ];
     return RealmDialog(
       key: const ValueKey('corsair_shortcuts_dialog'),

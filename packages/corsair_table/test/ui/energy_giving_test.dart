@@ -159,6 +159,29 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Give 8'), findsOneWidget);
+    // Two fingers on a touchpad are the same wheel, and drag nothing.
+    final fingers = await tester.createGesture(kind: .trackpad);
+    await fingers.panZoomStart(seventh);
+    for (var to = 10.0; to <= 80; to += 10) {
+      await fingers.panZoomUpdate(
+        seventh,
+        pan: Offset(0, to),
+        timeStamp: const Duration(seconds: 1),
+      );
+      await tester.pump();
+    }
+    await fingers.panZoomEnd();
+    await tester.pump();
+    expect(find.text('Give 9'), findsOneWidget);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: seventh,
+        scrollDelta: const Offset(0, 100),
+        timeStamp: const Duration(seconds: 2),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Give 8'), findsOneWidget);
     // On its way to the button it crosses other levels, which do not count.
     for (final level in [6, 3, 1]) {
       await mouse.moveTo(tester.getCenter(_key('corsair_energy_level_$level')));

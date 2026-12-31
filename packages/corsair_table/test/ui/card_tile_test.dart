@@ -917,6 +917,52 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('can block')), findsOneWidget);
   });
 
+  testWidgets('covers the printed cost and power at every size', (
+    tester,
+  ) async {
+    const words = GameWords();
+    for (final width in [48.0, 66.0, 85.0, 114.0, 194.0, 480.0]) {
+      for (final child in [
+        LargeCard(
+          definition: baseChar,
+          words: words,
+          width: width,
+          cost: 3,
+          power: 6000,
+        ),
+        BoardCardTile(
+          definition: baseChar,
+          words: words,
+          width: width,
+          effectiveCost: 3,
+          effectivePower: 6000,
+        ),
+      ]) {
+        await _pumpTile(tester, child, size: const Size(600, 844));
+        final card = tester.getRect(find.byWidget(child));
+        // Where a printed card has them, as parts of its width.
+        Rect printed(double left, double top, double right, double bottom) =>
+            Rect.fromLTRB(
+              card.left + width * left,
+              card.top + width * top,
+              card.left + width * right,
+              card.top + width * bottom,
+            );
+        for (final (sign, number) in [
+          ('corsair_tile_cost_pill', printed(0.05, 0.05, 0.13, 0.13)),
+          ('corsair_tile_power_pill', printed(0.67, 0.03, 0.86, 0.11)),
+        ]) {
+          final pill = tester.getRect(_key(sign));
+          expect(
+            pill.expandToInclude(number),
+            pill,
+            reason: '$sign on ${child.runtimeType} at $width',
+          );
+        }
+      }
+    }
+  });
+
   group('a card that counts as a Counter', () {
     WaitingRing ring(WidgetTester tester) =>
         tester.widget<WaitingRing>(find.byType(WaitingRing));

@@ -8,7 +8,7 @@ void main() {
 
   void answer(Future<Object?> Function(MethodCall call)? handler) =>
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(WindowsSoundOutput.channel, handler);
+          .setMockMethodCallHandler(DeviceSoundOutput.channel, handler);
 
   setUp(() {
     calls = [];
@@ -24,7 +24,7 @@ void main() {
 
   testWidgets('loads every sound once', (tester) async {
     await tester.runAsync(() async {
-      final output = WindowsSoundOutput()
+      final output = DeviceSoundOutput()
         ..prepare()
         ..prepare();
       while (calls.length < TableSound.values.length) {
@@ -43,7 +43,7 @@ void main() {
       if (call.arguments case {'pitch': final pitch}) heard.add(pitch);
       return null;
     });
-    WindowsSoundOutput()
+    DeviceSoundOutput()
       ..play(.poolBoom, volume: 1, after: .zero)
       ..play(.poolBoom, volume: 1, after: .zero, pitch: 1.5);
     await tester.pump();
@@ -52,7 +52,7 @@ void main() {
 
   testWidgets('plays at once or later, unless it is stopped', (tester) async {
     const later = Duration(milliseconds: 200);
-    final output = WindowsSoundOutput()
+    final output = DeviceSoundOutput()
       ..play(.hit, volume: 1, after: .zero)
       ..play(.damage, volume: 1, after: later);
     await tester.pump();
@@ -73,10 +73,10 @@ void main() {
 
   testWidgets('goes on where nothing can be played', (tester) async {
     answer((_) => throw PlatformException(code: 'no_device'));
-    WindowsSoundOutput().play(.tap, volume: 1, after: .zero);
+    DeviceSoundOutput().play(.tap, volume: 1, after: .zero);
     await tester.pump();
     answer(null);
-    WindowsSoundOutput().play(.tap, volume: 1, after: .zero);
+    DeviceSoundOutput().play(.tap, volume: 1, after: .zero);
     await tester.pump();
   });
 }

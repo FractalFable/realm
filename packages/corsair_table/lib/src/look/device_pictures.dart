@@ -7,14 +7,15 @@ import 'package:flutter/services.dart';
 import 'picture_files.dart';
 import 'player_look.dart';
 
-/// The way to `windows/runner/picture_picker.cpp` of the app.
+/// The way to `windows/runner/picture_picker.cpp` or
+/// `macos/Runner/PicturePicker.swift` of the app.
 const picturePicker = MethodChannel('corsair/pictures');
 
 /// Larger than any photo.
 const _maxBytes = 100 * 1024 * 1024;
 
-/// Asks the player for a picture in a window of Windows. Gives `null` if they
-/// choose none, and outside of the Windows app.
+/// Asks the player for a picture in a window of the system. Gives `null` if they
+/// choose none, and where the app has no such window.
 Future<PictureFile?> pickPicture() async {
   final String? path;
   try {

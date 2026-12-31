@@ -52,6 +52,7 @@ import 'table_treasures.dart';
 import 'table_zones.dart';
 import 'teacher.dart';
 import 'waiting_ring.dart';
+import 'wheel_listener.dart';
 import 'whole_screen.dart';
 
 part 'energy_giving.dart';
@@ -2100,7 +2101,7 @@ class _BoardZoneSection extends StatelessWidget {
   final int held;
   final String? heldOver;
   final bool isHeldByTouch;
-  final void Function(PointerSignalEvent event, {String? card}) onWheel;
+  final void Function(PointerScrollEvent event, {String? card}) onWheel;
 
   /// The Energy that a card has got, but not by the word of the match yet.
   final ({String id, int amount})? unanswered;

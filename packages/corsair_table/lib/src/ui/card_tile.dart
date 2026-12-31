@@ -851,11 +851,10 @@ class CardMarks extends StatelessWidget {
         for (final note in definition.upgradeNotes)
           if (names.contains(note.name)) note,
     ];
-    // Right at the frame of a card that has one: above them, the printed numbers
-    // that they cover would peek out.
-    final inset = definition.changes == null
-        ? DrawnCard.inset
-        : CustomFrameShape.overlapFor(width);
+    // Always the same part of the card, as on the picture: above and beside them,
+    // the printed numbers that they cover would peek out. It is also where the
+    // frame ends on a card that has one.
+    final inset = CustomFrameShape.overlapFor(width);
     // The words stop growing on a very large card, but what covers the printed
     // numbers does not.
     final growth = math.max<double>(1, width / 110 / scale);

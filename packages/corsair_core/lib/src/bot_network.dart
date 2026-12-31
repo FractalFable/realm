@@ -327,6 +327,7 @@ class BotNetwork {
   }
 
   /// A copy that also knows [more] cards. They start with nothing.
+  // realm-allow-unused: the training of the bots uses it.
   BotNetwork knowing(Iterable<String> more) {
     final all = {...cards, ...more}.toList()..sort();
     final NetworkLayout(:first, :second) = layout;
@@ -360,6 +361,7 @@ class BotNetwork {
   }
 
   /// A copy with bigger layers, which plays the same until it learns more.
+  // realm-allow-unused: the training of the bots uses it.
   BotNetwork widened({required int first, required int second}) {
     final NetworkLayout(first: oldFirst, second: oldSecond) = layout;
     if (first < oldFirst || second < oldSecond) {

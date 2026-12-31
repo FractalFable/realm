@@ -13,6 +13,7 @@ import 'energy_card.dart';
 import 'energy_pool_art.dart';
 import 'table_effects.dart';
 import 'waiting_ring.dart';
+import 'wheel_listener.dart';
 
 /// What is heard when Energy is taken from a pool of this look.
 TableSound takeSoundOf(EnergyGiving look) => switch (look) {
@@ -50,7 +51,7 @@ class const EnergyPool({
   required final ValueChanged<Offset> onLetGo,
 
   /// The wheel of the mouse was turned over it.
-  final ValueChanged<PointerSignalEvent>? onWheel,
+  final ValueChanged<PointerScrollEvent>? onWheel,
 
   /// Whether the number is below the picture, with how much there could be.
   final bool isUpright = false,
@@ -166,55 +167,60 @@ class _EnergyPoolState extends State<EnergyPool> {
             onInvoke: take,
           ),
         },
-        child: Listener(
-          onPointerDown: _press,
-          onPointerMove: _move,
-          onPointerUp: _release,
-          onPointerCancel: _release,
-          onPointerSignal: widget.onWheel,
-          // Nothing below or around it takes the press for itself.
-          child: GestureDetector(
-            behavior: .opaque,
-            excludeFromSemantics: true,
-            onTap: () {},
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  width: 2,
-                  color: context.colors.ink.withValues(
-                    alpha: _isFocused ? 1 : 0,
+        child: WheelListener(
+          onWheel: widget.onWheel,
+          child: Listener(
+            onPointerDown: _press,
+            onPointerMove: _move,
+            onPointerUp: _release,
+            onPointerCancel: _release,
+            // Nothing below or around it takes the press for itself.
+            child: GestureDetector(
+              behavior: .opaque,
+              excludeFromSemantics: true,
+              onTap: () {},
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    width: 2,
+                    color: context.colors.ink.withValues(
+                      alpha: _isFocused ? 1 : 0,
+                    ),
                   ),
                 ),
-              ),
-              child: Flex(
-                direction: widget.isUpright ? .vertical : .horizontal,
-                mainAxisSize: .min,
-                spacing: widget.isUpright ? 2 : 8,
-                children: [
-                  AnimatedOpacity(
-                    opacity: isEnabled ? 1 : 0.7,
-                    duration: duration,
-                    child: AnimatedScale(
-                      scale: _pointer != null && isEnabled ? 0.92 : 1,
-                      alignment: .bottomCenter,
+                child: Flex(
+                  direction: widget.isUpright ? .vertical : .horizontal,
+                  mainAxisSize: .min,
+                  spacing: widget.isUpright ? 2 : 8,
+                  children: [
+                    AnimatedOpacity(
+                      opacity: isEnabled ? 1 : 0.7,
                       duration: duration,
-                      child: SizedBox.fromSize(
-                        key: widget.artKey,
-                        size: widget.size,
-                        child: EffectAnchor(
-                          place: widget.artPlace,
-                          child: EnergyPoolArt(
-                            look: widget.look,
-                            count: widget.count,
-                            total: widget.total,
+                      child: AnimatedScale(
+                        scale: _pointer != null && isEnabled ? 0.92 : 1,
+                        alignment: .bottomCenter,
+                        duration: duration,
+                        child: SizedBox.fromSize(
+                          key: widget.artKey,
+                          size: widget.size,
+                          child: EffectAnchor(
+                            place: widget.artPlace,
+                            child: EnergyPoolArt(
+                              look: widget.look,
+                              count: widget.count,
+                              total: widget.total,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  if (widget.isUpright) InkPlate.tag(child: amount) else amount,
-                ],
+                    if (widget.isUpright)
+                      InkPlate.tag(child: amount)
+                    else
+                      amount,
+                  ],
+                ),
               ),
             ),
           ),
