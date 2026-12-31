@@ -1963,13 +1963,13 @@ class const _BottomBar({
                                       spacing: 8,
                                       children: [
                                         Flexible(
-                                          child: Text(
+                                          child: EffectText(
                                             note,
+                                            words: catalog.words,
                                             key: const ValueKey(
                                               'corsair_status_note',
                                             ),
                                             maxLines: isChoice ? 1 : 2,
-                                            overflow: .ellipsis,
                                             style: texts.tiny.copyWith(
                                               color: foreground,
                                               height: 1.1,
@@ -2309,8 +2309,9 @@ class const _RailActions({
       null => null,
     };
     final note = switch (status.note) {
-      final note? => Text(
+      final note? => EffectText(
         note,
+        words: catalog.words,
         key: const ValueKey('corsair_status_note'),
         textAlign: .center,
         style: small,

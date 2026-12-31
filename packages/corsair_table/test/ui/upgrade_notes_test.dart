@@ -119,6 +119,7 @@ void main() {
       tester,
       BriefCardText(
         card: upgradedCard(card(), [draw, power]),
+        words: const GameWords(),
         before: 'Beacon Keeper',
         after: 'The end.',
         separator: ' · ',

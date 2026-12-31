@@ -445,6 +445,7 @@ class _CardPickerState extends State<CardPicker> {
                         : null
                   : BriefCardText(
                       card: read,
+                      words: words,
                       separator: ' · ',
                       before: [
                         read.nameWithId,

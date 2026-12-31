@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,15 @@ import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
+);
 
 void main() {
   final defaultCatalog = buildDefaultCorsairCatalog();
@@ -134,8 +144,8 @@ void main() {
       expect(_key('corsair_inspector_granted_blocker'), findsNothing);
       expect(_key('corsair_inspector_granted_rush'), findsOneWidget);
       expect(find.text('+Rush'), findsOneWidget);
-      expect(find.text('[Activate Main] Draw 1 card.'), findsOneWidget);
-      expect(find.text('[Trigger] Draw 1 card.'), findsOneWidget);
+      expect(_cardText('[Activate Main] Draw 1 card.'), findsOneWidget);
+      expect(_cardText('Draw 1 card.'), findsOneWidget);
 
       await tester.tap(_key('corsair_inspector_close'));
       await tester.pumpAndSettle();
@@ -490,7 +500,13 @@ void main() {
             onActivateAbility: (_) {},
           ),
         );
-        expect(find.text('Activate Main'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(RealmButton),
+            matching: find.text('Activate Main'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(_key('corsair_inspector_close'));
         await tester.pumpAndSettle();
 
