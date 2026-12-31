@@ -55,12 +55,13 @@ void main() {
     SharedMatchMode? mode,
     List<CardDefinition> cards = const [],
     Duration silence = const Duration(seconds: 50),
+    Duration pause = const Duration(milliseconds: 20),
   }) => sharer = MatchSharer(
     table,
     server,
     mode: mode,
     cards: cards,
-    pause: const Duration(milliseconds: 20),
+    pause: pause,
     silence: silence,
     firstRetry: const Duration(milliseconds: 10),
   );
@@ -113,6 +114,53 @@ void main() {
     await table.concede();
     await wait();
     expect(line.all<ShareTableMessage>(), hasLength(tables));
+  });
+
+  test('a page that nobody sees sends its table at once, because it can fall '
+      'asleep', () async {
+    await play();
+    final sharer = share();
+    await wait();
+    final line = lines.single;
+    await table.submitAction(const ChooseTurnOrderAction(goFirst: true));
+    sharer.isHidden = true;
+    await pumpEventQueue();
+    int sequence() => (table.state as TableActive).projectedState.sequence;
+    expect(line.all<ShareTableMessage>().single.state.sequence, sequence());
+    // While it is still awake, the match can go on.
+    await table.submitAction(const MulliganAction(keepHand: true));
+    await wait();
+    expect(line.all<ShareTableMessage>().last.state.sequence, sequence());
+
+    sharer.isHidden = false;
+    final tables = line.all<ShareTableMessage>().length;
+    await table.concede();
+    await wait();
+    expect(line.all<ShareTableMessage>(), hasLength(tables));
+    expect(line.heard.last, isA<ShareProgressMessage>());
+  });
+
+  test('a page that falls asleep keeps nothing from those who watch', () async {
+    await play();
+    final sharer = share(pause: const Duration(minutes: 1));
+    await wait();
+    final line = lines.single;
+    sharer
+      ..isHidden = true
+      ..isHidden = false;
+    line.watchers(1);
+    await wait();
+    await table.submitAction(const ChooseTurnOrderAction(goFirst: true));
+    await wait();
+    final before = line.all<ShareTableMessage>().length;
+    sharer.isHidden = true;
+    await pumpEventQueue();
+    final tables = line.all<ShareTableMessage>().toList();
+    expect(tables, hasLength(before + 1));
+    expect(
+      tables.last.state.sequence,
+      (table.state as TableActive).projectedState.sequence,
+    );
   });
 
   test('many changes at once are one table, the last', () async {

@@ -278,6 +278,33 @@ void main() {
     }
   });
 
+  test('who comes while the device is asleep gets its last table, unless the '
+      'match went on', () async {
+    final server = await openCorsairServer(postgres);
+    final ana = await player(server, 'Ana4');
+    final ben = await player(server, 'Ben4');
+    final device = await share(ana);
+    final table = _table();
+    device
+      ..share(_setup())
+      ..share(table);
+    final sequence = table.state.sequence;
+    await liveOnce(ben, (all) => all.singleOrNull?.actionCount == sequence);
+    // From here on, the device says nothing.
+    for (var visit = 0; visit < 2; visit++) {
+      final ws = await watch(ben);
+      final seen = await ws.message() as MatchSnapshotMessage;
+      expect(seen.state.sequence, sequence);
+      await ws.socket.close();
+    }
+
+    device.share(ShareProgressMessage(sequence + 1));
+    await liveOnce(ben, (all) => all.single.actionCount == sequence + 1);
+    final ws = await watch(ben);
+    ws.socket.add(jsonEncode(const PingMatchMessage().toJson()));
+    expect(await ws.message(), isA<MatchPongMessage>(), reason: 'It is old.');
+  });
+
   test(
     'after a start of the server, those who watch wait for the device',
     () async {

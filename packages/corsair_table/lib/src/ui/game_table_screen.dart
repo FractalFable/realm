@@ -145,8 +145,12 @@ class GameTableScreen extends StatelessWidget {
     this.onOpenSettings,
     this.exitLabel = 'Return to Lobby',
     this.treasures = const {},
+    this.connectingMessage,
     super.key,
   });
+
+  /// What it says until an online match is there, instead of its ID.
+  final String? connectingMessage;
 
   /// Opens the settings of the app from the menu of the table, if there are any.
   final ValueChanged<BuildContext>? onOpenSettings;
@@ -202,9 +206,11 @@ class GameTableScreen extends StatelessWidget {
       TableConnecting(:final matchId) => _StatusPlaceholder(
         icon: RealmIcons.refresh,
         title: 'Connecting to Match',
-        message: matchId == null
-            ? 'Establishing match connection...'
-            : 'Joining match $matchId...',
+        message:
+            connectingMessage ??
+            (matchId == null
+                ? 'Establishing match connection...'
+                : 'Joining match $matchId...'),
         loading: true,
         onBack: onBack,
       ),

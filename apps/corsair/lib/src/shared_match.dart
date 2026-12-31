@@ -32,6 +32,9 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
   Map<PlayerSeat, List<Treasure>> _treasures = const {};
   String? _problem;
 
+  /// Runs while the table can still come at any moment.
+  Timer? _patience;
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +53,7 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
           onlineRepository: widget.repository.newWatchConnection(),
         );
         unawaited(table.joinOnlineMatch(matchId: widget.matchId));
+        _patience = Timer(const Duration(seconds: 8), () => setState(() {}));
         setState(() {
           _treasures = {
             for (final MapEntry(:key, :value) in setup.treasures.entries)
@@ -65,6 +69,7 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
 
   @override
   void dispose() {
+    _patience?.cancel();
     unawaited(_table?.close());
     super.dispose();
   }
@@ -76,6 +81,11 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
       child: GameTableScreen(
         onBack: widget.onBack,
         treasures: _treasures,
+        connectingMessage: _patience?.isActive ?? false
+            ? 'Waiting for the table of the player...'
+            : 'The device of the player has not answered yet. It may be asleep, or '
+                  'the match is in the background. You see the match as soon '
+                  'as it answers.',
         storage: widget.storage,
         onOpenSettings: (context) =>
             unawaited(showSettingsPage(context, catalog: table.catalog)),
