@@ -1,0 +1,36 @@
+name: corsair_scan
+description: "Builds a deck from a picture of one: reads it on the device, and lets the player check what was unclear."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  corsair_core: ^0.1.0
+  corsair_vision: ^0.1.0
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  meta: ^1.17.0
+  realm_protocol: ^0.1.0
+  realm_ui: ^0.1.0
+  realm_web_worker: ^0.1.0
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_core: ^0.1.0
+  realm_lints: ^0.1.0
+
+flutter:
+  assets:
+    - path: assets/scan_worker.js
+      platforms: [web]
+      transformers:
+        - package: realm_web_worker
+          args: ["--entry=package:corsair_scan/src/reading/scan_worker.dart"]

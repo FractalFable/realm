@@ -29,6 +29,27 @@
       ]
     },
     {
+      "name": "deck_from_a_picture",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_picture",
+        "--pick",
+        "corsair_scan_pick=apps/corsair/test/pictures/deck_list.png",
+        "--expect",
+        "50/50 cards",
+        "--tap",
+        "corsair_scan_use",
+        "--expect",
+        "50/50 Legal"
+      ]
+    },
+    {
       "name": "browse_decks",
       "args": [
         "--tap",

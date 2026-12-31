@@ -81,6 +81,36 @@ void main() {
     // The panel of a Mac belongs to another program.
   }, skip: skip || Platform.isMacOS);
 
+  testWidgets('takes a copied picture', (tester) async {
+    Future<Uint8List?> pasteAfter(String command) async {
+      final copied = await Process.run('powershell', [
+        '-NoProfile',
+        '-STA',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $command',
+      ]);
+      expect(copied.exitCode, 0, reason: '${copied.stderr}');
+      return await const MethodChannel('corsair/pictures')
+          .invokeMethod<Uint8List>('paste');
+    }
+
+    final file = await pasteAfter(
+      r'$picture = New-Object System.Drawing.Bitmap 40, 30; '
+      r'[System.Drawing.Graphics]::FromImage($picture).Clear("Red"); '
+      r'[System.Windows.Forms.Clipboard]::SetImage($picture)',
+    );
+    final codec = await ui.instantiateImageCodec(file!);
+    final picture = (await codec.getNextFrame()).image;
+    final pixels = await picture.toByteData();
+    expect((picture.width, picture.height), (40, 30));
+    expect(pixels!.getUint32(0), 0xFF0000FF);
+    expect(
+      await pasteAfter('[System.Windows.Forms.Clipboard]::SetText("4xA")'),
+      isNull,
+    );
+    // Pasting is not made for a Mac yet.
+  }, skip: skip || Platform.isMacOS);
+
   testWidgets('plays a match and keeps it on the computer', (tester) async {
     await app.main();
     final play = find.byKey(const ValueKey('corsair_quick_solo_button'));

@@ -104,7 +104,6 @@ class CardPrints {
   }
 
   /// Reads what [toBytes] wrote, or throws a [FormatException].
-  // realm-allow-unused: the scan dialog of the next PR uses it
   factory CardPrints.fromBytes(Uint8List bytes) {
     final head = bytes.indexOf(10);
     if (head < 0) throw const FormatException('These are no card prints.');

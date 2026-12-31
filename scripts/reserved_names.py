@@ -42,6 +42,7 @@ INLINE_MEDIA_RE = re.compile(r"data:(?:image|audio|video)/[\w.+-]+;base64,[A-Za-
 # Where pictures, sounds, and fonts may be, and whose they are. `*` stands for a file name.
 MEDIA = {
     "apps/corsair/macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png": "drawn for this project",
+    "apps/corsair/test/pictures/deck_list.png": "drawn for this project, from the built-in starter deck",
     "apps/corsair/windows/runner/resources/app_icon.ico": "drawn for this project",
     "packages/corsair_table/sounds/*.mp3": "CC0, see its README.md",
     "packages/realm_ui/fonts/*.ttf": "OFL and MIT, see the licenses there",

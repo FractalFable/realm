@@ -6,12 +6,16 @@
 #include <flutter/method_channel.h>
 #include <windows.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
-// Asks the player for a picture with the window for files of Windows.
+// Asks the player for a picture with the window for files of Windows, and gets
+// the one that they have copied.
 //
-// The other side is pickPicture in packages/corsair_table. This is part of the
+// The other sides are pickPicture in packages/corsair_table and
+// listenForPictures in packages/corsair_scan. This is part of the
 // app and no plugin, for the same reason as SoundPlayer.
 class PicturePicker {
  public:
@@ -26,6 +30,11 @@ class PicturePicker {
   // Puts the path of the chosen file into |path|. Gives
   // HRESULT_FROM_WIN32(ERROR_CANCELLED) if the player chooses none.
   static HRESULT Pick(HWND owner, std::string* path);
+
+  // Puts the copied picture into |file| as a BMP file. Leaves it empty if
+  // something else was copied. Gives false if another program is using the
+  // clipboard.
+  static bool Paste(HWND owner, std::vector<uint8_t>* file);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   bool is_open_ = false;

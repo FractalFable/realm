@@ -38,6 +38,7 @@ class DeckBuilderScreen extends StatefulWidget {
     this.onShowMissing,
     this.onGetHelp,
     this.onBuild,
+    this.onReadPicture,
   });
 
   /// Active card catalog used to browse cards and resolve metadata.
@@ -64,6 +65,10 @@ class DeckBuilderScreen extends StatefulWidget {
   /// Optional callback that builds a deck in a format for a Leader, by its card
   /// ID, or for a random one.
   final void Function(String? leaderId, GameFormat? format)? onBuild;
+
+  /// Optional callback that gets a deck from a picture, or `null` if the player
+  /// wants none after all.
+  final Future<DeckList?> Function(BuildContext context)? onReadPicture;
 
   @override
   State<DeckBuilderScreen> createState() => _DeckBuilderScreenState();
@@ -110,6 +115,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
       context,
       cubit.catalog,
       hasBot: leaders.isNotEmpty,
+      readsPictures: widget.onReadPicture != null,
     );
     if (!context.mounted) {
       return;
@@ -133,6 +139,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
             context.mounted) {
           context.read<DeckBuilderCubit>().createEmptyDeck(leaderId);
         }
+      case NewDeckFromPicture():
+        await _handlePicture(context);
       case NewDeckFromBot(:final picksLeader):
         // The open deck stays as it is.
         final leaderId = picksLeader
@@ -146,6 +154,16 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         if (context.mounted && (leaderId != null || !picksLeader)) {
           widget.onBuild?.call(leaderId, format);
         }
+    }
+  }
+
+  Future<void> _handlePicture(BuildContext context) async {
+    final deck = await widget.onReadPicture?.call(context);
+    if (deck != null &&
+        context.mounted &&
+        await confirmLeavingDeck(context) &&
+        context.mounted) {
+      context.read<DeckBuilderCubit>().openCopiedDeck(deck);
     }
   }
 
