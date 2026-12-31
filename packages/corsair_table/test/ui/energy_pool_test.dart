@@ -1151,13 +1151,18 @@ void main() {
         }
         await mouse.up();
         final got = way == .click || way == .wheel ? 2 : board.activeEnergy;
+        final now = (local.state as TableActive).projectedState;
+        final leader = now.findInPlay(id)!.$2;
+        expect(leader.attachedEnergy, got);
+        final newPower = now.effectivePower(board.seat, leader, catalog);
+        expect(newPower, greaterThan(power));
         var hasShow = false;
         for (var i = 0; i < 120; i++) {
           await tester.pump(const Duration(milliseconds: 16));
           expect(find.byType(EnergyResult), findsNothing);
           expect(find.byType(EnergyFill), findsNothing);
           // Also those that an animation draws on top of the table.
-          expect(allOf(tester, id), {(power + 1000 * got, got)});
+          expect(allOf(tester, id), {(newPower, got)});
           hasShow |= find.byType(MomentShow).evaluate().isNotEmpty;
         }
         expect(hasShow, style != .plain);

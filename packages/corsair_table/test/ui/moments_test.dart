@@ -211,6 +211,14 @@ void main() {
             ),
           )
           .copyWith(sequence: after.sequence + 1);
+      // The power that belongs to each amount.
+      final powers = {
+        for (final state in [after, last])
+          if (projectGameState(state, .p1) case final seen)
+            if (seen.findInPlay(card.instanceId)?.$2 case final now?)
+              now.attachedEnergy: seen.effectivePower(.p2, now, momentCatalog),
+      };
+      expect(powers.values.toSet(), hasLength(2));
       for (final style in MomentStyle.values.skip(1)) {
         await show(tester, before, style: style);
         var least = 0;
@@ -224,6 +232,10 @@ void main() {
               expect(
                 tile.instance!.attachedEnergy,
                 greaterThanOrEqualTo(least),
+              );
+              expect(
+                tile.effectivePower,
+                powers[tile.instance!.attachedEnergy],
               );
             }
             await tester.pump(const Duration(milliseconds: 16));
