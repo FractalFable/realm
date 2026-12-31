@@ -89,7 +89,8 @@ class _UpgradePageState extends State<_UpgradePage> {
                       chosen,
                     ),
                   ),
-                  captions: [upgrade.text],
+                  cardText: upgrade.text,
+                  words: engine.base.words,
                   button: VoyageButton(
                     name: 'corsair_voyage_upgrade_${upgrade.id}',
                     label: upgrade.name,
@@ -118,7 +119,9 @@ class _UpgradePageState extends State<_UpgradePage> {
               if (engine.upgradesFor(run, id).isNotEmpty)
                 VoyageCard(
                   picture: cardBuilder(engine.cardIn(run, id)),
-                  captions: _captions(engine, run, id),
+                  captions: [_countText(run, id)],
+                  cardText: upgradesText(engine.cardIn(run, id)),
+                  words: engine.base.words,
                   button: VoyageButton(
                     name: 'corsair_voyage_pick_$id',
                     label: 'Upgrade',
@@ -132,11 +135,6 @@ class _UpgradePageState extends State<_UpgradePage> {
     );
   }
 }
-
-List<String> _captions(VoyageEngine engine, VoyageRun run, String id) => [
-  _countText(run, id),
-  ?upgradesText(engine.cardIn(run, id)),
-];
 
 String _countText(VoyageRun run, String id) {
   final upgrades = run.upgrades[id]?.length ?? 0;
@@ -218,7 +216,9 @@ class _RemovalPage extends StatelessWidget {
             for (final id in removable)
               VoyageCard(
                 picture: cardBuilder(engine.cardIn(run, id)),
-                captions: _captions(engine, run, id),
+                captions: [_countText(run, id)],
+                cardText: upgradesText(engine.cardIn(run, id)),
+                words: engine.base.words,
                 button: VoyageButton(
                   name: 'corsair_voyage_pick_$id',
                   label: 'Remove',
@@ -341,15 +341,16 @@ Future<void> showVoyageDeck(
         children: [
           VoyageCard(
             picture: cardBuilder(engine.leaderIn(run)),
-            captions: [
-              'Your ${engine.base.words.leader}',
-              ?upgradesText(engine.leaderIn(run)),
-            ],
+            captions: ['Your ${engine.base.words.leader}'],
+            cardText: upgradesText(engine.leaderIn(run)),
+            words: engine.base.words,
           ),
           for (final id in deckOrder(engine, run))
             VoyageCard(
               picture: cardBuilder(engine.cardIn(run, id)),
-              captions: _captions(engine, run, id),
+              captions: [_countText(run, id)],
+              cardText: upgradesText(engine.cardIn(run, id)),
+              words: engine.base.words,
             ),
         ],
       ),

@@ -102,6 +102,15 @@ class const KeywordSign(
   );
 }
 
+/// What the trigger of [card] does, with the sign for it in front, or nothing.
+String triggerLine(CardDefinition card, GameWords words) {
+  final text = card.triggerText.trim();
+  final sign = '[${words.trigger}]';
+  return text.isEmpty || text.toLowerCase().startsWith(sign.toLowerCase())
+      ? text
+      : '$sign $text';
+}
+
 /// The keywords of [card] that its text does not have as a sign already, in the
 /// words of [words].
 List<String> keywordsBesideText(CardDefinition card, GameWords words) {
@@ -273,16 +282,24 @@ class const _Sign({
       textScaler: .noScaling,
       style: style.copyWith(
         color: sign.foreground,
-        fontSize: size * 0.9,
+        // White on orange can be read in bold from 14 on, which small text is.
+        fontSize: size * 0.97,
         fontWeight: .w700,
+        height: switch (style.height) {
+          final height? => height * 0.9,
+          null => null,
+        },
       ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: size * 0.06),
+      // Between the signs of two lines.
+      padding: EdgeInsets.symmetric(vertical: size * 0.01),
       child: CustomPaint(
         painter: _SignPainter(sign, size: size, isInCorner: isInCorner),
         child: Padding(
           padding: EdgeInsets.only(
+            top: size * 0.06,
+            bottom: size * 0.06,
             left: size * (isInCorner ? 0 : (isPointed ? 0.6 : 0.4)),
             right: size * (isPointed ? 0.6 : (sign == .trigger ? 0.9 : 0.4)),
           ),
@@ -316,7 +333,7 @@ class const _SignPainter(
     final fill = Paint()..color = sign.background;
     if (isInCorner) {
       // Over the edge of the text, up to where the bar ends.
-      final bottom = box.height + size * 0.06;
+      final bottom = box.height;
       canvas.drawPath(
         Path()
           ..moveTo(-size, -size)

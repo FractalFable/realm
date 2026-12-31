@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -191,6 +192,7 @@ Future<void> showStatisticsCards(
   BuildContext context, {
   required String title,
   required List<CardDefinition> cards,
+  required GameWords words,
   required void Function(CardDefinition card) onOpenCard,
 }) => showRealmDialog<void>(
   context: context,
@@ -227,10 +229,15 @@ Future<void> showStatisticsCards(
                   title: Text(card.nameWithId),
                   subtitle: switch ([
                     card.effectText.trim(),
-                    card.triggerText.trim(),
+                    triggerLine(card, words),
                   ].where((text) => text.isNotEmpty).join(' ')) {
                     '' => null,
-                    final text => Text(text, maxLines: 3, overflow: .ellipsis),
+                    final text => EffectText(
+                      text,
+                      words: words,
+                      style: context.texts.small,
+                      maxLines: 3,
+                    ),
                   },
                 ),
               );

@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -303,12 +304,12 @@ void main() {
     );
     expect(
       tester
-          .widget<Text>(
+          .widget<EffectText>(
             find.byKey(
               const ValueKey('corsair_solo_setup_preview_leader_effect'),
             ),
           )
-          .data,
+          .text,
       ex02Summary.leaderEffectText,
     );
   });

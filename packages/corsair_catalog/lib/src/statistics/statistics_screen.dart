@@ -97,6 +97,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           context,
           title: title,
           cards: cards,
+          words: widget.catalog.words,
           onOpenCard: _openCard,
         ),
       );

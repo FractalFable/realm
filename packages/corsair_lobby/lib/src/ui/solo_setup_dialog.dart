@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -531,8 +532,9 @@ class _OpponentDeckPreview extends StatelessWidget {
                     .plate(.control, color: colors.sunken),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Text(
+                  child: EffectText(
                     summary.leaderEffectText,
+                    words: words,
                     key: const ValueKey(
                       'corsair_solo_setup_preview_leader_effect',
                     ),

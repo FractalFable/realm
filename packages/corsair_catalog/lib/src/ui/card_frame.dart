@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -278,25 +279,29 @@ class CorsairCardFrame extends StatelessWidget {
               if (fillsHeight && card.effectText.isNotEmpty)
                 Expanded(
                   flex: 2,
-                  child: _TextThatFits(card.effectText, style: effectStyle),
+                  child: _TextThatFits(
+                    card.effectText,
+                    words: words,
+                    style: effectStyle,
+                  ),
                 )
               else if (card.effectText.isNotEmpty &&
                   (!compact || card.keywords.isEmpty))
-                Text(
+                EffectText(
                   card.effectText,
+                  words: words,
                   maxLines: showsAllText
                       ? null
                       : compact || card.keywords.isNotEmpty
                       ? 2
                       : 3,
-                  overflow: showsAllText ? null : TextOverflow.ellipsis,
                   style: effectStyle,
                 ),
               if (!compact && card.triggerText.isNotEmpty)
-                Text(
-                  '${words.trigger}: ${card.triggerText}',
+                EffectText(
+                  triggerLine(card, words),
+                  words: words,
                   maxLines: showsAllText ? null : 1,
-                  overflow: showsAllText ? null : TextOverflow.ellipsis,
                   style: texts.tiny.copyWith(
                     color: colors.inkSoft,
                     fontWeight: FontWeight.w600,
@@ -338,8 +343,11 @@ class CorsairCardFrame extends StatelessWidget {
 }
 
 /// As many whole lines of [text] as there is room for, maybe none.
-class const _TextThatFits(final String text, {required final TextStyle style})
-    extends StatelessWidget {
+class const _TextThatFits(
+  final String text, {
+  required final GameWords words,
+  required final TextStyle style,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -352,7 +360,7 @@ class const _TextThatFits(final String text, {required final TextStyle style})
       painter.dispose();
       return lines == 0
           ? const SizedBox.shrink()
-          : Text(text, maxLines: lines, overflow: .ellipsis, style: style);
+          : EffectText(text, words: words, maxLines: lines, style: style);
     },
   );
 }
@@ -960,17 +968,22 @@ class CardDetailSheet extends StatelessWidget {
                   if (card.ownText.isNotEmpty)
                     _DetailSection(
                       title: 'Effect',
-                      child: Text(card.ownText, style: texts.body),
+                      child: EffectText(
+                        card.ownText,
+                        words: words,
+                        style: texts.body,
+                      ),
                     ),
                   if (card.triggerText.isNotEmpty)
-                    _DetailSection(
-                      title: words.trigger,
-                      child: Text(card.triggerText, style: texts.body),
+                    TriggerText(
+                      card.triggerText,
+                      words: words,
+                      style: texts.body,
                     ),
                   for (final (:name, :text) in card.upgradeNotes)
                     _DetailSection(
                       title: 'Upgrade: $name',
-                      child: Text(text, style: texts.body),
+                      child: EffectText(text, words: words, style: texts.body),
                     ),
                 ],
               ),

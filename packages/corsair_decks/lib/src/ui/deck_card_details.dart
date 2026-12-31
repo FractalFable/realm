@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -15,8 +16,8 @@ Future<void> showDeckCardDetails(
 }) => showRealmDialog<void>(
   context: context,
   builder: (context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final triggerLine = deckTriggerLine(card, words);
+    final RealmStyle(:texts) = RealmStyle.of(context);
+    final keywords = keywordsBesideText(card, words);
     final facts = [
       words.cardType(card.type),
       if (card.colors.isNotEmpty) card.colors.map(cardColorLabel).join(' / '),
@@ -32,20 +33,20 @@ Future<void> showDeckCardDetails(
         spacing: 12,
         children: [
           Text(facts.join(' • '), style: texts.small),
-          if (card.keywords.isNotEmpty || traits.isNotEmpty)
+          if (keywords.isNotEmpty || traits.isNotEmpty)
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final keyword in card.keywords)
-                  RealmTag(tone: .brand, child: Text(words.keyword(keyword))),
+                for (final keyword in keywords)
+                  KeywordSign(keyword, style: texts.body),
                 for (final trait in traits) RealmTag(child: Text(trait)),
               ],
             ),
           if (card.effectText.trim() case final text when text.isNotEmpty)
-            Text(text),
-          if (triggerLine.isNotEmpty)
-            Text(triggerLine, style: TextStyle(color: colors.ember)),
+            EffectText(text, words: words, style: texts.body),
+          if (card.triggerText.trim().isNotEmpty)
+            TriggerText(card.triggerText, words: words, style: texts.body),
         ],
       ),
     );
