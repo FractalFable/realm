@@ -649,11 +649,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       steps: _energySteps(active, widget.catalog, found.$2),
       card: widget.catalog.require(found.$2.cardId),
       words: widget.catalog.words,
-      onGive: (amount) => unawaited(
-        context.read<TableCubit>().submitAction(
-          AttachEnergyAction(targetInstanceId: id, amount: amount),
-        ),
-      ),
+      onGive: (amount) => _sendEnergy(id, amount),
     );
   }
 
@@ -1137,6 +1133,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       heldOver: _heldOver,
       isHeldByTouch: _pointer.value.isTouch,
       onWheel: _onWheel,
+      unanswered: _unanswered,
+      onGiveEnergy: _sendEnergy,
       drag: _drag,
       onDragStart: _startDrag,
       onDropAttack: _dropAttack,
@@ -2053,6 +2051,8 @@ class _BoardZoneSection extends StatelessWidget {
     required this.heldOver,
     required this.isHeldByTouch,
     required this.onWheel,
+    required this.unanswered,
+    required this.onGiveEnergy,
     required this.drag,
     required this.onDragStart,
     required this.onDropAttack,
@@ -2101,6 +2101,10 @@ class _BoardZoneSection extends StatelessWidget {
   final String? heldOver;
   final bool isHeldByTouch;
   final void Function(PointerSignalEvent event, {String? card}) onWheel;
+
+  /// The Energy that a card has got, but not by the word of the match yet.
+  final ({String id, int amount})? unanswered;
+  final void Function(String id, int amount) onGiveEnergy;
 
   /// The card that the player drags.
   final TableDrag drag;
@@ -2465,11 +2469,17 @@ class _BoardZoneSection extends StatelessWidget {
   Widget _playCardTile(BuildContext context, CardInstance card) {
     final projected = active.projectedState;
     final def = catalog.require(card.cardId);
-    final power = projected.effectivePower(board.seat, card, catalog);
-    final cost = def.cost == null
-        ? null
-        : projected.effectiveCost(card, catalog);
-    final grantedKeywords = projected.grantedKeywords(card, catalog);
+    // How the card looks. What can be done with it is up to the match.
+    final (seen, face) = switch (unanswered) {
+      (:final id, :final amount) when id == card.instanceId => (
+        projected.ifGiven(board.seat, id, amount),
+        card.copyWith(attachedEnergy: card.attachedEnergy + amount),
+      ),
+      _ => (projected, card),
+    };
+    final power = seen.effectivePower(board.seat, face, catalog);
+    final cost = def.cost == null ? null : seen.effectiveCost(face, catalog);
+    final grantedKeywords = seen.grantedKeywords(face, catalog);
     final battle = projected.battle;
     final inBattle =
         battle != null &&
@@ -2495,7 +2505,7 @@ class _BoardZoneSection extends StatelessWidget {
         key: ValueKey('corsair_card_${card.instanceId}'),
         definition: def,
         words: catalog.words,
-        instance: card,
+        instance: face,
         effectivePower: power,
         effectiveCost: cost,
         grantedKeywords: grantedKeywords,
@@ -2536,7 +2546,7 @@ class _BoardZoneSection extends StatelessWidget {
             context,
             definition: def,
             words: catalog.words,
-            instance: card,
+            instance: face,
             effectivePower: power,
             effectiveCost: cost,
             grantedKeywords: grantedKeywords,
@@ -2597,6 +2607,7 @@ class _BoardZoneSection extends StatelessWidget {
       onWheel: isBottom
           ? (event) => onWheel(event, card: card.instanceId)
           : null,
+      onGive: (amount) => onGiveEnergy(card.instanceId, amount),
       child: wrappedSource,
     );
   }

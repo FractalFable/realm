@@ -833,6 +833,200 @@ void main() {
     expect(held(tester), 1);
   });
 
+  /// The power on the card itself, and how much Energy it says that it has.
+  (int, int) onCard(WidgetTester tester, String id) {
+    final tile = tester.widget<BoardCardTile>(_key('corsair_card_$id'));
+    return (tile.effectivePower!, tile.instance!.attachedEnergy);
+  }
+
+  /// The match says that the own [id] has got [amount], of 5.
+  void gave(String id, int amount, {PlayerSeat seat = .p1}) {
+    final now = withEnergy(5 - amount, sequence: 41, of: seat);
+    final board = seat == .p1 ? now.p1 : now.p2;
+    CardInstance given(CardInstance card) => card.instanceId == id
+        ? card.copyWith(attachedEnergy: card.attachedEnergy + amount)
+        : card;
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(
+          now.withBoard(
+            seat,
+            board.copyWith(
+              leader: given(board.leader),
+              characters: [for (final card in board.characters) given(card)],
+            ),
+          ),
+          seat == .p1 ? .p1 : .p2,
+        ),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+  }
+
+  for (final seat in PlayerSeat.values) {
+    for (final isLeader in const [true, false]) {
+      testWidgets('the power never goes back after a gift of ${seat.name} to '
+          '${isLeader ? 'the Leader' : 'a Character'}', (tester) async {
+        await show(tester, 5, seat: seat);
+        final card = isLeader ? boardOf(seat).leader : charactersOf(seat)[1];
+        final id = card.instanceId;
+        final other = charactersOf(seat)[0].instanceId;
+        final (power, _) = onCard(tester, id);
+        final before = onCard(tester, other);
+        await tester.tap(_pool);
+        await tester.tap(_pool);
+        await tester.pumpAndSettle();
+        final at = tester.getCenter(_key('corsair_card_$id'));
+        final mouse = await mouseAt(tester, Offset.zero);
+        await mouse.moveTo(at);
+        await tester.pump();
+        expect(result(tester), 2);
+        expect(onCard(tester, id), (power, 0));
+        await mouse.down(at);
+        await mouse.up();
+        // The answer is late.
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(find.byType(EnergyResult), findsNothing);
+          expect(onCard(tester, id), (power + 2000, 2));
+          expect(onCard(tester, other), before);
+        }
+        gave(id, 2, seat: seat);
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(onCard(tester, id), (power + 2000, 2));
+        }
+        await tester.pumpAndSettle();
+      });
+    }
+  }
+
+  testWidgets('a refused or missing answer brings the old power back', (
+    tester,
+  ) async {
+    await show(tester, 5);
+    final id = charactersOf(.p1)[1].instanceId;
+    final (power, _) = onCard(tester, id);
+    Future<void> give() async {
+      await tester.tap(_pool);
+      await tester.pump();
+      await tester.tapAt(cardOf(tester));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(onCard(tester, id), (power + 1000, 1));
+    }
+
+    await give();
+    repo.emit(
+      const MatchActionRejectedMessage(
+        code: .notYourTurn,
+        message: 'No.',
+        currentSequence: 40,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(onCard(tester, id), (power, 0));
+    await tester.tap(_key('corsair_dismiss_error'));
+    await tester.pumpAndSettle();
+    await give();
+    await tester.pump(const Duration(seconds: 2));
+    expect(onCard(tester, id), (power, 0));
+    // The late answer still counts, and only once.
+    gave(id, 1);
+    await tester.pumpAndSettle();
+    expect(onCard(tester, id), (power + 1000, 1));
+  });
+
+  testWidgets('dragged Energy keeps the new power until the answer', (
+    tester,
+  ) async {
+    await show(tester, 5, giving: .button);
+    final id = charactersOf(.p1)[1].instanceId;
+    final (power, _) = onCard(tester, id);
+    final drag = await tester.startGesture(
+      tester.getCenter(_key('corsair_attach_energy')),
+      kind: .mouse,
+    );
+    final card = tester.getRect(_key('corsair_card_$id'));
+    await drag.moveTo(card.bottomCenter - Offset(0, card.height * 0.35));
+    await tester.pump();
+    await drag.moveTo(card.bottomCenter - Offset(0, card.height * 0.3));
+    await tester.pump();
+    expect(tester.widget<EnergyFill>(find.byType(EnergyFill)).amount, 2);
+    await drag.up();
+    await tester.pump();
+    expect(given(), [(id, 2)]);
+    expect(find.byType(EnergyFill), findsNothing);
+    expect(onCard(tester, id), (power + 2000, 2));
+    gave(id, 2);
+    await tester.pumpAndSettle();
+    expect(onCard(tester, id), (power + 2000, 2));
+  });
+
+  testWidgets('a second drag before the answer changes nothing', (
+    tester,
+  ) async {
+    await show(tester, 5, giving: .button);
+    final first = charactersOf(.p1)[1].instanceId;
+    final second = charactersOf(.p1)[2].instanceId;
+    final (power, _) = onCard(tester, first);
+    final before = onCard(tester, second);
+    Future<void> dragTo(String id) async {
+      final drag = await tester.startGesture(
+        tester.getCenter(_key('corsair_attach_energy')),
+        kind: .mouse,
+      );
+      final card = tester.getRect(_key('corsair_card_$id'));
+      for (final part in const [0.15, 0.1]) {
+        await drag.moveTo(card.bottomCenter - Offset(0, card.height * part));
+        await tester.pump();
+      }
+      await drag.up();
+      await tester.pump();
+    }
+
+    await dragTo(first);
+    await dragTo(second);
+    expect(given(), [(first, 1)]);
+    expect(onCard(tester, first), (power + 1000, 1));
+    expect(onCard(tester, second), before);
+    // After the answer, the next one can be given.
+    gave(first, 1);
+    await tester.pumpAndSettle();
+    await dragTo(second);
+    expect(given(), [(first, 1), (second, 1)]);
+    expect(onCard(tester, first), (power + 1000, 1));
+    expect(onCard(tester, second), (before.$1 + 1000, 1));
+    // Without an answer, it can be tried again after a while.
+    await tester.pump(const Duration(seconds: 2));
+    expect(onCard(tester, second), before);
+    await dragTo(second);
+    expect(given(), [(first, 1), (second, 1), (second, 1)]);
+    expect(onCard(tester, second), (before.$1 + 1000, 1));
+    gave(second, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the gauge leaves the new power on the card, too', (
+    tester,
+  ) async {
+    await show(tester, 5, giving: .button);
+    final id = charactersOf(.p1)[1].instanceId;
+    final (power, _) = onCard(tester, id);
+    await tester.tap(_key('corsair_attach_energy'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(cardOf(tester));
+    await tester.pumpAndSettle();
+    tester.widget<EnergyGauge>(find.byType(EnergyGauge)).onGive(3);
+    await tester.pump();
+    expect(given(), [(id, 3)]);
+    expect(onCard(tester, id), (power + 3000, 3));
+    gave(id, 3);
+    await tester.pumpAndSettle();
+    expect(onCard(tester, id), (power + 3000, 3));
+  });
+
   testWidgets('a match on the device takes one gift after the other', (
     tester,
   ) async {
@@ -866,6 +1060,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(held(tester), 1);
       await tester.tapAt(tester.getCenter(leader));
+      // The first frame has the new power already.
+      await tester.pump();
+      expect(tester.widget<BoardCardTile>(leader).instance!.attachedEnergy, i);
       await tester.pumpAndSettle();
       expect(table().bottomBoard.leader.attachedEnergy, i);
       expect((held(tester), inPool(tester)), (0, before - i));

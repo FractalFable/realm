@@ -23,6 +23,9 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
 
   /// How much was given and has no answer of the match yet.
   int _sent = 0;
+
+  /// The card that it was given to.
+  String? _sentTo;
   Timer? _waiting;
 
   /// Whether the server still has to answer. A match on this device does it at
@@ -90,6 +93,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     _pointer.dispose();
     super.dispose();
   }
+
+  /// What the server has not confirmed yet. The card shows it already: its power
+  /// would go back to the old one for as long as the answer takes.
+  ({String id, int amount})? get _unanswered => switch (_sentTo) {
+    final id? when _isAwaited && _sent > 0 => (id: id, amount: _sent),
+    _ => null,
+  };
 
   int get _inPool =>
       math.max(0, widget.active.bottomBoard.activeEnergy - _held - _sent);
@@ -213,11 +223,24 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
     setState(() {
       _held = 0;
       _heldOver = null;
-      _sent = amount;
-      _isAwaited = widget.active.mode == .online;
       if (place != null && !MediaQuery.disableAnimationsOf(context)) {
         _burst = (key: UniqueKey(), place: _onGround(place), amount: amount);
       }
+    });
+    _sendEnergy(id, amount);
+  }
+
+  /// Gives [amount] to the card [id], and waits for the match to say so. While
+  /// the card shows it already, there is no second gift.
+  void _sendEnergy(String id, int amount) {
+    if (_unanswered != null) {
+      SoundScope.play(context, .refused);
+      return;
+    }
+    setState(() {
+      _sent = amount;
+      _sentTo = id;
+      _isAwaited = widget.active.mode == .online;
     });
     _waiting?.cancel();
     _waiting = Timer(_patience, () => setState(() => _sent = 0));
