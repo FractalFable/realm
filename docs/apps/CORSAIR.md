@@ -2,7 +2,7 @@
 
 *Status: Accepted direction (2026-12-25).*
 
-**Corsair** is Realm's standalone, white-label, self-hosted online card battle simulator, built on the shared app-neutral Realm platform (`realm_core`, `realm_protocol`, `realm_client`, `realm_ui`, `realm_auth`, `realm_server_kit`). It pairs a pure-Dart deterministic rules engine (`corsair_core`) with a Relic 2 authoritative backend (`corsair_server`) and a responsive Flutter client (`corsair`), for browsers and as a Windows app, that runs solo matches offline out of the box.
+**Corsair** is Realm's standalone, white-label, self-hosted online card battle simulator, built on the shared app-neutral Realm platform (`realm_core`, `realm_protocol`, `realm_client`, `realm_ui`, `realm_auth`, `realm_server_kit`). It pairs a pure-Dart deterministic rules engine (`corsair_core`) with a Relic 2 authoritative backend (`corsair_server`) and a responsive Flutter client (`corsair`), for browsers and as an app for Windows and macOS, that runs solo matches offline out of the box.
 
 ## Notes by Topic
 
@@ -22,6 +22,7 @@ Read only the one for your task. A new note goes to its topic, never here.
 | [Lobby, Settings & Offline Play](corsair/lobby_and_offline.md) | The start page, rooms, the settings, and playing without a server |
 | [Server](corsair/server.md) | Endpoints, accounts, matchmaking, and the live match |
 | [Windows App](corsair/windows.md) | Running, building, and its differences from the browser |
+| [macOS App](corsair/macos.md) | Running, building, and its differences from the Windows app |
 | [Testing](corsair/testing.md) | Tests, load tests, and flows |
 
 ## Zero-IP & Brand-Agnostic Rule
@@ -58,7 +59,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | `packages/corsair_review` | Review of a finished match in its replay: the chance to win, what cost the most, and what the bot would have done (`MatchReviewPanel`, `MatchReviewCubit`). Also the threads of the coach (`openCoach`) and of the bot (`openBotThinker`) |
 | `packages/corsair_table` | Responsive playmat with mobile layout, stacked compact top bar, turn-grouped `ActionLogSheet`, prompt banners + `TableLegalHints`, pending trigger tray, granted keyword badges, desktop keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, reactions, and own playmats, sleeves, attack arrows, card borders (a shield around blockers), and particles (`TableCubit`, `WebSocketMatchRepository`, `PlayerLooks`) |
 | `packages/corsair_voyage` | Voyage, a solo mode in which a deck grows from fight to fight: Leader choice, map, and every stop on the way (`VoyageScreen`, `VoyageCubit`, `VoyageStore`) |
-| `apps/corsair` | Thin responsive Flutter shell for browsers and Windows (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) |
+| `apps/corsair` | Thin responsive Flutter shell for browsers, Windows, and macOS (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) |
 | `apps/corsair_server` | Relic 2 authoritative backend, Postgres persistence, matchmaking, match WebSocket hub, and replay API |
 
 ## Limits

@@ -1,5 +1,5 @@
 name: corsair
-description: Responsive Flutter shell, for browsers and Windows, for the Corsair online card battle simulator.
+description: Responsive Flutter shell, for browsers, Windows, and macOS, for the Corsair online card battle simulator.
 version: 0.1.0
 publish_to: none
 

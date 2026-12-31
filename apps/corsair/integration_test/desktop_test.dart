@@ -22,15 +22,18 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-/// Tests what only a Windows computer can: the program around the app.
+/// Tests what only a Windows computer or a Mac can: the program around the app.
 ///
 ///     flutter test integration_test -d windows
+///     flutter test integration_test -d macos
 ///
 /// CI runs it. It starts a match in the real storage of the app, so elsewhere it
 /// does nothing unless `CI` is set.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final skip = !Platform.isWindows || !Platform.environment.containsKey('CI');
+  final skip =
+      !(Platform.isWindows || Platform.isMacOS) ||
+      !Platform.environment.containsKey('CI');
 
   testWidgets('reads every sound', (tester) async {
     for (final sound in TableSound.values) {
@@ -75,7 +78,8 @@ void main() {
     expect(picture?.name, 'my sea.png');
     expect(picture?.bytes, [1, 2]);
     expect(await pick(type: null), isNull);
-  }, skip: skip);
+    // The panel of a Mac belongs to another program.
+  }, skip: skip || Platform.isMacOS);
 
   testWidgets('plays a match and keeps it on the computer', (tester) async {
     await app.main();
@@ -83,17 +87,17 @@ void main() {
     await _waitFor(tester, play);
     // The page is still coming in.
     await tester.pump(const Duration(seconds: 2));
-    await _takePicture(tester, 'windows-lobby');
+    await _takePicture(tester, 'lobby');
     await tester.tap(play);
     await _waitFor(tester, find.byType(GameTableScreen));
     await tester.pump(const Duration(seconds: 5));
-    await _takePicture(tester, 'windows-match');
+    await _takePicture(tester, 'match');
 
     final kept = LocalMatchStore(openAppStorage('corsair')).load(.soloBot);
     expect(kept, isNotNull);
   }, skip: skip);
 
-  // Windows draws in another way than the other tests: an arrow that all of them
+  // These draw in another way than the other tests: an arrow that all of them
   // saw was not there, because the cards were exactly above each other.
   testWidgets('draws every arrow between two Leaders', (tester) async {
     final catalog = buildStarterCatalog();
@@ -165,7 +169,7 @@ void main() {
     for (final style in ArrowStyle.values) {
       looks.look = PlayerLook(theirArrow: style);
       await tester.pump(const Duration(milliseconds: 500));
-      await _takePicture(tester, 'windows-arrow-${style.name}');
+      await _takePicture(tester, 'arrow-${style.name}');
       final layer = tester.renderObject<RenderRepaintBoundary>(
         find.descendant(of: arrow, matching: find.byType(RepaintBoundary)),
       );
@@ -205,7 +209,7 @@ void main() {
     );
     await _waitFor(tester, fullscreen);
     await tester.pump(const Duration(seconds: 1));
-    await _takePicture(tester, 'windows-settings');
+    await _takePicture(tester, 'settings');
 
     final screen = tester.view.display.size;
     final window = tester.view.physicalSize;
@@ -266,8 +270,16 @@ void main() {
     );
     api.close();
     expect(answer.errorOrNull, isNull);
-    // What is encrypted has any letters by chance, but never a hyphen.
-    expect(storage.read('session'), isNot(contains('ana-1')));
+    // A Mac keeps it in a folder that nobody else can open.
+    if (Platform.isWindows) {
+      // What is encrypted has any letters by chance, but never a hyphen.
+      expect(storage.read('session'), isNot(contains('ana-1')));
+    } else {
+      final folder = Directory(
+        '${Platform.environment['HOME']}/Library/Application Support/Realm/corsair',
+      );
+      expect(folder.statSync().modeString(), 'rwx------');
+    }
 
     await app.main();
     // Only somebody who is signed in listens for news.
@@ -276,7 +288,7 @@ void main() {
     }
     expect(sockets.firstOrNull, 'session=ana-1');
     expect(signIns, 1);
-    await _takePicture(tester, 'windows-signed-in');
+    await _takePicture(tester, 'signed-in');
   }, skip: skip);
 }
 
@@ -350,5 +362,6 @@ Future<void> _takePicture(WidgetTester tester, String name) async {
   );
   final bytes = await picture.toByteData(format: ui.ImageByteFormat.png);
   picture.dispose();
-  File('$folder/$name.png').writeAsBytesSync(Uint8List.sublistView(bytes!));
+  File('$folder/${Platform.operatingSystem}-$name.png')
+      .writeAsBytesSync(Uint8List.sublistView(bytes!));
 }
