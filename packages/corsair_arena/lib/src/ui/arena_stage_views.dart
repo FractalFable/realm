@@ -68,7 +68,6 @@ class const ArenaLeaderView({
               for (final (index, leader) in view.leaders.indexed)
                 ArenaCard(
                   picture: cardBuilder(leader),
-                  captions: [colorsText(leader)],
                   button: ArenaButton(
                     name: 'corsair_arena_leader_$index',
                     label: 'Choose',

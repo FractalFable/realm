@@ -20,13 +20,6 @@ typedef ArenaButtonKind = RealmButton Function({
 String counted(int count, String one, [String? many]) =>
     '$count ${count == 1 ? one : many ?? '${one}s'}';
 
-/// The colors of [card], as in `Red / Blue`.
-String colorsText(CardDefinition card) => [
-  for (final color in CardColor.values)
-    if (card.colors.contains(color))
-      '${color.name[0].toUpperCase()}${color.name.substring(1)}',
-].join(' / ');
-
 /// What a [tier] is called.
 String tierText(ArenaTier tier) => switch (tier) {
   .normal => 'Normal',
