@@ -78,6 +78,7 @@ class BotNetwork {
     final had = switch (version) {
       1 => _firstShape,
       2 => _secondShape,
+      3 => _thirdShape,
       _version => _shape,
       _ => fields.refuse('version', 'is for another version of the app.'),
     };
@@ -124,7 +125,7 @@ class BotNetwork {
   }
 
   /// Goes up when the numbers mean something else than before.
-  static const _version = 3;
+  static const _version = 4;
 
   /// How many inputs of each kind there are, and how many older versions had.
   static final NetworkShape _shape = (
@@ -147,6 +148,13 @@ class BotNetwork {
     moves: 77,
     roles: 15,
     mixes: false,
+  );
+  static const NetworkShape _thirdShape = (
+    zones: 16,
+    situations: 23,
+    moves: 81,
+    roles: 19,
+    mixes: true,
   );
 
   /// The cards that it knows, by ID, and facts by [nameOfFact]. Some may be
@@ -217,6 +225,16 @@ class BotNetwork {
         to.moveRow(NetworkLayout.moveCard(.play, card)),
         had.roles * (second + 1),
       );
+    }
+    if (had.mixes) {
+      copy(to.mixAt, had.moves * second);
+      for (var card = 0; card < cards; card++) {
+        copy(
+          to.mixRow(NetworkLayout.moveCard(.play, card)),
+          had.roles * second,
+        );
+      }
+      copy(to.topAt, second);
     }
     return result;
   }
@@ -523,6 +541,9 @@ enum CardZone {
 
   /// An own Character that came into play this turn and cannot attack yet.
   waiting,
+
+  /// A card in the opponent's hand that they have shown.
+  theirShown,
 }
 
 /// What a move can do with a card.
@@ -587,6 +608,21 @@ enum SituationFeature {
   /// Own abilities that can still be used this turn.
   leaderAbility,
   abilities,
+
+  /// What the opponent has shown of their hand: how many cards, and what they
+  /// add as Counters.
+  theirShown,
+  theirShownCounter,
+
+  /// The attacks on the Leader that can still come this turn, by how far each
+  /// one is ahead, in steps of 1000. The last ones are 5000 and more.
+  comingBehind,
+  coming0,
+  coming1,
+  coming2,
+  coming3,
+  coming4,
+  coming5,
 }
 
 /// What a move is, apart from its cards.
@@ -748,6 +784,10 @@ class NetworkInput {
     _addCards(.hand, own.hand);
     if (seesAll) {
       _addCards(.theirHand, other.hand);
+    } else {
+      for (final id in other.shownInHand) {
+        _addCard(.theirShown, id);
+      }
     }
     for (final card in own.characters) {
       _addCard(
@@ -793,6 +833,10 @@ class NetworkInput {
     put(.activeEnergy, own.activeEnergy / 5);
     put(.theirActiveEnergy, other.activeEnergy / 5);
     put(.theirHand, other.hand.length / 5);
+    if (other.shownInHand.isNotEmpty) {
+      put(.theirShown, other.shownInHand.length / 5);
+      put(.theirShownCounter, _shownCounter(state, other) / 5000);
+    }
     put(.restedEnergy, own.restedEnergy / 5);
     put(.energyDeck, own.energyDeck / 5);
     put(.theirEnergyDeck, other.energyDeck / 5);
@@ -805,11 +849,23 @@ class NetworkInput {
     }
     var ready = 0;
     var attached = 0;
-    final active = state.boardOf(state.activePlayer);
+    final attacking = state.activePlayer;
+    final active = state.boardOf(attacking);
+    int? toBeat;
     for (final card in [active.leader, ...active.characters]) {
       attached += card.attachedEnergy;
       if (state.canAttack(card, catalog)) {
         ready++;
+        toBeat ??= state.effectivePower(
+          attacking.opponent,
+          state.boardOf(attacking.opponent).leader,
+          catalog,
+        );
+        final lead = state.effectivePower(attacking, card, catalog) - toBeat;
+        dense[2 * count +
+                SituationFeature.comingBehind.index +
+                _stepsTo(lead)] +=
+            .5;
       }
     }
     put(.readyAttackers, ready / 3);
@@ -842,6 +898,18 @@ class NetworkInput {
     if (_askingIn(state) case final id?) {
       _addCard(.asking, id);
     }
+  }
+
+  /// What the cards that [board] has shown in its hand add as Counters.
+  int _shownCounter(GameState state, PlayerBoardState board) {
+    final shown = [...board.shownInHand];
+    var counter = 0;
+    for (final card in board.hand) {
+      if (shown.remove(card.cardId)) {
+        counter += state.counterOf(card, catalog);
+      }
+    }
+    return counter;
   }
 
   /// Whether [card] has an ability for its player's turn that is not used up.
@@ -958,8 +1026,10 @@ class NetworkInput {
   }
 
   static MoveFeature _step(MoveFeature behind, int lead) =>
-      MoveFeature.values[behind.index +
-          (lead < 0 ? 0 : 1 + math.min(5, lead ~/ 1000))];
+      MoveFeature.values[behind.index + _stepsTo(lead)];
+
+  /// Which of seven inputs stands for [lead]. The first one means behind.
+  static int _stepsTo(int lead) => lead < 0 ? 0 : 1 + math.min(5, lead ~/ 1000);
 
   /// Reads the [moves] that [seat] has in [state]. The simple bot would take
   /// [usual], which is `null` if the network gets no hint.
