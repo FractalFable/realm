@@ -41,17 +41,24 @@ class ElapsedLimit(unittest.TestCase):
 class WebTwins(unittest.TestCase):
     def test_only_the_one_that_does_not_choose(self):
         with tempfile.TemporaryDirectory() as folder:
-            lib = pathlib.Path(folder)
+            lib = pathlib.Path(folder) / "harbor" / "lib"
+            lib.mkdir(parents=True)
             for name, text in {
                 "store.dart": "",
                 "store_web.dart": "import 'other.dart';",
                 "other.dart": "",
                 "chooses.dart": "export 'store.dart'\n    if (dart.library.js_interop) 'store_web.dart';",
                 "type.dart": "export 'store.dart' show Store;",
+                "types.dart": "export 'store.dart'\n    show\n        Store,\n        StoreFile;",
+                "other_package.dart": "import 'package:lantern/store.dart';",
+                "own_package.dart": "import 'package:harbor/store.dart';",
                 "barrel.dart": "export 'other.dart';\nexport 'store.dart';",
             }.items():
                 (lib / name).write_text(text)
-            self.assertEqual(unchosen_twins(lib), [(lib / "barrel.dart", "store.dart")])
+            self.assertEqual(
+                unchosen_twins(lib),
+                [(lib / "barrel.dart", "store.dart"), (lib / "own_package.dart", "package:harbor/store.dart")],
+            )
 
 
 class OwnLook(unittest.TestCase):

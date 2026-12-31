@@ -29,7 +29,7 @@ PACKAGE_IMPORT_RE = re.compile(
     r"""^\s*(?:import|export)\s+['"]package:(flutter/(?:material|cupertino)\b|[A-Za-z0-9_]+)""",
     re.MULTILINE,
 )
-DIRECTIVE_RE = re.compile(r"^(?:import|export)\s+'(?!package:|dart:)([^']+)'([^;]*);", re.MULTILINE)
+DIRECTIVE_RE = re.compile(r"^(?:import|export)\s+'(?!dart:)([^']+)'([^;]*);", re.MULTILINE)
 FORBIDDEN_CODEGEN_PACKAGES = {
     "build_runner",
     "freezed",
@@ -330,8 +330,14 @@ def unchosen_twins(directory: pathlib.Path) -> list[tuple[pathlib.Path, str]]:
         if path.stem.endswith("_web"):
             continue
         for uri, choice in DIRECTIVE_RE.findall(path.read_text(encoding="utf-8")):
-            used = path.parent / uri
-            is_chosen = "dart.library." in choice or " show " in choice
+            own = f"package:{directory.parent.name}/"
+            if uri.startswith(own):
+                used = directory / uri.removeprefix(own)
+            elif uri.startswith("package:"):
+                continue
+            else:
+                used = path.parent / uri
+            is_chosen = "dart.library." in choice or re.search(r"\bshow\b", choice)
             if not is_chosen and used.with_name(f"{used.stem}_web.dart").is_file():
                 found.append((path, uri))
     return found
