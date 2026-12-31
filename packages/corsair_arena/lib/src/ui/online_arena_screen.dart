@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -73,7 +74,7 @@ class _OnlineArenaScreenState extends State<OnlineArenaScreen> {
                 text:
                     'Here you draft a deck and play it against other people who '
                     'have won as often as you. You need an account for that.',
-                button: ArenaButton(
+                button: NamedButton(
                   name: 'corsair_arena_sign_in',
                   label: 'Sign In to Play Online',
                   icon: RealmIcons.signIn,
@@ -84,7 +85,7 @@ class _OnlineArenaScreenState extends State<OnlineArenaScreen> {
               OnlineArenaFailure(:final message) => ArenaNotice(
                 name: 'corsair_arena_failure',
                 text: message,
-                button: ArenaButton(
+                button: NamedButton(
                   name: 'corsair_arena_retry',
                   label: 'Try Again',
                   icon: RealmIcons.refresh,
@@ -175,7 +176,7 @@ class const _Start({
                   key: const ValueKey('corsair_arena_best'),
                   style: context.texts.label,
                 ),
-              ArenaButton(
+              NamedButton(
                 name: 'corsair_arena_start',
                 label: 'Start a Run',
                 icon: RealmIcons.play,
@@ -259,7 +260,7 @@ class const _OpponentView({
           if (matchId == null)
             Text(lossesText(run), style: context.texts.small),
           if (matchId != null)
-            ArenaButton(
+            NamedButton(
               name: 'corsair_arena_rejoin',
               label: 'Go to the Match',
               icon: RealmIcons.sword,
@@ -267,13 +268,13 @@ class const _OpponentView({
               onPressed: () => onOpenMatch(matchId),
             )
           else if (waited != null)
-            ArenaButton(
+            NamedButton(
               name: 'corsair_arena_stop',
               label: 'Stop Looking',
               onPressed: isBusy ? null : () => unawaited(cubit.stop()),
             )
           else
-            ArenaButton(
+            NamedButton(
               name: 'corsair_arena_find',
               label: 'Find an Opponent',
               icon: RealmIcons.sword,

@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -34,7 +35,7 @@ class const CorsairCardTile({
         // Calm, or a page of cards would flash its texts while it loads.
         loading: ColoredBox(
           color: Color.alphaBlend(
-            cardColorAccent(card.colors.first).withValues(alpha: 0.24),
+            cardColorAccent(card.colors.first, .light).withValues(alpha: 0.24),
             colors.surface,
           ),
           child: const SizedBox.expand(),

@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -67,7 +68,7 @@ Future<void> chooseWhatLeaves(
                     picture: cardBuilder(card),
                     tier: engine.tierOf(run, card.id),
                     captions: ['You have ${counted(count, 'copy', 'copies')}'],
-                    button: ArenaButton(
+                    button: NamedButton(
                       name: 'corsair_arena_give_${card.id}',
                       label: 'Replace ${copies(card)}',
                       semanticsLabel:
@@ -106,13 +107,13 @@ Future<void> askToRetire(
         'your decks once it is complete.',
       ),
       actions: [
-        ArenaButton(
+        NamedButton(
           name: 'corsair_arena_keep_going',
           label: 'Keep Going',
           kind: RealmButton.quiet,
           onPressed: () => Navigator.pop(context, false),
         ),
-        ArenaButton(
+        NamedButton(
           name: 'corsair_arena_confirm_end',
           label: 'End Run',
           kind: RealmButton.danger,

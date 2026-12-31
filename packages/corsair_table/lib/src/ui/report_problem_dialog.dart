@@ -39,7 +39,7 @@ String? _marksText(List<MatchMark> marks) {
     for (final mark in marks)
       if (mark.turn case final turn? when turn > 0) turn,
   };
-  return 'You marked ${marks.length == 1 ? '1 moment' : '${marks.length} moments'}'
+  return 'You marked ${counted(marks.length, 'moment')}'
       '${turns.isEmpty ? '' : ', in turn ${turns.join(', ')}'}.';
 }
 

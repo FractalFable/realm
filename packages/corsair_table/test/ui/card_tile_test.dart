@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/coach.dart';

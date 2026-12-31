@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -88,13 +89,11 @@ class const _Button(
   final bool isMain = true,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'corsair_backup_$name',
-    child: (isMain ? RealmButton.new : RealmButton.quiet)(
-      key: ValueKey('corsair_backup_$name'),
-      onPressed: onPressed,
-      child: Text(label),
-    ),
+  Widget build(BuildContext context) => NamedButton(
+    name: 'corsair_backup_$name',
+    kind: isMain ? RealmButton.new : RealmButton.quiet,
+    onPressed: onPressed,
+    label: label,
   );
 }
 

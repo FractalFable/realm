@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,7 +9,6 @@ import '../cubit/deck_helper_state.dart';
 import 'helper_advice.dart';
 import 'helper_cards.dart';
 import 'helper_setup.dart';
-import 'meta_labels.dart';
 
 /// From this width on, the deck and what to do with it are side by side.
 const double _wide = 1000;
@@ -178,11 +178,11 @@ class _Next extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) => MetaSection(
+  Widget build(BuildContext context) => TitledCard(
     icon: RealmIcons.hourglass,
     title: isRunning ? 'Still busy with $current' : 'Done with $current',
     children: [
-      MetaButton(
+      NamedButton(
         name: 'corsair_helper_next',
         label: isRunning ? 'Stop, and help with $name' : 'Help with $name',
         icon: RealmIcons.arrowRight,
@@ -216,7 +216,7 @@ class _Deck extends StatelessWidget {
         if (catalog[entry.cardId] case final card?)
           (card: card, copies: entry.count),
     ]..sort((a, b) => (a.card.cost ?? 0).compareTo(b.card.cost ?? 0));
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.cards,
       title: deck.name.trim().isEmpty ? 'Unsaved deck' : deck.name,
       hint: state.isFromLeader
@@ -238,6 +238,7 @@ class _Deck extends StatelessWidget {
                 key: ValueKey('leader_${leader.id}'),
                 card: leader,
                 copies: catalog.words.leader,
+                words: catalog.words,
                 art: art,
                 isMarked: true,
                 onOpen: () => onOpenCard(leader),
@@ -247,6 +248,7 @@ class _Deck extends StatelessWidget {
                 key: ValueKey(card.id),
                 card: card,
                 copies: '$copies×',
+                words: catalog.words,
                 art: art,
                 isMarked: state.keep.contains(card.baseCardId),
                 onOpen: () => onOpenCard(card),

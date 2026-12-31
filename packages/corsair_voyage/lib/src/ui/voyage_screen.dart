@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -323,88 +324,39 @@ class _Status extends StatelessWidget {
   final VoyageCardBuilder cardBuilder;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: context.colors.line)),
-    ),
-    child: Padding(
-      padding: const .fromLTRB(16, 4, 8, 4),
-      child: Wrap(
-        alignment: .spaceBetween,
-        crossAxisAlignment: .center,
-        spacing: 12,
-        children: [
-          Row(
-            mainAxisSize: .min,
-            spacing: 16,
-            children: [
-              Semantics(
-                container: true,
-                label: '${run.lives} of $maxVoyageLives lives',
-                child: Row(
-                  mainAxisSize: .min,
-                  children: [
-                    for (var life = 1; life <= maxVoyageLives; life++)
-                      Icon(
-                        life <= run.lives
-                            ? RealmIcons.heart
-                            : RealmIcons.heartBreak,
-                        size: 22,
-                        color: life <= run.lives
-                            ? context.colors.danger
-                            : context.colors.lineStrong,
-                      ),
-                  ],
-                ),
-              ),
-              Text('Level ${run.level}', style: context.texts.label),
-              Semantics(
-                container: true,
-                label: '${run.gold} gold',
-                excludeSemantics: true,
-                child: Row(
-                  mainAxisSize: .min,
-                  spacing: 4,
-                  children: [
-                    Icon(
-                      RealmIcons.coins,
-                      size: 22,
-                      color: context.colors.ember,
-                    ),
-                    Text(
-                      '${run.gold}',
-                      key: const ValueKey('corsair_voyage_gold'),
-                      style: context.texts.label,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          Row(
-            mainAxisSize: .min,
-            children: [
-              // At the end, the page itself has a button for it.
-              if (run.stop is! VoyageOver) _newVoyage(context),
-              VoyageButton(
-                name: 'corsair_voyage_deck',
-                label: 'Deck (${run.deckSize})',
-                icon: RealmIcons.cards,
-                kind: RealmButton.quiet,
-                onPressed: () => unawaited(
-                  showVoyageDeck(
-                    context,
-                    engine: cubit.engine,
-                    run: run,
-                    cardBuilder: cardBuilder,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+  Widget build(BuildContext context) => RunStatusBar(
+    status: [
+      Hearts(
+        left: run.lives,
+        all: maxVoyageLives,
+        label: '${run.lives} of $maxVoyageLives lives',
       ),
-    ),
+      Text('Level ${run.level}', style: context.texts.label),
+      IconCount(
+        name: 'corsair_voyage_gold',
+        icon: RealmIcons.coins,
+        text: '${run.gold}',
+        label: '${run.gold} gold',
+      ),
+    ],
+    actions: [
+      // At the end, the page itself has a button for it.
+      if (run.stop is! VoyageOver) _newVoyage(context),
+      NamedButton(
+        name: 'corsair_voyage_deck',
+        label: 'Deck (${run.deckSize})',
+        icon: RealmIcons.cards,
+        kind: RealmButton.quiet,
+        onPressed: () => unawaited(
+          showVoyageDeck(
+            context,
+            engine: cubit.engine,
+            run: run,
+            cardBuilder: cardBuilder,
+          ),
+        ),
+      ),
+    ],
   );
 
   Widget _newVoyage(BuildContext context) {
@@ -422,7 +374,7 @@ class _Status extends StatelessWidget {
               onPressed: ask,
             ),
           )
-        : VoyageButton(
+        : NamedButton(
             name: name,
             label: label,
             icon: RealmIcons.flagPennant,

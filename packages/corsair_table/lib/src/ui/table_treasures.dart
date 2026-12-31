@@ -89,7 +89,7 @@ class const TreasureCount({
           children: [
             Icon(RealmIcons.package, size: 18, color: context.colors.brand),
             Text(
-              '$count ${count == 1 ? 'treasure' : 'treasures'}',
+              counted(count, 'treasure'),
               style: context.texts.small.copyWith(color: context.colors.ink),
             ),
           ],

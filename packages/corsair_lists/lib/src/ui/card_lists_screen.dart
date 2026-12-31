@@ -205,7 +205,7 @@ class _CardList extends StatelessWidget {
       builder: (context) => RealmDialog(
         title: Text('Clear your ${kind.name}?'),
         content: Text(
-          'This takes ${_cards(entries.length)} off the list. The cards you '
+          'This takes ${counted(entries.length, 'card')} off the list. The cards you '
           'own stay as they are.',
         ),
         actions: [
@@ -233,8 +233,6 @@ class _CardList extends StatelessWidget {
       await (kind == .buy ? cubit.clearBuyList() : cubit.clearWantList());
     }
   }
-
-  static String _cards(int count) => count == 1 ? '1 card' : '$count cards';
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +270,7 @@ class _CardList extends StatelessWidget {
                               if (total == 1)
                                 '1 copy of 1 card'
                               else
-                                '$total copies of ${_cards(entries.length)}',
+                                '$total copies of ${counted(entries.length, 'card')}',
                               if (prices case final prices?)
                                 priceTotalText(prices, _copies),
                             ].join(' • '),

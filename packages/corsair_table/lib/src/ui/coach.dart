@@ -105,9 +105,6 @@ class NameWithCoach extends StatelessWidget {
   }
 }
 
-/// How likely something is, without more digits than the bot can know.
-String _percent(double chance) => '${(chance * 100).round()}%';
-
 /// What the coach says now, in one or two lines. A tap shows the rest.
 class CoachLine extends StatelessWidget {
   /// Creates a [CoachLine] for [table].
@@ -178,7 +175,7 @@ class CoachLine extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: _percent(chance),
+                        text: percentText(chance),
                         style: texts.name.copyWith(color: colors.ink),
                       ),
                       TextSpan(text: ' to win', style: soft),
@@ -257,7 +254,7 @@ Future<void> showCoachDialog(
             Text(switch (advice) {
               CoachAdvice(:final winNow?) =>
                 'The attacks of this turn win in about '
-                    '${_percent(winNow)} of the cases:',
+                    '${percentText(winNow)} of the cases:',
               CoachAdvice(isClear: true) =>
                 'The first idea looks better than the others:',
               CoachAdvice(ideas: [_]) => 'The bot has one idea:',
@@ -271,7 +268,7 @@ Future<void> showCoachDialog(
                   Text(idea.move, style: texts.name),
                   if (idea.why case final why?) Text(why, style: texts.body),
                   if (idea.chance case final chance?)
-                    Text('${_percent(chance)} to win', style: small),
+                    Text('${percentText(chance)} to win', style: small),
                 ],
               ),
           ],

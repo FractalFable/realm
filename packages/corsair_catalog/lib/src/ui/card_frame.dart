@@ -9,62 +9,21 @@ import 'package:realm_ui/realm_ui.dart';
 import 'card_art.dart';
 import 'own_card_pictures.dart';
 
-/// Visual palette pair for a [CardColor] with WCAG-compliant foreground contrast.
-@immutable
-final class _CardColorPalette {
-  const _CardColorPalette({
-    required this.accent,
-    required this.onAccent,
-    required this.label,
-  });
+/// The first two colors of [card] on a light page, or the only one twice.
+List<Color> _accentsOf(CardDefinition card) => [
+  cardColorAccent(card.colors.first, .light),
+  cardColorAccent(card.colors.elementAtOrNull(1) ?? card.colors.first, .light),
+];
 
-  final Color accent;
-  final Color onAccent;
-  final String label;
+/// The colors of a card with more than one, beside each other.
+class const _ColorDots(final Set<CardColor> colors) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: .min,
+    spacing: 3,
+    children: [for (final color in colors) CardColorDot(color: color)],
+  );
 }
-
-/// Returns a high-contrast accent palette for [color].
-_CardColorPalette _paletteFor(CardColor color) => switch (color) {
-  .red => const _CardColorPalette(
-    accent: Color(0xFFC62828),
-    onAccent: Color(0xFFFFFFFF),
-    label: 'Red',
-  ),
-  .green => const _CardColorPalette(
-    accent: Color(0xFF2E7D32),
-    onAccent: Color(0xFFFFFFFF),
-    label: 'Green',
-  ),
-  .blue => const _CardColorPalette(
-    accent: Color(0xFF1565C0),
-    onAccent: Color(0xFFFFFFFF),
-    label: 'Blue',
-  ),
-  .purple => const _CardColorPalette(
-    accent: Color(0xFF6A1B9A),
-    onAccent: Color(0xFFFFFFFF),
-    label: 'Purple',
-  ),
-  .black => const _CardColorPalette(
-    accent: Color(0xFF263238),
-    onAccent: Color(0xFFFFFFFF),
-    label: 'Black',
-  ),
-  .yellow => const _CardColorPalette(
-    accent: Color(0xFFF9A825),
-    onAccent: Color(0xFF1A1400),
-    label: 'Yellow',
-  ),
-};
-
-/// Human-readable display label for a [CardColor].
-String formatCardColorLabel(CardColor color) => _paletteFor(color).label;
-
-/// The color that stands for [color] on a card.
-Color cardColorAccent(CardColor color) => _paletteFor(color).accent;
-
-/// The color of what is written on [cardColorAccent].
-Color cardColorOnAccent(CardColor color) => _paletteFor(color).onAccent;
 
 /// Human-readable display label for a [CardAttribute].
 String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
@@ -132,11 +91,7 @@ class CorsairCardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final palettes = [for (final c in card.colors) _paletteFor(c)];
-    final primaryPalette = palettes.first;
-    final gradientColors = palettes.length >= 2
-        ? [palettes.first.accent, palettes[1].accent]
-        : [primaryPalette.accent, primaryPalette.accent];
+    final accents = _accentsOf(card);
 
     final displayPower = effectivePower ?? card.power;
     final before = card.changes?.before ?? card;
@@ -165,7 +120,7 @@ class CorsairCardFrame extends StatelessWidget {
         ? const EdgeInsets.fromLTRB(8, 6, 8, 6)
         : const EdgeInsets.fromLTRB(10, 8, 10, 8);
 
-    final emblem = _GeometricEmblem(card: card, palettes: palettes);
+    final emblem = CardFallbackArt(card: card);
 
     final artwork = ClipRRect(
       borderRadius: BorderRadius.circular(8),
@@ -193,7 +148,7 @@ class CorsairCardFrame extends StatelessWidget {
           height: compact ? 6 : 8,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: gradientColors),
+              gradient: LinearGradient(colors: accents),
             ),
           ),
         ),
@@ -205,7 +160,7 @@ class CorsairCardFrame extends StatelessWidget {
             children: [
               _StatBadgeRow(
                 card: card,
-                primaryPalette: primaryPalette,
+                color: card.colors.first,
                 displayPower: displayPower,
                 isPowerModified: isPowerModified,
                 attachedEnergy: attachedEnergy,
@@ -245,7 +200,7 @@ class CorsairCardFrame extends StatelessWidget {
                       style: texts.tiny.copyWith(color: colors.inkSoft),
                     ),
                   ),
-                  if (card.colors.length > 1) _ColorDots(palettes: palettes),
+                  if (card.colors.length > 1) _ColorDots(card.colors),
                 ],
               ),
               if (card.traits.isNotEmpty)
@@ -364,7 +319,7 @@ class const _TextThatFits(
 class _StatBadgeRow extends StatelessWidget {
   const _StatBadgeRow({
     required this.card,
-    required this.primaryPalette,
+    required this.color,
     required this.displayPower,
     required this.isPowerModified,
     required this.attachedEnergy,
@@ -374,7 +329,7 @@ class _StatBadgeRow extends StatelessWidget {
   });
 
   final CardDefinition card;
-  final _CardColorPalette primaryPalette;
+  final CardColor color;
   final int? displayPower;
   final bool isPowerModified;
   final int attachedEnergy;
@@ -401,10 +356,10 @@ class _StatBadgeRow extends StatelessWidget {
           _SolidBadge(
             text: '${words.life} ${card.life}',
             background: card.life == before.life
-                ? primaryPalette.accent
+                ? cardColorAccent(color, .light)
                 : colors.brand,
             foreground: card.life == before.life
-                ? primaryPalette.onAccent
+                ? cardColorOnAccent(color)
                 : colors.onBrand,
             compact: compact,
           )
@@ -412,10 +367,10 @@ class _StatBadgeRow extends StatelessWidget {
           _SolidBadge(
             text: _changed('Cost $cost', cost, before.cost),
             background: cost == before.cost
-                ? primaryPalette.accent
+                ? cardColorAccent(color, .light)
                 : colors.brand,
             foreground: cost == before.cost
-                ? primaryPalette.onAccent
+                ? cardColorOnAccent(color)
                 : colors.onBrand,
             compact: compact,
           ),
@@ -529,191 +484,6 @@ class _KeywordBadge extends StatelessWidget {
   }
 }
 
-class _ColorDots extends StatelessWidget {
-  const _ColorDots({required this.palettes});
-
-  final List<_CardColorPalette> palettes;
-
-  @override
-  Widget build(BuildContext context) {
-    final border = context.colors.ground;
-    return Row(
-      mainAxisSize: .min,
-      spacing: 3,
-      children: [
-        for (final palette in palettes)
-          SizedBox(
-            width: 10,
-            height: 10,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.accent,
-                shape: BoxShape.circle,
-                border: Border.all(color: border),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _GeometricEmblem extends StatelessWidget {
-  const _GeometricEmblem({required this.card, required this.palettes});
-
-  final CardDefinition card;
-  final List<_CardColorPalette> palettes;
-
-  @override
-  Widget build(BuildContext context) {
-    final RealmStyle(:colors, :brightness) = RealmStyle.of(context);
-    // The accents are made for white text, so they are too dark at night.
-    Color ink(_CardColorPalette palette) => brightness == .dark
-        ? Color.lerp(palette.accent, const Color(0xFFFFFFFF), 0.4)!
-        : palette.accent;
-    final primary = ink(palettes.first);
-    final secondary = ink(palettes.length > 1 ? palettes[1] : palettes.first);
-    Color wash(Color color, double strength) =>
-        Color.alphaBlend(color.withValues(alpha: strength), colors.surface);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: .topLeft,
-          end: .bottomRight,
-          colors: [wash(primary, 0.12), wash(secondary, 0.38)],
-        ),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: CustomPaint(
-        painter: _EmblemPainter(
-          type: card.type,
-          primary: primary,
-          secondary: secondary,
-          seed: card.printedId.hashCode,
-        ),
-        child: const SizedBox.expand(),
-      ),
-    );
-  }
-}
-
-class _EmblemPainter extends CustomPainter {
-  const _EmblemPainter({
-    required this.type,
-    required this.primary,
-    required this.secondary,
-    required this.seed,
-  });
-
-  final CardType type;
-  final Color primary;
-  final Color secondary;
-  final int seed;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) * 0.32;
-
-    final gridPaint = Paint()
-      ..color = primary.withValues(alpha: 0.14)
-      ..strokeWidth = 1;
-
-    final step = math.max<double>(14, size.height / 3);
-    for (var x = -size.height; x < size.width + size.height; x += step) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x + size.height * 0.5, size.height),
-        gridPaint,
-      );
-    }
-
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          primary.withValues(alpha: 0.55),
-          secondary.withValues(alpha: 0.35),
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: radius * 1.4));
-
-    final strokePaint = Paint()
-      ..color = primary
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-
-    switch (type) {
-      case .leader:
-        final star = _starPath(center, radius * 1.15, radius * 0.52, 8);
-        canvas
-          ..drawPath(star, fillPaint)
-          ..drawPath(star, strokePaint);
-      case .character:
-        final diamond = Path()
-          ..moveTo(center.dx, center.dy - radius)
-          ..lineTo(center.dx + radius * 0.85, center.dy)
-          ..lineTo(center.dx, center.dy + radius)
-          ..lineTo(center.dx - radius * 0.85, center.dy)
-          ..close();
-        canvas
-          ..drawPath(diamond, fillPaint)
-          ..drawPath(diamond, strokePaint);
-      case .event:
-        final chevron = Path()
-          ..moveTo(center.dx - radius * 1.1, center.dy + radius * 0.5)
-          ..lineTo(center.dx - radius * 0.15, center.dy - radius * 0.75)
-          ..lineTo(center.dx + radius * 0.15, center.dy + radius * 0.1)
-          ..lineTo(center.dx + radius * 1.1, center.dy - radius * 0.65);
-        canvas
-          ..drawCircle(center, radius * 0.9, fillPaint)
-          ..drawPath(chevron, strokePaint);
-      case .stage:
-        final rect = Rect.fromCenter(
-          center: center,
-          width: radius * 2.1,
-          height: radius * 1.35,
-        );
-        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
-        canvas
-          ..drawRRect(rrect, fillPaint)
-          ..drawRRect(rrect, strokePaint);
-    }
-
-    final accentAngle = (seed % 360) * math.pi / 180;
-    final orbit = Offset(
-      center.dx + math.cos(accentAngle) * radius * 1.4,
-      center.dy + math.sin(accentAngle) * radius * 1.4,
-    );
-    canvas
-      ..drawCircle(center, radius * 1.4, strokePaint..strokeWidth = 0.8)
-      ..drawCircle(orbit, 3.5, Paint()..color = secondary);
-  }
-
-  Path _starPath(Offset center, double outer, double inner, int points) {
-    final path = Path();
-    for (var i = 0; i < points * 2; i++) {
-      final r = i.isEven ? outer : inner;
-      final angle = -math.pi / 2 + i * math.pi / points;
-      final point = Offset(
-        center.dx + math.cos(angle) * r,
-        center.dy + math.sin(angle) * r,
-      );
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    return path..close();
-  }
-
-  @override
-  bool shouldRepaint(_EmblemPainter oldDelegate) =>
-      oldDelegate.type != type ||
-      oldDelegate.primary != primary ||
-      oldDelegate.secondary != secondary ||
-      oldDelegate.seed != seed;
-}
-
 /// Detailed inspector dialog/sheet displaying all metadata, stats, keywords,
 /// traits, rules text, trigger text, and scripting status for a
 /// [CardDefinition].
@@ -787,13 +557,10 @@ class CardDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final palettes = [for (final c in card.colors) _paletteFor(c)];
-    final gradientColors = palettes.length >= 2
-        ? [palettes.first.accent, palettes[1].accent]
-        : [palettes.first.accent, palettes.first.accent];
+    final accents = _accentsOf(card);
     final words = catalog?.words ?? const GameWords();
     final maxCopies = catalog?.maxCopiesFor(card.baseCardId);
-    final emblem = _GeometricEmblem(card: card, palettes: palettes);
+    final emblem = CardFallbackArt(card: card);
 
     void handleClose() {
       if (onClose case final close?) {
@@ -834,7 +601,7 @@ class CardDetailSheet extends StatelessWidget {
                       Text(card.name, style: texts.heading),
                       Text(
                         '${card.printedId} • ${words.cardType(card.type)} • '
-                        '${card.colors.map(formatCardColorLabel).join(' / ')}',
+                        '${cardColorsLabel(card.colors)}',
                         style: texts.small.copyWith(color: colors.inkSoft),
                       ),
                     ],
@@ -994,7 +761,7 @@ class CardDetailSheet extends StatelessWidget {
               height: 10,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: gradientColors),
+                  gradient: LinearGradient(colors: accents),
                 ),
               ),
             ),

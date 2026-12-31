@@ -184,7 +184,6 @@ class DeckCostCurveChart extends StatelessWidget {
     final summary = computeCostCurveSummary(costCounts);
     final clampedTotal = totalCards < 0 ? 0 : totalCards;
     final headerTotal = clampedTotal > 0 ? clampedTotal : summary.totalCards;
-    final unit = headerTotal == 1 ? 'card' : 'cards';
     final peak = math.max(1, summary.peakCount);
 
     final summaryParts = [
@@ -193,12 +192,12 @@ class DeckCostCurveChart extends StatelessWidget {
           'cost ${cost == 7 ? '7+' : '$cost'}: ${summary.buckets[cost]}',
     ];
     final chartSemanticsLabel =
-        'Cost curve for $headerTotal $unit: ${summaryParts.join(', ')}. '
+        'Cost curve for ${counted(headerTotal, 'card')}: ${summaryParts.join(', ')}. '
         '${summary.peakLabel}. '
         'Early 0–2: ${summary.earlyCount} '
-        '(${(summary.earlyShare * 100).round()}%), '
-        'Mid 3–4: ${summary.midCount} (${(summary.midShare * 100).round()}%), '
-        'Late 5+: ${summary.lateCount} (${(summary.lateShare * 100).round()}%).';
+        '(${percentText(summary.earlyShare)}), '
+        'Mid 3–4: ${summary.midCount} (${percentText(summary.midShare)}), '
+        'Late 5+: ${summary.lateCount} (${percentText(summary.lateShare)}).';
 
     return DecoratedBox(
       decoration: RealmStyle.of(context)
@@ -233,7 +232,7 @@ class DeckCostCurveChart extends StatelessWidget {
                       ),
                     if (showsDetails)
                       Text(
-                        '$headerTotal $unit',
+                        counted(headerTotal, 'card'),
                         key: const ValueKey('corsair_decks_cost_curve_total'),
                         style: texts.small.copyWith(color: colors.inkSoft),
                       ),
@@ -300,19 +299,19 @@ class DeckCostCurveChart extends StatelessWidget {
                   children: [
                     _TempoLegendItem(
                       textKey: const ValueKey('corsair_decks_cost_tempo_early'),
-                      label: 'Early ${(summary.earlyShare * 100).round()}%',
+                      label: 'Early ${percentText(summary.earlyShare)}',
                       count: summary.earlyCount,
                       dotColor: colors.leaf,
                     ),
                     _TempoLegendItem(
                       textKey: const ValueKey('corsair_decks_cost_tempo_mid'),
-                      label: 'Mid ${(summary.midShare * 100).round()}%',
+                      label: 'Mid ${percentText(summary.midShare)}',
                       count: summary.midCount,
                       dotColor: colors.brand,
                     ),
                     _TempoLegendItem(
                       textKey: const ValueKey('corsair_decks_cost_tempo_late'),
-                      label: 'Late ${(summary.lateShare * 100).round()}%',
+                      label: 'Late ${percentText(summary.lateShare)}',
                       count: summary.lateCount,
                       dotColor: colors.ember,
                     ),
@@ -331,63 +330,15 @@ class DeckCostCurveChart extends StatelessWidget {
             if (counterCounts case final counts?)
               Padding(
                 padding: const .only(top: 4),
-                child: _Counters(cards: counts, word: words.counter),
+                child: CounterCounts(
+                  name: 'corsair_decks_counter',
+                  cards: counts,
+                  word: words.counter,
+                ),
               ),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// How many cards a deck has with each counter, also with none.
-class const _Counters({
-  required final Map<int, int> cards,
-
-  /// What the game calls it.
-  required final String word,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    // The usual ones, also if the deck has none of them yet.
-    final counts = {0: 0, 1000: 0, 2000: 0, ...cards};
-    return Row(
-      spacing: 6,
-      children: [
-        for (final counter in counts.keys.toList()..sort())
-          Expanded(
-            child: HighlightSource(
-              highlight: CounterHighlight(counter),
-              child: Semantics(
-                container: true,
-                label:
-                    '${counts[counter]} '
-                    '${counts[counter] == 1 ? 'card' : 'cards'} with '
-                    '${counter == 0 ? 'no $word' : '$word +$counter'}',
-                excludeSemantics: true,
-                child: Container(
-                  key: ValueKey('corsair_decks_counter_$counter'),
-                  padding: const .all(4),
-                  decoration: BoxDecoration(
-                    color: colors.sunken,
-                    borderRadius: .circular(4),
-                  ),
-                  child: Column(
-                    children: [
-                      Text('${counts[counter]}', style: texts.label),
-                      Text(
-                        counter == 0 ? 'No $word' : '$word +$counter',
-                        textAlign: .center,
-                        style: texts.tiny,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

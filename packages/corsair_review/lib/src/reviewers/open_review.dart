@@ -1,92 +1,104 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:isolate';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:realm_web_worker/background.dart';
 
+import '../thread/review_thread.dart';
 import 'review_job.dart';
 
-/// Reviews a match in isolates, so that the app stays free. See [OpenReview].
+/// Reviews a match on other threads, so that the app stays free. See
+/// [OpenReview].
 Stream<ReviewNews> openReview(
   CardCatalog catalog,
   ReplayRecord record,
   PlayerSeat seat,
 ) {
-  final cards = catalog.toJson();
+  // One text for all of them.
+  final cards = [jsonEncode(catalog)];
   return shareReview(
     catalog,
     record,
     seat,
-    threads: reviewThreads(Platform.numberOfProcessors),
-    openThread: (job) => _isolate(cards, job),
+    threads: reviewThreads(processorCount),
+    openThread: (job) =>
+        openReviewThread(cards).ask(job, isLast: true).map(ReviewNews.fromJson),
   );
 }
 
-Stream<ReviewNews> _isolate(Map<String, Object?> cards, ReviewJob job) {
-  final messages = ReceivePort();
+/// How many threads share a match on a device with [cores]. Each keeps a copy
+/// of all cards, and with more of them most of the time goes into that.
+int reviewThreads(int cores) => math.min(math.max(cores - 1, 1), 4);
+
+/// Shares a review between [threads] of [openThread]. What a lost one leaves is
+/// done on this thread, with a pause after each decision so that the app can
+/// draw. Decisions can then come twice.
+Stream<ReviewNews> shareReview(
+  CardCatalog catalog,
+  ReplayRecord record,
+  PlayerSeat seat, {
+  required int threads,
+  required Stream<ReviewNews> Function(ReviewJob job) openThread,
+}) {
+  final running = <StreamSubscription<ReviewNews>>{};
   final news = StreamController<ReviewNews>();
-  Isolate? isolate;
+  var isCancelled = false;
 
-  void end([Object? error]) {
-    messages.close();
-    isolate?.kill(priority: Isolate.immediate);
-    if (!news.isClosed) {
-      if (error != null) {
-        news.addError(error);
+  void start(Stream<ReviewNews> work, {ReviewJob? orHere}) {
+    late final StreamSubscription<ReviewNews> thread;
+    void end() {
+      running.remove(thread);
+      if (running.isEmpty && !news.isClosed) {
+        unawaited(news.close());
       }
-      unawaited(news.close());
     }
-  }
 
-  Future<void> start() async {
-    messages.listen((message) {
-      switch (message) {
-        case final Map<String, Object?> json:
-          news.add(ReviewNews.fromJson(json));
-        case true:
-          end();
-        case final String error:
-          end(StateError(error));
-        // It says nothing when it ends without being done.
-        default:
-          end(const ReviewThreadLost('Its isolate ended.'));
-      }
-    });
-    try {
-      final spawned = await Isolate.spawn(
-        _run,
-        (messages.sendPort, cards, job.toJson()),
-        onExit: messages.sendPort,
-        debugName: 'review',
-      );
-      isolate = spawned;
-      if (news.isClosed) {
-        spawned.kill(priority: Isolate.immediate);
-      }
-    } on Object catch (error) {
-      end(ReviewThreadLost('$error'));
-    }
+    // Cancelled below, or when it is done.
+    // ignore: cancel_subscriptions
+    thread = work.listen(
+      news.add,
+      onError: (Object error, StackTrace trace) {
+        if (isCancelled) {
+          return;
+        }
+        if (error is BackgroundLost && orHere != null) {
+          start(_here(catalog, orHere));
+        } else {
+          news.addError(error, trace);
+        }
+        end();
+      },
+      onDone: end,
+      cancelOnError: true,
+    );
+    running.add(thread);
   }
 
   news
     ..onListen = () {
-      unawaited(start());
+      for (var part = 0; part < threads; part++) {
+        final job = ReviewJob(
+          record: record,
+          seat: seat,
+          part: part,
+          parts: threads,
+        );
+        start(openThread(job), orHere: job);
+      }
     }
-    ..onCancel = end;
+    ..onCancel = () async {
+      isCancelled = true;
+      await Future.wait([for (final thread in running) thread.cancel()]);
+    };
   return news.stream;
 }
 
-/// The program of the isolate. Answers with each [ReviewNews], and with `true`
-/// once it is done, or with a text if it failed.
-void _run((SendPort, Map<String, Object?>, Map<String, Object?>) start) {
-  final (app, cards, job) = start;
-  try {
-    final catalog = CardCatalog.fromJson(cards);
-    for (final news in ReviewJob.fromJson(job).run(catalog)) {
-      app.send(news.toJson());
-    }
-    app.send(true);
-  } on Object catch (error, trace) {
-    app.send('$error\n$trace');
+Stream<ReviewNews> _here(CardCatalog catalog, ReviewJob job) async* {
+  // Only a timer lets a browser draw.
+  await Future<void>.delayed(Duration.zero);
+  for (final news in job.run(catalog)) {
+    yield news;
+    await Future<void>.delayed(Duration.zero);
   }
 }

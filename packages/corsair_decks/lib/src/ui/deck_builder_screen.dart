@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -10,7 +11,6 @@ import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
 import 'deck_card_face.dart';
 import 'deck_card_tile.dart';
-import 'deck_color_visuals.dart';
 import 'deck_dialogs.dart';
 import 'deck_header.dart';
 import 'deck_panel.dart';
@@ -471,7 +471,7 @@ class _CardPoolPane extends StatelessWidget {
     final leader = catalog[state.leaderId];
     final colorSummary = leader == null
         ? 'All colors'
-        : leader.colors.map(cardColorLabel).join(' / ');
+        : cardColorsLabel(leader.colors);
 
     final searchField = RealmTextField(
       key: const ValueKey('corsair_decks_search_field'),
@@ -536,7 +536,7 @@ class _CardPoolPane extends StatelessWidget {
                     ),
                   DeckPoolActiveFilters(state: state, catalog: catalog),
                   Text(
-                    '${pool.length} ${pool.length == 1 ? 'card' : 'cards'} • '
+                    '${counted(pool.length, 'card')} • '
                     '$colorSummary'
                     // Phones have no room for it, and no right click.
                     '${isSmall ? '' : ' • Click adds 1, right-click adds 4'}',

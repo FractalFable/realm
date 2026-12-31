@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -110,7 +111,7 @@ class _Path extends StatelessWidget {
                       : '$stepsWon of $steps steps done',
                   style: context.texts.small,
                 ),
-                LearningButton(
+                NamedButton(
                   name: 'corsair_learning_choose_${plan.path.id}',
                   label: hasStarted ? 'Go on' : 'Start with $colors',
                   icon: RealmIcons.play,

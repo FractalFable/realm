@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -147,7 +148,7 @@ class _Overview extends StatelessWidget {
               style: TextStyle(color: context.colors.danger),
             ),
           ),
-        LearningButton(
+        NamedButton(
           name: 'corsair_learning_leave',
           label: 'Learn with another Leader',
           icon: RealmIcons.arrowsLeftRight,
@@ -220,7 +221,7 @@ class _Deck extends StatelessWidget {
             ],
           ),
         if (state.isDeckComplete)
-          LearningButton(
+          NamedButton(
             name: 'corsair_learning_save_deck',
             label: 'Save to my decks',
             icon: RealmIcons.save,

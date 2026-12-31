@@ -8,7 +8,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../deck_share_code.dart';
 import '../new_deck_choices.dart';
-import 'deck_color_visuals.dart';
 
 const _maxVisibleTraits = 4;
 const _maxVisibleIssues = 8;
@@ -924,8 +923,7 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
                           color: colors.onDangerSoft,
                         ),
                         Text(
-                          '${_issues.length} '
-                          '${_issues.length == 1 ? 'issue' : 'issues'}',
+                          counted(_issues.length, 'issue'),
                           style: texts.label.copyWith(
                             color: colors.onDangerSoft,
                           ),
@@ -1003,12 +1001,7 @@ class _ImportSummaryRow extends StatelessWidget {
       .shareCode => <Widget>[
         const RealmTag(tone: .brand, child: Text('Share Code (CSR1)')),
         if (summary.totalCards > 0)
-          RealmTag(
-            child: Text(
-              '${summary.totalCards} '
-              '${summary.totalCards == 1 ? 'card' : 'cards'}',
-            ),
-          ),
+          RealmTag(child: Text(counted(summary.totalCards, 'card'))),
       ],
       .invalidShareCode => const <Widget>[
         RealmTag(tone: .bad, child: Text('Invalid share code')),
@@ -1017,19 +1010,11 @@ class _ImportSummaryRow extends StatelessWidget {
         if (summary.totalCards > 0)
           RealmTag(
             tone: .brand,
-            child: Text(
-              '${summary.totalCards} '
-              '${summary.totalCards == 1 ? 'card' : 'cards'}',
-            ),
+            child: Text(counted(summary.totalCards, 'card')),
           )
         else
           const RealmTag(child: Text('0 cards')),
-        RealmTag(
-          child: Text(
-            '${summary.entryLines} '
-            '${summary.entryLines == 1 ? 'line' : 'lines'}',
-          ),
-        ),
+        RealmTag(child: Text(counted(summary.entryLines, 'line'))),
         if (summary.invalidLines > 0)
           RealmTag(
             tone: .attention,

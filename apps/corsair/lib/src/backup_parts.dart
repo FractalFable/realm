@@ -41,11 +41,7 @@ List<BackupPart> corsairBackupParts({
 
 typedef _Json = Map<String, Object?>;
 
-/// Such as `1 deck` or `3 decks`.
-String _count(int count, String one, [String? many]) =>
-    '$count ${count == 1 ? one : many ?? '${one}s'}';
-
-/// The word after [_count] things.
+/// The word after [counted] things.
 String _are(int count) => count == 1 ? 'is' : 'are';
 
 /// What [read] makes of [json]. One thing that is damaged, or from another
@@ -143,10 +139,10 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
       if (progress.value case final progress?) ...[
         if (progress.won > 0) 'won on level ${progress.won}',
         if (progress.leaders.isNotEmpty)
-          '${_count(progress.leaders.length, 'special Leader')} beaten',
+          '${counted(progress.leaders.length, 'special Leader')} beaten',
       ],
       if (_going(run.value) case final run?)
-        'one under way in sea ${run.sea}, with ${_count(run.wins, 'win')}',
+        'one under way in sea ${run.sea}, with ${counted(run.wins, 'win')}',
       if (progress.isDamaged || run.isDamaged) 'partly damaged',
     ];
     return parts.isEmpty ? null : 'Voyage: ${parts.join(', ')}';
@@ -254,10 +250,10 @@ final class ArenaBackup(final AppStorage _storage) implements BackupPart {
     };
     final run = _tryRead(going, ArenaRun.fromJson);
     String goingText(ArenaRun run) =>
-        'one under way with ${_count(run.wins, 'win')} and '
-        '${_count(run.losses, 'loss', 'losses')}';
+        'one under way with ${counted(run.wins, 'win')} and '
+        '${counted(run.losses, 'loss', 'losses')}';
     final parts = [
-      if (best is int) 'best run with ${_count(best, 'win')}',
+      if (best is int) 'best run with ${counted(best, 'win')}',
       if (_going(run.value) case final run?) goingText(run),
       if (run.isDamaged || best is! int?) 'partly damaged',
     ];
@@ -371,7 +367,7 @@ final class LearningBackup(
         .fold(0, (sum, pack) => sum + (pack.progress?.stepsWon ?? 0));
     return steps == 0
         ? 'Learning Path: started'
-        : 'Learning Path: ${_count(steps, 'step')} done';
+        : 'Learning Path: ${counted(steps, 'step')} done';
   }
 
   @override
@@ -424,10 +420,10 @@ final class MatchesBackup(final MatchLogStore _logs) implements BackupPart {
   }
 
   static String _matches(int count) =>
-      _count(count, 'past match', 'past matches');
+      counted(count, 'past match', 'past matches');
 
   static String _results(int count) =>
-      '${_count(count, 'result')} for your win rates';
+      '${counted(count, 'result')} for your win rates';
 
   @override
   Future<Result<Object?, String>> backUp() async {
@@ -509,7 +505,7 @@ final class UnfinishedBackup(
   ];
 
   static String _some(int count) =>
-      _count(count, 'unfinished match', 'unfinished matches');
+      counted(count, 'unfinished match', 'unfinished matches');
 
   @override
   Future<Result<Object?, String>> backUp() async {
@@ -588,7 +584,7 @@ final class DecksBackup(final DeckRepository _decks, final CardCatalog _catalog)
   @override
   String? describe(Object json) => switch (_read(json).length) {
     0 => null,
-    final count => _count(count, 'deck'),
+    final count => counted(count, 'deck'),
   };
 
   @override
@@ -638,11 +634,11 @@ final class DecksBackup(final DeckRepository _decks, final CardCatalog _catalog)
       }
     }
     return [
-      if (added > 0) '${_count(added, 'deck')} ${_are(added)} back.',
+      if (added > 0) '${counted(added, 'deck')} ${_are(added)} back.',
       if (known > 0)
-        '${_count(known, 'deck')} ${known == 1 ? 'was' : 'were'} still here.',
+        '${counted(known, 'deck')} ${known == 1 ? 'was' : 'were'} still here.',
       if (failed > 0)
-        '${_count(failed, 'deck')} ${_are(failed)} not back. $problem',
+        '${counted(failed, 'deck')} ${_are(failed)} not back. $problem',
     ];
   }
 }
@@ -675,7 +671,7 @@ final class CardListsBackup(final CardListRepository _lists)
   @override
   String? describe(Object json) => switch (_read(json).counts.length) {
     0 => null,
-    final count => '${_count(count, 'card')} on your lists',
+    final count => '${counted(count, 'card')} on your lists',
   };
 
   @override
@@ -683,7 +679,7 @@ final class CardListsBackup(final CardListRepository _lists)
     return switch (await _lists.addMissing(_read(json))) {
       Ok(value: 0) => const ['Card lists: all of it was here.'],
       Ok(:final value) => [
-        '${_count(value, 'card')} ${_are(value)} back on your lists.',
+        '${counted(value, 'card')} ${_are(value)} back on your lists.',
       ],
       Err(:final error) => ['Your card lists are not back. ${error.message}'],
     };
@@ -699,7 +695,7 @@ final class LooksBackup(final PlayerLooks _looks) implements BackupPart {
   @override
   String get label => 'Look of the table';
 
-  static String _pictures(int count) => _count(count, 'own picture');
+  static String _pictures(int count) => counted(count, 'own picture');
 
   /// The pictures in [json]. What is no list counts as a damaged one.
   static List<Object?> _read(Object json) =>
@@ -812,8 +808,7 @@ final class CardPicturesBackup(final CardPictures _pictures)
   @override
   String get label => 'Pictures of cards';
 
-  static String _count(int count) =>
-      '$count ${count == 1 ? 'picture' : 'pictures'} of cards';
+  static String _ofCards(int count) => '${counted(count, 'picture')} of cards';
 
   static List<Object?> _read(Object json) =>
       switch ((json as _Json)['pictures']) {
@@ -850,8 +845,8 @@ final class CardPicturesBackup(final CardPictures _pictures)
     final int left when left > 0 && _read(json).isEmpty =>
       'No ${label.toLowerCase()}: $left did not fit',
     final int left when left > 0 =>
-      '${_count(_read(json).length)}, without $left more that did not fit',
-    _ => _count(_read(json).length),
+      '${_ofCards(_read(json).length)}, without $left more that did not fit',
+    _ => _ofCards(_read(json).length),
   };
 
   @override
@@ -889,9 +884,9 @@ final class CardPicturesBackup(final CardPictures _pictures)
       }
     }
     return [
-      if (added > 0) '${_count(added)} ${_are(added)} back.',
-      if (full > 0) '${_count(full)} found no room on this device.',
-      if (damaged > 0) '${_count(damaged)} ${_are(damaged)} damaged.',
+      if (added > 0) '${_ofCards(added)} ${_are(added)} back.',
+      if (full > 0) '${_ofCards(full)} found no room on this device.',
+      if (damaged > 0) '${_ofCards(damaged)} ${_are(damaged)} damaged.',
       if (known > 0) '$label: what is here stays.',
       if (added + known + full + damaged == 0)
         '$label: there is none in the backup.',

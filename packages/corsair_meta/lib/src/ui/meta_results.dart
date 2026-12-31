@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -62,7 +63,7 @@ class _MetaResultsState extends State<MetaResults> {
           leader,
     ];
     final open = _open;
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.chartBar,
       title: 'Results',
       hint:
@@ -75,7 +76,7 @@ class _MetaResultsState extends State<MetaResults> {
             identifier: 'corsair_meta_first_turn',
             container: true,
             child: Text(
-              'The player who goes first wins ${percent(rate)} of all matches.',
+              'The player who goes first wins ${percentText(rate)} of all matches.',
               style: context.texts.label,
             ),
           ),
@@ -156,7 +157,7 @@ class _RankingRow extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     label:
-        '$place. $name, $leader, ${percent(winRate)}, '
+        '$place. $name, $leader, ${percentText(winRate)}, '
         'going first ${percentOrDash(goingFirst)}, '
         'going second ${percentOrDash(goingSecond)}',
     excludeSemantics: true,
@@ -168,7 +169,7 @@ class _RankingRow extends StatelessWidget {
           spacing: 8,
           children: [
             Expanded(child: Text('$place. $name', style: context.texts.label)),
-            Text(percent(winRate), style: context.texts.name),
+            Text(percentText(winRate), style: context.texts.name),
           ],
         ),
         RealmProgressBar(value: winRate),
@@ -395,7 +396,7 @@ class _Cell extends StatelessWidget {
       corners: .circular(6),
       child: Semantics(
         label:
-            '$label: ${percent(record.winRate)}, going first $first, '
+            '$label: ${percentText(record.winRate)}, going first $first, '
             'going second $second',
         excludeSemantics: true,
         child: _Split(
@@ -581,9 +582,9 @@ class _MatchupDetails extends StatelessWidget {
           style: context.texts.name,
         ),
         Text(
-          'Wins ${percent(record.winRate)} of ${record.games} matches. With '
+          'Wins ${percentText(record.winRate)} of ${record.games} matches. With '
           'many more, the computer would most likely win between '
-          '${percent(low)} and ${percent(high)}.',
+          '${percentText(low)} and ${percentText(high)}.',
         ),
         Text(
           '$first when it goes first, $second when it '
@@ -591,7 +592,7 @@ class _MatchupDetails extends StatelessWidget {
         ),
         if (real case (:final winRate, :final matches))
           Text(
-            'People win ${percent(winRate)} of $matches real matches between '
+            'People win ${percentText(winRate)} of $matches real matches between '
             'these Leaders, with all kinds of decks. Trust that more than the '
             'computer.${source == null ? '' : ' $source'}',
           ),

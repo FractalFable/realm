@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -17,19 +18,6 @@ import 'counter_mark.dart';
 import 'custom_frame.dart';
 import 'printed_face.dart';
 import 'waiting_ring.dart';
-
-/// Maps a [CardColor] to a decorative banner accent color.
-Color cardColorAccent(CardColor color, Brightness brightness) {
-  final isDark = brightness == .dark;
-  return switch (color) {
-    .red => isDark ? const Color(0xFFEF5350) : const Color(0xFFC62828),
-    .green => isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32),
-    .blue => isDark ? const Color(0xFF42A5F5) : const Color(0xFF1565C0),
-    .purple => isDark ? const Color(0xFFAB47BC) : const Color(0xFF6A1B9A),
-    .black => isDark ? const Color(0xFF90A4AE) : const Color(0xFF37474F),
-    .yellow => isDark ? const Color(0xFFFFCA28) : const Color(0xFFF9A825),
-  };
-}
 
 /// Short human-readable label for a [CardKeyword].
 String cardKeywordLabel(CardKeyword keyword, GameWords words) =>

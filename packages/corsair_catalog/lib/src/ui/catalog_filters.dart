@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,7 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/catalog_cubit.dart';
 import '../cubit/catalog_state.dart';
-import 'card_frame.dart';
 
 /// The name, text, and way to turn off each filter of [state] that is on.
 List<(String, String, VoidCallback)> activeCatalogFilters(
@@ -23,7 +23,7 @@ List<(String, String, VoidCallback)> activeCatalogFilters(
       () => cubit.setPackFilter(null),
     ),
   if (state.selectedColor case final color?)
-    ('color', formatCardColorLabel(color), () => cubit.setColorFilter(null)),
+    ('color', cardColorLabel(color), () => cubit.setColorFilter(null)),
   if (state.selectedType case final type?)
     (
       'type',
@@ -339,7 +339,7 @@ class const _ColorGem({
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final label = formatCardColorLabel(color);
+    final label = cardColorLabel(color);
     return Semantics(
       identifier: 'corsair_catalog_color_${color.name}',
       child: RealmPressable.builder(
@@ -391,7 +391,7 @@ class const _ColorDot({required final CardColor color, final Widget? child})
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: cardColorAccent(color),
+      color: cardColorAccent(color, .light),
       shape: .circle,
       // Or a black one is lost at night.
       border: Border.all(color: context.colors.lineStrong),
@@ -482,7 +482,7 @@ class const _FilterGroups({required final CatalogReady state})
         group('Color', [
           for (final color in CardColor.values)
             _chip(
-              (color, 'color_${color.name}', formatCardColorLabel(color)),
+              (color, 'color_${color.name}', cardColorLabel(color)),
               state.selectedColor,
               cubit.setColorFilter,
               icon: SizedBox.square(

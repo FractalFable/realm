@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
@@ -42,7 +43,7 @@ class const _SettingsPage({
         _Section(
           title: 'Window',
           children: [
-            _marked(
+            named(
               'corsair_settings_fullscreen',
               (key) => RealmSwitchTile(
                 key: key,
@@ -183,7 +184,7 @@ class const _SettingsPage({
     return RealmPage(
       key: const ValueKey('corsair_settings_page'),
       topBar: RealmTopBar(
-        leading: _marked(
+        leading: named(
           'corsair_settings_back',
           (key) => RealmBackButton(key: key),
         ),
@@ -250,7 +251,7 @@ class const _Link({
   final bool opensPage = true,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => _marked(
+  Widget build(BuildContext context) => named(
     id,
     (key) => RealmTile(
       key: key,
@@ -266,7 +267,3 @@ class const _Link({
     ),
   );
 }
-
-/// A control that tests find by [id], in Flutter and in a browser.
-Widget _marked(String id, Widget Function(Key key) build) =>
-    Semantics(identifier: id, child: build(ValueKey(id)));

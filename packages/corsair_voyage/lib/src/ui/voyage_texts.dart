@@ -4,14 +4,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'voyage_parts.dart';
 
-/// `2 cards`, or `1 card`.
-String counted(int count, String one, [String? many]) =>
-    '$count ${count == 1 ? one : many ?? '${one}s'}';
-
-/// The name of [color], as in `Red`.
-String colorText(CardColor color) =>
-    '${color.name[0].toUpperCase()}${color.name.substring(1)}';
-
 /// What a place on the map is called, with its icon.
 ({String label, IconData icon}) placeText(VoyagePlace place) => switch (place) {
   .fight => (label: 'Fight', icon: RealmIcons.sword),

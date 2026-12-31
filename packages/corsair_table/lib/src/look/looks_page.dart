@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -243,7 +244,7 @@ class _LooksPageState extends State<_LooksPage> {
         title: const Text('Delete this picture?'),
         content: const Text('It is deleted only here in the app.'),
         actions: [
-          _marked(
+          named(
             'corsair_look_keep_picture',
             (key) => RealmButton.quiet(
               key: key,
@@ -251,7 +252,7 @@ class _LooksPageState extends State<_LooksPage> {
               child: const Text('Keep it'),
             ),
           ),
-          _marked(
+          named(
             'corsair_look_delete_picture_yes',
             (key) => RealmButton.danger(
               key: key,
@@ -357,7 +358,7 @@ class _LooksPageState extends State<_LooksPage> {
           runSpacing: 4,
           children: [
             for (final isMine in const [true, false])
-              _marked(
+              named(
                 isMine ? 'corsair_look_mine' : 'corsair_look_theirs',
                 (key) => RealmChip(
                   key: key,
@@ -367,7 +368,7 @@ class _LooksPageState extends State<_LooksPage> {
                 ),
               ),
             for (final number in _look.leaders.keys)
-              _marked(
+              named(
                 'corsair_look_leader_$number',
                 (key) => RealmChip(
                   key: key,
@@ -378,7 +379,7 @@ class _LooksPageState extends State<_LooksPage> {
               ),
             if (widget.catalog?.words.leader case final word?
                 when widget.pickLeader != null)
-              _marked(
+              named(
                 'corsair_look_add_leader',
                 (key) => RealmChip.action(
                   key: key,
@@ -397,7 +398,7 @@ class _LooksPageState extends State<_LooksPage> {
           ),
           Align(
             alignment: .centerLeft,
-            child: _marked(
+            child: named(
               'corsair_look_remove_leader',
               (key) => RealmButton.outline(
                 key: key,
@@ -664,7 +665,7 @@ class _LooksPageState extends State<_LooksPage> {
         children: [
           for (final other in BorderPlace.values)
             if (other != .energy || hasPool)
-              _marked(
+              named(
                 'corsair_look_border_${other.name}',
                 (key) => RealmChip(
                   key: key,
@@ -750,7 +751,7 @@ class _LooksPageState extends State<_LooksPage> {
     required bool value,
     required ValueChanged<bool> onChanged,
     String? note,
-  }) => _marked(
+  }) => named(
     id,
     (key) => RealmSwitchTile(
       key: key,
@@ -768,7 +769,7 @@ class _LooksPageState extends State<_LooksPage> {
     required int value,
     required int max,
     required ValueChanged<int> onChanged,
-  }) => _marked(
+  }) => named(
     id,
     (key) => RealmSlider(
       key: key,
@@ -878,7 +879,7 @@ class _LooksPageState extends State<_LooksPage> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _marked(
+            named(
               'corsair_look_${kind.name}_crop',
               (key) => RealmButton.outline(
                 key: key,
@@ -887,7 +888,7 @@ class _LooksPageState extends State<_LooksPage> {
                 child: const Text('Crop'),
               ),
             ),
-            _marked(
+            named(
               'corsair_look_${kind.name}_delete',
               (key) => RealmButton.outline(
                 key: key,
@@ -901,10 +902,6 @@ class _LooksPageState extends State<_LooksPage> {
     ];
   }
 }
-
-/// A control that tests find by [id], in Flutter and in a browser.
-Widget _marked(String id, Widget Function(Key key) build) =>
-    Semantics(identifier: id, child: build(ValueKey(id)));
 
 /// A small picture to choose, with its name below it.
 class const _Tile({

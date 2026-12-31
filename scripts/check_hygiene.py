@@ -393,6 +393,7 @@ TAKES_RE = re.compile(r"\bFunction(?:<[^()]*>)?\([^()]*\)")
 # The type of a function or method whose name did not fit on the same line.
 LONE_TYPE_RE = re.compile(r"^(?:  )?(?:static )?[A-Z(][^=;{]*[\w>)?]$")
 KEEP_RE = re.compile(r"@override|@visibleForTesting|@Preview|@pragma|realm-allow-unused: \S")
+KEEP_FILE_RE = re.compile(r"^// realm-allow-unused-file: \S", re.MULTILINE)
 
 
 def _without_comments(text: str) -> str:
@@ -481,11 +482,24 @@ def check_unused_names(errors: list[str]) -> None:
         rel = path.relative_to(ROOT)
         if not rel.parts[1].startswith("corsair") or rel.parts[2] != "lib" or rel.name == "testing.dart":
             continue
-        for line_no, name in unused_names(text, uses):
-            errors.append(
-                f"{rel}:{line_no}: nothing outside of tests uses '{name}'; remove it, "
-                "or say why it stays (@visibleForTesting, or `// realm-allow-unused: <why>`)"
-            )
+        errors += [f"{rel}{problem}" for problem in unused_problems(text, uses)]
+
+
+def unused_problems(text: str, uses: Counter[str]) -> list[str]:
+    """What to say about the unused names of a file, each after the path of the file.
+
+    A feature can come in many PRs, the rules before the screens. Until then,
+    [KEEP_FILE_RE] lets a whole file wait, but no longer than it has to.
+    """
+    found = unused_names(text, uses)
+    if KEEP_FILE_RE.search(text):
+        return [] if found else [": all of it is used now; remove its `realm-allow-unused-file`"]
+    return [
+        f":{line_no}: nothing outside of tests uses '{name}'; remove it, or say why it stays "
+        "(@visibleForTesting, `// realm-allow-unused: <why>`, or `// realm-allow-unused-file: "
+        "<why>` at the top while a later PR is to use the file)"
+        for line_no, name in found
+    ]
 
 
 def main() -> int:

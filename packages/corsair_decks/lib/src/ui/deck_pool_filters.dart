@@ -199,9 +199,7 @@ class _FilterSheet extends StatelessWidget {
                     child: RealmButton(
                       key: const ValueKey('corsair_decks_filters_done'),
                       onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        shown == 1 ? 'Show 1 card' : 'Show $shown cards',
-                      ),
+                      child: Text('Show ${counted(shown, 'card')}'),
                     ),
                   ),
                   Semantics(

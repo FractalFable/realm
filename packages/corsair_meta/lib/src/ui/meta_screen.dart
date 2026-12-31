@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -93,7 +94,7 @@ class _Decks extends StatelessWidget {
   final MetaState state;
 
   @override
-  Widget build(BuildContext context) => MetaSection(
+  Widget build(BuildContext context) => TitledCard(
     icon: RealmIcons.cards,
     title: 'Decks in the meta',
     hint:
@@ -190,7 +191,7 @@ class _Simulation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final job = state.job;
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.chartBar,
       title: 'Simulation',
       hint:
@@ -252,11 +253,11 @@ class _Simulation extends StatelessWidget {
             onStop: cubit.stop,
           )
         else
-          MetaButton(
+          NamedButton(
             name: 'corsair_meta_simulate',
             label: 'Simulate',
             icon: RealmIcons.play,
-            isMain: true,
+            kind: RealmButton.new,
             onPressed: state.canRun ? () => unawaited(cubit.simulate()) : null,
           ),
         if (!state.isRunning && state.included.length < 2)

@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
@@ -105,7 +106,7 @@ void main() {
     await tap(tester, 'type_Stage');
     expect(key('empty'), findsNothing);
     await tap(tester, 'color');
-    await tap(tester, 'color_${formatCardColorLabel(missing)}');
+    await tap(tester, 'color_${cardColorLabel(missing)}');
     expect(key('empty'), findsOneWidget);
     await tap(tester, 'clear');
     expect(key('empty'), findsNothing);

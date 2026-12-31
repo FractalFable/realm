@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -7,7 +8,6 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/deck_builder_cubit.dart';
 import '../cubit/deck_builder_state.dart';
 import 'deck_card_face.dart';
-import 'deck_color_visuals.dart';
 import 'deck_panel.dart';
 import 'leave_deck_dialog.dart';
 

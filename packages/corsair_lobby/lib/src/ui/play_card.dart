@@ -1,10 +1,10 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'lobby_scenes.dart';
-import 'solo_setup_dialog.dart';
 
 /// Draws the artwork of a card, or [fallback] while there is none to show.
 /// [alignment] is the part that shows where the place is not as high as a card.
@@ -87,7 +87,7 @@ class const PlayHero({
     );
     final deck = this.deck;
     final accent = switch (leader?.colors.firstOrNull) {
-      final color? => soloColorAccent(color, brightness),
+      final color? => cardColorAccent(color, brightness),
       null => colors.brand,
     };
     final base = Color.lerp(colors.surface, accent, 0.05)!;
@@ -281,7 +281,7 @@ class const LeaderPicture({
       scene: .voyage,
       tint: color == null
           ? null
-          : soloColorAccent(color, RealmStyle.of(context).brightness),
+          : cardColorAccent(color, RealmStyle.of(context).brightness),
     );
     return leader == null
         ? fallback
@@ -317,13 +317,13 @@ class const LeaderLine({
               alignment: .middle,
               child: Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: SoloColorDot(color: color),
+                child: CardColorDot(color: color),
               ),
             ),
           TextSpan(
             text: leader == null
                 ? '${words.leader} ${deck.leaderId}'
-                : '${leader.nameWithId} • ${colors.map(soloColorLabel).join(' / ')}',
+                : '${leader.nameWithId} • ${cardColorsLabel(colors)}',
           ),
         ],
       ),

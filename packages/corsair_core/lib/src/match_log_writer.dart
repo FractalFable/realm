@@ -1,5 +1,6 @@
 import 'ability.dart';
 import 'card_catalog.dart';
+import 'counted.dart';
 import 'game_state.dart';
 import 'match_rules.dart';
 
@@ -136,7 +137,7 @@ class const MatchLogWriter(final CardCatalog catalog) {
     for (final MapEntry(key: (from, to, isPublic, end), value: cards)
         in groups.entries) {
       final names = _names(cards);
-      final count = _count(cards.length);
+      final count = counted(cards.length, 'card');
       String text(String what) => switch ((from, to)) {
         (.deck, .hand) => '${_of(seat)} drew $what.',
         (.shown, .play) => '$what went to the board.',
@@ -512,8 +513,6 @@ class const MatchLogWriter(final CardCatalog catalog) {
   /// The names of [cards] in a sentence.
   String _names(List<CardInstance> cards) =>
       joinInWords([for (final card in cards) _name(card)]);
-
-  static String _count(int count) => '$count card${count == 1 ? '' : 's'}';
 
   static List<CardInstance> _inPlay(PlayerBoardState board) => [
     board.leader,

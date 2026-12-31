@@ -1,7 +1,7 @@
 # packages/corsair_lobby
 
 - **Purpose**: Public rooms, private room codes, Casual/Ranked matchmaking queue, and replay browser for Corsair.
-- **Allowed deps**: `corsair_art`, `corsair_core`, `corsair_protocol`, `flutter_bloc`, `meta`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`. Never import any other `corsair_<feature>` package.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `corsair_protocol`, `flutter_bloc`, `realm_client`, `realm_core`, `realm_protocol`, `realm_ui`. Never import any other `corsair_<feature>` package.
 - **Public API**: `lib/corsair_lobby.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_lobby`.
 - **Invariants**:

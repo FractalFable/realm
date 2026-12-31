@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -168,101 +169,48 @@ class const _Status({
   @override
   Widget build(BuildContext context) {
     final ArenaView(:run) = view;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colors.line)),
-      ),
-      child: Padding(
-        padding: const .fromLTRB(16, 4, 8, 4),
-        child: Wrap(
-          alignment: .spaceBetween,
-          crossAxisAlignment: .center,
-          spacing: 12,
-          children: [
-            Row(
-              mainAxisSize: .min,
-              spacing: 16,
-              children: [
-                Semantics(
-                  container: true,
-                  label: '${run.wins} of $maxArenaWins wins',
-                  excludeSemantics: true,
-                  child: Row(
-                    mainAxisSize: .min,
-                    spacing: 4,
-                    children: [
-                      Icon(
-                        RealmIcons.trophy,
-                        size: 22,
-                        color: context.colors.ember,
-                      ),
-                      Text(
-                        '${run.wins} / $maxArenaWins',
-                        key: const ValueKey('corsair_arena_wins'),
-                        style: context.texts.label,
-                      ),
-                    ],
-                  ),
-                ),
-                Semantics(
-                  container: true,
-                  label: '${run.losses} of $maxArenaLosses losses',
-                  child: Row(
-                    mainAxisSize: .min,
-                    children: [
-                      for (var loss = maxArenaLosses; loss >= 1; loss--)
-                        Icon(
-                          loss > run.losses
-                              ? RealmIcons.heart
-                              : RealmIcons.heartBreak,
-                          size: 22,
-                          color: loss > run.losses
-                              ? context.colors.danger
-                              : context.colors.lineStrong,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisSize: .min,
-              children: [
-                if (!run.isOver && canEnd)
-                  Semantics(
-                    identifier: 'corsair_arena_end',
-                    child: RealmIconButton(
-                      key: const ValueKey('corsair_arena_end'),
-                      tooltip: 'End Run',
-                      icon: const Icon(RealmIcons.flagPennant),
-                      onPressed: view.isBusy
-                          ? null
-                          : () => askToRetire(
-                              context,
-                              game: game,
-                              view: view,
-                            ).ignore(),
-                    ),
-                  ),
-                ArenaButton(
-                  name: 'corsair_arena_deck',
-                  label: 'Deck (${run.deckSize})',
-                  icon: RealmIcons.cards,
-                  kind: RealmButton.quiet,
-                  onPressed: () => unawaited(
-                    showArenaDeck(
-                      context,
-                      engine: game.engine,
-                      run: run,
-                      cardBuilder: cardBuilder,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+    return RunStatusBar(
+      status: [
+        IconCount(
+          name: 'corsair_arena_wins',
+          icon: RealmIcons.trophy,
+          text: '${run.wins} / $maxArenaWins',
+          label: '${run.wins} of $maxArenaWins wins',
         ),
-      ),
+        Hearts(
+          left: maxArenaLosses - run.losses,
+          all: maxArenaLosses,
+          label: '${run.losses} of $maxArenaLosses losses',
+        ),
+      ],
+      actions: [
+        if (!run.isOver && canEnd)
+          Semantics(
+            identifier: 'corsair_arena_end',
+            child: RealmIconButton(
+              key: const ValueKey('corsair_arena_end'),
+              tooltip: 'End Run',
+              icon: const Icon(RealmIcons.flagPennant),
+              onPressed: view.isBusy
+                  ? null
+                  : () => askToRetire(context, game: game, view: view).ignore(),
+            ),
+          ),
+        NamedButton(
+          name: 'corsair_arena_deck',
+          label: 'Deck (${run.deckSize})',
+          icon: RealmIcons.cards,
+          kind: RealmButton.quiet,
+          onPressed: () => unawaited(
+            showArenaDeck(
+              context,
+              engine: game.engine,
+              run: run,
+              cardBuilder: cardBuilder,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

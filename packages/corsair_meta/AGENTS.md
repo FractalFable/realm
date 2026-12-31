@@ -1,13 +1,13 @@
 # packages/corsair_meta
 
 - **Purpose**: Meta simulator screen for Corsair: decks play each other for matchup statistics, and improve themselves for the meta. The deck helper finds better cards for one deck and keeps its idea.
-- **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`, `web`.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`.
 - **Public API**: `lib/corsair_meta.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_meta`.
 - **Invariants**:
   - The simulation itself is in `corsair_core`; this package only chooses, paces, and shows it.
-  - Matches run in web workers, or in isolates outside a browser, one for each core but one. If none of them works, they run on the UI thread in small pieces. Every run opens its own `PairPlayer`. A start or stop closes it, which ends the workers at once, and the older run then ends without emitting.
-  - `src/players/match_worker.dart` is a program of its own, so it can't import Flutter. `assets/match_worker.js` only holds its place until the build.
+  - Matches run on threads of `realm_web_worker`, one for each core but one. If none of them works, they run on the UI thread in small pieces. Every run opens its own `PairPlayer`. A start or stop closes it, which ends the workers at once, and the older run then ends without emitting.
+  - `src/players/match_worker.dart` runs `playPairs` in a browser, so that can't import Flutter. `assets/match_worker.js` only holds its place until the build.
   - `MetaPlayers.strong` plays better, but its win rates are not closer to those of people. The details of a matchup show `CardPackManifest.results` for that reason, but the table doesn't: the owner found it hard to read.
   - `MetaScreen` is short on purpose: where there is room, runs are on the left, and decks and results on the right. Lists go into a `MetaGrid`.
   - While something runs, the decks and settings can't change. A report keeps the decks that it was made with.

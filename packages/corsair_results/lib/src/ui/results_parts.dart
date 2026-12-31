@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -7,7 +8,7 @@ const int fewMatches = 10;
 
 /// A win rate in percent, or a dash without a match.
 String rateText(WinCount count) => switch (count.rate) {
-  final rate? => '${(100 * rate).round()}%',
+  final rate? => percentText(rate),
   null => '–',
 };
 
@@ -73,7 +74,7 @@ class const ResultRow({
 
 /// A card with win rates below each other. A long list shows its first ones
 /// until the player asks for the rest.
-class ResultSection extends StatefulWidget {
+class ResultSection extends StatelessWidget {
   /// Creates a section.
   const ResultSection({
     required this.name,
@@ -99,81 +100,21 @@ class ResultSection extends StatefulWidget {
   static const limit = 10;
 
   @override
-  State<ResultSection> createState() => _ResultSectionState();
-}
-
-class _ResultSectionState extends State<ResultSection> {
-  bool _showsAll = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ResultSection(:name, :rows, :title) = widget;
-    final texts = context.texts;
-    // One more line takes no more room than the button would.
-    final isLong = rows.length > ResultSection.limit + 1;
-    return RealmCard(
-      padding: const .symmetric(vertical: 16),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Padding(
-            padding: const .fromLTRB(16, 0, 16, 8),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: 4,
-              children: [
-                Row(
-                  spacing: 8,
-                  children: [
-                    Icon(widget.icon, size: 20, color: context.colors.brand),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(title, style: texts.name),
-                      ),
-                    ),
-                  ],
-                ),
-                if (widget.hint case final hint?)
-                  Text(hint, style: texts.small),
-              ],
-            ),
-          ),
-          for (final row
-              in isLong && !_showsAll ? rows.take(ResultSection.limit) : rows)
-            _RowView(
-              key: ValueKey('${name}_${row.name}'),
-              name: '${name}_${row.name}',
-              row: row,
-            ),
-          if (isLong)
-            _below(
-              Semantics(
-                identifier: '${name}_all',
-                child: RealmButton.quiet(
-                  key: ValueKey('${name}_all'),
-                  onPressed: () => setState(() => _showsAll = !_showsAll),
-                  icon: Icon(
-                    _showsAll ? RealmIcons.chevronUp : RealmIcons.chevronDown,
-                  ),
-                  child: Text(
-                    _showsAll ? 'Show fewer' : 'Show all ${rows.length}',
-                    semanticsLabel: _showsAll
-                        ? 'Show fewer, $title'
-                        : 'Show all ${rows.length}, $title',
-                  ),
-                ),
-              ),
-            ),
-          if (widget.footer case final footer?) _below(footer),
-        ],
-      ),
-    );
-  }
-
-  static Widget _below(Widget control) => Padding(
-    padding: const .fromLTRB(8, 4, 8, 0),
-    child: Align(alignment: .centerLeft, child: control),
+  Widget build(BuildContext context) => LongListCard(
+    name: name,
+    icon: icon,
+    title: title,
+    hint: hint,
+    limit: limit,
+    footer: footer,
+    rows: [
+      for (final row in rows)
+        _RowView(
+          key: ValueKey('${name}_${row.name}'),
+          name: '${name}_${row.name}',
+          row: row,
+        ),
+    ],
   );
 }
 

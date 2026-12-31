@@ -45,7 +45,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | :--- | :--- |
 | `packages/corsair_core` | Pure-Dart multi-pack card catalog, game formats, `<count>x<cardId>` deck parser/validator, deterministic rules engine, hidden-info projector, replay runner, `EX01` starter pack, `EX02` Tidebreak pack, `SoloBot` (`BotDifficulty`), and the meta simulator |
 | `packages/corsair_protocol` | Pure-Dart wire DTOs, typed `Endpoint` constants (including leaderboard, live matches, and active match rejoin), and match WebSocket message contracts (including `MatchEmote`) |
-| `packages/corsair_art` | Draws what packs and Corsair describe in simple shapes: places (`paintShapes`), treasures (`TreasurePicture`), and the text of cards as on printed ones (`EffectText`, `TriggerText`). `DeckHighlighter` dims the cards of a deck that a hovered cost or counter does not count. Not a feature, so any of them may use it |
+| `packages/corsair_art` | Draws what packs and Corsair describe in simple shapes: places (`paintShapes`), treasures (`TreasurePicture`), and the text of cards as on printed ones (`EffectText`, `TriggerText`). Also what several screens share: the colors of cards, cards without a picture (`CardFallbackArt`, `CardAsText`), panels with a heading, buttons with a name for tests (`NamedButton`), the parts of a run, and `DeckHighlighter`, which dims the cards of a deck that a hovered cost or counter does not count. Not a feature, so any of them may use it |
 | `packages/corsair_arena` | Arena: a player drafts a deck and improves it from match to match, against bots or people (`ArenaScreen`, `ArenaCubit`, `ArenaStore`, `OnlineArenaScreen`, `OnlineArenaCubit`) |
 | `packages/corsair_auth_ui` | Sign-in, self-registration (with an invite code while `RegistrationMode.inviteOnly`), and player profile UI (`PlayerAuthCubit`) |
 | `packages/corsair_backup` | Saves what is on the device to a file and restores it: `showBackupDialog`, `BackupCubit`, `BackupPart` |
@@ -67,7 +67,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 
 [`check_hygiene.py`](../../scripts/check_hygiene.py) refuses what lets Corsair grow out of hand. Never raise a number to get a PR through.
 
-- **Unused code**: a public name in `lib/` that nothing outside of tests uses. Remove it. What only tests need gets `@visibleForTesting`, and what a tool outside of this repository needs `// realm-allow-unused: <why>`.
+- **Unused code**: a public name in `lib/` that nothing outside of tests uses. Remove it. What only tests need gets `@visibleForTesting`, and what a tool outside of this repository needs `// realm-allow-unused: <why>`. A file that a later PR is to use has `// realm-allow-unused-file: <why>` at its top until then.
 - **Long files**: over 1,500 lines. Those that were longer before are in `LONG_FILES` with a number of their own. Move a topic into another file, in the packages with parts into a new part.
 - **Long notes**: over 30 kB for one topic, or 15 kB for this page.
 

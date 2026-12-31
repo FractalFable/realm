@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -68,7 +69,7 @@ class const ArenaLeaderView({
               for (final (index, leader) in view.leaders.indexed)
                 ArenaCard(
                   picture: cardBuilder(leader),
-                  button: ArenaButton(
+                  button: NamedButton(
                     name: 'corsair_arena_leader_$index',
                     label: 'Choose',
                     semanticsLabel: 'Choose ${leader.nameWithId}',
@@ -197,7 +198,7 @@ class const ArenaOfferView({
                             when !isBesideDeck)
                           'You have ${counted(count, 'copy', 'copies')}',
                       ],
-                      button: ArenaButton(
+                      button: NamedButton(
                         name: 'corsair_arena_take_$index',
                         label: 'Take ${engine.copiesOf(run, card.id)}',
                         semanticsLabel:
@@ -212,7 +213,7 @@ class const ArenaOfferView({
               ),
               if (!isDraft)
                 Center(
-                  child: ArenaButton(
+                  child: NamedButton(
                     name: 'corsair_arena_skip',
                     label: 'Take None of Them',
                     kind: RealmButton.quiet,
@@ -293,7 +294,7 @@ class const ArenaMatchView({
           }}.',
         ),
         Text(lossesText(run), style: context.texts.small),
-        ArenaButton(
+        NamedButton(
           name: 'corsair_arena_play',
           label: isOpen ? 'Continue Match' : 'Play',
           icon: RealmIcons.sword,
@@ -302,36 +303,7 @@ class const ArenaMatchView({
         ),
       ],
     );
-    return RealmCard(
-      padding: const .all(16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 560;
-          final card = SizedBox(
-            width: isNarrow ? 240 : 300,
-            child: SelectionContainer.disabled(child: cardBuilder(leader)),
-          );
-          return isNarrow
-              ? Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 16,
-                  // The button first: a card with much text is tall.
-                  children: [
-                    words,
-                    Center(child: card),
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: .start,
-                  spacing: 20,
-                  children: [
-                    card,
-                    Expanded(child: words),
-                  ],
-                );
-        },
-      ),
-    );
+    return OpponentCard(card: cardBuilder(leader), words: words);
   }
 }
 
@@ -368,7 +340,7 @@ class const ArenaOverView({
           spacing: 12,
           runSpacing: 12,
           children: [
-            ArenaButton(
+            NamedButton(
               name: 'corsair_arena_again',
               label: 'New Run',
               icon: RealmIcons.play,
@@ -435,7 +407,7 @@ class _SaveButtonState extends State<_SaveButton> {
   }
 
   @override
-  Widget build(BuildContext context) => ArenaButton(
+  Widget build(BuildContext context) => NamedButton(
     name: 'corsair_arena_save_deck',
     label: _isSaved ? 'Saved to My Decks' : 'Save to My Decks',
     icon: RealmIcons.save,
