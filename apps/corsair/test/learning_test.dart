@@ -94,6 +94,21 @@ void main() {
     expect(find.text('Play the match'), findsOneWidget);
   });
 
+  testWidgets('the bot teaches in lessons', (tester) async {
+    LearningStore(storage).save(LearningProgress(pathId: 'red'));
+    await open(tester, at: CorsairRoutes.learn);
+    await tap(tester, 'corsair_learning_play_now');
+    expect(
+      tester.widget<GameTableScreen>(find.byType(GameTableScreen)).lesson,
+      LessonHelp.fromTheStart,
+    );
+    expect(byName('corsair_coach_line'), findsOneWidget);
+
+    await open(tester, at: '/play/solo?seed=42');
+    expect(find.byType(GameTableScreen), findsOneWidget);
+    expect(byName('corsair_coach_line'), findsNothing);
+  });
+
   testWidgets('an unfinished match goes on, also after a reload', (
     tester,
   ) async {

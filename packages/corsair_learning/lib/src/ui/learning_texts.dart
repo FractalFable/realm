@@ -240,3 +240,16 @@ String opponentLevel(BotDifficulty difficulty) => switch (difficulty) {
   .tactical => 'plans ahead',
   .planning => 'plans whole turns',
 };
+
+/// What the teacher does in the match of a step, for the page before it.
+String teacherText(LessonHelp help) => switch (help) {
+  .fromTheStart =>
+    'You need no rules for this one. The bot sits beside you, explains each '
+        'thing when it happens, and shows you which move it would make and why.',
+  .showsMoves =>
+    'The bot sits beside you again. It shows you which move it would make and '
+        'why, and explains what is new.',
+  .letsThink =>
+    'Now you think first. The bot tells you its move when you ask, and says '
+        'what it thinks of yours.',
+};

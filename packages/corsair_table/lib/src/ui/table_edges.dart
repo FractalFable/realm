@@ -288,6 +288,9 @@ class const _TableEdges({
 
   /// What the coach says, if the player has one.
   required final Widget? coach,
+
+  /// How high that is. It can be a little more than the line has.
+  required final double coachHeight,
   final VoidCallback? onBack,
   final int Function()? nowMs,
 }) extends StatelessWidget {
@@ -888,14 +891,16 @@ class const _TableEdges({
                 // boxes are, until it goes away. So it covers no button of the
                 // match, and moves nothing.
                 final noticeWidth = places.start + places.before.width;
+                final above = math.min(0, (band - coachHeight) / 2).toDouble();
                 return Stack(
+                  clipBehavior: .none,
                   children: [
                     if (hasCoach)
                       Positioned(
                         left: places.coach.left,
                         width: places.coach.width,
-                        top: 0,
-                        bottom: 0,
+                        top: above,
+                        bottom: above,
                         child: Center(child: asOnPage(coach!)),
                       ),
                     if (isFixed) ...[

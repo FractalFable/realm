@@ -72,6 +72,30 @@ class _LearningStepViewState extends State<LearningStepView> {
       spacing: 16,
       children: [
         LearningSection(
+          icon: RealmIcons.robot,
+          title: 'Your teacher',
+          children: [
+            Text(teacherText(.at(state.stepIndex))),
+            Text(
+              'Turn it off and on with the robot at the table, or in the menu '
+              'there on a phone.',
+              style: context.texts.small,
+            ),
+            // Who wants to play now needs to read nothing before.
+            if (state.stepIndex == 0 && !state.isStepWon)
+              LearningButton(
+                name: 'corsair_learning_play_now',
+                label: widget.canContinue
+                    ? 'Continue the match'
+                    : 'Start right away',
+                icon: RealmIcons.play,
+                kind: RealmButton.new,
+                onPressed: () =>
+                    widget.onPlay(hasHelp: _hasHelp && state.offersHelp),
+              ),
+          ],
+        ),
+        LearningSection(
           icon: RealmIcons.bookOpen,
           title:
               'Step ${state.stepIndex + 1}: '
@@ -129,7 +153,7 @@ class _LearningStepViewState extends State<LearningStepView> {
           ],
         ),
         LearningSection(
-          icon: RealmIcons.robot,
+          icon: RealmIcons.sword,
           title: 'Your opponent',
           children: [
             Text(

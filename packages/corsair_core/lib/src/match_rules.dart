@@ -142,17 +142,24 @@ extension MatchRules on MatchView {
 
   /// Whether [card] is not K.O.'d in the battle that is going on.
   bool isBattleProof(CardInstance card, CardCatalog catalog) {
-    final continuous = _continuous(catalog);
-    if (_hasKeyword(card, .battleProof, catalog, continuous)) {
-      return true;
-    }
     final foeId = card.instanceId == battle?.attackerInstanceId
         ? battle?.targetInstanceId
         : battle?.attackerInstanceId;
     final foe = foeId == null ? null : findInPlay(foeId);
-    return foe != null &&
-        _isAgainst(card, .battleProof, foe.$1, foe.$2, catalog);
+    return foe == null
+        ? hasKeyword(card, .battleProof, catalog)
+        : isBattleProofAgainst(card, foe.$1, foe.$2, catalog);
   }
+
+  /// Whether a battle with [foe] of [owner] does not K.O. [card].
+  bool isBattleProofAgainst(
+    CardInstance card,
+    PlayerSeat owner,
+    CardInstance foe,
+    CardCatalog catalog,
+  ) =>
+      hasKeyword(card, .battleProof, catalog) ||
+      _isAgainst(card, .battleProof, owner, foe, catalog);
 
   /// Whether [card] has [keyword] only about some cards, and [other] of [owner]
   /// is one of those.

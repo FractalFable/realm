@@ -1236,9 +1236,11 @@
         "--tap",
         "corsair_learning_choose_red",
         "--tap",
-        "corsair_learning_play",
+        "corsair_learning_play_now",
         "--expect",
-        "Captain Lyra"
+        "Captain Lyra",
+        "--expect",
+        "Got It"
       ]
     },
     {

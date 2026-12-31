@@ -1196,6 +1196,9 @@ class const _TableIcons({
   required final VoidCallback? onToggleCoach,
   required final bool isCoached,
 
+  /// Whether this is a lesson, in which the coach is a teacher.
+  required final bool isLesson,
+
   /// Whether there is room for a button that does it. Otherwise it is in the
   /// menu.
   required final bool hasCoachButton,
@@ -1210,7 +1213,11 @@ class const _TableIcons({
   /// Shows the treasures of both players, if nothing else on the page does.
   final VoidCallback? onOpenTreasures,
 }) {
-  String get _coachLabel => isCoached
+  String get _coachLabel => isLesson
+      ? isCoached
+            ? 'Turn off the teacher'
+            : 'Turn on the teacher'
+      : isCoached
       ? 'Turn off the coach'
       : active.mode == .online
       ? 'Ask the coach (the others see it)'

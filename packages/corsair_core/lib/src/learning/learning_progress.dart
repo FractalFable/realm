@@ -182,6 +182,7 @@ typedef LearningMatch = ({
   DeckList opponentDeck,
   BotDifficulty difficulty,
   int extraCards,
+  LessonHelp help,
 });
 
 /// All paths that can be learned with a catalog.
@@ -266,5 +267,6 @@ class LearningCourse {
     opponentDeck: _opponentDeck(plan, index),
     difficulty: plan.steps[index].difficulty,
     extraCards: hasHelp ? helpCards : 0,
+    help: .at(index),
   );
 }

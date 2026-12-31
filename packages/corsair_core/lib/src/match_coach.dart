@@ -8,6 +8,7 @@ import 'deck.dart';
 import 'followed_match.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'move_reason.dart';
 import 'planning_bot.dart';
 import 'projector.dart';
 import 'rng.dart';
@@ -24,12 +25,16 @@ class const CoachIdea({
   /// How likely the player wins after it, from 0 to 1. `null` where the bot
   /// compares nothing.
   final double? chance,
+
+  /// What speaks for it, see [reasonFor].
+  final String? why,
 }) {
   /// Decodes what [toJson] wrote.
   factory CoachIdea.fromJson(Map<String, Object?> json) => CoachIdea(
     action: GameAction.fromJson((json['action']! as Map).cast()),
     move: json['move']! as String,
     chance: (json['chance'] as num?)?.toDouble(),
+    why: json['why'] as String?,
   );
 
   /// The cards that [action] is about, by instance.
@@ -56,6 +61,7 @@ class const CoachIdea({
     'action': action.toJson(),
     'move': move,
     'chance': ?chance,
+    'why': ?why,
   };
 
   @override
@@ -63,10 +69,11 @@ class const CoachIdea({
       other is CoachIdea &&
       isSameAction(other.action, action) &&
       other.move == move &&
-      other.chance == chance;
+      other.chance == chance &&
+      other.why == why;
 
   @override
-  int get hashCode => Object.hash(move, chance);
+  int get hashCode => Object.hash(move, chance, why);
 }
 
 /// What a [MatchCoach] says about one decision.
@@ -230,6 +237,7 @@ class MatchCoach {
             action: compared[i],
             move: moveInWords(catalog, state, compared[i], seenBy: seat),
             chance: canCompare ? round(chance(i)) : null,
+            why: reasonFor(catalog, state, compared[i], seat),
           ),
       ],
       isClear:

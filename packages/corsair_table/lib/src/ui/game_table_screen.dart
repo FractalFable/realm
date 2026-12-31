@@ -14,6 +14,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import '../cubit/teacher_cubit.dart';
 import '../look/design_paint.dart';
 import '../look/match_look.dart';
 import '../look/player_look.dart';
@@ -49,6 +50,7 @@ import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'table_treasures.dart';
 import 'table_zones.dart';
+import 'teacher.dart';
 import 'waiting_ring.dart';
 import 'whole_screen.dart';
 
@@ -137,6 +139,7 @@ class GameTableScreen extends StatelessWidget {
     this.storage,
     this.reviewBuilder,
     this.openCoach,
+    this.lesson,
     this.onOpenSettings,
     this.exitLabel = 'Return to Lobby',
     this.treasures = const {},
@@ -158,6 +161,9 @@ class GameTableScreen extends StatelessWidget {
   /// Opens the bot that advises a player who wants that, in the matches on this
   /// device.
   final OpenCoach? openCoach;
+
+  /// How that bot teaches in a lesson, or `null` for any other match.
+  final LessonHelp? lesson;
 
   /// Draws the artwork of a card, for an app that has some.
   final CardArtBuilder? cardArtBuilder;
@@ -212,6 +218,7 @@ class GameTableScreen extends StatelessWidget {
           table: active,
           child: CoachScope(
             openCoach: openCoach,
+            lesson: lesson,
             storage: storage,
             child: _ActivePlaymat(
               active: active,
@@ -509,6 +516,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   /// Turns the coach on or off. `null` where there can be none.
   VoidCallback? _toggleCoach;
 
+  /// Whether the coach is a teacher, and what it explains now.
+  bool _isLesson = false;
+  TeacherMoment? _moment;
+
   bool get _isCoached => _toggleCoach != null && _coach is! CoachOff;
 
   /// The cards that the first idea of the coach is about.
@@ -520,6 +531,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   Widget build(BuildContext context) {
     final coach = context.watch<CoachCubit>();
     _coach = coach.state;
+    _isLesson = coach.lesson != null;
+    _moment = context.watch<TeacherCubit>().state;
     _toggleCoach = coach.canCoach(widget.active) ? coach.toggle : null;
     return CallbackShortcuts(
       bindings: {
@@ -680,20 +693,31 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       hasMarkButton: hasEdges || hasRail && _SideRail.hasRoomToMark(page.width),
       onToggleCoach: _toggleCoach,
       isCoached: _isCoached,
+      isLesson: _isLesson,
       hasCoachButton: hasEdges,
       // A replay has it beside its other controls.
       onWatchView: active.mode == .replay || _isSeated(active)
           ? null
           : _toggleWatchView,
     );
-    final coachLine = _isCoached ? CoachLine(table: active) : null;
+    final lineHeight = !_isLesson
+        ? CoachLine.heightFor(textScale)
+        : hasEdges
+        ? TeacherLine.heightBetweenBoards
+        : TeacherLine.heightFor(textScale, isLow: page.height < 500);
+    final coachLine = !_isCoached
+        ? null
+        : _isLesson
+        ? SizedBox(
+            height: lineHeight,
+            child: TeacherLine(table: active, catalog: catalog),
+          )
+        : CoachLine(table: active);
     // Beside the boards there is a line for it, and otherwise it needs one.
     final coachStrip = coachLine == null || hasEdges
         ? null
         : Padding(padding: const EdgeInsets.all(2), child: coachLine);
-    final coachHeight = coachLine == null
-        ? 0.0
-        : CoachLine.heightFor(textScale) + 4;
+    final coachHeight = coachLine == null ? 0.0 : lineHeight + 4;
     // The bars are always as high, so the cards stay as large.
     final room = hasRail
         ? Size(
@@ -780,6 +804,17 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       edge: edge,
       review: hasRoomBeside ? null : _review(isCompact: true),
     );
+    final noteHeight = page.height * 0.45;
+    final note = switch (_moment) {
+      final moment? when _isCoached => Align(
+        alignment: .topCenter,
+        child: TeacherNoteCard(
+          note: noteOn(moment, active, catalog),
+          onClose: context.read<TeacherCubit>().dismiss,
+        ),
+      ),
+      _ => null,
+    };
     // The bar with the powers is among what is at the edges.
     final arrow = Positioned.fill(child: BattleArrow(active: active));
     final isArrowAbove = LookScope.of(context).isArrowAbove;
@@ -827,6 +862,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                               (page.height - metrics.handCardHeight - 16) / 2,
                           band: _TableEdges.bandHeight,
                           coach: panel == null ? coachLine : null,
+                          coachHeight: lineHeight,
                           onBack: widget.onBack,
                           nowMs: widget.nowMs,
                         ),
@@ -847,6 +883,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                             child: panel,
                           ),
                         ),
+                      ),
+                    if (note != null)
+                      Positioned(
+                        top: 8,
+                        right: edge + 8,
+                        width: math.min(space.width - 16, 460),
+                        height: noteHeight,
+                        child: AboveTableEffects(child: note),
                       ),
                     if (floatsLog) Positioned.fill(child: _logWindow(edge)),
                   ],
@@ -925,6 +969,15 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                   Positioned.fill(
                     key: const ValueKey('corsair_phone_panel'),
                     child: AboveTableEffects(child: panel),
+                  ),
+                // A panel leaves it no room here. The line above has it, too.
+                if (note != null && panel == null)
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    right: 4,
+                    height: noteHeight,
+                    child: AboveTableEffects(child: note),
                   ),
                 if (active.reconnecting || active.errorBanner != null)
                   Positioned.fill(

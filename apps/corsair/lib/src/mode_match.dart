@@ -42,6 +42,9 @@ class const ModeMatch({
 
   /// Decides the deal, or `null` for a new one each time.
   final int? seed,
+
+  /// How the bot teaches, if this is a lesson.
+  final LessonHelp? lesson,
 });
 
 /// How long each step of the bot is shown, in every solo match.
@@ -249,6 +252,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
             storage: widget.storage,
             reviewBuilder: buildMatchReview,
             openCoach: openCoach,
+            lesson: _match.lesson,
             onOpenSettings: (context) =>
                 unawaited(showSettingsPage(context, catalog: _match.catalog)),
             cardArtBuilder: (context, card, fallback) => CorsairCardArt(

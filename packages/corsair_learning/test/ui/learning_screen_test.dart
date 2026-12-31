@@ -173,6 +173,33 @@ void main() {
     expect(played.single.extraCards, helpCards);
   });
 
+  testWidgets('the first match can start before anything is read', (
+    tester,
+  ) async {
+    await pump(tester, progress: LearningProgress(pathId: 'red'));
+    expect(find.text(teacherText(.fromTheStart)), findsOneWidget);
+    await tap(tester, 'corsair_learning_play_now');
+    expect(played.single.help, LessonHelp.fromTheStart);
+
+    for (final (won, help) in const [
+      (1, LessonHelp.showsMoves),
+      (2, LessonHelp.letsThink),
+      (5, LessonHelp.letsThink),
+    ]) {
+      await pump(
+        tester,
+        progress: LearningProgress(
+          pathId: 'red',
+          paths: {'red': PathProgress(stepsWon: won)},
+        ),
+      );
+      expect(find.text(teacherText(help)), findsOneWidget);
+      expect(byName('corsair_learning_play_now'), findsNothing);
+      await tap(tester, 'corsair_learning_play');
+      expect(played.single.help, help);
+    }
+  });
+
   testWidgets('a match that has begun goes on', (tester) async {
     await pump(tester, progress: at(1), unfinishedMatch: 'red/1/0');
     expect(find.text('Continue the match'), findsOneWidget);

@@ -132,7 +132,8 @@ void main() {
     var hasAnswer = false;
     unawaited(coach.advise(record, seat).then((_) => hasAnswer = true));
     for (var i = 0; i < 12 && !hasAnswer; i++) {
-      unawaited(coach.advise(record, seat));
+      // Those that still wait at the end fail when the coach is closed.
+      coach.advise(record, seat).ignore();
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
     expect(hasAnswer, isTrue);

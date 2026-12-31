@@ -249,6 +249,27 @@ class LearningPath {
   }
 }
 
+/// How much the bot helps as a teacher in the match of a step.
+enum LessonHelp {
+  /// The first match: it explains the whole game from the beginning, also to
+  /// somebody who has heard it before, and shows each move.
+  fromTheStart,
+
+  /// It shows each move, and explains what has not come up before.
+  showsMoves,
+
+  /// The player thinks first. It shows its move when they ask, and says what it
+  /// thinks of theirs.
+  letsThink;
+
+  /// How much a player needs at step [index].
+  static LessonHelp at(int index) => switch (index) {
+    0 => .fromTheStart,
+    1 => .showsMoves,
+    _ => .letsThink,
+  };
+}
+
 /// One lesson with its new cards, and the match after it.
 @immutable
 class LearningStep {
