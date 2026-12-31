@@ -76,6 +76,24 @@ class MatchSharer extends ValueNotifier<int> {
   /// The same as others know it. The own name of a match can hold its seed.
   String _publicId = '';
 
+  bool _isHidden = false;
+
+  /// Whether nobody sees the page of the match. A browser or a phone can put it
+  /// to sleep then, and nobody who comes to watch gets an answer. So the server
+  /// gets each table from now on.
+  // Nobody asks for it.
+  // ignore: avoid_setters_without_getters
+  set isHidden(bool isHidden) {
+    if (_isDisposed || _isHidden == isHidden) return;
+    _isHidden = isHidden;
+    if (!isHidden || value > 0) return;
+    _sent = null;
+    // There may be no time to wait.
+    _pauseTimer?.cancel();
+    _pauseTimer = null;
+    _tell();
+  }
+
   /// Whether the server has the setup of that match.
   bool _isSetUp = false;
 
@@ -196,7 +214,7 @@ class MatchSharer extends ValueNotifier<int> {
     if (identical(_sent, state)) return;
     _sent = state;
     _send(
-      value > 0
+      value > 0 || _isHidden
           ? ShareTableMessage(state.overTheShoulder(matchId: _publicId))
           : ShareProgressMessage(state.sequence),
     );

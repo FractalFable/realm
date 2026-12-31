@@ -115,6 +115,30 @@ void main() {
     expect(line.all<ShareTableMessage>(), hasLength(tables));
   });
 
+  test('a page that nobody sees sends its table at once, because it can fall '
+      'asleep', () async {
+    await play();
+    final sharer = share();
+    await wait();
+    final line = lines.single;
+    await table.submitAction(const ChooseTurnOrderAction(goFirst: true));
+    sharer.isHidden = true;
+    await pumpEventQueue();
+    int sequence() => (table.state as TableActive).projectedState.sequence;
+    expect(line.all<ShareTableMessage>().single.state.sequence, sequence());
+    // While it is still awake, the match can go on.
+    await table.submitAction(const MulliganAction(keepHand: true));
+    await wait();
+    expect(line.all<ShareTableMessage>().last.state.sequence, sequence());
+
+    sharer.isHidden = false;
+    final tables = line.all<ShareTableMessage>().length;
+    await table.concede();
+    await wait();
+    expect(line.all<ShareTableMessage>(), hasLength(tables));
+    expect(line.heard.last, isA<ShareProgressMessage>());
+  });
+
   test('many changes at once are one table, the last', () async {
     await play();
     share();

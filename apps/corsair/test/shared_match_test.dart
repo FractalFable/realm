@@ -201,6 +201,53 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
   });
 
+  testWidgets('says when the device of the player does not answer', (
+    tester,
+  ) async {
+    server.setups[_id] = SharedMatchSetup(
+      matchId: newSharedMatchId(),
+      mode: .solo,
+      opponentHandle: 'Rival',
+    );
+    final match = GameEngine(buildStarterCatalog())
+        .createMatch(
+          matchId: 'solo-1',
+          p1Deck: buildStarterDeck(.red),
+          p2Deck: buildStarterDeck(.blue),
+          seed: 5,
+        )
+        .valueOrNull!;
+    // The spinner never settles.
+    await tester.pumpWidget(
+      CorsairApp(
+        dependencies: CorsairDependencies.offline(
+          storage: storage,
+          matchRepository: own,
+          sharedMatches: server,
+        ),
+        initialLocation: CorsairRoutes.match(_id),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Waiting for the table'), findsOneWidget);
+    expect(find.textContaining(_id), findsNothing);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump();
+    expect(find.textContaining('does not answer'), findsOneWidget);
+
+    connection.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(match, .spectator),
+        p1Handle: 'Ana',
+        p2Handle: 'Rival',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('does not answer'), findsNothing);
+    expect(find.text('Ana'), findsWidgets);
+  });
+
   testWidgets('a match that is over says so and leads back', (tester) async {
     await open(tester, at: CorsairRoutes.match(_id));
     expect(find.text('This match is over.'), findsOneWidget);

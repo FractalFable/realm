@@ -84,10 +84,20 @@ class const SharesMatch({
 
 class _SharesMatchState extends State<SharesMatch> {
   MatchSharer? _sharer;
+  late final AppLifecycleListener _lifecycle;
   int _watchers = 0;
 
   /// Said once for each more, and not again after a lost connection.
   int _most = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _sharer?.isHidden = true,
+      onShow: () => _sharer?.isHidden = false,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -125,6 +135,7 @@ class _SharesMatchState extends State<SharesMatch> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _stop();
     super.dispose();
   }

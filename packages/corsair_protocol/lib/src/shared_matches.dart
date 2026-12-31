@@ -190,7 +190,8 @@ final class const ShareProgressMessage(final int actionCount)
 }
 
 /// The whole table, as others may see it: [ProjectedGameState.overTheShoulder].
-/// Only while somebody watches. Its match has the ID in the [SharedMatchSetup].
+/// Only while somebody watches, or nobody sees the page, which can then fall
+/// asleep. Its match has the ID in the [SharedMatchSetup].
 @immutable
 final class const ShareTableMessage(final ProjectedGameState state)
     extends ShareMessage {
