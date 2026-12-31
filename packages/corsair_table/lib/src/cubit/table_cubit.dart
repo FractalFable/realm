@@ -1697,32 +1697,6 @@ class TableCubit extends Cubit<TableState> {
     }
   }
 
-  /// Plays the currently selected hand card (or plays it as a Counter during
-  /// the defender's Counter Step).
-  Future<void> playSelectedCard({String? trashCharacterInstanceId}) async {
-    final current = state;
-    if (current is! TableActive || !current.isInteractive) {
-      return;
-    }
-    final handId = current.selectedHandInstanceId;
-    if (handId == null) {
-      return;
-    }
-    final battle = current.projectedState.battle;
-    if (battle != null &&
-        battle.step == .counter &&
-        battle.defenderSeat == current.projectedState.viewer.seat) {
-      await submitAction(PlayCounterCardAction(handInstanceId: handId));
-      return;
-    }
-    await submitAction(
-      PlayCardAction(
-        handInstanceId: handId,
-        trashCharacterInstanceId: trashCharacterInstanceId,
-      ),
-    );
-  }
-
   /// Activates an `[Activate: Main]` ability on [sourceId].
   Future<void> activateAbility(String sourceId, String abilityId) =>
       submitAction(

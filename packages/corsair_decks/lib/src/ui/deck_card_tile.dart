@@ -35,12 +35,6 @@ DeckCardCopyStatus deckCardCopyStatus({
   return .available;
 }
 
-/// Returns `true` when [card] carries Life Trigger text or a `lifeTrigger`
-/// ability.
-bool cardHasLifeTrigger(CardDefinition card) =>
-    card.triggerText.trim().isNotEmpty ||
-    card.abilities.any((ability) => ability.trigger == .lifeTrigger);
-
 /// Returns trimmed, non-empty traits from [card], deduplicated
 /// case-insensitively while preserving first-seen casing and order.
 List<String> normalizedCardTraits(CardDefinition card) {

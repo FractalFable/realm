@@ -130,7 +130,6 @@ void main() {
         expect(stats.counterableCount, 5);
         expect(stats.nonCounterCount, 2);
         expect(stats.counterableRatio, closeTo(5 / 7, 0.0001));
-        expect(stats.nonCounterRatio, closeTo(2 / 7, 0.0001));
         expect(stats.hasHighNonCounterShare, isFalse);
         expect(stats.keywordCounts, {
           CardKeyword.rush: 5,
@@ -199,7 +198,6 @@ void main() {
       expect(stats.counterableCount, 0);
       expect(stats.nonCounterCount, 0);
       expect(stats.counterableRatio, 0);
-      expect(stats.nonCounterRatio, 0);
       expect(stats.hasHighNonCounterShare, isFalse);
       expect(stats.keywordCounts, isEmpty);
       expect(stats.traitCounts, isEmpty);

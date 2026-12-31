@@ -142,7 +142,10 @@ void main() {
     final json = sent(log.toJson());
     expect(sent(MatchRecord.fromJson(json).toJson()), json);
     expect(json['note'], 'It did nothing.');
-    expect(matchLogsFromJson(json).single.problems.single.kind.isBug, isFalse);
+    expect(
+      matchLogsFromJson(json).single.problems.single.kind,
+      MatchProblemKind.refused,
+    );
     final several = matchLogsFromJson(sent(matchLogsToJson([log, log])));
     expect(several, hasLength(2));
     expect(sent(several.last.toJson()), json);

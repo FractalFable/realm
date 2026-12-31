@@ -138,43 +138,6 @@ void main() {
       );
     });
 
-    test('cardHasLifeTrigger detects trigger text and lifeTrigger ability', () {
-      expect(
-        cardHasLifeTrigger(fullCard(triggerText: '[Trigger] Draw 1.')),
-        isTrue,
-      );
-      expect(
-        cardHasLifeTrigger(
-          fullCard(
-            triggerText: '',
-            abilities: const [
-              CardAbility(
-                id: 'life_draw',
-                trigger: .lifeTrigger,
-                effects: [DrawCardsEffect(1)],
-              ),
-            ],
-          ),
-        ),
-        isTrue,
-      );
-      expect(
-        cardHasLifeTrigger(
-          fullCard(
-            triggerText: '   ',
-            abilities: const [
-              CardAbility(
-                id: 'on_play_draw',
-                trigger: .onPlay,
-                effects: [DrawCardsEffect(1)],
-              ),
-            ],
-          ),
-        ),
-        isFalse,
-      );
-    });
-
     test('normalizedCardTraits trims, drops blanks, and deduplicates', () {
       final card = fullCard(
         traits: const [' Harbor ', '', 'harbor', 'Sky', '  ', 'SKY', 'Fleet'],

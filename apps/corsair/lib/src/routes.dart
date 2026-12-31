@@ -1,7 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 /// Hand-written typed route paths for the Corsair web app shell.
@@ -115,7 +114,6 @@ enum CorsairTab {
   lobby(
     key: 'lobby',
     label: 'Lobby',
-    path: CorsairRoutes.lobby,
     icon: RealmIcons.gameController,
     selectedIcon: RealmIcons.gameControllerFilled,
   ),
@@ -124,7 +122,6 @@ enum CorsairTab {
   decks(
     key: 'decks',
     label: 'Decks',
-    path: CorsairRoutes.decks,
     icon: RealmIcons.cards,
     selectedIcon: RealmIcons.cards,
   ),
@@ -133,7 +130,6 @@ enum CorsairTab {
   meta(
     key: 'meta',
     label: 'Meta',
-    path: CorsairRoutes.meta,
     icon: RealmIcons.chartBar,
     selectedIcon: RealmIcons.chartBarFilled,
   ),
@@ -142,7 +138,6 @@ enum CorsairTab {
   catalog(
     key: 'catalog',
     label: 'Catalog',
-    path: CorsairRoutes.catalog,
     icon: RealmIcons.bookOpen,
     selectedIcon: RealmIcons.bookOpenFilled,
   ),
@@ -151,7 +146,6 @@ enum CorsairTab {
   account(
     key: 'account',
     label: 'Account',
-    path: CorsairRoutes.profile,
     icon: RealmIcons.user,
     selectedIcon: RealmIcons.userFilled,
   );
@@ -159,7 +153,6 @@ enum CorsairTab {
   const CorsairTab({
     required this.key,
     required this.label,
-    required this.path,
     required this.icon,
     required this.selectedIcon,
   });
@@ -169,9 +162,6 @@ enum CorsairTab {
 
   /// Human-readable navigation label.
   final String label;
-
-  /// Primary route path for this tab.
-  final String path;
 
   /// Unselected destination icon.
   final IconData icon;
@@ -208,50 +198,3 @@ final class const SoloMatchLaunchArgs({
   final BotDifficulty difficulty = .planning,
   final BotStyle style = .balanced,
 });
-
-/// Typed navigation helpers over `go_router` for Corsair routes.
-extension CorsairNavigation on BuildContext {
-  /// Navigates to the Lobby tab.
-  void goCorsairLobby() => go(CorsairRoutes.lobby);
-
-  /// Navigates to the Decks tab.
-  void goCorsairDecks() => go(CorsairRoutes.decks);
-
-  /// Navigates to the Catalog tab.
-  void goCorsairCatalog() => go(CorsairRoutes.catalog);
-
-  /// Navigates to the player's card lists.
-  void goCorsairCardLists() => go(CorsairRoutes.cardLists);
-
-  /// Navigates to the Solo Bot playmat, optionally configuring decks and
-  /// [difficulty].
-  void goCorsairPlaySolo({
-    DeckList? deck,
-    DeckList? opponentDeck,
-    BotDifficulty difficulty = .planning,
-  }) => go(
-    CorsairRoutes.playSolo,
-    extra: SoloMatchLaunchArgs(
-      playerDeck: deck,
-      opponentDeck: opponentDeck,
-      difficulty: difficulty,
-    ),
-  );
-
-  /// Navigates to the Goldfish playmat, optionally launching with [deck].
-  void goCorsairPlayGoldfish({DeckList? deck}) =>
-      go(CorsairRoutes.playGoldfish, extra: deck);
-
-  /// Navigates to an active online match playmat for [matchId].
-  void goCorsairMatch(String matchId) => go(CorsairRoutes.match(matchId));
-
-  /// Navigates to the Replay playmat, optionally passing a loaded [replay].
-  void goCorsairReplay({MatchReplayResponse? replay}) =>
-      go(CorsairRoutes.replay, extra: replay);
-
-  /// Navigates to the Sign-In screen.
-  void goCorsairAuth() => go(CorsairRoutes.auth);
-
-  /// Navigates to the Player Profile screen.
-  void goCorsairProfile() => go(CorsairRoutes.profile);
-}

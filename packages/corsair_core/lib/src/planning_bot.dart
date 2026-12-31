@@ -28,7 +28,7 @@ class const PlanningEffort({
 }
 
 /// What a [PlanningBot] thinks that things on the table are worth, in steps on
-/// the scale of [chanceOf]. `BotTrainer` finds such numbers in played matches.
+/// the scale of [chanceOf].
 @immutable
 class const PlanningWeights({
   /// One for each of [PositionFeature.values], for the player whose turn it is.
@@ -111,7 +111,7 @@ class const PlanningWeights({
     next: List.filled(PositionFeature.values.length, 0),
   );
 
-  /// Found by `BotTrainer` in 9,800 matches between 11 different decks.
+  /// Learned from 9,800 matches between 11 different decks.
   static const _now = <double>[
     .161,
     .449,

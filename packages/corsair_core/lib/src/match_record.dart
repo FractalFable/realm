@@ -36,10 +36,7 @@ enum MatchProblemKind {
 
   /// The match was played again to write its log, and with the cards and rules
   /// of that day it does not go the way it went.
-  changed;
-
-  /// Whether this is always a mistake of the app.
-  bool get isBug => this != refused;
+  changed,
 }
 
 /// Something in a match that should not be, found while it was played.

@@ -114,9 +114,6 @@ final class CorsairDatabase._(
   /// Active card catalog for deck validation and rules enforcement.
   CardCatalog get catalog => _catalog;
 
-  /// Active card pack version string.
-  String get packVersion => _packVersion;
-
   late final HashQueue _hashes = HashQueue();
 
   /// How long players stay signed in, used or not: as long as the server

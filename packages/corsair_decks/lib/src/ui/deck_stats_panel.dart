@@ -74,10 +74,6 @@ class DeckStats {
   double get counterableRatio =>
       totalCards == 0 ? 0 : counterableCount / totalCards;
 
-  /// Fraction of [totalCards] with no counter value (`0`).
-  double get nonCounterRatio =>
-      totalCards == 0 ? 0 : nonCounterCount / totalCards;
-
   /// Whether at least 40% of [totalCards] lack counter value.
   bool get hasHighNonCounterShare =>
       totalCards > 0 && nonCounterCount * 5 >= totalCards * 2;
