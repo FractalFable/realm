@@ -10,8 +10,10 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/revealed_cards.dart';
 import '../cubit/table_state.dart';
+import '../look/card_power.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import '../look/power.dart';
 import 'ability_labels.dart';
 import 'attack_arrow.dart';
 import 'band_mesh.dart';
@@ -30,8 +32,8 @@ import 'table_shake.dart';
 import 'table_zones.dart';
 
 part 'card_reveal.dart';
-part 'table_moments.dart';
 part 'table_drag.dart';
+part 'table_moments.dart';
 part 'trigger_reveal.dart';
 
 /// A place on the table from which, or to which, something can move.

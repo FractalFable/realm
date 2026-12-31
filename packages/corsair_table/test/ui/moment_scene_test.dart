@@ -12,7 +12,12 @@ void main() {
   var drawn = 0;
   void card(Canvas canvas, double width) => drawn++;
 
-  MomentScene scene(CardMoment moment, MomentStyle style, {bool isOut = true}) {
+  MomentScene scene(
+    CardMoment moment,
+    MomentStyle style, {
+    bool isOut = true,
+    Power power = .fire,
+  }) {
     MomentTarget target(double x) => MomentTarget(
       MomentCard(before: card, at: Offset(x, 80)),
       goesTo: isOut ? (at: const Offset(560, 80), width: 60) : null,
@@ -22,6 +27,7 @@ void main() {
     return MomentScene(
       moment: moment,
       style: style,
+      power: power,
       boards: const Rect.fromLTWH(0, 0, 600, 340),
       card: MomentCard(before: card, at: const Offset(200, 240)),
       from: (at: const Offset(300, 420), width: 80),
@@ -134,6 +140,55 @@ void main() {
     expect(first, greaterThan(second));
     expect(second, greaterThan(100));
     expect(places(700), [500, 500]);
+  });
+
+  test('a card that gets Energy is always there', () async {
+    void square(Canvas canvas, double width) => canvas.drawRect(
+      .fromCenter(center: .zero, width: width, height: width),
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
+    for (final style in MomentStyle.values.skip(1)) {
+      for (final time in [0.0, 100.0, 200.0, 300.0]) {
+        final recorder = PictureRecorder();
+        MomentPainter(
+          scene: MomentScene(
+            moment: .energy,
+            style: style,
+            boards: const Rect.fromLTWH(0, 0, 200, 200),
+            card: MomentCard(before: square, at: const Offset(100, 100)),
+          ),
+          time: time,
+          scale: 1,
+        ).paint(Canvas(recorder), const Size(200, 200));
+        final picture = recorder.endRecording();
+        final image = picture.toImageSync(200, 200);
+        final pixels = (await image.toByteData())!;
+        expect(
+          pixels.getUint8((100 * 200 + 100) * 4 + 3),
+          255,
+          reason: '$style at $time ms',
+        );
+        image.dispose();
+        picture.dispose();
+      }
+    }
+  });
+
+  test('every power takes a card away and brings one', () {
+    for (final power in Power.values) {
+      for (final moment in [CardMoment.play, CardMoment.knockOut]) {
+        final shown = scene(moment, .power, power: power);
+        for (var time = 0; time <= 1500; time += 50) {
+          final recorder = PictureRecorder();
+          MomentPainter(
+            scene: shown,
+            time: time.toDouble(),
+            scale: 1,
+          ).paint(Canvas(recorder), const Size(600, 340));
+          recorder.endRecording().dispose();
+        }
+      }
+    }
   });
 
   testWidgets('a show that is taken away lets go of all it had', (

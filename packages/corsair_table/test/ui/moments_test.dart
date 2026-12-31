@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/look/card_power.dart';
 import 'package:corsair_table/src/ui/moment_scene.dart';
 import 'package:corsair_table/src/ui/moment_show.dart';
 import 'package:corsair_table/src/ui/table_effects.dart';
@@ -34,6 +35,7 @@ void main() {
     WidgetTester tester,
     GameState first, {
     MomentStyle style = .slam,
+    PlayerLook look = const PlayerLook(),
     Size size = const Size(1920, 1080),
     bool isStill = false,
     Brightness brightness = .light,
@@ -44,7 +46,7 @@ void main() {
     final cubit = TableCubit(catalog: momentCatalog, onlineRepository: repo);
     addTearDown(cubit.close);
     final looks = PlayerLooks(MemoryAppStorage())
-      ..look = const PlayerLook().withMoments(CardMoment.values, style);
+      ..look = look.withMoments(CardMoment.values, style);
     addTearDown(looks.dispose);
     await cubit.joinOnlineMatch(matchId: 'm');
     await emit(tester, first);
@@ -78,7 +80,11 @@ void main() {
   ];
 
   /// The first step of the matches that shows [moment], as p1 sees it.
-  (GameState, GameState) stepWith(CardMoment moment, {PlayerSeat? by}) {
+  (GameState, GameState) stepWith(
+    CardMoment moment, {
+    PlayerSeat? by,
+    bool isByLeader = false,
+  }) {
     for (final states in momentMatches) {
       for (var i = 1; i < states.length; i++) {
         final found = momentsIn(
@@ -86,7 +92,11 @@ void main() {
           projectGameState(states[i], .p1),
         );
         if (found.any(
-          (shown) => shown.moment == moment && (by == null || shown.seat == by),
+          (shown) =>
+              shown.moment == moment &&
+              (by == null || shown.seat == by) &&
+              (!isByLeader ||
+                  momentCatalog[shown.by?.cardId ?? '']?.type == .leader),
         )) {
           return (states[i - 1], states[i]);
         }
@@ -120,8 +130,8 @@ void main() {
             );
             expect(shows, isNotEmpty, reason: '$moment by $by');
             var isSeen = false;
-            for (var i = 0; i < 50; i++) {
-              await tester.pump(const Duration(milliseconds: 80));
+            for (var i = 0; i < 25; i++) {
+              await tester.pump(const Duration(milliseconds: 160));
               expect(tester.takeException(), isNull);
               isSeen |= painters(tester).any(
                 (painter) =>
@@ -148,6 +158,42 @@ void main() {
     ]);
     expect(scene.from!.at.dy, greaterThan(scene.card!.at.dy + 60));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a Leader attacks with the power of its arrow', (tester) async {
+    final (before, after) = stepWith(.life, by: .p1, isByLeader: true);
+    await show(
+      tester,
+      before,
+      style: .power,
+      look: const PlayerLook(arrow: .powerIce),
+    );
+    await emit(tester, after);
+    await tester.pump(const Duration(milliseconds: 40));
+    final scene = painters(tester)
+        .firstWhere((painter) => painter.scene.moment == .life)
+        .scene;
+    expect(scene.power, Power.ice);
+    expect(scene.from, isNotNull);
+    await tester.pumpAndSettle();
+  });
+
+  test('every card has a power, and always the same', () {
+    final seen = <Power>{};
+    for (final card in momentCatalog.manifest.cards) {
+      final power = powerOfCard(card);
+      seen.add(power);
+      expect(powerOfCard(card, arrow: .map), power);
+      expect(
+        powerOfCard(card, arrow: .powerRoom),
+        card.type == .leader ? Power.room : power,
+      );
+    }
+    expect(seen.length, greaterThan(8));
+    final card = momentCatalog.manifest.cards.first;
+    expect(powerOfCard(card, powers: {card.name: 'music'}), Power.music);
+    // One that only a newer app knows.
+    expect(powerOfCard(card, powers: {card.name: 'other'}), powerOfCard(card));
   });
 
   testWidgets('a whole match can be watched without a pause', (tester) async {

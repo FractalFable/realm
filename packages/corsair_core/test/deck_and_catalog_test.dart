@@ -308,6 +308,33 @@ void main() {
       expect(of([CardPackManifest.fromJson(own.toJson())]), picture);
     });
 
+    test('keeps the powers of the names of all packs', () {
+      CardPackManifest pack(String id, Map<String, String>? powers) =>
+          CardPackManifest.fromJson({
+            'packId': id,
+            'name': 'Example Pack',
+            'version': '1',
+            'powers': ?powers,
+            'cards': const <Object?>[],
+          });
+      Map<String, String> of(List<CardPackManifest> packs) =>
+          CardCatalog.merge(packs).manifest.powers;
+
+      final own = pack('a', {'Captain Example': 'fire'});
+      expect(of([pack('b', null)]), isEmpty);
+      expect(pack('b', null).toJson(), isNot(contains('powers')));
+      expect(of([CardPackManifest.fromJson(own.toJson())]), {
+        'Captain Example': 'fire',
+      });
+      expect(
+        of([
+          own,
+          pack('b', {'Mate Example': 'ice'}),
+        ]),
+        {'Captain Example': 'fire', 'Mate Example': 'ice'},
+      );
+    });
+
     test('fromJson accepts HTTPS and loopback imageBaseUrl', () {
       final baseJson = _buildTestManifest().toJson();
 
