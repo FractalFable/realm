@@ -1382,6 +1382,17 @@
       ]
     },
     {
+      "name": "tournaments_without_an_account",
+      "args": [
+        "--path",
+        "/tournaments",
+        "--tap",
+        "corsair_tournaments_sign_in",
+        "--expect",
+        "Sign in with your player account."
+      ]
+    },
+    {
       "name": "save_a_backup",
       "args": [
         "--tap",

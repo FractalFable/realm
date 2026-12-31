@@ -59,6 +59,12 @@ abstract final class CorsairRoutes {
   /// The match that the player of [arena] is about to have.
   static const String arenaMatch = '/arena/match';
 
+  /// The tournaments on the server.
+  static const String tournaments = '/tournaments';
+
+  /// Route pattern for one of [tournaments].
+  static const String tournamentPattern = '/tournaments/:tournamentId';
+
   /// Voyage, in which a deck grows from fight to fight.
   static const String voyage = '/voyage';
 
@@ -102,19 +108,26 @@ abstract final class CorsairRoutes {
 
   /// Whether the page at [path] looks the same after the app was closed. That is
   /// no table, no form, and nothing that is still being worked out.
-  static bool canOpenAgain(String path) => const {
-    lobby,
-    results,
-    decks,
-    catalog,
-    cardLists,
-    cardStatistics,
-    learn,
-    arena,
-    arenaOnline,
-    voyage,
-    profile,
-  }.contains(path);
+  static bool canOpenAgain(String path) =>
+      const {
+        lobby,
+        results,
+        decks,
+        catalog,
+        cardLists,
+        cardStatistics,
+        learn,
+        arena,
+        arenaOnline,
+        voyage,
+        profile,
+        tournaments,
+      }.contains(path) ||
+      path.startsWith('$tournaments/');
+
+  /// The page of the tournament with [id].
+  static String tournament(String id) =>
+      '$tournaments/${Uri.encodeComponent(id)}';
 
   /// Builds the concrete path for online match [matchId].
   static String match(String matchId) =>

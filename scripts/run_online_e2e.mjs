@@ -7,7 +7,8 @@
 // arena. Each sees the playmat and sleeves that the other one has chosen, also a
 // picture from the device of the other, and finds the other in the list of those
 // who are online. Somebody else watches one of the matches,
-// and then the voyage of one of the two. Real app, real server, and an empty
+// and then the voyage of one of the two. At last, all three play a tournament.
+// Real app, real server, and an empty
 // Postgres that is gone afterwards.
 //
 // Usage: node scripts/run_online_e2e.mjs [--no-build]
@@ -374,6 +375,79 @@ async function watchVoyage(cleo, ana) {
   await cleo.shot('watches_left');
 }
 
+/**
+ * A tournament of three, so that each has a bye, and then the final of the best
+ * two. Whoever comes later in `players` gives up each match, so the first wins.
+ */
+async function playTournament(players) {
+  const [host, ...guests] = players;
+  await host.open('/tournaments');
+  await host.tap('corsair_tournaments_create');
+  await host.type('corsair_tournament_name', 'Friday Cup');
+  await host.tap('corsair_tournament_bracket_2');
+  await host.shot('tournament_create');
+  await host.tap('corsair_tournament_create_confirm');
+  await host.tap('corsair_lobby_deck_starter-red');
+  await host.sees('You are signed up');
+  for (const guest of guests) {
+    await guest.open('/lobby');
+    await guest.tap('corsair_lobby_tournaments_button');
+    await guest.tap('corsair_tournament_open');
+    await guest.tap('corsair_tournament_join');
+    await guest.tap('corsair_lobby_deck_starter-blue');
+    await guest.sees('You are signed up');
+  }
+  await host.sees('3 players');
+  await host.shot('tournament_sign_up');
+  await guests[0].tap('corsair_nav_decks');
+  await host.tap('corsair_tournament_start');
+
+  const has = (things, id) => things.some((thing) => thing.id === id);
+  const shots = new Set();
+  const shoot = async (name) => {
+    if (shots.has(name)) return;
+    shots.add(name);
+    for (const player of players) await player.shot(name);
+  };
+  const isOver = (things) => things.some(({ label }) => label.includes('won the tournament'));
+  for (let tries = 0; !isOver(await host.things()); tries++) {
+    assert(tries < 150, 'the tournament does not end');
+    const playing = [];
+    for (const player of players) {
+      const things = await player.things();
+      if (isInMatch(things) && !has(things, 'corsair_match_end_exit')) playing.push(player);
+      if (has(things, 'corsair_match_end_exit')) {
+        assert(!has(things, 'corsair_match_end_rematch'), 'a tournament has a rematch');
+        await player.tap('Return to Tournament');
+        await player.sees('Friday Cup');
+      } else if (has(things, 'corsair_tournament_ready')) {
+        await shoot('tournament_ready');
+        await player.tap('corsair_tournament_ready');
+      } else if (!isInMatch(things) && has(things, 'corsair_tournament_notice_ready')) {
+        await player.shot('tournament_notice');
+        await player.tap('corsair_tournament_notice_ready');
+        // The game opens for whoever starts the app again, too, once they want it.
+        await player.open('/tournaments');
+      }
+    }
+    if (playing.length === 2) {
+      await playUntil(playing, 2);
+      await shoot('tournament_match');
+      await concede(playing[1]);
+      for (const player of playing) await player.until('the end', (things) => has(things, 'corsair_match_end_exit'));
+    }
+    if ((await host.things()).some(({ label }) => label.includes('Final'))) await shoot('tournament_final');
+    await pause(300);
+  }
+  await host.sees('You won the tournament!');
+  for (const player of guests) {
+    await player.open('/tournaments');
+    await player.tap('corsair_tournament_open');
+    await player.sees(`${host.name} won the tournament`);
+  }
+  await shoot('tournament_end');
+}
+
 async function concede(player) {
   await player.tap('corsair_table_menu');
   await player.tap('corsair_concede');
@@ -589,10 +663,11 @@ try {
   for (const player of [ana, ben]) await player.shot('arena_after');
 
   await watchVoyage(cleo, ana);
+  await playTournament([ana, ben, cleo]);
 
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));
-  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, played again, and met in the arena, while a third watched');
+  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, played again, met in the arena while a third watched, and all three played a tournament');
 } catch (error) {
   for (const player of players) await player.shot('failed').catch(() => {});
   console.error(`ONLINE_E2E_FAILED: ${[error.message, ...players.flatMap(({ problems }) => problems)].join('\n')}`);

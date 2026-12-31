@@ -17,6 +17,7 @@ import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -37,6 +38,7 @@ import 'page_exit/ask_before_page_exit.dart'
 import 'routes.dart';
 import 'settings_page.dart';
 import 'shared_match.dart';
+import 'tournament_pages.dart';
 import 'updates/app_updates.dart';
 
 export 'offline_repositories.dart'
@@ -101,6 +103,7 @@ class _CorsairAppState extends State<CorsairApp> {
   late VoyageCubit _voyageCubit;
   late ArenaCubit _arenaCubit;
   late OnlineArenaCubit _onlineArenaCubit;
+  late final TournamentsCubit _tournamentsCubit;
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
@@ -190,6 +193,7 @@ class _CorsairAppState extends State<CorsairApp> {
               onReviewMatch: (match) =>
                   _router.go(CorsairRoutes.replay, extra: match),
               onOpenResults: () => _router.go(CorsairRoutes.results),
+              onOpenTournaments: () => _router.go(CorsairRoutes.tournaments),
               onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
               onOpenSignIn: () => _router.go(CorsairRoutes.auth),
               soloModes: _soloModes,
@@ -294,6 +298,17 @@ class _CorsairAppState extends State<CorsairApp> {
                 ),
               ),
             ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.tournaments,
+            builder: (_, _) => const TournamentsPage(),
+          ),
+          GoRoute(
+            path: CorsairRoutes.tournamentPattern,
+            builder: (_, state) {
+              final id = state.pathParameters['tournamentId'] ?? '';
+              return TournamentPage(key: ValueKey(id), id: id);
+            },
           ),
           GoRoute(
             path: CorsairRoutes.decks,
@@ -435,21 +450,21 @@ class _CorsairAppState extends State<CorsairApp> {
         redirect: (_, _) =>
             _learningCubit.match() == null ? CorsairRoutes.learn : null,
         builder: (_, state) =>
-            ModeMatchPage(open: () => _learningTable(state.extra)),
+            _withNotice(ModeMatchPage(open: () => _learningTable(state.extra))),
       ),
       GoRoute(
         path: CorsairRoutes.voyageFight,
         redirect: (_, _) =>
             _voyageCubit.fight == null ? CorsairRoutes.voyage : null,
         builder: (_, state) =>
-            ModeMatchPage(open: () => _voyageTable(state.extra)),
+            _withNotice(ModeMatchPage(open: () => _voyageTable(state.extra))),
       ),
       GoRoute(
         path: CorsairRoutes.arenaMatch,
         redirect: (_, _) =>
             _arenaCubit.match == null ? CorsairRoutes.arena : null,
         builder: (_, state) =>
-            ModeMatchPage(open: () => _arenaTable(state.extra)),
+            _withNotice(ModeMatchPage(open: () => _arenaTable(state.extra))),
       ),
       GoRoute(
         path: CorsairRoutes.playGoldfish,
@@ -515,24 +530,36 @@ class _CorsairAppState extends State<CorsairApp> {
               onBack: _exitTable,
             );
           }
-          // After a reload, the arena is heard of only later.
-          return BlocSelector<OnlineArenaCubit, OnlineArenaState, bool>(
-            selector: (_) => _onlineArenaCubit.hasMatch(matchId),
-            builder: (context, isArena) => _TableRouteScreen(
-              launch: _OnlineMatchLaunch(matchId: matchId),
-              resolveDefaultDeck: _resolveActiveDeck,
-              resolvePlayerHandle: _resolvePlayerHandle,
-              storage: _modeStorage,
-              onBack: () =>
-                  _exitTable(to: isArena ? CorsairRoutes.arenaOnline : null),
-              onLeft: () => unawaited(_lobbyCubit.refreshActiveMatch()),
-              exitLabel: isArena ? 'Return to Arena' : null,
-              // Instead of the match that is over, so that the browser's way
-              // back does not lead there and forward again.
-              onRematch: (matchId) => Router.neglect(
-                context,
-                () => _router.go(CorsairRoutes.match(matchId)),
-              ),
+          // After a reload, the arena and the tournament are heard of only later.
+          final isArena = context.select<OnlineArenaCubit, bool>(
+            (cubit) => cubit.hasMatch(matchId),
+          );
+          final tournament = context.select<TournamentsCubit, String?>(
+            (cubit) => cubit.tournamentOf(matchId),
+          );
+          return _TableRouteScreen(
+            launch: _OnlineMatchLaunch(matchId: matchId),
+            resolveDefaultDeck: _resolveActiveDeck,
+            resolvePlayerHandle: _resolvePlayerHandle,
+            storage: _modeStorage,
+            onBack: () => _exitTable(
+              to: tournament != null
+                  ? CorsairRoutes.tournament(tournament)
+                  : isArena
+                  ? CorsairRoutes.arenaOnline
+                  : null,
+            ),
+            onLeft: () => unawaited(_lobbyCubit.refreshActiveMatch()),
+            exitLabel: tournament != null
+                ? 'Return to Tournament'
+                : isArena
+                ? 'Return to Arena'
+                : null,
+            // Instead of the match that is over, so that the browser's way
+            // back does not lead there and forward again.
+            onRematch: (matchId) => Router.neglect(
+              context,
+              () => _router.go(CorsairRoutes.match(matchId)),
             ),
           );
         },
@@ -592,6 +619,11 @@ class _CorsairAppState extends State<CorsairApp> {
     _voyageCubit = _newVoyageCubit(_activeCatalog);
     _arenaCubit = _newArenaCubit(_activeCatalog);
     _onlineArenaCubit = _newOnlineArenaCubit(_activeCatalog);
+    _tournamentsCubit = TournamentsCubit(
+      deps.tournamentRepository ?? FakeTournamentRepository(),
+      onGameStarted: _openMatch,
+      reconnect: _authCubit.bootstrap,
+    );
 
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -630,6 +662,7 @@ class _CorsairAppState extends State<CorsairApp> {
         !navigator.canPop() &&
         !_deckBuilderCubit.hasWorkToLose &&
         !_onlineArenaCubit.isWaiting &&
+        !_tournamentsCubit.isPlaying &&
         // Nobody keeps what these have found.
         switch (_metaCubit.state) {
           MetaState(:final report, :final improvements, :final isRunning) =>
@@ -1104,6 +1137,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_voyageCubit.close());
     unawaited(_arenaCubit.close());
     unawaited(_onlineArenaCubit.close());
+    unawaited(_tournamentsCubit.close());
     widget.dependencies.onDispose?.call();
     super.dispose();
   }
@@ -1196,6 +1230,10 @@ class _CorsairAppState extends State<CorsairApp> {
           _onlineArenaCubit.state is! OnlineArenaReady) {
         unawaited(_onlineArenaCubit.load());
       }
+      if (state is! PlayerAuthLoading &&
+          _tournamentsCubit.state is! TournamentsReady) {
+        unawaited(_tournamentsCubit.load());
+      }
       return;
     }
     _lastSignedInAccountId = nextAccountId;
@@ -1213,6 +1251,7 @@ class _CorsairAppState extends State<CorsairApp> {
     unawaited(_lobbyCubit.load());
     unawaited(_cardListsCubit.load());
     unawaited(_onlineArenaCubit.load());
+    unawaited(_tournamentsCubit.load());
   }
 
   /// The player's own match that goes on, as far as the lobby knows.
@@ -1346,6 +1385,8 @@ class _CorsairAppState extends State<CorsairApp> {
   int? _seedOf(GoRouterState state) =>
       int.tryParse(state.uri.queryParameters['seed'] ?? '');
 
+  Widget _withNotice(Widget table) => TableWithTournamentNotice(child: table);
+
   void _exitTable({String? to}) {
     unawaited(_tableCubit.reset());
     _router.go(to ?? CorsairRoutes.lobby);
@@ -1407,6 +1448,7 @@ class _CorsairAppState extends State<CorsairApp> {
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
           BlocProvider<ArenaCubit>.value(value: _arenaCubit),
           BlocProvider<OnlineArenaCubit>.value(value: _onlineArenaCubit),
+          BlocProvider<TournamentsCubit>.value(value: _tournamentsCubit),
         ],
         child: _withSharing(
           SoundScope(
@@ -1519,6 +1561,12 @@ class _CorsairShell extends StatelessWidget {
       crossAxisAlignment: .stretch,
       children: [
         const UpdateNotice(confirm: confirmLeavingDeck),
+        TournamentNotice(
+          shownId: location.startsWith('${CorsairRoutes.tournaments}/')
+              ? Uri.parse(location).pathSegments.last
+              : null,
+          onOpen: (id) => context.go(CorsairRoutes.tournament(id)),
+        ),
         // The lobby has its own, which scrolls away with the page.
         if (location != CorsairRoutes.lobby)
           BlocSelector<LobbyCubit, LobbyState, ActiveMatchSummaryDto?>(
@@ -1603,6 +1651,7 @@ class _LobbyTabView extends StatefulWidget {
     required this.onOpenReplay,
     required this.onReviewMatch,
     required this.onOpenResults,
+    required this.onOpenTournaments,
     required this.onOpenDeckBuilder,
     required this.onOpenSignIn,
     required this.soloModes,
@@ -1628,6 +1677,7 @@ class _LobbyTabView extends StatefulWidget {
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final void Function(MatchRecord match) onReviewMatch;
   final VoidCallback onOpenResults;
+  final VoidCallback onOpenTournaments;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
 
@@ -1734,6 +1784,7 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
       onOpenResults: _hasPlayed || authState is PlayerAuthSignedIn
           ? widget.onOpenResults
           : null,
+      onOpenTournaments: widget.onOpenTournaments,
       soloModes: [
         ...widget.soloModes,
         if (_hasBothSides)
@@ -2139,23 +2190,25 @@ class _TableRouteScreenState extends State<_TableRouteScreen> {
     },
     child: MatchReviewScope(
       child: SharesMatch(
-        child: GameTableScreen(
-          onBack: widget.onBack,
-          exitLabel: widget.exitLabel ?? 'Return to Lobby',
-          storage: widget.storage,
-          reviewBuilder: buildMatchReview,
-          openCoach: openCoach,
-          onOpenSettings: (context) => unawaited(
-            showSettingsPage(
-              context,
-              catalog: context.read<TableCubit>().catalog,
+        child: TableWithTournamentNotice(
+          child: GameTableScreen(
+            onBack: widget.onBack,
+            exitLabel: widget.exitLabel ?? 'Return to Lobby',
+            storage: widget.storage,
+            reviewBuilder: buildMatchReview,
+            openCoach: openCoach,
+            onOpenSettings: (context) => unawaited(
+              showSettingsPage(
+                context,
+                catalog: context.read<TableCubit>().catalog,
+              ),
             ),
-          ),
-          cardArtBuilder: (context, card, fallback) => CorsairCardArt(
-            card: card,
-            tint: CardArtTint.maybeOf(context),
-            catalog: context.read<TableCubit>().catalog,
-            fallback: fallback,
+            cardArtBuilder: (context, card, fallback) => CorsairCardArt(
+              card: card,
+              tint: CardArtTint.maybeOf(context),
+              catalog: context.read<TableCubit>().catalog,
+              fallback: fallback,
+            ),
           ),
         ),
       ),

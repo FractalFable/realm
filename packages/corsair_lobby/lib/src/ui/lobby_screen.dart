@@ -63,6 +63,7 @@ class CorsairLobbyScreen extends StatefulWidget {
     this.onContinueGoldfish,
     this.onReviewMatches,
     this.onOpenResults,
+    this.onOpenTournaments,
     this.soloModes = const [],
     this.onOpenSignIn,
     this.onReconnect,
@@ -106,6 +107,9 @@ class CorsairLobbyScreen extends StatefulWidget {
 
   /// Shows how often the player won, or `null` if there is nothing to show yet.
   final VoidCallback? onOpenResults;
+
+  /// Opens the tournaments of the server, for those who are signed in.
+  final VoidCallback? onOpenTournaments;
 
   /// More to play alone, next to [onPlaySolo].
   final List<SoloMode> soloModes;
@@ -847,6 +851,16 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                     ),
               icon: const Icon(RealmIcons.play),
               child: Text('Find ${_modeLabel(_selectedMode)} Match'),
+            ),
+          ),
+        if (widget.onOpenTournaments case final onOpen?)
+          Semantics(
+            identifier: 'corsair_lobby_tournaments_button',
+            child: RealmButton.outline(
+              key: const ValueKey('corsair_lobby_tournaments_button'),
+              onPressed: onOpen,
+              icon: const Icon(RealmIcons.trophy),
+              child: const Text('Tournaments'),
             ),
           ),
       ],

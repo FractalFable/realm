@@ -29,7 +29,6 @@ String roundName(Tournament tournament, int index) {
 }
 
 /// How a tournament of so many [players] goes, in words.
-// realm-allow-unused: the pages come in the next PR.
 String formatText(int players, int? bracketSize) {
   final rounds = counted(TournamentRules.swissRoundsFor(players), 'round');
   return switch (TournamentRules.fittingBracket(players, bracketSize)) {
@@ -54,7 +53,6 @@ String statusText(TournamentStatus status) => switch (status) {
 };
 
 /// Shows [status].
-// realm-allow-unused: the pages come in the next PR.
 class const StatusTag({required final TournamentStatus status, super.key})
     extends StatelessWidget {
   @override
@@ -149,7 +147,6 @@ class const ProblemTag(final String problem, {super.key})
 }
 
 /// A page with only a [text], and mostly a [button] below it.
-// realm-allow-unused: the pages come in the next PR.
 class const TournamentMessage({
   required final String name,
   required final String text,
@@ -178,7 +175,6 @@ class const TournamentMessage({
 }
 
 /// Asks whether the player means it.
-// realm-allow-unused: the pages come in the next PR.
 Future<bool> confirmInTournament(
   BuildContext context, {
   required String title,

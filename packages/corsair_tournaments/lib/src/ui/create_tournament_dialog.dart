@@ -17,7 +17,6 @@ class const TournamentDraft({
 });
 
 /// Asks for all that a new tournament needs.
-// realm-allow-unused: the pages come in the next PR.
 Future<TournamentDraft?> showCreateTournamentDialog(BuildContext context) =>
     showRealmDialog(
       context: context,
