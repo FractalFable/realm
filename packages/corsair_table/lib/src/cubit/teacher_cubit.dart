@@ -141,6 +141,8 @@ class TeacherCubit extends Cubit<TeacherMoment?> {
   void _look() {
     final table = _table.state;
     if (table is! TableActive || !_coach.isOn) {
+      // What was not read comes again.
+      if (state != null) _sequence = null;
       emit(null);
       return;
     }

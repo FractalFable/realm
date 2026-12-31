@@ -28,6 +28,9 @@ class _Reasons {
   /// A card that costs no more can be played in the first turns.
   static const _cheap = 3;
 
+  /// So many of them make a hand worth keeping.
+  static const _enoughCheap = 2;
+
   PlayerBoardState get _own => state.boardOf(seat);
   PlayerBoardState get _theirs => state.boardOf(seat.opponent);
 
@@ -56,16 +59,19 @@ class _Reasons {
   /// thousands, and an attack with as much power still hits.
   static int _needed(int lead) => (lead ~/ 1000 + 1) * 1000;
 
-  String _hand({required bool keeps}) {
+  /// `null` if the hand speaks against it.
+  String? _hand({required bool keeps}) {
     final cheap = _own.hand.where((card) {
       final def = catalog.of(card);
       return def.type == .character && (def.cost ?? 0) <= _cheap;
     }).length;
-    final cards = '$cheap ${cheap == 1 ? _words.character : _words.characters}';
-    return keeps
-        ? 'It has $cards for the first turns, with a cost of $_cheap or less.'
-        : 'It has only $cards for the first turns, with a cost of $_cheap or '
-              'less.';
+    if (keeps != cheap >= _enoughCheap) return null;
+    final cards = switch (cheap) {
+      0 => 'no ${_words.character}',
+      1 => 'only 1 ${_words.character}',
+      _ => '$cheap ${_words.characters}',
+    };
+    return 'It has $cards for the first turns, with a cost of $_cheap or less.';
   }
 
   String? _attach(AttachEnergyAction action) {
@@ -87,7 +93,9 @@ class _Reasons {
     final after = before + action.amount * catalog.rules.attachedPower;
     final leader = _power(seat.opponent, _theirs.leader);
     if (after == before) return null;
-    if (!state.canAttack(card, catalog) || after < leader) {
+    if (!state.canAttack(card, catalog) ||
+        !state.canBeAttacked(_theirs.leader, catalog, attacker: card) ||
+        after < leader) {
       return 'That makes $after power for this turn.';
     }
     return before < leader
@@ -147,7 +155,7 @@ class _Reasons {
     }
     final stop = 'They need +${_needed(power - against)} to stop it.';
     if (catalog.of(target).type != .leader) {
-      return state.hasKeyword(target, .battleProof, catalog)
+      return state.isBattleProofAgainst(target, seat, attacker, catalog)
           ? null
           : '$power beats $against, so it goes to the ${_words.trash}. $stop';
     }
@@ -184,8 +192,13 @@ class _Reasons {
     final power = _power(seat, blocker);
     return power > battle.attack
         ? 'It has $power against ${battle.attack}, so it stops the attack.'
-        : state.hasKeyword(blocker, .battleProof, catalog)
-        ? 'It takes the hit instead, and no battle can beat it.'
+        : state.isBattleProofAgainst(
+            blocker,
+            seat.opponent,
+            battle.attacker,
+            catalog,
+          )
+        ? 'It takes the hit instead, and this battle can not beat it.'
         : 'It takes the hit instead. With $power against ${battle.attack}, it '
               'is lost unless you counter.';
   }
@@ -213,6 +226,9 @@ class _Reasons {
           'attack already fails.';
     }
     if (catalog.of(battle.target).type != .leader) {
+      if (state.isBattleProof(battle.target, catalog)) {
+        return 'This battle can not beat it, so you need no cards for it.';
+      }
       return 'You lose this one, but you keep the cards in your hand.';
     }
     final life = _own.life.length;
@@ -238,7 +254,7 @@ class _Reasons {
           'defends you in their turn.';
     }
     return _own.characters.any((card) => state.canBlock(card, catalog))
-        ? 'What has not attacked can block in their turn.'
-        : 'Nothing else is worth more now.';
+        ? 'Your ${_words.keyword(.blocker)} stays ready for their turn.'
+        : null;
   }
 }

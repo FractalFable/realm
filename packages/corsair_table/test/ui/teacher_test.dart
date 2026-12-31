@@ -375,11 +375,17 @@ void main() {
 
     await show(tester, at: isMainTurn);
     expect(_key(_note), findsOneWidget);
+    final note = textOf(tester, _note);
     await tester.tap(_key('corsair_coach'));
     await settle(tester);
     expect(_key(_line), findsNothing);
     expect(_key(_note), findsNothing);
     expect(storage.read('coach'), isNull);
+    await tester.tap(_key('corsair_coach'));
+    await settle(tester);
+    expect(textOf(tester, _note), note);
+    await tester.tap(_key('corsair_coach'));
+    await settle(tester);
 
     await show(tester, at: isMainTurn);
     expect(_key(_line), findsNothing);

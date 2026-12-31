@@ -202,6 +202,123 @@ void main() {
     }
   });
 
+  test('knows what a battle can not beat, also only for some cards', () {
+    GameState guarded(GameState state, String id, {TargetFilter? against}) =>
+        state.copyWith(
+          keywordModifiers: [
+            KeywordModifier(
+              targetInstanceId: id,
+              keyword: .battleProof,
+              duration: .thisTurn,
+              sourceSeat: .p1,
+              against: against,
+            ),
+          ],
+        );
+    const all = TargetFilter(owner: .any, zone: .field);
+    var (attacks, passes, blocks) = (0, 0, 0);
+    for (final (state, seat, legal) in moments()) {
+      String? why(GameState state, GameAction action) =>
+          reasonFor(catalog, state, action, seat);
+      for (final action in legal) {
+        switch (action) {
+          case DeclareAttackAction(targetInstanceId: final id)
+              when why(state, action)?.contains('goes to the Trash') ?? false:
+            attacks++;
+            expect(why(guarded(state, id), action), isNull);
+            expect(why(guarded(state, id, against: all), action), isNull);
+          case PassCounterStepAction()
+              when why(state, action)?.contains('lose this one') ?? false:
+            passes++;
+            final id = state.battle!.targetInstanceId;
+            for (final against in [null, all]) {
+              expect(
+                why(guarded(state, id, against: against), action),
+                contains('can not beat it'),
+              );
+            }
+          case DeclareBlockerAction(blockerInstanceId: final id?)
+              when why(state, action)?.contains('is lost') ?? false:
+            blocks++;
+            for (final against in [null, all]) {
+              expect(
+                why(guarded(state, id, against: against), action),
+                contains('can not beat it'),
+              );
+            }
+          default:
+        }
+      }
+    }
+    expect([attacks, passes, blocks], everyElement(greaterThan(0)));
+  });
+
+  test('says nothing for a move that the numbers speak against', () {
+    var hands = 0;
+    for (final (state, seat, legal) in moments()) {
+      if (state.pendingPrompt is MulliganPrompt) {
+        hands++;
+        expect([
+          for (final keeps in [true, false])
+            ?reasonFor(catalog, state, MulliganAction(keepHand: keeps), seat),
+        ], hasLength(1));
+      }
+      if (legal.contains(const EndMainPhaseAction())) {
+        expect(
+          reasonFor(catalog, state, const EndMainPhaseAction(), seat),
+          anyOf(isNull, contains('Blocker stays'), contains('defends you')),
+        );
+      }
+    }
+    expect(hands, greaterThan(5));
+  });
+
+  test('speaks of their Leader only for one that can attack it', () {
+    var compared = 0;
+    for (final (state, seat, legal) in moments()) {
+      for (final action in legal.whereType<AttachEnergyAction>()) {
+        final id = action.targetInstanceId;
+        final why = reasonFor(catalog, state, action, seat);
+        if (why == null || !why.contains('their Leader')) continue;
+        final board = state.boardOf(seat);
+        final card = state.findInPlay(id)!.$2;
+        if (card == board.leader || state.hasKeyword(card, .rush, catalog)) {
+          continue;
+        }
+        // As if it had come in this turn, and may only attack Characters.
+        final fresh = state
+            .withBoard(
+              seat,
+              board.copyWith(
+                characters: [
+                  for (final card in board.characters)
+                    if (card.instanceId == id)
+                      card.copyWith(turnPlayed: state.turnNumber)
+                    else
+                      card,
+                ],
+              ),
+            )
+            .copyWith(
+              keywordModifiers: [
+                KeywordModifier(
+                  targetInstanceId: id,
+                  keyword: .rushCharacters,
+                  duration: .thisTurn,
+                  sourceSeat: seat,
+                ),
+              ],
+            );
+        compared++;
+        expect(
+          reasonFor(catalog, fresh, action, seat),
+          contains('for this turn'),
+        );
+      }
+    }
+    expect(compared, greaterThan(5));
+  });
+
   test('the coach gives its reasons, and they survive the way to the app', () {
     final coach = MatchCoach(catalog);
     var reasons = 0;
