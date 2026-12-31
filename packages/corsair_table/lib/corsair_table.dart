@@ -12,6 +12,7 @@ export 'src/look/card_pictures.dart';
 export 'src/look/energy_giving_options.dart' show EnergyGivingOptions;
 export 'src/look/energy_move_options.dart' show EnergyMoveOptions;
 export 'src/look/looks_page.dart' show showLooksPage;
+export 'src/look/moment_look.dart';
 export 'src/look/picture_files.dart';
 export 'src/look/player_look.dart';
 export 'src/look/player_looks.dart';

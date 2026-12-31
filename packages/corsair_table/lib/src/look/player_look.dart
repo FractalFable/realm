@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'border_look.dart';
+import 'moment_look.dart';
 import 'power.dart';
 
 /// What a design is for.
@@ -667,6 +668,9 @@ class const PlayerLook({
   /// How it looks when either player gets or returns Energy.
   final EnergyMoveStyle energyMoves = .bang,
 
+  /// How what cards do looks, where it is not [MomentStyle.plain].
+  final Map<CardMoment, MomentStyle> moments = const {},
+
   /// Those for which one tap is enough. The others have to be confirmed.
   final Set<TapChoice> oneTap = TapChoice.oneTapAtFirst,
 
@@ -720,6 +724,13 @@ class const PlayerLook({
     scrollsEnergy: json['scrollsEnergy'] != false,
     energyMoves:
         EnergyMoveStyle.values.asNameMap()[json['energyMoves']] ?? .bang,
+    moments: {
+      if (json['moments'] case final _Json kept)
+        for (final moment in CardMoment.values)
+          if (MomentStyle.values.asNameMap()[kept[moment.name]]
+              case final style? when style != .plain)
+            moment: style,
+    },
     oneTap: {
       for (final choice in TapChoice.values)
         if (switch (json['oneTap']) {
@@ -783,6 +794,10 @@ class const PlayerLook({
     'energyGiving': energyGiving.name,
     'scrollsEnergy': scrollsEnergy,
     'energyMoves': energyMoves.name,
+    'moments': {
+      for (final MapEntry(key: moment, value: style) in moments.entries)
+        moment.name: style.name,
+    },
     'oneTap': {
       for (final choice in TapChoice.values) choice.name: isOneTap(choice),
     },
@@ -792,6 +807,20 @@ class const PlayerLook({
 
   /// How much of the color of the table lies over a mat, from 0 to 1.
   double get veil => (maxStrength - matStrength) * 0.08;
+
+  /// How [moment] looks.
+  MomentStyle momentStyle(CardMoment moment) => moments[moment] ?? .plain;
+
+  /// The same with [style] for each of [changed].
+  PlayerLook withMoments(Iterable<CardMoment> changed, MomentStyle style) =>
+      copyWith(
+        moments: {
+          for (final moment in CardMoment.values)
+            if (changed.contains(moment) ? style : momentStyle(moment)
+                case final style when style != .plain)
+              moment: style,
+        },
+      );
 
   /// How [sign] looks.
   SignStyle signOf(CardSign sign) => signs[sign] ?? sign.styles.first;
@@ -930,6 +959,7 @@ class const PlayerLook({
     EnergyGiving? energyGiving,
     bool? scrollsEnergy,
     EnergyMoveStyle? energyMoves,
+    Map<CardMoment, MomentStyle>? moments,
     Set<TapChoice>? oneTap,
     LookColor? Function()? appColor,
     Brightness? Function()? brightness,
@@ -955,6 +985,7 @@ class const PlayerLook({
     energyGiving: energyGiving ?? this.energyGiving,
     scrollsEnergy: scrollsEnergy ?? this.scrollsEnergy,
     energyMoves: energyMoves ?? this.energyMoves,
+    moments: moments ?? this.moments,
     oneTap: oneTap ?? this.oneTap,
     appColor: appColor == null ? this.appColor : appColor(),
     brightness: brightness == null ? this.brightness : brightness(),
@@ -984,6 +1015,7 @@ class const PlayerLook({
       other.energyGiving == energyGiving &&
       other.scrollsEnergy == scrollsEnergy &&
       other.energyMoves == energyMoves &&
+      mapEquals(other.moments, moments) &&
       setEquals(other.oneTap, oneTap) &&
       other.appColor == appColor &&
       other.brightness == brightness;
@@ -1014,6 +1046,10 @@ class const PlayerLook({
     energyGiving,
     scrollsEnergy,
     energyMoves,
+    Object.hashAllUnordered([
+      for (final MapEntry(:key, :value) in moments.entries)
+        Object.hash(key, value),
+    ]),
     Object.hashAllUnordered(oneTap),
     appColor,
     brightness,

@@ -100,6 +100,29 @@ void main() {
     }
   });
 
+  test('keeps how each moment of a card looks', () {
+    final storage = MemoryAppStorage();
+    open(storage).look = const PlayerLook()
+        .withMoments([.play, .knockOut, .life], .comic)
+        .withMoments([.life], .plain);
+    final kept = open(storage).look;
+    expect(kept.moments, {
+      CardMoment.play: MomentStyle.comic,
+      CardMoment.knockOut: MomentStyle.comic,
+    });
+    expect(kept.momentStyle(.life), MomentStyle.plain);
+    expect(kept, isNot(const PlayerLook()));
+    // One that this app does not know, or not any more.
+    for (final odd in <Object?>[
+      null,
+      'comic',
+      {'play': 'other', 'dance': 'slam', 'block': 3},
+    ]) {
+      final json = const PlayerLook().toJson()..['moments'] = odd;
+      expect(PlayerLook.fromJson(json), const PlayerLook());
+    }
+  });
+
   test('how new Energy looks is kept, and is the first one by default', () {
     for (final style in EnergyMoveStyle.values) {
       final storage = MemoryAppStorage();
