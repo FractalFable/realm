@@ -36,7 +36,7 @@ use life::{face_down, from_own_life, turnable};
 use prompts::arrangements;
 use targets::{starts_to_move, target_combinations};
 use turn::without_modifiers;
-use zones::{as_new_card, put, put_all, take};
+use zones::{as_new_card, put, put_all, put_from, take};
 
 const SEATS: [Seat; 2] = [Seat::P1, Seat::P2];
 
@@ -221,6 +221,7 @@ impl<'a> Engine<'a> {
                 energy_deck: self.catalog.energy_of(leader) + terms.more_energy - terms.extra_energy,
                 deck: deck.into(),
                 hand: cards.into(),
+                shown_in_hand: Shared::default(),
                 life: Vec::new().into(),
                 trash: Vec::new().into(),
             }

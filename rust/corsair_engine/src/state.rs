@@ -647,6 +647,9 @@ pub struct Board {
     /// From the top.
     pub deck: Shared<Card>,
     pub hand: Shared<Card>,
+    /// The cards in `hand` that both players know of. Not which copies they
+    /// are: when one of two goes, nobody can tell which of them it was.
+    pub shown_in_hand: Shared<CardId>,
     /// From the top, which is taken next.
     pub life: Shared<Card>,
     /// The oldest first.
@@ -661,6 +664,27 @@ impl Board {
 
     pub fn in_play_mut(&mut self) -> impl Iterator<Item = &mut Card> {
         std::iter::once(&mut self.leader).chain(self.characters.iter_mut()).chain(self.stage.iter_mut())
+    }
+
+    /// Forgets one copy of `card`, because everybody saw it leave the hand.
+    pub fn seen_leaving(&mut self, card: CardId) {
+        if let Some(index) = self.shown_in_hand.iter().position(|shown| *shown == card) {
+            self.shown_in_hand.remove(index);
+        }
+    }
+
+    /// Everybody has seen all of `cards` in the hand. The same card can be
+    /// shown again. Dart's `withShown`.
+    pub fn show(&mut self, cards: &[Card]) {
+        let mut more: Vec<CardId> = cards.iter().map(|card| card.card).collect();
+        for shown in &self.shown_in_hand {
+            if let Some(index) = more.iter().position(|card| card == shown) {
+                more.remove(index);
+            }
+        }
+        if !more.is_empty() {
+            self.shown_in_hand.extend(more);
+        }
     }
 
     pub fn total_energy(&self) -> i64 {
@@ -681,6 +705,7 @@ impl Board {
         json.insert("energyDeck".into(), self.energy_deck.into());
         json.insert("deck".into(), cards_json(&self.deck, catalog));
         json.insert("hand".into(), cards_json(&self.hand, catalog));
+        json.insert("shownInHand".into(), self.shown_in_hand.iter().map(|card| catalog.card(*card).id.to_string()).collect::<Vec<_>>().into());
         json.insert("life".into(), cards_json(&self.life, catalog));
         json.insert("trash".into(), cards_json(&self.trash, catalog));
         J::Object(json)

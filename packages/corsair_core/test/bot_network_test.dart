@@ -309,6 +309,58 @@ void main() {
     }
   });
 
+  test('reads version 3 and plays the same', () {
+    final now = random(7);
+    final layout = now.layout;
+    const before = (
+      zones: 16,
+      situations: 23,
+      moves: 81,
+      roles: 19,
+      mixes: true,
+    );
+    final parts = layout.partsOf(before);
+    final [(_, denseAt), (_, hiddenAt), (_, valueAt), (_, moveAt), _, _, _] =
+        parts;
+    final NetworkLayout(:first, :second) = layout;
+    final inputs = (hiddenAt - denseAt) ~/ first;
+    // Where the numbers of today's inputs were, in the same order.
+    final was = [
+      for (final (from, count) in [
+        (0, denseAt),
+        (layout.denseAt, inputs * first),
+        (layout.hiddenAt, valueAt - hiddenAt),
+        (layout.valueAt, second + inputs),
+        (layout.moveAt, parts.last.$2 - moveAt),
+      ])
+        for (var i = 0; i < count; i++) from + i,
+    ];
+    final kept = was.toSet();
+    final size = now.values.fold<double>(
+      0,
+      (most, x) => math.max(most, x.abs()),
+    );
+    final step = size / 32767;
+    final old = Int16List.fromList([
+      for (final i in was) (now.values[i] / step).round(),
+    ]);
+    final read = BotNetwork.fromJson({
+      'version': 3,
+      'cards': now.cards,
+      'sizes': [for (final _ in parts) step],
+      'values': base64Encode(Uint8List.sublistView(old)),
+    });
+
+    expect(old, hasLength(parts.last.$2));
+    for (var i = 0; i < layout.length; i++) {
+      expect(
+        read.values[i],
+        kept.contains(i) ? closeTo(now.values[i], step) : 0,
+        reason: '$i',
+      );
+    }
+  });
+
   group('sees', () {
     final match = SmallMatch([
       card(
@@ -350,12 +402,25 @@ void main() {
         effects: [
           {'kind': 'attachRestedEnergy', 'target': at('character'), 'count': 1},
         ],
+        more: {'counter': 1000},
       ),
       card(
         'PAYER',
         effects: [
           {'kind': 'returnEnergy', 'amount': 1},
         ],
+      ),
+      card(
+        'HASTY',
+        more: {
+          'keywords': ['rushCharacters'],
+        },
+      ),
+      card(
+        'BAIT',
+        more: {
+          'keywords': ['drawsAttacks'],
+        },
       ),
     ]);
     final network = BotNetwork.untrained(['KING', 'PLAIN', 'SHIELD', 'GIVER']);
@@ -469,6 +534,74 @@ void main() {
       expect(give('plain2'), isNot(contains(MoveFeature.chosenFights)));
     });
 
+    test('what the opponent has shown of their hand', () {
+      final hidden = match.state(theirHand: ['GIVER', 'GIVER', 'PLAIN']);
+      final board = hidden.p2;
+      final shown = hidden.withBoard(
+        .p2,
+        board.withShown([board.hand.first, board.hand.last]),
+      );
+      List<int> rows(GameState state, {bool seesAll = false}) {
+        final input = NetworkInput(network, match.catalog)
+          ..readState(state, .p1, seesAll: seesAll);
+        return input.rows.sublist(0, input.rowCount);
+      }
+
+      int row(String id) =>
+          network.layout.cardRow(.theirShown, network.placeOf(id)!);
+      expect(rows(hidden), isNot(contains(row('GIVER'))));
+      expect(rows(shown), hasLength(rows(hidden).length + 2));
+      expect(rows(shown), containsAll([row('GIVER'), row('PLAIN')]));
+      // It has those in another place when it sees the whole hand.
+      expect(rows(shown, seesAll: true), rows(hidden, seesAll: true));
+      expect(situation(read(hidden), .theirShown), 0);
+      expect(situation(read(shown), .theirShown), closeTo(.4, 1e-9));
+      expect(situation(read(shown), .theirShownCounter), closeTo(.2, 1e-9));
+      // Its player knows the hand anyway.
+      expect(situation(read(shown, .p2), .theirShown), 0);
+    });
+
+    test('how strong each attack is that can still come', () {
+      List<double> coming(GameState state, [PlayerSeat seat = .p1]) => [
+        for (var i = 0; i < 7; i++)
+          situation(
+            read(state, seat),
+            SituationFeature.values[SituationFeature.comingBehind.index + i],
+          ),
+      ];
+      final plain = match.state(mine: ['PLAIN', 'PLAIN', 'GIVER']);
+      final state = match.changed(
+        match.rested(plain, 'giver'),
+        'plain',
+        (card) => card.copyWith(attachedEnergy: 2),
+      );
+      // The Leader, one with 2000 more, and one that is as strong as before.
+      expect(coming(state), [0, 1, 0, .5, 0, 0, 0]);
+      final attacked = match.attack(state, 'plain', 'p2_leader');
+      expect(coming(attacked, .p2), [0, 1, 0, 0, 0, 0, 0]);
+      final strong = match.changed(
+        plain,
+        'plain2',
+        (card) => card.copyWith(attachedEnergy: 9),
+      );
+      expect(coming(strong), [0, 1.5, 0, 0, 0, 0, .5]);
+      // One that may only attack Characters this turn, and then the next one.
+      final hasty = match.state(mine: ['HASTY']);
+      final played = match.changed(
+        hasty,
+        'hasty',
+        (card) => card.copyWith(turnPlayed: hasty.turnNumber),
+      );
+      expect(coming(hasty), [0, 1, 0, 0, 0, 0, 0]);
+      expect(coming(played), [0, .5, 0, 0, 0, 0, 0]);
+      double ready(GameState state) =>
+          situation(read(state), SituationFeature.readyAttackers);
+      expect(ready(played), ready(hasty));
+      // None of them if a Character draws all attacks.
+      final baited = match.state(mine: ['PLAIN'], theirs: ['BAIT']);
+      expect(coming(baited), [0, 0, 0, 0, 0, 0, 0]);
+    });
+
     test('whether a Counter Event stops the attack', () {
       GameState attacked(GameState state) {
         final next = match.attack(state, 'p1_leader', 'p2_leader');
@@ -530,16 +663,21 @@ void main() {
 
     for (final (state, seat, moves) in choices) {
       final other = state.boardOf(seat.opponent);
+      final shown = [...other.shownInHand];
       final hidden = state.withBoard(
         seat.opponent,
         other.copyWith(
           hand: [
             for (final card in other.hand)
-              CardInstance(
-                instanceId: card.instanceId,
-                cardId: decks[0].mainDeck.first.cardId,
-              ),
+              if (shown.remove(card.cardId))
+                card
+              else
+                CardInstance(
+                  instanceId: card.instanceId,
+                  cardId: decks[0].mainDeck.first.cardId,
+                ),
           ],
+          shownInHand: other.shownInHand,
         ),
       );
       expect(

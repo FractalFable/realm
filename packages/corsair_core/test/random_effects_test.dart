@@ -144,6 +144,9 @@ String? _play(int seed, Set<String> used) {
       if (_staleNote(catalog, state) case final card?) {
         return failed('what the match remembers about $card is out of date');
       }
+      if (_wronglyShown(before, state) case final problem?) {
+        return failed(problem);
+      }
       // Whatever goes wrong is what this looks for.
       // ignore: avoid_catches_without_on_clauses
     } catch (error, stack) {
@@ -162,6 +165,33 @@ String? _play(int seed, Set<String> used) {
           }
         }
       }
+    }
+  }
+  return null;
+}
+
+/// What is wrong about the cards that everybody knows of in a hand after one
+/// action, or `null`.
+String? _wronglyShown(GameState before, GameState state) {
+  for (final seat in PlayerSeat.values) {
+    final board = state.boardOf(seat);
+    final had = {for (final c in before.boardOf(seat).hand) c.instanceId};
+    final hand = [for (final card in board.hand) card.cardId];
+    if (!board.shownInHand.every(hand.remove)) {
+      return 'nobody has shown ${board.shownInHand} in ${seat.name}, because '
+          'they are not all in the hand';
+    }
+    final hidden = [
+      ...board.deck,
+      ...board.life.where((card) => !card.faceUp),
+    ].any((card) => had.contains(card.instanceId));
+    final isNew = board.hand.where((c) => !had.contains(c.instanceId)).length;
+    final showed = state.log
+        .skip(before.log.length)
+        .any((entry) => entry.revealedCardIds.isNotEmpty);
+    if (hidden && !showed && board.shownInHand.length > isNew) {
+      return 'a card left the hand of ${seat.name} that nobody saw, and they '
+          'still know ${board.shownInHand}';
     }
   }
   return null;

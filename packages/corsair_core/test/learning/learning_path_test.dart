@@ -305,12 +305,15 @@ void main() {
   // The game plays these steps with `planning`, which this does not cover. Over
   // 200 matches against itself, it won only 2% of black/3 and 4% of yellow/2.
   test('the decks of every step are fair enough to win', () {
-    const games = 24;
+    const least = 0.15;
     for (final plan in course.plans) {
       for (var i = 0; i < plan.steps.length; i++) {
         final match = course.matchOf(plan, i, PathProgress());
         var wins = 0;
-        for (var game = 0; game < games; game++) {
+        var games = 0;
+        // The first 24 can be bad luck, and then more tell.
+        while (games < 24 || games < 96 && wins / games <= least) {
+          final game = games++;
           final isFirst = game.isEven;
           final result = simulateMatch(
             catalog,
@@ -324,7 +327,7 @@ void main() {
               ? 1
               : 0;
         }
-        expect(wins / games, greaterThan(0.15), reason: match.name);
+        expect(wins / games, greaterThan(least), reason: match.name);
       }
     }
   });

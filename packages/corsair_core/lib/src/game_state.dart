@@ -956,6 +956,7 @@ class PlayerBoardState implements BoardView {
     required List<CardInstance> trash,
     this.stage,
     List<int>? characterSpots,
+    this.shownInHand = const [],
   }) : characters = List.unmodifiable(characters),
        characterSpots = spotsOrFirst(characters.length, characterSpots),
        deck = List.unmodifiable(deck),
@@ -975,6 +976,7 @@ class PlayerBoardState implements BoardView {
     required this.energyDeck,
     required this.deck,
     required this.hand,
+    required this.shownInHand,
     required this.life,
     required this.trash,
   });
@@ -1014,6 +1016,13 @@ class PlayerBoardState implements BoardView {
 
   /// Cards currently in the player's hand.
   final List<CardInstance> hand;
+
+  /// The card IDs in [hand] that both players know of, because everybody saw
+  /// them get there or their owner has shown them.
+  ///
+  /// IDs and not instances: when one of two copies goes, nobody can tell
+  /// whether it was the one that they saw.
+  final List<String> shownInHand;
 
   /// Life Area ordered from top (index 0, next taken) to bottom.
   final List<CardInstance> life;
@@ -1065,6 +1074,9 @@ class PlayerBoardState implements BoardView {
 
   /// Returns an updated copy of this board state. Of the [characters], a new
   /// one lies on [newSpot], or on the first free spot.
+  ///
+  /// What leaves the [hand] is no longer in [shownInHand]. Where nobody sees
+  /// which card leaves, use [withoutShown], too.
   PlayerBoardState copyWith({
     CardInstance? leader,
     List<CardInstance>? characters,
@@ -1076,6 +1088,7 @@ class PlayerBoardState implements BoardView {
     int? energyDeck,
     List<CardInstance>? deck,
     List<CardInstance>? hand,
+    List<String>? shownInHand,
     List<CardInstance>? life,
     List<CardInstance>? trash,
   }) => PlayerBoardState._shared(
@@ -1096,9 +1109,38 @@ class PlayerBoardState implements BoardView {
     energyDeck: energyDeck ?? this.energyDeck,
     deck: _frozenOr(deck, this.deck),
     hand: _frozenOr(hand, this.hand),
+    shownInHand:
+        shownInHand ??
+        (hand == null || this.shownInHand.isEmpty
+            ? this.shownInHand
+            : _stillShown(hand)),
     life: _frozenOr(life, this.life),
     trash: _frozenOr(trash, this.trash),
   );
+
+  /// [shownInHand] without the cards that are not in [next] any more.
+  List<String> _stillShown(List<CardInstance> next) {
+    final kept = {for (final card in next) card.instanceId};
+    final shown = [...shownInHand];
+    for (final card in hand) {
+      if (!kept.contains(card.instanceId)) shown.remove(card.cardId);
+    }
+    return shown;
+  }
+
+  /// This board once everybody has seen all of [cards] in its hand.
+  PlayerBoardState withShown(Iterable<CardInstance> cards) {
+    final more = [for (final card in cards) card.cardId];
+    // The same card can be shown again.
+    shownInHand.forEach(more.remove);
+    return more.isEmpty
+        ? this
+        : copyWith(shownInHand: [...shownInHand, ...more]);
+  }
+
+  /// This board once nobody but its owner knows what is in its hand.
+  PlayerBoardState get withoutShown =>
+      shownInHand.isEmpty ? this : copyWith(shownInHand: const []);
 }
 
 /// Queued triggered ability waiting to resolve deterministically.

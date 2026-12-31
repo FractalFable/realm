@@ -140,6 +140,7 @@ impl Engine<'_> {
             rng.shuffle(&mut combined);
             board.deck = combined.split_off(count).into();
             board.hand = combined;
+            board.shown_in_hand.clear();
             next.unseen().rng_state = rng.state;
         }
         next = self.log(next, |next| {
@@ -439,6 +440,18 @@ impl Engine<'_> {
         let rest: Vec<Card> = if goes_on { Vec::new() } else { others.iter().filter(|card| !is_in_trash(card)).cloned().collect() };
         let to = search.as_ref().map_or(CardDestination::DeckBottom, |search| search.rest);
         let to_hand = search.as_ref().is_none_or(|search| search.to == CardDestination::Hand);
+        let into_life = !to_hand && search.as_ref().is_some_and(|search| search.to.is_life());
+        // The opponent does not see which one goes face down to Life. They
+        // see one for the hand only to know that it fits, so not where
+        // every card does.
+        let is_secret = picked.is_some()
+            && search.as_ref().is_some_and(|search| {
+                if into_life {
+                    !search.face_up
+                } else {
+                    to_hand && !search.reveal && search.filter.is_without_limits() && search.filter.card_types.is_empty()
+                }
+            });
         let picked_in_trash = picked.is_some_and(is_in_trash);
         let rest_count = rest.len();
         let rest_ids: Vec<Iid> = rest.iter().map(|card| card.id).collect();
@@ -447,6 +460,9 @@ impl Engine<'_> {
         if let Some(picked) = picked {
             if to_hand && !picked_in_trash {
                 board.hand.push(picked.clone());
+                if !is_secret {
+                    board.shown_in_hand.push(picked.card);
+                }
             }
         }
         match to {
@@ -469,18 +485,6 @@ impl Engine<'_> {
         }
         next = self.log(next, |_| {
             let name = picked.map_or("", |picked| self.catalog.card(picked.card).name_with_id.as_str());
-            let into_life = !to_hand && search.as_ref().is_some_and(|search| search.to.is_life());
-            // The opponent does not see which one goes face down to Life. They
-            // see one for the hand only to know that it fits, so not where
-            // every card does.
-            let is_secret = picked.is_some()
-                && search.as_ref().is_some_and(|search| {
-                    if into_life {
-                        !search.face_up
-                    } else {
-                        to_hand && !search.reveal && search.filter.is_without_limits() && search.filter.card_types.is_empty()
-                    }
-                });
             // Cards that go to the trash have an entry of their own.
             let place = if goes_on {
                 String::new()

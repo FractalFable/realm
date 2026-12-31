@@ -282,7 +282,7 @@ impl Engine<'_> {
                         let board = next.board_mut(controller);
                         if let (Some(at), Some(to)) = (board.deck.iter().position(|card| card.id == *revealed), to) {
                             let card = board.deck.remove(at);
-                            put(board, card, *to, false);
+                            put_from(board, card, *to, false, true);
                             if self.is_deck_out(&next, controller) {
                                 return self.deck_out(next, controller);
                             }
@@ -737,7 +737,7 @@ impl Engine<'_> {
                     next.unseen().pending_triggers.splice(0..0, later);
                     next.unseen().prompt = Some(Prompt::LifeTrigger {
                         player: seat,
-                        life_card: if to == CardDestination::Hand { face_down(&top) } else { top },
+                        life_card: top,
                         effect_of: Some(controller),
                     });
                     return next;
@@ -754,6 +754,7 @@ impl Engine<'_> {
                     if cards.is_empty() {
                         continue;
                     }
+                    next.board_mut(seat).show(&cards);
                     next = self.log_revealed(next, seat, source, &cards);
                     if filter.as_ref().is_some_and(|filter| cards.iter().any(|card| next.matches_filter(seat, card, filter, self.catalog, source))) {
                         resolve!(with_rest(then.clone()));
@@ -1067,6 +1068,10 @@ impl Engine<'_> {
             }
             Step::RevealFromHand(_) => {
                 let cards: Vec<Card> = target_ids.iter().filter_map(|id| self.find_card(&state, *id)).map(|(_, card)| card).collect();
+                let hand = &state.board(controller).hand;
+                let shown: Vec<Card> = cards.iter().filter(|card| hand.contains(card)).cloned().collect();
+                let mut state = state;
+                state.board_mut(controller).show(&shown);
                 return self.log_revealed(state, controller, source, &cards);
             }
             Step::UseLifeTrigger { .. } => return target_ids.iter().fold(state, |next, id| self.use_life_trigger(next, *id)),
@@ -1360,6 +1365,10 @@ impl Engine<'_> {
 
     fn use_life_trigger(&self, state: GameState, id: Iid) -> GameState {
         let Some((seat, card)) = self.find_card(&state, id) else { return state };
+        let mut state = state;
+        if state.board(seat).hand.contains(&card) {
+            state.board_mut(seat).show(std::slice::from_ref(&card));
+        }
         let state = self.log(state, |_| Entry {
             revealed: vec![card.card],
             ..Entry::new(

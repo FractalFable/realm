@@ -15,7 +15,7 @@ use crate::catalog::{CardId, Catalog};
 use crate::filter::{AbilityTrigger, TargetOwner};
 use crate::ids::{Iid, Seat};
 use crate::rng::Rng;
-use crate::state::{Card, GameState, Prompt};
+use crate::state::{Board, Card, GameState, Prompt};
 use crate::steps::Step;
 
 /// Makes a list of inputs with the places that Dart's `index` gives them.
@@ -33,7 +33,7 @@ macro_rules! inputs {
 
 inputs!(CardZone {
     Leader, Hand, Play, Rested, Stage, Trash, TheirLeader, TheirHand, TheirPlay, TheirRested, TheirStage, TheirTrash, Asking, Attacking,
-    Attacked, Waiting,
+    Attacked, Waiting, TheirShown,
 });
 
 inputs!(CardRole {
@@ -44,7 +44,7 @@ inputs!(CardRole {
 inputs!(SituationFeature {
     Always, OwnTurn, GoesFirst, Turn, ActiveEnergy, TheirActiveEnergy, TheirHand, ReadyAttackers, AttachedEnergy, InBattle, Defending,
     LeaderIsAttacked, Lead, ChoosesTargets, ChoosesCard, Confirms, FirstHand, LifeTrigger, RestedEnergy, EnergyDeck, TheirEnergyDeck,
-    LeaderAbility, Abilities,
+    LeaderAbility, Abilities, TheirShown, TheirShownCounter, ComingBehind, Coming0, Coming1, Coming2, Coming3, Coming4, Coming5,
 });
 
 inputs!(MoveFeature {
@@ -269,6 +269,11 @@ pub struct NetworkInput<'a> {
 /// for the other one.
 pub type Positions = ([f64; PositionFeature::COUNT], [f64; PositionFeature::COUNT]);
 
+/// Which of seven inputs stands for `lead`. The first one means behind.
+fn steps_to(lead: i64) -> usize {
+    if lead < 0 { 0 } else { 1 + (lead / 1000).min(5) as usize }
+}
+
 /// The seat whose deck the card `id` came from.
 fn first_owner(id: Iid) -> Seat {
     match id.0 {
@@ -305,6 +310,19 @@ impl<'a> NetworkInput<'a> {
         }
     }
 
+    /// What the cards that `board` has shown in its hand add as Counters.
+    fn shown_counter(&self, state: &GameState, board: &Board) -> i64 {
+        let mut shown = board.shown_in_hand.to_vec();
+        let mut counter = 0;
+        for card in &board.hand {
+            if let Some(index) = shown.iter().position(|other| *other == card.card) {
+                shown.remove(index);
+                counter += state.counter_of(card, self.catalog);
+            }
+        }
+        counter
+    }
+
     /// Whether `card` has an ability for its player's turn that is not used
     /// up.
     fn can_still_use(&self, card: &Card) -> bool {
@@ -329,6 +347,10 @@ impl<'a> NetworkInput<'a> {
         self.add_cards(CardZone::Hand, &own.hand);
         if sees_all {
             self.add_cards(CardZone::TheirHand, &other.hand);
+        } else {
+            for card in other.shown_in_hand.iter() {
+                self.add_card(CardZone::TheirShown, *card);
+            }
         }
         for card in own.characters.iter() {
             let zone = if card.rested {
@@ -379,6 +401,10 @@ impl<'a> NetworkInput<'a> {
         put(S::ActiveEnergy, own.active_energy as f64 / 5.0);
         put(S::TheirActiveEnergy, other.active_energy as f64 / 5.0);
         put(S::TheirHand, other.hand.len() as f64 / 5.0);
+        if !other.shown_in_hand.is_empty() {
+            put(S::TheirShown, other.shown_in_hand.len() as f64 / 5.0);
+            put(S::TheirShownCounter, self.shown_counter(state, other) as f64 / 5000.0);
+        }
         put(S::RestedEnergy, own.rested_energy as f64 / 5.0);
         put(S::EnergyDeck, own.energy_deck as f64 / 5.0);
         put(S::TheirEnergyDeck, other.energy_deck as f64 / 5.0);
@@ -389,12 +415,25 @@ impl<'a> NetworkInput<'a> {
         }
         let mut ready = 0;
         let mut attached = 0;
+        let mut coming = [0.0; 7];
+        let mut to_beat = None;
         let active = state.board(state.active_player);
+        let defending = state.active_player.opponent();
+        let attacked = &state.board(defending).leader;
         for card in std::iter::once(&active.leader).chain(active.characters.iter()) {
             attached += card.attached_energy;
             if state.can_attack(card, catalog) {
                 ready += 1;
+                if !state.can_be_attacked(attacked, catalog, card) {
+                    continue;
+                }
+                let to_beat = *to_beat.get_or_insert_with(|| state.effective_power(defending, attacked, catalog));
+                let lead = state.effective_power(state.active_player, card, catalog) - to_beat;
+                coming[steps_to(lead)] += 0.5;
             }
+        }
+        for (i, amount) in coming.into_iter().enumerate() {
+            put(S::ALL[S::ComingBehind as usize + i], amount);
         }
         put(S::ReadyAttackers, ready as f64 / 3.0);
         put(S::AttachedEnergy, attached as f64 / 5.0);
@@ -496,7 +535,7 @@ impl<'a> NetworkInput<'a> {
     }
 
     fn step(behind: MoveFeature, lead: i64) -> MoveFeature {
-        MoveFeature::ALL[behind as usize + if lead < 0 { 0 } else { 1 + (lead / 1000).min(5) as usize }]
+        MoveFeature::ALL[behind as usize + steps_to(lead)]
     }
 
     /// Reads the `moves` that `seat` has in `state`. The simple bot would take

@@ -101,12 +101,14 @@ extension _Zones on GameEngine {
     );
   }
 
-  /// [board] with [card] as a new card in another place.
+  /// [board] with [card] as a new card in another place. Everybody knows the
+  /// card if it [wasShown] before.
   PlayerBoardState _put(
     PlayerBoardState board,
     CardInstance card,
     CardDestination to, {
     bool faceUp = false,
+    bool? wasShown,
   }) {
     final moved = card.copyWith(
       attachedEnergy: 0,
@@ -116,7 +118,12 @@ extension _Zones on GameEngine {
       usedOncePerTurnAbilityIds: const {},
     );
     return switch (to) {
-      .hand => board.copyWith(hand: [...board.hand, moved]),
+      .hand => board.copyWith(
+        hand: [...board.hand, moved],
+        shownInHand: wasShown ?? card.faceUp
+            ? [...board.shownInHand, card.cardId]
+            : null,
+      ),
       .trash => board.copyWith(trash: [...board.trash, moved]),
       .deckTop ||
       .deckTopOrBottom => board.copyWith(deck: [moved, ...board.deck]),
@@ -173,10 +180,23 @@ extension _Zones on GameEngine {
         continue;
       }
       final (owner, card) = found;
+      final before = next.boardOf(owner);
       next = _take(next, owner, card);
+      final after = _put(
+        next.boardOf(owner),
+        card,
+        to,
+        faceUp: faceUp,
+        wasShown:
+            card.faceUp ||
+            before.trash.contains(card) ||
+            before.inPlay.contains(card),
+      );
+      final isSeen = to == .hand || to == .trash || faceUp && to.isLife;
       next = next.withBoard(
         owner,
-        _put(next.boardOf(owner), card, to, faceUp: faceUp),
+        // It can be any card of the hand.
+        !isSeen && before.hand.contains(card) ? after.withoutShown : after,
       );
       if (to == .deckShuffled) {
         final board = next.boardOf(owner);
@@ -326,7 +346,11 @@ extension _Zones on GameEngine {
         final card = trash.removeAt(idx);
         next = next.withBoard(
           seat,
-          b.copyWith(trash: trash, hand: [...b.hand, card]),
+          b.copyWith(
+            trash: trash,
+            hand: [...b.hand, card],
+            shownInHand: [...b.shownInHand, card.cardId],
+          ),
         );
         break;
       }
@@ -577,6 +601,7 @@ extension _Zones on GameEngine {
         characters: chars,
         restedEnergy: board.restedEnergy + removed.attachedEnergy,
         hand: toBottomDeck ? board.hand : [...board.hand, reset],
+        shownInHand: toBottomDeck ? null : [...board.shownInHand, reset.cardId],
         deck: toBottomDeck ? [...board.deck, reset] : board.deck,
       ),
     );
