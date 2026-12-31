@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from unittest import mock
 
 import check_hygiene
-from check_hygiene import ELAPSED_LIMIT_RE, PACKAGE_IMPORT_RE, WORD_RE, _check_forbidden_edge, unused_names
+from check_hygiene import ELAPSED_LIMIT_RE, PACKAGE_IMPORT_RE, WORD_RE, _check_forbidden_edge, unused_names, unused_problems
 
 
 class ElapsedLimit(unittest.TestCase):
@@ -133,6 +133,14 @@ class UnusedNames(unittest.TestCase):
             errors = []
             check_hygiene.check_unused_names(errors)
         self.assertEqual([error.split("'")[1] for error in errors], ["Lantern", "Harbor", "Beam"])
+
+    def test_a_file_waits_until_all_of_it_is_used(self):
+        text = "// realm-allow-unused-file: the screens come next.\nint depth() => 3;\nint width() => 3;"
+        problems = lambda text, elsewhere: unused_problems(text, Counter(WORD_RE.findall(text + elsewhere)))
+        self.assertEqual(problems(text, ""), [])
+        self.assertEqual(problems(text, " depth"), [])
+        self.assertIn("all of it is used now", problems(text, " depth width")[0])
+        self.assertIn(":2: nothing", problems(text.replace(": the screens come next.", ":"), " width")[0])
 
 
 class CorsairSizes(unittest.TestCase):

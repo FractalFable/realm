@@ -67,7 +67,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 
 [`check_hygiene.py`](../../scripts/check_hygiene.py) refuses what lets Corsair grow out of hand. Never raise a number to get a PR through.
 
-- **Unused code**: a public name in `lib/` that nothing outside of tests uses. Remove it. What only tests need gets `@visibleForTesting`, and what a tool outside of this repository needs `// realm-allow-unused: <why>`.
+- **Unused code**: a public name in `lib/` that nothing outside of tests uses. Remove it. What only tests need gets `@visibleForTesting`, and what a tool outside of this repository needs `// realm-allow-unused: <why>`. A file that a later PR is to use has `// realm-allow-unused-file: <why>` at its top until then.
 - **Long files**: over 1,500 lines. Those that were longer before are in `LONG_FILES` with a number of their own. Move a topic into another file, in the packages with parts into a new part.
 - **Long notes**: over 30 kB for one topic, or 15 kB for this page.
 

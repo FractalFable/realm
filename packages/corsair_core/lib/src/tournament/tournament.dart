@@ -1,3 +1,4 @@
+// realm-allow-unused-file: the server's side of tournaments comes in the next PR.
 import 'package:meta/meta.dart';
 
 /// Somebody who plays in a [Tournament]. Who it is, only the server knows.
