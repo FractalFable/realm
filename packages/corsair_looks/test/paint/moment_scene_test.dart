@@ -1,9 +1,6 @@
 import 'dart:ui';
 
-import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/ui/moment_scene.dart';
-import 'package:corsair_table/src/ui/moment_show.dart';
-import 'package:corsair_table/src/ui/table_shake.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart' hide Image;
 import 'package:flutter_test/flutter_test.dart';
 

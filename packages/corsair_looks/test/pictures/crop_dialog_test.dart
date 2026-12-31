@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/look/crop_dialog.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

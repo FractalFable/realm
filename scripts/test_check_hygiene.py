@@ -8,7 +8,15 @@ from contextlib import contextmanager
 from unittest import mock
 
 import check_hygiene
-from check_hygiene import ELAPSED_LIMIT_RE, PACKAGE_IMPORT_RE, WORD_RE, _check_forbidden_edge, unused_names, unused_problems
+from check_hygiene import (
+    ELAPSED_LIMIT_RE,
+    PACKAGE_IMPORT_RE,
+    WORD_RE,
+    _check_forbidden_edge,
+    unchosen_twins,
+    unused_names,
+    unused_problems,
+)
 
 
 class ElapsedLimit(unittest.TestCase):
@@ -28,6 +36,22 @@ class ElapsedLimit(unittest.TestCase):
             "expect(ok, isTrue); print(sw.elapsed); expect(count, lessThan(3));",
         ):
             self.assertNotRegex(text, ELAPSED_LIMIT_RE)
+
+
+class WebTwins(unittest.TestCase):
+    def test_only_the_one_that_does_not_choose(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lib = pathlib.Path(folder)
+            for name, text in {
+                "store.dart": "",
+                "store_web.dart": "import 'other.dart';",
+                "other.dart": "",
+                "chooses.dart": "export 'store.dart'\n    if (dart.library.js_interop) 'store_web.dart';",
+                "type.dart": "export 'store.dart' show Store;",
+                "barrel.dart": "export 'other.dart';\nexport 'store.dart';",
+            }.items():
+                (lib / name).write_text(text)
+            self.assertEqual(unchosen_twins(lib), [(lib / "barrel.dart", "store.dart")])
 
 
 class OwnLook(unittest.TestCase):

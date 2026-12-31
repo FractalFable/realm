@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';

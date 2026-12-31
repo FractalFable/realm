@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,8 +10,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../../cubit/table_cubit.dart';
 import '../../cubit/table_state.dart';
-import '../../look/design_paint.dart';
-import '../../look/player_looks.dart';
 import '../ability_labels.dart';
 import '../card_art.dart';
 import '../card_buttons.dart';

@@ -1,5 +1,4 @@
-import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/ui/energy_pool_art.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

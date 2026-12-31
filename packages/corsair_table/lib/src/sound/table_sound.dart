@@ -1,4 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 
 import '../cubit/table_state.dart';
 import '../table_changes.dart';

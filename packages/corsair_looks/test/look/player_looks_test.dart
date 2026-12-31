@@ -4,8 +4,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/look/device_pictures.dart';
+import 'package:corsair_looks/corsair_looks.dart';
+import 'package:corsair_looks/src/pictures/device_pictures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';

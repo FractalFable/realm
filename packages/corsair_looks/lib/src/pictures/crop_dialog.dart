@@ -6,8 +6,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'design_paint.dart';
-import 'player_look.dart';
+import '../look/player_look.dart';
+import '../paint/design_paint.dart';
 
 /// Lets the player choose which part of [image] shows in a place of the [shape],
 /// which is its width for a height of 1. Gives `null` if they cancel.

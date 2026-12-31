@@ -2,22 +2,14 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../look/card_pictures.dart';
-import '../look/design_paint.dart';
-import '../look/player_look.dart';
-import '../look/player_looks.dart';
 import 'ability_labels.dart';
-import 'band_mesh.dart';
 import 'card_art.dart';
-import 'card_sign.dart';
 import 'coach.dart';
-import 'counter_mark.dart';
-import 'custom_frame.dart';
 import 'printed_face.dart';
-import 'waiting_ring.dart';
 
 /// Short human-readable label for a [CardKeyword].
 String cardKeywordLabel(CardKeyword keyword, GameWords words) =>

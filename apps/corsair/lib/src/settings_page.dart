@@ -4,6 +4,7 @@ import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';

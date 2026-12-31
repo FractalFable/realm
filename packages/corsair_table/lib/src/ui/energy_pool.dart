@@ -1,19 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../look/player_look.dart';
-import '../look/player_looks.dart';
 import '../sound/table_sound.dart';
-import '../table_changes.dart';
-import 'edge_shapes.dart';
-import 'energy_card.dart';
-import 'energy_pool_art.dart';
 import 'table_effects.dart';
-import 'waiting_ring.dart';
 import 'wheel_listener.dart';
 
 /// What is heard when Energy is taken from a pool of this look.

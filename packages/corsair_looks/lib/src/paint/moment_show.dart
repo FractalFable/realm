@@ -5,9 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../look/moment_look.dart';
-import '../table_changes.dart';
 import 'moment_pen.dart';
 import 'moment_scene.dart';
+import 'table_place.dart';
 import 'table_shake.dart';
 
 /// A card that a [MomentShow] draws. Its picture is taken from [tile].

@@ -11,6 +11,7 @@ import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_learning/corsair_learning.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';

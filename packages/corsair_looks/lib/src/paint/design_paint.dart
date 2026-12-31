@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-import 'player_look.dart';
-import 'player_looks.dart';
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 
 /// Fills its room with [design], as a [kind].
 class const DesignPaint({

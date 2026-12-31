@@ -1,10 +1,8 @@
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../ui/energy_pool_art.dart';
 import '../ui/table_zones.dart';
-import 'player_look.dart';
-import 'player_looks.dart';
 
 /// Lets the player choose how Energy is given, and what its pool looks like.
 class const EnergyGivingOptions({
@@ -33,11 +31,25 @@ class const EnergyGivingOptions({
               runSpacing: 10,
               children: [
                 for (final giving in EnergyGiving.values)
-                  _Choice(
-                    giving: giving,
+                  LookTile(
+                    id: 'corsair_energy_giving_${giving.name}',
+                    text: giving.label,
+                    size: const Size(116, 84),
                     isChosen: giving == chosen,
                     onPressed: () =>
                         looks.look = looks.look.copyWith(energyGiving: giving),
+                    child: Container(
+                      color: context.colors.sunken,
+                      alignment: .center,
+                      padding: const .all(8),
+                      child: giving.hasPool
+                          ? EnergyPoolArt(look: giving, count: 10, total: 10)
+                          : Icon(
+                              RealmIcons.lightning,
+                              size: 36,
+                              color: context.colors.inkSoft,
+                            ),
+                    ),
                   ),
               ],
             ),
@@ -73,66 +85,6 @@ class const EnergyGivingOptions({
           ],
         );
       },
-    );
-  }
-}
-
-class const _Choice({
-  required final EnergyGiving giving,
-  required final bool isChosen,
-  required final VoidCallback onPressed,
-}) extends StatelessWidget {
-  static const _size = Size(116, 84);
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final id = 'corsair_energy_giving_${giving.name}';
-    final corners = BorderRadius.circular(8);
-    return Semantics(
-      identifier: id,
-      child: RealmPressable(
-        key: ValueKey(id),
-        onPressed: onPressed,
-        selected: isChosen,
-        corners: corners,
-        child: SizedBox(
-          width: _size.width,
-          child: Column(
-            spacing: 4,
-            children: [
-              Container(
-                height: _size.height,
-                alignment: .center,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: colors.sunken,
-                  borderRadius: corners,
-                  border: Border.all(
-                    color: isChosen ? colors.brand : colors.lineStrong,
-                    width: isChosen ? 3 : 1,
-                  ),
-                ),
-                child: giving.hasPool
-                    ? EnergyPoolArt(look: giving, count: 10, total: 10)
-                    : Icon(
-                        RealmIcons.lightning,
-                        size: 36,
-                        color: colors.inkSoft,
-                      ),
-              ),
-              Text(
-                giving.label,
-                textAlign: .center,
-                style: context.texts.small.copyWith(
-                  color: isChosen ? colors.brand : colors.ink,
-                  fontWeight: isChosen ? .w700 : null,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

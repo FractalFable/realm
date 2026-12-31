@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/card_tile.dart';
-import 'card_pictures.dart';
-import 'crop_dialog.dart';
 
 /// Lets the player choose a picture of their own for [card], and go back to the
 /// original. Shows nothing where the app keeps none.

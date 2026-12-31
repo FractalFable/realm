@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../look/player_look.dart';
 import 'device_pictures.dart'
     if (dart.library.js_interop) 'device_pictures_web.dart';
-import 'player_look.dart';
 
 /// A file that the player has chosen.
 class const PictureFile({

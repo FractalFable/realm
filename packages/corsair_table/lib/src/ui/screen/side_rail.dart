@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -11,7 +12,6 @@ import '../../cubit/table_state.dart';
 import '../card_preview.dart';
 import '../card_sort.dart';
 import '../table_treasures.dart';
-import '../waiting_ring.dart';
 import 'hand_cards.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';

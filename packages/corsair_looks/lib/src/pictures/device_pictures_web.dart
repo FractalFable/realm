@@ -6,8 +6,8 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show Offset, Rect, Size;
 import 'package:web/web.dart';
 
+import '../look/player_look.dart';
 import 'picture_files.dart';
-import 'player_look.dart';
 
 /// Asks the player for a picture. Gives `null` if they choose none.
 Future<PictureFile?> pickPicture() {

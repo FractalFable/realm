@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -9,10 +10,8 @@ import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 import 'coach.dart';
-import 'edge_shapes.dart';
 import 'table_dialogs.dart';
 import 'upgrade_notes.dart';
-import 'waiting_ring.dart';
 
 /// Cards that are not on the table, large and on top of it, with what is asked
 /// about them. The player can put it aside to look at the table. It is only there

@@ -6,6 +6,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_learning/corsair_learning.dart';
 import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';

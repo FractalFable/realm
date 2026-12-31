@@ -1,19 +1,16 @@
 import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../../cubit/table_cubit.dart';
 import '../../cubit/table_state.dart';
-import '../../look/player_looks.dart';
 import '../ability_labels.dart';
-import '../attack_arrow.dart';
 import '../card_tile.dart';
 import '../checkpoint_dialog.dart';
-import '../edge_shapes.dart';
-import '../energy_pool_art.dart';
 import '../match_end_dialog.dart';
 import '../table_zones.dart';
 import 'match_questions.dart';

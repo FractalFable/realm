@@ -3,27 +3,13 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../ui/attack_arrow.dart';
-import '../ui/card_sign.dart';
-import '../ui/card_sparks.dart';
 import '../ui/card_tile.dart';
-import '../ui/counter_mark.dart';
-import '../ui/energy_card.dart';
 import '../ui/energy_pool.dart';
-import '../ui/energy_pool_art.dart';
-import '../ui/priority_mark.dart';
-import '../ui/priority_paint.dart';
-import '../ui/waiting_ring.dart';
-import 'app_look_options.dart';
-import 'border_look.dart';
 import 'card_picture_actions.dart';
-import 'crop_dialog.dart';
-import 'design_paint.dart';
-import 'player_look.dart';
-import 'player_looks.dart';
 
 /// Lets the player choose how the table looks. With [catalog] and [pickLeader],
 /// a Leader can have a look of its own. [pickLeader] lets the player choose one
@@ -497,7 +483,7 @@ class _LooksPageState extends State<_LooksPage> {
             runSpacing: 10,
             children: [
               for (final style in PriorityStyle.values)
-                _Tile(
+                LookTile(
                   id: 'corsair_look_priority_${style.name}',
                   label: 'Who has to act: ${style.label}',
                   text: style.label,
@@ -523,7 +509,7 @@ class _LooksPageState extends State<_LooksPage> {
             runSpacing: 10,
             children: [
               for (final shape in BlockShape.values)
-                _Tile(
+                LookTile(
                   id: 'corsair_look_block_${shape.name}',
                   label: 'Blockers: ${shape.label}',
                   text: shape.label,
@@ -542,7 +528,7 @@ class _LooksPageState extends State<_LooksPage> {
             runSpacing: 10,
             children: [
               for (final style in SparkStyle.values)
-                _Tile(
+                LookTile(
                   id: 'corsair_look_sparks_${style.name}',
                   label: 'Particles: ${style.label}',
                   text: style.label,
@@ -578,7 +564,7 @@ class _LooksPageState extends State<_LooksPage> {
         children: [
           for (final style in ArrowStyle.values)
             if ((style.power != null) == hasPower)
-              _Tile(
+              LookTile(
                 id: 'corsair_look_arrow_${style.name}',
                 label: 'Attack arrow: ${style.label}',
                 text: style.label,
@@ -625,7 +611,7 @@ class _LooksPageState extends State<_LooksPage> {
           children: [
             for (final style in sign.styles)
               if (style != .picture || hasPicture)
-                _Tile(
+                LookTile(
                   id: 'corsair_look_sign_${style.name}',
                   label: 'Sign: ${style.label}',
                   text: style.label,
@@ -702,7 +688,7 @@ class _LooksPageState extends State<_LooksPage> {
             if (place.plain != null) null,
             ...GlowStyle.values,
           ])
-            _Tile(
+            LookTile(
               id: 'corsair_look_glow_${style?.name ?? 'plain'}',
               label: '${place.label} border: ${style?.label ?? place.plain}',
               text: style?.label ?? place.plain!,
@@ -791,7 +777,7 @@ class _LooksPageState extends State<_LooksPage> {
       required Widget child,
       required VoidCallback? onPressed,
       bool? isChosen,
-    }) => _Tile(
+    }) => LookTile(
       id: 'corsair_look_${kind.name}_$id',
       label: '$what: $label',
       text: label,
@@ -900,71 +886,6 @@ class _LooksPageState extends State<_LooksPage> {
           ],
         ),
     ];
-  }
-}
-
-/// A small picture to choose, with its name below it.
-class const _Tile({
-  required final String id,
-  required final String label,
-  required final String text,
-  required final Size size,
-  required final bool? isChosen,
-  required final VoidCallback? onPressed,
-  required final Widget child,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final isChosen = this.isChosen ?? false;
-    final corners = BorderRadius.circular(8);
-    // The name belongs to the control.
-    return MergeSemantics(
-      child: Semantics(
-        identifier: id,
-        label: label,
-        child: RealmPressable(
-          key: ValueKey(id),
-          onPressed: onPressed,
-          selected: this.isChosen,
-          corners: corners,
-          child: ExcludeSemantics(
-            child: SizedBox(
-              width: math.max(size.width, 72),
-              child: Column(
-                spacing: 4,
-                children: [
-                  Container(
-                    width: size.width,
-                    height: size.height,
-                    clipBehavior: .antiAlias,
-                    decoration: BoxDecoration(borderRadius: corners),
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: corners,
-                      border: Border.all(
-                        color: isChosen ? colors.brand : colors.lineStrong,
-                        width: isChosen ? 3 : 1,
-                      ),
-                    ),
-                    child: child,
-                  ),
-                  Text(
-                    text,
-                    textAlign: .center,
-                    maxLines: 2,
-                    overflow: .ellipsis,
-                    style: context.texts.small.copyWith(
-                      color: isChosen ? colors.brand : colors.ink,
-                      fontWeight: isChosen ? .w700 : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

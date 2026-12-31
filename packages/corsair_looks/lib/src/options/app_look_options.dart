@@ -2,8 +2,8 @@ import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'player_look.dart';
-import 'player_looks.dart';
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 
 /// Lets the player choose the colors of the whole app.
 class const AppLookOptions({required final PlayerLooks looks, super.key})

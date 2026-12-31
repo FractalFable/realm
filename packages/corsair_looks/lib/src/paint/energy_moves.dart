@@ -4,10 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../look/player_look.dart';
-import '../table_changes.dart';
 import 'band_mesh.dart';
 import 'edge_shapes.dart';
 import 'energy_pool_art.dart';
+import 'table_place.dart';
 
 /// Where the things are that an [EnergyMove] is about.
 @immutable

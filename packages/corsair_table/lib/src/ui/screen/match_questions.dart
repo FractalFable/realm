@@ -1,11 +1,11 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../cubit/table_state.dart';
 import '../card_buttons.dart';
 import '../card_picker.dart';
-import '../edge_shapes.dart';
 
 TableLegalHints hintsOf(TableActive active, CardCatalog catalog) =>
     active.legalHints ??

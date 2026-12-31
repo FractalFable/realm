@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
 import 'card_picture_store.dart';
 import 'picture_files.dart';
-import 'player_look.dart';
-import 'player_looks.dart';
 
 /// The player's own pictures for cards. The pictures that come with the cards
 /// stay as they are, and show again when an own one is removed. Nobody else gets

@@ -6,8 +6,8 @@ import 'package:corsair_protocol/corsair_protocol.dart'
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
+import '../pictures/picture_files.dart';
 import 'match_look.dart';
-import 'picture_files.dart';
 import 'player_look.dart';
 
 /// A picture of the player, for the playmat or the sleeves, and which part of it

@@ -4,7 +4,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 
-import '../cubit/table_state.dart';
 import 'player_look.dart';
 
 /// What the players of an online match see of each other's looks.
@@ -82,25 +81,41 @@ extension SharedLook on PlayerLook {
   };
 }
 
-/// Gives each side of [table] the look of its Leader or, if people play against
+/// The name of the picture [id] of the player in [seat].
+String lookPictureKey(PlayerSeat seat, String id) => '${seat.name}/$id';
+
+/// Gives each side of a table the look of its Leader or, if people play against
 /// each other, of whoever plays it. Goes around the table, and dialogs of the table take it
 /// with them. The settings do not, because they show what the player chose.
 class const TableLookScope({
-  required final TableActive table,
+  /// The player at the bottom.
+  required final PlayerSeat bottomSeat,
+
+  /// The printed cards of the Leaders.
+  required final String bottomLeader,
+  required final String topLeader,
+
+  /// The seat of whoever uses the app, or `null` if they only watch.
+  required final PlayerSeat? ownSeat,
+
+  /// What people who play against each other see of their looks, or `null` if they
+  /// do not.
+  required final Map<PlayerSeat, MatchLook>? looks,
+
+  /// The pictures in [looks] that have come so far, by [lookPictureKey].
+  required final Map<String, Uint8List> pictures,
   required super.child,
   super.key,
 }) extends InheritedTheme {
   /// What of [chosen] shows at the table around [context].
   static PlayerLook lookAt(BuildContext context, PlayerLook chosen) {
-    final table = context
-        .dependOnInheritedWidgetOfExactType<TableLookScope>()
-        ?.table;
-    final looks = table?.looks;
+    final table = context.dependOnInheritedWidgetOfExactType<TableLookScope>();
     if (table == null) return chosen;
+    final TableLookScope(:looks, :bottomSeat) = table;
     if (looks == null) {
-      final top = table.topBoard.leader.cardId;
+      final top = table.topLeader;
       final look = chosen
-          .playing(table.bottomBoard.leader.cardId, isMine: true)
+          .playing(table.bottomLeader, isMine: true)
           .playing(top, isMine: false);
       // One playmat below both sides would cover that of the other Leader.
       return look.leaders.containsKey(PlayerLook.leaderNumber(top))
@@ -112,32 +127,39 @@ class const TableLookScope({
         ? look
               .withSideLook(chosen.sideLook(isMine: true), isMine: isMine)
               .playing(
-                table.projectedState.boardOf(seat).leader.cardId,
+                seat == bottomSeat ? table.bottomLeader : table.topLeader,
                 isMine: isMine,
               )
         : look.withOther(
             looks[seat] ?? const MatchLook(),
             isMine: isMine,
-            fileOf: (id) => table.lookPictures[lookPictureKey(seat, id)],
+            fileOf: (id) => table.pictures[lookPictureKey(seat, id)],
           );
-    final bottom = give(chosen, table.bottomSeat, isMine: true);
+    final bottom = give(chosen, bottomSeat, isMine: true);
     return give(
       bottom,
-      table.topSeat,
+      bottomSeat.opponent,
       isMine: false,
     ).copyWith(isOneMat: false); // It would cover that of the other player.
   }
 
   @override
   bool updateShouldNotify(TableLookScope old) =>
-      old.table.looks != table.looks ||
-      old.table.lookPictures != table.lookPictures ||
-      old.table.ownSeat != table.ownSeat ||
-      old.table.bottomSeat != table.bottomSeat ||
-      old.table.bottomBoard.leader.cardId != table.bottomBoard.leader.cardId ||
-      old.table.topBoard.leader.cardId != table.topBoard.leader.cardId;
+      old.looks != looks ||
+      old.pictures != pictures ||
+      old.ownSeat != ownSeat ||
+      old.bottomSeat != bottomSeat ||
+      old.bottomLeader != bottomLeader ||
+      old.topLeader != topLeader;
 
   @override
-  Widget wrap(BuildContext context, Widget child) =>
-      TableLookScope(table: table, child: child);
+  Widget wrap(BuildContext context, Widget child) => TableLookScope(
+    bottomSeat: bottomSeat,
+    bottomLeader: bottomLeader,
+    topLeader: topLeader,
+    ownSeat: ownSeat,
+    looks: looks,
+    pictures: pictures,
+    child: child,
+  );
 }

@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+import '../look/player_look.dart';
 import 'picture_files.dart';
-import 'player_look.dart';
 
 /// The way to `windows/runner/picture_picker.cpp` or
 /// `macos/Runner/PicturePicker.swift` of the app.

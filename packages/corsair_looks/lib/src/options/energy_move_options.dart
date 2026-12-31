@@ -1,11 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../table_changes.dart';
-import '../ui/energy_moves.dart';
-import '../ui/energy_pool_art.dart';
-import 'player_look.dart';
-import 'player_looks.dart';
+import '../look/player_look.dart';
+import '../look/player_looks.dart';
+import '../paint/energy_moves.dart';
+import '../paint/energy_pool_art.dart';
+import '../paint/table_place.dart';
+import 'look_tile.dart';
 
 /// Lets the player choose what is seen when Energy is gained or returned.
 class const EnergyMoveOptions({
@@ -59,8 +60,6 @@ class const _Choice({
 }
 
 class _ChoiceState extends State<_Choice> with SingleTickerProviderStateMixin {
-  static const _size = Size(172, 117);
-
   /// The gain, and then the return.
   late final _show = AnimationController(
     vsync: this,
@@ -81,56 +80,22 @@ class _ChoiceState extends State<_Choice> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final id = 'corsair_energy_moves_${widget.style.name}';
-    final corners = BorderRadius.circular(8);
-    return Semantics(
-      identifier: id,
-      child: RealmPressable(
-        key: ValueKey(id),
-        onPressed: _press,
-        selected: widget.isChosen,
-        corners: corners,
-        child: SizedBox(
-          width: _size.width,
-          child: Column(
-            spacing: 4,
-            children: [
-              Container(
-                height: _size.height,
-                width: _size.width,
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: corners,
-                  border: Border.all(
-                    color: widget.isChosen ? colors.brand : colors.lineStrong,
-                    width: widget.isChosen ? 3 : 1,
-                  ),
-                ),
-                child: ClipRRect(
-                  borderRadius: corners,
-                  child: AnimatedBuilder(
-                    animation: _show,
-                    builder: (context, _) => CustomPaint(
-                      painter: _SamplePainter(
-                        style: widget.style,
-                        giving: widget.giving,
-                        label: widget.label,
-                        ground: colors.sunken,
-                        place: colors.lineStrong.withValues(alpha: 0.4),
-                        progress: _show.isAnimating ? _show.value : null,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Text(
-                widget.style.label,
-                textAlign: .center,
-                style: context.texts.small.copyWith(
-                  color: widget.isChosen ? colors.brand : colors.ink,
-                  fontWeight: widget.isChosen ? .w700 : null,
-                ),
-              ),
-            ],
+    return LookTile(
+      id: 'corsair_energy_moves_${widget.style.name}',
+      text: widget.style.label,
+      size: const Size(172, 117),
+      isChosen: widget.isChosen,
+      onPressed: _press,
+      child: AnimatedBuilder(
+        animation: _show,
+        builder: (context, _) => CustomPaint(
+          painter: _SamplePainter(
+            style: widget.style,
+            giving: widget.giving,
+            label: widget.label,
+            ground: colors.sunken,
+            place: colors.lineStrong.withValues(alpha: 0.4),
+            progress: _show.isAnimating ? _show.value : null,
           ),
         ),
       ),

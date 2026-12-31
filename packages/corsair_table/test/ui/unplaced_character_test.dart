@@ -1,5 +1,5 @@
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_table/src/look/moment_look.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/src/table_changes.dart';
 import 'package:corsair_table/src/ui/moment_events.dart';
 import 'package:flutter_test/flutter_test.dart';
