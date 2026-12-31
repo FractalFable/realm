@@ -82,7 +82,7 @@ class DeckPanel extends StatelessWidget {
 
     return DeckHighlighter(
       cards: [for (final entry in entries) catalog[entry.cardId]],
-      deck: state.activeDeckId,
+      deck: state.opening,
       child: ListView(
         key: const ValueKey('corsair_decks_deck_panel'),
         padding: const .fromLTRB(16, 12, 16, 24),

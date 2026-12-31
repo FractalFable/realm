@@ -686,4 +686,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(bright(), all);
   });
+
+  testWidgets('a kept highlight stays when the deck is saved, not for the '
+      'next new deck', (tester) async {
+    final cubit = await pumpBuilder(tester, size: const Size(1920, 1400));
+    bool isAnyDim() => tester
+        .widgetList<AnimatedOpacity>(
+          find.descendant(
+            of: find.byType(HighlightedCard),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .any((fade) => fade.opacity == 0.25);
+    final starter = newDeckChoices(catalog).first;
+    cubit.createNewDeck(starter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_counter_1000')));
+    await tester.pumpAndSettle();
+    expect(isAnyDim(), isTrue);
+    expect(await cubit.saveActiveDeck(), isTrue);
+    await tester.pumpAndSettle();
+    expect(isAnyDim(), isTrue);
+
+    cubit.createNewDeck(starter);
+    await tester.pumpAndSettle();
+    expect(isAnyDim(), isFalse);
+    await tester.tap(find.byKey(const ValueKey('corsair_decks_counter_1000')));
+    await tester.pumpAndSettle();
+    expect(isAnyDim(), isTrue);
+    cubit.createNewDeck(newDeckChoices(catalog).last);
+    await tester.pumpAndSettle();
+    expect(isAnyDim(), isFalse);
+  });
 }
