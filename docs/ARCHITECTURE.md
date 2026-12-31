@@ -120,6 +120,7 @@ packages/realm_crypto                   (pure Dart AEAD and key derivation, app-
 packages/realm_web_push                 (Dart servers: notifications to browsers, app-neutral, Tier 4)
 packages/realm_llm                      (language models of any service, for servers and browsers, app-neutral, Tier 4)
 packages/realm_build_version            (build tool: tells an app which commit it is from, app-neutral)
+packages/realm_installed_app            (installed Windows app that updates itself from its server, app-neutral)
 packages/realm_web_worker               (build tool: compiles Dart for web workers, app-neutral)
 ```
 
@@ -141,6 +142,7 @@ packages/realm_web_worker               (build tool: compiles Dart for web worke
 | `realm_web_push` | Web Push for servers: message encryption (RFC 8291), the sender's key (VAPID), and the client for push services (Tier 4) | `pointycastle` (pure Dart P-256; `cryptography` has none), `meta` | Flutter, DB access, any app's packages |
 | `realm_llm` | Clients for language models: Anthropic's API, and OpenAI's Chat Completions API that most others and local programs have too (Tier 4) | `http`, `realm_core` (`ServiceKey`), `meta` | Flutter, `dart:io`, prompts, storing keys, any app's packages |
 | `realm_build_version` | Asset transformer that puts the commit an app is built from into the app | None | Flutter, any app's packages |
+| `realm_installed_app` | Finds out whether a launcher installed the app, gets signed updates from its server, and makes and signs them (`bin/release.dart`) | `crypto`, `cryptography`, `http`, `meta` | Flutter, any app's packages |
 | `realm_web_worker` | Asset transformer that compiles a Dart program for a web worker while Flutter builds the app | None | Flutter, any app's packages |
 | `realm_a2ui` | Optional generative UI ([A2UI](A2UI.md)) | `realm_core`, `realm_ui`, `a2ui_*` | Required by any non-AI core feature, any app's packages |
 
