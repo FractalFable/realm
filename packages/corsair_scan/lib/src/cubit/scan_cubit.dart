@@ -83,9 +83,12 @@ class ScanCubit extends Cubit<ScanState> {
         Ok() =>
           'No cards were found in this picture. With these cards, only lists '
               'with card numbers or names can be read.',
+        Err(error: ApiError(code: .unauthorized)) =>
+          'No list was found in this picture. Sign in to read pictures of '
+              'cards, too.',
         Err() =>
           'No list was found in this picture, and pictures of cards cannot be '
-              'read right now, because the server did not answer.',
+              'read right now, because the server did not send what that takes.',
       });
     }
     emit(ScanReady(picture: picture, deck: ScannedDeck.from(cards, catalog)));

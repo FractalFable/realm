@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_vision/corsair_vision.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
 /// Gets the file at an address with what the server wants to know about the
@@ -39,7 +40,11 @@ final class ServerCardPrints(final FetchFile _fetch)
       return Ok(prints);
     }
     final result = await _fetch(url);
-    if (result case Ok(value: final prints?)) _last = (url, prints);
+    if (result case Ok(value: final prints?)) {
+      // Such as a page that says that there is no such file.
+      if (!CardPrints.canRead(prints)) return const Ok(null);
+      _last = (url, prints);
+    }
     return result;
   }
 }

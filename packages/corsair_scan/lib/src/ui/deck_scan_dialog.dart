@@ -371,6 +371,8 @@ class const _Cards({
         ),
         Text(
           switch (unclear) {
+            0 when deck.leader == null =>
+              'No $leaderName was found. Please choose one.',
             0 when isFull => 'Everything was easy to read.',
             0 when deck.size > maxDeckSize =>
               'These are too many cards. Compare them with the picture.',

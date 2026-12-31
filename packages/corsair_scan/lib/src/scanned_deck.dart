@@ -134,10 +134,10 @@ class ScannedDeck {
   /// How many cards the deck has beside its Leader.
   int get size => cards.fold(0, (sum, card) => sum + card.copies);
 
-  /// How many cards the player should look at.
+  /// How many of the cards that are there the player should look at.
   int get unclear =>
       cards.where((card) => card.isUnclear).length +
-      (leader?.isUnclear ?? true ? 1 : 0);
+      (leader?.isUnclear ?? false ? 1 : 0);
 
   /// This deck with another [leader].
   ScannedDeck withLeader(ScannedCard leader) =>

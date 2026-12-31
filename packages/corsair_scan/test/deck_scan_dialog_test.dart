@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_scan/corsair_scan.dart';
+import 'package:corsair_scan/src/reading/start_scan.dart';
 import 'package:corsair_vision/corsair_vision.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -100,6 +101,16 @@ void main() {
     scans.started.single.answer.complete(cards);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('says that the Leader is missing', (tester) async {
+    await open(tester);
+    await read(tester, [readCard(first.cardId)]);
+    expect(
+      find.text('No Leader was found. Please choose one.'),
+      findsOneWidget,
+    );
+    expect(key('choose_leader'), findsOneWidget);
+  });
 
   final cards = [
     readCard(leaderId, copies: 1),
@@ -329,14 +340,16 @@ void main() {
         final codec = await ui.instantiateImageCodec(file);
         final image = (await codec.getNextFrame()).image;
         final pixels = await image.toByteData(format: .rawStraightRgba);
-        return ScanJob(
-          width: image.width,
-          height: image.height,
-          rgba: Uint8List.sublistView(pixels!),
-          cards: ScanJob.cardsAsText(catalog),
-          deckSize: 50,
-          prints: null,
-        ).run();
+        return await startScan(
+          ScanJob(
+            width: image.width,
+            height: image.height,
+            rgba: Uint8List.sublistView(pixels!),
+            cards: ScanJob.cardsAsText(catalog),
+            deckSize: 50,
+            prints: null,
+          ),
+        ).cards;
       });
       expect(
         {for (final card in read!) card.cardId: card.copies},

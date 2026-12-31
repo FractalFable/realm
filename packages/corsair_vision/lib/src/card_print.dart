@@ -105,21 +105,30 @@ class CardPrints {
 
   /// Reads what [toBytes] wrote, or throws a [FormatException].
   factory CardPrints.fromBytes(Uint8List bytes) {
-    final head = bytes.indexOf(10);
-    if (head < 0) throw const FormatException('These are no card prints.');
-    final ids = switch (utf8
-        .decode(bytes.sublist(0, head), allowMalformed: true)
-        .split(' ')) {
-      [_format, ...final ids] => ids,
-      _ => throw const FormatException('These are no card prints we know.'),
-    };
-    if (bytes.length != head + 1 + ids.length * printLength) {
-      throw const FormatException('Some card prints are missing.');
-    }
+    final ids = _idsIn(bytes);
+    if (ids == null) throw const FormatException('These are no card prints.');
     return CardPrints._(
       ids,
-      Int8List.fromList(Int8List.sublistView(bytes, head + 1)),
+      Int8List.fromList(
+        Int8List.sublistView(bytes, bytes.length - ids.length * printLength),
+      ),
     );
+  }
+
+  /// Whether [CardPrints.fromBytes] can read [bytes]. This is quick.
+  static bool canRead(Uint8List bytes) => _idsIn(bytes) != null;
+
+  static List<String>? _idsIn(Uint8List bytes) {
+    final head = bytes.indexOf(10);
+    if (head < 0) return null;
+    return switch (utf8
+        .decode(bytes.sublist(0, head), allowMalformed: true)
+        .split(' ')) {
+      [_format, ...final ids]
+          when bytes.length == head + 1 + ids.length * printLength =>
+        ids,
+      _ => null,
+    };
   }
 
   /// Changes whenever [Printer] sees something else.

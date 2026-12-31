@@ -72,7 +72,8 @@ void main() {
     ]);
     ScannedDeck view() => (cubit.state as ScanReady).deck;
     List<String> ids() => [for (final card in view().cards) card.cardId];
-    expect(view().unclear, 2, reason: 'the Leader is missing, too');
+    expect(view().unclear, 1);
+    expect(view().leader, isNull);
     expect(view().toDeckList(catalog), isNull);
     // What was unclear comes first, and stays there.
     expect(ids(), [second.cardId, first.cardId]);
@@ -139,7 +140,9 @@ void main() {
     expect(await problem(), contains('Sharp and straight'));
     expect(scans.started.last.job.prints, hasLength(3));
     prints.prints = Err(ApiError(code: .networkError, message: 'Gone.'));
-    expect(await problem(), contains('did not answer'));
+    expect(await problem(), contains('the server did not send'));
+    prints.prints = Err(ApiError(code: .unauthorized, message: 'Who?'));
+    expect(await problem(), contains('Sign in'));
     await cubit.read(Uint8List.fromList([1, 2, 3]));
     expect((cubit.state as ScanWaiting).problem, contains('not a picture'));
     await cubit.read(null);

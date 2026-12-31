@@ -84,11 +84,11 @@ run_tests() {
     [[ "${dir%/}" != "$ALONE" && "$before" != "$ALONE" ]] || slots=1
     while [[ "$(jobs -rp | wc -l)" -ge "$slots" ]]; do sleep 0.2; done
     before="${dir%/}"
-    { run_tests_in "$dir"; touch "$passed/$(basename "$dir")"; } &
+    { run_tests_in "$dir"; touch "$passed/${dir//\//_}"; } &
   done
   wait
   for dir in "$@"; do
-    [[ -e "$passed/$(basename "$dir")" ]] || { echo "FAILED: the tests in $dir" >&2; failed=1; }
+    [[ -e "$passed/${dir//\//_}" ]] || { echo "FAILED: the tests in $dir" >&2; failed=1; }
   done
   rm -r "$passed"
   return "$failed"
