@@ -149,6 +149,99 @@ void main() {
     }
   }
 
+  for (final style in MomentStyle.values.skip(1)) {
+    for (final by in PlayerSeat.values) {
+      testWidgets('Energy of ${by.name} never brings an old power back, '
+          '${style.name}', (tester) async {
+        final (before, after) = stepWith(.energy, by: by);
+        final now = projectGameState(after, .p1);
+        final was = projectGameState(before, .p1);
+        final card = now
+            .cardsInPlay(by)
+            .firstWhere(
+              (card) =>
+                  card.attachedEnergy >
+                  (was.findInPlay(card.instanceId)?.$2.attachedEnergy ?? 99),
+            );
+        await show(tester, before, style: style);
+        await emit(tester, after);
+        expect(find.byType(MomentShow), findsOneWidget);
+        for (var i = 0; i < 100; i++) {
+          expect(
+            {
+              for (final tile in tester.widgetList<BoardCardTile>(
+                find.byType(BoardCardTile),
+              ))
+                if (tile.instance?.instanceId == card.instanceId)
+                  tile.effectivePower,
+            },
+            {now.effectivePower(by, card, momentCatalog)},
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pumpAndSettle();
+      });
+    }
+  }
+
+  testWidgets(
+    'more Energy during the show of the first never takes power away',
+    (tester) async {
+      final (before, after) = stepWith(.energy, by: .p2);
+      final was = projectGameState(before, .p1);
+      final card = projectGameState(after, .p1)
+          .cardsInPlay(.p2)
+          .firstWhere(
+            (card) =>
+                card.attachedEnergy >
+                (was.findInPlay(card.instanceId)?.$2.attachedEnergy ?? 99),
+          );
+      CardInstance more(CardInstance other) =>
+          other.instanceId == card.instanceId
+          ? other.copyWith(attachedEnergy: card.attachedEnergy + 1)
+          : other;
+      final last = after
+          .withBoard(
+            .p2,
+            after.p2.copyWith(
+              leader: more(after.p2.leader),
+              characters: [
+                for (final other in after.p2.characters) more(other),
+              ],
+            ),
+          )
+          .copyWith(sequence: after.sequence + 1);
+      for (final style in MomentStyle.values.skip(1)) {
+        await show(tester, before, style: style);
+        var least = 0;
+        Future<void> watch(int frames, int energy) async {
+          for (var i = 0; i < frames; i++) {
+            for (final tile in tester.widgetList<BoardCardTile>(
+              find.byType(BoardCardTile),
+            )) {
+              if (tile.instance?.instanceId != card.instanceId) continue;
+              // The first show ends when the second one is there.
+              expect(
+                tile.instance!.attachedEnergy,
+                greaterThanOrEqualTo(least),
+              );
+            }
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          least = energy;
+        }
+
+        least = card.attachedEnergy;
+        await emit(tester, after);
+        await watch(8, card.attachedEnergy + 1);
+        await emit(tester, last);
+        expect(find.byType(MomentShow), findsOneWidget);
+        await watch(100, card.attachedEnergy + 1);
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
   testWidgets('a played card comes from the hand', (tester) async {
     final (before, after) = stepWith(.play, by: .p1);
     await show(tester, before);

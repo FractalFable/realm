@@ -6,6 +6,7 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/energy_gauge.dart';
 import 'package:corsair_table/src/ui/energy_pool.dart';
 import 'package:corsair_table/src/ui/energy_pool_art.dart';
+import 'package:corsair_table/src/ui/moment_show.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/gestures.dart';
@@ -41,6 +42,9 @@ final class _Heard implements SoundOutput {
     double pitch = 1,
   }) => all.add((sound, pitch));
 }
+
+/// How a player gives Energy.
+enum _Way { click, all, wheel, drag }
 
 void main() {
   final catalog = buildStarterCatalog();
@@ -839,6 +843,15 @@ void main() {
     return (tile.effectivePower!, tile.instance!.attachedEnergy);
   }
 
+  /// The same for everything that shows the card.
+  Set<(int?, int)> allOf(WidgetTester tester, String id) => {
+    for (final tile in tester.widgetList<BoardCardTile>(
+      find.byType(BoardCardTile),
+    ))
+      if (tile.instance case final card? when card.instanceId == id)
+        (tile.effectivePower, card.attachedEnergy),
+  };
+
   /// The match says that the own [id] has got [amount], of 5.
   void gave(String id, int amount, {PlayerSeat seat = .p1}) {
     final now = withEnergy(5 - amount, sequence: 41, of: seat);
@@ -1068,6 +1081,90 @@ void main() {
       expect((held(tester), inPool(tester)), (0, before - i));
     }
   });
+
+  for (final style in MomentStyle.values) {
+    for (final way in _Way.values) {
+      testWidgets('on the device, a gift by ${way.name} never shows the old '
+          'power again, ${style.name}', (tester) async {
+        final local = TableCubit(catalog: catalog);
+        addTearDown(local.close);
+        await local.startGoldfish(playerDeck: buildStarterDeck(.red));
+        await local.submitAction(const ChooseTurnOrderAction(goFirst: true));
+        await local.submitAction(const MulliganAction(keepHand: true));
+        await local.endTurn();
+        final board = (local.state as TableActive).bottomBoard;
+        final id = board.leader.instanceId;
+        final looks = PlayerLooks(MemoryAppStorage())
+          ..look = PlayerLook(energyGiving: way == .drag ? .button : .boom)
+              .withMoments(CardMoment.values, style);
+        addTearDown(looks.dispose);
+        await tester.binding.setSurfaceSize(const Size(1920, 945));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          LookScope(
+            looks: looks,
+            child: RealmApp(
+              title: 'Example Realm',
+              branding: AppBranding(
+                name: 'Example Venue',
+                primaryColorArgb: 0xFF00695C,
+              ),
+              home: BlocProvider.value(
+                value: local,
+                child: const GameTableScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final (power, _) = onCard(tester, id);
+        final card = tester.getRect(_key('corsair_card_$id'));
+        final mouse = await mouseAt(tester, Offset.zero);
+        switch (way) {
+          case .click:
+            await tester.tap(_pool);
+            await tester.tap(_pool);
+          case .all:
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+          case .wheel:
+            await mouse.moveTo(card.center);
+            for (var i = 0; i < 2; i++) {
+              await tester.sendEventToBinding(
+                PointerScrollEvent(
+                  position: card.center,
+                  scrollDelta: const Offset(0, -100),
+                ),
+              );
+            }
+          case .drag:
+            await mouse.moveTo(tester.getCenter(_key('corsair_attach_energy')));
+            await mouse.down(tester.getCenter(_key('corsair_attach_energy')));
+            await mouse.moveTo(card.topCenter + const Offset(0, 9));
+            await tester.pump();
+            await mouse.moveTo(card.topCenter + const Offset(0, 6));
+        }
+        await tester.pumpAndSettle();
+        if (way != .drag) {
+          await mouse.moveTo(card.center);
+          await tester.pumpAndSettle();
+          await mouse.down(card.center);
+        }
+        await mouse.up();
+        final got = way == .click || way == .wheel ? 2 : board.activeEnergy;
+        var hasShow = false;
+        for (var i = 0; i < 120; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(EnergyResult), findsNothing);
+          expect(find.byType(EnergyFill), findsNothing);
+          // Also those that an animation draws on top of the table.
+          expect(allOf(tester, id), {(power + 1000 * got, got)});
+          hasShow |= find.byType(MomentShow).evaluate().isNotEmpty;
+        }
+        expect(hasShow, style != .plain);
+        await tester.pumpAndSettle();
+      });
+    }
+  }
 
   testWidgets('it ends when the match goes on by itself', (tester) async {
     await show(tester, 5);
