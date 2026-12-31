@@ -1,0 +1,29 @@
+name: corsair_music
+description: "Background music for Corsair: a player that goes on from page to page, and the player's own songs."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  corsair_art: ^0.1.0
+  flutter:
+    sdk: flutter
+  meta: ^1.17.0
+  realm_client: ^0.1.0
+  realm_ui: ^0.1.0
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_core: ^0.1.0
+  realm_lints: ^0.1.0
+
+flutter:
+  assets:
+    - music/
