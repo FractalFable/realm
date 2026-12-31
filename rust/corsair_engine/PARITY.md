@@ -24,8 +24,10 @@ before the owner has seen the proof and said so.
 
 - The spot on which a Character lies (`PlayerBoardState.characterSpots` and
   `PlayCardAction.spot`) is only for the eye, and no rule goes by it. So
-  `dumpState` leaves it out, and Rust does not have it. Before Rust runs a
-  match that somebody sees, it needs it.
+  `dumpState` leaves it out, and Rust does not have it. The same is true of
+  the question for it after an effect (`GameState.unplaced`,
+  `ChooseOptionPrompt.spots`), which only `GameState.choosers` get. Before Rust
+  runs a match that somebody sees, it needs both.
 
 ## How they are compared
 

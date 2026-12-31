@@ -262,8 +262,11 @@ _Status _statusOf(
       card: hasRoundButton ? _askingCard(active, catalog, asked) : null,
       colors: _askingCard(active, catalog, asked)?.colors,
       tone: .asked,
-      buttons:
-          hasRoundButton && asked is ConfirmAbilityPrompt && asked.canRefuseAny
+      buttons: hasRoundButton && _placedIn(active) != null
+          ? const []
+          : hasRoundButton &&
+                asked is ConfirmAbilityPrompt &&
+                asked.canRefuseAny
           ? buttons.sublist(1)
           : buttons,
     );
@@ -466,6 +469,21 @@ CardDefinition? _askingCard(
             id: 'corsair_use_ability',
             label: 'Activate',
             action: const ConfirmAbilityAction(use: true),
+          ),
+        ],
+      );
+    case ChooseOptionPrompt(:final targetId?, spots: _?):
+      final card = _cardIn(active.projectedState, targetId);
+      return (
+        card == null
+            ? 'Choose a place'
+            : 'Choose a place for ${catalog.require(card.cardId).nameWithId}',
+        [
+          _actionButton(
+            context,
+            id: 'corsair_keep_spot',
+            label: _keepSpot,
+            action: _keptSpot(prompt),
           ),
         ],
       );

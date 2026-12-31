@@ -146,6 +146,7 @@ class MatchReviewer {
     for (var i = 0; i + 1 < _states.length; i++)
       if (_actions[i].actor == seat &&
           _states[i].pendingPrompt is! ChooseTurnOrderPrompt &&
+          !asksForSpot(_states[i].pendingPrompt) &&
           _engine.legalActions(_states[i], seat).length > 1)
         i,
   ];

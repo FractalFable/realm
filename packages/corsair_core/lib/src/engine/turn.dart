@@ -115,12 +115,17 @@ extension _Turn on GameEngine {
         );
       }
       if (next.pendingPrompt case final prompt?) {
-        final isOnlyOrder =
-            prompt is ConfirmAbilityPrompt && prompt.others.isNotEmpty;
+        final isOnlyOrder = switch (prompt) {
+          ConfirmAbilityPrompt(:final others) => others.isNotEmpty,
+          ChooseOptionPrompt(:final spots) => spots != null,
+          _ => false,
+        };
         return _withSteps(next, isOnlyOrder ? steps : 0);
       }
       next = _writer.catchUp(next);
-      if (next.pendingRemovals.isNotEmpty) {
+      if (next.unplaced.isNotEmpty) {
+        next = _askForSpot(next);
+      } else if (next.pendingRemovals.isNotEmpty) {
         next = _resolveRemoval(next);
       } else if (next.pendingTriggers.isNotEmpty) {
         next = ++steps < _maxSteps

@@ -87,6 +87,12 @@ PendingPrompt? _askedOf(TableActive active) =>
       _ => null,
     };
 
+/// The question where a Character goes that an effect has just played.
+ChooseOptionPrompt? _placedIn(TableActive active) => switch (_askedOf(active)) {
+  final ChooseOptionPrompt prompt when prompt.spots != null => prompt,
+  _ => null,
+};
+
 /// The question that is answered by tapping cards on the table or in the hand.
 SelectTargetsPrompt? _tapped(TableActive active) => switch (_askedOf(active)) {
   final SelectTargetsPrompt prompt
@@ -469,8 +475,23 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     return true;
   }
 
+  /// Puts the Character that the match asks about on [spot].
+  void _place(ChooseOptionPrompt placed, int spot) {
+    final index = placed.spots!.indexOf(spot);
+    if (index < 0 || _isPaused) return;
+    unawaited(
+      context.read<TableCubit>().submitAction(
+        ChooseOptionAction(index, spot: spot),
+      ),
+    );
+    _pauseTaps();
+  }
+
   /// Plays the chosen card of the hand to [spot].
   void _playTo(int spot) {
+    if (_placedIn(widget.active) case final placed?) {
+      return _place(placed, spot);
+    }
     final card = widget.active.selectedHandInstanceId;
     if (card != null && !_isPaused) _play(card, spot: spot);
   }
@@ -710,6 +731,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         hasEdges &&
         switch (_askedOf(active)) {
           ConfirmAbilityPrompt(others: []) => true,
+          ChooseOptionPrompt(spots: _?) => true,
           ChooseOptionPrompt(:final labels) => _TableEdges.fitsOnLine(
             labels,
             room.width - besides,
@@ -1507,7 +1529,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
           key: key,
           card: catalog.require(trigger.sourceCardId),
         ),
-      ChooseOptionPrompt(:final sourceInstanceId, :final abilityId)
+      ChooseOptionPrompt(:final sourceInstanceId, :final abilityId, spots: null)
           when !isRoomy =>
         switch (_cardIn(active.projectedState, sourceInstanceId)) {
           final card? => _question(
@@ -1679,6 +1701,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     }
     // Where a picker has all candidates, only it keeps what is chosen.
     final asked = _askedOf(active);
+    if (_placedIn(active) case final placed?) {
+      final board = active.bottomBoard;
+      final index = board.characters.indexWhere(
+        (card) => card.instanceId == instanceId,
+      );
+      if (index >= 0) _place(placed, board.characterSpots[index]);
+      return;
+    }
     if (asked is SelectTargetsPrompt && _tapped(active) == null) return;
     if (asked case final SelectTargetsPrompt prompt
         when prompt.maxTargets > 1) {
@@ -1962,7 +1992,8 @@ class _BoardZoneSection extends StatelessWidget {
   final ValueChanged<String> onDropAttack;
   final ValueChanged<String> onBoardTap;
 
-  /// The player taps a free place, while a Character of the hand is chosen.
+  /// The player taps a free place, while a Character of the hand is chosen or
+  /// the match asks where one goes.
   final ValueChanged<int> onSpotTap;
 
   /// How the player looks at the cards of a trash.
@@ -2052,16 +2083,20 @@ class _BoardZoneSection extends StatelessWidget {
     // Each free place can be chosen for a Character of the hand.
     final canPlace = isBottom && !isFull && _isCharacterChosen;
     final choosesSpot = canPlace || played == .character && !isFull;
+    // Or for one that an effect has just played.
+    final askedSpots = isBottom ? _placedIn(active)?.spots : null;
+    bool isOffered(int spot) => askedSpots?.contains(spot) ?? choosesSpot;
     Widget place(
       CardInstance? card,
       String name,
       String label,
       IconData icon, {
-      bool isSpot = false,
+      int? spot,
       VoidCallback? onPlace,
     }) => _LandingMark(
       name: '${seat.name}_$name',
-      isShown: name == landing || isSpot && choosesSpot && card == null,
+      isShown:
+          name == landing || spot != null && card == null && isOffered(spot),
       isOver: name == landing && drag.isOverTable,
       child: _ZoneSlotSwitcher(
         size: Size(metrics.cardWidth, metrics.cardHeight),
@@ -2100,8 +2135,10 @@ class _BoardZoneSection extends StatelessWidget {
             'char_$i',
             '${words.character} ${i + 1}',
             RealmIcons.user,
-            isSpot: true,
-            onPlace: canPlace ? () => onSpotTap(i) : null,
+            spot: i,
+            onPlace: canPlace || (askedSpots?.contains(i) ?? false)
+                ? () => onSpotTap(i)
+                : null,
           ),
         ),
     ];
@@ -2996,6 +3033,7 @@ Set<String> _answersOn(
       :final sourceInstanceId,
       :final targetId,
       :final labels,
+      spots: null,
     ) =>
       {targetId ?? sourceInstanceId: labels},
     _ => const <String, List<String>>{},
@@ -3008,6 +3046,15 @@ Set<String> _answersOn(
       ? labels.keys.toSet()
       : const {};
 }
+
+/// Leaves a Character where an effect has put it.
+const _keepSpot = 'Keep Here';
+
+/// The answer for that: where it is now comes last.
+ChooseOptionAction _keptSpot(ChooseOptionPrompt placed) => ChooseOptionAction(
+  placed.labels.length - 1,
+  spot: placed.spots?.lastOrNull,
+);
 
 const _whichFirst = 'Which ability goes first?';
 

@@ -202,6 +202,77 @@ void main() {
     }
   }
 
+  for (final size in const [Size(1920, 945), Size(390, 844), Size(844, 390)]) {
+    for (final viewer in PlayerSeat.values) {
+      testWidgets('asks ${viewer.name} for the place of a Character that an '
+          'effect played at $size', (tester) async {
+        final own = start.boardOf(viewer);
+        final (first, played) = (own.deck.first, own.deck[1]);
+        final board = own.copyWith(characters: [first, played]);
+        final asked = main.copyWith(
+          // Also in the turn of the opponent, as after a trigger.
+          activePlayer: .p2,
+          p1: viewer == .p1 ? board : null,
+          p2: viewer == .p2 ? board : null,
+          pendingPrompt: ChooseOptionPrompt(
+            player: viewer,
+            controller: viewer,
+            sourceInstanceId: played.instanceId,
+            targetId: played.instanceId,
+            abilityId: 'spot',
+            labels: const ['Place 3', 'Place 4', 'Place 5', 'Place 2'],
+            spots: const [2, 3, 4, 1],
+          ),
+        );
+        final name = catalog.require(played.cardId).nameWithId;
+        bool lit(int i) =>
+            (tester
+                        .widget<DecoratedBox>(
+                          _key('corsair_landing_${viewer.name}_char_$i'),
+                        )
+                        .decoration
+                    as BoxDecoration)
+                .border !=
+            null;
+        final ways = <(Finder, int, int)>[
+          (_key('corsair_landing_${viewer.name}_char_3'), 1, 3),
+          (_key('corsair_card_${played.instanceId}'), 3, 1),
+          (_key('corsair_keep_spot'), 3, 1),
+        ];
+        for (final (part, index, spot) in ways) {
+          await show(tester, asked, size: size, viewer: viewer);
+          expect(
+            find.textContaining('Choose a place for $name').hitTestable(),
+            findsOneWidget,
+          );
+          expect(
+            [for (var i = 0; i < 5; i++) lit(i)],
+            [false, false, true, true, true],
+          );
+          // The places are the answers, so there are no buttons for them.
+          expect(_key('corsair_option_0'), findsNothing);
+          expect(_key('corsair_card_panel'), findsNothing);
+          expect(_key('corsair_keep_spot').hitTestable(), findsOneWidget);
+          // Another Character is no answer.
+          await tester.tap(_key('corsair_card_${first.instanceId}'));
+          await tester.pumpAndSettle();
+          expect(sent(), isEmpty);
+          await tester.tap(part);
+          await tester.pump();
+          expect(
+            sent().single.toJson(),
+            ChooseOptionAction(index, spot: spot).toJson(),
+          );
+        }
+
+        await show(tester, asked, size: size, viewer: viewer.opponent);
+        expect(_key('corsair_keep_spot'), findsNothing);
+        expect(find.textContaining('Choose a place'), findsNothing);
+        expect(lit(3), isFalse);
+      });
+    }
+  }
+
   testWidgets('a second click after an answer does not end the turn', (
     tester,
   ) async {
