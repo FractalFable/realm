@@ -219,13 +219,14 @@ const _treasures = [
   Treasure(
     id: 'battery',
     name: 'Spare Cell',
-    text: 'Start each fight with 1 Energy.',
+    text: 'Start each fight with 1 extra Energy.',
     extraEnergy: 1,
   ),
   Treasure(
     id: 'cargo-hold',
     name: 'Deep Cargo Hold',
-    text: 'Start each fight with 1 Energy, and have up to 4 more.',
+    text:
+        'Start each fight with 1 extra Energy. Your Energy limit is 4 higher.',
     extraEnergy: 1,
     moreEnergy: 4,
   ),
@@ -387,7 +388,7 @@ const _treasures = [
   Treasure(
     id: 'storm-engine',
     name: 'Storm Engine',
-    text: 'Start each fight with 2 Energy.',
+    text: 'Start each fight with 2 extra Energy.',
     isRare: true,
     extraEnergy: 2,
   ),
@@ -395,8 +396,8 @@ const _treasures = [
     id: 'maelstrom',
     name: 'Bottled Maelstrom',
     text:
-        'Have up to 10 more Energy. Your Leader can, once per turn, add 1 '
-        'active Energy.',
+        'Your Energy limit is 10 higher. Your Leader can, once per turn, add '
+        '1 active Energy.',
     isRare: true,
     moreEnergy: 10,
     leader: CardUpgrade(

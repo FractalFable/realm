@@ -649,7 +649,7 @@ void main() {
       );
       expect(own.cardIn(run, 'OWN-002').printedId, 'OWN-002');
       expect(lookout.effectText, contains('add 1 rested Steam'));
-      expect(own.treasure('battery').text, contains('1 Steam'));
+      expect(own.treasure('battery').text, contains('1 extra Steam'));
     });
 
     test('a boss has a Leader and a deck that no player can have', () {
