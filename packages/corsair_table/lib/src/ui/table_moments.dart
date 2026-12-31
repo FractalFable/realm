@@ -165,6 +165,7 @@ extension on _TableEffectsState {
       );
     }
 
+    final isEnergy = kind == .energy;
     // The pictures are there only later, so this remembers which is which.
     final targets =
         <
@@ -182,17 +183,20 @@ extension on _TableEffectsState {
       };
       if (rect == null || after == null && goesTo == null) continue;
       final at = around(rect.center, _Flight._widthIn(rect));
+      // The player has seen the new power while choosing how much Energy it is,
+      // and the table shows it, too. The old one would only flicker in between.
+      final isNew = isEnergy && after != null;
       final first = shoot(
-        hit.card,
+        isNew ? after : hit.card,
         hit.seat,
         at,
-        power: hit.power,
+        power: isNew ? hit.powerAfter : hit.power,
         isGone: after == null,
       );
       if (first == null) continue;
       targets.add((
         before: first,
-        after: after == null
+        after: after == null || isNew
             ? null
             : shoot(after, hit.seat, at, power: hit.powerAfter),
         hit: hit,
@@ -206,7 +210,6 @@ extension on _TableEffectsState {
     if (targets.isEmpty && hits.isNotEmpty) return null;
 
     int? own;
-    final isEnergy = kind == .energy;
     if (card != null && !isEnergy) {
       final place = TablePlace.card(card.instanceId);
       cards.add(place);
