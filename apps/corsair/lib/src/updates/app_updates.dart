@@ -43,6 +43,9 @@ abstract class AppUpdates extends ChangeNotifier {
   @protected
   Future<bool> fetch();
 
+  /// Whether the app may [restart] without a question while nobody uses it.
+  bool get mayRestartUnasked => true;
+
   /// Starts the app again, with the new version.
   Future<void> restart();
 
@@ -75,9 +78,8 @@ class const AppUpdatesScope({
 /// player comes back to the app, and every [interval].
 ///
 /// The app starts again by itself only if nobody has touched it since it was
-/// opened or came back, no text field has anything in it, and [mayRestart]
-/// agrees. Otherwise [UpdateNotice] offers
-/// it.
+/// opened or came back, no text field has anything in it, and [mayRestart] and
+/// [AppUpdates.mayRestartUnasked] agree. Otherwise [UpdateNotice] offers it.
 class const UpdateWatch({
   /// Whether nothing would be lost, and nobody would be disturbed.
   required final bool Function() mayRestart,
@@ -136,6 +138,7 @@ class _UpdateWatchState extends State<UpdateWatch> {
     final updates = _updates;
     if (updates != null &&
         updates.isReady &&
+        updates.mayRestartUnasked &&
         !_isTouched &&
         !_hasText() &&
         widget.mayRestart()) {

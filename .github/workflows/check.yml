@@ -258,8 +258,14 @@ jobs:
         working-directory: apps/corsair
         env:
           SCREENSHOTS: ${{ runner.temp }}
-      - run: flutter build windows --no-pub --release
-        working-directory: apps/corsair
+      - name: Build the app and the file that installs it
+        run: |
+          key="$(dart run packages/realm_installed_app/bin/release.dart public-key)"
+          python scripts/windows_app.py build "$key" "$RUNNER_TEMP/windows"
+          python scripts/windows_app.py pack "$RUNNER_TEMP/windows" "$RUNNER_TEMP/windows-packed"
+        env:
+          # Only for this test. windows_app.yml has the real one.
+          REALM_UPDATE_KEY: abababababababababababababababababababababababababababababababab
       - name: Open and close the app
         shell: pwsh
         working-directory: apps/corsair/build/windows/x64/runner/Release
@@ -276,6 +282,8 @@ jobs:
           $picture.Save("$env:RUNNER_TEMP/windows-app.png")
           [void]$app.CloseMainWindow()
           if (-not $app.WaitForExit(15000)) { throw "It does not close." }
+      - name: Install, update, break, and remove the app
+        run: python scripts/windows_app.py test "$RUNNER_TEMP/windows-packed"
       - name: Fill the screen with F11, and again at the next start
         shell: pwsh
         working-directory: apps/corsair/build/windows/x64/runner/Release
@@ -370,7 +378,7 @@ jobs:
           echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
           files="$(git diff --name-only origin/develop...HEAD)"
           windows=false
-          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/(main|src/app_window)\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/check\.yml)' <<< "$files"; then
+          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(windows/|integration_test/|pubspec\.yaml|lib/(main|src/app_window|src/updates/[a-z_]+)\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/realm_installed_app/|scripts/windows_app\.py|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|\.github/workflows/(check|windows_app)\.yml)' <<< "$files"; then
             windows=true
           fi
           echo "windows=$windows" | tee -a "$GITHUB_OUTPUT"
