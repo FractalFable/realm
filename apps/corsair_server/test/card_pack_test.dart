@@ -449,6 +449,7 @@ void main() {
         action: const ConcedeAction(),
         createdAt: DateTime.now(),
       );
+      await pool.execute("UPDATE matches SET pack_version = 'before'");
       expect(await server.database.adaptToCards(), 1);
       expect(
         await server.database.matches.findActiveMatchForAccount(ids[0]),

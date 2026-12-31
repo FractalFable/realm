@@ -64,6 +64,7 @@ extension _Turn on GameEngine {
         .untilStartOfNextTurn || .untilEndOfNextTurn || .continuous => duration,
       },
     );
+    onTurnEnded?.call(next);
     return _startTurn(
       next.copyWith(clearNextTurnOf: true),
       next.nextTurnOf ?? active.opponent,

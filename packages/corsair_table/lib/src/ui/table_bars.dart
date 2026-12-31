@@ -703,6 +703,7 @@ _Status _gameOverStatus(
     .disconnectForfeit => 'Disconnect Forfeit',
     .effect => 'Won by a card',
     .timeLimit => 'Out of Time',
+    .roundTime => 'Ahead When Time Was Over',
     null => 'Match Ended',
   };
   final cubit = context.read<TableCubit>();

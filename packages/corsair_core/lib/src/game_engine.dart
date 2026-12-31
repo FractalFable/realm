@@ -400,10 +400,18 @@ class const GameEngine(
   /// Whether [GameState.log] grows. Matches that nobody looks at are faster
   /// without it.
   final bool writesLog = true,
+
+  /// Gets the match as it is when a turn has ended with all of its effects,
+  /// before the next one begins.
+  final void Function(GameState state)? onTurnEnded,
 }) {
   GameRules get _rules => catalog.rules;
 
   MatchLogWriter get _writer => MatchLogWriter(catalog);
+
+  /// Who says whether they go first in a match with [seed].
+  static PlayerSeat turnOrderChooser(int seed) =>
+      SeededRng(seed).nextInt(2).$1 == 0 ? .p1 : .p2;
 
   /// Creates a freshly shuffled match ready for turn-order selection.
   ///
@@ -453,9 +461,9 @@ class const GameEngine(
     }
 
     var rng = SeededRng(seed);
-    final (rollWinnerIdx, rng1) = rng.nextInt(2);
+    final (_, rng1) = rng.nextInt(2);
     rng = rng1;
-    final decider = rollWinnerIdx == 0 ? PlayerSeat.p1 : PlayerSeat.p2;
+    final decider = turnOrderChooser(seed);
 
     final p1Leader = CardInstance(
       instanceId: 'p1_leader',

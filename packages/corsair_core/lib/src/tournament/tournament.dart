@@ -1,4 +1,3 @@
-// realm-allow-unused-file: the server's side of tournaments comes in the next PR.
 import 'package:meta/meta.dart';
 
 /// Somebody who plays in a [Tournament]. Who it is, only the server knows.
@@ -113,9 +112,6 @@ class TournamentPairing {
 
   /// Whether nothing more is played here.
   final bool isOver;
-
-  /// Whether [first] has nobody to play against.
-  bool get isBye => second == null;
 
   /// Whether [player] is one of the two.
   bool has(int player) => player == first || player == second;

@@ -18,6 +18,11 @@ abstract final class CorsairLiveEvents {
   /// Somebody came, left, or does something else (clients refetch
   /// `/api/v1/players/online`).
   static const String playersChanged = 'corsair.players_changed';
+
+  /// Something happened in a tournament (clients refetch
+  /// `/api/v1/tournaments`).
+  // realm-allow-unused: the server's side of tournaments comes in the next PR.
+  static const String tournamentsChanged = 'corsair.tournaments_changed';
 }
 
 /// Summary row for a finished (or active) match in history / replay browser.
@@ -583,6 +588,12 @@ sealed class MatchServerMessage {
             ),
             _ => null,
           },
+          gameClock: switch (json['gameClock']) {
+            final Map<Object?, Object?> clock => GameClockDto.fromJson(
+              Map<String, Object?>.from(clock),
+            ),
+            _ => null,
+          },
           allowsCoach: (json['allowsCoach'] as bool?) ?? false,
           coachedSeats: {
             for (final seat in (json['coachedSeats'] as List<Object?>?) ?? [])
@@ -662,6 +673,9 @@ final class const MatchSnapshotMessage({
   /// Without it, players can take as long as they want.
   final TurnClockDto? turnClock,
 
+  /// Only games of a tournament have to end in time.
+  final GameClockDto? gameClock,
+
   /// Whether players may ask the bot for advice in this match.
   final bool allowsCoach = false,
 
@@ -682,6 +696,7 @@ final class const MatchSnapshotMessage({
     'p1Connected': p1Connected,
     'p2Connected': p2Connected,
     'turnClock': ?turnClock?.toJson(),
+    'gameClock': ?gameClock?.toJson(),
     if (allowsCoach) 'allowsCoach': true,
     if (coachedSeats.isNotEmpty)
       'coachedSeats': [for (final seat in coachedSeats) seat.name],
@@ -704,6 +719,29 @@ final class const CoachAnswerMessage({
     'sequence': sequence,
     'advice': ?advice?.toJson(),
     if (failed) 'failed': true,
+  };
+}
+
+/// How long a game of a tournament may still take.
+@immutable
+class const GameClockDto({
+  /// Until its last turns begin, or if they have, until it ends.
+  required final int remainingMs,
+
+  /// The number of the turn after which it ends, once the time is over. Then
+  /// whoever has more Life wins.
+  final int? lastTurn,
+}) {
+  /// Decodes a [GameClockDto] from JSON.
+  factory GameClockDto.fromJson(Map<String, Object?> json) => GameClockDto(
+    remainingMs: json['remainingMs']! as int,
+    lastTurn: json['lastTurn'] as int?,
+  );
+
+  /// Encodes this clock to JSON.
+  Map<String, Object?> toJson() => {
+    'remainingMs': remainingMs,
+    'lastTurn': ?lastTurn,
   };
 }
 
