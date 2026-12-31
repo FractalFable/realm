@@ -111,6 +111,21 @@ void main() {
     }
   });
 
+  test('the power and the printed Counter of a Character are no effects', () {
+    expect(
+      isDead(
+        [
+          {
+            'conditions': [ifLeader(other)],
+            'effects': [draw],
+          },
+        ],
+        more: {'counter': 1000},
+      ),
+      isTrue,
+    );
+  });
+
   test('what can change in a match is possible', () {
     expect(isDeadIf(ifLeader({'minPower': 9000})), isFalse);
     expect(isDeadIf(ifLeader({'mustBeActive': true})), isFalse);

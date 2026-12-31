@@ -6,9 +6,12 @@ import 'card_catalog.dart';
 /// attribute.
 ///
 /// A card with a part that works, such as a keyword, a Counter effect, or a
-/// life trigger, is not dead, and neither is one that says nothing at all.
-/// Whatever can change in a match, such as the power of the Leader, counts as
-/// possible.
+/// life trigger, is not dead, and neither is one that says nothing at all. Its
+/// power and its printed Counter are no effects: a Character of which only
+/// those are left is dead, too.
+///
+/// Whatever often changes in a match, such as the power of the Leader, counts as
+/// possible. Attributes count as printed, though an effect could add one.
 bool isDeadWith(CardDefinition card, CardDefinition leader) {
   if (card.keywords.isNotEmpty || card.isUnfinished) {
     return false;
