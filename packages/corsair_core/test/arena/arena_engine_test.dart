@@ -333,6 +333,90 @@ void main() {
     });
   });
 
+  group('cards that do nothing with the Leader', () {
+    // Every second card asks for a Leader that nobody has.
+    final base = buildDefaultCorsairCatalog();
+    final dead = <String>{};
+    final other = ArenaEngine(
+      CardCatalog.merge([
+        for (final pack in base.packs)
+          CardPackManifest.fromJson({
+            ...pack.toJson(),
+            'cards': [
+              for (final (index, card) in pack.cards.indexed)
+                if (card.type != .leader && index.isEven && dead.add(card.id))
+                  {
+                    ...card.toJson(),
+                    'keywords': <String>[],
+                    'abilities': [
+                      {
+                        'id': 'nobody',
+                        'trigger': 'onPlay',
+                        'conditions': [
+                          {
+                            'kind': 'matching',
+                            'filter': {
+                              'owner': 'self',
+                              'zone': 'leader',
+                              'names': ['Nobody'],
+                            },
+                          },
+                        ],
+                        'effects': [
+                          {'kind': 'draw', 'count': 1},
+                        ],
+                      },
+                    ],
+                  }
+                else
+                  card.toJson(),
+            ],
+          }),
+      ]),
+    );
+
+    test('never come up, for the player and for opponents', () {
+      expect(other.leaders, isNotEmpty);
+      for (var seed = 1; seed <= 10; seed++) {
+        var run = begin(seed, other);
+        while (other.stageOf(run) == .draft) {
+          final offer = other.offerIn(run)!;
+          expect(
+            dead.intersection({for (final c in offer.cards) c.id}),
+            <String>{},
+          );
+          run = other.pick(run, offer.cards.first.id);
+        }
+        final opponent = other.match(run)!.opponentDeck;
+        expect(
+          dead.intersection({for (final e in opponent.mainDeck) e.cardId}),
+          <String>{},
+        );
+        run = other.finishMatch(
+          run,
+          matchId: other.matchIdOf(run)!,
+          hasWon: seed.isEven,
+        );
+        final trade = other.offerIn(run)!;
+        expect(
+          dead.intersection({for (final card in trade.cards) card.id}),
+          <String>{},
+        );
+      }
+    });
+
+    test('stay in a deck that has them already', () {
+      final run = begin(1, other);
+      final leader = other.catalog.require(run.leaderId!);
+      final id = DeckForge(other.catalog)
+          .cardsFor(leader)
+          .firstWhere((card) => dead.contains(card.id))
+          .id;
+      final kept = run.copyWith(deck: {id: 2});
+      expect(other.repaired(kept)!.deck, {id: 2});
+    });
+  });
+
   test('one card in any number is no choice for a draft', () {
     final cards = catalog.packs.first.cards;
     final leader = cards.firstWhere((card) => card.type == .leader);

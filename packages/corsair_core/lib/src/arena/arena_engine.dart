@@ -6,6 +6,7 @@ import '../card_catalog.dart';
 import '../card_fit.dart';
 import '../deck.dart';
 import '../deck_forge.dart';
+import '../leader_needs.dart';
 import '../match_terms.dart';
 import '../rng.dart';
 import '../simulation/match_simulation.dart' show simulationSeed;
@@ -100,15 +101,23 @@ class ArenaEngine {
       if (deckSize > catalog.rules.dealt(leader.life!) &&
           // Enough different ones for the last pick and the trades to be a
           // choice, too. Many copies of one card are none.
-          _forge
-                  .cardsFor(leader)
-                  .fold(
-                    0,
-                    (sum, card) => sum + min(_most(card), catalog.rules.copies),
-                  ) >=
+          _offeredTo(leader).fold(
+                0,
+                (sum, card) => sum + min(_most(card), catalog.rules.copies),
+              ) >=
               deckSize * 1.25)
         leader,
   ];
+
+  /// The cards that can come up for [leader]: those that the deck may have and
+  /// that do something in it, see [isDeadWith].
+  List<CardDefinition> _offeredTo(CardDefinition leader) =>
+      _offered[leader.id] ??= [
+        for (final card in _forge.cardsFor(leader))
+          if (!isDeadWith(card, leader)) card,
+      ];
+
+  final Map<String, List<CardDefinition>> _offered = {};
 
   int _most(CardDefinition card) =>
       min(deckSize, catalog.maxCopiesFor(card.baseCardId));
@@ -156,7 +165,7 @@ class ArenaEngine {
     final leader = catalog.require(run.leaderId!);
     final tiers = _tiersFor(leader);
     final open = [
-      for (final card in tiers.keys)
+      for (final card in _offeredTo(leader))
         if ((run.deck[card.id] ?? 0) < _most(card)) card,
     ];
     // With too few cards of that tier, lower ones fill the offer, and then
@@ -238,6 +247,7 @@ class ArenaEngine {
 
   /// [run] without what the cards of today no longer have, or `null` if it
   /// cannot go on with them. A deck that lost cards gets new ones in a draft.
+  /// Cards that would no longer be offered stay.
   ArenaRun? repaired(ArenaRun run) {
     if (leaders.isEmpty) {
       return null;

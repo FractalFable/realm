@@ -26,6 +26,7 @@ export 'src/game_rules.dart';
 export 'src/game_state.dart' hide StateNotes, spotsOrFirst;
 export 'src/game_words.dart';
 export 'src/json_fields.dart';
+export 'src/leader_needs.dart';
 export 'src/learning/built_in_paths.dart';
 export 'src/learning/learning_idea.dart';
 export 'src/learning/learning_path.dart';
