@@ -191,6 +191,7 @@ void main() {
         )).valueOrNull?.catalogFingerprint,
         answer.valueOrNull?.catalogFingerprint,
       );
+      expect(answer.valueOrNull?.botVersion, isNull, reason: 'there is no bot');
       final saved = await browser.call(
         saveDeck,
         SaveDeckRequest(

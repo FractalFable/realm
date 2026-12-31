@@ -100,6 +100,22 @@ abstract final class CorsairRoutes {
     };
   }
 
+  /// Whether the page at [path] looks the same after the app was closed. That is
+  /// no table, no form, and nothing that is still being worked out.
+  static bool canOpenAgain(String path) => const {
+    lobby,
+    results,
+    decks,
+    catalog,
+    cardLists,
+    cardStatistics,
+    learn,
+    arena,
+    arenaOnline,
+    voyage,
+    profile,
+  }.contains(path);
+
   /// Builds the concrete path for online match [matchId].
   static String match(String matchId) =>
       '/match/${Uri.encodeComponent(matchId)}';

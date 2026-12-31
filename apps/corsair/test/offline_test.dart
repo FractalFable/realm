@@ -234,9 +234,9 @@ void main() {
       final same = await startOffline(() => answering(own));
       await same.check();
       final other = await startOffline(() => answering(changed));
-      await expectLater(other.check(), saying('Reload'));
+      await expectLater(other.check(), saying('Open the app again'));
       final none = await startOffline(() => answering(null));
-      await expectLater(none.check(), saying('Reload'));
+      await expectLater(none.check(), saying('Open the app again'));
       final still = await startOffline(() => gone);
       await expectLater(still.check(), saying('Try again'));
       final out = await startOffline(() => server((_) async => refusal));
@@ -245,7 +245,7 @@ void main() {
 
       // This page is from before a release that changed a built-in card.
       final older = ServerCards(answering(null), buildStarterCatalog());
-      await expectLater(older.check(), saying('Reload'));
+      await expectLater(older.check(), saying('Open the app again'));
       // And this one is newer than its server.
       final ahead = ServerCards(
         server((_) async => Response('', 404)),

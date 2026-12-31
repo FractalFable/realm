@@ -227,7 +227,7 @@ void main() {
     final sockets = <String?>[];
     server.listen((request) async {
       final HttpRequest(:uri, :headers, :response) = request;
-      final isSignedIn = headers.value('cookie') == 'session=ana';
+      final isSignedIn = headers.value('cookie') == 'session=ana-1';
       if (WebSocketTransformer.isUpgradeRequest(request)) {
         sockets.add(headers.value('cookie'));
         response.statusCode = 503;
@@ -235,7 +235,10 @@ void main() {
         response.statusCode = 403;
       } else if (uri.path == signIn.path) {
         signIns++;
-        response.headers.set('set-cookie', 'session=ana; Max-Age=600; Secure');
+        response.headers.set(
+          'set-cookie',
+          'session=ana-1; Max-Age=600; Secure',
+        );
         response.write(jsonEncode(_session.toJson()));
       } else if (uri.path == resumeSession.path) {
         final session = ResumedSessionDto(isSignedIn ? _session : null);
@@ -263,14 +266,15 @@ void main() {
     );
     api.close();
     expect(answer.errorOrNull, isNull);
-    expect(storage.read('session'), isNot(contains('ana')));
+    // What is encrypted has any letters by chance, but never a hyphen.
+    expect(storage.read('session'), isNot(contains('ana-1')));
 
     await app.main();
     // Only somebody who is signed in listens for news.
     for (var i = 0; i < 300 && sockets.isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(sockets.firstOrNull, 'session=ana');
+    expect(sockets.firstOrNull, 'session=ana-1');
     expect(signIns, 1);
     await _takePicture(tester, 'windows-signed-in');
   }, skip: skip);

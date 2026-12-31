@@ -2601,25 +2601,32 @@ class CardCatalog {
   /// can tell whether it knows what the server plays with. The same in a
   /// browser and elsewhere.
   String get fingerprint {
+    final ids = byId.keys.toList()..sort();
+    return _fingerprintOf([
+      for (final id in ids) jsonEncode(byId[id]!.toJson()),
+      // Left out for the built-in ones, which clients from before did not count.
+      if (!identical(rules, GameRules.builtIn)) jsonEncode(rules.toJson()),
+    ]);
+  }
+
+  static String _fingerprintOf(Iterable<String> pieces) {
     const prime = 0x7FFFFFFF;
     var (a, b) = (1, 1);
-    void add(Object? json) {
-      for (final unit in jsonEncode(json).codeUnits) {
+    for (final piece in pieces) {
+      for (final unit in piece.codeUnits) {
         a = (a * 31 + unit) % prime;
         b = (b * 257 + unit) % prime;
       }
     }
-
-    final ids = byId.keys.toList()..sort();
-    for (final id in ids) {
-      add(byId[id]!.toJson());
-    }
-    // Left out for the built-in ones, which clients from before did not count.
-    if (!identical(rules, GameRules.builtIn)) {
-      add(rules.toJson());
-    }
     return '${a.toRadixString(16)}-${b.toRadixString(16)}';
   }
+
+  /// Differs between two bots, or `null` without one. Only the server works
+  /// this out: numbers can look different in a browser.
+  String? get botFingerprint => switch (manifest.bot) {
+    final bot? => _fingerprintOf(bot.jsonPieces),
+    null => null,
+  };
 
   /// Underlying pack manifest (synthetic aggregate when built via
   /// [CardCatalog.merge]).

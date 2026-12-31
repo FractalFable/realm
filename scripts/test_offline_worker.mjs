@@ -167,6 +167,25 @@ try {
   await open('start seven main seven');
   assert(!(await waits()), 'a new worker never takes over');
 
+  // A page that stays open hears of new versions, and keeps its own files until
+  // it loads again, however many come meanwhile.
+  const ask = () => page.evaluate(() => new Promise((answer) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => answer(data);
+    navigator.serviceWorker.controller.postMessage('update', [port2]);
+  }));
+  assert.equal(await ask(), false, 'a new version without one');
+  for (const version of ['eight', 'nine', 'ten']) {
+    files = build(version, files['offline_worker.js']);
+    assert.equal(await ask(), true, `an open page does not hear of version ${version}`);
+  }
+  assert.equal(await load('canvaskit/canvaskit.wasm'), 'renderer seven', 'an open page lost its version');
+  state = 'gone';
+  assert.equal(await ask(), true, 'a version that is there is forgotten without a connection');
+  state = 'up';
+  await open('start ten main ten');
+  assert.equal(await ask(), false, 'the page has the new version and still asks for it');
+
   // An older server without a list: the browser must not stay with this version.
   files = build('older');
   delete files['precache_manifest.json'];
