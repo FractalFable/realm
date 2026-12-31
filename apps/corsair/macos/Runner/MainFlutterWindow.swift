@@ -10,6 +10,9 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
     self.center()
+    // The app keeps by itself whether it fills the screen, so macOS shall not
+    // bring back a state of its own.
+    self.isRestorable = false
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     let messenger = flutterViewController.engine.binaryMessenger
