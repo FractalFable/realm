@@ -133,6 +133,9 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
         if (after.mode != .replay && seat == now.viewer.seat) {
           others.add(.yourTurn);
         }
+      case CardsRevealed(:final cards)
+          when cards.reason == .trashed && !kinds.contains(TableSound.knockOut):
+        others.add(.discard);
       case AttackEnded() || CardsRevealed() || EnergyMoved():
         break;
     }

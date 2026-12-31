@@ -1,0 +1,240 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/cubit/revealed_cards.dart';
+import 'package:corsair_table/src/ui/table_effects.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+void main() {
+  final catalog = buildStarterCatalog();
+  final start = GameEngine(catalog)
+      .createMatch(
+        matchId: 'm',
+        p1Deck: buildStarterDeck(.red),
+        p2Deck: buildStarterDeck(.blue),
+        seed: 1,
+      )
+      .valueOrNull!
+      .copyWith(phase: .main, clearPrompt: true);
+  final caption = find.byKey(const ValueKey('corsair_reveal_text'));
+
+  /// The next [count] cards of the deck of [owner] are in the trash, because of
+  /// an effect of [by].
+  GameState trashed(
+    int count, {
+    PlayerSeat owner = .p2,
+    PlayerSeat by = .p2,
+    String type = 'cardsMoved',
+  }) {
+    final board = start.boardOf(owner);
+    final cards = board.deck.take(count).toList();
+    return start
+        .withBoard(
+          owner,
+          board.copyWith(deck: board.deck.skip(count).toList(), trash: cards),
+        )
+        .copyWith(
+          sequence: start.sequence + 1,
+          log: [
+            ...start.log,
+            GameLogEntry(
+              sequence: start.sequence + 1,
+              turnNumber: 1,
+              actor: by,
+              type: type,
+              message: 'P2 moved cards to the trash.',
+              targetInstanceIds: [for (final card in cards) card.instanceId],
+              revealedCardIds: [for (final card in cards) card.cardId],
+            ),
+          ],
+        );
+  }
+
+  TableActive table(GameState state, [ViewerRole viewer = .p1]) => TableActive(
+    mode: .online,
+    p1Handle: 'Ana',
+    p2Handle: 'Ben',
+    projectedState: projectGameState(state, viewer),
+  );
+
+  Future<void> show(
+    WidgetTester tester,
+    TableActive active, {
+    Size size = const Size(1280, 800),
+    Brightness brightness = .dark,
+    int color = 0xFF6B2D5C,
+  }) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    Widget pile(TablePlace place, Alignment where) => Align(
+      alignment: where,
+      child: EffectAnchor(
+        place: place,
+        child: const SizedBox(width: 40, height: 56),
+      ),
+    );
+    await tester.pumpWidget(
+      RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: color),
+        home: TableEffects(
+          active: active,
+          catalog: catalog,
+          child: EffectAnchor(
+            place: const .boards(),
+            child: Stack(
+              fit: .expand,
+              children: [
+                for (final seat in PlayerSeat.values) ...[
+                  pile(.deck(seat), seat == .p1 ? .bottomLeft : .topLeft),
+                  pile(.trash(seat), seat == .p1 ? .bottomRight : .topRight),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('both players see them large, with whose deck lost them', (
+    tester,
+  ) async {
+    final after = trashed(3);
+    for (final (viewer, text, brightness, color) in [
+      (
+        ViewerRole.p1,
+        "3 cards go from Ben's deck to the trash",
+        Brightness.dark,
+        0xFF6B2D5C,
+      ),
+      (
+        ViewerRole.p2,
+        '3 cards go from your deck to the trash',
+        Brightness.light,
+        0xFF1D6F42,
+      ),
+    ]) {
+      Future<void> next(GameState state) => show(
+        tester,
+        table(state, viewer),
+        brightness: brightness,
+        color: color,
+      );
+      await next(start);
+      await tester.pumpAndSettle();
+      await next(after);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.widget<Text>(caption).data, text);
+      expect(
+        tester
+            .widgetList<BoardCardTile>(find.byType(BoardCardTile))
+            .map((tile) => tile.definition.id),
+        after.p2.trash.map((card) => card.cardId),
+      );
+      expect(
+        tester.getSize(find.byType(BoardCardTile).first).width,
+        greaterThan(200),
+      );
+      await tester.pumpAndSettle();
+      expect(caption, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('they turn face up one after the other', (tester) async {
+    await show(tester, table(start));
+    await tester.pumpAndSettle();
+    await show(tester, table(trashed(3)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.byType(CardBackTile), findsNWidgets(3));
+    await tester.pump(const Duration(milliseconds: 430));
+    expect(find.byType(BoardCardTile), findsOneWidget);
+    expect(find.byType(CardBackTile), findsNWidgets(2));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a press sends them on, but not one right after the last', (
+    tester,
+  ) async {
+    await show(tester, table(start));
+    await tester.pumpAndSettle();
+    await show(tester, table(trashed(3)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tapAt(const Offset(640, 400));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(caption, findsOneWidget);
+    await tester.tapAt(const Offset(640, 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(caption, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 170));
+    await tester.pump();
+    expect(caption, findsNothing);
+  });
+
+  testWidgets('ten of them fit, also on a phone', (tester) async {
+    for (final size in const [
+      Size(1280, 800),
+      Size(390, 700),
+      Size(740, 360),
+    ]) {
+      await show(tester, table(start), size: size);
+      await tester.pumpAndSettle();
+      await show(tester, table(trashed(10)), size: size);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(BoardCardTile), findsNWidgets(10));
+      for (final tile in find.byType(BoardCardTile).evaluate()) {
+        final rect = tester.getRect(find.byWidget(tile.widget));
+        expect((Offset.zero & size).contains(rect.topLeft), isTrue);
+        expect((Offset.zero & size).contains(rect.bottomRight), isTrue);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('they belong to the deck, not to who trashes them, and fly once', () {
+    final effects = tableEffectsBetween(
+      table(start).projectedState,
+      table(trashed(2, owner: .p1)).projectedState,
+    );
+    final shown = effects.whereType<CardsRevealed>().single.cards;
+    expect(shown.seat, PlayerSeat.p1);
+    expect(shown.reason, RevealReason.trashed);
+    expect(effects.whereType<CardMoved>(), isEmpty);
+  });
+
+  test('who has just searched them does not see them again', () {
+    final cards = start.p2.deck.take(2).toList();
+    final before = start.copyWith(
+      pendingPrompt: SelectFromRevealedPrompt(
+        player: .p2,
+        sourceInstanceId: start.p2.leader.instanceId,
+        revealedCards: cards,
+        eligibleInstanceIds: const [],
+      ),
+    );
+    List<TableEffect> seenBy(ViewerRole viewer, {bool isWatched = false}) =>
+        tableEffectsBetween(
+          table(before, viewer).projectedState,
+          table(trashed(2, type: 'cardsWent'), viewer).projectedState,
+          isWatched: isWatched,
+        );
+    expect(seenBy(.p2).whereType<CardsRevealed>(), isEmpty);
+    expect(seenBy(.p2).whereType<CardMoved>(), hasLength(2));
+    expect(seenBy(.p1).whereType<CardsRevealed>(), hasLength(1));
+    expect(
+      seenBy(.p2, isWatched: true).whereType<CardsRevealed>(),
+      hasLength(1),
+    );
+  });
+}

@@ -74,6 +74,7 @@ class const MatchLogWriter(final CardCatalog catalog) {
                   sourceInstanceId: source,
                   abilityId: source == null ? null : abilityId,
                   targetInstanceIds: line.targets,
+                  revealedCardIds: line.revealed,
                 ),
             ],
     );
@@ -163,6 +164,14 @@ class const MatchLogWriter(final CardCatalog catalog) {
         targets: [
           if (isPublic)
             for (final c in cards) c.instanceId,
+        ],
+        // Those left of a search were in the deck as well. A Life card that
+        // asked about its trigger was not.
+        revealed: [
+          if (to == .trash &&
+              (from == .deck ||
+                  from == .shown && mark.prompt is SelectFromRevealedPrompt))
+            for (final c in cards) c.cardId,
         ],
       );
     }
@@ -564,4 +573,5 @@ class const _Line(
   final String? hidden,
   final PlayerSeat? hiddenFor,
   final List<String> targets = const [],
+  final List<String> revealed = const [],
 });

@@ -443,6 +443,32 @@ void main() {
       expect(_ids(done.p1.hand), ['p1_d2']);
       expect(_possible(_state('MILLER', deck: 1)), isFalse);
     });
+
+    test('both players are shown what a deck loses to the trash', () {
+      for (final (id, seat) in [
+        ('MILLER', PlayerSeat.p1),
+        ('GRINDER', PlayerSeat.p2),
+      ]) {
+        final done = _use(_state(id));
+        for (final viewer in ViewerRole.values) {
+          final shown = projectGameState(
+            done,
+            viewer,
+          ).log.singleWhere((entry) => entry.revealedCardIds.isNotEmpty);
+          expect(shown.revealedCardIds, ['PLAIN', 'PLAIN']);
+          expect(
+            shown.targetInstanceIds,
+            _ids(done.boardOf(seat).trash),
+            reason: id,
+          );
+        }
+      }
+      // Life cards have their own way to be seen.
+      expect(
+        _use(_state('BURNER')).log.expand((entry) => entry.revealedCardIds),
+        isEmpty,
+      );
+    });
   });
 
   group('moves', () {

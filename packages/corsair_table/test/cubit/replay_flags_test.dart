@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/table_effects.dart' show readingTime;
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
@@ -63,6 +64,93 @@ void main() {
       async.elapse(step * 5);
       expect(table(cubit).replayStep, 5);
       expect(table(cubit).replayPlaying, isTrue);
+      cubit.pauseReplay();
+    });
+  });
+
+  /// A replay in which cards are revealed.
+  Future<TableCubit> openWithReveals() async {
+    final bots = TableCubit(catalog: catalog);
+    await bots.watchBots(
+      p1: BotPlayer(deck: buildStarterDeck(.red)),
+      p2: BotPlayer(deck: buildStarterDeck(.blue)),
+      p1Handle: 'Red',
+      p2Handle: 'Blue',
+      seed: 7,
+    );
+    for (var i = 0; i < 60; i++) {
+      bots.stepReplay(1);
+    }
+    final cubit = await open(other: table(bots).replayRecord);
+    await bots.close();
+    return cubit;
+  }
+
+  test('auto-play waits until revealed cards have been read', () async {
+    final cubit = await openWithReveals();
+    fakeAsync((async) {
+      final interval = cubit.replayStepInterval;
+      var waits = 0;
+      cubit.toggleReplayAutoPlay();
+      while (table(cubit).replayPlaying) {
+        final before = table(cubit);
+        async.elapse(interval);
+        final after = table(cubit);
+        expect(after.replayStep, before.replayStep! + 1);
+        final toRead = readingTime(before, after);
+        final steps = (toRead.inMicroseconds / interval.inMicroseconds).ceil();
+        if (steps < 2 || !after.replayPlaying) continue;
+        waits++;
+        async.elapse(interval * (steps - 1));
+        expect(table(cubit).replayStep, after.replayStep);
+      }
+      expect(waits, greaterThan(0));
+    });
+  });
+
+  test('a flag holds longer for many revealed cards', () {
+    const long = Duration(seconds: 5);
+    expect(ReplayFlag.waitFor(long), long);
+    expect(ReplayFlag.waitFor(.zero), ReplayFlag.waitTime);
+  });
+
+  test('neither a flag nor another speed cuts that short', () async {
+    final cubit = await openWithReveals();
+    // The step that takes the longest to read.
+    var at = 0;
+    var toRead = Duration.zero;
+    cubit.seekReplay(0);
+    for (var i = 1; i < table(cubit).replayTotalSteps!; i++) {
+      final before = table(cubit);
+      cubit.stepReplay(1);
+      final time = readingTime(before, table(cubit));
+      if (time > toRead) (at, toRead) = (i, time);
+    }
+    final interval = cubit.replayStepInterval;
+    expect(toRead, greaterThan(interval * 2));
+    const short = Duration(milliseconds: 100);
+    fakeAsync((async) {
+      cubit
+        ..seekReplay(at - 1)
+        ..toggleReplayAutoPlay();
+      async.elapse(interval);
+      expect(table(cubit).replayStep, at);
+      cubit.toggleReplaySpeed();
+      async.elapse(toRead - short);
+      expect(table(cubit).replayStep, at);
+      async.elapse(interval);
+      expect(table(cubit).replayStep, greaterThan(at));
+
+      cubit
+        ..setReplayFlag(ReplayFlag(step: at, stop: .wait))
+        ..seekReplay(at - 1)
+        ..toggleReplayAutoPlay();
+      async.elapse(interval * 0.5);
+      expect(table(cubit).replayStep, at);
+      async.elapse(ReplayFlag.waitFor(toRead) - short);
+      expect(table(cubit).replayStep, at);
+      async.elapse(short);
+      expect(table(cubit).replayStep, at + 1);
       cubit.pauseReplay();
     });
   });

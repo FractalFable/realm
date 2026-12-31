@@ -69,6 +69,12 @@ extension _Zones on GameEngine {
                 '${isLife ? catalog.words.life : 'the deck'} to '
                 '${{for (final card in cards) _nameOf(placeOf(card))}.join(' and ')}.',
       hiddenFor: step.to == .hand ? owner : null,
+      // Whose deck it was is where they are now.
+      targetInstanceIds: [
+        if (!isLife && step.to == .trash)
+          for (final card in cards) card.instanceId,
+      ],
+      revealed: [if (!isLife && step.to == .trash) ...cards],
       explained: {for (final card in cards) card.instanceId},
     );
     if (!isLife || step.to.isLife) {

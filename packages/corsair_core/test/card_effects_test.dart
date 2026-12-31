@@ -959,6 +959,16 @@ void main() {
       expect(entry(const {'to': 'lifeTop'}).revealedCardIds, isEmpty);
     });
 
+    test('shows the rest that goes to the trash', () {
+      final next = search(const {'rest': 'trash'}, ['top0']);
+      final shown = next.log.lastWhere((e) => e.type == 'cardsWent');
+      expect(shown.targetInstanceIds, _ids(next.p1.trash));
+      expect(shown.revealedCardIds, [
+        for (final card in next.p1.trash) card.cardId,
+      ]);
+      expect(shown.revealedCardIds, isNotEmpty);
+    });
+
     test('can put a card into play', () {
       final next = search(const {'to': 'play', 'rest': 'deckTop'}, ['top0']);
       expect(_ids(next.p1.characters), ['seeker', 'top0']);
