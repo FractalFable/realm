@@ -40,7 +40,7 @@ Different cards often have the same name. Wherever text names a card (lists, pro
 
 ## Packages & Apps
 
-Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair_catalog`, `corsair_decks`, `corsair_learning`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_results`, `corsair_review`, `corsair_scan`, `corsair_table`, `corsair_voyage`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`. What two of them need goes into `corsair_art` (widgets) or `corsair_core` (without Flutter). The `AGENTS.md` of each package says what it may depend on.
+Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair_catalog`, `corsair_decks`, `corsair_learning`, `corsair_lists`, `corsair_lobby`, `corsair_meta`, `corsair_results`, `corsair_review`, `corsair_scan`, `corsair_table`, `corsair_tournaments`, `corsair_voyage`) never import sibling `corsair_<feature>` packages; none of `packages/corsair_*` or `apps/corsair*` may import `tavern_*` or `grimoire_*`. What two of them need goes into `corsair_art` (widgets) or `corsair_core` (without Flutter). The `AGENTS.md` of each package says what it may depend on.
 
 | Package / App | Role |
 | :--- | :--- |
@@ -60,6 +60,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | `packages/corsair_review` | Review of a finished match in its replay: the chance to win, what cost the most, and what the bot would have done (`MatchReviewPanel`, `MatchReviewCubit`). Also the threads of the coach (`openCoach`) and of the bot (`openBotThinker`) |
 | `packages/corsair_scan` | Builds a deck from a picture: choose or paste it, compare what was read, and correct it (`showDeckScanDialog`, `CardPrintRepository`). Also the thread that reads it (`StartScan`) |
 | `packages/corsair_table` | Responsive playmat with mobile layout, stacked compact top bar, turn-grouped `ActionLogSheet`, prompt banners + `TableLegalHints`, pending trigger tray, granted keyword badges, desktop keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, reactions, and own playmats, sleeves, attack arrows, card borders (a shield around blockers), and particles (`TableCubit`, `WebSocketMatchRepository`, `PlayerLooks`) |
+| `packages/corsair_tournaments` | Tournaments between the players of a server: sign-up, pairings, standings, and the bracket (`TournamentsScreen`, `TournamentScreen`, `TournamentNotice`, `TournamentsCubit`) |
 | `packages/corsair_vision` | Finds cards and lists in a picture, in plain Dart without a service (`DeckReader`, `CardPrints`). Not a feature. See [Decks from Pictures](corsair/cards_and_decks.md#decks-from-pictures) |
 | `packages/corsair_voyage` | Voyage, a solo mode in which a deck grows from fight to fight: Leader choice, map, and every stop on the way (`VoyageScreen`, `VoyageCubit`, `VoyageStore`) |
 | `apps/corsair` | Thin responsive Flutter shell for browsers, Windows, and macOS (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) |
