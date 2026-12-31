@@ -410,6 +410,18 @@ void main() {
           {'kind': 'returnEnergy', 'amount': 1},
         ],
       ),
+      card(
+        'HASTY',
+        more: {
+          'keywords': ['rushCharacters'],
+        },
+      ),
+      card(
+        'BAIT',
+        more: {
+          'keywords': ['drawsAttacks'],
+        },
+      ),
     ]);
     final network = BotNetwork.untrained(['KING', 'PLAIN', 'SHIELD', 'GIVER']);
     NetworkInput read(GameState state, [PlayerSeat seat = .p1]) =>
@@ -573,6 +585,21 @@ void main() {
         (card) => card.copyWith(attachedEnergy: 9),
       );
       expect(coming(strong), [0, 1.5, 0, 0, 0, 0, .5]);
+      // One that may only attack Characters this turn, and then the next one.
+      final hasty = match.state(mine: ['HASTY']);
+      final played = match.changed(
+        hasty,
+        'hasty',
+        (card) => card.copyWith(turnPlayed: hasty.turnNumber),
+      );
+      expect(coming(hasty), [0, 1, 0, 0, 0, 0, 0]);
+      expect(coming(played), [0, .5, 0, 0, 0, 0, 0]);
+      double ready(GameState state) =>
+          situation(read(state), SituationFeature.readyAttackers);
+      expect(ready(played), ready(hasty));
+      // None of them if a Character draws all attacks.
+      final baited = match.state(mine: ['PLAIN'], theirs: ['BAIT']);
+      expect(coming(baited), [0, 0, 0, 0, 0, 0, 0]);
     });
 
     test('whether a Counter Event stops the attack', () {

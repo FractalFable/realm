@@ -418,14 +418,16 @@ impl<'a> NetworkInput<'a> {
         let mut coming = [0.0; 7];
         let mut to_beat = None;
         let active = state.board(state.active_player);
+        let defending = state.active_player.opponent();
+        let attacked = &state.board(defending).leader;
         for card in std::iter::once(&active.leader).chain(active.characters.iter()) {
             attached += card.attached_energy;
             if state.can_attack(card, catalog) {
                 ready += 1;
-                let to_beat = *to_beat.get_or_insert_with(|| {
-                    let defending = state.active_player.opponent();
-                    state.effective_power(defending, &state.board(defending).leader, catalog)
-                });
+                if !state.can_be_attacked(attacked, catalog, card) {
+                    continue;
+                }
+                let to_beat = *to_beat.get_or_insert_with(|| state.effective_power(defending, attacked, catalog));
                 let lead = state.effective_power(state.active_player, card, catalog) - to_beat;
                 coming[steps_to(lead)] += 0.5;
             }

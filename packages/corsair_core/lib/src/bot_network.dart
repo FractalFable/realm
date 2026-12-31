@@ -851,16 +851,14 @@ class NetworkInput {
     var attached = 0;
     final attacking = state.activePlayer;
     final active = state.boardOf(attacking);
+    final defending = state.boardOf(attacking.opponent).leader;
     int? toBeat;
     for (final card in [active.leader, ...active.characters]) {
       attached += card.attachedEnergy;
       if (state.canAttack(card, catalog)) {
         ready++;
-        toBeat ??= state.effectivePower(
-          attacking.opponent,
-          state.boardOf(attacking.opponent).leader,
-          catalog,
-        );
+        if (!state.canBeAttacked(defending, catalog, attacker: card)) continue;
+        toBeat ??= state.effectivePower(attacking.opponent, defending, catalog);
         final lead = state.effectivePower(attacking, card, catalog) - toBeat;
         dense[2 * count +
                 SituationFeature.comingBehind.index +
