@@ -697,8 +697,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       hands: _onlyCards && active.bottomBoard.visibleHand == null ? 0 : 1,
       minCardWidth: _onlyCards ? _WatchEdge.minCardWidth : null,
     );
-    // Small cards have no room for buttons, and without the column beside the
-    // table, nothing would say what the card does.
+    // Small cards only have room for a word that says what can be used. Without
+    // the column beside the table, nothing would say what a question is about.
     final cardButtons = isRoomy
         ? CardButtonsRoom.on(metrics.cardWidth, textScale: textScale)
         : null;
@@ -1922,7 +1922,8 @@ class _BoardZoneSection extends StatelessWidget {
   final bool compact;
   final TableMetrics metrics;
 
-  /// Whether what a card can do is on the card itself.
+  /// Whether all that a card can do is on the card itself. Otherwise the cards
+  /// are small, and once one is chosen, its buttons are elsewhere.
   final bool hasCardButtons;
 
   /// The card with the buttons that answer the question of the match. It can be
@@ -2224,6 +2225,7 @@ class _BoardZoneSection extends StatelessWidget {
         isAsked: answersOn.contains(card.instanceId),
         isChosen: active.selectedAttackerInstanceId == card.instanceId,
         rested: card.rested,
+        isSmall: !hasCardButtons,
         child: _playCardTile(context, card),
       );
 
@@ -2260,12 +2262,17 @@ class _BoardZoneSection extends StatelessWidget {
       };
     }
     // A tap on a card of this side means something else while one is chosen.
-    if (!hasCardButtons || !isBottom || _isChoosing || givingTo != null) {
-      return const [];
-    }
+    if (!isBottom || _isChoosing || givingTo != null) return const [];
+    final isChosen = active.selectedAttackerInstanceId == card.instanceId;
+    if (isChosen && !hasCardButtons) return const [];
     final usable = _usableAbilities(active, catalog, card);
-    if (usable.length > 1 &&
-        active.selectedAttackerInstanceId != card.instanceId) {
+    final def = catalog.require(card.cardId);
+    // Also when the others are used up: which one is left?
+    final hasSeveral = def.abilitiesFor(.activateMain).length > 1;
+    // A small card has no room to say which one is left.
+    final asksWhich =
+        usable.length > 1 || usable.isNotEmpty && hasSeveral && !hasCardButtons;
+    if (asksWhich && !isChosen) {
       // Which one is asked once the card is chosen, and not on all of it before.
       return [
         CardButton(
@@ -2275,9 +2282,6 @@ class _BoardZoneSection extends StatelessWidget {
         ),
       ];
     }
-    final def = catalog.require(card.cardId);
-    // Also when the others are used up: which one is left?
-    final hasSeveral = def.abilitiesFor(.activateMain).length > 1;
     return [
       for (final ability in usable)
         CardButton(
