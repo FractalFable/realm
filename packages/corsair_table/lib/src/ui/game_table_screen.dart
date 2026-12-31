@@ -55,6 +55,7 @@ part 'energy_giving.dart';
 part 'energy_holding.dart';
 part 'table_bars.dart';
 part 'table_edges.dart';
+part 'table_notes.dart';
 part 'tap_choices.dart';
 part 'watch_view.dart';
 
@@ -859,6 +860,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         ),
       );
     }
+    // The notes are on the boards, so the hand and the bar below are left out.
+    final notesEnd =
+        _BottomBar.heightFor(textScale) +
+        (active.bottomBoard.visibleHand == null
+            ? 0
+            : metrics.handCardHeight + 8);
     return CardPreviewHost(
       isEnabled: _canPreview,
       child: Column(
@@ -871,13 +878,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
             onBack: widget.onBack,
             nowMs: widget.nowMs,
           ),
-          if (active.reconnecting) const _ReconnectingBanner(),
-          if (active.errorBanner case final banner?)
-            _ErrorBanner(
-              message: banner,
-              maxHeight: MediaQuery.sizeOf(context).height / 4,
-              onDismiss: context.read<TableCubit>().clearErrorBanner,
-            ),
           ?coachStrip,
           Expanded(
             child: Stack(
@@ -900,6 +900,17 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 arrow,
                 if (panel != null)
                   Positioned.fill(child: AboveTableEffects(child: panel)),
+                if (active.reconnecting || active.errorBanner != null)
+                  Positioned.fill(
+                    bottom: notesEnd,
+                    child: AboveTableEffects(
+                      child: _TableNotes(
+                        active: active,
+                        // A question is over the middle.
+                        isAtTop: panel != null || active.mode == .replay,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -928,23 +939,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       children: [
         Positioned.fill(child: table),
         Positioned.fill(child: BattleArrow(active: active)),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          child: Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (active.reconnecting) const _ReconnectingBanner(),
-              if (active.errorBanner case final banner?)
-                _ErrorBanner(
-                  message: banner,
-                  maxHeight: MediaQuery.sizeOf(context).height / 4,
-                  onDismiss: context.read<TableCubit>().clearErrorBanner,
-                ),
-            ],
-          ),
-        ),
+        Positioned.fill(child: _TableNotes(active: active, isAtTop: true)),
         if (floatsLog) Positioned.fill(child: _logWindow(0)),
       ],
     );
@@ -1832,53 +1827,54 @@ class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({
     required this.message,
     required this.onDismiss,
-    this.maxLines,
-    this.maxHeight = double.infinity,
+    required this.isBrief,
+    required this.maxLines,
   });
 
   final String message;
 
   /// Cuts a long message off where the other controls need the room.
-  final int? maxLines;
+  final int maxLines;
 
-  /// How high the message gets before it scrolls.
-  final double maxHeight;
+  /// See [TableActive.isErrorBrief].
+  final bool isBrief;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return ColoredBox(
-      key: const ValueKey('corsair_error_banner'),
-      color: colors.dangerSoft,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Row(
-          children: [
-            Icon(RealmIcons.warning, color: colors.onDangerSoft),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
+    return _GoesAway(
+      message: isBrief ? message : null,
+      onGone: onDismiss,
+      child: ColoredBox(
+        key: const ValueKey('corsair_error_banner'),
+        color: colors.dangerSoft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              Icon(RealmIcons.warning, color: colors.onDangerSoft),
+              const SizedBox(width: 8),
+              Expanded(
                 child: SingleChildScrollView(
                   child: Text(
                     message,
                     maxLines: maxLines,
-                    overflow: maxLines == null ? null : .ellipsis,
+                    overflow: .ellipsis,
                     style: context.texts.small.copyWith(
                       color: colors.onDangerSoft,
                     ),
                   ),
                 ),
               ),
-            ),
-            RealmIconButton(
-              key: const ValueKey('corsair_dismiss_error'),
-              tooltip: 'Dismiss error',
-              icon: Icon(RealmIcons.close, color: colors.onDangerSoft),
-              onPressed: onDismiss,
-            ),
-          ],
+              RealmIconButton(
+                key: const ValueKey('corsair_dismiss_error'),
+                tooltip: 'Dismiss error',
+                icon: Icon(RealmIcons.close, color: colors.onDangerSoft),
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
         ),
       ),
     );
