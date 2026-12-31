@@ -495,7 +495,7 @@ final class ReplayFlagsBackup(final ReplayFlagStore _flags)
   @override
   String get label => 'Flags in replays';
 
-  static String _replays(int count) => 'Flags in ${_count(count, 'replay')}';
+  static String _replays(int count) => 'Flags in ${counted(count, 'replay')}';
 
   @override
   Future<Result<Object?, String>> backUp() async {
