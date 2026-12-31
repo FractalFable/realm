@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../reviewers/open_review.dart'
-    if (dart.library.js_interop) '../reviewers/open_review_web.dart';
+import '../reviewers/open_review.dart';
 import '../reviewers/review_job.dart';
 import 'match_review_state.dart';
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -206,7 +207,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         all: 'All colors',
         value: _color,
         values: [for (final (:what, cards: _) in _all.colors) what],
-        labelOf: formatCardColorLabel,
+        labelOf: cardColorLabel,
         onChanged: (color) => _filter(() => _color = color),
       ),
       StatisticsFilter(
@@ -409,7 +410,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         'Colors',
         _rows(
           stats.colors,
-          formatCardColorLabel,
+          cardColorLabel,
           nameOf: (color) => color.name,
           colorOf: (color) => color,
         ),
@@ -464,11 +465,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         for (final (:effect, :times, :cards) in strengths)
           StatisticsRow(
             name: '${color.name}_${effect.name}',
-            label: '${formatCardColorLabel(color)}: ${labels.effect(effect)}',
+            label: '${cardColorLabel(color)}: ${labels.effect(effect)}',
             value: '${cards.length} · ${times.toStringAsFixed(1)}×',
             color: color,
             onPressed: _opens(
-              '${formatCardColorLabel(color)}: ${labels.effect(effect)}',
+              '${cardColorLabel(color)}: ${labels.effect(effect)}',
               cards,
             ),
           ),
@@ -506,8 +507,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       for (final (:set, :cards, :parts) in sets)
         StatisticsRow(
           name: set,
-          label:
-              '$set (${cards.length == 1 ? '1 card' : '${cards.length} cards'})',
+          label: '$set (${counted(cards.length, 'card')})',
           value: parts.toStringAsFixed(1),
           share: most == 0 ? 0 : parts / most,
           onPressed: _opens(set, cards),

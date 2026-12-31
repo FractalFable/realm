@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -31,82 +32,9 @@ class LearningSection extends StatelessWidget {
       crossAxisAlignment: .stretch,
       spacing: 12,
       children: [
-        LearningTitle(icon: icon, title: title),
+        IconHeading(icon: icon, title: title),
         ...children,
       ],
-    ),
-  );
-}
-
-/// A heading with an icon.
-class LearningTitle extends StatelessWidget {
-  /// Creates a [LearningTitle].
-  const LearningTitle({required this.icon, required this.title, super.key});
-
-  /// In front of [title].
-  final IconData icon;
-
-  /// A few words.
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: 8,
-    children: [
-      Icon(icon, size: 20, color: context.colors.brand),
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(title, style: context.texts.name),
-        ),
-      ),
-    ],
-  );
-}
-
-/// The kinds of button that [LearningButton] can be.
-typedef LearningButtonKind = RealmButton Function({
-  required VoidCallback? onPressed,
-  required Widget child,
-  Key? key,
-  Widget? icon,
-});
-
-/// A button whose [name] is its key and its identifier.
-class LearningButton extends StatelessWidget {
-  /// Creates a [LearningButton].
-  const LearningButton({
-    required this.name,
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    super.key,
-    this.kind = RealmButton.outline,
-  });
-
-  /// For tests.
-  final String name;
-
-  /// What it does.
-  final String label;
-
-  /// In front of [label].
-  final IconData icon;
-
-  /// `null` turns it off.
-  final VoidCallback? onPressed;
-
-  /// How it looks.
-  final LearningButtonKind kind;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: name,
-    child: kind(
-      key: ValueKey(name),
-      onPressed: onPressed,
-      icon: Icon(icon),
-      child: Text(label),
     ),
   );
 }

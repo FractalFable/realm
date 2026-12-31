@@ -1,5 +1,5 @@
 name: realm_web_worker
-description: "Compiles Dart programs for web workers while Flutter builds an app."
+description: "Runs Dart programs beside an app: in isolates, or in web workers that it compiles while Flutter builds the app."
 version: 0.1.0
 publish_to: none
 
@@ -7,6 +7,9 @@ environment:
   sdk: ^3.14.0
 
 resolution: workspace
+
+dependencies:
+  web: ^1.1.1
 
 dev_dependencies:
   realm_lints: ^0.1.0

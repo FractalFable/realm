@@ -5,8 +5,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../ui/card_frame.dart';
-
 /// One line of a [StatisticsSection].
 @immutable
 class const StatisticsRow({
@@ -27,7 +25,7 @@ class const StatisticsRow({
 
 /// A card with one list of numbers. A long one shows its first [limit] lines
 /// until the player asks for the rest.
-class StatisticsSection extends StatefulWidget {
+class StatisticsSection extends StatelessWidget {
   /// Creates a section.
   const StatisticsSection({
     required this.name,
@@ -50,79 +48,21 @@ class StatisticsSection extends StatefulWidget {
   final int limit;
 
   @override
-  State<StatisticsSection> createState() => _StatisticsSectionState();
-}
-
-class _StatisticsSectionState extends State<StatisticsSection> {
-  bool _showsAll = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final StatisticsSection(:name, :rows, :limit) = widget;
-    final texts = context.texts;
-    // One more line takes no more room than the button would.
-    final isLong = rows.length > limit + 1;
-    return RealmCard(
-      padding: const .symmetric(vertical: 16),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Padding(
-            padding: const .fromLTRB(16, 0, 16, 8),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: 4,
-              children: [
-                Row(
-                  spacing: 8,
-                  children: [
-                    Icon(widget.icon, size: 20, color: context.colors.brand),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(widget.title, style: texts.name),
-                      ),
-                    ),
-                  ],
-                ),
-                if (widget.hint case final hint?)
-                  Text(hint, style: texts.small),
-              ],
-            ),
-          ),
-          for (final row in isLong && !_showsAll ? rows.take(limit) : rows)
-            _RowView(
-              key: ValueKey('${name}_${row.name}'),
-              name: '${name}_${row.name}',
-              row: row,
-            ),
-          if (isLong)
-            Padding(
-              padding: const .fromLTRB(8, 4, 8, 0),
-              child: Align(
-                alignment: .centerLeft,
-                child: Semantics(
-                  identifier: '${name}_all',
-                  child: RealmButton.quiet(
-                    key: ValueKey('${name}_all'),
-                    onPressed: () => setState(() => _showsAll = !_showsAll),
-                    icon: Icon(
-                      _showsAll ? RealmIcons.chevronUp : RealmIcons.chevronDown,
-                    ),
-                    child: Text(
-                      _showsAll ? 'Show fewer' : 'Show all ${rows.length}',
-                      semanticsLabel: _showsAll
-                          ? 'Show fewer, ${widget.title}'
-                          : 'Show all ${rows.length}, ${widget.title}',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LongListCard(
+    name: name,
+    icon: icon,
+    title: title,
+    hint: hint,
+    limit: limit,
+    rows: [
+      for (final row in rows)
+        _RowView(
+          key: ValueKey('${name}_${row.name}'),
+          name: '${name}_${row.name}',
+          row: row,
+        ),
+    ],
+  );
 }
 
 class _RowView extends StatelessWidget {
@@ -146,7 +86,8 @@ class _RowView extends StatelessWidget {
             Row(
               spacing: 12,
               children: [
-                if (row.color case final color?) CardColorMark(color: color),
+                if (row.color case final color?)
+                  CardColorDot(color: color, size: 14),
                 Expanded(child: Text(row.label, style: texts.body)),
                 Text(row.value, style: texts.label),
               ],
@@ -164,27 +105,6 @@ class _RowView extends StatelessWidget {
           : RealmPressable(onPressed: row.onPressed, child: content),
     );
   }
-}
-
-/// A dot in the color of a card. The name of the color stands beside it.
-class CardColorMark extends StatelessWidget {
-  /// Creates a dot.
-  const CardColorMark({required this.color, super.key});
-
-  final CardColor color;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 14,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        shape: .circle,
-        color: cardColorAccent(color),
-        // Or black is lost on a dark page.
-        border: Border.all(color: context.colors.lineStrong),
-      ),
-    ),
-  );
 }
 
 /// Lists [cards], which have [title] in common. A tap opens one of them.
@@ -208,10 +128,7 @@ Future<void> showStatisticsCards(
       crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
-        Text(
-          cards.length == 1 ? '1 card' : '${cards.length} cards',
-          style: context.texts.small,
-        ),
+        Text(counted(cards.length, 'card'), style: context.texts.small),
         Flexible(
           child: ListView.separated(
             // Only a short list may be lower than the dialog.

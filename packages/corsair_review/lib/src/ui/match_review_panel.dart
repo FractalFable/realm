@@ -380,7 +380,7 @@ class const _Verdict({
             style: text,
           ),
         ),
-        Text(percent(chance), style: texts.name.copyWith(color: color)),
+        Text(percentText(chance), style: texts.name.copyWith(color: color)),
       ],
     );
     return DecoratedBox(
@@ -442,8 +442,8 @@ class const _MomentTile({
               spacing: 2,
               children: [
                 Text(
-                  'Turn ${moment.turn} · ${percent(moment.chance)} instead of '
-                  '${percent(moment.betterChance!)}'
+                  'Turn ${moment.turn} · ${percentText(moment.chance)} instead of '
+                  '${percentText(moment.betterChance!)}'
                   '${moment.winMissed == null ? '' : ' · missed win'}',
                   style: texts.label,
                 ),

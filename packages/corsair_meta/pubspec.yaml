@@ -10,6 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  corsair_art: ^0.1.0
   corsair_core: ^0.1.0
   flutter:
     sdk: flutter
@@ -17,7 +18,6 @@ dependencies:
   meta: ^1.17.0
   realm_ui: ^0.1.0
   realm_web_worker: ^0.1.0
-  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

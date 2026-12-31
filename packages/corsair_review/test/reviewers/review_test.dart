@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_review/src/reviewers/open_review.dart';
 import 'package:corsair_review/src/reviewers/review_job.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_web_worker/background.dart';
 
 import '../support.dart';
 
@@ -49,7 +50,7 @@ void main() {
       threads: 3,
       openThread: (job) => job.part == 1
           ? Stream.fromIterable(job.run(catalog))
-          : Stream.error(const ReviewThreadLost('gone')),
+          : Stream.error(const BackgroundLost('gone')),
     );
     expect(await movesOf(review), expected);
   });
@@ -81,7 +82,7 @@ void main() {
       openThread: (job) => threads[job.part].stream,
     ).listen(heard.add);
     await pumpEventQueue();
-    threads.last.addError(const ReviewThreadLost('gone'));
+    threads.last.addError(const BackgroundLost('gone'));
     final cancelled = listener.cancel();
     late.stream.listen((_) {});
     await late.close();

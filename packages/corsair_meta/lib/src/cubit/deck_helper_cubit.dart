@@ -3,8 +3,7 @@ import 'dart:math' as math;
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../players/open_pair_player.dart'
-    if (dart.library.js_interop) '../players/open_pair_player_web.dart';
+import '../players/open_pair_player.dart';
 import 'deck_helper_state.dart';
 import 'deck_names.dart';
 import 'meta_state.dart';

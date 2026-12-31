@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -7,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
 import 'band_mesh.dart';
-import 'card_tile.dart';
 import 'custom_frame.dart' show sparkChance;
 import 'waiting_ring.dart';
 

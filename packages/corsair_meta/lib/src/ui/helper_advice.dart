@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -8,7 +9,6 @@ import '../cubit/deck_helper_cubit.dart';
 import '../cubit/deck_helper_state.dart';
 import 'helper_cards.dart';
 import 'helper_setup.dart';
-import 'meta_labels.dart';
 
 /// What the helper found: which cards to take out and to put in, and what that
 /// is worth.
@@ -44,7 +44,7 @@ class HelperAdviceView extends StatelessWidget {
       for (final change in changes)
         if (change.value < 0) change,
     ];
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.sparkle,
       title: state.isRunning ? 'Advice of the last search' : 'Advice',
       children: [
@@ -72,6 +72,7 @@ class HelperAdviceView extends StatelessWidget {
                   card: cubit.catalog.require(id),
                   copies: '+$copies',
                   copiesColor: (colors.leafSoft, colors.onLeafSoft),
+                  words: cubit.catalog.words,
                   art: art,
                   onOpen: () => onOpenCard(cubit.catalog.require(id)),
                   action: _NotThis(
@@ -93,6 +94,7 @@ class HelperAdviceView extends StatelessWidget {
                   card: cubit.catalog.require(id),
                   copies: '−${copies.abs()}',
                   copiesColor: (colors.dangerSoft, colors.onDangerSoft),
+                  words: cubit.catalog.words,
                   art: art,
                   onOpen: () => onOpenCard(cubit.catalog.require(id)),
                 ),
@@ -123,7 +125,7 @@ class HelperAdviceView extends StatelessWidget {
             'Search again to change that.',
           ),
         if (advice.hasNewDeck)
-          MetaButton(
+          NamedButton(
             name: 'corsair_helper_save',
             label: switch (advice.saving) {
               .notYet || .failed => 'Save as a new deck',
@@ -131,7 +133,7 @@ class HelperAdviceView extends StatelessWidget {
               .done => 'Saved',
             },
             icon: advice.saving == .done ? RealmIcons.check : RealmIcons.save,
-            isMain: true,
+            kind: RealmButton.new,
             onPressed:
                 !_isOutdated &&
                     (advice.saving == .notYet || advice.saving == .failed)
@@ -167,8 +169,8 @@ class HelperAdviceView extends StatelessWidget {
 
   String get _headline {
     final HelperAdvice(:isBetter, :wasFilledUp, :result) = advice;
-    final before = percent(result.before);
-    final after = percent(result.after);
+    final before = percentText(result.before);
+    final after = percentText(result.after);
     return switch ((isBetter, wasFilledUp)) {
       (true, true) => 'The bot wins $after of its matches with the new deck',
       (true, false) => 'The bot wins $after of its matches instead of $before',

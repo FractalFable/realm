@@ -4,8 +4,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'review_texts.dart';
-
 /// How likely the player won after each of their decisions, with a dot for each
 /// of the [moments]. A tap or a drag goes there. The list below has the same
 /// numbers as text.
@@ -77,7 +75,7 @@ class _ChanceChartState extends State<ChanceChart> {
             Text(
               shown == null
                   ? 'Chance to win after each decision'
-                  : 'Turn ${shown.turn}: ${percent(shown.chance)}. '
+                  : 'Turn ${shown.turn}: ${percentText(shown.chance)}. '
                         'Click to go there',
               style: texts.tiny,
             ),
@@ -145,7 +143,7 @@ class const _ChancePainter({
         line..color = colors.line,
       );
       final text = TextPainter(
-        text: TextSpan(text: percent(chance), style: label),
+        text: TextSpan(text: percentText(chance), style: label),
         textDirection: .ltr,
       )..layout();
       text

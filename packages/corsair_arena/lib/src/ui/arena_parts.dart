@@ -9,18 +9,6 @@ import 'package:realm_ui/realm_ui.dart';
 /// the whole card.
 typedef ArenaCardBuilder = Widget Function(CardDefinition card);
 
-/// The kinds of button that [ArenaButton] can be.
-typedef ArenaButtonKind = RealmButton Function({
-  required VoidCallback? onPressed,
-  required Widget child,
-  Key? key,
-  Widget? icon,
-});
-
-/// `2 cards`, or `1 card`.
-String counted(int count, String one, [String? many]) =>
-    '$count ${count == 1 ? one : many ?? '${one}s'}';
-
 /// What a [tier] is called.
 String tierText(ArenaTier tier) => switch (tier) {
   .normal => 'Normal',
@@ -41,35 +29,6 @@ List<(CardDefinition, int)> deckRows(
       final byCost = (a.$1.cost ?? 0).compareTo(b.$1.cost ?? 0);
       return byCost != 0 ? byCost : a.$1.nameWithId.compareTo(b.$1.nameWithId);
     });
-
-/// A button whose [name] is its key and its identifier.
-class const ArenaButton({
-  required final String name,
-  required final String label,
-
-  /// `null` turns it off.
-  required final VoidCallback? onPressed,
-  final IconData? icon,
-  final ArenaButtonKind kind = RealmButton.outline,
-
-  /// What it does in full, for a screen reader, if [label] is short.
-  final String? semanticsLabel,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: name,
-    child: kind(
-      key: ValueKey(name),
-      onPressed: onPressed,
-      icon: icon == null ? null : Icon(icon),
-      child: Text(label, semanticsLabel: semanticsLabel),
-    ),
-  );
-}
-
-/// How wide pages with cards are, so that the cards can be read.
-const double cardPageWidth = 1240;
 
 /// Things of the same width side by side, two or more in a row. A few of them
 /// get larger.
@@ -310,7 +269,11 @@ class const DeckPanel({
                 ),
                 if (isNarrow) costs,
                 if (rows.isNotEmpty) ...[
-                  _Counters(rows: rows, word: catalog.words.counter),
+                  CounterCounts(
+                    name: 'corsair_arena_counter',
+                    cards: _countersOf(rows),
+                    word: catalog.words.counter,
+                  ),
                   // Side by side, their texts would copy as a jumble.
                   SelectionContainer.disabled(
                     child: Wrap(
@@ -385,58 +348,13 @@ class const _CountedCard({
   );
 }
 
-/// How many cards a deck has with each counter, also with none.
-class const _Counters({
-  required final List<(CardDefinition, int)> rows,
-
-  /// What the game calls it.
-  required final String word,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    // The usual ones, also if the deck has none of them yet.
-    final counts = {0: 0, 1000: 0, 2000: 0};
-    for (final (card, count) in rows) {
-      counts[card.counter] = (counts[card.counter] ?? 0) + count;
-    }
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    return Row(
-      spacing: 6,
-      children: [
-        for (final counter in counts.keys.toList()..sort())
-          Expanded(
-            child: HighlightSource(
-              highlight: CounterHighlight(counter),
-              child: Semantics(
-                container: true,
-                label:
-                    '${counted(counts[counter]!, 'card')} with '
-                    '${counter == 0 ? 'no $word' : '$word +$counter'}',
-                excludeSemantics: true,
-                child: Container(
-                  key: ValueKey('corsair_arena_counter_$counter'),
-                  padding: const .symmetric(horizontal: 4, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: colors.sunken,
-                    borderRadius: .circular(6),
-                  ),
-                  child: Column(
-                    children: [
-                      Text('${counts[counter]}', style: texts.label),
-                      Text(
-                        counter == 0 ? 'No $word' : '$word +$counter',
-                        textAlign: .center,
-                        style: texts.tiny,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+/// How many of the cards in [rows] have each counter.
+Map<int, int> _countersOf(List<(CardDefinition, int)> rows) {
+  final counts = <int, int>{};
+  for (final (card, count) in rows) {
+    counts[card.counter] = (counts[card.counter] ?? 0) + count;
   }
+  return counts;
 }
 
 /// How many cards a deck has of each cost, as bars.

@@ -150,7 +150,7 @@ class _MatchTile extends StatelessWidget {
     String leader(DeckList deck) => catalog.require(deck.leaderId).nameWithId;
     final began = DateTime.fromMillisecondsSinceEpoch(match.startedAt);
     String two(int number) => '$number'.padLeft(2, '0');
-    final turns = result.turns == 1 ? '1 turn' : '${result.turns} turns';
+    final turns = counted(result.turns, 'turn');
     final hadBothSides = match.mode == TableMode.bothSides.name;
     return Semantics(
       identifier: 'corsair_played_match_${match.id}',

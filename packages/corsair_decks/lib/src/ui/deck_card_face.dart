@@ -1,9 +1,6 @@
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
-import 'package:realm_ui/realm_ui.dart';
-
-import 'deck_color_visuals.dart';
 
 /// Draws the picture of a card, or [fallback] while there is none to show.
 /// [alignment] is the part that shows where the place is not as high as a card.
@@ -63,7 +60,7 @@ class DeckCardFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final drawn = _DrawnCard(
+    final drawn = CardAsText(
       card: card,
       words: words,
       isSmall: isSmall,
@@ -74,124 +71,6 @@ class DeckCardFace extends StatelessWidget {
       child: ClipRRect(
         borderRadius: deckCardCorners,
         child: art?.call(context, card, drawn, .topCenter) ?? drawn,
-      ),
-    );
-  }
-}
-
-/// Stands in for a picture.
-class _DrawnCard extends StatelessWidget {
-  const _DrawnCard({
-    required this.card,
-    required this.words,
-    required this.isSmall,
-    required this.keyPrefix,
-  });
-
-  final CardDefinition card;
-  final GameWords words;
-  final bool isSmall;
-  final String keyPrefix;
-
-  @override
-  Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts, :brightness) = RealmStyle.of(context);
-    final accents = [
-      for (final color in CardColor.values)
-        if (card.colors.contains(color)) cardColorAccent(color, brightness),
-    ];
-    final effect = card.effectText.trim();
-    final trigger = triggerLine(card, words);
-    final number = card.cost ?? card.life;
-    return ColoredBox(
-      color: colors.surface,
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          SizedBox(
-            key: ValueKey('${keyPrefix}_accent_${card.id}'),
-            height: 6,
-            child: Row(
-              crossAxisAlignment: .stretch,
-              children: [
-                for (final accent in accents)
-                  Expanded(child: ColoredBox(color: accent)),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ClipRect(
-              // Large text may need more room than a card has. A tap shows it.
-              child: OverflowBox(
-                alignment: .topLeft,
-                minHeight: 0,
-                maxHeight: .infinity,
-                child: Padding(
-                  padding: const .fromLTRB(8, 4, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    mainAxisSize: .min,
-                    spacing: 4,
-                    children: [
-                      Wrap(
-                        alignment: .spaceBetween,
-                        crossAxisAlignment: .center,
-                        children: [
-                          Text(
-                            number == null ? '–' : '$number',
-                            key: ValueKey('${keyPrefix}_cost_${card.id}'),
-                            style: texts.figure,
-                          ),
-                          if (card.power case final power?)
-                            Text(
-                              '$power',
-                              key: ValueKey('${keyPrefix}_power_${card.id}'),
-                              style: texts.label,
-                            ),
-                        ],
-                      ),
-                      Text(
-                        card.name,
-                        style: isSmall
-                            ? texts.small.copyWith(color: colors.ink)
-                            : texts.name,
-                        maxLines: 3,
-                        overflow: .ellipsis,
-                      ),
-                      Text(
-                        isSmall
-                            ? card.printedId
-                            : '${card.printedId} • ${words.cardType(card.type)}',
-                        style: texts.tiny,
-                      ),
-                      if (!isSmall) ...[
-                        if (card.counter > 0)
-                          Text(
-                            '${words.counter} +${card.counter}',
-                            style: texts.tiny,
-                          ),
-                        if (effect.isNotEmpty)
-                          EffectText(
-                            effect,
-                            words: words,
-                            style: texts.tiny,
-                            maxLines: 5,
-                          ),
-                        if (trigger.isNotEmpty)
-                          EffectText(
-                            trigger,
-                            words: words,
-                            style: texts.tiny,
-                            maxLines: 2,
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

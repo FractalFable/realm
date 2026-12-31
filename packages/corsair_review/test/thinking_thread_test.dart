@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
-import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_review/src/thread/think.dart';
 import 'package:corsair_review/src/thread/thinking_thread.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_web_worker/background.dart';
 
 import 'support.dart';
 
@@ -26,6 +28,9 @@ void main() {
       ),
     ],
   );
+
+  BackgroundThread thread(OpenWire open, {Duration? patience}) =>
+      BackgroundThread(open, start: const ['cards'], patience: patience);
 
   test('another thread says the same, and goes on after a failure', () async {
     final coach = openCoach(catalog);
@@ -57,19 +62,19 @@ void main() {
 
     test('starts its thread at once, and does without if it must', () async {
       late void Function(String reason) lose;
-      final asked = <ThreadQuestion>[];
-      final bot = ThreadBot(catalog, ({required onAnswer, required onLost}) {
-        lose = onLost;
-        return (ask: asked.add, close: () {});
-      });
+      final sent = <String>[];
+      final bot = ThreadBot(
+        catalog,
+        () => thread(({required onText, required onLost}) {
+          lose = onLost;
+          return (send: sent.add, close: () {});
+        }),
+      );
       addTearDown(bot.close);
       lose('gone');
       expect((await bot.decide(record, seat, kind)).toJson(), move);
-      expect(asked, isEmpty);
-      final none = ThreadBot(
-        catalog,
-        ({required onAnswer, required onLost}) => throw UnsupportedError('no'),
-      );
+      expect(sent, isEmpty);
+      final none = ThreadBot(catalog, () => thread(_none));
       addTearDown(none.close);
       expect((await none.decide(record, seat, kind)).toJson(), move);
     });
@@ -92,11 +97,14 @@ void main() {
   test('does the work of a lost thread itself', () async {
     late void Function(String reason) lose;
     var (opened, closed) = (0, 0);
-    final coach = ThreadCoach(catalog, ({required onAnswer, required onLost}) {
-      opened++;
-      lose = onLost;
-      return (ask: (_) {}, close: () => closed++);
-    });
+    final coach = ThreadCoach(
+      catalog,
+      () => thread(({required onText, required onLost}) {
+        opened++;
+        lose = onLost;
+        return (send: (_) {}, close: () => closed++);
+      }),
+    );
     addTearDown(coach.close);
     final open = coach.advise(record, seat);
     lose('gone');
@@ -107,16 +115,12 @@ void main() {
   });
 
   test('does it also if the thread cannot start or stays silent', () async {
-    final none = ThreadCoach(
-      catalog,
-      ({required onAnswer, required onLost}) => throw UnsupportedError('no'),
-    );
+    final none = ThreadCoach(catalog, () => thread(_none));
     addTearDown(none.close);
     expect((await none.advise(record, seat))!.toJson(), expected);
     final silent = ThreadCoach(
       catalog,
-      ({required onAnswer, required onLost}) => (ask: (_) {}, close: () {}),
-      patience: const Duration(milliseconds: 10),
+      () => thread(_silent, patience: const Duration(milliseconds: 10)),
     );
     addTearDown(silent.close);
     expect((await silent.advise(record, seat))!.toJson(), expected);
@@ -125,8 +129,7 @@ void main() {
   test('more questions do not hide that it is silent', () async {
     final coach = ThreadCoach(
       catalog,
-      ({required onAnswer, required onLost}) => (ask: (_) {}, close: () {}),
-      patience: const Duration(milliseconds: 60),
+      () => thread(_silent, patience: const Duration(milliseconds: 60)),
     );
     addTearDown(coach.close);
     var hasAnswer = false;
@@ -140,19 +143,36 @@ void main() {
   });
 
   test('says nothing more once it is closed', () async {
-    late void Function(Map<String, Object?> answer) say;
+    late void Function(String text) say;
     late void Function(String reason) lose;
-    final coach = ThreadCoach(catalog, ({required onAnswer, required onLost}) {
-      (say, lose) = (onAnswer, onLost);
-      return (ask: (_) {}, close: () {});
-    });
+    final coach = ThreadCoach(
+      catalog,
+      () => thread(({required onText, required onLost}) {
+        (say, lose) = (onText, onLost);
+        return (send: (_) {}, close: () {});
+      }),
+    );
     var hasAnswer = false;
     unawaited(coach.advise(record, seat).whenComplete(() => hasAnswer = true));
     coach.close();
-    say({'advice': expected});
+    say(
+      jsonEncode({
+        'answer': {'advice': expected},
+      }),
+    );
     lose('gone');
     await pumpEventQueue();
     expect(hasAnswer, isFalse);
     expect(() => coach.advise(record, seat), throwsStateError);
   });
 }
+
+Wire _none({
+  required void Function(String text) onText,
+  required void Function(String reason) onLost,
+}) => throw UnsupportedError('no');
+
+Wire _silent({
+  required void Function(String text) onText,
+  required void Function(String reason) onLost,
+}) => (send: (_) {}, close: () {});

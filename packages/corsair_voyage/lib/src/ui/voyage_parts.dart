@@ -472,85 +472,13 @@ class VoyageSection extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => RealmCard(
-    padding: const .all(16),
-    child: Column(
-      crossAxisAlignment: .stretch,
-      spacing: 12,
-      children: [
-        Row(
-          spacing: 8,
-          children: [
-            Icon(icon, size: 22, color: tone.of(context).solid),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: context.texts.name),
-              ),
-            ),
-          ],
-        ),
-        ...children,
-      ],
-    ),
+  Widget build(BuildContext context) => TitledCard(
+    icon: icon,
+    iconColor: tone.of(context).solid,
+    title: title,
+    children: children,
   );
 }
-
-/// The kinds of button that [VoyageButton] can be.
-typedef VoyageButtonKind = RealmButton Function({
-  required VoidCallback? onPressed,
-  required Widget child,
-  Key? key,
-  Widget? icon,
-});
-
-/// A button whose [name] is its key and its identifier.
-class VoyageButton extends StatelessWidget {
-  /// Creates a [VoyageButton].
-  const VoyageButton({
-    required this.name,
-    required this.label,
-    required this.onPressed,
-    super.key,
-    this.icon,
-    this.iconColor,
-    this.kind = RealmButton.outline,
-  });
-
-  /// For tests.
-  final String name;
-
-  /// What it does.
-  final String label;
-
-  /// In front of [label].
-  final IconData? icon;
-
-  /// If it is not that of the [label]. Not used while the button is off.
-  final Color? iconColor;
-
-  /// `null` turns it off.
-  final VoidCallback? onPressed;
-
-  /// How it looks.
-  final VoyageButtonKind kind;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: name,
-    child: kind(
-      key: ValueKey(name),
-      onPressed: onPressed,
-      icon: icon == null
-          ? null
-          : Icon(icon, color: onPressed == null ? null : iconColor),
-      child: Text(label),
-    ),
-  );
-}
-
-/// How wide pages with cards are, so that the cards can be read.
-const double cardPageWidth = 1240;
 
 /// Things of the same width side by side, two or more in a row. A few of them
 /// get larger. Those of one row are equally tall, so that the buttons of

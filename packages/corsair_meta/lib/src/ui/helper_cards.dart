@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -46,6 +47,7 @@ class HelperCard extends StatelessWidget {
   const HelperCard({
     required this.card,
     required this.copies,
+    required this.words,
     required this.art,
     required this.onOpen,
     super.key,
@@ -55,6 +57,9 @@ class HelperCard extends StatelessWidget {
   });
 
   final CardDefinition card;
+
+  /// What the game calls its parts.
+  final GameWords words;
 
   /// What the badge on the picture says, such as `4×` or `+2`.
   final String copies;
@@ -104,7 +109,17 @@ class HelperCard extends StatelessWidget {
                   child: Stack(
                     fit: .expand,
                     children: [
-                      art(context, card, _DrawnCard(card: card)),
+                      art(
+                        context,
+                        card,
+                        CardAsText(
+                          card: card,
+                          words: words,
+                          keyPrefix: 'corsair_meta_card',
+                          isSmall: true,
+                          gap: 32, // For what lies over it below.
+                        ),
+                      ),
                       Align(
                         // Below the cost and power of most cards.
                         alignment: const Alignment(1, -0.6),
@@ -133,28 +148,4 @@ class HelperCard extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Stands in for a picture.
-class _DrawnCard extends StatelessWidget {
-  const _DrawnCard({required this.card});
-
-  final CardDefinition card;
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.colors.sunken,
-    child: Padding(
-      padding: const .fromLTRB(10, 44, 10, 8),
-      child: Text(
-        [
-          if (card.cost case final cost?) 'Cost $cost',
-          if (card.power case final power?) '$power',
-          ...card.traits,
-        ].join('\n'),
-        style: context.texts.tiny,
-        overflow: .fade,
-      ),
-    ),
-  );
 }

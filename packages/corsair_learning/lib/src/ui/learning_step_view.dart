@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -83,7 +84,7 @@ class _LearningStepViewState extends State<LearningStepView> {
             ),
             // Who wants to play now needs to read nothing before.
             if (state.stepIndex == 0 && !state.isStepWon)
-              LearningButton(
+              NamedButton(
                 name: 'corsair_learning_play_now',
                 label: widget.canContinue
                     ? 'Continue the match'
@@ -188,7 +189,7 @@ class _LearningStepViewState extends State<LearningStepView> {
                 key: const ValueKey('corsair_learning_ends_another'),
                 style: context.texts.small,
               ),
-            LearningButton(
+            NamedButton(
               name: 'corsair_learning_play',
               label: widget.canContinue
                   ? 'Continue the match'

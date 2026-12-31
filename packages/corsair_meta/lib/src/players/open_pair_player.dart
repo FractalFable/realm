@@ -1,10 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
-import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:realm_web_worker/background.dart';
+
+import 'play_pairs.dart';
 
 /// Each worker keeps a copy of all cards, so a computer with very many cores
 /// does not get one for each.
@@ -13,97 +12,42 @@ const _maxWorkers = 24;
 /// Something that plays many matches with the cards of [catalog] as fast as
 /// this device can: on all cores but one, which the app itself needs.
 PairPlayer openPairPlayer(CardCatalog catalog) {
-  // A text is shared. Anything else would be copied for each worker, and the app
-  // could not draw for all that time.
-  final cards = jsonEncode(catalog);
-  final cores = Platform.numberOfProcessors;
+  // One text for all of them.
+  final cards = [jsonEncode(catalog)];
   return PooledPairPlayer(catalog, [
-    for (var i = 0; i < math.min(math.max(cores - 1, 1), _maxWorkers); i++)
-      _IsolatePairWorker(cards),
+    for (var i = 0; i < (processorCount - 1).clamp(1, _maxWorkers); i++)
+      _BackgroundWorker(cards),
   ]);
 }
 
-/// Plays in an isolate, which first gets the cards and then one [MatchPair]
-/// after the other. All of them travel as JSON, the cards as text.
-class _IsolatePairWorker(final String _cards) implements PairWorker {
-  final _messages = ReceivePort();
-  Isolate? _isolate;
-  SendPort? _pairs;
-  Completer<Object?>? _answer;
-  bool _isClosed = false;
-  bool _hasEnded = false;
-
-  @override
-  Future<void> start() async {
-    final ready = _answer = Completer();
-    _messages.listen(_receive);
-    final isolate = await Isolate.spawn(
-      _playPairs,
-      (_messages.sendPort, _cards),
-      onExit: _messages.sendPort,
-      debugName: 'match worker',
-    );
-    if (_isClosed) {
-      isolate.kill(priority: Isolate.immediate);
-      throw const PairWorkerLost('It was closed.');
-    }
-    _isolate = isolate;
-    _pairs = await ready.future as SendPort?;
-  }
-
-  void _receive(Object? message) {
-    final answer = _answer;
-    // The isolate says nothing when it ends.
-    _hasEnded = message == null;
-    if (answer == null || answer.isCompleted) {
-      return;
-    }
-    if (_hasEnded) {
-      answer.completeError(_ended);
-    } else {
-      answer.complete(message);
-    }
-  }
-
-  static const _ended = PairWorkerLost('Its isolate ended.');
-
-  @override
-  Future<MatchupRecord> play(MatchPair pair) async {
-    if (_hasEnded) {
-      throw _ended;
-    }
-    final answer = _answer = Completer();
-    _pairs!.send(pair.toJson());
-    return switch (await answer.future) {
-      final Map<String, Object?> record => MatchupRecord.fromJson(record),
-      final error => throw StateError('$error'),
-    };
-  }
-
-  @override
-  void close() {
-    _isClosed = true;
-    _isolate?.kill(priority: Isolate.immediate);
-    _messages.close();
-  }
-}
-
-/// The program of the isolate. It answers with the port for the pairs, and then
-/// each pair with its [MatchupRecord], or with a text if that failed.
-void _playPairs((SendPort, String) start) {
-  final (app, cards) = start;
-  final catalog = CardCatalog.fromJson(
-    jsonDecode(cards) as Map<String, Object?>,
-  );
-  final pairs = ReceivePort();
-  app.send(pairs.sendPort);
-  pairs.listen((json) {
-    try {
-      app.send(
-        MatchPair.fromJson(json as Map<String, Object?>).play(catalog).toJson(),
+class _BackgroundWorker implements PairWorker {
+  _BackgroundWorker(List<String> cards)
+    : _thread = openBackground(
+        playPairs,
+        script: 'packages/corsair_meta/assets/match_worker.js',
+        start: cards,
+        // One that says nothing at all must not keep the others waiting. A
+        // match may take longer.
+        startWithin: const Duration(seconds: 30),
       );
-    } on Object catch (error, stackTrace) {
-      app.send('$error\n$stackTrace');
+
+  final BackgroundThread _thread;
+
+  @override
+  Future<void> start() => _orLost(_thread.ready);
+
+  @override
+  Future<MatchupRecord> play(MatchPair pair) =>
+      _orLost(_thread.ask(pair).single.then(MatchupRecord.fromJson));
+
+  Future<T> _orLost<T>(Future<T> work) async {
+    try {
+      return await work;
+    } on BackgroundLost catch (lost) {
+      throw PairWorkerLost(lost.reason);
     }
-  });
+  }
+
+  @override
+  void close() => _thread.close();
 }

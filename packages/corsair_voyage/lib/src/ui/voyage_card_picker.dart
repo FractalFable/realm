@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -91,7 +92,7 @@ class _UpgradePageState extends State<_UpgradePage> {
                   ),
                   cardText: upgrade.text,
                   words: engine.base.words,
-                  button: VoyageButton(
+                  button: NamedButton(
                     name: 'corsair_voyage_upgrade_${upgrade.id}',
                     label: upgrade.name,
                     kind: RealmButton.new,
@@ -122,7 +123,7 @@ class _UpgradePageState extends State<_UpgradePage> {
                   captions: [_countText(run, id)],
                   cardText: upgradesText(engine.cardIn(run, id)),
                   words: engine.base.words,
-                  button: VoyageButton(
+                  button: NamedButton(
                     name: 'corsair_voyage_pick_$id',
                     label: 'Upgrade',
                     kind: RealmButton.soft,
@@ -171,13 +172,13 @@ class _RemovalPage extends StatelessWidget {
           }}.',
         ),
         actions: [
-          VoyageButton(
+          NamedButton(
             name: 'corsair_voyage_keep_card',
             label: 'Keep It',
             kind: RealmButton.quiet,
             onPressed: () => Navigator.pop(context, false),
           ),
-          VoyageButton(
+          NamedButton(
             name: 'corsair_voyage_confirm_removal',
             label: 'Remove',
             kind: RealmButton.danger,
@@ -219,7 +220,7 @@ class _RemovalPage extends StatelessWidget {
                 captions: [_countText(run, id)],
                 cardText: upgradesText(engine.cardIn(run, id)),
                 words: engine.base.words,
-                button: VoyageButton(
+                button: NamedButton(
                   name: 'corsair_voyage_pick_$id',
                   label: 'Remove',
                   kind: RealmButton.soft,
@@ -286,7 +287,7 @@ class _LeaderPageState extends State<_LeaderPage> {
                 key: ValueKey('corsair_voyage_color_${color.name}'),
                 selected: color == _color,
                 onSelected: (_) => setState(() => _color = color),
-                child: Text(colorText(color)),
+                child: Text(cardColorLabel(color)),
               ),
             ),
         ],
@@ -298,7 +299,7 @@ class _LeaderPageState extends State<_LeaderPage> {
               VoyageCard(
                 key: ValueKey(leader.id),
                 picture: widget.cardBuilder(leader),
-                button: VoyageButton(
+                button: NamedButton(
                   name: 'corsair_voyage_pick_${leader.id}',
                   label: 'Set Sail',
                   kind: RealmButton.new,
@@ -367,13 +368,13 @@ Future<void> askForNewVoyage(BuildContext context, VoyageCubit cubit) async {
         'This one ends here. You lose its deck and everything in it.',
       ),
       actions: [
-        VoyageButton(
+        NamedButton(
           name: 'corsair_voyage_keep_going',
           label: 'Keep Going',
           kind: RealmButton.quiet,
           onPressed: () => Navigator.pop(context, false),
         ),
-        VoyageButton(
+        NamedButton(
           name: 'corsair_voyage_confirm_new',
           label: 'New Voyage',
           kind: RealmButton.danger,

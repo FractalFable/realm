@@ -11,6 +11,7 @@ resolution: workspace
 
 dependencies:
   corsair_arena: ^0.1.0
+  corsair_art: ^0.1.0
   corsair_auth_ui: ^0.1.0
   corsair_backup: ^0.1.0
   corsair_catalog: ^0.1.0

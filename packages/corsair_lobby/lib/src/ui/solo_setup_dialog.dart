@@ -455,7 +455,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                       spacing: 4,
                       children: [
                         for (final color in summary.leaderColors)
-                          SoloColorDot(color: color),
+                          CardColorDot(color: color),
                       ],
                     ),
                   ),
@@ -482,9 +482,7 @@ class _OpponentDeckPreview extends StatelessWidget {
                   RealmTag(
                     key: const ValueKey('corsair_solo_setup_preview_colors'),
                     tone: .brand,
-                    child: Text(
-                      summary.leaderColors.map(soloColorLabel).join(' / '),
-                    ),
+                    child: Text(cardColorsLabel(summary.leaderColors)),
                   ),
               ],
             ),
@@ -548,58 +546,6 @@ class _OpponentDeckPreview extends StatelessWidget {
     );
   }
 }
-
-/// A small dot in the [color] of a card.
-class SoloColorDot extends StatelessWidget {
-  /// Creates a [SoloColorDot].
-  const SoloColorDot({required this.color, super.key});
-
-  /// The color of the card.
-  final CardColor color;
-
-  @override
-  Widget build(BuildContext context) {
-    final brightness = RealmStyle.of(context).brightness;
-    return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: 10,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: soloColorAccent(color, brightness),
-            shape: .circle,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The [color] of a card on a page that is as light as [brightness] says.
-Color soloColorAccent(CardColor color, Brightness brightness) =>
-    switch ((color, brightness)) {
-      (.red, .light) => const Color(0xFFC62828),
-      (.red, .dark) => const Color(0xFFEF5350),
-      (.green, .light) => const Color(0xFF2E7D32),
-      (.green, .dark) => const Color(0xFF66BB6A),
-      (.blue, .light) => const Color(0xFF1565C0),
-      (.blue, .dark) => const Color(0xFF42A5F5),
-      (.purple, .light) => const Color(0xFF6A1B9A),
-      (.purple, .dark) => const Color(0xFFAB47BC),
-      (.black, .light) => const Color(0xFF37474F),
-      (.black, .dark) => const Color(0xFFB0BEC5),
-      (.yellow, .light) => const Color(0xFFF9A825),
-      (.yellow, .dark) => const Color(0xFFFFD54F),
-    };
-
-/// Human-readable display label for a [CardColor].
-String soloColorLabel(CardColor color) => switch (color) {
-  .red => 'Red',
-  .green => 'Green',
-  .blue => 'Blue',
-  .purple => 'Purple',
-  .black => 'Black',
-  .yellow => 'Yellow',
-};
 
 /// Human-readable display label for a [BotDifficulty] tier.
 String soloDifficultyLabel(BotDifficulty difficulty) => switch (difficulty) {

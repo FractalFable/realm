@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -394,10 +395,7 @@ class LeaderboardSection extends StatelessWidget {
             )
           : RealmTag(
               key: const ValueKey('corsair_lobby_leaderboard_count'),
-              child: Text(
-                '${entries.length} '
-                '${entries.length == 1 ? 'player' : 'players'}',
-              ),
+              child: Text(counted(entries.length, 'player')),
             ),
       children: [
         Wrap(

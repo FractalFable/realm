@@ -38,8 +38,7 @@ export 'src/sound/sound_output.dart' show SoundOutput;
 export 'src/sound/sound_scope.dart' show SoundOptions, SoundScope;
 export 'src/sound/table_sound.dart' show TableSound;
 export 'src/ui/action_log_sheet.dart';
-export 'src/ui/card_art.dart'
-    show CardArtBuilder, CardArtScope, CardArtTint, CardFallbackArt;
+export 'src/ui/card_art.dart' show CardArtBuilder, CardArtScope, CardArtTint;
 export 'src/ui/card_picker.dart' show cardWidthFor;
 export 'src/ui/card_preview.dart'
     show CardPreviewHost, PreviewOnHover, PreviewedCard;

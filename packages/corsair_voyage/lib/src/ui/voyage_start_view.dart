@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -77,7 +78,7 @@ class VoyageStartView extends StatelessWidget {
             ],
           ),
           if (state.others.isNotEmpty)
-            VoyageButton(
+            NamedButton(
               name: 'corsair_voyage_any_leader',
               label: 'Choose Any ${cubit.engine.base.words.leader}',
               icon: RealmIcons.cards,
@@ -107,7 +108,7 @@ class VoyageStartView extends StatelessWidget {
 
   Widget _leader(CardDefinition leader, String name) => VoyageCard(
     picture: cardBuilder(leader),
-    button: VoyageButton(
+    button: NamedButton(
       name: name,
       label: 'Set Sail',
       kind: RealmButton.new,

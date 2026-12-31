@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -26,7 +27,7 @@ class const AppLookOptions({required final PlayerLooks looks, super.key})
                 ('light', 'Light', Brightness.light),
                 ('dark', 'Dark', Brightness.dark),
               ])
-                _marked(
+                named(
                   'corsair_look_$name',
                   (key) => RealmChip(
                     key: key,
@@ -234,7 +235,7 @@ class const ArrowColors({
       if (hasOwn)
         Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: _marked(
+          child: named(
             'corsair_look_${name}_color_own',
             (key) => RealmChip(
               key: key,
@@ -255,10 +256,6 @@ class const ArrowColors({
     ],
   );
 }
-
-/// A control that tests find by [id], in Flutter and in a browser.
-Widget _marked(String id, Widget Function(Key key) build) =>
-    Semantics(identifier: id, child: build(ValueKey(id)));
 
 /// One color to choose.
 class const _Swatch({

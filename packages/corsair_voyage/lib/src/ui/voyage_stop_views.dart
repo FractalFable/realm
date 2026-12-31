@@ -94,7 +94,7 @@ abstract class _StopView extends StatelessWidget {
     widthFactor: 1,
     child: ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 260),
-      child: VoyageButton(
+      child: NamedButton(
         name: 'corsair_voyage_leave',
         label: label,
         icon: RealmIcons.sailboat,
@@ -194,7 +194,7 @@ class VoyageRewardView extends _StopView {
                   for (final id in reward.cards)
                     offer(
                       id,
-                      button: VoyageButton(
+                      button: NamedButton(
                         name: 'corsair_voyage_take_$id',
                         label: 'Take It',
                         kind: RealmButton.soft,
@@ -254,7 +254,7 @@ class VoyageMarketView extends _StopView {
                 for (final id in market.cards)
                   offer(
                     id,
-                    button: VoyageButton(
+                    button: NamedButton(
                       name: 'corsair_voyage_buy_$id',
                       label: '${engine.priceOf(run, id)} Gold',
                       icon: RealmIcons.coins,
@@ -494,7 +494,7 @@ class VoyageOverView extends _StopView {
           ),
           Padding(
             padding: const .only(top: 8),
-            child: VoyageButton(
+            child: NamedButton(
               name: 'corsair_voyage_again',
               label: 'New Voyage',
               icon: RealmIcons.sailboat,

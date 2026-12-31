@@ -1,8 +1,7 @@
-/// `0.703` as `70%`.
-String percent(double share) => '${(share * 100).round()}%';
+import 'package:corsair_core/corsair_core.dart';
 
 /// `1 decision`, `2 decisions`.
-String decisions(int count) => '$count decision${count == 1 ? '' : 's'}';
+String decisions(int count) => counted(count, 'decision');
 
 /// [text] with a capital letter at the start.
 String sentence(String text) =>

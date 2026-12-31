@@ -1,8 +1,15 @@
-/// Draws what card packs and Corsair describe in simple shapes: places,
-/// treasures, and the text of cards. Also dims cards of a deck.
+/// Draws what card packs and Corsair describe in simple shapes, such as places,
+/// treasures, and the text of cards, and holds the components that several
+/// features of Corsair share.
 library;
 
+export 'src/card_colors.dart';
 export 'src/deck_highlight.dart';
 export 'src/effect_text.dart';
 export 'src/shape_painting.dart';
 export 'src/treasure_picture.dart';
+export 'src/widgets/counter_counts.dart';
+export 'src/widgets/drawn_card.dart';
+export 'src/widgets/named.dart';
+export 'src/widgets/run_parts.dart';
+export 'src/widgets/titled_card.dart';

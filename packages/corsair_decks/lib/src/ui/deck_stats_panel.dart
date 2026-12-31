@@ -1,8 +1,7 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
-
-import 'deck_color_visuals.dart';
 
 /// Aggregated deck composition counts and summary metrics beyond the Energy
 /// cost curve.
@@ -266,7 +265,7 @@ class DeckStatsPanel extends StatelessWidget {
                     key: const ValueKey('corsair_decks_stat_counter_summary'),
                     tone: stats.hasHighNonCounterShare ? .attention : .calm,
                     child: Text(
-                      'With ${words.counter} ${(stats.counterableRatio * 100).round()}% '
+                      'With ${words.counter} ${percentText(stats.counterableRatio)} '
                       '(+${stats.totalCounterValue})',
                     ),
                   ),

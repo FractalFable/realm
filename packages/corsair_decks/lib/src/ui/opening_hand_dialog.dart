@@ -5,8 +5,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'deck_color_visuals.dart';
-
 /// Default deterministic seed used when opening the hand simulator.
 const int defaultOpeningHandSeed = 1337;
 
@@ -421,7 +419,7 @@ class _OpeningHandDialogState extends State<OpeningHandDialog> {
               else ...[
                 Text(
                   '$id • ${words.cardType(c.type)} • '
-                  '${c.colors.map(cardColorLabel).join(' / ')}'
+                  '${cardColorsLabel(c.colors)}'
                   '${c.traits.isEmpty ? '' : ' • ${c.traits.join(' / ')}'}',
                   style: tt.small.copyWith(color: cs.inkSoft),
                 ),

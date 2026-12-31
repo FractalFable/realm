@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -83,7 +84,7 @@ class VoyageFightView extends StatelessWidget {
               : 'If you lose, it costs a life and you fight again.',
           style: context.texts.small,
         ),
-        VoyageButton(
+        NamedButton(
           name: 'corsair_voyage_fight',
           label: isOpen ? 'Continue Fight' : 'Fight',
           icon: RealmIcons.sword,
@@ -92,38 +93,11 @@ class VoyageFightView extends StatelessWidget {
         ),
       ],
     );
-    return RealmCard(
-      padding: const .all(16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 560;
-          final card = SizedBox(
-            // Larger where the words above it leave the height for it.
-            width: isNarrow && MediaQuery.sizeOf(context).height < 1000
-                ? 240
-                : 300,
-            child: SelectionContainer.disabled(child: cardBuilder(leader)),
-          );
-          return isNarrow
-              ? Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 16,
-                  // The button first: a card with much text is tall.
-                  children: [
-                    words,
-                    Center(child: card),
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: .start,
-                  spacing: 20,
-                  children: [
-                    card,
-                    Expanded(child: words),
-                  ],
-                );
-        },
-      ),
+    return OpponentCard(
+      card: cardBuilder(leader),
+      words: words,
+      // Larger where the words above it leave the height for it.
+      narrowWidth: MediaQuery.sizeOf(context).height < 1000 ? 240 : 300,
     );
   }
 }

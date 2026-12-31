@@ -209,8 +209,8 @@ class _PasteCardsDialogState extends State<_PasteCardsDialog> {
   static String _copies(Iterable<int> counts) {
     final owned = counts.where((n) => n > 0);
     final copies = owned.fold(0, (sum, n) => sum + n);
-    return '$copies ${copies == 1 ? 'copy' : 'copies'} of '
-        '${owned.length} ${owned.length == 1 ? 'card' : 'cards'}';
+    return '${counted(copies, 'copy', 'copies')} of '
+        '${counted(owned.length, 'card')}';
   }
 
   Widget _unread(

@@ -1,8 +1,6 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
-import 'package:realm_ui/realm_ui.dart';
-
-import 'card_tile.dart';
 
 /// Draws the artwork of a card, or [fallback] while there is none to show.
 ///
@@ -87,93 +85,4 @@ class CardArtTint extends InheritedWidget {
 
   @override
   bool updateShouldNotify(CardArtTint oldWidget) => color != oldWidget.color;
-}
-
-/// A drawn picture in the colors of [card], with a sign for its type.
-class const CardFallbackArt({required final CardDefinition card, super.key})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final brightness = RealmStyle.of(context).brightness;
-    final accents = [
-      for (final color in card.colors) cardColorAccent(color, brightness),
-    ];
-    final first = accents.firstOrNull ?? colors.leaf;
-    final last = accents.lastOrNull ?? colors.leaf;
-    return CustomPaint(
-      painter: _WavesPainter(
-        from: Color.lerp(colors.raised, first, 0.3)!,
-        to: Color.lerp(colors.raised, last, 0.62)!,
-        line: first.withValues(alpha: 0.4),
-        seed:
-            card.printedId.codeUnits.fold(7, (hash, unit) => hash * 31 + unit) %
-            997,
-      ),
-      child: Center(
-        child: FractionallySizedBox(
-          widthFactor: 0.56,
-          heightFactor: 0.56,
-          child: FittedBox(
-            child: Icon(switch (card.type) {
-              .leader => RealmIcons.shieldStar,
-              .character => RealmIcons.sword,
-              .event => RealmIcons.sparkle,
-              .stage => RealmIcons.castleTurret,
-            }, color: Color.lerp(first, colors.ink, 0.35)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A slope of light with rolling lines, a little different for each card.
-class const _WavesPainter({
-  required final Color from,
-  required final Color to,
-  required final Color line,
-  required final int seed,
-}) extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Size(:width, :height) = size;
-    final area = Offset.zero & size;
-    canvas
-      ..clipRect(area)
-      ..drawRect(
-        area,
-        Paint()
-          ..shader = LinearGradient(
-            begin: seed.isEven ? .topLeft : .topRight,
-            end: seed.isEven ? .bottomRight : .bottomLeft,
-            colors: [from, to],
-          ).createShader(area),
-      );
-    final stroke = Paint()
-      ..color = line
-      ..style = .stroke
-      ..strokeWidth = 1.2;
-    final swell = height * (0.12 + seed % 5 * 0.03);
-    for (var i = 0; i < 5; i++) {
-      final y = height * (0.1 + i * 0.24);
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, y)
-          ..cubicTo(
-            width * (0.2 + seed % 7 * 0.04),
-            y - swell,
-            width * (0.5 + seed % 3 * 0.08),
-            y + swell,
-            width,
-            y - swell / 2,
-          ),
-        stroke,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WavesPainter old) =>
-      from != old.from || to != old.to || line != old.line || seed != old.seed;
 }

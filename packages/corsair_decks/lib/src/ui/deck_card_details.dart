@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_card_face.dart';
-import 'deck_color_visuals.dart';
 
 /// Shows all of [card], with its picture as large as there is room for.
 Future<void> showDeckCardDetails(
@@ -20,7 +19,7 @@ Future<void> showDeckCardDetails(
     final keywords = keywordsBesideText(card, words);
     final facts = [
       words.cardType(card.type),
-      if (card.colors.isNotEmpty) card.colors.map(cardColorLabel).join(' / '),
+      if (card.colors.isNotEmpty) cardColorsLabel(card.colors),
       if (card.life case final life?) '${words.life} $life',
       if (card.cost case final cost?) 'Cost $cost',
       if (card.power case final power?) 'Power $power',

@@ -1,5 +1,5 @@
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 const Object _unset = Object();
 
@@ -134,9 +134,9 @@ final class LobbyReady extends LobbyState {
           _roomsEqual(other.rooms, rooms) &&
           _queueStatusEqual(other.queueStatus, queueStatus) &&
           _replaysEqual(other.replays, replays) &&
-          _listEqual(other.liveMatches, liveMatches) &&
-          _listEqual(other.onlinePlayers, onlinePlayers) &&
-          _listEqual(other.leaderboard, leaderboard) &&
+          listEquals(other.liveMatches, liveMatches) &&
+          listEquals(other.onlinePlayers, onlinePlayers) &&
+          listEquals(other.leaderboard, leaderboard) &&
           other.leaderboardMode == leaderboardMode &&
           other.leaderboardLoading == leaderboardLoading &&
           other.activeMatch == activeMatch &&
@@ -173,18 +173,6 @@ final class const LobbyFailure(final String message) extends LobbyState {
 
   @override
   int get hashCode => Object.hash(LobbyFailure, message);
-}
-
-bool _listEqual<T>(List<T> a, List<T> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 bool _roomsEqual(List<RoomSummaryDto> a, List<RoomSummaryDto> b) {

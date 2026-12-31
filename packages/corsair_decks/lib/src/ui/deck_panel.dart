@@ -12,7 +12,6 @@ import 'cost_curve_chart.dart';
 import 'deck_card_details.dart';
 import 'deck_card_face.dart';
 import 'deck_card_tile.dart';
-import 'deck_color_visuals.dart';
 import 'deck_stats_panel.dart';
 
 bool _isRightSize(int total, GameRules rules) =>
@@ -268,7 +267,7 @@ class _LeaderBanner extends StatelessWidget {
                   ),
                 TextSpan(
                   text:
-                      '${leader.colors.map(cardColorLabel).join(' / ')} • '
+                      '${cardColorsLabel(leader.colors)} • '
                       '${words.life} ${leader.life ?? 0} • '
                       'Power ${leader.power ?? 0}',
                 ),
@@ -402,7 +401,7 @@ class const _DeckSize({
       container: true,
       liveRegion: true,
       label:
-          '$total ${total == 1 ? 'card' : 'cards'} in the deck, '
+          '${counted(total, 'card')} in the deck, '
           '${isRight ? 'as it should be' : 'must be $needed'}',
       excludeSemantics: true,
       child: Text(

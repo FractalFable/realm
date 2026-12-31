@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -21,7 +22,7 @@ class HelperSetup extends StatelessWidget {
     final texts = context.texts;
     final isWhole = state.missingCards == 0;
     final lacking = state.isRunning ? 0 : cubit.lackingCards;
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.magicWand,
       title: isWhole
           ? 'Make it win more'
@@ -85,7 +86,7 @@ class HelperSetup extends StatelessWidget {
                 style: TextStyle(color: context.colors.danger),
               ),
             ),
-          MetaButton(
+          NamedButton(
             name: 'corsair_helper_start',
             label: isWhole
                 ? 'Find better cards'
@@ -93,7 +94,7 @@ class HelperSetup extends StatelessWidget {
                 ? 'Build the deck'
                 : 'Finish the deck',
             icon: RealmIcons.sparkle,
-            isMain: true,
+            kind: RealmButton.new,
             onPressed: state.canRun && lacking == 0
                 ? () => unawaited(cubit.help())
                 : null,
@@ -195,7 +196,7 @@ class HelperRandomButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final leader = cubit.catalog.words.leader;
-    return MetaButton(
+    return NamedButton(
       name: 'corsair_helper_random',
       label: state.deck == null
           ? 'Build a deck for a random $leader'
@@ -231,7 +232,7 @@ class _Progress extends StatelessWidget {
           for (final swap in run.swaps)
             Text(swapText(swap, cubit.catalog), style: context.texts.small),
         ],
-        MetaButton(
+        NamedButton(
           name: 'corsair_helper_stop',
           label: 'Stop',
           icon: RealmIcons.close,
@@ -296,7 +297,7 @@ class HelperOpponents extends StatelessWidget {
     final texts = context.texts;
     final results = cubit.catalog.manifest.results;
     final advice = state.advice;
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.chartBar,
       title: 'Against the meta',
       hint: results == null
@@ -395,9 +396,9 @@ class _Opponent extends StatelessWidget {
         if (advice != null && place >= 0)
           Text(
             advice.isBetter
-                ? '${percent(advice.result.matchupsBefore[place].wonShare)} → '
-                      '${percent(advice.result.matchupsAfter[place].wonShare)}'
-                : percent(advice.result.matchupsBefore[place].wonShare),
+                ? '${percentText(advice.result.matchupsBefore[place].wonShare)} → '
+                      '${percentText(advice.result.matchupsAfter[place].wonShare)}'
+                : percentText(advice.result.matchupsBefore[place].wonShare),
             style: context.texts.name,
           ),
       ],

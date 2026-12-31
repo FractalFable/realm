@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -30,7 +31,7 @@ class _MetaImprovementsState extends State<MetaImprovements> {
         ? _chosen
         : _all;
     final job = state.job;
-    return MetaSection(
+    return TitledCard(
       icon: RealmIcons.magicWand,
       title: 'Improve decks',
       hint:
@@ -80,7 +81,7 @@ class _MetaImprovementsState extends State<MetaImprovements> {
             onStop: cubit.stop,
           )
         else
-          MetaButton(
+          NamedButton(
             name: 'corsair_meta_improve',
             label: 'Improve',
             icon: RealmIcons.sparkle,
@@ -101,7 +102,7 @@ class _MetaImprovementsState extends State<MetaImprovements> {
         ],
         if (state.hasBetterDecks) ...[
           const RealmDivider(),
-          MetaButton(
+          NamedButton(
             name: 'corsair_meta_simulate_improved',
             label: 'Simulate with improved decks',
             icon: RealmIcons.play,
@@ -136,7 +137,7 @@ class MetaProgress extends StatelessWidget {
       Text(text, style: context.texts.label),
       RealmProgressBar(value: job.progress, semanticsLabel: text),
       Text(timeLeftText(job.timeLeft), style: context.texts.small),
-      MetaButton(
+      NamedButton(
         name: 'corsair_meta_stop',
         label: 'Stop',
         icon: RealmIcons.close,
@@ -178,13 +179,13 @@ class _Improvement extends StatelessWidget {
         Text(before.name, style: context.texts.name),
         if (!isBetter)
           Text(
-            'No better build found. It wins ${percent(winRateBefore)} of its '
+            'No better build found. It wins ${percentText(winRateBefore)} of its '
             'matches as it is.',
           )
         else ...[
           Text(
-            'Wins ${percent(winRateAfter)} of its matches instead of '
-            '${percent(winRateBefore)}. The gain can be '
+            'Wins ${percentText(winRateAfter)} of its matches instead of '
+            '${percentText(winRateBefore)}. The gain can be '
             'off by up to ${(margin * 100).ceil()} points.',
           ),
           if (improvement.isAgainstWeakPlayers)
@@ -213,7 +214,7 @@ class _Improvement extends StatelessWidget {
                 style: TextStyle(color: context.colors.danger),
               ),
             ),
-          MetaButton(
+          NamedButton(
             name: 'corsair_meta_save_${improvement.id}',
             label: switch (saving) {
               .notYet || .failed => 'Save as a new deck',

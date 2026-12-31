@@ -360,7 +360,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     final isFiltered = _filter != .all || _category != .all;
     final countLabel = isFiltered
         ? '${filtered.length} of ${widget.entries.length}'
-        : '${filtered.length} ${filtered.length == 1 ? 'event' : 'events'}';
+        : counted(filtered.length, 'event');
     final filters = [
       (ActionLogFilter.all, 'All', 'corsair_log_filter_all'),
       (
@@ -631,7 +631,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
               const Expanded(child: RealmDivider()),
               const SizedBox(width: 8),
               Text(
-                '${entries.length} ${entries.length == 1 ? 'event' : 'events'}',
+                counted(entries.length, 'event'),
                 key: ValueKey('corsair_log_turn_count_$turn'),
                 style: context.texts.small.copyWith(color: colors.inkSoft),
               ),

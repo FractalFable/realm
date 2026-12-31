@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -198,7 +199,7 @@ class const _BotFields({
                   if (leader != null) ...[
                     for (final color in CardColor.values)
                       if (leader.colors.contains(color))
-                        SoloColorDot(color: color),
+                        CardColorDot(color: color),
                     Expanded(
                       child: Text(
                         leader.nameWithId,

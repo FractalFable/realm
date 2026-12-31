@@ -11,5 +11,5 @@ export 'src/ui/lobby_live_sections.dart' show ActiveMatchRejoinBanner;
 export 'src/ui/lobby_scenes.dart' show LobbyScene;
 export 'src/ui/lobby_screen.dart';
 export 'src/ui/play_card.dart' show LobbyArtBuilder, SoloMode;
-export 'src/ui/solo_setup_dialog.dart' hide soloColorAccent;
+export 'src/ui/solo_setup_dialog.dart';
 export 'src/ui/watch_setup_dialog.dart';

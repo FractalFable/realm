@@ -1,6 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 /// Immutable UI state emitted by `DeckBuilderCubit`.
 @immutable
@@ -266,8 +266,8 @@ final class DeckBuilderReady extends DeckBuilderState {
           other.isSaving == isSaving &&
           other.statusMessage == statusMessage &&
           _savedDeckListEquals(other.decks, decks) &&
-          _listEquals(other.entries, entries) &&
-          _listEquals(other.validationIssues, validationIssues));
+          listEquals(other.entries, entries) &&
+          listEquals(other.validationIssues, validationIssues));
 
   @override
   int get hashCode => Object.hash(
@@ -299,18 +299,6 @@ final class DeckBuilderReady extends DeckBuilderState {
   );
 }
 
-bool _listEquals<T>(List<T> a, List<T> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
-}
-
 bool _savedDeckListEquals(List<SavedDeckDto> a, List<SavedDeckDto> b) {
   if (a.length != b.length) {
     return false;
@@ -323,7 +311,7 @@ bool _savedDeckListEquals(List<SavedDeckDto> a, List<SavedDeckDto> b) {
         left.leaderId != right.leaderId ||
         left.isValid != right.isValid ||
         left.updatedAt != right.updatedAt ||
-        !_listEquals(left.mainDeck, right.mainDeck)) {
+        !listEquals(left.mainDeck, right.mainDeck)) {
       return false;
     }
   }
