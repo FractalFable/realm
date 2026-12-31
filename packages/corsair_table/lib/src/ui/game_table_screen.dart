@@ -2249,7 +2249,7 @@ class _BoardZoneSection extends StatelessWidget {
         _spotAnchor(
           i,
           place(
-            board.characterOn(i),
+            board.laidOn(i),
             'char_$i',
             '${words.character} ${i + 1}',
             RealmIcons.user,
@@ -3161,10 +3161,10 @@ Set<String> _answersOn(
       : const {};
 }
 
-/// Leaves a Character where an effect has put it.
-const _keepSpot = 'Keep Here';
+/// Leaves it to the match where a Character goes that an effect plays.
+const _keepSpot = 'Pick for Me';
 
-/// The answer for that: where it is now comes last.
+/// The answer for that: where the match has it comes last.
 ChooseOptionAction _keptSpot(ChooseOptionPrompt placed) => ChooseOptionAction(
   placed.labels.length - 1,
   spot: placed.spots?.lastOrNull,

@@ -319,6 +319,83 @@ void main() {
       expect(seen(.p2), isA<WaitingOnOpponentPrompt>());
     });
 
+    test('and until then no table shows the Character', () {
+      ProjectedPlayerBoard board(GameState state, ViewerRole viewer) =>
+          ProjectedGameState.fromJson(
+            jsonDecode(jsonEncode(projectGameState(state, viewer).toJson()))
+                as Map<String, Object?>,
+          ).p1;
+      final asked = called();
+      for (final viewer in ViewerRole.values) {
+        final before = board(asked, viewer);
+        expect(idsOf(before.characters), ['plain', 'h_call', 'h_new']);
+        expect(idsOf(before.laidCharacters), ['plain', 'h_call']);
+        expect(before.laidOn(2), isNull);
+        final after = board(answer(asked, 4), viewer);
+        expect(after.unplaced, isEmpty);
+        expect(after.laidOn(4)!.instanceId, 'h_new');
+      }
+
+      // One of two waits longer, and stays away as long.
+      var two = match.use(
+        choosing(match.state(mine: ['TWO'], hand: ['NEW', 'ALSO'])),
+        'two',
+      );
+      if (two.pendingPrompt is SelectTargetsPrompt) {
+        two = match.choose(two, ['h_new', 'h_also']);
+      }
+      expect(board(two, .p2).unplaced, ['h_new', 'h_also']);
+      two = answer(two, 2);
+      expect(board(two, .p2).unplaced, ['h_also']);
+      expect(board(two, .p2).laidOn(2)!.instanceId, 'h_new');
+      expect(board(answer(two, 4), .p2).unplaced, isEmpty);
+    });
+
+    test('but another question about it does', () {
+      final asked = called();
+      GameState choosingOneOf(List<String> candidates) => asked.copyWith(
+        unplaced: ['h_new'],
+        pendingPrompt: SelectTargetsPrompt(
+          player: .p1,
+          sourceInstanceId: 'h_call',
+          abilityId: 'a',
+          candidateInstanceIds: candidates,
+          minTargets: 1,
+          maxTargets: 1,
+          pendingEffect: const DrawCardsEffect(1),
+        ),
+      );
+      List<String> unplaced(GameState state) =>
+          projectGameState(state, .p1).p1.unplaced;
+      expect(unplaced(choosingOneOf(['plain'])), ['h_new']);
+      expect(unplaced(choosingOneOf(['plain', 'h_new'])), isEmpty);
+      // Its buttons are on the card.
+      List<String> withOption(String source) => unplaced(
+        asked.copyWith(
+          unplaced: ['h_new'],
+          pendingPrompt: ChooseOptionPrompt(
+            player: .p1,
+            controller: .p1,
+            sourceInstanceId: source,
+            abilityId: 'a',
+            labels: const ['One', 'Two'],
+          ),
+        ),
+      );
+      expect(withOption('h_call'), ['h_new']);
+      expect(withOption('h_new'), isEmpty);
+    });
+
+    test('and so does the end of the match', () {
+      final over = match.act(called(), const ConcedeAction());
+      expect(over.isGameOver, isTrue);
+      expect(projectGameState(over, .p2).p1.unplaced, isEmpty);
+      expect(
+        projectGameState(over.copyWith(unplaced: ['h_new']), .p2).p1.unplaced,
+        isEmpty,
+      );
+    });
+
     test('but not in a match from before that question', () {
       final state = playTo(
         match

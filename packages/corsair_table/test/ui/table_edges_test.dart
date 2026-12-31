@@ -236,7 +236,7 @@ void main() {
             null;
         final ways = <(Finder, int, int)>[
           (_key('corsair_landing_${viewer.name}_char_3'), 1, 3),
-          (_key('corsair_card_${played.instanceId}'), 3, 1),
+          (_key('corsair_landing_${viewer.name}_char_1'), 3, 1),
           (_key('corsair_keep_spot'), 3, 1),
         ];
         for (final (part, index, spot) in ways) {
@@ -247,8 +247,10 @@ void main() {
           );
           expect(
             [for (var i = 0; i < 5; i++) lit(i)],
-            [false, false, true, true, true],
+            [false, true, true, true, true],
           );
+          // It lies nowhere before it has a place.
+          expect(_key('corsair_card_${played.instanceId}'), findsNothing);
           // The places are the answers, so there are no buttons for them.
           expect(_key('corsair_option_0'), findsNothing);
           expect(_key('corsair_card_panel'), findsNothing);
@@ -265,7 +267,23 @@ void main() {
           );
         }
 
+        await emit(
+          tester,
+          asked.copyWith(
+            clearPrompt: true,
+            p1: viewer == .p1 ? board.moved(played.instanceId, 3) : null,
+            p2: viewer == .p2 ? board.moved(played.instanceId, 3) : null,
+          ),
+          viewer: viewer,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(_key('corsair_card_${played.instanceId}')),
+          tester.getCenter(_key('corsair_landing_${viewer.name}_char_3')),
+        );
+
         await show(tester, asked, size: size, viewer: viewer.opponent);
+        expect(_key('corsair_card_${played.instanceId}'), findsNothing);
         expect(_key('corsair_keep_spot'), findsNothing);
         expect(find.textContaining('Choose a place'), findsNothing);
         expect(lit(3), isFalse);
