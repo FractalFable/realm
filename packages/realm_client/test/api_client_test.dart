@@ -141,4 +141,45 @@ void main() {
       expect(result.errorOrNull?.code, ApiErrorCode.networkError);
     }
   });
+
+  test('gets a file, and tells one that is missing from an error', () async {
+    final asked = <String>[];
+    final client = _client((request) async {
+      asked.add('${request.method} ${request.url}');
+      return switch (request.url.pathSegments.last) {
+        'cards.bin' => http.Response.bytes([0, 255, 10], 200),
+        'none.bin' => http.Response('<html>', 404),
+        'moved.bin' => http.Response(
+          '',
+          307,
+          headers: {'location': '/api/cards.bin?v=1'},
+        ),
+        'round.bin' => http.Response(
+          '',
+          307,
+          headers: {'location': 'round.bin'},
+        ),
+        'closed.bin' => http.Response('', 401),
+        _ => throw http.ClientException('offline'),
+      };
+    });
+    Future<ApiResult<List<int>?>> get(String name) =>
+        client.getFile(Uri.parse('https://example.com/files/$name'));
+    expect((await get('cards.bin')).valueOrNull, [0, 255, 10]);
+    final none = await get('none.bin');
+    expect((none.isOk, none.valueOrNull), (true, null));
+    expect(
+      (await get('closed.bin')).errorOrNull?.code,
+      ApiErrorCode.unauthorized,
+    );
+    expect(
+      (await get('lost.bin')).errorOrNull?.code,
+      ApiErrorCode.networkError,
+    );
+    expect(asked.first, 'GET https://example.com/files/cards.bin');
+    asked.clear();
+    expect((await get('moved.bin')).valueOrNull, [0, 255, 10]);
+    expect(asked.last, 'GET https://example.com/api/cards.bin?v=1');
+    expect((await get('round.bin')).isOk, isFalse);
+  });
 }

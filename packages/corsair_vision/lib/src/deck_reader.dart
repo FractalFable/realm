@@ -72,7 +72,6 @@ class const ReadCard({
 typedef _Found = ({Area area, List<PrintMatch> looksLike, bool isSure});
 
 /// Reads the deck in a picture: a grid of cards or a list.
-// realm-allow-unused: the scan dialog of the next PR uses it
 class DeckReader({
   required final List<ReadableCard> _cards,
   final CardPrints? _prints,

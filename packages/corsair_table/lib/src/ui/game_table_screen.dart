@@ -65,10 +65,6 @@ part 'table_notes.dart';
 part 'tap_choices.dart';
 part 'watch_view.dart';
 
-/// Dragging active Energy onto an own Leader or Character. How high up on the
-/// card it is let go says how much of it the card gets.
-final class const EnergyTokenDrag();
-
 TableLegalHints _resolveHints(TableActive active, CardCatalog catalog) =>
     active.legalHints ??
     TableLegalHints.fromProjectedState(active.projectedState, catalog);

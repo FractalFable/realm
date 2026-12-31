@@ -1,5 +1,9 @@
 part of 'game_table_screen.dart';
 
+/// Dragging active Energy onto an own Leader or Character. How high up on the
+/// card it is let go says how much of it the card gets.
+final class const EnergyTokenDrag();
+
 /// What the own [card] would be with each amount of Energy that it can get.
 List<EnergyStep> _energySteps(
   TableActive active,

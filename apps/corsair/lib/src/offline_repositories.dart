@@ -11,6 +11,7 @@ import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
@@ -76,6 +77,7 @@ final class CorsairDependencies {
     this.onlineArenaRepository,
     this.storage,
     this.cardPictures,
+    this.cardPrints,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -234,6 +236,7 @@ final class CorsairDependencies {
       storage: storage,
       branding: branding,
       cardPictures: openCardPictureStore('corsair'),
+      cardPrints: ServerCardPrints(api.getFile),
       sessionStatus: sessionStatus,
       onDispose: () {
         unawaited(lobbyRepository.dispose());
@@ -305,6 +308,10 @@ final class CorsairDependencies {
   /// Where the player's own pictures for cards are, or `null` to forget them
   /// with the page.
   final CardPictureStore? cardPictures;
+
+  /// How the cards look, to find them in a picture of a deck, or `null` to read
+  /// only lists.
+  final CardPrintRepository? cardPrints;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;

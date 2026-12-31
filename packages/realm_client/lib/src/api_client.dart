@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:realm_core/realm_core.dart';
@@ -39,17 +40,11 @@ class ApiClient({
     }
 
     final http.Response response;
-    try {
-      response = await _send(request).timeout(timeout ?? this.timeout);
-    } on TimeoutException {
-      return Err(
-        ApiError(code: .networkError, message: 'The server did not answer.'),
-      );
-      // Not only ClientException: a TLS failure arrives as its own type.
-    } on Exception {
-      return Err(
-        ApiError(code: .networkError, message: 'Could not reach the server.'),
-      );
+    switch (await _answerTo(request, timeout)) {
+      case Ok(:final value):
+        response = value;
+      case Err(:final error):
+        return Err(error);
     }
 
     final json = _decodeObject(response.bodyBytes);
@@ -71,8 +66,55 @@ class ApiClient({
         : Ok(value);
   }
 
+  /// Gets the file at [url], such as one beside the pictures of the server, or
+  /// `null` if there is none. What the server knows the person by goes along
+  /// only to the server itself.
+  Future<ApiResult<Uint8List?>> getFile(Uri url, {Duration? timeout}) async {
+    var from = url;
+    // Outside of a browser, nothing follows a redirect of the server by itself.
+    for (var step = 0; step < 5; step++) {
+      final http.Response response;
+      switch (await _answerTo(http.Request('GET', from), timeout)) {
+        case Ok(:final value):
+          response = value;
+        case Err(:final error):
+          return Err(error);
+      }
+      final http.Response(:statusCode, :bodyBytes, :headers) = response;
+      switch ((statusCode, headers['location'])) {
+        case (200, _):
+          return Ok(bodyBytes);
+        case (404, _):
+          return const Ok(null);
+        case (301 || 302 || 303 || 307 || 308, final target?):
+          from = from.resolve(target);
+        case _:
+          return Err(_errorFrom(statusCode, _decodeObject(bodyBytes)));
+      }
+    }
+    return Err(ApiError(code: .internalError, message: 'The file is nowhere.'));
+  }
+
   /// Closes the connection pool. The client cannot be used afterwards.
   void close() => _http.close();
+
+  Future<ApiResult<http.Response>> _answerTo(
+    http.Request request,
+    Duration? timeout,
+  ) async {
+    try {
+      return Ok(await _send(request).timeout(timeout ?? this.timeout));
+    } on TimeoutException {
+      return Err(
+        ApiError(code: .networkError, message: 'The server did not answer.'),
+      );
+      // Not only ClientException: a TLS failure arrives as its own type.
+    } on Exception {
+      return Err(
+        ApiError(code: .networkError, message: 'Could not reach the server.'),
+      );
+    }
+  }
 
   Future<http.Response> _send(http.Request request) async =>
       await http.Response.fromStream(await _http.send(request));

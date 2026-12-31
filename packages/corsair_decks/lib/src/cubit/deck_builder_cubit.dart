@@ -187,6 +187,11 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     _startDraft(draft, 'Started an empty deck for ${draft.name}.');
   }
 
+  /// Starts a new unsaved deck with the cards of [deck], which comes from
+  /// elsewhere and need not be legal.
+  void openCopiedDeck(DeckList deck) =>
+      _startDraft(deck, 'Started a new deck with the cards from the picture.');
+
   void _startDraft(DeckList draft, String message) {
     if (state case final DeckBuilderReady ready) {
       final issues = _validate(

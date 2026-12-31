@@ -15,6 +15,7 @@ import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
@@ -26,6 +27,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'backup_parts.dart';
+import 'decks_tab.dart';
 import 'match_review.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
@@ -114,6 +116,8 @@ class _CorsairAppState extends State<CorsairApp> {
       ),
     _ => null,
   };
+  late final CardPrintRepository _cardPrints =
+      widget.dependencies.cardPrints ?? FakeCardPrints();
   late final CardPictures _cardPictures = CardPictures(
     widget.dependencies.cardPictures ?? MemoryCardPictureStore(),
     nameOf: (number) => _activeCatalog[number]?.name,
@@ -292,8 +296,10 @@ class _CorsairAppState extends State<CorsairApp> {
           ),
           GoRoute(
             path: CorsairRoutes.decks,
-            builder: (context, _) => _DecksTabView(
+            builder: (context, _) => DecksTab(
               catalog: _activeCatalog,
+              prints: _cardPrints,
+              files: _cardPictures.files,
               onPlaySolo: (deck) => _openSoloPlay(deck: deck),
               onSelectForOnline: (deck) {
                 _lobbyCubit.selectDeck(deck.id);
@@ -1751,44 +1757,6 @@ class _LobbyTabViewState extends State<_LobbyTabView> {
   }
 }
 
-class _DecksTabView extends StatelessWidget {
-  const _DecksTabView({
-    required this.catalog,
-    required this.onPlaySolo,
-    required this.onSelectForOnline,
-    required this.onGetHelp,
-    required this.onBuild,
-  });
-
-  final CardCatalog catalog;
-  final void Function(DeckList deck) onPlaySolo;
-  final void Function(SavedDeckDto deck) onSelectForOnline;
-  final void Function(DeckList deck, GameFormat? format) onGetHelp;
-  final void Function(String? leaderId, GameFormat? format) onBuild;
-
-  @override
-  Widget build(BuildContext context) => DeckBuilderScreen(
-    key: ValueKey(
-      'corsair_decks_${catalog.manifest.packId}_${catalog.manifest.version}',
-    ),
-    catalog: catalog,
-    art: (_, card, fallback, alignment) => CorsairCardArt(
-      card: card,
-      catalog: catalog,
-      fallback: fallback,
-      alignment: alignment,
-    ),
-    onPlaySolo: onPlaySolo,
-    onSelectForOnline: onSelectForOnline,
-    onGetHelp: onGetHelp,
-    onBuild: onBuild,
-    onShowMissing: (deck) => unawaited(
-      showMissingCardsDialog(context, deck: deck, catalog: catalog),
-    ),
-  );
-}
-
-/// The ways from the catalog to the player's lists and to the statistics.
 class _CatalogActions extends StatelessWidget {
   const _CatalogActions({
     required this.onOpenLists,
