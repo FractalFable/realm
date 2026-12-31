@@ -1,0 +1,16 @@
+name: corsair_vision
+description: "Reads decks from pictures: finds the cards in a picture and the text of a list, in plain Dart."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  meta: ^1.17.0
+
+dev_dependencies:
+  realm_lints: ^0.1.0
+  test: ^1.30.0
