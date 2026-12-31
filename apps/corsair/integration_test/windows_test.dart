@@ -235,7 +235,10 @@ void main() {
         response.statusCode = 403;
       } else if (uri.path == signIn.path) {
         signIns++;
-        response.headers.set('set-cookie', 'session=ana-1; Max-Age=600; Secure');
+        response.headers.set(
+          'set-cookie',
+          'session=ana-1; Max-Age=600; Secure',
+        );
         response.write(jsonEncode(_session.toJson()));
       } else if (uri.path == resumeSession.path) {
         final session = ResumedSessionDto(isSignedIn ? _session : null);
