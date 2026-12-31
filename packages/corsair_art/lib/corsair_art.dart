@@ -6,6 +6,7 @@ library;
 export 'src/card_colors.dart';
 export 'src/deck_highlight.dart';
 export 'src/effect_text.dart';
+export 'src/open_picture.dart';
 export 'src/shape_painting.dart';
 export 'src/treasure_picture.dart';
 export 'src/widgets/counter_counts.dart';

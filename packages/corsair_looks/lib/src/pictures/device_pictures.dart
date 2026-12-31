@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/services.dart';
 
 import '../look/player_look.dart';
@@ -57,29 +58,17 @@ Future<Uint8List?> preparePicture(
 
 /// A new drawing of [bytes], with nothing in the file but the picture.
 Future<Uint8List?> _draw(Uint8List bytes, int maxSide) async {
-  ui.Codec? codec;
-  ui.Image? image;
+  final image = await openPicture(bytes, longest: maxSide);
+  if (image == null) return null;
   try {
-    codec = await ui.instantiateImageCodecWithSize(
-      await ui.ImmutableBuffer.fromUint8List(bytes),
-      getTargetSize: (width, height) {
-        final scale = math.min(1, maxSide / math.max(width, height));
-        return ui.TargetImageSize(
-          width: math.max(1, (width * scale).round()),
-          height: math.max(1, (height * scale).round()),
-        );
-      },
-    );
-    image = (await codec.getNextFrame()).image;
     final png = await image.toByteData(format: .png);
     return png == null ? null : Uint8List.sublistView(png);
-    // Flutter throws its own types for what is no picture.
+    // Flutter throws its own types for what it cannot write.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
     return null;
   } finally {
-    image?.dispose();
-    codec?.dispose();
+    image.dispose();
   }
 }
 

@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_vision/corsair_vision.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
-import '../reading/open_picture.dart';
 import '../reading/scan_job.dart';
 import '../reading/start_scan.dart';
 import '../repositories/card_print_repository.dart';
