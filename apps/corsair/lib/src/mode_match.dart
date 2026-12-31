@@ -155,6 +155,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
     catalog: _match.catalog,
     localMatches: LocalMatchStore(widget.storage, slot: _match.slot),
     matchLogs: MatchLogStore(widget.storage),
+    flagStore: ReplayFlagStore(widget.storage),
     appVersion: appVersion,
     openBotThinker: widget.openBotThinker,
     opponentStepInterval: opponentStepInterval,

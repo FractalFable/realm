@@ -156,6 +156,10 @@ class _Device {
       ),
     );
     await play('done', givesUp: true);
+    ReplayFlagStore(storage).save(
+      logs.loadAll().last.replay,
+      ReplayFlags(const [ReplayFlag(step: 1, note: 'Here')]),
+    );
     await play('open');
     await saveDeck('Mine');
     await lists.change(const [
@@ -192,6 +196,7 @@ void main() {
       'Arena: best run with 3 wins, one under way with 0 wins and 0 losses',
       'Learning Path: 3 steps done',
       '5 past matches, 1 result for your win rates',
+      'Flags in 1 replay',
       '1 unfinished match',
       '1 deck',
       '2 cards on your lists',
@@ -210,6 +215,7 @@ void main() {
       'Your unfinished match there is back.',
       '5 past matches are back.',
       '1 result for your win rates is back.',
+      'Flags in 1 replay are back.',
       '1 unfinished match is back.',
       '1 deck is back.',
       '2 cards are back on your lists.',
@@ -240,6 +246,7 @@ void main() {
       'Arena: all of it was here.',
       'Learning Path: all of it was here.',
       '5 past matches were still here.',
+      'Flags in replays: all of them were here.',
       '1 deck was still here.',
       'Card lists: all of it was here.',
       'Look of the table: all of it was here.',
@@ -274,6 +281,7 @@ void main() {
       'Your unfinished match there is back.',
       '5 past matches are back.',
       '1 result for your win rates is back.',
+      'Flags in 1 replay are back.',
       '1 unfinished match left out, for another one here.',
       '1 deck is back.',
       '1 card is back on your lists.',
@@ -456,7 +464,7 @@ void main() {
     final open = json['unfinished']! as Map<String, Object?>;
     open['goldfish'] = {'mode': 'goldfish'};
     final news = await _Device().restore(json);
-    expect(news.take(9), [
+    expect(news.take(10), [
       'What you reached on your voyages is back.',
       'Voyage: a part of it is damaged in the backup.',
       'Your best result in the arena is back.',
@@ -465,6 +473,7 @@ void main() {
       'Learning Path: a part of it is damaged in the backup.',
       '5 past matches are back.',
       '1 result for your win rates is back.',
+      'Flags in 1 replay are back.',
       '1 unfinished match is back.',
     ]);
     expect(news, contains('1 unfinished match is damaged.'));

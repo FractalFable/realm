@@ -11,6 +11,7 @@ import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
+import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
@@ -70,11 +71,13 @@ final class CorsairDependencies {
     this.matchPictures,
     this.localMatches,
     this.matchLogs,
+    this.replayFlags,
     this.openBot,
     this.resultRepository,
     this.onlineArenaRepository,
     this.storage,
     this.cardPictures,
+    this.cardPrints,
     this.branding,
     this.sessionStatus,
     this.onDispose,
@@ -97,6 +100,7 @@ final class CorsairDependencies {
     CorsairSessionStatus? sessionStatus,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
+    ReplayFlagStore? replayFlags,
     AppStorage? storage,
     AppBranding? branding,
   }) {
@@ -125,6 +129,7 @@ final class CorsairDependencies {
       sessionStatus: sessionStatus,
       localMatches: localMatches,
       matchLogs: matchLogs,
+      replayFlags: replayFlags,
       storage: storage,
       branding: branding,
       onDispose: () {
@@ -226,10 +231,12 @@ final class CorsairDependencies {
       matchPictures: ApiMatchPictureRepository(api),
       localMatches: LocalMatchStore(storage),
       matchLogs: matchLogs,
+      replayFlags: ReplayFlagStore(storage),
       openBot: openBotThinker,
       storage: storage,
       branding: branding,
       cardPictures: openCardPictureStore('corsair'),
+      cardPrints: ServerCardPrints(api.getFile),
       sessionStatus: sessionStatus,
       onDispose: () {
         unawaited(lobbyRepository.dispose());
@@ -287,6 +294,9 @@ final class CorsairDependencies {
   /// `null` to keep none.
   final MatchLogStore? matchLogs;
 
+  /// Where the flags of replays stay, or `null` to forget them with the replay.
+  final ReplayFlagStore? replayFlags;
+
   /// Opens another thread for the bot of matches on this device. Without it,
   /// the page stops while the bot thinks.
   final OpenBotThinker? openBot;
@@ -298,6 +308,10 @@ final class CorsairDependencies {
   /// Where the player's own pictures for cards are, or `null` to forget them
   /// with the page.
   final CardPictureStore? cardPictures;
+
+  /// How the cards look, to find them in a picture of a deck, or `null` to read
+  /// only lists.
+  final CardPrintRepository? cardPrints;
 
   /// Optional white-label branding override (defaults to neutral Corsair).
   final AppBranding? branding;
@@ -544,6 +558,7 @@ final class const OfflineFallbackAuthRepository({
   final LocalMatchStore? localMatches,
   final List<LocalMatchStore> modeMatches = const [],
   final MatchLogStore? matchLogs,
+  final ReplayFlagStore? replayFlags,
   final CorsairSessionStatus? sessionStatus,
   final SyncedCardListRepository? cardLists,
   final VoidCallback? onSignedOut,
@@ -567,6 +582,7 @@ final class const OfflineFallbackAuthRepository({
            for (final slot in modeSlots) LocalMatchStore(storage, slot: slot),
          ],
          matchLogs: MatchLogStore(storage),
+         replayFlags: ReplayFlagStore(storage),
          sessionStatus: sessionStatus,
          cardLists: cardLists,
          onSignedOut: onSignedOut,
@@ -579,6 +595,7 @@ final class const OfflineFallbackAuthRepository({
       matches.forgetAll();
     }
     matchLogs?.forgetAll();
+    replayFlags?.forgetAll();
     cardLists?.forgetAccount();
   }
 

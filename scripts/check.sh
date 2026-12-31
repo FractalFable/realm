@@ -75,20 +75,26 @@ run_tests_in() {
 # Several packages at once, because one seldom keeps more than one core busy. Each
 # waits for its turn, and all run, so that one round shows every failure.
 run_tests() {
-  local dir pid slots before="" failed=0
-  local pids=()
+  local dir slots before="" started=0 marks
+  marks="$(mktemp -d)"
   for dir in "$@"; do
     slots="$JOBS"
     [[ "${dir%/}" != "$ALONE" && "$before" != "$ALONE" ]] || slots=1
     while [[ "$(jobs -rp | wc -l)" -ge "$slots" ]]; do sleep 0.2; done
     before="${dir%/}"
-    run_tests_in "$dir" &
-    pids+=("$!")
+    # A mark for each that passed: in a long run, bash forgets the exit codes of
+    # those that ended early, so `wait <pid>` cannot tell.
+    (run_tests_in "$dir"; : > "$marks/$started") &
+    started=$((started + 1))
   done
-  for pid in ${pids[@]+"${pids[@]}"}; do
-    wait "$pid" || failed=1
-  done
-  return "$failed"
+  wait
+  local passed
+  passed="$(find "$marks" -type f | wc -l)"
+  rm -rf "$marks"
+  if [[ "$passed" -ne "$started" ]]; then
+    echo "check.sh: tests of $((started - passed)) of $started packages did not pass" >&2
+    return 1
+  fi
 }
 
 if [[ "$CHANGED" -eq 1 ]]; then

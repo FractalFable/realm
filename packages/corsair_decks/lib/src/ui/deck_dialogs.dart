@@ -163,26 +163,37 @@ final class const NewDeckFromStarter(final StarterDeck starter)
 /// With no cards, for a Leader that the player picks next.
 final class const NewEmptyDeck() extends NewDeckChoice;
 
+/// With the cards that are in a picture, which the player picks next.
+final class const NewDeckFromPicture() extends NewDeckChoice;
+
 /// The bot builds it for a Leader: any, or one that the player picks next.
 final class const NewDeckFromBot({required final bool picksLeader})
     extends NewDeckChoice;
 
 /// Asks whether a new deck starts empty or as one of the [newDeckChoices] of
-/// [catalog], or, if [hasBot], whether the bot builds it.
+/// [catalog], or, if [hasBot], whether the bot builds it, or, if
+/// [readsPictures], whether it is in a picture.
 Future<NewDeckChoice?> showNewDeckDialog(
   BuildContext context,
   CardCatalog catalog, {
   bool hasBot = false,
+  bool readsPictures = false,
 }) => showRealmDialog<NewDeckChoice>(
   context: context,
-  builder: (context) => _NewDeckDialog(catalog, hasBot: hasBot),
+  builder: (context) =>
+      _NewDeckDialog(catalog, hasBot: hasBot, readsPictures: readsPictures),
 );
 
 class _NewDeckDialog extends StatelessWidget {
-  const _NewDeckDialog(this.catalog, {required this.hasBot});
+  const _NewDeckDialog(
+    this.catalog, {
+    required this.hasBot,
+    required this.readsPictures,
+  });
 
   final CardCatalog catalog;
   final bool hasBot;
+  final bool readsPictures;
 
   @override
   Widget build(BuildContext context) {
@@ -212,6 +223,23 @@ class _NewDeckDialog extends StatelessWidget {
               child: Text('Pick a $leader and start empty'),
             ),
           ),
+          if (readsPictures) ...[
+            Text(
+              'Copy one from a picture of its cards, or from a screenshot of '
+              'its list:',
+              style: texts.small.copyWith(color: colors.inkSoft),
+            ),
+            Semantics(
+              identifier: 'corsair_decks_new_picture',
+              child: RealmButton(
+                key: const ValueKey('corsair_decks_new_picture'),
+                onPressed: () =>
+                    Navigator.of(context).pop(const NewDeckFromPicture()),
+                icon: const Icon(RealmIcons.image),
+                child: const Text('From a picture'),
+              ),
+            ),
+          ],
           if (hasBot) ...[
             Text(
               'Let the bot build one. It plays thousands of matches to find '

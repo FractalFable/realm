@@ -199,6 +199,7 @@ class SharedMatchHub({
           _onChanged?.call();
         }
       case ShareProgressMessage(:final actionCount):
+        if (actionCount != match.actionCount) match.table = null;
         match.actionCount = actionCount;
       case ShareTableMessage(:final state):
         // Whatever the device says, nobody else can play here.
@@ -209,7 +210,7 @@ class SharedMatchHub({
           return;
         }
         match.actionCount = state.sequence;
-        if (match.watchers.isEmpty) return;
+        // Also while nobody watches: a device sends it before it falls asleep.
         final table = match.table = jsonEncode(
           MatchSnapshotMessage(
             state: state,
@@ -266,8 +267,6 @@ class SharedMatchHub({
         onDone: () {
           check.cancel();
           if (match.watchers.remove(socket) != null) {
-            // It is old by the time that the next one comes.
-            if (match.watchers.isEmpty) match.table = null;
             _sayWatchers(match);
           }
         },
@@ -402,7 +401,8 @@ final class _SharedMatch {
   SharedMatchSetup? setup;
   int actionCount = 0;
 
-  /// The last table as text, while somebody watches.
+  /// The table as text, as long as it is that of [actionCount]. It is there for
+  /// the next one who watches, because the device can be asleep by then.
   String? table;
   RelicWebSocket? device;
 

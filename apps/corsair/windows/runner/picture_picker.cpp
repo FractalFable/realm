@@ -4,6 +4,9 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
+#include <cstring>
+#include <utility>
+
 #include "utils.h"
 
 using flutter::EncodableValue;
@@ -14,6 +17,17 @@ PicturePicker::PicturePicker(flutter::BinaryMessenger* messenger, HWND owner)
           messenger, "corsair/pictures",
           &flutter::StandardMethodCodec::GetInstance())) {
   channel_->SetMethodCallHandler([this, owner](const auto& call, auto result) {
+    if (call.method_name() == "paste") {
+      std::vector<uint8_t> file;
+      if (!Paste(owner, &file)) {
+        result->Error("not_pasted", std::to_string(::GetLastError()));
+      } else if (file.empty()) {
+        result->Success();
+      } else {
+        result->Success(EncodableValue(std::move(file)));
+      }
+      return;
+    }
     if (call.method_name() != "pick") {
       result->NotImplemented();
       return;
@@ -77,4 +91,45 @@ HRESULT PicturePicker::Pick(HWND owner, std::string* path) {
     ::CoTaskMemFree(name);
   }
   return status;
+}
+
+bool PicturePicker::Paste(HWND owner, std::vector<uint8_t>* file) {
+  if (!::IsClipboardFormatAvailable(CF_DIB)) {
+    return true;
+  }
+  if (!::OpenClipboard(owner)) {
+    return false;
+  }
+  // Windows makes this out of every kind of copied picture. It is a BMP file
+  // without the head.
+  const HANDLE handle = ::GetClipboardData(CF_DIB);
+  const void* data = handle ? ::GlobalLock(handle) : nullptr;
+  if (data) {
+    const SIZE_T size = ::GlobalSize(handle);
+    BITMAPINFOHEADER info = {};
+    if (size > sizeof(info)) {
+      std::memcpy(&info, data, sizeof(info));
+      SIZE_T offset = info.biSize;
+      if (info.biSize == sizeof(info) && info.biCompression == BI_BITFIELDS) {
+        offset += 3 * sizeof(DWORD);
+      }
+      if (info.biClrUsed > 0 && info.biClrUsed <= 256) {
+        offset += info.biClrUsed * sizeof(RGBQUAD);
+      } else if (info.biClrUsed == 0 && info.biBitCount <= 8) {
+        offset += (SIZE_T{1} << info.biBitCount) * sizeof(RGBQUAD);
+      }
+      if (offset < size) {
+        BITMAPFILEHEADER head = {};
+        head.bfType = 0x4D42;  // BM
+        head.bfSize = static_cast<DWORD>(sizeof(head) + size);
+        head.bfOffBits = static_cast<DWORD>(sizeof(head) + offset);
+        file->resize(sizeof(head) + size);
+        std::memcpy(file->data(), &head, sizeof(head));
+        std::memcpy(file->data() + sizeof(head), data, size);
+      }
+    }
+    ::GlobalUnlock(handle);
+  }
+  ::CloseClipboard();
+  return true;
 }

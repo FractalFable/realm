@@ -27,6 +27,7 @@ void main() {
     void Function(SavedDeckDto deck)? onSelectForOnline,
     void Function(DeckList deck, GameFormat? format)? onGetHelp,
     void Function(String? leaderId, GameFormat? format)? onBuild,
+    Future<DeckList?> Function(BuildContext context)? onReadPicture,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -53,6 +54,7 @@ void main() {
               onSelectForOnline: onSelectForOnline,
               onGetHelp: onGetHelp,
               onBuild: onBuild,
+              onReadPicture: onReadPicture,
             ),
           ),
         ),
@@ -104,6 +106,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked?.mainDeckCount, 50);
   });
+
+  testWidgets(
+    'opens the deck from a picture, and asks before it replaces one',
+    (tester) async {
+      DeckList? inPicture;
+      final cubit = await pumpBuilder(
+        tester,
+        onReadPicture: (_) async => inPicture,
+      );
+      DeckBuilderReady state() => cubit.state as DeckBuilderReady;
+      Future<void> tap(String name) async {
+        final target = find.byKey(ValueKey(name));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> read(DeckList? deck) async {
+        inPicture = deck;
+        await tap('corsair_decks_more_button');
+        await tap('corsair_decks_new_button');
+        await tap('corsair_decks_new_picture');
+      }
+
+      final before = state().toDeckList();
+      await read(null);
+      expect(state().hasSameCards(before.leaderId, before.mainDeck), isTrue);
+      expect(state().activeDeckId, isNotNull);
+
+      // It need not be legal.
+      final entries = before.mainDeck.take(2).toList();
+      await read(
+        DeckList(name: 'Copied', leaderId: before.leaderId, mainDeck: entries),
+      );
+      expect(state().activeDeckId, isNull);
+      expect(state().draftName, 'Copied');
+      expect(state().entries, entries);
+
+      await read(before);
+      expect(state().draftName, 'Copied', reason: 'it is not saved yet');
+      await tap('corsair_decks_leave_discard');
+      expect(state().draftName, before.name);
+    },
+  );
 
   testWidgets('lets the bot build a deck, and leaves the open one alone', (
     tester,

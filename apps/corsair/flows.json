@@ -29,6 +29,25 @@
       ]
     },
     {
+      "name": "deck_from_a_picture",
+      "args": [
+        "--tap",
+        "corsair_nav_decks",
+        "--tap",
+        "corsair_decks_more_button",
+        "--tap",
+        "corsair_decks_new_button",
+        "--tap",
+        "corsair_decks_new_picture",
+        "--pick",
+        "corsair_scan_pick=apps/corsair/test/pictures/deck_list.png",
+        "--tap",
+        "corsair_scan_use",
+        "--expect",
+        "50/50 Legal"
+      ]
+    },
+    {
       "name": "browse_decks",
       "args": [
         "--tap",
@@ -736,6 +755,39 @@
         "1x",
         "--expect",
         "Spectator"
+      ]
+    },
+    {
+      "name": "flag_in_replay",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_match_end_close",
+        "--tap",
+        "corsair_watch_local_replay",
+        "--tap",
+        "corsair_replay_flag",
+        "--tap",
+        "corsair_replay_flag",
+        "--tap",
+        "corsair_flag_wait",
+        "--type",
+        "corsair_flag_note=Look here",
+        "--tap",
+        "corsair_flag_save",
+        "--tap",
+        "corsair_replay_flags",
+        "--tap",
+        "corsair_flags_0",
+        "--expect",
+        "Look here"
       ]
     },
     {

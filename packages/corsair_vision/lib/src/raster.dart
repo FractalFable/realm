@@ -32,7 +32,6 @@ class Raster {
   Raster._(this.width, this.height, this.light, this.blue, this.red);
 
   /// Reads [rgba], four bytes for each pixel. What is see-through is white.
-  // realm-allow-unused: the scan dialog of the next PR uses it
   factory Raster.fromRgba(int width, int height, Uint8List rgba) {
     if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
       throw ArgumentError('There are no $width x $height pixels.');

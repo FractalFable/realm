@@ -106,6 +106,20 @@ void main() {
     );
   });
 
+  test('a copy of a replay has the same checksum, and another one has not', () {
+    final sum = replayChecksum(record);
+    final copy = jsonDecode(
+      jsonEncode(record.withCheckpoints([1]).toJson()),
+    ) as Map<String, Object?>;
+    expect(replayChecksum(ReplayRecord.fromJson(copy)), sum);
+    final shorter = {
+      ...copy,
+      'checkpoints': null,
+      'actions': (copy['actions']! as List<Object?>).skip(1).toList(),
+    };
+    expect(replayChecksum(ReplayRecord.fromJson(shorter)), isNot(sum));
+  });
+
   test('knows whether it still goes the same', () {
     final log = logOf(MatchRecorder.replay(catalog, record)!);
     expect(log.goesTheSameWith(catalog), isTrue);
