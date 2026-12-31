@@ -1312,6 +1312,13 @@ class const _TableIcons({
         ),
       if (onToggleCoach case final onToggle? when !hasCoachButton)
         option('corsair_coach', _coachLabel, onToggle, icon: RealmIcons.robot),
+      if (deckOpener(context, active) case final onOpen?)
+        option(
+          'corsair_view_deck',
+          '${active.ownerOf(active.bottomSeat)} deck',
+          onOpen,
+          icon: RealmIcons.cards,
+        ),
       if (onOpenTreasures case final onOpen?)
         option(
           'corsair_treasures',

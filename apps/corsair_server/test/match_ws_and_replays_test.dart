@@ -98,7 +98,7 @@ void main() {
     }
     final (raw1, msg1) = await _nextMessage(it1);
     final (_, msg2) = await _nextMessage(it2);
-    final (_, msgSpec) = await _nextMessage(itSpec);
+    final (rawSpec, msgSpec) = await _nextMessage(itSpec);
 
     expect(msg1, isA<MatchSnapshotMessage>());
     expect(msg2, isA<MatchSnapshotMessage>());
@@ -115,6 +115,13 @@ void main() {
       (raw1['state']! as Map<String, Object?>).containsKey('rngState'),
       isFalse,
     );
+
+    // Each player gets their own deck, and those who watch get none.
+    expect(snap1.ownDeck!.leaderId, snap1.state.p1.leader.cardId);
+    expect(snap2.ownDeck!.leaderId, snap2.state.p2.leader.cardId);
+    expect(snap1.ownDeck!.leaderId, isNot(snap2.ownDeck!.leaderId));
+    expect(snap1.ownDeck!.mainDeckCount, 50);
+    expect(rawSpec.containsKey('ownDeck'), isFalse);
 
     // Ping -> Pong works.
     ws1.add(jsonEncode(const PingMatchMessage().toJson()));

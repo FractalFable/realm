@@ -287,6 +287,21 @@
       ]
     },
     {
+      "name": "look_through_the_own_deck",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_view_deck",
+        "--tap",
+        "corsair_deck_sort_type",
+        "--expect",
+        "are still in the deck"
+      ]
+    },
+    {
       "name": "solo_sort_hand",
       "args": [
         "--path",

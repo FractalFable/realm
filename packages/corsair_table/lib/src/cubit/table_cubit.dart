@@ -214,6 +214,9 @@ class TableCubit extends Cubit<TableState> {
   TableMode? _localMode;
   DeckList? _localP1Deck;
   DeckList? _localP2Deck;
+
+  /// The own deck in the online match, once the server has told it.
+  DeckList? _onlineDeck;
   int? _localSeed;
   MatchTerms _localTerms = .standard;
   String _localP1Handle = 'Player 1';
@@ -256,6 +259,19 @@ class TableCubit extends Cubit<TableState> {
 
   /// Active card catalog used to render cards and resolve rules.
   CardCatalog get catalog => _catalog;
+
+  /// The whole deck of the side at the bottom of [table], or `null` where that
+  /// is not known, or is not for the viewer: they have to see the hand, too.
+  DeckList? deckSeenOn(TableActive table) {
+    final seat = table.bottomSeat;
+    if (table.bottomBoard.visibleHand == null) return null;
+    final (p1, p2) = switch (table.mode) {
+      .online => (_onlineDeck, _onlineDeck),
+      .replay => (table.replayRecord?.p1Deck, table.replayRecord?.p2Deck),
+      .soloBot || .goldfish || .bothSides => (_localP1Deck, _localP2Deck),
+    };
+    return seat == .p1 ? p1 : p2;
+  }
 
   /// Returns a [ReplayRecord] for the current local solo or goldfish match,
   /// or `null` when no local match is loaded.
@@ -2592,6 +2608,7 @@ class TableCubit extends Cubit<TableState> {
         :final turnClock,
         :final allowsCoach,
         :final coachedSeats,
+        :final ownDeck,
       ):
         // The table cannot show a card that is missing here.
         if (projected.unknownCards(_catalog).isNotEmpty) {
@@ -2605,6 +2622,8 @@ class TableCubit extends Cubit<TableState> {
           );
           return;
         }
+        // Most snapshots leave it out.
+        _onlineDeck = ownDeck ?? _onlineDeck;
         _p1Connected = p1Connected;
         _p2Connected = p2Connected;
         if (p1Connected) _p1ReconnectDeadlineMs = null;
@@ -2833,6 +2852,7 @@ class TableCubit extends Cubit<TableState> {
     _localMode = null;
     _localP1Deck = null;
     _localP2Deck = null;
+    _onlineDeck = null;
     _localSeed = null;
     _localTerms = .standard;
     _localP1Handle = 'Player 1';
