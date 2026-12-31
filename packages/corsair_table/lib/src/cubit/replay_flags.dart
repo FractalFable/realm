@@ -40,6 +40,9 @@ class const ReplayFlag({
     note: json['note'] as String? ?? '',
   );
 
+  /// How long [ReplayFlagStop.wait] holds the replay.
+  static const waitTime = Duration(seconds: 3);
+
   /// How long a [note] can be.
   static const maxNoteLength = 200;
 
@@ -117,4 +120,26 @@ class ReplayFlags {
 
   @override
   int get hashCode => Object.hashAll(all);
+}
+
+/// How fast a replay plays. What the player chooses counts until the replay gets
+/// to a flag with a speed, or back before the one that it has passed.
+class ReplaySpeed {
+  /// The flag that said it last, and what the player has chosen where none does.
+  ReplayFlag? _flag;
+  num _own = 1;
+
+  /// The speed at [step] of a replay with [flags], if it was [now] until then.
+  num at(ReplayFlags? flags, int step, num now) {
+    final old = _flag;
+    final flag = _flag = flags?.speedAt(step);
+    return flag?.step == old?.step && flag?.speed == old?.speed
+        ? now
+        : flag?.speed ?? _own;
+  }
+
+  /// Remembers the [speed] that the player chose.
+  void choose(num speed) {
+    if (_flag == null) _own = speed;
+  }
 }

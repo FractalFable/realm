@@ -9,7 +9,7 @@ import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import 'edge_shapes.dart';
 
-final _wait = 'Wait ${TableCubit.replayFlagWait.inSeconds} seconds';
+final _wait = 'Wait ${ReplayFlag.waitTime.inSeconds} seconds';
 
 /// Sets a flag at the step that [cubit]'s replay shows. If there is one, the
 /// player can change what happens there.

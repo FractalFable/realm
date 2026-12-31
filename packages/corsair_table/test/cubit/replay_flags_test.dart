@@ -74,7 +74,7 @@ void main() {
       ..setReplayFlag(const ReplayFlag(step: 3, stop: .wait));
     fakeAsync((async) {
       final step = cubit.replayStepInterval;
-      const wait = TableCubit.replayFlagWait;
+      const wait = ReplayFlag.waitTime;
       cubit.toggleReplayAutoPlay();
       async.elapse(step * 2 + wait * 0.9);
       expect(table(cubit).replayStep, 2);
@@ -102,7 +102,7 @@ void main() {
     cubit.setReplayFlag(const ReplayFlag(step: 2, stop: .wait));
     fakeAsync((async) {
       final step = cubit.replayStepInterval;
-      const wait = TableCubit.replayFlagWait;
+      const wait = ReplayFlag.waitTime;
       cubit.toggleReplayAutoPlay();
       async.elapse(step * 2);
       cubit

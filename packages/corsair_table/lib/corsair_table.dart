@@ -2,7 +2,7 @@
 library;
 
 export 'src/cubit/checkpoint.dart';
-export 'src/cubit/replay_flags.dart';
+export 'src/cubit/replay_flags.dart' hide ReplaySpeed;
 export 'src/cubit/table_cubit.dart';
 export 'src/cubit/table_state.dart';
 export 'src/look/app_look_options.dart' show AppLookOptions, StandardColor;
