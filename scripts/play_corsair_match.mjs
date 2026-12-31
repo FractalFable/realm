@@ -140,10 +140,11 @@ async function check(before) {
 async function offline() {
   const { page, post } = await open();
   await post('players/register', { email: soloEmail, handle: 'SoloCaptain', password });
+  // A page that is loading while the worker starts does not get it.
+  await page.evaluate(() => navigator.serviceWorker.ready);
   // The page shows the sign-in form to guests, and loads the cards after it.
   await page.reload();
   await page.waitForFunction(() => localStorage.getItem('corsair.card_pack')?.includes('OWN-002'));
-  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.context().setOffline(true);
   const kept = () => page.evaluate(() => localStorage.getItem('corsair.local_match.soloBot'));
