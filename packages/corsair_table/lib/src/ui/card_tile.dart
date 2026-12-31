@@ -13,10 +13,9 @@ import 'band_mesh.dart';
 import 'card_art.dart';
 import 'card_sign.dart';
 import 'coach.dart';
-import 'color_wheel.dart';
 import 'counter_mark.dart';
 import 'custom_frame.dart';
-import 'effect_text.dart';
+import 'printed_face.dart';
 import 'waiting_ring.dart';
 
 /// Maps a [CardColor] to a decorative banner accent color.
@@ -228,6 +227,7 @@ class BoardCardTile extends StatelessWidget {
     final attachedEnergy = instance?.attachedEnergy ?? 0;
     final marks = _Marks(
       definition: definition,
+      words: words,
       cost: effectiveCost,
       power: effectivePower,
       counter: counter,
@@ -618,6 +618,7 @@ class const _PointerRing({
 class _Marks {
   _Marks({
     required this.definition,
+    required this.words,
     required int? cost,
     required int? power,
     required this.counter,
@@ -630,6 +631,7 @@ class _Marks {
        power = definition.type == .stage ? null : power ?? definition.power;
 
   final CardDefinition definition;
+  final GameWords words;
   final int? cost;
   final int? power;
   final int counter;
@@ -676,8 +678,7 @@ class _Marks {
           _fights &&
               pictured != null &&
               counter > 0 &&
-              counter != pictured!.counter ||
-          isBare && counter > 0);
+              counter != pictured!.counter);
 
   /// Whether the picture has a counter that is not that of the card.
   late final bool coversCounter =
@@ -694,11 +695,21 @@ class _Marks {
 
   /// Keywords that the card has, and that are not on its picture.
   late final Set<CardKeyword> newKeywords = isBare
-      ? _now
+      ? _now.difference(_told)
       : _now
             .difference((pictured ?? printed).keywords)
             // The text on the card says these, whatever its picture is.
             .difference(definition.ownKeywords.difference(definition.keywords));
+
+  /// Keywords that the text of the card has in brackets, which a bare picture
+  /// gets as well.
+  late final Set<CardKeyword> _told = {
+    for (final keyword in printed.ownKeywords)
+      if (printed.effectText.toLowerCase().contains(
+        '[${words.keyword(keyword).toLowerCase()}',
+      ))
+        keyword,
+  };
 
   /// Whether [keyword] is nothing new, and only not on a bare picture.
   bool isOnlyNamed(CardKeyword keyword) =>
@@ -886,6 +897,16 @@ class CardMarks extends StatelessWidget {
     return Stack(
       fit: .expand,
       children: [
+        // Below all signs: what they say counts now.
+        if (pictured != null || _marks.isBare)
+          PrintedFace(
+            definition: definition,
+            words: words,
+            width: width,
+            height: height,
+            overlap: CustomFrameShape.overlapFor(width),
+            hidesPicture: pictured != null,
+          ),
         if (power == null && pictured?.power != null)
           Positioned(
             top: 0,
@@ -1001,115 +1022,7 @@ class CardMarks extends StatelessWidget {
             top: BoardCardTile.heightFor(width) * 0.44,
             child: _Shield(size: math.max(18, width * 0.24)),
           ),
-        if (pictured != null || _marks.isBare)
-          Align(
-            alignment: .bottomCenter,
-            child: _TrueText(
-              definition: definition,
-              words: words,
-              isReadable: isReadable,
-              width: width,
-              overlap: CustomFrameShape.overlapFor(width),
-              // Down from where the text of a printed card begins.
-              height: pictured == null
-                  ? 0
-                  : BoardCardTile.heightFor(width) * 0.4,
-            ),
-          ),
       ],
-    );
-  }
-}
-
-/// The name, the colors, and the traits of a card, and what it does if
-/// [isReadable], above those that are printed on the picture of another card.
-class const _TrueText({
-  required final CardDefinition definition,
-  required final GameWords words,
-  required final bool isReadable,
-
-  /// How wide the card is.
-  required final double width,
-
-  /// How tall it is at least.
-  required final double height,
-
-  /// How much of its edge is below the frame.
-  required final double overlap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final style = context.texts.tiny.copyWith(
-      color: colors.ink,
-      // Large, the words grow with the card.
-      fontSize: isReadable ? 8.5 : 10,
-      height: 1.15,
-    );
-    return Container(
-      key: const ValueKey('corsair_tile_true_text'),
-      color: colors.raised,
-      constraints: BoxConstraints(minHeight: height),
-      child: Padding(
-        // The frame lies on its edge.
-        padding:
-            const EdgeInsets.fromLTRB(6, 3, 6, 5) +
-            EdgeInsets.fromLTRB(overlap, 0, overlap, overlap),
-        child: Column(
-          mainAxisSize: .min,
-          mainAxisAlignment: .spaceBetween,
-          crossAxisAlignment: .stretch,
-          spacing: 2,
-          children: [
-            Column(
-              crossAxisAlignment: .stretch,
-              spacing: 2,
-              children: [
-                Text(
-                  definition.nameWithId,
-                  maxLines: 2,
-                  overflow: .ellipsis,
-                  style: style.copyWith(fontWeight: .w700),
-                ),
-                if (isReadable && definition.effectText.isNotEmpty)
-                  EffectText(
-                    definition.effectText,
-                    words: words,
-                    maxLines: 8,
-                    style: style.copyWith(
-                      fontSize: 6,
-                      height: 1.25,
-                      fontWeight: .w400,
-                    ),
-                  ),
-              ],
-            ),
-            // At the bottom, as on printed cards.
-            Row(
-              spacing: 4,
-              children: [
-                ColorWheel(
-                  key: const ValueKey('corsair_tile_colors'),
-                  colors: definition.colors,
-                  size: math.max(14, width * 0.13),
-                ),
-                Expanded(
-                  child: Text(
-                    definition.traits.join(' / '),
-                    key: const ValueKey('corsair_tile_traits'),
-                    maxLines: 2,
-                    overflow: .ellipsis,
-                    style: style.copyWith(
-                      fontSize: isReadable ? 6 : 7.5,
-                      color: colors.inkSoft,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1244,6 +1157,7 @@ class const LargeCard({
   Widget build(BuildContext context) {
     final marks = _Marks(
       definition: definition,
+      words: words,
       cost: cost,
       power: power,
       counter: definition.counter,
@@ -1364,7 +1278,9 @@ class const DrawnCard({
     final texts = context.texts;
     final CardDefinition(:keywords, :type) = definition;
     final below = [
-      if (type == .event || type == .stage)
+      // Nobody knows a custom card, or one with upgrades, so that these always
+      // say what they are.
+      if (type == .event || type == .stage || definition.changes != null)
         Text(
           words.cardType(type).toUpperCase(),
           style: texts.tiny.copyWith(fontSize: 9, height: 1.1),

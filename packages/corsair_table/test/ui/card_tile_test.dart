@@ -1140,8 +1140,8 @@ void main() {
       await tester.pumpAndSettle();
       for (final (name, text) in [
         ('cost_pill', '4'),
-        ('changed_counter_pill', '+1k'),
-        ('true_text', baseChar.nameWithId),
+        ('printed_counter', 'COUNTER +1000'),
+        ('true_text', baseChar.name),
       ]) {
         expect(
           find.descendant(
@@ -1180,7 +1180,7 @@ void main() {
         ]) {
           await pump(face);
           expect(
-            find.text(baseChar.nameWithId),
+            _key('corsair_tile_name'),
             isMarked ? findsOneWidget : findsNothing,
           );
           expect(_key('corsair_custom_border'), findsNothing);
@@ -1206,7 +1206,7 @@ void main() {
           grantedKeywords: const {.rush},
         ),
       );
-      expect(find.text(custom.nameWithId), findsOneWidget);
+      expect(tester.widget<Text>(_key('corsair_tile_name')).data, custom.name);
       expect(find.text('2'), findsOneWidget);
       expect(find.text('+Rush'), findsOneWidget);
       expect(_key('corsair_lost_counter'), findsNothing);
@@ -1230,7 +1230,7 @@ void main() {
       Future<void> pump(Widget tile) =>
           _pumpTile(tester, CardPicturesScope(pictures: pictures, child: tile));
       void expectWords(Matcher matcher) {
-        expect(_key('corsair_tile_changed_counter_pill'), matcher);
+        expect(_key('corsair_tile_printed_counter'), matcher);
         expect(_key('corsair_tile_true_text'), matcher);
       }
 
@@ -1250,6 +1250,203 @@ void main() {
       pictures.mark(number, isMarked: true);
       await pump(inHand(card));
       expectWords(findsOneWidget);
+    });
+
+    for (final type in CardType.values) {
+      testWidgets('says that it is a ${type.name}, at every size', (
+        tester,
+      ) async {
+        const words = GameWords(character: 'Sailor');
+        final label = words.cardType(type).toUpperCase();
+        final card = CardDefinition(
+          id: 'VOY-002',
+          name: 'Example Ship',
+          type: type,
+          colors: const {.red},
+          cost: type == .leader ? null : 3,
+          power: type == .leader || type == .character ? 5000 : null,
+          life: type == .leader ? 5 : null,
+        );
+        for (final width in [48.0, 92.0, 240.0]) {
+          for (final custom in [
+            card.asCustom(isBare: true),
+            card.asCustom(pictured: baseChar),
+          ]) {
+            await _pumpTile(
+              tester,
+              BoardCardTile(
+                definition: custom,
+                words: words,
+                width: width,
+                artBuilder: picture,
+              ),
+            );
+            expect(find.text(label), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          }
+          // Without any picture, it is drawn.
+          for (final drawn in [
+            card.asCustom(),
+            upgradedCard(card.asCustom(), [standardUpgrades.first]),
+          ]) {
+            await _pumpTile(
+              tester,
+              BoardCardTile(definition: drawn, words: words, width: width),
+            );
+            expect(find.text(label), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          }
+        }
+      });
+    }
+
+    testWidgets('has its words where printed cards have them', (tester) async {
+      final card = CardDefinition(
+        id: 'VOY-004',
+        name: 'Example Ship',
+        type: .character,
+        colors: const {.blue},
+        cost: 3,
+        power: 5000,
+        counter: 1000,
+        traits: const ['Example Crew'],
+        keywords: const {.blocker},
+        effectText: '[Blocker] It floats.',
+        triggerText: '[Trigger] Draw 1 card.',
+      ).asCustom(isBare: true);
+      final better = upgradedCard(card, [
+        standardUpgrades.firstWhere((upgrade) => upgrade.id == 'rally'),
+      ]);
+      for (final width in [64.0, 114.0, 240.0]) {
+        for (final (shown, name) in [
+          (card, 'Example Ship'),
+          (better, better.name),
+        ]) {
+          await _pumpTile(
+            tester,
+            BoardCardTile(
+              definition: shown,
+              words: const GameWords(),
+              width: width,
+              artBuilder: picture,
+              grantedKeywords: {if (shown == better) .rush},
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          Rect rect(String key) => tester.getRect(_key('corsair_tile_$key'));
+          final whole = tester.getRect(find.byType(BoardCardTile));
+          final type = rect('type');
+          final title = rect('name');
+          expect(find.text(name), findsWidgets);
+          final number = rect('number');
+          expect(rect('effect_text').bottom, lessThan(type.top + 0.1));
+          expect(rect('trigger_text').top, rect('effect_text').bottom);
+          expect(rect('trigger_text').bottom, lessThan(type.top + 0.1));
+          expect(type.bottom, lessThan(title.bottom));
+          expect(title.bottom, lessThan(number.bottom));
+          expect(title.center.dx, moreOrLessEquals(whole.center.dx));
+          // Small, in the corner, and without what an upgrade adds to it.
+          expect(find.text('VOY-004'), findsOneWidget);
+          expect(number.height, lessThan(title.height * 0.8));
+          expect(whole.right - number.right, lessThan(width * 0.1));
+          expect(rect('printed_counter').left - whole.left, lessThan(8));
+          // The text says it already.
+          expect(_key('corsair_granted_keyword_blocker'), findsNothing);
+          if (shown == better) {
+            expect(find.text('+Rush'), findsOneWidget);
+            expect(
+              tester.getRect(find.text('Rousing')).bottom,
+              lessThan(rect('effect_text').top),
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('lets its art through behind its text', (tester) async {
+      final plain = CardDefinition(
+        id: 'VOY-004',
+        name: 'Example Ship',
+        type: .stage,
+        colors: const {.red},
+        cost: 3,
+        effectText: 'It floats.',
+      );
+      for (final (card, hidesPicture) in [
+        (plain.asCustom(isBare: true), false),
+        // The text of the other card would shine through.
+        (plain.asCustom(pictured: baseChar), true),
+      ]) {
+        await _pumpTile(tester, inHand(card));
+        final below = tester.widget<Container>(_key('corsair_tile_true_text'));
+        expect(below.color, hidesPicture ? const Color(0xFFFFFFFF) : null);
+        final ground =
+            tester
+                    .widget<Container>(_key('corsair_tile_effect_text'))
+                    .decoration!
+                as BoxDecoration;
+        expect(ground.color!.a, lessThan(0.8));
+      }
+    });
+
+    testWidgets('has a sign for a Counter that changed in the match', (
+      tester,
+    ) async {
+      final card = baseChar.asCustom(isBare: true);
+      await _pumpTile(
+        tester,
+        BoardCardTile(
+          definition: card,
+          words: const GameWords(),
+          artBuilder: picture,
+          counter: 3000,
+        ),
+      );
+      expect(find.text('COUNTER +1000'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _key('corsair_tile_changed_counter_pill'),
+          matching: find.text('+3k'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('can be read in every color', (tester) async {
+      for (final colors in [
+        for (final color in CardColor.values) {color},
+        for (final color in CardColor.values) {color, CardColor.yellow},
+      ]) {
+        final card = CardDefinition(
+          id: 'VOY-004',
+          name: 'Example Ship',
+          type: .stage,
+          colors: colors,
+          cost: 3,
+        ).asCustom(isBare: true);
+        await _pumpTile(tester, inHand(card));
+        final type = _key('corsair_tile_type');
+        final ink = tester.widget<Text>(type).style!.color!;
+        final ground =
+            tester
+                    .widget<Container>(
+                      find
+                          .ancestor(of: type, matching: find.byType(Container))
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration;
+        for (final color in [
+          ?ground.color,
+          ...?(ground.gradient as LinearGradient?)?.colors,
+        ]) {
+          final lights = [
+            ink.computeLuminance() + 0.05,
+            color.computeLuminance() + 0.05,
+          ]..sort();
+          expect(lights[1] / lights[0], greaterThan(4.5), reason: '$colors');
+        }
+      }
     });
 
     testWidgets('covers a counter that is not its own', (tester) async {
@@ -1344,7 +1541,10 @@ void main() {
       // It has no counter, so that the printed one is only covered.
       expect(_key('corsair_lost_counter'), findsOneWidget);
       expect(_key('corsair_tile_changed_counter_pill'), findsNothing);
-      expect(find.textContaining('Example Giant ('), findsOneWidget);
+      expect(
+        tester.widget<Text>(_key('corsair_tile_name')).data,
+        'Example Giant',
+      );
       expect(find.text('Giant / Example Crew'), findsOneWidget);
       expect(
         tester.widget<ColorWheel>(_key('corsair_tile_colors')).colors,
