@@ -662,8 +662,9 @@ class TableCubit extends Cubit<TableState> {
   /// acts in this one. [terms] allow other decks and give head starts. A mode
   /// with fights of its own gives each a [matchId], see [resumeLocalMatch].
   ///
-  /// At a table without online matches, the match is there when this returns,
-  /// so that a page that calls it can show it in its first frame.
+  /// Unless an online match has to be left first, this one is there when the
+  /// call returns, so that a page that makes it can show it in its first frame.
+  /// The other ways to begin a match or a replay are like that, too.
   Future<void> startSoloBot({
     required DeckList playerDeck,
     DeckList? botDeck,
@@ -677,7 +678,7 @@ class TableCubit extends Cubit<TableState> {
     String? matchId,
   }) async {
     _stopSessionTimers();
-    if (_onlineRepository != null) await _disconnectOnline();
+    if (_isConnected) await _disconnectOnline();
     _bot = SoloBot(_catalog, difficulty: difficulty, style: style);
     final resolvedBotDeck =
         botDeck ?? _catalog.opponentDeck(against: playerDeck) ?? playerDeck;
@@ -704,7 +705,7 @@ class TableCubit extends Cubit<TableState> {
     bool replacesKept = true,
   }) async {
     _stopSessionTimers();
-    await _disconnectOnline();
+    if (_isConnected) await _disconnectOnline();
     _startLocalMatch(
       mode: .goldfish,
       matchId: 'goldfish_$seed',
@@ -730,7 +731,7 @@ class TableCubit extends Cubit<TableState> {
   }) async {
     _stopSessionTimers();
     final generation = _reconnectGeneration;
-    await _disconnectOnline();
+    if (_isConnected) await _disconnectOnline();
     // Another match can have begun while the connection closed.
     if (generation != _reconnectGeneration || isClosed) return;
     _startLocalMatch(
@@ -831,8 +832,7 @@ class TableCubit extends Cubit<TableState> {
   /// kept.
   ///
   /// Returns `false`, and changes nothing, if there is none, if it cannot go on
-  /// with the current cards, or if it is another one than [matchId]. Like
-  /// [startSoloBot], it waits for nothing at a table without online matches.
+  /// with the current cards, or if it is another one than [matchId].
   Future<bool> resumeLocalMatch(TableMode mode, {String? matchId}) async {
     final kept = _keptMatch(mode);
     if (kept == null ||
@@ -842,7 +842,7 @@ class TableCubit extends Cubit<TableState> {
     final (:saved, state: restored) = kept;
     final record = saved.record;
     _stopSessionTimers();
-    if (_onlineRepository != null) await _disconnectOnline();
+    if (_isConnected) await _disconnectOnline();
     if (isClosed) {
       return false;
     }
@@ -873,7 +873,10 @@ class TableCubit extends Cubit<TableState> {
     _stopSessionTimers();
     final generation = _reconnectGeneration;
     _activeMatchId = matchId;
-    await _disconnectOnline();
+    final hasLeft = _disconnectOnline();
+    // Not only once the last connection has closed: the page is there already.
+    if (!isClosed) emit(TableConnecting(matchId: matchId));
+    await hasLeft;
     if (isClosed || generation != _reconnectGeneration) return;
     _closeBotThinker();
     _clearLocalMatch();
@@ -883,7 +886,6 @@ class TableCubit extends Cubit<TableState> {
     _forgetToldLook();
     _lookPictures = const {};
     _comingPictures.clear();
-    emit(TableConnecting(matchId: matchId));
     _onlineSubscription = repository.messages.listen(
       _handleServerMessage,
       onError: (Object error) =>
@@ -1034,7 +1036,7 @@ class TableCubit extends Cubit<TableState> {
   }) async {
     _stopSessionTimers();
     final generation = _reconnectGeneration;
-    await _disconnectOnline();
+    if (_isConnected) await _disconnectOnline();
     // Another match can have begun while the connection closed.
     if (generation != _reconnectGeneration || isClosed) return;
     _closeBotThinker();
@@ -2908,6 +2910,9 @@ class TableCubit extends Cubit<TableState> {
     _replayTimer?.cancel();
     _replayTimer = null;
   }
+
+  /// Whether there is an online match to leave.
+  bool get _isConnected => _onlineSubscription != null;
 
   Future<void> _disconnectOnline() async {
     _dropCoachQuestion();
