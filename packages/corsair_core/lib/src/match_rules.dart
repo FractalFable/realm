@@ -5,9 +5,6 @@ import 'card_catalog.dart';
 import 'game_rules.dart';
 import 'game_state.dart';
 
-/// The order in which continuous abilities are added up.
-enum _Stage { silencing, costs, others }
-
 /// What the continuous abilities in play do to each card at the moment.
 class _Continuous {
   _Continuous(this.catalog);
@@ -33,9 +30,12 @@ class _Continuous {
 class _Amounts {
   _Amounts() : _ids = [], _amounts = [];
 
-  _Amounts.of(_Amounts other)
+  _Amounts._of(_Amounts other)
     : _ids = [...other._ids],
       _amounts = [...other._amounts];
+
+  static _Amounts? copy(_Amounts? other) =>
+      other == null ? null : _Amounts._of(other);
 
   final List<String> _ids;
   final List<int> _amounts;
@@ -1080,20 +1080,6 @@ extension MatchRules on MatchView {
     ),
   };
 
-  static bool _silences(EffectStep effect) =>
-      effect is GrantKeywordEffect && effect.keyword == .silenced;
-
-  /// Whether [ability] changes [costs], or else whether it changes anything
-  /// besides those.
-  static bool _hasEffectOn(CardAbility ability, {required bool costs}) {
-    for (final effect in ability.effects) {
-      if ((effect is ModifyCostEffect) == costs) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   static bool _within(int value, int? min, int? max) =>
       value >= (min ?? value) && value <= (max ?? value);
 
@@ -1147,10 +1133,9 @@ extension MatchRules on MatchView {
   /// Adds up the continuous abilities of the cards in play, and of cards in
   /// hand that change their own cost.
   ///
-  /// Their conditions and filters see power and keywords as they are without
-  /// any continuous ability, so that no two can depend on each other. They do
-  /// see costs that others change, because cards ask for a cost that only such
-  /// an ability can reach. What changes costs in play sees no other change.
+  /// They count in the order of [ContinuousStep]. Their conditions and filters
+  /// see what the steps before have changed of costs and power, and keywords as
+  /// they are without any continuous ability.
   _Continuous _continuous(CardCatalog catalog) {
     final notes = switch (this) {
       final GameState state => state.notes,
@@ -1164,40 +1149,50 @@ extension MatchRules on MatchView {
       return _Continuous.none;
     }
     final result = _Continuous(catalog);
-    // First who is silenced, because the abilities of those do not count. Then
-    // the costs in play, which the others may ask for.
     var seen = _Continuous.none;
-    for (final stage in _Stage.values) {
-      if (stage == .silencing && !catalog.canSilence) {
+    for (final step in ContinuousStep.values) {
+      if (step == .silencing && !catalog.canSilence) {
         continue;
       }
+      var isChanged = false;
       for (final seat in PlayerSeat.values) {
         for (final card in cardsInPlay(seat)) {
           // Most cards have none.
-          if (catalog.of(card).continuousAbilities.isNotEmpty &&
-              (stage == .silencing || !_isGiven(card, .silenced, result))) {
-            _addContinuous(result, seat, card, catalog, seen, stage);
+          final def = catalog.of(card);
+          if (def.continuousAbilities.isEmpty) {
+            continue;
+          }
+          final abilities = def.continuousBySteps[step.index];
+          if (abilities.isNotEmpty &&
+              (step == .silencing || !_isGiven(card, .silenced, result))) {
+            _addContinuous(result, seat, card, abilities, catalog, seen, step);
+            isChanged = true;
           }
         }
-        if (stage == .others) {
+        if (step == .others) {
           for (final card in boardOf(seat).knownHand) {
-            if (catalog.of(card).continuousAbilities.isNotEmpty) {
+            final abilities = catalog.of(card).continuousAbilities;
+            if (abilities.isNotEmpty) {
               _addContinuous(
                 result,
                 seat,
                 card,
+                abilities,
                 catalog,
                 seen,
-                stage,
+                step,
                 inHand: true,
               );
             }
           }
         }
       }
-      if (stage == .costs && result.cost != null) {
-        // A copy, because cards in hand can still change their own cost.
-        seen = _Continuous(catalog)..cost = _Amounts.of(result.cost!);
+      if (isChanged && step != .others) {
+        // Copies, because later steps add to the same numbers.
+        seen = _Continuous(catalog)
+          ..cost = _Amounts.copy(result.cost)
+          ..basePower = _Amounts.copy(result.basePower)
+          ..power = _Amounts.copy(result.power);
       }
     }
     notes.continuous = result;
@@ -1208,18 +1203,16 @@ extension MatchRules on MatchView {
     _Continuous result,
     PlayerSeat seat,
     CardInstance card,
+    List<CardAbility> abilities,
     CardCatalog catalog,
     _Continuous seen,
-    _Stage stage, {
+    ContinuousStep step, {
     bool inHand = false,
   }) {
-    final silencing = stage == .silencing;
+    final silencing = step == .silencing;
     final isAlwaysNow = silencing || inHand;
-    final asksForCosts = stage == .costs;
-    for (final ability in catalog.of(card).continuousAbilities) {
-      if (silencing != (catalog.canSilence && ability.effects.any(_silences)) ||
-          silencing && _isGiven(card, .silenced, _Continuous.none) ||
-          !isAlwaysNow && !_hasEffectOn(ability, costs: asksForCosts) ||
+    for (final ability in abilities) {
+      if (silencing && _isGiven(card, .silenced, _Continuous.none) ||
           card.attachedEnergy < ability.energyRequired ||
           !_allMet(seat, ability.conditions, catalog, seen, card.instanceId)) {
         continue;
@@ -1234,7 +1227,7 @@ extension MatchRules on MatchView {
           _ => null,
         };
         if (target == null ||
-            !isAlwaysNow && (effect is ModifyCostEffect) != asksForCosts ||
+            !isAlwaysNow && (effect is ModifyCostEffect) != (step == .costs) ||
             inHand && !(target.zone == .hand && target.onlySelf)) {
           continue;
         }

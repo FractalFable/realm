@@ -725,6 +725,56 @@ class CardDefinition {
     abilities.where((ability) => ability.trigger == .continuous),
   );
 
+  /// [continuousAbilities] by the position of the [ContinuousStep] in which
+  /// they count. One that changes costs and something else is in two of them.
+  late final List<List<CardAbility>> continuousBySteps = [
+    for (final step in ContinuousStep.values)
+      List.unmodifiable(
+        continuousAbilities.where((a) => _continuousSteps(a).contains(step)),
+      ),
+  ];
+
+  static Set<ContinuousStep> _continuousSteps(CardAbility ability) {
+    final effects = ability.effects;
+    if (effects.any((e) => e is GrantKeywordEffect && e.keyword == .silenced)) {
+      return const {.silencing};
+    }
+    final bases = effects.whereType<SetBasePowerEffect>();
+    final changesPower =
+        bases.isNotEmpty || effects.any((e) => e is ModifyPowerEffect);
+    return {
+      if (effects.any((e) => e is ModifyCostEffect)) .costs,
+      if (changesPower && _asksForPower(ability))
+        .powerByPower
+      else if (bases.isNotEmpty)
+        if (bases.any((e) => e.sameAs != null)) .sameBasePower else .basePower
+      else if (changesPower)
+        .power
+      else if (effects.any((e) => e is! ModifyCostEffect))
+        .others,
+    };
+  }
+
+  static bool _asksForPower(CardAbility ability) =>
+      _flatten(ability.conditions).any(
+        (c) => switch (c) {
+          MatchingCardsCondition(:final filter) ||
+          OnlyMatchingCondition(:final filter) => filter.asksForPower,
+          _ => false,
+        },
+      ) ||
+      ability.effects.any(
+        (e) =>
+            (_reach(e)?.$2.asksForPower ?? false) ||
+            switch (e) {
+              ModifyPowerEffect(per: Per(:final filter?)) ||
+              ModifyCostEffect(per: Per(:final filter?)) => filter.asksForPower,
+              SetBasePowerEffect(:final sameAs?, :final ofBase) =>
+                !ofBase || sameAs.asksForPower,
+              _ => false,
+            },
+      );
+
   /// [conditions] and those within them.
   static Iterable<AbilityCondition> _flatten(
     List<AbilityCondition> conditions,

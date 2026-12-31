@@ -136,13 +136,17 @@ final _brackets = RegExp(r'\[([^\]]+)\]');
 // "(This card can attack at once.)", but not the number or the name of a card.
 final _reminder = RegExp(r'\([A-Z][^() ]*(?: [^() ]+){3,}\)');
 
+// Card files have a list of effects in one line, and printed cards one for each.
+final _nextItem = RegExp(r'(?<=\S) +• *');
+
 /// The parts of an [EffectText], for a text that has others, too. [style] is the
 /// one of the text around them.
 List<InlineSpan> effectSpans(
-  String text, {
+  String effect, {
   required GameWords words,
   required TextStyle style,
 }) {
+  final text = effect.replaceAll(_nextItem, '\n• ');
   final spans = <InlineSpan>[];
   final reminders = _reminder.allMatches(text).toList();
   void plain(int from, int to, {required bool isBold}) {
