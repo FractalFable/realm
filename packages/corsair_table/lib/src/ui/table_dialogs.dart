@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -145,13 +146,14 @@ Future<void> showCardInspectorDialog(
                     'Traits: ${definition.traits.join(' / ')}',
                     style: texts.small.copyWith(color: colors.inkSoft),
                   ),
-                if (definition.keywords.isNotEmpty || uniqueGranted.isNotEmpty)
+                if (keywordsBesideText(definition, words) case final keywords
+                    when keywords.isNotEmpty || uniqueGranted.isNotEmpty)
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final keyword in definition.keywords)
-                        RealmTag(child: Text(cardKeywordLabel(keyword, words))),
+                      for (final keyword in keywords)
+                        KeywordSign(keyword, style: texts.body),
                       for (final keyword in uniqueGranted)
                         RealmTag(
                           key: ValueKey(
@@ -163,23 +165,23 @@ Future<void> showCardInspectorDialog(
                     ],
                   ),
                 if (definition.ownText.isNotEmpty)
-                  Text(definition.ownText, style: texts.body),
+                  EffectText(
+                    definition.ownText,
+                    words: words,
+                    style: texts.body,
+                  ),
                 if (definition.triggerText.isNotEmpty)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.leafSoft,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(
-                        triggerTextOf(definition, words),
-                        style: texts.small.copyWith(color: colors.onLeafSoft),
-                      ),
-                    ),
+                  TriggerText(
+                    definition.triggerText,
+                    words: words,
+                    style: texts.body,
                   ),
                 if (definition.upgradeNotes.isNotEmpty)
-                  UpgradeNotes(card: definition, style: texts.body),
+                  UpgradeNotes(
+                    card: definition,
+                    words: words,
+                    style: texts.body,
+                  ),
                 // Buttons, whose words nobody wants to copy.
                 SelectionContainer.disabled(
                   child: CardPictureActions(card: definition),

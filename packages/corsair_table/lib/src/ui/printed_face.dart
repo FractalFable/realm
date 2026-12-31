@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'color_wheel.dart';
-import 'effect_text.dart';
 
 const _dark = Color(0xFF101010);
 const _light = Color(0xFFFFFFFF);
@@ -226,17 +226,11 @@ class const _Text({
                     child: EffectText(effectText, words: words, style: style),
                   ),
                 if (triggerText.isNotEmpty)
-                  Container(
+                  TriggerText(
+                    triggerText,
                     key: const ValueKey('corsair_tile_trigger_text'),
-                    padding: pad,
-                    color: _dark,
-                    child: EffectText(
-                      triggerText.startsWith('[')
-                          ? triggerText
-                          : '[${words.trigger}] $triggerText',
-                      words: words,
-                      style: style.copyWith(color: _light),
-                    ),
+                    words: words,
+                    style: style,
                   ),
               ],
             ),

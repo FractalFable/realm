@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -6,6 +7,7 @@ import 'package:realm_ui/realm_ui.dart';
 /// label that is on its picture, too.
 class const UpgradeNotes({
   required final CardDefinition card,
+  required final GameWords words,
   required final TextStyle style,
   super.key,
 }) extends StatelessWidget {
@@ -53,7 +55,7 @@ class const UpgradeNotes({
                   ),
                 ),
               ),
-              Text(text, style: style),
+              EffectText(text, words: words, style: style),
             ],
           ),
       ],
@@ -65,6 +67,7 @@ class const UpgradeNotes({
 /// its upgrades are on gold.
 class const BriefCardText({
   required final CardDefinition card,
+  required final GameWords words,
   required final TextStyle style,
 
   /// Between the parts.
@@ -84,18 +87,20 @@ class const BriefCardText({
       backgroundColor: context.colors.emberSoft,
       fontWeight: .w700,
     );
+    List<InlineSpan> signed(String text) =>
+        effectSpans(text, words: words, style: style);
     final parts = [
       if (before case final before?) TextSpan(text: before),
-      if (card.ownText.isNotEmpty) TextSpan(text: card.ownText),
+      if (card.ownText.isNotEmpty) TextSpan(children: signed(card.ownText)),
       for (final (:name, :text) in card.upgradeNotes)
         TextSpan(
           children: [
             // Spaces that no line begins or ends with.
             TextSpan(text: '\u00A0$name:\u00A0', style: onGold),
-            TextSpan(text: ' $text'),
+            ...signed(' $text'),
           ],
         ),
-      if (after case final after?) TextSpan(text: after),
+      if (after case final after?) TextSpan(children: signed(after)),
     ];
     return Text.rich(
       TextSpan(

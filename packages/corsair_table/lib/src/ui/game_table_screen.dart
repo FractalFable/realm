@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -2929,8 +2930,11 @@ class const _CardQuestionPanel({
               child: SingleChildScrollView(
                 // In the colors of the panel.
                 child: Builder(
-                  builder: (context) =>
-                      Text(card.triggerText, style: context.texts.body),
+                  builder: (context) => TriggerText(
+                    card.triggerText,
+                    words: words,
+                    style: context.texts.body,
+                  ),
                 ),
               ),
             ),

@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -14,6 +15,15 @@ import 'package:realm_ui/testing.dart';
 import '../with_energy_button.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
+);
 
 void main() {
   setUpAll(loadRealmFonts);
@@ -428,9 +438,12 @@ void main() {
         find
             .descendant(
               of: _key('corsair_card_panel'),
-              matching: find.text(definition.triggerText),
+              matching: find.descendant(
+                of: _cardText(definition.triggerText),
+                matching: find.byType(Text),
+              ),
             )
-            .last,
+            .first,
       );
       expect(text.style!.color!.computeLuminance(), greaterThan(0.5));
 
@@ -482,7 +495,7 @@ void main() {
         size: size,
       );
       expect(find.text(definition.nameWithId).hitTestable(), findsOneWidget);
-      expect(find.text(definition.triggerText).hitTestable(), findsWidgets);
+      expect(_cardText(definition.triggerText).hitTestable(), findsWidgets);
       for (final leader in [leader, start.p2.leader.instanceId]) {
         final place = tester.getRect(_key('corsair_card_$leader'));
         // The power is in the upper corner.

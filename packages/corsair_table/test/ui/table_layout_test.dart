@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -122,6 +123,15 @@ ProjectedGameState midGame(
     ], null),
   );
 }
+
+/// What a card does, in the look of a printed one.
+Finder _cardText(String text) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    EffectText(text: final shown) ||
+    TriggerText(text: final shown) => shown == text,
+    _ => false,
+  },
+);
 
 void main() {
   final catalog = buildStarterCatalog();
@@ -754,11 +764,17 @@ void main() {
       expect((Offset.zero & size).contains(frame.bottomRight), isTrue);
       // The upgrades are apart from it, and all of them are to be seen.
       for (final part in [
-        long,
-        for (final (:name, :text) in better.upgradeNotes) ...[name, text],
+        _cardText(long),
+        for (final (:name, :text) in better.upgradeNotes) ...[
+          find.text(name),
+          _cardText(text),
+        ],
       ]) {
-        final text = within(find.text(part));
-        expect(tester.widget<Text>(text).maxLines, isNull);
+        final text = within(part);
+        expect(switch (tester.widget(text)) {
+          Text(:final maxLines) || EffectText(:final maxLines) => maxLines,
+          _ => 0,
+        }, isNull);
         expect(tester.getRect(text).bottom, lessThanOrEqualTo(size.height));
       }
     });

@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import 'ability_labels.dart';
 import 'card_tile.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
@@ -102,26 +102,25 @@ class const CardPreview({
             ),
           ),
         if (isReading && definition.ownText.isNotEmpty)
-          Text(definition.ownText, style: reading),
+          EffectText(definition.ownText, words: words, style: reading),
         if (!isReading && definition.effectText.isNotEmpty)
           BriefCardText(
             card: definition,
+            words: words,
             maxLines: wide ? 5 : 12,
             style: wide ? texts.small.copyWith(color: colors.ink) : texts.body,
           ),
         if (definition.triggerText.isNotEmpty)
-          Text(
-            triggerTextOf(definition, words),
+          TriggerText(
+            definition.triggerText,
+            words: words,
             maxLines: isReading ? null : (wide ? 2 : 5),
-            overflow: isReading ? null : .ellipsis,
-            style: isReading
-                ? reading.copyWith(color: colors.inkSoft)
-                : texts.small,
+            style: isReading ? reading : texts.small,
           ),
         if (isReading && definition.upgradeNotes.isNotEmpty)
           Padding(
             padding: const .only(top: 4),
-            child: UpgradeNotes(card: definition, style: reading),
+            child: UpgradeNotes(card: definition, words: words, style: reading),
           ),
         if (actions case final actions?)
           Padding(padding: const EdgeInsets.only(top: 4), child: actions),
