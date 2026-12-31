@@ -7,14 +7,18 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
 /// The window of the app, where it has one of its own. It remembers whether it
-/// fills the screen. The other side is `windows/runner/window_controls.cpp`.
+/// fills the screen. The other side is `windows/runner/window_controls.cpp` or
+/// `macos/Runner/WindowControls.swift`.
 class AppWindow extends ChangeNotifier implements WholeScreen {
   /// Reads from [_storage] what the player chose.
   AppWindow(this._storage);
 
   /// The window of the app, or `null` in a browser, which has its own controls.
   static AppWindow? open(AppStorage storage) =>
-      !kIsWeb && defaultTargetPlatform == .windows ? AppWindow(storage) : null;
+      !kIsWeb &&
+          (defaultTargetPlatform == .windows || defaultTargetPlatform == .macOS)
+      ? AppWindow(storage)
+      : null;
 
   /// The way to the window.
   static const channel = MethodChannel('corsair/window');
@@ -28,8 +32,13 @@ class AppWindow extends ChangeNotifier implements WholeScreen {
   /// Whether the window fills the screen, without a frame.
   bool get isFullscreen => _isFullscreen;
 
+  /// The keys that fill the screen on every page.
+  static String get fullscreenKeys =>
+      defaultTargetPlatform == .macOS ? 'Control + Command + F' : 'F11';
+
   /// Fills the screen if it did when the app was last used.
   Future<void> restore() async {
+    channel.setMethodCallHandler(_onCall);
     if (_storage.read(_name) != null) {
       await setFullscreen(true);
     }
@@ -58,7 +67,25 @@ class AppWindow extends ChangeNotifier implements WholeScreen {
       return;
     }
     // Somebody can have changed it again meanwhile.
-    if (_isFullscreen != value || !isKept) return;
+    if (_isFullscreen == value && isKept) _keep(value);
+  }
+
+  /// On a Mac, the player can change it without the app: with the green button
+  /// of the window, or in the menu.
+  Future<void> _onCall(MethodCall call) async {
+    final MethodCall(:method, :arguments) = call;
+    if (arguments is! bool || arguments == _isFullscreen) return;
+    switch (method) {
+      case 'fullscreenChanged':
+        _change(arguments);
+        _keep(arguments);
+      // What the player wants stays for the next start.
+      case 'fullscreenFailed':
+        _change(arguments);
+    }
+  }
+
+  void _keep(bool value) {
     if (value) {
       _storage.write(_name, 'true');
     } else {

@@ -24,6 +24,13 @@ void main() {
       open().remove('note');
     });
 
+    test('writes nothing into a folder that is not as it should be', () {
+      final place = Directory('${folder.path}/a')..createSync();
+      final storage = FileAppStorage(place, prepare: (_) => false);
+      expect(storage.write('note', 'one'), isFalse);
+      expect(place.listSync(), isEmpty);
+    });
+
     test('takes any name, and tells large letters from small ones', () {
       const names = ['a', 'A', 'a.b', 'a/b', r'a\b', '../a', 'a:b*?"<>|', '^a'];
       for (final name in names) {

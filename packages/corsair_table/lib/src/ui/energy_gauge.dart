@@ -8,7 +8,9 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'card_art.dart';
 import 'card_tile.dart';
+import 'energy_pool.dart' show WheelNotches;
 import 'table_effects.dart';
+import 'wheel_listener.dart';
 
 /// What a card would be with [amount] more Energy.
 @immutable
@@ -532,6 +534,7 @@ class const EnergyGauge({
 
 class _EnergyGaugeState extends State<EnergyGauge> {
   final _focus = FocusNode(debugLabel: 'EnergyGauge');
+  final _wheel = WheelNotches();
   final _levels = GlobalKey();
 
   /// What was chosen with a finger, the wheel, or a key.
@@ -663,13 +666,13 @@ class _EnergyGaugeState extends State<EnergyGauge> {
       most * (place.height / most).clamp(28, 52).toDouble(),
       math.max(60, room - 130),
     );
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-        GestureBinding.instance.pointerSignalResolver.register(
-          event,
-          (_) => _set(_amount - event.scrollDelta.dy.sign.toInt()),
-        );
+    return WheelListener(
+      onWheel: (event) {
+        if (event.scrollDelta.dy == 0) return;
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          final notch = _wheel.count(event);
+          if (notch != 0) _set(_amount + notch);
+        });
       },
       child: _GaugePanel(
         key: const ValueKey('corsair_energy_gauge'),
@@ -696,6 +699,9 @@ class _EnergyGaugeState extends State<EnergyGauge> {
               onExit: (_) => setState(() => _pointed = null),
               child: GestureDetector(
                 behavior: .opaque,
+                // Two fingers on a touchpad are a wheel here.
+                supportedDevices: {...PointerDeviceKind.values}
+                  ..remove(PointerDeviceKind.trackpad),
                 onTapDown: (tap) => _set(_levelAt(tap.globalPosition)),
                 onTapUp: (tap) {
                   if (tap.kind == .mouse) _give();

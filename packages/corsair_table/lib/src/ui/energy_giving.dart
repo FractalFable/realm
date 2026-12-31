@@ -33,7 +33,7 @@ class const _CardDropTarget({
   required final bool isHeldByTouch,
 
   /// The wheel of the mouse was turned over this card.
-  required final ValueChanged<PointerSignalEvent>? onWheel,
+  required final ValueChanged<PointerScrollEvent>? onWheel,
 
   /// Energy was let go over this card.
   required final ValueChanged<int> onGive,
@@ -75,7 +75,7 @@ class _CardDropTargetState extends State<_CardDropTarget> {
 
   @override
   Widget build(BuildContext context) =>
-      Listener(onPointerSignal: widget.onWheel, child: _target());
+      WheelListener(onWheel: widget.onWheel, child: _target());
 
   Widget _target() => DragTarget<EnergyTokenDrag>(
     onWillAcceptWithDetails: (_) => _canGet,

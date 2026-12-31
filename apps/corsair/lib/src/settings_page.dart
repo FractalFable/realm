@@ -47,7 +47,9 @@ class const _SettingsPage({
                 key: key,
                 padding: .zero,
                 title: const Text('Fullscreen'),
-                subtitle: const Text('F11 does the same on every page.'),
+                subtitle: Text(
+                  '${AppWindow.fullscreenKeys} does the same on every page.',
+                ),
                 value: window.isFullscreen,
                 onChanged: (value) => unawaited(window.setFullscreen(value)),
               ),

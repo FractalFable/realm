@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'card_picture_store.dart';
 
 /// The pictures of [app] on this device: a folder of the person who uses this
-/// Windows computer. On other systems, only in memory.
+/// Windows computer or this Mac. On other systems, only in memory.
 CardPictureStore openCardPictureStore(String app) =>
-    switch (Platform.environment['APPDATA']) {
-      final folder? when Platform.isWindows => FolderCardPictureStore(
-        Directory('$folder\\Realm\\$app-card-pictures'),
+    switch (Platform.environment) {
+      {'APPDATA': final folder} when Platform.isWindows =>
+        FolderCardPictureStore(Directory('$folder\\Realm\\$app-card-pictures')),
+      {'HOME': final home} when Platform.isMacOS => FolderCardPictureStore(
+        Directory('$home/Library/Application Support/Realm/$app-card-pictures'),
       ),
       _ => MemoryCardPictureStore(),
     };
@@ -148,14 +150,20 @@ final class FolderCardPictureStore(final Directory folder)
   };
 
   @override
-  Future<void> Function()? get openFolder => Platform.isWindows
-      ? () async {
-          try {
-            await folder.create(recursive: true);
-            await Process.start('explorer.exe', [folder.path]);
-          } on IOException {
-            // The page says where it is.
-          }
-        }
-      : null;
+  Future<void> Function()? get openFolder {
+    final program = switch (Platform.operatingSystem) {
+      'windows' => 'explorer.exe',
+      'macos' => 'open',
+      _ => null,
+    };
+    if (program == null) return null;
+    return () async {
+      try {
+        await folder.create(recursive: true);
+        await Process.start(program, [folder.path]);
+      } on IOException {
+        // The page says where it is.
+      }
+    };
+  }
 }

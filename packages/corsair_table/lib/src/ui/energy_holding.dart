@@ -164,8 +164,8 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
 
   /// The wheel over the pool, or over the own [card]: up takes one, and down
   /// puts one back. What it does not use is left to what scrolls around it.
-  void _onWheel(PointerSignalEvent event, {String? card}) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+  void _onWheel(PointerScrollEvent event, {String? card}) {
+    if (event.scrollDelta.dy == 0) return;
     if (!LookScope.of(context).scrollsEnergy || !_usesPool || _drag.isHeld) {
       return;
     }
