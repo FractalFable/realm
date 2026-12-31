@@ -7,6 +7,7 @@ import 'package:corsair_table/src/ui/custom_frame.dart';
 import 'package:corsair_table/src/ui/priority_mark.dart';
 import 'package:corsair_table/src/ui/priority_paint.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -333,21 +334,45 @@ void main() {
     expect(box.bottom, closeTo(lower.top - (isTop ? box.height : 0), 0.5));
   });
 
-  testWidgets('a board to choose a target from is not so dark', (tester) async {
-    final show = await open(tester);
-    await show(turnOf(.p1).copyWith(turnNumber: 3));
-    await tester.pumpAndSettle();
-    final dark = painter(tester).darkness;
-    await tester.tapAt(leader(tester, .p1).center);
-    await tester.pumpAndSettle();
-    final cubit = tester
-        .element(find.byType(GameTableScreen))
-        .read<TableCubit>();
-    expect(
-      (cubit.state as TableActive).selectedAttackerInstanceId,
-      leaderOf(.p1).instanceId,
-    );
-    expect(painter(tester).darkness, lessThan(dark / 2));
+  testWidgets('no style colors the piles, only the ground around them', (
+    tester,
+  ) async {
+    /// The colors of what is in [area].
+    Future<List<int>> colorsIn(Rect area) async {
+      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      final bytes = await tester.runAsync(() async {
+        final image = await layer.toImage(area);
+        final data = await image.toByteData();
+        image.dispose();
+        return data!.buffer.asUint8List();
+      });
+      return bytes!;
+    }
+
+    final looks = PlayerLooks(MemoryAppStorage());
+    final show = await open(tester, looks: looks, isStill: true);
+    for (final style in PriorityStyle.values) {
+      looks.look = PlayerLook(priority: style);
+      final piles = <List<List<int>>>[];
+      final grounds = <List<int>>[];
+      for (final state in [turnOf(.p1), attack(.p1)]) {
+        await show(state);
+        await tester.pumpAndSettle();
+        final found = find.byType(CardPile);
+        expect(found, findsNWidgets(4));
+        piles.add([
+          for (var i = 0; i < 4; i++)
+            // Its corners are round, and the ground shows there.
+            await colorsIn(tester.getRect(found.at(i)).deflate(12)),
+        ]);
+        final board = tester.getRect(
+          find.byKey(const ValueKey('corsair_ground_p1')),
+        );
+        grounds.add(await colorsIn(board.topLeft & Size(board.width, 20)));
+      }
+      expect(piles[1], piles[0], reason: style.name);
+      expect(grounds[1], isNot(grounds[0]), reason: style.name);
+    }
   });
 
   group('on the way', () {
@@ -463,39 +488,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       expect(customFrameClock.isRunning, isFalse);
     });
-  });
-
-  testWidgets('the piles have words without a color in the spotlight', (
-    tester,
-  ) async {
-    for (final isTinted in const [true, false]) {
-      await tester.pumpWidget(
-        RealmApp(
-          title: 'Example Realm',
-          branding: AppBranding(
-            name: 'Example Venue',
-            primaryColorArgb: 0xFF6B2D5C,
-          ),
-          home: Center(
-            child: CardPile(
-              label: 'Trash',
-              count: 0,
-              words: catalog.words,
-              width: 100,
-              height: 140,
-              onPressed: () {},
-              isTinted: isTinted,
-            ),
-          ),
-        ),
-      );
-      final word = find.text('Trash 0');
-      final colors = tester.element(word).colors;
-      expect(
-        tester.widget<Text>(word).style!.color,
-        isTinted ? colors.ink : colors.brand,
-      );
-    }
   });
 
   group('every style', () {

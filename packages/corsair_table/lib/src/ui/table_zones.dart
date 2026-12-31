@@ -431,10 +431,6 @@ class const CardPile({
 
   /// Opens the pile, where that is allowed.
   final VoidCallback? onPressed,
-
-  /// Whether light or darkness lies over it. A colored word could not be read
-  /// there.
-  final bool isTinted = false,
   super.key,
 }) extends StatelessWidget {
   /// How far the cards below the top one stick out.
@@ -495,9 +491,7 @@ class const CardPile({
                   '$label $count',
                   maxLines: 1,
                   style: context.texts.tiny.copyWith(
-                    color: onPressed == null || isTinted
-                        ? colors.ink
-                        : colors.brand,
+                    color: onPressed == null ? colors.ink : colors.brand,
                     fontWeight: .w700,
                   ),
                 ),
