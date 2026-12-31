@@ -30,12 +30,14 @@ class MatchRow {
     this.winnerSeat,
     this.endReason,
     this.endedAt,
+    this.endsAt,
+    this.lastTurn,
   });
 
   /// Stable match UUID.
   final String id;
 
-  /// Match category (`room`, `casual`, `ranked`, or `arena`).
+  /// Match category (`room`, `casual`, `ranked`, `arena`, or `tournament`).
   final String mode;
 
   /// Account ID for Player 1.
@@ -84,12 +86,21 @@ class MatchRow {
   /// Match completion timestamp (UTC), or `null` while active.
   final DateTime? endedAt;
 
+  /// When its last turns begin, or `null` if it may take as long as it wants.
+  final DateTime? endsAt;
+
+  /// The turn after which it ends, once [endsAt] is over.
+  final int? lastTurn;
+
   /// Whether this match has finished.
   bool get isFinished => status == 'finished';
 
   /// Returns a copy of this row in which the player at [seat] has asked the bot.
   MatchRow coachedAt(PlayerSeat seat) =>
       _copy(coachedSeats: {...coachedSeats, seat});
+
+  /// Returns a copy of this row that ends after [lastTurn].
+  MatchRow endingAfter(int lastTurn) => _copy(lastTurn: lastTurn);
 
   /// Returns an updated copy of this row after completion.
   MatchRow finish({
@@ -109,6 +120,7 @@ class MatchRow {
     PlayerSeat? winnerSeat,
     EndReason? endReason,
     DateTime? endedAt,
+    int? lastTurn,
   }) => MatchRow(
     id: id,
     mode: mode,
@@ -127,6 +139,8 @@ class MatchRow {
     endReason: endReason ?? this.endReason,
     startedAt: startedAt,
     endedAt: endedAt ?? this.endedAt,
+    endsAt: endsAt,
+    lastTurn: lastTurn ?? this.lastTurn,
   );
 }
 
@@ -194,6 +208,8 @@ LIMIT 1'''),
     required bool allowSpectators,
     required bool allowCoach,
     required DateTime startedAt,
+    DateTime? endsAt,
+    String? tournamentId,
   }) async {
     // Whoever plays does not wait for others any more, or somebody could join
     // them in the middle of this match. The room that led here gets its match
@@ -208,7 +224,7 @@ WITH closed AS (
   WHERE waiting_since IS NOT NULL AND account_id IN (@p1:uuid, @p2:uuid)
 )
 DELETE FROM matchmaking_queue
-WHERE @mode:text IN ('room', 'arena')
+WHERE @mode:text IN ('room', 'arena', 'tournament')
   AND matched_match_id IS NULL
   AND account_id IN (@p1:uuid, @p2:uuid)'''),
       parameters: {'mode': mode, 'p1': p1AccountId, 'p2': p2AccountId},
@@ -218,18 +234,20 @@ WHERE @mode:text IN ('room', 'arena')
 INSERT INTO matches (
   mode, p1_account_id, p2_account_id, seed, pack_version,
   p1_deck_jsonb, p2_deck_jsonb, allow_spectators, allow_coach, status,
-  started_at, players_choose, players_place
+  started_at, players_choose, players_place, ends_at,
+  tournament_id
 )
 VALUES (
   @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
   @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, @allowCoach:boolean,
   'active',
-  @startedAt:timestamptz, true, true
+  @startedAt:timestamptz, true, true, @endsAt:timestamptz,
+  @tournament:uuid
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached, players_choose, players_place'''),
+  p1_coached, p2_coached, players_choose, players_place, ends_at, last_turn'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -241,6 +259,8 @@ RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
         'allowSpectators': allowSpectators,
         'allowCoach': allowCoach,
         'startedAt': startedAt.toUtc(),
+        'endsAt': endsAt?.toUtc(),
+        'tournament': tournamentId,
       },
     );
     return _matchFromRow(rows.single);
@@ -301,6 +321,21 @@ WHERE id = @id:uuid'''),
     parameters: {'id': matchId, 'isP1': seat == .p1},
   );
 
+  /// Keeps that a match ends after [lastTurn].
+  Future<void> setLastTurn(String matchId, int lastTurn) => _pool.execute(
+    Sql.named('UPDATE matches SET last_turn = @turn WHERE id = @id:uuid'),
+    parameters: {'id': matchId, 'turn': lastTurn},
+  );
+
+  /// The IDs of all active matches that have to end in time.
+  Future<List<String>> listTimed() async {
+    final rows = await _pool.execute('''
+SELECT id::text FROM matches
+WHERE status = 'active' AND ends_at IS NOT NULL
+ORDER BY ends_at, id''');
+    return [for (final row in rows) row[0]! as String];
+  }
+
   /// Finds a match row by [matchId], or `null` if absent.
   Future<MatchRow?> findById(String matchId) async {
     if (!isUuid(matchId)) {
@@ -311,7 +346,7 @@ WHERE id = @id:uuid'''),
 SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached, players_choose, players_place
+  p1_coached, p2_coached, players_choose, players_place, ends_at, last_turn
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -817,4 +852,6 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
           choosersPlace: row[18]! as bool,
         )
       : .standard,
+  endsAt: (row[19] as DateTime?)?.toUtc(),
+  lastTurn: row[20] as int?,
 );

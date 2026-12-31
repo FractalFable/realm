@@ -124,7 +124,10 @@ enum EndReason {
   effect,
 
   /// The loser took too long in an online match.
-  timeLimit;
+  timeLimit,
+
+  /// The time for a game of a tournament was over, and the winner was ahead.
+  roundTime;
 
   /// Parses an [EndReason] from its wire [name].
   static EndReason fromName(String name) {

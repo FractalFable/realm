@@ -1131,6 +1131,7 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
     .disconnectForfeit => 'Disconnect Forfeit',
     .effect => 'Won by a card',
     .timeLimit => 'Out of Time',
+    .roundTime => 'Ahead on Time',
     null => 'Ended early',
   };
 }
