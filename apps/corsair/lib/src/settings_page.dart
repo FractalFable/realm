@@ -19,7 +19,9 @@ Future<void> showSettingsPage(
   required CardCatalog catalog,
   void Function(BuildContext context)? onOpenBackup,
 }) => showRealmPage(
-  context: context,
+  // A page keeps the colors around what opens it, and the menu of a match is on
+  // ink. From here it has those of the app, also when the player changes them.
+  context: Navigator.of(context, rootNavigator: true).context,
   canDismiss: true,
   builder: (_) => _SettingsPage(catalog: catalog, onOpenBackup: onOpenBackup),
 );

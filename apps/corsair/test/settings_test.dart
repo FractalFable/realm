@@ -206,6 +206,46 @@ void main() {
     });
   });
 
+  for (final isInMatch in [false, true]) {
+    final place = isInMatch ? 'during a match' : 'at home';
+    testWidgets('the open settings show new colors at once, $place', (
+      tester,
+    ) async {
+      await open(tester);
+      if (isInMatch) {
+        await tap(tester, 'quick_solo_button');
+        await tap(tester, 'table_menu');
+        await tap(tester, 'table_settings');
+      } else {
+        await tap(tester, 'settings_button');
+      }
+      RealmStyle styleOf(String name) =>
+          RealmStyle.of(tester.element(_key(name)));
+      expect(styleOf('settings_page').brightness, Brightness.light);
+
+      await tap(tester, 'look_dark');
+      expect(styleOf('settings_page').brightness, Brightness.dark);
+      await tap(tester, 'look_light');
+      await tap(tester, 'look_app_color_teal');
+      expect(styleOf('settings_page').brightness, Brightness.light);
+      expect(
+        styleOf('settings_page').brand.toARGB32(),
+        LookColor.teal.vivid.toARGB32(),
+      );
+
+      // The page behind it has the same, and so has what opens from here.
+      final page = styleOf('settings_page');
+      await tap(tester, 'settings_looks');
+      expect(styleOf('look_mine'), page);
+      if (!isInMatch) return;
+      Navigator.of(tester.element(_key('look_mine')))
+        ..pop()
+        ..pop();
+      await tester.pumpAndSettle();
+      expect(RealmStyle.of(tester.element(find.byType(GameTableScreen))), page);
+    });
+  }
+
   testWidgets('the settings also open during a match', (tester) async {
     await open(tester);
     await tap(tester, 'quick_solo_button');
