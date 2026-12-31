@@ -6,10 +6,22 @@ void main() {
   test('CardPackResponse round trips with and without a pack', () {
     final pack = buildEx02PackManifest();
     final json = getCardPack.encodeResponse(
-      CardPackResponse(pack: pack, catalogFingerprint: 'a-b'),
+      CardPackResponse(
+        pack: pack,
+        catalogFingerprint: 'a-b',
+        botVersion: 'c-d',
+      ),
     );
     expect(getCardPack.decodeResponse(json).pack?.toJson(), pack.toJson());
     expect(getCardPack.decodeResponse(json).catalogFingerprint, 'a-b');
+    expect(getCardPack.decodeResponse(json).botVersion, 'c-d');
+    expect(
+      () => getCardVersion.decodeResponse(const {
+        'catalogFingerprint': 'a-b',
+        'botVersion': 1,
+      }),
+      throwsArgumentError,
+    );
     const none = CardPackResponse(pack: null);
     expect(
       getCardPack.decodeResponse(getCardPack.encodeResponse(none)).pack,

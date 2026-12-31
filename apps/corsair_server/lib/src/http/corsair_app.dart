@@ -92,14 +92,16 @@ RelicApp createCorsairServerApp({
           (_, _) => Ok(config.toConfigDto(packVersion: packVersion)),
           limiter: reads(),
         );
-      final fingerprint = buildDefaultCorsairCatalog(customPack: cardPack)
-          .fingerprint;
+      final CardCatalog(:fingerprint, botFingerprint: botVersion) =
+          buildDefaultCorsairCatalog(customPack: cardPack);
       final cardPackResponse = CardPackResponse(
         pack: cardPack,
         catalogFingerprint: fingerprint,
+        botVersion: botVersion,
       );
       final cardVersionResponse = CardVersionResponse(
         catalogFingerprint: fingerprint,
+        botVersion: botVersion,
       );
       // The cards of the owner are only for players. Without a pack there is
       // nothing to hide, and without a database there are no players.

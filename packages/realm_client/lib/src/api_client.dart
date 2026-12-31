@@ -14,6 +14,10 @@ class ApiClient({
   http.Client? httpClient,
   final Duration timeout = const Duration(seconds: 15),
 }) {
+  /// What the error says about an answer that this version of the app does not
+  /// understand, such as one from a newer server.
+  static const unreadable = 'The server sent an answer this app cannot read.';
+
   final http.Client _http = httpClient ?? http.Client();
 
   /// Sends [body] to [endpoint], filling `:name` path segments from [params].
@@ -56,12 +60,7 @@ class ApiClient({
         ? null
         : _tryDecode(endpoint.decodeResponse, json);
     return value == null
-        ? Err(
-            ApiError(
-              code: .internalError,
-              message: 'The server sent an answer this app cannot read.',
-            ),
-          )
+        ? Err(ApiError(code: .internalError, message: unreadable))
         : Ok(value);
   }
 

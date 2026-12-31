@@ -318,6 +318,7 @@ final class ServerCards {
     this.catalog, {
     this.isOnlyForPlayers = false,
     this.isKnown = true,
+    this.botVersion,
   });
 
   /// Without an answer, those that the server had last time still count: decks
@@ -326,14 +327,20 @@ final class ServerCards {
   ///
   /// `null` if the server shows its cards only to players and nobody is signed
   /// in. Then those from last time do not count either.
+  ///
+  /// Throws if this version of the app cannot read them, and has none from last
+  /// time.
   static Future<ServerCards?> load(ApiClient api, AppStorage storage) async {
     var isRefused = false;
+    var isUnreadable = false;
     final cards = await _loadKept(
       // It can be several megabytes, also on a slow line.
       api.call(getCardPack, const EmptyPayload(), timeout: _packTimeout).then((
         answer,
       ) {
-        isRefused = answer.errorOrNull?.code == .unauthorized;
+        final error = answer.errorOrNull;
+        isRefused = error?.code == .unauthorized;
+        isUnreadable = error?.message == ApiClient.unreadable;
         return answer;
       }),
       storage,
@@ -342,12 +349,17 @@ final class ServerCards {
       // It throws if a card has the ID of a built-in one, which a new version
       // of the app can have added, or if this version does not know the rules.
       use: (json) {
-        final pack = json == null ? null : CardPackResponse.fromJson(json).pack;
+        if (json == null && isUnreadable) {
+          throw const FormatException(ApiClient.unreadable);
+        }
+        final response = json == null ? null : CardPackResponse.fromJson(json);
+        final pack = response?.pack;
         return ServerCards(
           api,
           buildDefaultCorsairCatalog(customPack: pack),
           isOnlyForPlayers: pack != null,
           isKnown: json != null,
+          botVersion: response?.botVersion,
         );
       },
     );
@@ -372,7 +384,44 @@ final class ServerCards {
   /// All cards.
   final CardCatalog catalog;
 
+  /// Which bot came with them. See [CardPackResponse.botVersion].
+  final String? botVersion;
+
   bool _isChecked = false;
+
+  /// The answer that [getChanges] has looked at last.
+  (String, String?)? _seen;
+
+  /// Whether the server has other cards or another bot than these, which are
+  /// then in [storage] for the next start. `false` if it does not say.
+  Future<bool> getChanges(AppStorage storage) async {
+    final version = (await _api.call(
+      getCardVersion,
+      const EmptyPayload(),
+    )).valueOrNull;
+    if (version == null) return false;
+    final now = (version.catalogFingerprint, version.botVersion);
+    if (now == _seen || now == (catalog.fingerprint, botVersion)) return false;
+    final response = (await _api.call(
+      getCardPack,
+      const EmptyPayload(),
+      timeout: _packTimeout,
+    )).valueOrNull;
+    if (response == null) return false;
+    _seen = now;
+    final CardCatalog next;
+    try {
+      next = buildDefaultCorsairCatalog(customPack: response.pack);
+      // Only a newer version can read them, whatever is wrong.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return false;
+    }
+    // A server of another version can count the same cards differently.
+    return (next.fingerprint, response.botVersion) !=
+            (catalog.fingerprint, botVersion) &&
+        storage.write(_name, jsonEncode(response.toJson()));
+  }
 
   /// Throws unless the server plays with the same cards as [catalog]. Both the
   /// page with the built-in cards and the pack can be from last time, and then
@@ -392,7 +441,7 @@ final class ServerCards {
       case Ok(:final value)
           when value.catalogFingerprint != catalog.fingerprint:
         throw const CardsNotCheckedException(
-          'The server has other cards now. Reload the page to play with them.',
+          'The server has other cards now. Open the app again to play with them.',
         );
       case Ok():
         _isChecked = true;

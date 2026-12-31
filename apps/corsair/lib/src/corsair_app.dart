@@ -34,6 +34,7 @@ import 'page_exit/ask_before_page_exit.dart'
 import 'routes.dart';
 import 'settings_page.dart';
 import 'shared_match.dart';
+import 'updates/app_updates.dart';
 
 export 'offline_repositories.dart'
     show
@@ -612,11 +613,35 @@ class _CorsairAppState extends State<CorsairApp> {
 
   PlayerPlace? _place;
 
+  /// Whether the app can start again without a question: nothing would be lost,
+  /// and the player waits for nobody.
+  bool _mayRestart() {
+    final navigator = _router.routerDelegate.navigatorKey.currentState;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    return CorsairRoutes.canOpenAgain(_router.state.uri.path) &&
+        // Not with a dialog on top of the page.
+        navigator != null &&
+        !navigator.canPop() &&
+        focus?.findAncestorWidgetOfExactType<EditableText>() == null &&
+        !_deckBuilderCubit.hasWorkToLose &&
+        !_onlineArenaCubit.isWaiting &&
+        switch (_lobbyCubit.state) {
+          LobbyReady(:final queueStatus, :final rooms) =>
+            !queueStatus.inQueue &&
+                !rooms.any((room) => room.isHost && room.status == .waiting),
+          _ => true,
+        };
+  }
+
   /// Lets the others in the lobby know where the player is.
   void _sayPlace() {
     final path = _router.routerDelegate.currentConfiguration.uri.path;
     final place = CorsairRoutes.placeOf(path);
     if (place == _place) return;
+    if (_place case .table || .solo) {
+      // It was not offered during the match.
+      unawaited(AppUpdatesScope.maybeOf(context)?.check());
+    }
     _place = place;
     widget.dependencies.lobbyRepository.sayPlace(place);
   }
@@ -1387,12 +1412,15 @@ class _CorsairAppState extends State<CorsairApp> {
                         color: Color(branding.primaryColorArgb),
                         child: EnergyPictureScope(
                           picture: _energyPicture(context),
-                          child: RealmApp.router(
-                            title: branding.name,
-                            branding: _colored(branding, look.appColor),
-                            brightness: look.brightness ?? widget.brightness,
-                            finish: .ink,
-                            routerConfig: _router,
+                          child: UpdateWatch(
+                            mayRestart: _mayRestart,
+                            child: RealmApp.router(
+                              title: branding.name,
+                              branding: _colored(branding, look.appColor),
+                              brightness: look.brightness ?? widget.brightness,
+                              finish: .ink,
+                              routerConfig: _router,
+                            ),
                           ),
                         ),
                       ),
@@ -1475,6 +1503,7 @@ class _CorsairShell extends StatelessWidget {
     final page = Column(
       crossAxisAlignment: .stretch,
       children: [
+        const UpdateNotice(confirm: confirmLeavingDeck),
         // The lobby has its own, which scrolls away with the page.
         if (location != CorsairRoutes.lobby)
           BlocSelector<LobbyCubit, LobbyState, ActiveMatchSummaryDto?>(

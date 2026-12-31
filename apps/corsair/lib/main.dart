@@ -9,6 +9,9 @@ import 'package:realm_ui/realm_ui.dart';
 import 'src/app_version.dart';
 import 'src/app_window.dart';
 import 'src/corsair_start.dart';
+import 'src/updates/app_updates.dart';
+import 'src/updates/open_app_updates.dart'
+    if (dart.library.js_interop) 'src/updates/open_app_updates_web.dart';
 import 'src/whole_screen/open_browser_screen.dart'
     if (dart.library.js_interop) 'src/whole_screen/open_browser_screen_web.dart';
 
@@ -51,12 +54,15 @@ Future<void> main() async {
       window: window,
       child: WholeScreenScope(
         screen: window ?? openBrowserScreen(),
-        child: CorsairStart(
-          config: config,
-          storage: storage,
-          session: session,
-          opening: opening,
-          openApi: openApi,
+        child: AppUpdatesScope(
+          updates: openAppUpdates(),
+          child: CorsairStart(
+            config: config,
+            storage: storage,
+            session: session,
+            opening: opening,
+            openApi: openApi,
+          ),
         ),
       ),
     ),

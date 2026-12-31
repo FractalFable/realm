@@ -579,7 +579,7 @@ void main() {
           isA<TableError>().having(
             (s) => s.message,
             'message',
-            contains('Reload the page'),
+            contains('Open the app again'),
           ),
         ),
         (serverCatalog, isA<TableActive>()),

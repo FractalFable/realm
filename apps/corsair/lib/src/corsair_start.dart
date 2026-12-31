@@ -10,20 +10,38 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'corsair_app.dart';
+import 'updates/app_updates.dart';
 
 /// What the server says before the app can open.
 final class CorsairOpening._(
   final ApiClient _api,
   final ServerCards? _cards,
-  final AppBranding? _branding,
-) {
+  final AppBranding? _branding, {
+
+  /// Whether the cards of the server need a newer version of the app.
+  required final bool _isTooOld,
+}) {
   /// Asks the server through [api], or takes what [storage] has from last time.
   static Future<CorsairOpening> load(ApiClient api, AppStorage storage) async {
-    final (cards, branding) = await (
-      ServerCards.load(api, storage),
+    final ((cards, isTooOld), branding) = await (
+      _loadCards(api, storage),
       loadServerBranding(api, storage),
     ).wait;
-    return CorsairOpening._(api, cards, branding);
+    return CorsairOpening._(api, cards, branding, isTooOld: isTooOld);
+  }
+}
+
+/// The cards of the server, and whether this version cannot read them.
+Future<(ServerCards?, bool)> _loadCards(
+  ApiClient api,
+  AppStorage storage,
+) async {
+  try {
+    return (await ServerCards.load(api, storage), false);
+    // Whatever a newer server sends that this version does not know.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    return (null, true);
   }
 }
 
@@ -54,6 +72,9 @@ class _CorsairStartState extends State<CorsairStart>
   late final AppBranding _branding =
       widget.opening._branding ?? defaultCorsairBranding();
 
+  /// Whether only a newer version can go on.
+  late bool _isTooOld = widget.opening._isTooOld;
+
   /// `null` while the sign-in page is open.
   CorsairDependencies? _app;
 
@@ -76,6 +97,20 @@ class _CorsairStartState extends State<CorsairStart>
     if (widget.opening._cards case final cards?) {
       _app = _open(cards);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tellUpdates();
+  }
+
+  /// Each client has its own cards to compare.
+  void _tellUpdates() {
+    final cards = _cards;
+    AppUpdatesScope.maybeOf(context)?.getCards = cards == null
+        ? null
+        : () => cards.getChanges(widget.storage);
   }
 
   void _readLink(Uri? address) {
@@ -115,25 +150,33 @@ class _CorsairStartState extends State<CorsairStart>
     super.dispose();
   }
 
-  CorsairDependencies _open(ServerCards cards) => CorsairDependencies.live(
-    widget.config,
-    api: _api,
-    session: widget.session,
-    cards: cards,
-    storage: widget.storage,
-    branding: _branding,
-    onSignedOut: cards.isOnlyForPlayers ? _signedOut : null,
-  );
+  /// Those that [_app] was opened with.
+  ServerCards? _cards;
+
+  CorsairDependencies _open(ServerCards cards) {
+    _cards = cards;
+    return CorsairDependencies.live(
+      widget.config,
+      api: _api,
+      session: widget.session,
+      cards: cards,
+      storage: widget.storage,
+      branding: _branding,
+      onSignedOut: cards.isOnlyForPlayers ? _signedOut : null,
+    );
+  }
 
   void _signedOut() {
     ServerCards.forget(widget.storage);
     if (mounted) {
       setState(() {
         _app = null;
+        _cards = null;
         _api = widget.openApi();
         _location = CorsairRoutes.lobby;
         _readLink(null);
       });
+      _tellUpdates();
     }
   }
 
@@ -149,8 +192,12 @@ class _CorsairStartState extends State<CorsairStart>
 
   /// Opens the app. Returns whether the server has said which cards it has.
   Future<bool> _signedIn() async {
-    final cards = await ServerCards.load(_api, widget.storage);
+    final (cards, isTooOld) = await _loadCards(_api, widget.storage);
     if (!mounted) {
+      return true;
+    }
+    if (isTooOld) {
+      setState(() => _isTooOld = true);
       return true;
     }
     if (cards == null) {
@@ -169,6 +216,7 @@ class _CorsairStartState extends State<CorsairStart>
       }
       _app = _open(cards);
     });
+    _tellUpdates();
     return true;
   }
 
@@ -182,6 +230,7 @@ class _CorsairStartState extends State<CorsairStart>
         initialLocation: _location,
       ),
     ),
+    null when _isTooOld => _TooOld(branding: _branding),
     null => _SignInFirst(
       key: ObjectKey(_api),
       api: _api,
@@ -300,6 +349,76 @@ class const _StillPage({required final Widget child}) extends Page<void> {
     settings: this,
     pageBuilder: (context, _, _) =>
         (ModalRoute.settingsOf(context)! as _StillPage).child,
+  );
+}
+
+/// Gets the version that the cards of the server need, and starts the app again.
+class const _TooOld({required final AppBranding branding})
+    extends StatefulWidget {
+  @override
+  State<_TooOld> createState() => _TooOldState();
+}
+
+class _TooOldState extends State<_TooOld> {
+  bool _isLooking = false;
+  bool _hasLooked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasLooked) {
+      _hasLooked = true;
+      unawaited(_look());
+    }
+  }
+
+  Future<void> _look() async {
+    final updates = AppUpdatesScope.maybeOf(context);
+    if (updates == null) return;
+    setState(() => _isLooking = true);
+    await updates.check();
+    if (updates.isReady) {
+      await updates.restart();
+    } else if (mounted) {
+      setState(() => _isLooking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => RealmApp.still(
+    title: widget.branding.name,
+    branding: widget.branding,
+    finish: .ink,
+    still: RealmPage(
+      key: const ValueKey('corsair_too_old'),
+      child: Center(
+        child: Padding(
+          padding: const .all(24),
+          child: Column(
+            mainAxisSize: .min,
+            spacing: 16,
+            children: _isLooking
+                ? const [
+                    RealmSpinner(semanticsLabel: 'Getting the new version'),
+                    Text('Getting the new version.', textAlign: .center),
+                  ]
+                : [
+                    const Text(
+                      'The server has cards that this version of the app does '
+                      'not know, and there is no newer version here yet.',
+                      textAlign: .center,
+                    ),
+                    if (AppUpdatesScope.maybeOf(context) != null)
+                      RealmButton(
+                        key: const ValueKey('corsair_too_old_retry'),
+                        onPressed: () => unawaited(_look()),
+                        child: const Text('Try again'),
+                      ),
+                  ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 

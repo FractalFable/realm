@@ -2622,8 +2622,8 @@ class TableCubit extends Cubit<TableState> {
           unawaited(_disconnectOnline());
           emit(
             const TableError(
-              'This match has cards that this page did not get from the '
-              'server. Reload the page to go on with it.',
+              'This match has cards that the app did not get from the '
+              'server. Open the app again to go on with it.',
             ),
           );
           return;

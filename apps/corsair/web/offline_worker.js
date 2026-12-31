@@ -60,6 +60,12 @@ async function versionOf(name) {
 }
 const setVersion = async (name, version) => (await caches.open(cacheName)).put(urlOf(name), new Response(version));
 
+/** The versions that the open pages were opened with. */
+async function usedVersions() {
+  const pages = await self.clients.matchAll({ includeUncontrolled: true });
+  return Promise.all(pages.map(({ id }) => versionOf(`page/${id}`)));
+}
+
 async function getUpdate() {
   const list = await ask(manifestName, 20);
   // For a name that is not there, the server sends the page.
@@ -102,14 +108,15 @@ async function getUpdate() {
   );
   await next.put(urlOf(manifestName), new Response(JSON.stringify({ entries })));
   await setVersion('current', version);
-  // The version before goes one update later, since a page may still use it.
+  // The version before goes one update later, since a page may be opening with
+  // it. Others stay for as long as a page is open that uses them.
+  const needed = new Set([version, before, ...(await usedVersions())]);
   for (const name of await caches.keys()) {
-    if (name.startsWith(`${cacheName}-`) && name !== version && name !== before) await caches.delete(name);
+    if (name.startsWith(`${cacheName}-`) && !needed.has(name)) await caches.delete(name);
   }
   const notes = await caches.open(cacheName);
   for (const request of await notes.keys()) {
-    const used = await (await notes.match(request)).text();
-    if (used !== version && used !== before) await notes.delete(request);
+    if (!needed.has(await (await notes.match(request)).text())) await notes.delete(request);
   }
 }
 
@@ -145,8 +152,31 @@ async function getFile(event) {
   return response;
 }
 
+/**
+ * A page asks for a new version while it is open. The answer says whether there
+ * is one, complete on this device, that it gets when it loads again.
+ */
+async function answerPage({ source, ports: [port] }) {
+  let isNew = false;
+  try {
+    // The first page of all was opened without a worker.
+    const name = `page/${source.id}`;
+    const opened = (await versionOf(name)) ?? (await versionOf('current'));
+    if (opened) await setVersion(name, opened);
+    // Without a connection, one that came before still counts.
+    await update().catch(() => {});
+    isNew = Boolean(opened) && opened !== (await versionOf('current'));
+  } catch {
+    // The browser may refuse its storage. The page asks again.
+  }
+  port.postMessage(isNew);
+}
+
 self.addEventListener('install', (event) => event.waitUntil(update()));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('message', (event) => {
+  if (event.data === 'update' && event.ports.length) event.waitUntil(answerPage(event));
+});
 self.addEventListener('fetch', (event) => {
   const { method, mode, url } = event.request;
   if (method !== 'GET' || !url.startsWith(scope) || url.startsWith(urlOf('api/')) || url.startsWith(urlOf('branding/'))) return;

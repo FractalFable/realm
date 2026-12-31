@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair/src/corsair_start.dart';
+import 'package:corsair/src/updates/app_updates.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
@@ -28,6 +29,11 @@ class _Server {
   /// Whether it cannot give its cards for the moment.
   bool isBusy = false;
 
+  /// Whether its cards need a newer version of the app.
+  bool isTooNew = false;
+
+  String botVersion = 'one';
+
   /// What the answer with the decks waits for.
   Future<void>? decksPause;
 
@@ -49,6 +55,9 @@ class _Server {
       }
       if (isBusy && request.url.path == getCardPack.path) {
         return Response('', 503);
+      }
+      if (isTooNew && request.url.path == getCardPack.path) {
+        return Response(jsonEncode({'pack': 'something new'}), 200);
       }
       if (request.url.path == listDecks.path) {
         await decksPause;
@@ -109,12 +118,14 @@ class _Server {
         pack: pack,
         catalogFingerprint: buildDefaultCorsairCatalog(customPack: pack)
             .fingerprint,
+        botVersion: botVersion,
       ).toJson();
     }
     if (path == getCardVersion.path && isSignedIn) {
       return CardVersionResponse(
         catalogFingerprint: buildDefaultCorsairCatalog(customPack: pack)
             .fingerprint,
+        botVersion: botVersion,
       ).toJson();
     }
     if (path == signOut.path) {
@@ -149,6 +160,22 @@ class _Session extends ServerSession {
   Map<String, String>? headersFor(Uri url) => {'cookie': 'for ${url.path}'};
 }
 
+/// Updates that a test controls.
+class _Updates extends AppUpdates {
+  bool isThere = false;
+  int checks = 0;
+  int restarts = 0;
+
+  @override
+  Future<bool> fetch() async {
+    checks++;
+    return isThere;
+  }
+
+  @override
+  Future<void> restart() async => restarts++;
+}
+
 void main() {
   late MemoryAppStorage storage;
   late _Server server;
@@ -167,6 +194,7 @@ void main() {
     WidgetTester tester, {
     String address = '/',
     ServerSession session = const ServerSession(),
+    AppUpdates? updates,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -174,15 +202,18 @@ void main() {
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final opening = await CorsairOpening.load(server.connect(), storage);
     await tester.pumpWidget(
-      CorsairStart(
-        key: UniqueKey(),
-        config: ClientEndpointConfig.resolve(
-          webOrigin: Uri.parse('http://localhost'),
+      AppUpdatesScope(
+        updates: updates,
+        child: CorsairStart(
+          key: UniqueKey(),
+          config: ClientEndpointConfig.resolve(
+            webOrigin: Uri.parse('http://localhost'),
+          ),
+          storage: storage,
+          session: session,
+          opening: opening,
+          openApi: server.connect,
         ),
-        storage: storage,
-        session: session,
-        opening: opening,
-        openApi: server.connect,
       ),
     );
     await settle(tester);
@@ -432,5 +463,124 @@ void main() {
         .signOut();
     await settle(tester);
     expect(tester.widget(app), same(before));
+  });
+
+  group('a new version', () {
+    late _Updates updates;
+    setUp(() {
+      updates = _Updates();
+      server.isSignedIn = true;
+    });
+
+    final notice = find.byKey(const ValueKey('corsair_update_notice'));
+    final button = find.byKey(const ValueKey('corsair_update_button'));
+
+    Future<void> comeBack(WidgetTester tester) async {
+      const <AppLifecycleState>[
+        .inactive,
+        .hidden,
+        .paused,
+        .hidden,
+        .inactive,
+        .resumed,
+      ].forEach(tester.binding.handleAppLifecycleStateChanged);
+      await settle(tester);
+    }
+
+    testWidgets('opens by itself when nobody has touched the app', (
+      tester,
+    ) async {
+      await start(tester, updates: updates);
+      expect((updates.checks, updates.restarts), (1, 0));
+      expect(notice, findsNothing);
+
+      await tester.tapAt(const Offset(640, 5));
+      updates.isThere = true;
+      await comeBack(tester);
+      expect(updates.restarts, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is only offered to somebody who uses the app', (tester) async {
+      await start(tester, updates: updates);
+      await tester.tapAt(const Offset(640, 5));
+      updates.isThere = true;
+      await tester.pump(UpdateWatch.interval);
+      await settle(tester);
+      expect(updates.restarts, 0);
+      await tester.tap(button);
+      await settle(tester);
+      expect(updates.restarts, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('waits until a match is over', (tester) async {
+      await start(tester, updates: updates, address: CorsairRoutes.playSolo);
+      updates.isThere = true;
+      await comeBack(tester);
+      expect(updates.isReady, isTrue);
+      expect(updates.restarts, 0);
+      expect(notice, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+    });
+
+    testWidgets('waits for somebody who writes', (tester) async {
+      await start(tester, updates: updates, address: CorsairRoutes.catalog);
+      await tester.showKeyboard(find.byType(EditableText).first);
+      updates.isThere = true;
+      await comeBack(tester);
+      expect(updates.restarts, 0);
+      expect(notice, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('can be only new cards or a new bot, which are then kept', (
+      tester,
+    ) async {
+      await start(tester, updates: updates);
+      server.botVersion = 'two';
+      await comeBack(tester);
+      expect(updates.restarts, 1);
+      expect(storage.read('card_pack'), contains('"botVersion":"two"'));
+
+      final next = _Updates();
+      await start(tester, updates: next);
+      await comeBack(tester);
+      expect(next.isReady, isFalse, reason: 'the app has them now');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is needed for cards that this one cannot read', (
+      tester,
+    ) async {
+      server.isTooNew = true;
+      await start(tester, updates: updates);
+      expect(find.byKey(const ValueKey('corsair_too_old')), findsOneWidget);
+      expect(app, findsNothing);
+      expect(updates.restarts, 0);
+      updates.isThere = true;
+      await tester.tap(find.byKey(const ValueKey('corsair_too_old_retry')));
+      await settle(tester);
+      expect(updates.restarts, 1);
+
+      await start(tester);
+      expect(find.byKey(const ValueKey('corsair_too_old')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('corsair_too_old_retry')),
+        findsNothing,
+        reason: 'this app cannot update itself',
+      );
+    });
+
+    testWidgets('does not stop somebody who has cards from last time', (
+      tester,
+    ) async {
+      await start(tester);
+      server.isTooNew = true;
+      await start(tester, updates: updates);
+      expect(gameOf(tester), 'lanterns');
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

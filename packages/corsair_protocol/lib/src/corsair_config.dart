@@ -73,6 +73,10 @@ class const CardPackResponse({
   /// ones unless the pack replaces them. `null` from a server that is older
   /// than this field.
   final String? catalogFingerprint,
+
+  /// Another text when the bot of [pack] is another one. `null` without a bot,
+  /// and from a server that is older than this field.
+  final String? botVersion,
 }) {
   /// Decodes a [CardPackResponse] from JSON.
   factory CardPackResponse.fromJson(Map<String, Object?> json) =>
@@ -86,30 +90,47 @@ class const CardPackResponse({
           final String? value => value,
           final other => throw ArgumentError.value(other, 'catalogFingerprint'),
         },
+        botVersion: _botVersionOf(json),
       );
 
   /// Encodes this response to JSON.
   Map<String, Object?> toJson() => {
     'pack': pack?.toJson(),
     'catalogFingerprint': ?catalogFingerprint,
+    'botVersion': ?botVersion,
   };
 }
+
+String? _botVersionOf(Map<String, Object?> json) =>
+    switch (json['botVersion']) {
+      final String? value => value,
+      final other => throw ArgumentError.value(other, 'botVersion'),
+    };
 
 /// Names the cards of the server.
 @immutable
 class const CardVersionResponse({
   /// [CardCatalog.fingerprint] of all cards on the server.
   required final String catalogFingerprint,
+
+  /// See [CardPackResponse.botVersion].
+  final String? botVersion,
 }) {
   /// Decodes a [CardVersionResponse] from JSON.
   factory CardVersionResponse.fromJson(Map<String, Object?> json) =>
       switch (json['catalogFingerprint']) {
-        final String value => CardVersionResponse(catalogFingerprint: value),
+        final String value => CardVersionResponse(
+          catalogFingerprint: value,
+          botVersion: _botVersionOf(json),
+        ),
         final other => throw ArgumentError.value(other, 'catalogFingerprint'),
       };
 
   /// Encodes this response to JSON.
-  Map<String, Object?> toJson() => {'catalogFingerprint': catalogFingerprint};
+  Map<String, Object?> toJson() => {
+    'catalogFingerprint': catalogFingerprint,
+    'botVersion': ?botVersion,
+  };
 }
 
 /// Fetches the server's custom card pack. The server reads it from where the
