@@ -456,8 +456,8 @@ class PlanningBot {
   _Sense? _judge;
 
   late final bool _needsCards =
-      (weights.network?.knowsFacts ?? false) ||
-      (weights.judge?.knowsFacts ?? false);
+      (weights.network?.needsCards ?? false) ||
+      (weights.judge?.needsCards ?? false);
   Set<String> _cards = const {};
 
   /// Gets the networks ready for the cards of the match, if they need that. The

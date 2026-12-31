@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
+
 import 'ability.dart';
 import 'card_catalog.dart';
 import 'card_facts.dart';
@@ -97,6 +99,9 @@ class BotNetwork {
     final layout = NetworkLayout(cards.length, first: first, second: second);
     final sizes = fields.list('sizes');
     if (fields.has('rows')) {
+      if (version < _firstPacked) {
+        fields.refuse('rows', 'did not exist in this version.');
+      }
       return _readPacked(fields, cards, layout, had, sizes);
     }
     final Uint8List bytes;
@@ -150,7 +155,8 @@ class BotNetwork {
         ],
         plain: fields.text('values'),
         rowSteps: fields.text('rowSizes'),
-        rows: fields.text('rows'),
+        // Empty if the training touched none of them.
+        rows: fields.optionalText('rows') ?? '',
       );
     } on FormatException {
       fields.refuse('rows', 'does not fit its cards.');
@@ -167,6 +173,7 @@ class BotNetwork {
 
   /// Goes up when the numbers mean something else than before.
   static const _version = 4;
+  static const _firstPacked = 4;
 
   /// How many inputs of each kind there are, and how many older versions had.
   static final NetworkShape _shape = (
@@ -207,6 +214,10 @@ class BotNetwork {
   Float32List get values => _values ??= _packed!.whole().asUnmodifiableView();
   Float32List? _values;
   final PackedNumbers? _packed;
+
+  /// Whether all [values] are in the memory as they are.
+  @visibleForTesting
+  bool get isUnpacked => _values != null;
   final NetworkLayout layout;
   final Map<String, int> _placeOf;
 
@@ -436,8 +447,11 @@ class BotNetwork {
       for (final fact in factsOf(card)) ?_placeOf[nameOfFact(fact)],
   ];
 
-  /// Whether it knows facts, and so has to be used through [forCards].
   late final bool knowsFacts = cards.any((card) => card.startsWith('#'));
+
+  /// Whether it has to be used through [forCards], because it knows facts, or
+  /// because the whole of it would take a lot of memory.
+  bool get needsCards => knowsFacts || _packed != null;
 
   /// The same numbers in a list of its own.
   BotNetwork copy() =>

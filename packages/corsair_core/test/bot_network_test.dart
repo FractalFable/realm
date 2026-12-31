@@ -258,6 +258,36 @@ void main() {
       expect(numbers(text).length, lessThan(.32 * numbers(whole).length));
     });
 
+    test('a file can be without any rows', () {
+      final json = start.packed(start: start).toJson();
+      expect(json['rows'], '');
+      final read = BotNetwork.fromJson(json);
+      expect(read.toJson(), json);
+      expect(read.values.take(1000), everyElement(0));
+    });
+
+    test(
+      'it plays without its whole size in the memory, also without facts',
+      () {
+        final network = random(3);
+        final packed = network.packed();
+        expect(packed.needsCards, isTrue);
+        expect(network.needsCards, isFalse);
+        final bot = PlanningBot(
+          catalog,
+          effort: const PlanningEffort(guesses: 1, moves: 2),
+          weights: PlanningWeights(network: packed),
+        );
+        final (state, seat, _) = choices.firstWhere(
+          (choice) => choice.$1.pendingPrompt == null,
+        );
+        bot.decide(state, seat);
+        expect(packed.isUnpacked, isFalse);
+        expect(packed.values, isNotEmpty);
+        expect(packed.isUnpacked, isTrue);
+      },
+    );
+
     test('it plays like one with the same numbers', () {
       final packed = trained().packed(start: start);
       final whole = BotNetwork.of(
@@ -303,6 +333,8 @@ void main() {
     test('a damaged file is refused', () {
       final json = trained().packed().toJson();
       for (final broken in [
+        {...json, 'version': 3},
+        {...json, 'rows': ''},
         {...json, 'rows': 'AAAA'},
         {...json, 'rows': '!'},
         {...json, 'rowSizes': 'AAAA'},
