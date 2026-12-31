@@ -423,13 +423,17 @@ void main() {
         'DATABASE_URL': postgres.url(await postgres.createDatabase()),
       };
       final link = RegExp(r'(\S*)/staff/#/setup/([A-Za-z0-9_-]{43})\n');
-      Future<String> outputOf(Map<String, String> more) async {
+      // The link comes last, so what is before it says too little.
+      Future<String> outputOf(
+        Map<String, String> more, {
+        required Pattern until,
+      }) async {
         final server = await start([], {...env, ...more});
         final output = StringBuffer();
         final done = server.stdout
             .transform(utf8.decoder)
             .forEach(output.write);
-        while (!'$output'.contains('No venue details')) {
+        while (!'$output'.contains(until)) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
         server.kill();
@@ -437,8 +441,11 @@ void main() {
         return '$output';
       }
 
-      expect(link.firstMatch(await outputOf({}))![1], isEmpty);
-      final output = await outputOf({'PUBLIC_URL': 'https://example.com'});
+      final first = await outputOf({}, until: link);
+      expect(link.firstMatch(first)![1], isEmpty);
+      final output = await outputOf({
+        'PUBLIC_URL': 'https://example.com',
+      }, until: link);
       final match = link.firstMatch(output)!;
       expect(match[1], 'https://example.com');
 
@@ -454,7 +461,10 @@ void main() {
         password: 'kava ob petih',
       );
       expect(admin.isOk, isTrue);
-      expect(await outputOf({}), isNot(contains('setup')));
+      expect(
+        await outputOf({}, until: 'No venue details'),
+        isNot(contains('setup')),
+      );
 
       final (code, reset) = await run(['reset-admin'], env);
       expect(code, 0);
