@@ -336,6 +336,17 @@ ORDER BY ends_at, id''');
     return [for (final row in rows) row[0]! as String];
   }
 
+  /// Whether the match with [matchId] belongs to a tournament that goes on.
+  Future<bool> isInRunningTournament(String matchId) async {
+    final rows = await _pool.execute(
+      Sql.named('''
+SELECT 1 FROM matches m JOIN tournaments t ON t.id = m.tournament_id
+WHERE t.status = 'running' AND m.id = @id:uuid'''),
+      parameters: {'id': matchId},
+    );
+    return rows.isNotEmpty;
+  }
+
   /// Finds a match row by [matchId], or `null` if absent.
   Future<MatchRow?> findById(String matchId) async {
     if (!isUuid(matchId)) {

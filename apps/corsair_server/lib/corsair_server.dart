@@ -34,3 +34,6 @@ export 'src/profiles/profile_service.dart';
 export 'src/rooms/room_endpoints.dart';
 export 'src/rooms/room_repository.dart';
 export 'src/rooms/room_service.dart';
+export 'src/tournaments/tournament_endpoints.dart';
+export 'src/tournaments/tournament_repository.dart';
+export 'src/tournaments/tournament_service.dart';

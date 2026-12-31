@@ -1,4 +1,3 @@
-// realm-allow-unused-file: the server's side of tournaments comes in the next PR.
 import 'dart:math';
 
 import '../game_state.dart';

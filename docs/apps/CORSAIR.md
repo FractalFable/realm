@@ -21,6 +21,7 @@ Read only the one for your task. A new note goes to its topic, never here.
 | [Replays, Review & Coach](corsair/replays.md) | Replays, watching, the review, the coach, checkpoints, and logs |
 | [Lobby, Settings & Offline Play](corsair/lobby_and_offline.md) | The start page, rooms, the settings, and playing without a server |
 | [Server](corsair/server.md) | Endpoints, accounts, matchmaking, and the live match |
+| [Tournaments](corsair/tournaments.md) | Swiss rounds, the bracket, standings, and the time limit of a game |
 | [Windows App](corsair/windows.md) | Running, building, and its differences from the browser |
 | [macOS App](corsair/macos.md) | Running, building, and its differences from the Windows app |
 | [Testing](corsair/testing.md) | Tests, load tests, and flows |

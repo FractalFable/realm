@@ -26,6 +26,8 @@ import '../profiles/profile_endpoints.dart';
 import '../profiles/profile_service.dart';
 import '../rooms/room_endpoints.dart';
 import '../rooms/room_service.dart';
+import '../tournaments/tournament_endpoints.dart';
+import '../tournaments/tournament_service.dart';
 
 /// [endpoint] for a server that does not need to know who asks.
 Endpoint<EmptyPayload, T> _ofAnyone<T>(Endpoint<EmptyPayload, T> endpoint) =>
@@ -52,6 +54,7 @@ RelicApp createCorsairServerApp({
   RoomService? rooms,
   MatchmakingService? matchmaking,
   ArenaService? arena,
+  TournamentService? tournaments,
   MatchService? matches,
   LiveHub? live,
   OnlinePlayers? onlinePlayers,
@@ -166,6 +169,9 @@ RelicApp createCorsairServerApp({
         }
         if (arena != null) {
           registerArenaEndpoints(app, arena, auth);
+        }
+        if (tournaments != null) {
+          registerTournamentEndpoints(app, tournaments, auth);
         }
         if (matches != null) {
           registerMatchEndpoints(

@@ -426,6 +426,7 @@ Future<void> _serve() async {
         'changed since they started.',
       );
     }
+    await database?.tournaments.open();
     final app = createCorsairServerApp(
       config: config,
       packVersion: packVersion,
@@ -438,6 +439,7 @@ Future<void> _serve() async {
       rooms: database?.rooms,
       matchmaking: database?.matchmaking,
       arena: database?.arena,
+      tournaments: database?.tournaments,
       matches: database?.matches,
       live: database?.live,
       onlinePlayers: database?.onlinePlayers,

@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
+import 'package:realm_protocol/realm_protocol.dart';
 
 /// How far a tournament is.
 enum TournamentStatus {
@@ -19,7 +20,6 @@ enum TournamentStatus {
 }
 
 /// What is wrong with [name] for a tournament, or `null`.
-// realm-allow-unused: the server's side of tournaments comes in the next PR.
 String? checkTournamentName(String name) {
   final trimmed = name.trim();
   return trimmed.isEmpty
@@ -147,7 +147,7 @@ class TournamentDto {
   };
 
   /// The pairing of whoever asks in the current round, unless it is over.
-  // realm-allow-unused: the server's side of tournaments comes in the next PR.
+  // realm-allow-unused: the app shows it in the next PR.
   TournamentPairing? get myPairing => switch ((status, me, tournament)) {
     (.running, final me?, final tournament?) => switch (tournament.pairingOf(
       me,
@@ -356,3 +356,46 @@ class const TournamentActRequest({
   /// Encodes this request to JSON.
   Map<String, Object?> toJson() => {'id': id, 'act': act.toJson()};
 }
+
+/// Lists the tournaments, with all about the one of whoever asks.
+const listTournaments = Endpoint<EmptyPayload, TournamentsResponse>.get(
+  '/api/v1/tournaments',
+  decodeRequest: EmptyPayload.fromJson,
+  encodeRequest: _encodeEmpty,
+  decodeResponse: TournamentsResponse.fromJson,
+  encodeResponse: _encodeList,
+);
+
+/// Opens a tournament.
+const createTournament = Endpoint<CreateTournamentRequest, TournamentDto>.post(
+  '/api/v1/tournaments',
+  decodeRequest: CreateTournamentRequest.fromJson,
+  encodeRequest: _encodeCreate,
+  decodeResponse: TournamentDto.fromJson,
+  encodeResponse: _encodeTournament,
+);
+
+/// Fetches one tournament.
+const getTournament = Endpoint<GetTournamentRequest, TournamentDto>.post(
+  '/api/v1/tournaments/get',
+  decodeRequest: GetTournamentRequest.fromJson,
+  encodeRequest: _encodeGet,
+  decodeResponse: TournamentDto.fromJson,
+  encodeResponse: _encodeTournament,
+);
+
+/// Does something in a tournament.
+const actInTournament = Endpoint<TournamentActRequest, TournamentDto>.post(
+  '/api/v1/tournaments/act',
+  decodeRequest: TournamentActRequest.fromJson,
+  encodeRequest: _encodeAct,
+  decodeResponse: TournamentDto.fromJson,
+  encodeResponse: _encodeTournament,
+);
+
+Map<String, Object?> _encodeEmpty(EmptyPayload v) => v.toJson();
+Map<String, Object?> _encodeList(TournamentsResponse v) => v.toJson();
+Map<String, Object?> _encodeCreate(CreateTournamentRequest v) => v.toJson();
+Map<String, Object?> _encodeGet(GetTournamentRequest v) => v.toJson();
+Map<String, Object?> _encodeAct(TournamentActRequest v) => v.toJson();
+Map<String, Object?> _encodeTournament(TournamentDto v) => v.toJson();
