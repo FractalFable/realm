@@ -54,6 +54,10 @@ class const CardButton({
   final bool isRefusal = false,
 });
 
+/// How high the buttons on a small card are, also for a finger: most of the card
+/// has to stay free, because a tap there means something else.
+const _smallHeight = 32.0;
+
 /// A card in play with [buttons] at its base, in the colors of the card. All
 /// that can be done with a card also works on the buttons, apart from a tap: it
 /// can be dragged there, and things can be dropped there.
@@ -77,7 +81,12 @@ class const CardButtons({
 
   /// Whether the card leans to the side, and the buttons with it.
   required final bool rested,
+
   required final Widget child,
+
+  /// Whether the card is as small as on a phone. Then there is one button, whose
+  /// words get smaller until they fit into one line.
+  final bool isSmall = false,
   super.key,
 }) extends StatelessWidget {
   bool get _isLively => isAsked || isChosen;
@@ -133,6 +142,7 @@ class const CardButtons({
                       button: button,
                       look: button.isRefusal ? CardButtonLook.refusal : look,
                       isLively: _isLively,
+                      isSmall: isSmall,
                       fontSize: _fontSizeFor(card.maxWidth),
                     ),
                 ],
@@ -221,10 +231,9 @@ class const _Button({
   required final CardButton button,
   required final CardButtonLook look,
   required final bool isLively,
+  required final bool isSmall,
   required final double fontSize,
 }) extends StatelessWidget {
-  static const _corners = BorderRadius.all(.circular(14));
-
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: button.id,
@@ -237,17 +246,38 @@ class const _Button({
             isPressed ||
             states.contains(WidgetState.hovered) ||
             states.contains(WidgetState.focused);
+        final words = Text(
+          button.label,
+          textAlign: .center,
+          maxLines: isSmall ? 1 : null,
+          style: context.texts.label.copyWith(
+            color: look.ink,
+            fontSize: fontSize,
+            fontWeight: .w800,
+            letterSpacing: isSmall ? 0 : 0.4,
+            height: 1.1,
+          ),
+        );
         final face = AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          constraints: BoxConstraints(minHeight: isLively ? 48 : 34),
+          constraints: BoxConstraints(
+            minHeight: isSmall
+                ? _smallHeight - 6
+                : isLively
+                ? 48
+                : 34,
+            maxHeight: isSmall ? _smallHeight - 6 : .infinity,
+          ),
           alignment: .center,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: isSmall
+              ? const EdgeInsets.symmetric(horizontal: 3, vertical: 1)
+              : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            borderRadius: _corners,
+            borderRadius: .circular(isSmall ? 8 : 14),
             gradient: LinearGradient(colors: look.fills),
             border: Border.all(
               color: isTouched ? const Color(0xFFFFFFFF) : look.edge,
-              width: 2,
+              width: isSmall ? 1.5 : 2,
             ),
             boxShadow: [
               const BoxShadow(
@@ -270,21 +300,12 @@ class const _Button({
                 ),
             ],
           ),
-          child: Text(
-            button.label,
-            textAlign: .center,
-            style: context.texts.label.copyWith(
-              color: look.ink,
-              fontSize: fontSize,
-              fontWeight: .w800,
-              letterSpacing: 0.4,
-              height: 1.1,
-            ),
-          ),
+          child: isSmall ? FittedBox(fit: .scaleDown, child: words) : words,
         );
-        // As high for a finger as any other button, however low it looks.
+        // As high for a finger as any other button, however low it looks, if the
+        // card has room for that.
         return ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: isSmall ? _smallHeight : 48),
           child: Align(alignment: .bottomCenter, heightFactor: 1, child: face),
         );
       },

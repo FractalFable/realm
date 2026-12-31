@@ -118,6 +118,7 @@ void main() {
     double textScale = 1,
     ActiveBattle? battle,
     int energyOnLeader = 0,
+    bool isLeaderRested = false,
     CardInstance? stage,
     PlayerSeat turnOf = .p1,
     List<CardInstance>? characters,
@@ -131,7 +132,10 @@ void main() {
         .withBoard(
           .p1,
           start.p1.copyWith(
-            leader: start.p1.leader.copyWith(attachedEnergy: energyOnLeader),
+            leader: start.p1.leader.copyWith(
+              attachedEnergy: energyOnLeader,
+              rested: isLeaderRested,
+            ),
             characters: characters ?? [character],
             stage: stage,
             activeEnergy: 2,
@@ -648,15 +652,6 @@ void main() {
     );
     expect(_key(buttons), findsOneWidget);
     expectOn(tester, 'a1', 'corsair_use_ability');
-    // Nor on a phone, where the cards are too small.
-    await pump(
-      tester,
-      energyOnLeader: 1,
-      stage: stage,
-      size: const Size(390, 844),
-    );
-    expect(_key(buttons), findsNothing);
-
     // A card that gets Energy is tapped anywhere.
     await pump(tester, energyOnLeader: 1, stage: stage);
     await tester.tap(_key('corsair_attach_energy'));
@@ -666,6 +661,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key(buttons), findsNWidgets(2));
   });
+
+  for (final (brightness, seed, size, textScale) in const [
+    (Brightness.light, 0xFF6B2D5C, Size(393, 852), 1.0),
+    (Brightness.dark, 0xFF1B5E20, Size(393, 852), 1.3),
+    (Brightness.dark, 0xFF6B2D5C, Size(280, 653), 1.3),
+    (Brightness.light, 0xFF1B5E20, Size(852, 393), 1.0),
+  ]) {
+    testWidgets('a small card has a button too at $size, x$textScale', (
+      tester,
+    ) async {
+      const activate = 'corsair_board_activate_ex01_001_main';
+      const several = 'corsair_board_abilities';
+      const buttons = 'corsair_card_buttons';
+      final stage = CardInstance(instanceId: 'stage', cardId: 'TEST-STAGE');
+      Future<FakeMatchSessionRepository> show({
+        CardInstance? stage,
+        int energy = 1,
+        bool rested = false,
+        PlayerSeat turnOf = .p1,
+        PendingPrompt? prompt,
+      }) => pump(
+        tester,
+        stage: stage,
+        energyOnLeader: energy,
+        isLeaderRested: rested,
+        turnOf: turnOf,
+        prompt: prompt,
+        size: size,
+        brightness: brightness,
+        seed: seed,
+        textScale: textScale,
+      );
+
+      // None that cannot be used, and none while something else goes on.
+      await show(energy: 0);
+      expect(_key(buttons), findsNothing);
+      await show(turnOf: .p2);
+      expect(_key(buttons), findsNothing);
+      await show(prompt: mayUse(character));
+      expect(_key(buttons), findsNothing);
+
+      // One tap uses it, also after an attack.
+      for (final rested in [false, true]) {
+        final repo = await show(rested: rested);
+        expect(find.text('Activate'), findsOneWidget);
+        if (!rested) expectOn(tester, leader, activate);
+        await tester.tap(_key(activate));
+        await tester.pumpAndSettle();
+        expect(
+          lastSent(repo),
+          isA<ActivateAbilityAction>().having(
+            (a) => a.sourceInstanceId,
+            'card',
+            leader,
+          ),
+        );
+      }
+
+      // The middle of the card still chooses it. Then the button is only below.
+      final repo = await show();
+      final card = tester.getRect(_key('corsair_card_$leader'));
+      await tester.tapAt(card.center);
+      await tester.pumpAndSettle();
+      expect(repo.sentMessages.whereType<SubmitMatchActionMessage>(), isEmpty);
+      expect(_key(buttons), findsNothing);
+      expect(
+        tester.widget<RealmButton>(_key(activate).hitTestable()).onPressed,
+        isNotNull,
+      );
+
+      // Which of several is asked below, also for the last one that is left.
+      for (final used in [
+        const <String>{},
+        const {'two'},
+      ]) {
+        final repo = await show(
+          energy: 0,
+          stage: stage.copyWith(usedOncePerTurnAbilityIds: used),
+        );
+        expectOn(tester, 'stage', several);
+        await tester.tap(_key(several));
+        await tester.pumpAndSettle();
+        expect(
+          repo.sentMessages.whereType<SubmitMatchActionMessage>(),
+          isEmpty,
+        );
+        expect(_key(several), findsNothing);
+        await tester.tap(_key('corsair_board_activate_one'));
+        await tester.pumpAndSettle();
+        expect(
+          lastSent(repo),
+          isA<ActivateAbilityAction>().having((a) => a.abilityId, 'id', 'one'),
+        );
+      }
+    });
+  }
 
   testWidgets('a card with two abilities asks which one', (tester) async {
     final stage = CardInstance(instanceId: 'stage', cardId: 'TEST-STAGE');
