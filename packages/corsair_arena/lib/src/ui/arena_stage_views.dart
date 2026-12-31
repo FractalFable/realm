@@ -107,8 +107,9 @@ class const ArenaOfferView({
 
   static const double _gap = 24;
 
-  /// The most that a card on offer can be wide.
-  static const double _widestOffer = 330;
+  /// The most that a card on offer can be wide, so that a whole deck still fits
+  /// beside three of them on a full HD screen.
+  static const double _widestOffer = 322;
 
   /// How wide the deck is beside the cards: it gets what they leave.
   static double _deckWidth(double room) =>
@@ -134,7 +135,7 @@ class const ArenaOfferView({
     final ArenaView(:run) = view;
     final offer = view.offer!;
     final isDraft = engine.stageOf(run) == .draft;
-    final offers = Column(
+    Widget offers({required bool isBesideDeck}) => Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
       children: [
@@ -171,8 +172,8 @@ class const ArenaOfferView({
             if (offer.tier != .normal)
               RealmTag(
                 key: const ValueKey('corsair_arena_rare_offer'),
-                tone: .attention,
-                icon: const Icon(RealmIcons.sparkle),
+                // In the color of the light around its cards.
+                icon: Icon(RealmIcons.sparkle, color: tierGlow(offer.tier)),
                 child: Text('${tierText(offer.tier)} offer'),
               ),
           ],
@@ -192,7 +193,9 @@ class const ArenaOfferView({
                       picture: cardBuilder(card),
                       tier: engine.tierOf(run, card.id),
                       captions: [
-                        if (run.deck[card.id] case final count?)
+                        // The deck beside it says so, too.
+                        if (run.deck[card.id] case final count?
+                            when !isBesideDeck)
                           'You have ${counted(count, 'copy', 'copies')}',
                       ],
                       button: ArenaButton(
@@ -236,13 +239,13 @@ class const ArenaOfferView({
           ? Column(
               crossAxisAlignment: .stretch,
               spacing: 16,
-              children: [offers, deck],
+              children: [offers(isBesideDeck: false), deck],
             )
           : Row(
               crossAxisAlignment: .start,
               spacing: _gap,
               children: [
-                Expanded(child: offers),
+                Expanded(child: offers(isBesideDeck: true)),
                 SizedBox(width: _deckWidth(constraints.maxWidth), child: deck),
               ],
             ),

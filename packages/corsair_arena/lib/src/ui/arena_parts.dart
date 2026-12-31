@@ -90,8 +90,11 @@ class const ArenaGrid({
   final bool isChoice = false,
   super.key,
 }) extends StatelessWidget {
-  /// Between two of them.
-  static const double gap = 12;
+  /// Between two of them, if there is room for the light around them.
+  static const double gap = 24;
+
+  /// The same on a phone, where the cards need the room.
+  static const double _narrowGap = 12;
 
   /// From here on, a card can be read.
   static const double _narrowest = 200;
@@ -102,6 +105,7 @@ class const ArenaGrid({
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final gap = constraints.maxWidth < 600 ? _narrowGap : ArenaGrid.gap;
       final narrowest = isChoice ? _narrowestChoice : _narrowest;
       final columns = math.max(
         2,
@@ -119,7 +123,7 @@ class const ArenaGrid({
         child: Wrap(
           alignment: children.length <= columns ? .center : .start,
           spacing: gap,
-          runSpacing: 16,
+          runSpacing: 24,
           children: [
             for (final child in children) SizedBox(width: width, child: child),
           ],
@@ -136,7 +140,7 @@ class const ArenaCard({
   /// What there is to say about it, one line each.
   final List<String> captions = const [],
 
-  /// How special it is. A normal card says nothing.
+  /// How special it is, which light around the picture shows.
   final ArenaTier tier = .normal,
   final Widget? button,
   super.key,
@@ -144,27 +148,11 @@ class const ArenaCard({
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .stretch,
-    spacing: 6,
+    // Room for the light around the picture. Normal cards have it, too, or the
+    // buttons of one offer would not be at the same height.
+    spacing: 14,
     children: [
-      picture,
-      if (tier != .normal)
-        Center(
-          child: Row(
-            mainAxisSize: .min,
-            spacing: 4,
-            children: [
-              Icon(RealmIcons.sparkle, size: 18, color: context.colors.rare),
-              Flexible(
-                child: Text(
-                  tierText(tier),
-                  style: context.texts.small.copyWith(
-                    color: context.colors.rare,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      if (tier == .normal) picture else _TierGlow(tier: tier, child: picture),
       for (final caption in captions)
         Text(
           caption,
@@ -174,6 +162,60 @@ class const ArenaCard({
       ?button,
     ],
   );
+}
+
+/// The light around a card of [tier], or `null` for a normal one. The more
+/// special the card is, the stronger the light.
+///
+/// The colors are those that games have for this, the same in both themes: light
+/// is no text that has to be read on the page.
+Color? tierGlow(ArenaTier tier) => switch (tier) {
+  .normal => null,
+  .rare => const Color(0xFF3D9BFF),
+  .superRare => const Color(0xFFC04DFF),
+  .secretRare => const Color(0xFFFFB81F),
+};
+
+/// A border that glows around the picture of a card, for its [tier]. It lies
+/// outside of the picture, so that it hides nothing of it.
+class const _TierGlow({
+  required final ArenaTier tier,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final color = tierGlow(tier)!;
+    final (line, near, far) = switch (tier) {
+      .normal || .rare => (3.0, 12.0, 22.0),
+      .superRare => (3.5, 14.0, 28.0),
+      .secretRare => (4.0, 18.0, 36.0),
+    };
+    return Semantics(
+      label: tierText(tier),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: .circular(_cardRadius),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.55),
+              blurRadius: far,
+              spreadRadius: line,
+            ),
+            BoxShadow(
+              color: color.withValues(alpha: 0.8),
+              blurRadius: near,
+              spreadRadius: line,
+            ),
+            BoxShadow(color: color, spreadRadius: line),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  /// That of the pictures of the app.
+  static const double _cardRadius = 8;
 }
 
 /// Lets its [child] appear, and take a tap only after that: the second tap of a
