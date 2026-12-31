@@ -135,7 +135,7 @@ void main() {
       expect(after.steps.length, greaterThan(before.steps.length));
       expect(after.steps, hasLength(after.record.actions.length + 1));
       expect(after.result?.winner, isNotNull);
-      expect(after.problems.where((p) => p.kind.isBug), isEmpty);
+      expect(after.problems.where((p) => p.kind != .refused), isEmpty);
       expect(
         [for (final step in after.steps) step.check],
         [

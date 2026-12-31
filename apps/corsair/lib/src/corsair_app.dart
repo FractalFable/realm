@@ -47,8 +47,7 @@ export 'offline_repositories.dart'
         ServerCards,
         defaultCorsairBranding,
         loadServerBranding;
-export 'routes.dart'
-    show CorsairNavigation, CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
+export 'routes.dart' show CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 
 /// How wide a window is at least for a [RealmNavRail] instead of a
 /// [RealmNavBar].

@@ -463,7 +463,7 @@ void main() {
     // Navigate directly to /match/:matchId and verify TableCubit connects.
     tester
         .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
-        .goCorsairMatch('match-live-99');
+        .go(CorsairRoutes.match('match-live-99'));
     await tester.pump();
     await tester.pump();
 
@@ -502,7 +502,7 @@ void main() {
     );
     tester
         .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
-        .goCorsairMatch('mine');
+        .go(CorsairRoutes.match('mine'));
     // The page that connects has a spinner, so nothing settles.
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -577,7 +577,7 @@ void main() {
     }
     expect(server.connectedMatchIds, ['found']);
 
-    tester.element(find.byType(GameTableScreen)).goCorsairLobby();
+    tester.element(find.byType(GameTableScreen)).go(CorsairRoutes.lobby);
     await tester.pump();
     await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
@@ -600,7 +600,7 @@ void main() {
     await tester.pumpAndSettle();
     tester
         .element(find.byKey(const ValueKey('corsair_shell_scaffold')))
-        .goCorsairMatch('first');
+        .go(CorsairRoutes.match('first'));
     await tester.pump();
     await tester.pump();
 
@@ -659,7 +659,7 @@ void main() {
 
     // Leaving without the button of the table, as with the browser's way back.
     expect(server.isConnected, isTrue);
-    tester.element(find.byType(GameTableScreen)).goCorsairLobby();
+    tester.element(find.byType(GameTableScreen)).go(CorsairRoutes.lobby);
     await tester.pump();
     await tester.pump();
     await tester.runAsync(pumpEventQueue);
@@ -874,7 +874,7 @@ void main() {
       find.byKey(const ValueKey('corsair_password_submit_button')),
     );
     await tester.pump();
-    context.goCorsairCatalog();
+    context.go(CorsairRoutes.catalog);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     answer.complete();

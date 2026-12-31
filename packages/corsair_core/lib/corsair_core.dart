@@ -41,7 +41,6 @@ export 'src/planning_bot.dart';
 export 'src/played_result.dart';
 export 'src/projector.dart';
 export 'src/rng.dart';
-export 'src/simulation/bot_trainer.dart';
 export 'src/simulation/deck_improver.dart';
 export 'src/simulation/match_simulation.dart';
 export 'src/simulation/meta_evolution.dart';

@@ -165,11 +165,7 @@ class CorsairCardFrame extends StatelessWidget {
         ? const EdgeInsets.fromLTRB(8, 6, 8, 6)
         : const EdgeInsets.fromLTRB(10, 8, 10, 8);
 
-    final emblem = _GeometricEmblem(
-      card: card,
-      palettes: palettes,
-      compact: compact,
-    );
+    final emblem = _GeometricEmblem(card: card, palettes: palettes);
 
     final artwork = ClipRRect(
       borderRadius: BorderRadius.circular(8),
@@ -563,15 +559,10 @@ class _ColorDots extends StatelessWidget {
 }
 
 class _GeometricEmblem extends StatelessWidget {
-  const _GeometricEmblem({
-    required this.card,
-    required this.palettes,
-    required this.compact,
-  });
+  const _GeometricEmblem({required this.card, required this.palettes});
 
   final CardDefinition card;
   final List<_CardColorPalette> palettes;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -802,11 +793,7 @@ class CardDetailSheet extends StatelessWidget {
         : [palettes.first.accent, palettes.first.accent];
     final words = catalog?.words ?? const GameWords();
     final maxCopies = catalog?.maxCopiesFor(card.baseCardId);
-    final emblem = _GeometricEmblem(
-      card: card,
-      palettes: palettes,
-      compact: false,
-    );
+    final emblem = _GeometricEmblem(card: card, palettes: palettes);
 
     void handleClose() {
       if (onClose case final close?) {
