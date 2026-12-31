@@ -854,7 +854,7 @@ void main() {
           expect(_key('corsair_custom_border'), findsNothing);
 
           for (final (card, mark) in [
-            (own, find.text(own.nameWithId)),
+            (own, _key('corsair_tile_name')),
             (better, find.text('Clever')),
           ]) {
             await tester.pumpWidget(const SizedBox());
@@ -900,7 +900,7 @@ void main() {
         final life = _key('corsair_life_column').at(i);
         expect(inside(life, 'corsair_custom_border'), findsOneWidget);
         expect(
-          find.descendant(of: life, matching: find.text(own.nameWithId)),
+          find.descendant(of: life, matching: _key('corsair_tile_name')),
           findsOneWidget,
         );
       }
