@@ -861,6 +861,7 @@ class _CorsairAppState extends State<CorsairApp> {
         name: match.name,
         slot: learningSlot,
         mode: .learning,
+        lesson: match.help,
         appCatalog: _activeCatalog,
         catalog: _activeCatalog,
         deck: match.deck,

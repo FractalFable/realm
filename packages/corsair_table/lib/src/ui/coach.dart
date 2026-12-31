@@ -10,6 +10,8 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
+import '../cubit/teacher_cubit.dart';
+import 'teacher.dart';
 
 /// Gives the table below it a [CoachCubit].
 class CoachScope extends StatelessWidget {
@@ -18,8 +20,12 @@ class CoachScope extends StatelessWidget {
     required this.openCoach,
     required this.storage,
     required this.child,
+    this.lesson,
     super.key,
   });
+
+  /// How the coach teaches, or `null` for a match that is no lesson.
+  final LessonHelp? lesson;
 
   /// `null` for an app without a coach.
   final OpenCoach? openCoach;
@@ -29,11 +35,27 @@ class CoachScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final table = context.select<TableCubit, TableCubit>((table) => table);
-    return BlocProvider(
+    return MultiBlocProvider(
       // Other cards come with another table.
       key: ObjectKey(table),
-      create: (_) =>
-          CoachCubit(table: table, open: openCoach, storage: storage),
+      providers: [
+        BlocProvider(
+          create: (_) => CoachCubit(
+            table: table,
+            open: openCoach,
+            storage: storage,
+            lesson: lesson,
+          ),
+        ),
+        BlocProvider(
+          create: (context) => TeacherCubit(
+            table: table,
+            coach: context.read(),
+            storage: storage,
+            lesson: lesson,
+          ),
+        ),
+      ],
       child: child,
     );
   }
@@ -139,7 +161,7 @@ class CoachLine extends StatelessWidget {
             children: [
               Icon(RealmIcons.robot, size: 22, color: colors.rare),
               Expanded(
-                child: _FittedText(
+                child: FittedText(
                   TextSpan(
                     style: start == null
                         ? soft
@@ -173,7 +195,8 @@ class CoachLine extends StatelessWidget {
 
 /// [text] in two lines, smaller if it needs more: the number at the end of a
 /// card's name tells it from its namesakes, so nothing is cut off.
-class const _FittedText(final TextSpan text) extends StatelessWidget {
+class const FittedText(final TextSpan text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -206,23 +229,30 @@ class const _FittedText(final TextSpan text) extends StatelessWidget {
 
 /// Shows all of [advice], what a player should know about it, and how to do
 /// without it.
+///
+/// A teacher begins with the [note] on what the player has to decide.
 Future<void> showCoachDialog(
   BuildContext context,
   CoachCubit coach,
-  CoachAdvice? advice,
-) => showRealmDialog<void>(
+  CoachAdvice? advice, {
+  TeacherNote? note,
+}) => showRealmDialog<void>(
   context: context,
   builder: (dialogContext) {
     final texts = dialogContext.texts;
     final small = texts.small.copyWith(color: dialogContext.colors.inkSoft);
     return RealmDialog(
       key: const ValueKey('corsair_coach_dialog'),
-      title: const Text('Coach'),
+      title: Text(coach.lesson == null ? 'Coach' : 'Your Teacher'),
       content: Column(
         crossAxisAlignment: .start,
         mainAxisSize: .min,
         spacing: 12,
         children: [
+          if (note != null) ...[
+            Text(note.title, style: texts.name),
+            Text(note.text, style: texts.body),
+          ],
           if (advice != null) ...[
             Text(switch (advice) {
               CoachAdvice(:final winNow?) =>
@@ -239,13 +269,14 @@ Future<void> showCoachDialog(
                 crossAxisAlignment: .start,
                 children: [
                   Text(idea.move, style: texts.name),
+                  if (idea.why case final why?) Text(why, style: texts.body),
                   if (idea.chance case final chance?)
                     Text('${_percent(chance)} to win', style: small),
                 ],
               ),
           ],
           Text(
-            'The coach is the bot that you can also play against. It sees only '
+            '${coach.lesson == null ? 'The coach' : 'Your teacher'} is the bot that you can also play against. It sees only '
             'what you see and guesses the rest, so its numbers are rough and it '
             'can be wrong. You decide.',
             style: small,
