@@ -1045,7 +1045,13 @@ class PlanningBot {
         : 31;
   }
 
-  /// [state] with other cards in all places that [seat] can't see.
+  /// The first guess of what [seat] can't see in [state].
+  @visibleForTesting
+  GameState guessFor(GameState state, PlayerSeat seat, int seed) =>
+      _guess(state, seat, SeededRng(seed)).$1;
+
+  /// [state] with other cards in all places that [seat] can't see. What the
+  /// opponent has shown stays in their hand.
   (GameState, SeededRng) _guess(
     GameState state,
     PlayerSeat seat,
@@ -1058,15 +1064,18 @@ class PlanningBot {
       bool isHidden(CardInstance card) =>
           !card.faceUp && !known.contains(card.instanceId);
       final places = [if (hideHand) board.hand, board.deck, board.life];
+      final shown = hideHand ? hiddenShown(board, known) : const <String>[];
       // Sorted first, so that where the cards are has no part in it.
-      final (ids, next) = random.shuffle(
-        [
-          for (final place in places)
-            for (final card in place)
-              if (isHidden(card)) card.cardId,
-        ]..sort(),
-      );
+      final others = [
+        for (final place in places)
+          for (final card in place)
+            if (isHidden(card)) card.cardId,
+      ]..sort();
+      shown.forEach(others.remove);
+      final (mixed, next) = random.shuffle(others);
       random = next;
+      // The hand comes first.
+      final ids = [...shown, ...mixed];
       var i = 0;
       List<CardInstance> filled(List<CardInstance> place) => [
         for (final card in place)
@@ -1194,6 +1203,18 @@ class const PlannedMove(
   final double? ownScore,
 }) {
   GameAction get action => moves.first;
+}
+
+/// The IDs of the cards that [board] has shown in its hand, without those that a
+/// choice shows at the moment, whose instances are [inPrompt].
+List<String> hiddenShown(PlayerBoardState board, Set<String> inPrompt) {
+  final shown = [...board.shownInHand];
+  if (shown.isNotEmpty && inPrompt.isNotEmpty) {
+    for (final card in board.hand) {
+      if (inPrompt.contains(card.instanceId)) shown.remove(card.cardId);
+    }
+  }
+  return shown;
 }
 
 /// The instances of the cards that [prompt] shows to the player who chooses.

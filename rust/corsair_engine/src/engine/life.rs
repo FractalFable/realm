@@ -72,7 +72,7 @@ impl Engine<'_> {
         let top = state.board(defender).life[0].clone();
         let to = self.hand_from_life(&state, defender, &top);
         // It stays face up for as long as that says where it goes.
-        let top_life = if to == CardDestination::Hand { face_down(&top) } else { top };
+        let top_life = if to == CardDestination::Hand { face_down(&top) } else { top.clone() };
         let has_banish = state.find_in_play(attacker).is_some_and(|(_, card)| state.has_keyword(card, CardKeyword::Banish, self.catalog));
         let mut next = state.clone();
         next.board_mut(defender).life.remove(0);
@@ -124,16 +124,12 @@ impl Engine<'_> {
                     format!("{} took 1 {} and may use its [{}].", up(defender), rules.life_word, rules.trigger_word),
                 )
             });
-            next.unseen().prompt = Some(Prompt::LifeTrigger { player: defender, life_card: top_life, effect_of: None });
+            next.unseen().prompt = Some(Prompt::LifeTrigger { player: defender, life_card: top, effect_of: None });
             return next;
         }
         let (life_id, life_name) = (top_life.id, &self.catalog.card(top_life.card).name_with_id);
         let board = next.board_mut(defender);
-        if to == CardDestination::Hand {
-            board.hand.push(top_life);
-        } else {
-            put(board, top_life, to, false);
-        }
+        put(board, top, to, false);
         next = self.log(next, |_| Entry {
             source: Some(attacker),
             targets: vec![state.board(defender).leader.id],

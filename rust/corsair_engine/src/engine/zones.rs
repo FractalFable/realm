@@ -9,9 +9,20 @@ fn reset(card: &Card, face_up: bool) -> Card {
 
 /// Puts `card` at `to` of `board`. Dart's `_put`.
 pub(super) fn put(board: &mut Board, card: Card, to: CardDestination, face_up: bool) {
+    let was_shown = card.face_up;
+    put_from(board, card, to, face_up, was_shown);
+}
+
+/// The same for a card that everybody knows if it `was_shown` before.
+pub(super) fn put_from(board: &mut Board, card: Card, to: CardDestination, face_up: bool, was_shown: bool) {
     let moved = reset(&card, face_up && to.is_life());
     match to {
-        CardDestination::Hand => board.hand.push(moved),
+        CardDestination::Hand => {
+            board.hand.push(moved);
+            if was_shown {
+                board.shown_in_hand.push(card.card);
+            }
+        }
         CardDestination::Trash => board.trash.push(moved),
         CardDestination::DeckTop | CardDestination::DeckTopOrBottom => board.deck.insert(0, moved),
         CardDestination::DeckBottom | CardDestination::DeckShuffled => board.deck.push(moved),
@@ -34,6 +45,9 @@ pub(super) fn put_all(board: &mut Board, cards: &[Card], place_of: impl Fn(&Card
 /// comes back rested. Dart's `_take`.
 pub(super) fn take(state: &mut GameState, owner: Seat, card: &Card) {
     let board = state.board_mut(owner);
+    if board.hand.iter().any(|other| other.id == card.id) {
+        board.seen_leaving(card.card);
+    }
     for cards in [&mut board.hand, &mut board.trash, &mut board.life, &mut board.deck, &mut board.characters] {
         cards.retain(|other| other.id != card.id);
     }
@@ -124,8 +138,18 @@ impl Engine<'_> {
         let ids: Vec<Iid> = if reversed { target_ids.iter().rev().copied().collect() } else { target_ids.to_vec() };
         for id in ids {
             let Some((owner, card)) = self.find_card(&next, id) else { continue };
+            let among = |cards: &[Card]| cards.iter().any(|other| other.id == id);
+            let before = next.board(owner);
+            let was_shown = card.face_up || among(&before.trash) || before.in_play().any(|other| other.id == id);
+            let is_seen = matches!(to, CardDestination::Hand | CardDestination::Trash) || face_up && to.is_life();
+            let hides_one = !is_seen && among(&before.hand);
             take(&mut next, owner, &card);
-            put(next.board_mut(owner), card, to, face_up);
+            let board = next.board_mut(owner);
+            put_from(board, card, to, face_up, was_shown);
+            if hides_one {
+                // It can be any card of the hand.
+                board.shown_in_hand.clear();
+            }
             if to == CardDestination::DeckShuffled {
                 let mut rng = Rng { state: next.rng_state };
                 rng.shuffle(&mut next.board_mut(owner).deck);
@@ -215,6 +239,7 @@ impl Engine<'_> {
             for board in &mut state.boards {
                 if let Some(index) = board.trash.iter().position(|card| card.id == *id) {
                     let card = board.trash.remove(index);
+                    board.shown_in_hand.push(card.card);
                     board.hand.push(card);
                     break;
                 }
@@ -260,6 +285,9 @@ impl Engine<'_> {
         let board = state.board_mut(controller);
         let (trashed, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut board.hand).into_iter().partition(|card| target_ids.contains(&card.id));
         board.hand = kept.into();
+        for card in &trashed {
+            board.seen_leaving(card.card);
+        }
         board.trash.extend(trashed);
         state
     }
@@ -351,6 +379,7 @@ impl Engine<'_> {
             if to_bottom_deck {
                 board.deck.push(moved);
             } else {
+                board.shown_in_hand.push(moved.card);
                 board.hand.push(moved);
             }
         }

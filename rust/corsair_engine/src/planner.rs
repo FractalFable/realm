@@ -435,11 +435,25 @@ impl<'a> Planner<'a> {
             let board: &Board = state.board(of);
             let is_hidden = |card: &Card| !card.face_up && !known.contains(&card.id);
             let places: Vec<&[Card]> = if hides_hand { vec![&board.hand[..], &board.deck[..], &board.life[..]] } else { vec![&board.deck[..], &board.life[..]] };
+            // What the opponent has shown stays in their hand.
+            let mut shown: Vec<CardId> = if hides_hand { board.shown_in_hand.to_vec() } else { Vec::new() };
+            let forget = |cards: &mut Vec<CardId>, card: CardId| {
+                if let Some(index) = cards.iter().position(|other| *other == card) {
+                    cards.remove(index);
+                }
+            };
+            for card in board.hand.iter().filter(|card| known.contains(&card.id)) {
+                forget(&mut shown, card.card);
+            }
             // Sorted first, so that where the cards are has no part in it.
             let mut ids: Vec<CardId> = places.iter().flat_map(|place| place.iter()).filter(|card| is_hidden(card)).map(|card| card.card).collect();
             ids.sort_by(|a, b| catalog.card(*a).id.cmp(&catalog.card(*b).id));
+            for card in &shown {
+                forget(&mut ids, *card);
+            }
             rng.shuffle(&mut ids);
-            let mut next = ids.into_iter();
+            // The hand comes first.
+            let mut next = shown.into_iter().chain(ids);
             let mut filled = |place: &[Card]| -> Vec<Card> {
                 place.iter().map(|card| if is_hidden(card) { Card::new(card.id, next.next().expect("a card for each hidden one")) } else { card.clone() }).collect()
             };

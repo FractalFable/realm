@@ -164,6 +164,7 @@ impl Engine<'_> {
             next.unseen().sequence += 1;
             let board = next.board_mut(actor);
             let card = board.hand.remove(index);
+            board.seen_leaving(card.card);
             let card_id = card.id;
             board.trash.push(card);
             next.battle.as_mut().unwrap().counter_power_bonus += counter;
@@ -194,6 +195,7 @@ impl Engine<'_> {
             board.active_energy -= cost;
             board.rested_energy += cost;
             board.hand.remove(index);
+            board.seen_leaving(card.card);
             board.trash.push(card.clone());
             let target = battle.target;
             next = self.log(next, |_| Entry {

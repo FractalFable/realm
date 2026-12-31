@@ -301,6 +301,7 @@ GameState withGuessedDeck(
     ...board.trash,
     ...board.life.where((card) => card.faceUp),
   ].map((card) => card.cardId).toList();
+  final inHand = hiddenShown(board, shown);
   final leader = catalog.require(board.leader.cardId);
   // Nothing hidden may have a part in this, or the advice could tell of it.
   var rng = SeededRng(
@@ -309,11 +310,13 @@ GameState withGuessedDeck(
       (seed, unit) => (seed * 31 + unit) & 0x7fffffff,
     ),
   );
-  final guess = <String>[];
-  for (final cards in _decksFor(leader, seen, catalog)) {
+  // The hand comes first.
+  final guess = [...inHand];
+  for (final cards in _decksFor(leader, [...seen, ...inHand], catalog)) {
     if (guess.length >= hidden) break;
     final rest = [...cards];
     seen.forEach(rest.remove);
+    inHand.forEach(rest.remove);
     final (mixed, next) = rng.shuffle(rest);
     rng = next;
     guess.addAll(mixed);

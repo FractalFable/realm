@@ -660,6 +660,7 @@ Map<String, Object?> _board(PlayerBoardState board) => {
   'energyDeck': board.energyDeck,
   'deck': _cards(board.deck),
   'hand': _cards(board.hand),
+  'shownInHand': board.shownInHand,
   'life': _cards(board.life),
   'trash': _cards(board.trash),
 };

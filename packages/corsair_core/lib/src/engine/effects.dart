@@ -284,7 +284,12 @@ extension _Effects on GameEngine {
             if (card != null && to != null) {
               next = next.withBoard(
                 controller,
-                _put(b.copyWith(deck: [...b.deck]..remove(card)), card, to),
+                _put(
+                  b.copyWith(deck: [...b.deck]..remove(card)),
+                  card,
+                  to,
+                  wasShown: true,
+                ),
               );
               if (_isDeckOut(next, controller)) {
                 return _deckOut(next, controller);
@@ -992,7 +997,7 @@ extension _Effects on GameEngine {
           return next.copyWith(
             pendingPrompt: LifeTriggerPrompt(
               player: seat,
-              lifeCard: to == .hand ? top.copyWith(faceUp: false) : top,
+              lifeCard: top,
               effectOf: controller,
             ),
             // The rest waits until its player has answered.
@@ -1028,7 +1033,12 @@ extension _Effects on GameEngine {
           if (cards.isEmpty) {
             continue;
           }
-          next = _logRevealed(next, seat, sourceInstanceId, cards);
+          next = _logRevealed(
+            next.withBoard(seat, next.boardOf(seat).withShown(cards)),
+            seat,
+            sourceInstanceId,
+            cards,
+          );
           if (filter != null &&
               cards.any(
                 (card) => next.matchesFilter(
@@ -1566,10 +1576,20 @@ extension _Effects on GameEngine {
       );
     }
     if (effect is RevealFromHandEffect) {
-      return _logRevealed(state, controller, sourceInstanceId, [
+      final cards = [
         for (final id in targetIds)
           if (_findCard(state, id) case (_, final card)?) card,
-      ]);
+      ];
+      final board = state.boardOf(controller);
+      return _logRevealed(
+        state.withBoard(
+          controller,
+          board.withShown(cards.where(board.hand.contains)),
+        ),
+        controller,
+        sourceInstanceId,
+        cards,
+      );
     }
     if (effect is UseLifeTriggerEffect) {
       return targetIds.fold(state, _useLifeTrigger);
@@ -2116,8 +2136,9 @@ extension _Effects on GameEngine {
       return state;
     }
     final (seat, card) = found;
+    final board = state.boardOf(seat);
     final next = _appendLog(
-      state,
+      state.withBoard(seat, board.withShown([card].where(board.hand.contains))),
       actor: seat,
       type: 'lifeTriggerActivated',
       kind: 'ability',

@@ -116,18 +116,13 @@ extension _Life on GameEngine {
       return next.copyWith(
         pendingPrompt: LifeTriggerPrompt(
           player: battle.defenderSeat,
-          lifeCard: topLife,
+          lifeCard: top,
         ),
       );
     }
 
     final b = next.boardOf(battle.defenderSeat);
-    next = next.withBoard(
-      battle.defenderSeat,
-      to == .hand
-          ? b.copyWith(hand: [...b.hand, topLife])
-          : _put(b, topLife, to),
-    );
+    next = next.withBoard(battle.defenderSeat, _put(b, top, to));
     next = _appendLog(
       next,
       actor: battle.defenderSeat,

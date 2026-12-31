@@ -58,6 +58,7 @@ impl Engine<'_> {
         board.active_energy -= cost;
         board.rested_energy += cost;
         board.hand.remove(index);
+        board.seen_leaving(card.card);
         let played = |rested: bool| Card { turn_played: state.turn_number, rested, used: Vec::new(), ..card.clone() };
         match def.ctype {
             CardType::Character => {

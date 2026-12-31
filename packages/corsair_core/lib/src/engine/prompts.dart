@@ -207,7 +207,10 @@ extension _Prompts on GameEngine {
       final newHand = shuffled.sublist(0, board.hand.length);
       final remainingDeck = shuffled.sublist(board.hand.length);
       next = next
-          .withBoard(actor, board.copyWith(deck: remainingDeck, hand: newHand))
+          .withBoard(
+            actor,
+            board.withoutShown.copyWith(deck: remainingDeck, hand: newHand),
+          )
           .copyWith(rngState: rng.state);
     }
     next = _appendLog(
@@ -646,12 +649,27 @@ extension _Prompts on GameEngine {
     ];
     final to = search?.rest ?? .deckBottom;
     final toHand = search == null || search.to == .hand;
+    final intoLife = !toHand && search.to.isLife;
+    // The opponent does not see which one goes face down to Life. They see one
+    // for the hand only to know that it fits, so not where every card does.
+    final isSecret =
+        picked != null &&
+        search != null &&
+        (intoLife
+            ? !search.faceUp
+            : toHand &&
+                  !search.reveal &&
+                  search.filter.isWithoutLimits &&
+                  search.filter.cardTypes.isEmpty);
     next = next.withBoard(
       actor,
       board.copyWith(
         hand: picked == null || !toHand || isInTrash(picked)
             ? board.hand
             : [...board.hand, picked],
+        shownInHand: picked == null || !toHand || isInTrash(picked) || isSecret
+            ? null
+            : [...board.shownInHand, picked.cardId],
         deck: [
           if (to == .deckTop || to == .deckTopOrBottom) ...rest,
           ...board.deck,
@@ -683,18 +701,6 @@ extension _Prompts on GameEngine {
       );
     }
     final name = picked == null ? '' : catalog.of(picked).nameWithId;
-    final intoLife = !toHand && search.to.isLife;
-    // The opponent does not see which one goes face down to Life. They see one
-    // for the hand only to know that it fits, so not where every card does.
-    final isSecret =
-        picked != null &&
-        search != null &&
-        (intoLife
-            ? !search.faceUp
-            : toHand &&
-                  !search.reveal &&
-                  search.filter.isWithoutLimits &&
-                  search.filter.cardTypes.isEmpty);
     // Cards that go to the trash have an entry of their own.
     final where = goesOn
         ? ''
