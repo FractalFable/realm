@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart' show Err, Ok;
 
 import '../look/player_looks.dart';
@@ -129,9 +130,11 @@ class TableCubit extends Cubit<TableState> {
   static int _systemNowMs() => DateTime.now().millisecondsSinceEpoch;
 
   /// Difficulty tier of the active [SoloBot] instance.
+  @visibleForTesting
   BotDifficulty get botDifficulty => _bot.difficulty;
 
   /// What the bot likes in a solo match.
+  @visibleForTesting
   BotStyle get botStyle => _bot.style;
 
   /// Base interval per replay step at `1x` auto-play speed.
