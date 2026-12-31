@@ -9,8 +9,6 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
-// Only to find it.
-// ignore: implementation_imports
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
