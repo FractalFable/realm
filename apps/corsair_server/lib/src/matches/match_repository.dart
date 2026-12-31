@@ -218,18 +218,18 @@ WHERE @mode:text IN ('room', 'arena')
 INSERT INTO matches (
   mode, p1_account_id, p2_account_id, seed, pack_version,
   p1_deck_jsonb, p2_deck_jsonb, allow_spectators, allow_coach, status,
-  started_at, players_choose
+  started_at, players_choose, players_place
 )
 VALUES (
   @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
   @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, @allowCoach:boolean,
   'active',
-  @startedAt:timestamptz, true
+  @startedAt:timestamptz, true, true
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached, players_choose'''),
+  p1_coached, p2_coached, players_choose, players_place'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -311,7 +311,7 @@ WHERE id = @id:uuid'''),
 SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
-  p1_coached, p2_coached, players_choose
+  p1_coached, p2_coached, players_choose, players_place
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -812,6 +812,9 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
   allowCoach: row[14]! as bool,
   coachedSeats: {if (row[15]! as bool) .p1, if (row[16]! as bool) .p2},
   terms: row[17]! as bool
-      ? MatchTerms(choosers: PlayerSeat.values.toSet())
+      ? MatchTerms(
+          choosers: PlayerSeat.values.toSet(),
+          choosersPlace: row[18]! as bool,
+        )
       : .standard,
 );

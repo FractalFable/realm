@@ -26,7 +26,8 @@ before the owner has seen the proof and said so.
   `PlayCardAction.spot`) is only for the eye, and no rule goes by it. So
   `dumpState` leaves it out, and Rust does not have it. The same is true of
   the question for it after an effect (`GameState.unplaced`,
-  `ChooseOptionPrompt.spots`), which only `GameState.choosers` get. Before Rust
+  `ChooseOptionPrompt.spots`), which only `GameState.choosers` get, and only with
+  `GameState.choosersPlace`. Before Rust
   runs a match that somebody sees, it needs both.
 
 ## How they are compared

@@ -187,8 +187,13 @@ SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
       await insert();
       await migrateTo(_migrations);
       await insert();
-      final rows = await pool.execute('SELECT players_choose FROM matches');
-      expect(rows.map((row) => row.single), [false, false]);
+      final rows = await pool.execute(
+        'SELECT players_choose, players_place FROM matches',
+      );
+      expect(rows, [
+        [false, false],
+        [false, false],
+      ]);
     },
   );
 

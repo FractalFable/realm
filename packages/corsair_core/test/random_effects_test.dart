@@ -90,6 +90,7 @@ String? _play(int seed, Set<String> used) {
             for (final seat in PlayerSeat.values)
               if (random.nextBool()) seat,
           },
+          choosersPlace: true,
         ),
       )
       .valueOrNull!;

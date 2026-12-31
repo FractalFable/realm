@@ -184,7 +184,7 @@ void main() {
 
   group('a player is asked for the spot when an effect plays a Character', () {
     GameState choosing(GameState state, [Set<PlayerSeat> who = const {.p1}]) =>
-        state.copyWith(choosers: who);
+        state.copyWith(choosers: who, choosersPlace: true);
 
     ChooseOptionPrompt asked(GameState state) =>
         state.pendingPrompt! as ChooseOptionPrompt;
@@ -319,32 +319,41 @@ void main() {
       expect(seen(.p2), isA<WaitingOnOpponentPrompt>());
     });
 
-    test('a match from before that question still replays', () {
+    test('but not in a match from before that question', () {
+      final state = playTo(
+        match
+            .state(mine: ['PLAIN'], hand: ['CALL', 'NEW'])
+            .copyWith(choosers: const {.p1}),
+        'call',
+        1,
+      );
+      final done = match.choose(match.use(state, 'h_call'), ['h_new']);
+      expect(done.pendingPrompt, isNull);
+      expect(spots(done.p1), ['plain', 'h_call', 'h_new', null, null]);
+
+      const old = MatchTerms(choosers: {.p1});
+      final asks = old.withChoosers(const {.p1}, place: true);
+      for (final terms in [old, asks]) {
+        final json = jsonDecode(jsonEncode(terms.toJson()));
+        expect(MatchTerms.fromJson(json as Map<String, Object?>), terms);
+        expect(terms.isFair, isTrue);
+      }
+      expect(old.toJson().keys, ['choosers']);
+      expect(asks, isNot(old));
+    });
+
+    test('and each answer replays as it was given', () {
       final state = called();
-      final then = match.engine.replayAction(
-        state,
-        .p1,
-        const EndMainPhaseAction(),
-      );
-      final before = match.engine.applyAction(
-        called(const {}),
-        .p1,
-        const EndMainPhaseAction(),
-      );
-      expect(spots(then.valueOrNull!.p1), spots(before.valueOrNull!.p1));
-      // The answer that was never given does not count as an action.
-      expect(then.valueOrNull!.sequence, state.sequence + 1);
-      for (final (action, spot) in const [
-        (ChooseOptionAction(1), 4),
-        (ChooseOptionAction(1, spot: 4), 4),
+      for (final action in const [
+        ChooseOptionAction(1),
+        ChooseOptionAction(1, spot: 4),
+        ConcedeAction(),
       ]) {
         expect(
-          match.engine
-              .replayAction(state, .p1, action)
-              .valueOrNull!
-              .p1
-              .characterSpots,
-          [0, 1, spot],
+          matchChecksum(
+            match.engine.replayAction(state, .p1, action).valueOrNull!,
+          ),
+          matchChecksum(match.act(state, action)),
         );
       }
     });

@@ -312,7 +312,7 @@ extension _Zones on GameEngine {
   /// Has [player] asked where the Character [id] goes, which an effect has just
   /// played, if they choose such things.
   GameState _leaveSpotOpen(GameState state, PlayerSeat player, String id) =>
-      state.choosers.contains(player)
+      state.choosersPlace && state.choosers.contains(player)
       ? state.copyWith(unplaced: [...state.unplaced, id])
       : state;
 

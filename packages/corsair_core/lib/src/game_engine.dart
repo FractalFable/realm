@@ -518,6 +518,7 @@ class const GameEngine(
       ),
       pendingPrompt: ChooseTurnOrderPrompt(player: decider),
       choosers: terms.choosers,
+      choosersPlace: terms.choosersPlace,
       rngState: rng.state,
       sequence: 0,
       log: [
@@ -564,26 +565,6 @@ class const GameEngine(
     PlayerSeat actor,
     GameAction action,
   ) {
-    // Before players were asked where a Character goes, there was no answer to
-    // that. An older app answers without saying which spot it is.
-    if (state.pendingPrompt
-        case ChooseOptionPrompt(:final player, :final labels, spots: _?)
-        when !(action is ChooseOptionAction && action.spot != null)) {
-      final kept = applyAction(
-        state,
-        player,
-        ChooseOptionAction(labels.length - 1),
-      ).valueOrNull;
-      if (kept != null) {
-        final then = replayAction(
-          // It was no action of its own.
-          kept.copyWith(sequence: state.sequence),
-          actor,
-          action,
-        );
-        if (then.isOk) return then;
-      }
-    }
     final result = applyAction(state, actor, action);
     var next = state;
     var tried = result;

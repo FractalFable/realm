@@ -1657,6 +1657,7 @@ class GameState implements MatchView {
     this.moved = 0,
     this.abilitySteps = 0,
     this.choosers = const {},
+    this.choosersPlace = false,
     this.unplaced = const [],
     this.winner,
     this.endReason,
@@ -1700,6 +1701,7 @@ class GameState implements MatchView {
     required this.moved,
     required this.abilitySteps,
     required this.choosers,
+    required this.choosersPlace,
     required this.unplaced,
     required this.rngState,
     required this.sequence,
@@ -1798,6 +1800,10 @@ class GameState implements MatchView {
   /// `MatchTerms.choosers`.
   final Set<PlayerSeat> choosers;
 
+  /// Whether [choosers] are asked for the spot of a Character that an effect
+  /// plays. See `MatchTerms.choosersPlace`.
+  final bool choosersPlace;
+
   /// The Characters that effects have played for [choosers], who have not been
   /// asked for their spots yet.
   final List<String> unplaced;
@@ -1867,6 +1873,7 @@ class GameState implements MatchView {
     int? moved,
     int? abilitySteps,
     Set<PlayerSeat>? choosers,
+    bool? choosersPlace,
     List<String>? unplaced,
     int? rngState,
     int? sequence,
@@ -1901,6 +1908,7 @@ class GameState implements MatchView {
     moved: moved ?? this.moved,
     abilitySteps: abilitySteps ?? this.abilitySteps,
     choosers: choosers ?? this.choosers,
+    choosersPlace: choosersPlace ?? this.choosersPlace,
     unplaced: _frozenOr(unplaced, this.unplaced),
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,
