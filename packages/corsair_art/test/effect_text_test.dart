@@ -92,6 +92,36 @@ void main() {
     expect(costs(''), isEmpty);
   });
 
+  test('a list has a line for each effect, and its first one is no cost', () {
+    List<(String, bool)> lines(String text) {
+      final spans = effectSpans(text, words: words, style: const TextStyle());
+      return [
+        for (final span in spans.whereType<TextSpan>())
+          (span.text!, span.style?.fontWeight == .w800),
+      ];
+    }
+
+    expect(
+      lines('Apply each of these by power: • With 5000, draw. • Else, rest.'),
+      [
+        ('Apply each of these by power:', false),
+        ('\n', false),
+        ('• With 5000, draw.', false),
+        ('\n', false),
+        ('• Else, rest.', false),
+      ],
+    );
+    // What is paid for the choice still is.
+    expect(lines('You may rest 1 card: Choose one: • Draw.\n• Rest.'), [
+      ('You may rest 1 card:', true),
+      (' Choose one:', false),
+      ('\n', false),
+      ('• Draw.', false),
+      ('\n', false),
+      ('• Rest.', false),
+    ]);
+  });
+
   test('a keyword is beside the text only if the text has no sign of it', () {
     List<String> beside(
       String text, [

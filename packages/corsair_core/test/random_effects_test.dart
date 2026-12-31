@@ -413,7 +413,7 @@ class _Maker {
             {'kind': 'grantKeyword', 'target': _inPlay(), ..._keyword()},
           ]),
         ],
-        if (_maybe()) 'conditions': [_condition()],
+        if (_maybe()) 'conditions': [if (_maybe()) _condition() else _strong()],
       };
     }
     return {
@@ -526,6 +526,16 @@ class _Maker {
     {'kind': 'matching', 'filter': _inPlay(), 'min': 1},
     {'kind': 'onlyMatching', 'filter': _inPlay()},
   ]);
+
+  /// A continuous ability can change the power that another one asks for.
+  Map<String, Object?> _strong() => {
+    'kind': 'matching',
+    'filter': {
+      ..._inPlay(),
+      _one(['minPower', 'maxPower', 'minBasePower']): _from(2, 8) * 1000,
+    },
+    'min': 1,
+  };
 
   /// Often two that need the same thing, because together they can cost more
   /// than there is.

@@ -544,6 +544,12 @@ class const TargetFilter({
   bool get isAboutAll =>
       differentNames || maxTotalCost != null || maxTotalPower != null;
 
+  /// Whether it asks for the power that a card has at the moment.
+  bool get asksForPower =>
+      minPower != null ||
+      maxPower != null ||
+      anyOf.any((filter) => filter.asksForPower);
+
   /// Whether the text says which card it is, such as "this Character", "your
   /// Leader", or one that was chosen before, so that nobody chooses it.
   bool get isNamed =>
@@ -3761,6 +3767,33 @@ final class const AnyOfCondition(final List<AbilityCondition> conditions)
     'kind': 'anyOf',
     'conditions': [for (final c in conditions) c.toJson()],
   };
+}
+
+/// The order in which continuous abilities are added up. Each step sees what the
+/// ones before it have changed, and nothing of its own, so no two abilities can
+/// go on changing each other.
+enum ContinuousStep {
+  /// Who is silenced, because the abilities of those do not count.
+  silencing,
+
+  /// The costs of cards in play. An ability that changes something else as well
+  /// does that in one of the later steps.
+  costs,
+
+  /// Base power.
+  basePower,
+
+  /// Base power that is the same as that of another card.
+  sameBasePower,
+
+  /// Power on top of that.
+  power,
+
+  /// Changes of either that ask how much power a card has.
+  powerByPower,
+
+  /// All others, such as keywords.
+  others,
 }
 
 /// Structured, serializable ability attached to a [CardDefinition].
