@@ -46,6 +46,10 @@ abstract class AppUpdates extends ChangeNotifier {
   /// Whether the app may [restart] without a question while nobody uses it.
   bool get mayRestartUnasked => true;
 
+  /// Saves the app for Windows on this computer, or `null` where the server has
+  /// none or there is no use for it. This is known after the first [check].
+  void Function()? get saveWindowsApp => null;
+
   /// Starts the app again, with the new version.
   Future<void> restart();
 

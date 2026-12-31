@@ -1,7 +1,8 @@
 // Keeps the app on this device, so that the page opens without a connection.
 // Never what comes from /api/: an app keeps what it needs of that itself. Each app
 // that opens offline has a copy of this file, and check_hygiene.py compares them.
-// Nor what comes from /branding/, the files of whoever runs the server.
+// Nor what comes from /branding/, the files of whoever runs the server, or from
+// /windows/, the app for Windows.
 //
 // `flutter build web --web-content-hash` lists all files with their hashes in
 // precache_manifest.json. While the server can be reached, opening the page
@@ -179,7 +180,7 @@ self.addEventListener('message', (event) => {
 });
 self.addEventListener('fetch', (event) => {
   const { method, mode, url } = event.request;
-  if (method !== 'GET' || !url.startsWith(scope) || url.startsWith(urlOf('api/')) || url.startsWith(urlOf('branding/'))) return;
+  if (method !== 'GET' || !url.startsWith(scope) || url.startsWith(urlOf('api/')) || ['branding/', 'windows/'].some((path) => url.startsWith(urlOf(path)))) return;
   // A browser may refuse the worker its storage. Then the server has to do.
   event.respondWith((mode === 'navigate' ? openPage(event) : getFile(event)).catch(() => fetch(event.request)));
 });

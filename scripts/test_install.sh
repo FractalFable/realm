@@ -15,6 +15,7 @@ fail() { echo "INSTALL_FAILED: $*" >&2; exit 1; }
   || fail "$app is installed on this computer"
 # What `docker compose build` calls its images.
 built=("$app-caddy" "$app-${app}_server")
+[[ "$app" != corsair ]] || built+=("$app-windows_app") # The same as Caddy's, for another service.
 [[ -z "$(docker images --quiet "${built[0]}")$(docker images --quiet "${built[1]}")" ]] \
   || fail "$app was built on this computer"
 
@@ -90,6 +91,7 @@ cd "$work/realm/deploy/$app"
 released() { docker images --format '{{.Repository}}:{{.Tag}}' | grep "/$app-$1:$version\$" | head -1; }
 docker tag "$(released caddy)" "${built[0]}"
 docker tag "$(released server)" "${built[1]}"
+[[ "$app" != corsair ]] || docker tag "${built[0]}" "${built[2]}"
 ./init.sh
 sed -i 's/^DOMAIN=.*/DOMAIN=localhost/; s/^BACKUP_KEEP_DAYS=.*/BACKUP_KEEP_DAYS=21/' .env
 [[ -e /proc/sys/net/ipv6 ]] || sed -i 's/^IPV6=.*/IPV6=false/' .env

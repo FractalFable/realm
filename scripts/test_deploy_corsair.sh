@@ -22,6 +22,8 @@ for path in .env secrets backups branding; do
 done
 export COMPOSE_PROJECT_NAME=corsair_test
 export DOMAIN=localhost
+# Set further down, to one that this test controls.
+export CORSAIR_WINDOWS_APP_URL=
 local_ports="$(mktemp --suffix=.yaml)"
 kept="$(mktemp --directory)"
 # As the README says for a machine without IPv6.
@@ -35,6 +37,7 @@ clean_up() {
     echo "Listening on ports 80 and 443:" >&2
     sudo -n ss -Htlnp '( sport = :80 or sport = :443 )' >&2 || true
   fi
+  docker rm --force corsair_test_source > /dev/null 2>&1 || true
   docker compose down --volumes --timeout 5 > /dev/null 2>&1 || true
   # Docker made the backup folder, so it belongs to root.
   docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups || true
@@ -95,6 +98,33 @@ for path in api/v1/corsair/card-pack branding/cards.json; do
   [[ "$(answer "$path")" == 200 ]] || fail "players cannot get /$path"
   grep -q '"OWN-002"' "$kept/answer" || fail "the owner's cards are missing in /$path"
 done
+
+# The app for Windows, from a source that has one for this server, one that is
+# newer than it, and one that is damaged.
+source="$kept/source"
+mkdir -p "$source/app" && chmod 755 "$kept"
+echo '{}' > "$source/app/update.json"
+printf 'the program\n' > "$source/app/Corsair.exe"
+tar -czf "$source/corsair-windows-1-a.tar.gz" -C "$source/app" .
+sum="$(sha256sum "$source/corsair-windows-1-a.tar.gz" | cut -d' ' -f1)"
+printf '%s\n' "99990101000000 corsair-windows-9-c.tar.gz $sum" "1 corsair-windows-1-a.tar.gz $sum" > "$source/index.txt"
+chmod -R a+rX "$source"
+caddy="$(docker compose config --images | grep caddy | head -1)"
+docker run --rm --detach --name corsair_test_source --network corsair_test_edge --volume "$source:/www:ro" \
+  "$caddy" caddy file-server --root /www --listen :8000 > /dev/null
+[[ "$(answer windows/Corsair.exe)" == 404 ]] || fail "there is an app for Windows from nowhere"
+get_windows_app() { CORSAIR_WINDOWS_APP_URL=http://corsair_test_source:8000 docker compose up --detach --no-build --force-recreate windows_app 2> /dev/null; }
+says() { for _ in {1..30}; do ! docker compose logs windows_app 2>&1 | grep -q "$1" || return 0; sleep 1; done; fail "windows_app does not say: $1"; }
+get_windows_app
+says "Players get corsair-windows-1-a.tar.gz"
+[[ "$(curl -fksS https://localhost/windows/Corsair.exe)" == $'the program\nserver=https://localhost' ]] || fail "the app for Windows does not know its server"
+[[ "$(curl -fksS https://localhost/windows/update.json)" == '{}' ]] || fail "the app for Windows gets no updates"
+echo "2 corsair-windows-2-b.tar.gz ${sum//[0-9]/0}" > "$source/index.txt"
+echo damaged > "$source/corsair-windows-2-b.tar.gz"
+get_windows_app
+says "could not be updated"
+[[ "$(curl -fksS https://localhost/windows/update.json)" == '{}' ]] || fail "a damaged app for Windows replaced the one before"
+docker rm --force corsair_test_source > /dev/null
 
 # An invite link, as the README says to make one.
 invite="$(docker compose exec -T corsair_server /app/bin/corsair_server invite)"

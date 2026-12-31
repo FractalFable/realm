@@ -28,6 +28,8 @@ RUN for file in /realm/LICENSE /flutter/bin/cache/dart-sdk/LICENSE /root/.pub-ca
 # app has no version. Git's list of files is made here, because it changes too often.
 RUN git config --global core.autocrlf input && git config --global core.fileMode false
 COPY .gi[t] .git
+# Players of this server get no Windows app that is newer than this (windows_app.sh).
+RUN TZ=UTC git show --no-patch --date=format-local:%Y%m%d%H%M%S --format=%cd HEAD > /out/windows_app_newest || true
 RUN git read-tree HEAD || { echo "No version: Git does not know this folder."; rm -rf .git; }
 ARG CORSAIR_BUILD=""
 RUN (cd apps/corsair && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --web-content-hash --base-href / "--dart-define=CORSAIR_BUILD=$CORSAIR_BUILD") \
@@ -44,6 +46,8 @@ ENTRYPOINT ["/app/bin/corsair_server"]
 
 FROM caddy:2-alpine AS caddy
 COPY --from=build /realm/apps/corsair/build/web /srv/corsair
+COPY --from=build --chmod=644 /out/windows_app_newest /windows_app_newest
+COPY --chmod=644 deploy/corsair/windows_app.sh /windows_app.sh
 COPY deploy/corsair/Caddyfile /etc/caddy/Caddyfile
 # A mistake in it should stop the build, not the website.
 RUN DOMAIN=example.com caddy validate --config /etc/caddy/Caddyfile

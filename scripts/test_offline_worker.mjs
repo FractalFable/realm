@@ -42,6 +42,7 @@ const server = createServer((request, response) => {
   const path = request.url.slice(1);
   if (path.startsWith('api/')) return response.end('an answer');
   if (path.startsWith('branding/')) return response.end('a file of the owner');
+  if (path.startsWith('windows/')) return response.end('the app for Windows');
   const name = path in files ? path : 'index.html'; // As Caddy does.
   response.writeHead(200, { 'content-type': types[name.split('.').pop()] ?? 'application/octet-stream', 'x-rules': rules });
   setTimeout(() => response.end(files[name]), name === slow ? 6000 : 0);
@@ -80,6 +81,8 @@ try {
   assert.equal(await load('api/notes'), 'an answer');
   const opened = await page.goto(`${address}branding/cards.json`);
   assert.equal(await opened.text(), 'a file of the owner', 'the app opened in place of a file');
+  const app = await page.goto(`${address}windows/update.json`);
+  assert.equal(await app.text(), 'the app for Windows', 'the app opened in place of the one for Windows');
   await open('start one main one');
 
   state = 'gone';

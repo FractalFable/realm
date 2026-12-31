@@ -17,7 +17,7 @@ services:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
     ports: ["80:80", "443:443", "443:443/udp"]
     networks: [edge]
-    volumes: ["caddy_data:/data", "./branding:/srv/branding:ro"]
+    volumes: ["caddy_data:/data", "./branding:/srv/branding:ro", "windows_app:/srv/windows:ro"]
     depends_on: [corsair_server]
     read_only: true
     tmpfs: [/config]
@@ -29,6 +29,20 @@ services:
       timeout: 5s
       start_period: 60s
       start_interval: 2s
+
+  # Gets the app for Windows from GitHub, which Caddy gives to players.
+  windows_app:
+    <<: *service
+    build: { context: ../.., dockerfile: deploy/corsair/Dockerfile, target: caddy }
+    entrypoint: [sh, /windows_app.sh]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      SOURCE: ${CORSAIR_WINDOWS_APP_URL-https://github.com/FractalFable/realm/releases/download/corsair-windows}
+    networks: [edge]
+    volumes: ["windows_app:/srv/windows"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
 
   corsair_server:
     <<: *service
@@ -122,6 +136,7 @@ networks:
 
 volumes:
   caddy_data:
+  windows_app:
   postgres_data:
 
 secrets:
