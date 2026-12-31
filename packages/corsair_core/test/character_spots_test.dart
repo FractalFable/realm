@@ -349,12 +349,12 @@ void main() {
         ChooseOptionAction(1, spot: 4),
         ConcedeAction(),
       ]) {
-        expect(
-          matchChecksum(
-            match.engine.replayAction(state, .p1, action).valueOrNull!,
-          ),
-          matchChecksum(match.act(state, action)),
-        );
+        final live = match.act(state, action);
+        final again = match.engine
+            .replayAction(state, .p1, action)
+            .valueOrNull!;
+        expect(matchChecksum(again), matchChecksum(live));
+        expect(again.p1.characterSpots, live.p1.characterSpots);
       }
     });
 
