@@ -178,21 +178,21 @@ class const PlanningWeights({
   ];
 
   /// Rounds all numbers, because more digits say nothing.
-  Map<String, Object?> toJson() => _toJson(withNetwork: true);
+  Map<String, Object?> toJson() => _toJson(withNetworks: true);
 
   /// [toJson] as text. See [CardCatalog.jsonPieces].
   Iterable<String> get jsonPieces sync* {
-    final rest = jsonEncode(_toJson(withNetwork: false));
-    if (network case final network?) {
-      yield '{"network":';
+    yield '{';
+    for (final (name, network) in [('network', network), ('judge', judge)]) {
+      if (network == null) continue;
+      yield '"$name":';
       yield* network.jsonPieces;
-      yield ',${rest.substring(1)}';
-    } else {
-      yield rest;
+      yield ',';
     }
+    yield jsonEncode(_toJson(withNetworks: false)).substring(1);
   }
 
-  Map<String, Object?> _toJson({required bool withNetwork}) {
+  Map<String, Object?> _toJson({required bool withNetworks}) {
     double round(double value) => (value * 1000).round() / 1000;
     return {
       'features': {
@@ -209,8 +209,10 @@ class const PlanningWeights({
           for (final MapEntry(:key, :value) in cards.entries)
             key: [round(value.hand), round(value.play)],
         },
-      if (withNetwork) 'network': ?network?.toJson(),
-      'judge': ?judge?.toJson(),
+      if (withNetworks) ...{
+        'network': ?network?.toJson(),
+        'judge': ?judge?.toJson(),
+      },
       if (isFree) 'isFree': true,
     };
   }
@@ -454,8 +456,8 @@ class PlanningBot {
   _Sense? _judge;
 
   late final bool _needsCards =
-      (weights.network?.knowsFacts ?? false) ||
-      (weights.judge?.knowsFacts ?? false);
+      (weights.network?.needsCards ?? false) ||
+      (weights.judge?.needsCards ?? false);
   Set<String> _cards = const {};
 
   /// Gets the networks ready for the cards of the match, if they need that. The

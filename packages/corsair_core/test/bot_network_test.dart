@@ -177,6 +177,185 @@ void main() {
     }
   });
 
+  group('packed for a device that only plays,', () {
+    final facts = {
+      for (final id in cards)
+        for (final fact in factsOf(catalog.require(id)))
+          BotNetwork.nameOfFact(fact),
+    };
+    final start = BotNetwork.untrained([...cards, ...facts], seed: 4);
+
+    /// Has learned something about every second row, each of another size.
+    BotNetwork trained() {
+      final network = start.copy();
+      final random = math.Random(4);
+      final widths = network.layout.rowWidths;
+      for (final (part, (from, to)) in network.layout.parts.indexed) {
+        final width = widths[part] ?? 1;
+        for (var at = from; at < to; at += 2 * width) {
+          final size = math.pow(10, -3 * random.nextDouble());
+          for (var i = at; i < at + width; i++) {
+            network.values[i] = (random.nextDouble() - .5) * size;
+          }
+        }
+      }
+      return network;
+    }
+
+    test('it keeps each number to the nearest of 8 bits', () {
+      final network = trained();
+      final packed = network.packed();
+      final widths = network.layout.rowWidths;
+      for (final (part, (from, to)) in network.layout.parts.indexed) {
+        final width = widths[part] ?? to - from;
+        for (var at = from; at < to; at += width) {
+          var most = .0;
+          for (var i = at; i < at + width; i++) {
+            most = math.max(most, network.values[i].abs());
+          }
+          // Half a step, which is up to an eighth of an octave too big.
+          final off = widths[part] == null
+              ? most / 32767
+              : .5 * 1.1 * most / 127 + 1e-6;
+          for (var i = at; i < at + width; i++) {
+            expect(packed.values[i], closeTo(network.values[i], off));
+          }
+        }
+      }
+    });
+
+    test('it loses the rows that the training never touched', () {
+      final packed = trained().packed(start: start);
+      final layout = packed.layout;
+      for (final (part, (from, to)) in layout.parts.indexed) {
+        final width = layout.rowWidths[part];
+        if (width == null) continue;
+        for (var row = 0; row < (to - from) ~/ width; row++) {
+          final numbers = packed.values.skip(from + row * width).take(width);
+          expect(
+            numbers.every((x) => x == 0),
+            row.isOdd,
+            reason: '$row of $part',
+          );
+        }
+      }
+      expect(
+        () => trained().packed(start: BotNetwork.untrained(cards)),
+        throwsArgumentError,
+      );
+    });
+
+    test('a file holds the same, in a quarter of the size', () {
+      final network = trained();
+      final packed = network.packed(start: start);
+      final text = packed.jsonPieces.join();
+      expect(jsonDecode(text), packed.toJson());
+      final read = BotNetwork.fromJson(jsonDecode(text));
+      expect(read.values, packed.values);
+      expect(read.jsonPieces.join(), text);
+      final whole = network.jsonPieces.join();
+      String numbers(String text) => text.substring(text.indexOf('"sizes"'));
+      expect(numbers(text).length, lessThan(.32 * numbers(whole).length));
+    });
+
+    test('a file can be without any rows', () {
+      final json = start.packed(start: start).toJson();
+      expect(json['rows'], '');
+      final read = BotNetwork.fromJson(json);
+      expect(read.toJson(), json);
+      expect(read.values.take(1000), everyElement(0));
+    });
+
+    test(
+      'it plays without its whole size in the memory, also without facts',
+      () {
+        final network = random(3);
+        final packed = network.packed();
+        expect(packed.needsCards, isTrue);
+        expect(network.needsCards, isFalse);
+        final bot = PlanningBot(
+          catalog,
+          effort: const PlanningEffort(guesses: 1, moves: 2),
+          weights: PlanningWeights(network: packed),
+        );
+        final (state, seat, _) = choices.firstWhere(
+          (choice) => choice.$1.pendingPrompt == null,
+        );
+        bot.decide(state, seat);
+        expect(packed.isUnpacked, isFalse);
+        expect(packed.values, isNotEmpty);
+        expect(packed.isUnpacked, isTrue);
+      },
+    );
+
+    test('it plays like one with the same numbers', () {
+      final packed = trained().packed(start: start);
+      final whole = BotNetwork.of(
+        packed.cards,
+        Float32List.fromList(packed.values),
+      );
+      final some = cards.take(9);
+      final ready = packed.forCards(catalog, some);
+      final same = whole.forCards(catalog, some);
+      for (final (i, number) in ready.values.indexed) {
+        expect(number, closeTo(same.values[i], 1e-5));
+      }
+      PlanningWeights bot(BotNetwork network) =>
+          PlanningWeights(network: network, judge: network, isFree: true);
+      final read = PlanningWeights.fromJson(
+        (jsonDecode(bot(packed).jsonPieces.join()) as Map).cast(),
+      );
+      expect(jsonDecode(bot(packed).jsonPieces.join()), bot(packed).toJson());
+      PlanningBot player(PlanningWeights weights) => PlanningBot(
+        catalog,
+        weights: weights,
+        effort: const PlanningEffort(guesses: 2, moves: 3),
+      );
+      final small = player(read);
+      final big = player(bot(whole));
+      for (final (state, seat, _) in choices.take(20)) {
+        if (state.pendingPrompt is ChooseTurnOrderPrompt) continue;
+        expect(
+          small.decide(state, seat).action.toJson(),
+          big.decide(state, seat).action.toJson(),
+        );
+      }
+    });
+
+    test('nobody can train it, but a copy', () {
+      final packed = trained().packed();
+      expect(() => packed.values[0] = 1, throwsUnsupportedError);
+      final copy = packed.copy()..values[0] = 1;
+      expect(copy.values[0], 1);
+      expect(packed.values[0], isNot(1));
+    });
+
+    test('a damaged file is refused', () {
+      final json = trained().packed().toJson();
+      for (final broken in [
+        {...json, 'version': 3},
+        {...json, 'rows': ''},
+        {...json, 'rows': 'AAAA'},
+        {...json, 'rows': '!'},
+        {...json, 'rowSizes': 'AAAA'},
+        {...json, 'values': 'AAAA'},
+        {...json}..remove('values'),
+        {...json}..remove('rowSizes'),
+        {
+          ...json,
+          'sizes': [1, 1],
+        },
+        {
+          ...json,
+          'sizes': [0, 1, 1, 1, 1, 1, 1],
+        },
+        {...json, 'cards': (json['cards']! as List).skip(1).toList()},
+      ]) {
+        expect(() => BotNetwork.fromJson(broken), throwsArgumentError);
+      }
+    });
+  });
+
   test('reads a bot from before it had all of its inputs', () {
     final ids = [...cards]..sort();
     final layout = NetworkLayout(ids.length);
