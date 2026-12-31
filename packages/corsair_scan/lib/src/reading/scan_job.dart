@@ -1,11 +1,12 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_vision/corsair_vision.dart';
 
 /// All that another thread needs to read the deck in a picture. It has only
-/// texts, numbers, and bytes, which every kind of thread can send.
+/// texts, numbers, and bytes, because everything goes there as text.
 class const ScanJob({
   /// The size of the picture, and four bytes for each pixel.
   required final int width,
@@ -21,6 +22,41 @@ class const ScanJob({
   /// What [CardPrints.toBytes] wrote, or `null` without pictures of cards.
   required final Uint8List? prints,
 }) {
+  /// Reads what [toPieces] wrote.
+  factory ScanJob.fromText(String text) {
+    final [head, rgba, prints] = text.split('\n');
+    final json = jsonDecode(head) as Map<String, Object?>;
+    return ScanJob(
+      width: json['width']! as int,
+      height: json['height']! as int,
+      rgba: base64Decode(rgba),
+      cards: json['cards']! as String,
+      deckSize: json['deckSize'] as int?,
+      prints: prints.isEmpty ? null : base64Decode(prints),
+    );
+  }
+
+  /// This as text. A picture is large, so each piece is only made when somebody
+  /// asks for it.
+  Iterable<String> toPieces() sync* {
+    yield jsonEncode({
+      'width': width,
+      'height': height,
+      'cards': cards,
+      'deckSize': deckSize,
+    });
+    for (final bytes in [rgba, prints ?? Uint8List(0)]) {
+      yield '\n';
+      // Three bytes are four letters, so the pieces fit together.
+      const length = 3 << 15;
+      for (var i = 0; i < bytes.length; i += length) {
+        yield base64Encode(
+          Uint8List.sublistView(bytes, i, min(i + length, bytes.length)),
+        );
+      }
+    }
+  }
+
   /// Reads the deck. This takes a few seconds.
   List<ReadCard> run() => DeckReader(
     cards: [
@@ -63,9 +99,12 @@ class const ScanJob({
   ]);
 }
 
-/// A [ScanJob] that somebody works on. Whoever does not need it any more stops
-/// it.
-typedef RunningScan = ({Future<List<ReadCard>> cards, void Function() stop});
-
-/// Starts a [ScanJob] on another thread, so that the app stays free.
-typedef StartScan = RunningScan Function(ScanJob job);
+/// Starts with a [ScanJob] and answers the only question with each card.
+void Function(Map<String, Object?> question) readPicture(
+  String job,
+  void Function(Map<String, Object?> json) answer,
+) => (_) {
+  for (final card in ScanJob.fromText(job).run()) {
+    answer(card.toJson());
+  }
+};

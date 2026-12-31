@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_vision/corsair_vision.dart';
 import 'package:flutter/widgets.dart';
@@ -123,11 +124,11 @@ class _CardChooserDialogState extends State<_CardChooserDialog> {
         ],
       ),
       actions: [
-        scanButton(
-          'corsair_scan_chooser_cancel',
-          'Cancel',
-          RealmButton.quiet,
-          () => Navigator.of(context).pop(),
+        NamedButton(
+          name: 'corsair_scan_chooser_cancel',
+          label: 'Cancel',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
         ),
       ],
     );

@@ -8,6 +8,7 @@ import 'package:realm_protocol/realm_protocol.dart';
 
 import '../reading/open_picture.dart';
 import '../reading/scan_job.dart';
+import '../reading/start_scan.dart';
 import '../repositories/card_print_repository.dart';
 import '../scanned_deck.dart';
 import 'scan_state.dart';

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,9 +13,7 @@ import '../cubit/scan_cubit.dart';
 import '../cubit/scan_state.dart';
 import '../reading/pasted_pictures.dart'
     if (dart.library.js_interop) '../reading/pasted_pictures_web.dart';
-import '../reading/scan_job.dart';
-import '../reading/start_scan.dart'
-    if (dart.library.js_interop) '../reading/start_scan_web.dart';
+import '../reading/start_scan.dart';
 import '../repositories/card_print_repository.dart';
 import '../scanned_deck.dart';
 import 'card_chooser_dialog.dart';
@@ -85,11 +84,11 @@ class _DeckScanDialogState extends State<_DeckScanDialog> {
       ScanWaiting(:final problem) => _dialog(
         _Waiting(problem: problem),
         cancel: 'Cancel',
-        action: scanButton(
-          'corsair_scan_pick',
-          'Choose a Picture',
-          RealmButton.new,
-          _pick,
+        action: NamedButton(
+          name: 'corsair_scan_pick',
+          label: 'Choose a Picture',
+          kind: RealmButton.new,
+          onPressed: _pick,
           icon: RealmIcons.image,
         ),
       ),
@@ -112,11 +111,11 @@ class _DeckScanDialogState extends State<_DeckScanDialog> {
         fillsWidth: true,
         content: content,
         actions: [
-          scanButton(
-            'corsair_scan_cancel',
-            cancel,
-            RealmButton.quiet,
-            () => Navigator.of(context).pop(),
+          NamedButton(
+            name: 'corsair_scan_cancel',
+            label: cancel,
+            kind: RealmButton.quiet,
+            onPressed: () => Navigator.of(context).pop(),
           ),
           ?action,
         ],
@@ -318,23 +317,23 @@ class const _ReadyDialog({
               ],
             ),
       actions: [
-        scanButton(
-          'corsair_scan_cancel',
-          'Cancel',
-          RealmButton.quiet,
-          () => Navigator.of(context).pop(),
+        NamedButton(
+          name: 'corsair_scan_cancel',
+          label: 'Cancel',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        scanButton(
-          'corsair_scan_again',
-          'Another Picture',
-          RealmButton.quiet,
-          cubit.startOver,
+        NamedButton(
+          name: 'corsair_scan_again',
+          label: 'Another Picture',
+          kind: RealmButton.quiet,
+          onPressed: cubit.startOver,
         ),
-        scanButton(
-          'corsair_scan_use',
-          'Use This Deck',
-          RealmButton.new,
-          switch (deck.toDeckList(cubit.catalog)) {
+        NamedButton(
+          name: 'corsair_scan_use',
+          label: 'Use This Deck',
+          kind: RealmButton.new,
+          onPressed: switch (deck.toDeckList(cubit.catalog)) {
             final deck? => () => Navigator.of(context).pop(deck),
             null => null,
           },
@@ -397,11 +396,11 @@ class const _Cards({
                   width: width,
                   child:
                       leader ??
-                      scanButton(
-                        'corsair_scan_choose_leader',
-                        'Choose the $leaderName',
-                        RealmButton.new,
-                        onChooseLeader,
+                      NamedButton(
+                        name: 'corsair_scan_choose_leader',
+                        label: 'Choose the $leaderName',
+                        kind: RealmButton.new,
+                        onPressed: onChooseLeader,
                         icon: RealmIcons.user,
                       ),
                 ),
@@ -411,11 +410,10 @@ class const _Cards({
             );
           },
         ),
-        scanButton(
-          'corsair_scan_add',
-          'Add a Missing Card',
-          RealmButton.outline,
-          onAdd,
+        NamedButton(
+          name: 'corsair_scan_add',
+          label: 'Add a Missing Card',
+          onPressed: onAdd,
           icon: RealmIcons.add,
         ),
       ],
@@ -565,11 +563,11 @@ class const _CardTile({
         onChange,
       ),
       if (card.isUnclear)
-        scanButton(
-          'corsair_scan_confirm_$name',
-          'It Is Right',
-          RealmButton.quiet,
-          onConfirm,
+        NamedButton(
+          name: 'corsair_scan_confirm_$name',
+          label: 'It Is Right',
+          kind: RealmButton.quiet,
+          onPressed: onConfirm,
         ),
     ],
   );

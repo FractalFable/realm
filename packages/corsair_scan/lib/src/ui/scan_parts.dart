@@ -136,26 +136,3 @@ class const _PicturePainter({
       marked != old.marked ||
       color != old.color;
 }
-
-/// A button whose [name] is its key and its identifier.
-Widget scanButton(
-  String name,
-  String label,
-  RealmButton Function({
-    required VoidCallback? onPressed,
-    required Widget child,
-    Key? key,
-    Widget? icon,
-  })
-  kind,
-  VoidCallback? onPressed, {
-  IconData? icon,
-}) => Semantics(
-  identifier: name,
-  child: kind(
-    key: ValueKey(name),
-    onPressed: onPressed,
-    icon: icon == null ? null : Icon(icon),
-    child: Text(label),
-  ),
-);

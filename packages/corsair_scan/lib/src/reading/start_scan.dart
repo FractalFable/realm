@@ -1,59 +1,27 @@
-import 'dart:async';
-import 'dart:isolate';
-
 import 'package:corsair_vision/corsair_vision.dart';
+import 'package:realm_web_worker/background.dart';
 
 import 'scan_job.dart';
 
-/// Reads a picture in an isolate. See [StartScan].
+/// A [ScanJob] that somebody works on. Whoever does not need it any more stops
+/// it, and then `cards` fails.
+typedef RunningScan = ({Future<List<ReadCard>> cards, void Function() stop});
+
+/// Starts a [ScanJob] beside the app, so that the app can draw meanwhile.
+typedef StartScan = RunningScan Function(ScanJob job);
+
+/// Reads a picture on a thread of its own. See [StartScan].
 RunningScan startScan(ScanJob job) {
-  final messages = ReceivePort();
-  final cards = Completer<List<ReadCard>>();
-  Isolate? isolate;
-  var isStopped = false;
-
-  void stop() {
-    isStopped = true;
-    messages.close();
-    isolate?.kill(priority: Isolate.immediate);
-  }
-
-  messages.listen((message) {
-    switch (message) {
-      case final List<ReadCard> read:
-        cards.complete(read);
-      case final String error:
-        cards.completeError(StateError(error));
-      default:
-        cards.completeError(StateError('Its isolate ended.'));
-    }
-    stop();
-  });
-  Future<void> start() async {
-    try {
-      final spawned = await Isolate.spawn(
-        _run,
-        (messages.sendPort, job),
-        onExit: messages.sendPort,
-        debugName: 'scan',
-      );
-      isolate = spawned;
-      if (isStopped) spawned.kill(priority: Isolate.immediate);
-    } on Object catch (error) {
-      if (!cards.isCompleted) cards.completeError(StateError('$error'));
-      stop();
-    }
-  }
-
-  unawaited(start());
-  return (cards: cards.future, stop: stop);
-}
-
-void _run((SendPort, ScanJob) start) {
-  final (app, job) = start;
-  try {
-    app.send(job.run());
-  } on Object catch (error, trace) {
-    app.send('$error\n$trace');
-  }
+  final thread = openBackground(
+    readPicture,
+    script: 'packages/corsair_scan/assets/scan_worker.js',
+    start: job.toPieces(),
+  );
+  return (
+    cards: thread
+        .ask(const <String, Object?>{}, isLast: true)
+        .map(ReadCard.fromJson)
+        .toList(),
+    stop: thread.close,
+  );
 }
