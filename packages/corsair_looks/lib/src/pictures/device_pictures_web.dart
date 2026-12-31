@@ -4,49 +4,19 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show Offset, Rect, Size;
+import 'package:realm_client/realm_client.dart';
 import 'package:web/web.dart';
 
 import '../look/player_look.dart';
 import 'picture_files.dart';
 
+/// Larger than any photo.
+const _maxBytes = 100 * 1024 * 1024;
+
 /// Asks the player for a picture. Gives `null` if they choose none.
-Future<PictureFile?> pickPicture() {
-  final input = HTMLInputElement()
-    ..type = 'file'
-    ..accept = 'image/*'
-    ..hidden = true.toJS;
-  final chosen = Completer<PictureFile?>();
-  void finish(FutureOr<PictureFile?> file) {
-    if (!chosen.isCompleted) {
-      chosen.complete(file);
-    }
-    input.remove();
-  }
-
-  input
-    ..onChange.listen(
-      (_) => finish(switch (input.files?.item(0)) {
-        null => null,
-        final file => _read(file),
-      }),
-    )
-    ..addEventListener('cancel', ((Event _) => finish(null)).toJS);
-  // Safari on an iPhone answers only for one that is on the page.
-  document.body!.append(input);
-  input.click();
-  return chosen.future;
-}
-
-Future<PictureFile> _read(File file) async {
-  Uint8List? bytes;
-  try {
-    bytes = (await file.arrayBuffer().toDart).toDart.asUint8List();
-    // The browser throws its own types, such as for a file that is gone.
-    // ignore: avoid_catches_without_on_clauses
-  } catch (_) {
-    bytes = null;
-  }
-  return PictureFile(name: file.name, bytes: bytes);
+Future<PictureFile?> pickPicture() async {
+  final file = await pickFile(accept: 'image/*', maxBytes: _maxBytes);
+  return file == null ? null : PictureFile(name: file.path, bytes: file.bytes);
 }
 
 /// [bytes] as a JPEG file that is as small as [kind] asks for.
