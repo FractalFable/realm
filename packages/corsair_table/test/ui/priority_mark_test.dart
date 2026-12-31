@@ -213,6 +213,7 @@ void main() {
     for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 100));
       expect(painter(tester).beat!.value, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
     }
   });
 
