@@ -130,6 +130,8 @@ abstract final class RealmIcons {
   static const feather = IconData(0xe9c0, fontFamily: _o, fontPackage: _p);
   static const fileArrowUp = IconData(0xe61e, fontFamily: _o, fontPackage: _p);
   static const filePlus = IconData(0xe236, fontFamily: _o, fontPackage: _p);
+  static const flag = IconData(0xe244, fontFamily: _o, fontPackage: _p);
+  static const flagFilled = IconData(0xe244, fontFamily: _f, fontPackage: _p);
   static const flagPennant = IconData(0xecf0, fontFamily: _o, fontPackage: _p);
   static const flask = IconData(0xe79e, fontFamily: _o, fontPackage: _p);
   static const folderOpen = IconData(0xe256, fontFamily: _o, fontPackage: _p);

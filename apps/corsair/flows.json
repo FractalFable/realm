@@ -739,6 +739,39 @@
       ]
     },
     {
+      "name": "flag_in_replay",
+      "args": [
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_concede",
+        "--tap",
+        "corsair_concede_confirm",
+        "--tap",
+        "corsair_match_end_close",
+        "--tap",
+        "corsair_watch_local_replay",
+        "--tap",
+        "corsair_replay_flag",
+        "--tap",
+        "corsair_replay_flag",
+        "--tap",
+        "corsair_flag_wait",
+        "--type",
+        "corsair_flag_note=Look here",
+        "--tap",
+        "corsair_flag_save",
+        "--tap",
+        "corsair_replay_flags",
+        "--tap",
+        "corsair_flags_0",
+        "--expect",
+        "Look here"
+      ]
+    },
+    {
       "name": "play_from_replay",
       "args": [
         "--tap",

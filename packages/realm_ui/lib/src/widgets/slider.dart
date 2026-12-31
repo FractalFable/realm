@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../icons/realm_icons.dart';
 import '../theme/leaf.dart';
 import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
@@ -16,6 +17,7 @@ class RealmSlider extends StatelessWidget {
     required this.max,
     required this.onChanged,
     super.key,
+    this.marks = const [],
   });
 
   /// What the number is, for screen readers.
@@ -30,7 +32,15 @@ class RealmSlider extends StatelessWidget {
   /// Gets the new number. It is `null` while nobody can change it.
   final ValueChanged<int>? onChanged;
 
+  /// Numbers with a small flag above the line. A tap on a flag chooses its
+  /// number exactly, also where the numbers are closer than a finger is wide.
+  final Iterable<int> marks;
+
   static const double _thumb = 24;
+  static const double _flag = 20;
+
+  /// Where a flag is, and how far beside its pole a tap still means it.
+  static const double _flagReach = 12;
 
   void _set(int next) {
     final number = next.clamp(0, max);
@@ -82,12 +92,24 @@ class RealmSlider extends StatelessWidget {
             final room = width - _thumb;
             void follow(Offset finger) =>
                 _set(((finger.dx - _thumb / 2) / room * max).round());
+            double placeOf(int number) =>
+                _thumb / 2 + room * (max == 0 ? 0 : number / max);
+            void tap(Offset finger) {
+              double distance(int mark) => (placeOf(mark) - finger.dx).abs();
+              final near = [
+                if (finger.dy <= _flag)
+                  for (final mark in marks)
+                    if (distance(mark) <= _flagReach) mark,
+              ]..sort((a, b) => distance(a).compareTo(distance(b)));
+              near.isEmpty ? follow(finger) : _set(near.first);
+            }
+
             return GestureDetector(
               behavior: .opaque,
               excludeFromSemantics: true,
               // Not when the finger comes down, because it may scroll the page.
               onTapUp: isEnabled
-                  ? (details) => follow(details.localPosition)
+                  ? (details) => tap(details.localPosition)
                   : null,
               onHorizontalDragStart: isEnabled
                   ? (details) => follow(details.localPosition)
@@ -125,6 +147,17 @@ class RealmSlider extends StatelessWidget {
                               ),
                       ),
                     ),
+                    for (final mark in marks)
+                      Positioned(
+                        // The pole of the picture is not at its edge.
+                        left: placeOf(mark) - _flag * 0.18,
+                        top: 0,
+                        child: Icon(
+                          RealmIcons.flagFilled,
+                          size: _flag,
+                          color: colors.ink,
+                        ),
+                      ),
                   ],
                 ),
               ),

@@ -46,6 +46,7 @@ import 'match_end_dialog.dart';
 import 'open_hand.dart';
 import 'priority_mark.dart';
 import 'reactions.dart';
+import 'replay_flags.dart';
 import 'report_problem_dialog.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
@@ -547,7 +548,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         const SingleActivator(LogicalKeyboardKey.keyL): _onActionLogShortcut,
         const SingleActivator(LogicalKeyboardKey.keyD, includeRepeats: false):
             _onDeckShortcut,
-        const SingleActivator(LogicalKeyboardKey.keyM): _onMarkShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyM, includeRepeats: false):
+            _onMarkShortcut,
         const SingleActivator(LogicalKeyboardKey.keyF, includeRepeats: false):
             _onWatchViewShortcut,
         const SingleActivator(LogicalKeyboardKey.escape): _onEscapeShortcut,
@@ -892,6 +894,19 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                         height: noteHeight,
                         child: AboveTableEffects(child: note),
                       ),
+                    // An error is in the column beside the table here.
+                    if (_flagNote(active) case final flagNote?)
+                      Positioned.fill(
+                        child: AboveTableEffects(
+                          child: Align(
+                            alignment: .topCenter,
+                            child: Padding(
+                              padding: const .all(8),
+                              child: ReplayFlagNote(note: flagNote),
+                            ),
+                          ),
+                        ),
+                      ),
                     if (floatsLog) Positioned.fill(child: _logWindow(edge)),
                   ],
                 ),
@@ -979,7 +994,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                     height: noteHeight,
                     child: AboveTableEffects(child: note),
                   ),
-                if (active.reconnecting || active.errorBanner != null)
+                if (active.reconnecting ||
+                    active.errorBanner != null ||
+                    _flagNote(active) != null)
                   Positioned.fill(
                     key: const ValueKey('corsair_table_notes'),
                     bottom: notesEnd,
@@ -1399,7 +1416,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
 
   void _onMarkShortcut() {
     if (_isTextInputFocused()) return;
-    markMoment(context, context.read<TableCubit>());
+    final cubit = context.read<TableCubit>();
+    if (widget.active.mode == .replay) {
+      unawaited(flagReplayStep(context, cubit));
+    } else {
+      markMoment(context, cubit);
+    }
   }
 
   void _onWatchViewShortcut() {
@@ -3768,6 +3790,9 @@ class _ReplayDock extends StatelessWidget {
                     value: step.clamp(0, total),
                     max: total,
                     onChanged: cubit.seekReplay,
+                    marks: [
+                      for (final flag in active.replayFlags.all) flag.step,
+                    ],
                   ),
                 ),
               Wrap(
@@ -3852,6 +3877,7 @@ class _ReplayDock extends StatelessWidget {
                           child: Text('${active.replaySpeed}x'),
                         ),
                       ),
+                      ReplayFlagButtons(active: active),
                       _WatchViewButton(isOn: false, onPressed: onWatchView),
                       if (active.replayRecord?.checkpoints.isNotEmpty ?? false)
                         Semantics(

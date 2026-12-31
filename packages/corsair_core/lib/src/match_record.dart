@@ -720,6 +720,11 @@ String cardsChecksum(CardCatalog catalog, Iterable<DeckList> decks) {
   return '$sum';
 }
 
+/// A short text that is the same for two copies of one replay, also if other
+/// checkpoints were set in them.
+String replayChecksum(ReplayRecord record) =>
+    '${_Checksum()..add(jsonEncode(record.withCheckpoints(const []).toJson()))}';
+
 /// The whole table in words, with hidden cards, and what each player could do.
 /// This makes a match log useful without the cards it was played with.
 Map<String, Object?> describeTable(CardCatalog catalog, GameState state) {

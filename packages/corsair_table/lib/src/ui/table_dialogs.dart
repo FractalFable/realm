@@ -555,7 +555,7 @@ Future<void> showShortcutsHelpDialog(
         ),
       ('D', 'Look through your deck'),
       ('L', 'Toggle Action Log'),
-      ('M', 'Set a checkpoint'),
+      ('M', 'Set a checkpoint, or a flag in a Replay'),
       ('Esc', 'Unselect, like a right-click or a click beside the cards'),
       ('← / →', 'Step Replay backward / forward'),
       ('Shift ← / →', 'Go to the turn before / after in a Replay'),

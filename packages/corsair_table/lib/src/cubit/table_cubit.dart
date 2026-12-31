@@ -14,9 +14,11 @@ import '../repositories/match_log_store.dart';
 import '../repositories/match_picture_repository.dart';
 import '../repositories/match_replay_repository.dart';
 import '../repositories/match_repository.dart';
+import '../repositories/replay_flag_store.dart';
 import '../ui/table_effects.dart' show timeToRead;
 import 'checkpoint.dart';
 import 'match_logger.dart';
+import 'replay_flags.dart';
 import 'table_state.dart';
 
 /// Maximum automated opponent actions stepped in a single turn sequence.
@@ -77,6 +79,8 @@ class TableCubit extends Cubit<TableState> {
   /// match log store keeps what [matchLog] gives, also of matches that are over.
   /// The match replay repository has the checkpoints and replays of online
   /// matches; without it, there are none.
+  /// The flag store keeps the flags of replays; without it, they go with the
+  /// replay.
   /// `appVersion` is the build of the app, for those logs. Tests can give
   /// another [engine].
   ///
@@ -91,6 +95,7 @@ class TableCubit extends Cubit<TableState> {
     this._matchReplays,
     this._localMatches,
     this._matchLogs,
+    this._flagStore,
     this._appVersion,
     this._openBotThinker,
     this._playerLooks,
@@ -118,6 +123,7 @@ class TableCubit extends Cubit<TableState> {
   final MatchReplayRepository? _matchReplays;
   final LocalMatchStore? _localMatches;
   final MatchLogStore? _matchLogs;
+  final ReplayFlagStore? _flagStore;
   final String? _appVersion;
   final OpenBotThinker? _openBotThinker;
   final PlayerLooks? _playerLooks;
@@ -202,6 +208,21 @@ class TableCubit extends Cubit<TableState> {
 
   /// The turn at each step of the replay, once somebody goes from turn to turn.
   List<int>? _replayTurns;
+
+  /// The flags of [_replay], also during a try from it. `null` if it was not
+  /// open yet, so that nobody has loaded them.
+  ReplayFlags? _replayFlags;
+
+  /// Whether [_replayTimer] is for the time that a flag holds the replay.
+  bool _isHeldByFlag = false;
+
+  /// The flag that said last how fast the replay plays, and what the player has
+  /// chosen where none does.
+  ReplayFlag? _speedFlag;
+  num _ownSpeed = 1;
+
+  /// How long a flag can hold a replay that then goes on by itself.
+  static const replayFlagWait = Duration(seconds: 3);
 
   /// See [checkpoints].
   List<Checkpoint> _checkpoints = const [];
@@ -616,6 +637,7 @@ class TableCubit extends Cubit<TableState> {
         initialStep: tried.step,
         openHands: _openHands && tried.viewer == .spectator,
         checkpoints: _checkpoints,
+        flags: _replayFlags,
       );
     }
   }
@@ -635,10 +657,12 @@ class TableCubit extends Cubit<TableState> {
     }
     final checkpoints = _checkpoints;
     final openHands = _openHands;
+    final flags = _replayFlags;
     _stopSessionTimers();
     _clearLocalMatch();
     _openHands = openHands;
     _checkpoints = checkpoints;
+    _replayFlags = flags;
     _replay = replay;
     _tried = tried;
     _localSeat = tried.viewer.seat ?? .p1;
@@ -1052,6 +1076,7 @@ class TableCubit extends Cubit<TableState> {
     int initialStep = 0,
     bool openHands = false,
     List<Checkpoint> checkpoints = const [],
+    ReplayFlags? flags,
   }) async {
     _stopSessionTimers();
     final generation = _reconnectGeneration;
@@ -1068,6 +1093,9 @@ class TableCubit extends Cubit<TableState> {
       case EngineOk(:final value):
         _replayGameState = value;
         _replay = replay;
+        _replayFlags = flags ?? _flagStore?.load(record) ?? .none;
+        _speedFlag = null;
+        _ownSpeed = 1;
         _openHands = openHands;
         if (replay.bots case (:final p1, :final p2)) {
           SoloBot bot(BotPlayer player) => SoloBot(
@@ -1092,6 +1120,8 @@ class TableCubit extends Cubit<TableState> {
             replayStep: clamped,
             replayTotalSteps: total,
             replayRecord: record,
+            replayFlags: _replayFlags ?? .none,
+            replaySpeed: _speedAt(clamped, 1),
             replayOwnSeat: replay.own,
             looks: replay.looks,
             lookPictures: replay.lookPictures,
@@ -1304,8 +1334,10 @@ class TableCubit extends Cubit<TableState> {
     }
     final next = replaySpeeds.indexOf(current.replaySpeed) + 1;
     final nextSpeed = replaySpeeds[next % replaySpeeds.length];
+    if (_speedFlag == null) _ownSpeed = nextSpeed;
     emit(current.copyWith(replaySpeed: nextSpeed));
-    if (current.replayPlaying) {
+    // A flag holds the replay for as long at each speed.
+    if (current.replayPlaying && !_isHeldByFlag) {
       _scheduleReplayTick(nextSpeed);
     }
   }
@@ -1349,6 +1381,7 @@ class TableCubit extends Cubit<TableState> {
               current.projectedState.viewer,
             ),
             replayStep: clamped,
+            replaySpeed: _speedAt(clamped, current.replaySpeed),
             replayTotalSteps: record.actions.length,
             replayPlaying:
                 !stopAutoPlay &&
@@ -1374,27 +1407,86 @@ class TableCubit extends Cubit<TableState> {
     _stopReplayTimer();
     final intervalMs = (replayStepInterval.inMilliseconds / speed).round();
     final interval = Duration(milliseconds: intervalMs < 1 ? 1 : intervalMs);
-    _replayTimer = Timer.periodic(interval, (_) {
-      if (isClosed) {
-        _stopReplayTimer();
-        return;
-      }
-      final current = state;
-      if (current is! TableActive ||
-          current.mode != .replay ||
-          !current.replayPlaying) {
-        _stopReplayTimer();
-        return;
-      }
-      final nextStep = (current.replayStep ?? 0) + 1;
-      final total = current.replayTotalSteps ?? 0;
-      if (nextStep >= total && !current.replayGoesOn) {
-        _applyReplaySeek(total, stopAutoPlay: true);
-        return;
-      }
-      _applyReplaySeek(nextStep, stopAutoPlay: false);
-    });
+    _replayTimer = Timer.periodic(interval, (_) => _playNextStep());
   }
+
+  /// The next step of auto-play, and what a flag there says.
+  void _playNextStep() {
+    final current = state;
+    if (isClosed ||
+        current is! TableActive ||
+        current.mode != .replay ||
+        !current.replayPlaying) {
+      _stopReplayTimer();
+      return;
+    }
+    final nextStep = (current.replayStep ?? 0) + 1;
+    final total = current.replayTotalSteps ?? 0;
+    if (nextStep >= total && !current.replayGoesOn) {
+      _applyReplaySeek(total, stopAutoPlay: true);
+      return;
+    }
+    final stop = _replayFlags?.at(nextStep)?.stop;
+    if (!_applyReplaySeek(nextStep, stopAutoPlay: stop == .pause)) return;
+    final speed = (state as TableActive).replaySpeed;
+    if (stop == .wait) {
+      _stopReplayTimer();
+      _isHeldByFlag = true;
+      _replayTimer = Timer(replayFlagWait, () {
+        _scheduleReplayTick((state as TableActive).replaySpeed);
+        _playNextStep();
+      });
+    } else if (stop != .pause && speed != current.replaySpeed) {
+      _scheduleReplayTick(speed);
+    }
+  }
+
+  /// Puts [flag] at its step of the replay that is open, instead of the one that
+  /// was there. Returns `false` if the device has no room to keep it, and it is
+  /// only there until the replay closes.
+  bool setReplayFlag(ReplayFlag flag) =>
+      _changeFlags((_replayFlags ?? .none).put(flag));
+
+  /// Removes the flag at [step], or all of them. Returns `false` if the device
+  /// still has them, because it cannot keep the change.
+  bool removeReplayFlags({int? step}) => _changeFlags(
+    step == null ? .none : (_replayFlags ?? .none).without(step),
+  );
+
+  bool _changeFlags(ReplayFlags flags) {
+    final current = state;
+    if (current is! TableActive || current.mode != .replay) return true;
+    _replayFlags = flags;
+    final speed = _speedAt(current.replayStep ?? 0, current.replaySpeed);
+    emit(current.copyWith(replayFlags: flags, replaySpeed: speed));
+    if (current.replayPlaying &&
+        !_isHeldByFlag &&
+        speed != current.replaySpeed) {
+      _scheduleReplayTick(speed);
+    }
+    // Nobody can open the match of two bots again.
+    return isWatchingBots ||
+        (_flagStore?.save(current.replayRecord!, flags) ?? true);
+  }
+
+  /// How fast the replay plays at [step], if it was [now] until then. What the
+  /// player chooses counts until the replay gets to another flag with a speed,
+  /// or back before the one that it has passed.
+  num _speedAt(int step, num now) {
+    final flag = _replayFlags?.speedAt(step);
+    final old = _speedFlag;
+    _speedFlag = flag;
+    return flag?.step == old?.step && flag?.speed == old?.speed
+        ? now
+        : flag?.speed ?? _ownSpeed;
+  }
+
+  /// The turn at [step] of the replay that is open.
+  int replayTurnAt(int step) => switch (state) {
+    TableActive(mode: .replay, :final replayRecord?) =>
+      (_replayTurns ??= _turnsOf(replayRecord))[step],
+    _ => 0,
+  };
 
   /// Shows an active replay as [viewer] sees it, or with both hands open.
   void setReplayViewer(ViewerRole viewer, {bool openHands = false}) {
@@ -2846,6 +2938,7 @@ class TableCubit extends Cubit<TableState> {
     _watched = null;
     _openHands = false;
     _replayTurns = null;
+    _replayFlags = null;
     _tried = null;
     _checkpoints = const [];
     _localSeat = .p1;
@@ -2906,6 +2999,7 @@ class TableCubit extends Cubit<TableState> {
   void _stopReplayTimer() {
     _replayTimer?.cancel();
     _replayTimer = null;
+    _isHeldByFlag = false;
   }
 
   /// Whether there is an online match to leave.

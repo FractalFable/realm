@@ -594,6 +594,7 @@ void main() {
         localMatches: LocalMatchStore(storage),
         modeMatches: [LocalMatchStore(storage, slot: 'learning')],
         matchLogs: MatchLogStore(storage),
+        replayFlags: ReplayFlagStore(storage),
         cardLists: SyncedCardListRepository(
           remote: FakeCardLists(),
           storage: storage,
@@ -608,6 +609,7 @@ void main() {
           ..write('local_match.learning.soloBot', '{}')
           ..write('match_logs', '{"a": 2}')
           ..write('match_log.a', '{}')
+          ..write('replay_flags', '{}')
           ..write('card_lists.account', '{}');
       }
 
