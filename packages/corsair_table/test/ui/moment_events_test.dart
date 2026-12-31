@@ -103,6 +103,28 @@ void main() {
     }
   });
 
+  test('it is known which card did it, also of a knockout by itself', () {
+    var knockOuts = 0;
+    for (final viewer in PlayerSeat.values) {
+      for (final (before, after, all) in steps(viewer)) {
+        for (final TableMoment(:moment, :by, :card, :hits, :seat) in all) {
+          if (moment == .effect) expect(by, isNotNull);
+          if (moment != .effect && moment != .event) continue;
+          if (!hits.any((hit) => hit.isKnockedOut)) continue;
+          final alone = momentsIn(
+            before,
+            after,
+            styleOf: (moment) => moment == .knockOut ? .power : .plain,
+          ).single;
+          expect(alone.by?.instanceId, (by ?? card)!.instanceId);
+          expect(alone.seat, seat);
+          knockOuts++;
+        }
+      }
+    }
+    expect(knockOuts, isPositive);
+  });
+
   test('a change is told as it is, and only if a card did it', () {
     var told = 0;
     for (final viewer in PlayerSeat.values) {

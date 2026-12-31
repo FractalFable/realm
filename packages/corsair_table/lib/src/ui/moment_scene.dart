@@ -3,8 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../look/moment_look.dart';
+import '../look/power.dart';
 import 'edge_shapes.dart';
 import 'moment_pen.dart';
+import 'power_tricks.dart';
+
+part 'moment_powers.dart';
 
 /// A card in a [MomentScene], and where it lies.
 class const MomentCard({
@@ -64,6 +68,9 @@ class const MomentScene({
   /// The Energy that [card] gets.
   final List<CardDrawing> energy = const [],
 
+  /// What does it in the style [MomentStyle.power].
+  final Power power = .fire,
+
   /// Whether the side at the bottom does it.
   final bool isMine = true,
 }) {
@@ -93,6 +100,13 @@ class const MomentScene({
     (.energy, .quiet) => 300,
     (.energy, .slam) => 170,
     (.energy, .comic) => 260,
+    (.play, .power) => 700,
+    (.effect, .power) => 470,
+    (.event, .power) => 840,
+    (.counter, .power) => 420,
+    (.energy, .power) => 330,
+    // The power has to get there.
+    (.knockOut || .life, .power) => from == null ? 0 : 320,
     (.knockOut || .life, _) => 0,
   };
 
@@ -102,9 +116,10 @@ class const MomentScene({
     .quiet => 700,
     .slam => 720,
     .comic => 1050,
+    .power => 1000,
   };
 
-  int get _afterHit {
+  int get _after {
     if (targets.isEmpty) return 0;
     final longest = targets
         .map(
@@ -134,28 +149,34 @@ class const MomentScene({
         .quiet => 640,
         .slam => 760,
         .comic => 900,
+        .power => 950,
       },
-      .effect => math.max(style == .comic ? 620 : 520, hit + _afterHit),
-      .event => math.max(1000, hit + _afterHit),
-      .knockOut => _afterHit,
-      .counter => style == .comic ? 1000 : 820,
+      .effect => math.max(style == .comic ? 620 : 520, hit + _after),
+      .event => math.max(1000, hit + _after),
+      .knockOut => hit + _after,
+      .counter => switch (style) {
+        .comic => 1000,
+        .power => 950,
+        _ => 820,
+      },
       .block => switch (style) {
         .plain => 240,
         .quiet => 520,
         .slam => 820,
-        .comic => 950,
+        .comic || .power => 950,
       },
       .life => switch (style) {
         .plain => 480,
         .quiet => 520,
         .slam => 420,
         .comic => 900,
+        .power => hit + 460,
       },
       .energy => switch (style) {
         .plain => 560,
         .quiet => 640 + _later(energy.length),
         .slam => 740 + _later(energy.length),
-        .comic => 900,
+        .comic || .power => 900,
       },
     },
   );
@@ -169,6 +190,7 @@ class const MomentScene({
     milliseconds: moment == .life
         ? switch (style) {
             .comic => 420,
+            .power => hit + 180,
             _ => 80,
           }
         : duration.inMilliseconds * 7 ~/ 10,
@@ -275,6 +297,8 @@ class const _Play(
         _effect();
       case .event:
         _event();
+      case .knockOut when _style == .power:
+        _powerKnockOut();
       case .knockOut:
         for (final (i, target) in scene.targets.indexed) {
           _leave(target, math.max(0, t - i * MomentScene._between));
@@ -372,6 +396,8 @@ class const _Play(
           _part(220, 340, _back) * (1 - gone),
           turn: -0.14,
         );
+      case .power:
+        _powerPlay();
     }
   }
 
@@ -516,6 +542,8 @@ class const _Play(
             then._part(200, 340, _back) * (1 - then._part(860, 1050)),
             color: InkColors.red,
           );
+      case .power:
+        _powerLeave(target, since);
     }
   }
 
@@ -589,6 +617,8 @@ class const _Play(
           _part(110, 230, _back) * (1 - gone),
           color: InkColors.yellow,
         );
+      case .power:
+        _powerEffect(source);
     }
   }
 
@@ -656,6 +686,8 @@ class const _Play(
           _part(120, 250, _back) * (1 - _part(740, 840)),
           color: InkColors.yellow,
         );
+      case .power:
+        _powerEvent();
     }
   }
 
@@ -785,6 +817,8 @@ class const _Play(
             _part(_hit, _hit + 130, _back) * (1 - gone),
           );
         }
+      case .power:
+        _powerCounter();
     }
   }
 
@@ -835,6 +869,8 @@ class const _Play(
           68,
           _part(150, 280, _back) * (1 - gone),
         );
+      case .power:
+        _powerBlock();
     }
   }
 
@@ -880,6 +916,8 @@ class const _Play(
           84,
           _part(50, 180, _back) * (1 - gone),
         );
+      case .power:
+        _powerLife();
     }
   }
 
@@ -961,6 +999,8 @@ class const _Play(
           68,
           _part(_hit, _hit + 130, _back) * (1 - gone),
         );
+      case .power:
+        _powerEnergy();
     }
   }
 }

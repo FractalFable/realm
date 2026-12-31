@@ -38,4 +38,7 @@ enum MomentStyle(final String label, final String about) {
 
   /// A panel of a manga, with lines and large words.
   comic('Comic', 'A manga panel with lines and large words.'),
+
+  /// Fire, ice, or another power of the card does it.
+  power('Power', 'Fire, ice, lightning and 16 more do it.'),
 }
