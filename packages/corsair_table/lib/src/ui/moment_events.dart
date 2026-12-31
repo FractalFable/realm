@@ -272,7 +272,8 @@ class _Reader(
       final card = move.card;
       if (card == null ||
           move.to != TablePlace.card(card.instanceId) ||
-          _cardOf(before, card.instanceId) != null ||
+          _cardOf(before, card.instanceId) != null &&
+              move.from != const TablePlace.middle() ||
           _cardOf(after, card.instanceId) == null) {
         continue;
       }
@@ -308,7 +309,10 @@ class _Reader(
     for (final seat in PlayerSeat.values) {
       for (final card in before.cardsInPlay(seat)) {
         final id = card.instanceId;
-        if (_told.contains(id)) continue;
+        // Nobody has seen how it was.
+        if (_told.contains(id) || before.boardOf(seat).unplaced.contains(id)) {
+          continue;
+        }
         final now = _cardOf(after, id);
         if (now == null) {
           final move = _leaving(id);

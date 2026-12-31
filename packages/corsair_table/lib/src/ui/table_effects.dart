@@ -55,6 +55,10 @@ extension type const TablePlace._(String id) {
   /// The picture of [new energy], where there is one.
   new energyArt(PlayerSeat seat) : id = 'energyArt:${seat.name}';
 
+  /// The middle between the boards, as large as a card. From there comes a
+  /// Character for which its player has just chosen a place.
+  const new middle() : id = 'middle';
+
   /// Both boards together, as much of them as can be seen.
   const new boards() : id = 'boards';
 
@@ -313,7 +317,7 @@ EnergyMoved? _energyBetween(
 List<CardInstance> _inPlay(ProjectedPlayerBoard board) => [
   board.leader,
   ?board.stage,
-  ...board.characters,
+  ...board.laidCharacters,
 ];
 
 Iterable<TableEffect> _movesOf(
@@ -331,6 +335,7 @@ Iterable<TableEffect> _movesOf(
   // Cards that left a hidden hand.
   var played = 0;
   TablePlace origin(String id) {
+    if (before.unplaced.contains(id)) return const .middle();
     if (wasInPlay.containsKey(id) || wasInHand.contains(id)) return .card(id);
     if (wasTrash.contains(id)) return .trash(seat);
     if (lives.take(id)) return .life(seat);
@@ -389,6 +394,7 @@ Iterable<TableEffect> _movesOf(
     for (final card in [
       ...after.trash,
       ..._inPlay(after),
+      ...after.characters,
       ...?after.visibleHand,
     ])
       card.instanceId,
@@ -418,6 +424,10 @@ Iterable<TableEffect> _movesOf(
     );
   }
 
+  for (final id in after.unplaced) {
+    // It has left where it was, and is seen to move once it has a place.
+    if (!before.unplaced.contains(id)) origin(id);
+  }
   for (final card in _inPlay(after)) {
     final id = card.instanceId;
     final earlier = wasInPlay[id];
@@ -427,7 +437,7 @@ Iterable<TableEffect> _movesOf(
         from: origin(id),
         to: .card(id),
         card: card,
-        turnsUp: !wasInHand.contains(id),
+        turnsUp: !wasInHand.contains(id) && !before.unplaced.contains(id),
       );
     } else if (card.attachedEnergy > earlier.attachedEnergy) {
       yield EnergyAttached(seat: seat, to: .card(id));
@@ -622,6 +632,18 @@ class _TableEffectsState extends State<TableEffects> {
   }
 
   Rect? _rectOf(TablePlace place) {
+    if (place == const TablePlace.middle()) {
+      final boards = _rectOf(const .boards());
+      final leader = widget.active.bottomBoard.leader.instanceId;
+      final card = _rectOf(.card(leader));
+      return boards == null || card == null
+          ? null
+          : Rect.fromCenter(
+              center: boards.center,
+              width: card.width,
+              height: card.height,
+            );
+    }
     final box = _anchors[place]?.context.findRenderObject();
     final table = context.findRenderObject();
     if (box is! RenderBox ||

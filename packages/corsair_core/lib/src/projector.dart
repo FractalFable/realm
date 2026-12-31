@@ -92,9 +92,11 @@ class ProjectedPlayerBoard implements BoardView {
     required List<ProjectedLifeSlot> life,
     this.stage,
     List<int>? characterSpots,
+    List<String> unplaced = const [],
     List<CardInstance>? visibleHand,
   }) : characters = List.unmodifiable(characters),
        characterSpots = spotsOrFirst(characters.length, characterSpots),
+       unplaced = List.unmodifiable(unplaced),
        trash = List.unmodifiable(trash),
        life = List.unmodifiable(life),
        visibleHand = visibleHand == null
@@ -114,6 +116,7 @@ class ProjectedPlayerBoard implements BoardView {
       ],
       // An older server does not say it.
       characterSpots: (json['characterSpots'] as List<Object?>?)?.cast<int>(),
+      unplaced: (json['unplaced'] as List<Object?>? ?? const []).cast(),
       stage: rawStage == null
           ? null
           : CardInstance.fromJson(_castMap(rawStage)),
@@ -153,6 +156,24 @@ class ProjectedPlayerBoard implements BoardView {
 
   @override
   final List<int> characterSpots;
+
+  /// Those of [characters] whose player has not chosen a spot for them yet. They
+  /// are in play, but a table shows them only once they have one.
+  final List<String> unplaced;
+
+  /// The [characters] that lie on the table.
+  late final List<CardInstance> laidCharacters = unplaced.isEmpty
+      ? characters
+      : [
+          for (final card in characters)
+            if (!unplaced.contains(card.instanceId)) card,
+        ];
+
+  /// The one of [laidCharacters] on [spot], if there is one.
+  CardInstance? laidOn(int spot) => switch (characterOn(spot)) {
+    final card? when !unplaced.contains(card.instanceId) => card,
+    _ => null,
+  };
 
   /// Optional Stage card currently in play.
   @override
@@ -197,6 +218,7 @@ class ProjectedPlayerBoard implements BoardView {
       leader: given(leader),
       characters: [for (final card in characters) given(card)],
       characterSpots: characterSpots,
+      unplaced: unplaced,
       stage: stage,
       activeEnergy: activeEnergy - amount,
       restedEnergy: restedEnergy,
@@ -224,6 +246,7 @@ class ProjectedPlayerBoard implements BoardView {
     'leader': leader.toJson(),
     'characters': [for (final c in characters) c.toJson()],
     'characterSpots': characterSpots,
+    if (unplaced.isNotEmpty) 'unplaced': unplaced,
     if (stage != null) 'stage': stage!.toJson(),
     'activeEnergy': activeEnergy,
     'restedEnergy': restedEnergy,
@@ -742,8 +765,8 @@ ProjectedGameState projectGameState(
   phase: state.phase,
   turnPhaseId: state.turnPoint?.id,
   viewer: viewer,
-  p1: _projectBoard(state.p1, openHands ? .p1 : viewer),
-  p2: _projectBoard(state.p2, openHands ? .p2 : viewer),
+  p1: _projectBoard(state, .p1, openHands ? .p1 : viewer),
+  p2: _projectBoard(state, .p2, openHands ? .p2 : viewer),
   battle: state.battle?.projected,
   powerModifiers: state.powerModifiers,
   costModifiers: state.costModifiers,
@@ -804,31 +827,62 @@ List<ProjectedPendingTrigger> _projectPendingTriggers(GameState state) {
   ];
 }
 
-ProjectedPlayerBoard _projectBoard(PlayerBoardState board, ViewerRole viewer) =>
-    ProjectedPlayerBoard(
-      seat: board.seat,
-      leader: board.leader,
-      characters: board.characters,
-      characterSpots: board.characterSpots,
-      stage: board.stage,
-      activeEnergy: board.activeEnergy,
-      restedEnergy: board.restedEnergy,
-      energyDeck: board.energyDeck,
-      trash: board.trash,
-      deckCount: board.deck.length,
-      handCount: board.hand.length,
-      life: [
-        for (var i = 0; i < board.life.length; i++)
-          ProjectedLifeSlot(
-            instanceId: board.life[i].faceUp
-                ? board.life[i].instanceId
-                : '${board.seat.name}_life_$i',
-            faceUp: board.life[i].faceUp,
-            cardId: board.life[i].faceUp ? board.life[i].cardId : null,
-          ),
-      ],
-      visibleHand: viewer.seat == board.seat ? board.hand : null,
-    );
+/// The Characters whose player still has to choose a spot. If a question before
+/// that is about one of them, it has to be seen.
+Set<String> _unplacedIn(GameState state) {
+  final prompt = state.pendingPrompt;
+  final isAsked = asksForSpot(prompt);
+  if (state.unplaced.isEmpty && !isAsked) return const {};
+  return {
+    ...state.unplaced,
+    if (prompt case ChooseOptionPrompt(:final targetId?, spots: _?)) targetId,
+  }.difference({
+    if (!isAsked)
+      ...switch (prompt) {
+        SelectTargetsPrompt(:final candidateInstanceIds) =>
+          candidateInstanceIds,
+        ChooseOptionPrompt(:final targetId?) => [targetId],
+        _ => const <String>[],
+      },
+  });
+}
+
+ProjectedPlayerBoard _projectBoard(
+  GameState state,
+  PlayerSeat seat,
+  ViewerRole viewer,
+) {
+  final board = state.boardOf(seat);
+  final unplaced = _unplacedIn(state);
+  return ProjectedPlayerBoard(
+    seat: board.seat,
+    leader: board.leader,
+    characters: board.characters,
+    characterSpots: board.characterSpots,
+    unplaced: [
+      for (final card in board.characters)
+        if (unplaced.contains(card.instanceId)) card.instanceId,
+    ],
+    stage: board.stage,
+    activeEnergy: board.activeEnergy,
+    restedEnergy: board.restedEnergy,
+    energyDeck: board.energyDeck,
+    trash: board.trash,
+    deckCount: board.deck.length,
+    handCount: board.hand.length,
+    life: [
+      for (var i = 0; i < board.life.length; i++)
+        ProjectedLifeSlot(
+          instanceId: board.life[i].faceUp
+              ? board.life[i].instanceId
+              : '${board.seat.name}_life_$i',
+          faceUp: board.life[i].faceUp,
+          cardId: board.life[i].faceUp ? board.life[i].cardId : null,
+        ),
+    ],
+    visibleHand: viewer.seat == board.seat ? board.hand : null,
+  );
+}
 
 /// Whether the choice for [effect] tells which cards are in a hand.
 bool _choosesFromHand(EffectStep effect) => switch (effect) {
