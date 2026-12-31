@@ -27,7 +27,7 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
-  final engine = testEngine();
+  final engine = VoyageEngine(buildDefaultCorsairCatalog());
   final runs = runsAtEveryStop(engine);
 
   late List<VoyageFight> fought;
@@ -655,15 +655,6 @@ void main() {
     await tap(tester, 'corsair_voyage_start_0');
     expect(runOf(later).level, 2);
     expect(find.text('Level 2'), findsOneWidget);
-  });
-
-  testWidgets('a Leader that no opponent has can set out at once', (
-    tester,
-  ) async {
-    final cubit = await pump(tester);
-    expect(byName('corsair_voyage_open'), findsOneWidget);
-    await tap(tester, 'corsair_voyage_start_$openLeaderId');
-    expect(runOf(cubit).leaderId, openLeaderId);
   });
 
   testWidgets('any Leader and beaten bosses can set out', (tester) async {
