@@ -296,6 +296,8 @@ void main() {
       endsWith("Trash to the bottom of P1's deck."),
       endsWith("Trash to the top of P1's deck."),
     ]);
+    // Nothing shows to which end of an empty deck they went.
+    expect(lines([a, b, c]), [endsWith("Trash to P1's deck.")]);
     // One in the middle is at neither end.
     expect(lines([a, deck.first, b, ...deck.skip(1), c]), [
       endsWith("Trash to the top of P1's deck."),

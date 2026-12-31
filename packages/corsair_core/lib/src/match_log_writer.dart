@@ -122,8 +122,9 @@ class const MatchLogWriter(final CardCatalog catalog) {
           to == .trash ||
           from == .life && old!.card.faceUp ||
           to == .life && now!.card.faceUp;
-      // After a shuffle nobody may learn where the card is.
-      final end = to != .deck || shuffled
+      // After a shuffle nobody may learn where the card is. And in a deck of
+      // only new cards, nothing shows to which end they went.
+      final end = to != .deck || shuffled || onTop.length == deck.length
           ? ''
           : onTop.contains(id)
           ? 'the top of '
