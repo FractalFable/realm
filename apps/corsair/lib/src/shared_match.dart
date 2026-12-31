@@ -83,7 +83,7 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
         treasures: _treasures,
         connectingMessage: _patience?.isActive ?? false
             ? 'Waiting for the table of the player...'
-            : 'The device of the player does not answer. It may be asleep, or '
+            : 'The device of the player has not answered yet. It may be asleep, or '
                   'the match is in the background. You see the match as soon '
                   'as it answers.',
         storage: widget.storage,

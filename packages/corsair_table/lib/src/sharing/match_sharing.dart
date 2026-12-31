@@ -106,13 +106,19 @@ class _SharesMatchState extends State<SharesMatch> {
     if (sharing == null || !sharing.isSharing) {
       _stop();
     } else {
-      _sharer ??= MatchSharer(
-        context.read<TableCubit>(),
-        sharing.repository,
-        mode: widget.mode,
-        cards: widget.cards,
-        treasures: widget.treasures,
-      )..addListener(_onWatchers);
+      _sharer ??=
+          MatchSharer(
+              context.read<TableCubit>(),
+              sharing.repository,
+              mode: widget.mode,
+              cards: widget.cards,
+              treasures: widget.treasures,
+            )
+            ..addListener(_onWatchers)
+            ..isHidden = switch (WidgetsBinding.instance.lifecycleState) {
+              .hidden || .paused => true,
+              _ => false,
+            };
     }
   }
 

@@ -234,7 +234,7 @@ void main() {
     expect(find.textContaining(_id), findsNothing);
     await tester.pump(const Duration(seconds: 8));
     await tester.pump();
-    expect(find.textContaining('does not answer'), findsOneWidget);
+    expect(find.textContaining('has not answered yet'), findsOneWidget);
 
     connection.emit(
       MatchSnapshotMessage(
@@ -244,7 +244,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('does not answer'), findsNothing);
+    expect(find.textContaining('has not answered yet'), findsNothing);
     expect(find.text('Ana'), findsWidgets);
   });
 

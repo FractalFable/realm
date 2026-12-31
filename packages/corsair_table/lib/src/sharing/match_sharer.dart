@@ -86,8 +86,9 @@ class MatchSharer extends ValueNotifier<int> {
   set isHidden(bool isHidden) {
     if (_isDisposed || _isHidden == isHidden) return;
     _isHidden = isHidden;
-    if (!isHidden || value > 0) return;
-    _sent = null;
+    if (!isHidden) return;
+    // Whoever watches has the table already, unless a change still waits.
+    if (value == 0) _sent = null;
     // There may be no time to wait.
     _pauseTimer?.cancel();
     _pauseTimer = null;
