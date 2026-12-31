@@ -376,6 +376,34 @@
       ]
     },
     {
+      "name": "card_animations",
+      "args": [
+        "--large",
+        "--tap",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_moment_all",
+        "--tap",
+        "corsair_moment_style_slam",
+        "--tap",
+        "corsair_settings_back",
+        "--tap",
+        "corsair_mode_both_sides_button",
+        "--tap",
+        "corsair_both_setup_start_button",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_energy_pool",
+        "--expect",
+        "0 of 1"
+      ]
+    },
+    {
       "name": "all_energy_from_the_pool_at_once",
       "args": [
         "--large",

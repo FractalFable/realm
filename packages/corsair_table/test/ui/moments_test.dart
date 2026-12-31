@@ -1,0 +1,339 @@
+import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_protocol/corsair_protocol.dart';
+import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/moment_scene.dart';
+import 'package:corsair_table/src/ui/moment_show.dart';
+import 'package:corsair_table/src/ui/table_effects.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+import 'moment_matches.dart';
+
+/// What is seen when a card does something, in the style of the player.
+void main() {
+  late FakeMatchSessionRepository repo;
+
+  Future<void> emit(WidgetTester tester, GameState state) async {
+    repo.emit(
+      MatchSnapshotMessage(
+        state: projectGameState(state, .p1),
+        p1Handle: 'Alpha',
+        p2Handle: 'Beta',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Future<void> show(
+    WidgetTester tester,
+    GameState first, {
+    MomentStyle style = .slam,
+    Size size = const Size(1920, 1080),
+    bool isStill = false,
+    Brightness brightness = .light,
+    int brand = 0xFF00695C,
+  }) async {
+    repo = FakeMatchSessionRepository();
+    addTearDown(repo.dispose);
+    final cubit = TableCubit(catalog: momentCatalog, onlineRepository: repo);
+    addTearDown(cubit.close);
+    final looks = PlayerLooks(MemoryAppStorage())
+      ..look = const PlayerLook().withMoments(CardMoment.values, style);
+    addTearDown(looks.dispose);
+    await cubit.joinOnlineMatch(matchId: 'm');
+    await emit(tester, first);
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(disableAnimations: isStill);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      LookScope(
+        looks: looks,
+        child: RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(name: 'Example Venue', primaryColorArgb: brand),
+          brightness: brightness,
+          home: BlocProvider.value(
+            value: cubit,
+            child: GameTableScreen(onBack: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  List<MomentPainter> painters(WidgetTester tester) => [
+    for (final paint in tester.widgetList<CustomPaint>(
+      find.byType(CustomPaint),
+    ))
+      if (paint.painter case final MomentPainter painter) painter,
+  ];
+
+  /// The first step of the matches that shows [moment], as p1 sees it.
+  (GameState, GameState) stepWith(CardMoment moment, {PlayerSeat? by}) {
+    for (final states in momentMatches) {
+      for (var i = 1; i < states.length; i++) {
+        final found = momentsIn(
+          projectGameState(states[i - 1], .p1),
+          projectGameState(states[i], .p1),
+        );
+        if (found.any(
+          (shown) => shown.moment == moment && (by == null || shown.seat == by),
+        )) {
+          return (states[i - 1], states[i]);
+        }
+      }
+    }
+    fail('No match has $moment.');
+  }
+
+  for (final style in MomentStyle.values.skip(1)) {
+    for (final (size, brightness, brand) in const [
+      (Size(1920, 1080), Brightness.dark, 0xFF6B2D5C),
+      (Size(1280, 720), Brightness.light, 0xFF00695C),
+      (Size(390, 844), Brightness.dark, 0xFF00695C),
+      (Size(667, 375), Brightness.light, 0xFF6B2D5C),
+    ]) {
+      testWidgets('${style.name} shows every moment at $size', (tester) async {
+        for (final moment in CardMoment.values) {
+          for (final by in PlayerSeat.values) {
+            final (before, after) = stepWith(moment, by: by);
+            await show(
+              tester,
+              before,
+              style: style,
+              size: size,
+              brightness: brightness,
+              brand: brand,
+            );
+            await emit(tester, after);
+            final shows = tester.widgetList<MomentShow>(
+              find.byType(MomentShow),
+            );
+            expect(shows, isNotEmpty, reason: '$moment by $by');
+            var isSeen = false;
+            for (var i = 0; i < 50; i++) {
+              await tester.pump(const Duration(milliseconds: 80));
+              expect(tester.takeException(), isNull);
+              isSeen |= painters(tester).any(
+                (painter) =>
+                    painter.scene.moment == moment &&
+                    painter.scene.style == style,
+              );
+            }
+            expect(isSeen, isTrue, reason: '$moment by $by');
+            await tester.pumpAndSettle();
+            expect(find.byType(MomentShow), findsNothing);
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+    }
+  }
+
+  testWidgets('a played card comes from the hand', (tester) async {
+    final (before, after) = stepWith(.play, by: .p1);
+    await show(tester, before);
+    await emit(tester, after);
+    final scene = tester.widget<MomentShow>(find.byType(MomentShow)).scene([
+      (_, _) {},
+    ]);
+    expect(scene.from!.at.dy, greaterThan(scene.card!.at.dy + 60));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a whole match can be watched without a pause', (tester) async {
+    for (final style in MomentStyle.values.skip(1)) {
+      final states = momentMatches[style.index];
+      var shown = 0;
+      await show(tester, states.first, style: style);
+      for (final state in states.skip(1)) {
+        await emit(tester, state);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(tester.takeException(), isNull);
+        shown += find.byType(MomentShow).evaluate().length;
+      }
+      await tester.pumpAndSettle();
+      expect(shown, greaterThan(20));
+      expect(find.byType(MomentShow), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('nothing moves for who does not want that', (tester) async {
+    final (before, after) = stepWith(.play);
+    await show(tester, before, isStill: true);
+    await emit(tester, after);
+    expect(find.byType(MomentShow), findsNothing);
+    // The same is seen by everyone else.
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, before);
+    await emit(tester, after);
+    expect(find.byType(MomentShow), findsWidgets);
+    await tester.pumpAndSettle();
+  });
+
+  /// The cards in play that the table hides now.
+  Set<String> hidden(WidgetTester tester) => {
+    for (final arrival in tester.widgetList<WithArrival>(
+      find.byType(WithArrival),
+    ))
+      if (tester
+              .widget<Opacity>(
+                find
+                    .descendant(
+                      of: find.byWidget(arrival),
+                      matching: find.byType(Opacity),
+                    )
+                    .first,
+              )
+              .opacity ==
+          0)
+        '${arrival.place}',
+  };
+
+  testWidgets('a card is hidden only while a show has it', (tester) async {
+    final (before, after) = stepWith(.energy, by: .p1);
+    await show(tester, before);
+    expect(hidden(tester), isEmpty);
+    await emit(tester, after);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(hidden(tester), hasLength(1));
+    await tester.pumpAndSettle();
+    expect(hidden(tester), isEmpty);
+
+    // Another match, in the middle of it.
+    await emit(tester, before.copyWith(sequence: after.sequence + 1));
+    await tester.pumpAndSettle();
+    await emit(tester, after.copyWith(sequence: after.sequence + 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    await emit(
+      tester,
+      momentMatches
+          .firstWhere((states) => states.first.matchId != after.matchId)[20]
+          .copyWith(sequence: after.sequence + 3),
+    );
+    expect(find.byType(MomentShow), findsNothing);
+    await tester.pump();
+    expect(hidden(tester), isEmpty);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a played card arrives before it uses its effect', (
+    tester,
+  ) async {
+    (GameState, GameState)? found;
+    for (final states in momentMatches) {
+      for (var i = 1; i < states.length && found == null; i++) {
+        final moments = momentsIn(
+          projectGameState(states[i - 1], .p1),
+          projectGameState(states[i], .p1),
+        );
+        final played = moments.where((shown) => shown.moment == .play);
+        final used = moments.where((shown) => shown.moment == .effect);
+        if (played.isNotEmpty &&
+            used.any(
+              (shown) =>
+                  shown.card?.instanceId == played.first.card?.instanceId,
+            )) {
+          found = (states[i - 1], states[i]);
+        }
+      }
+    }
+    final (before, after) = found!;
+    await show(tester, before);
+    await emit(tester, after);
+    final shows = tester
+        .widgetList<MomentShow>(find.byType(MomentShow))
+        .toList();
+    expect(shows, hasLength(greaterThanOrEqualTo(2)));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(painters(tester).map((painter) => painter.scene.moment), [
+      CardMoment.play,
+    ]);
+    final wait = shows.firstWhere((show) => show.waits).delay;
+    await tester.pump(wait + const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(
+      painters(tester).map((painter) => painter.scene.moment),
+      isNot(contains(CardMoment.play)),
+    );
+    expect(
+      painters(tester).map((painter) => painter.scene.moment),
+      contains(CardMoment.effect),
+    );
+    await tester.pumpAndSettle();
+    expect(hidden(tester), isEmpty);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('the player chooses and sees it, ${brightness.name}', (
+      tester,
+    ) async {
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = const PlayerLook().withMoments(CardMoment.values, .slam);
+      addTearDown(looks.dispose);
+      await tester.binding.setSurfaceSize(const Size(390, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
+          ),
+          brightness: brightness,
+          home: RealmPage(
+            child: SingleChildScrollView(
+              child: MomentOptions(looks: looks, catalog: momentCatalog),
+            ),
+          ),
+        ),
+      );
+      Future<void> choose(String id) async {
+        await tester.tap(find.byKey(ValueKey('corsair_moment_$id')));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      // What was chosen another time can be seen at once.
+      await choose('again');
+      expect(painters(tester).single.scene.style, MomentStyle.slam);
+      await tester.pumpAndSettle();
+
+      for (final moment in CardMoment.values) {
+        await choose(moment.name);
+        for (final style in MomentStyle.values.reversed) {
+          await choose('style_${style.name}');
+          expect(looks.look.momentStyle(moment), style);
+          expect(painters(tester), hasLength(style == .plain ? 0 : 1));
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            expect(tester.takeException(), isNull);
+          }
+          await tester.pumpAndSettle();
+          expect(painters(tester), isEmpty);
+        }
+      }
+      await choose('all');
+      await choose('style_comic');
+      for (final moment in CardMoment.values) {
+        expect(looks.look.momentStyle(moment), MomentStyle.comic);
+      }
+      await tester.pumpAndSettle();
+      await choose('again');
+      expect(painters(tester), hasLength(1));
+      await tester.pumpAndSettle();
+      await choose('style_plain');
+      expect(looks.look.moments, isEmpty);
+    });
+  }
+}

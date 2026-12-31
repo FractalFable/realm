@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -18,11 +19,18 @@ import 'banner_letters.dart';
 import 'card_picker.dart';
 import 'card_tile.dart';
 import 'edge_shapes.dart';
+import 'energy_card.dart';
 import 'energy_moves.dart';
 import 'life_moves.dart';
+import 'moment_events.dart';
+import 'moment_pen.dart';
+import 'moment_scene.dart';
+import 'moment_show.dart';
+import 'table_shake.dart';
 import 'table_zones.dart';
 
 part 'card_reveal.dart';
+part 'table_moments.dart';
 part 'table_drag.dart';
 part 'trigger_reveal.dart';
 
@@ -536,6 +544,12 @@ class _TableEffectsState extends State<TableEffects> {
   /// Cards that are drawn after a shuffle wait until it has been heard.
   static const _shuffling = Duration(milliseconds: 800);
 
+  /// How far a heavy card has moved the table.
+  final _shake = TableShake();
+
+  /// The cards that a [MomentShow] shows in their place.
+  Set<TablePlace> _held = const {};
+
   bool _hasOpened = false;
 
   @override
@@ -601,6 +615,7 @@ class _TableEffectsState extends State<TableEffects> {
       drag._table = null;
     }
     _scrolled.dispose();
+    _shake.dispose();
     super.dispose();
   }
 
@@ -636,8 +651,10 @@ class _TableEffectsState extends State<TableEffects> {
     if (before.projectedState.matchId != after.projectedState.matchId) {
       // They would cover the new match.
       _running.removeWhere(
-        (widget) => widget is _ToRead || widget is _EnergyShow,
+        (widget) =>
+            widget is _ToRead || widget is _EnergyShow || widget is MomentShow,
       );
+      _held = const {};
       _nextReveals.clear();
       if (isBeforeFirstTurn(after)) {
         _showOpening();
@@ -650,6 +667,7 @@ class _TableEffectsState extends State<TableEffects> {
       _running.removeWhere((widget) => widget is! _TurnBanner);
       _nextReveals.clear();
       _arriving = const {};
+      _held = const {};
     }
     if (!goesOnFrom(before, after)) return;
     _tellUnfinished(before.projectedState);
@@ -682,6 +700,7 @@ class _TableEffectsState extends State<TableEffects> {
       );
       return;
     }
+    final moments = _momentsOf(before.projectedState, effects);
     // The places as they are before this update, and those that are new after.
     final places = {
       for (final effect in effects)
@@ -701,6 +720,8 @@ class _TableEffectsState extends State<TableEffects> {
       for (final place in places) place: ?_rectOf(place),
       for (final seat in PlayerSeat.values)
         TablePlace.life(seat): ?_rectOf(.life(seat)),
+      for (final moment in moments)
+        for (final place in _placesOf(moment)) place: ?_rectOf(place),
       // From where the player has let go of it.
       if (widget.drag case TableDrag(
         _isDropped: true,
@@ -714,6 +735,7 @@ class _TableEffectsState extends State<TableEffects> {
       rects,
       firstDraw: isNewHand ? _shuffling : .zero,
       onDraw: onDraw,
+      moments: moments,
     );
   }
 
@@ -746,8 +768,9 @@ class _TableEffectsState extends State<TableEffects> {
     Map<TablePlace, Rect> before, {
     required Duration firstDraw,
     required VoidCallback? onDraw,
+    List<TableMoment> moments = const [],
   }) {
-    if (effects.isEmpty) return;
+    if (effects.isEmpty && moments.isEmpty) return;
     _arriving = {
       ..._arriving,
       for (final effect in effects)
@@ -755,7 +778,7 @@ class _TableEffectsState extends State<TableEffects> {
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() => _start(effects, before, firstDraw, onDraw));
+      setState(() => _start(effects, before, firstDraw, onDraw, moments));
     });
   }
 
@@ -764,6 +787,7 @@ class _TableEffectsState extends State<TableEffects> {
     Map<TablePlace, Rect> before,
     Duration firstDraw,
     VoidCallback? onDraw,
+    List<TableMoment> moments,
   ) {
     // A hand that was put back while it was dealt.
     _running.removeWhere(
@@ -796,7 +820,20 @@ class _TableEffectsState extends State<TableEffects> {
       );
     }
 
+    final (shows: styled, :leads) = _startMoments(
+      moments,
+      before,
+      onBoard,
+      boards,
+    );
+    if (leads > delay) delay = leads;
+    // Whoever loses Life to a heavy blow sees the card tumble.
+    final isThrown =
+        LookScope.of(context).momentStyle(.life) == .slam &&
+        moments.any((moment) => moment.moment == .life);
+
     for (final effect in effects) {
+      if (styled.contains(effect)) continue;
       switch (effect) {
         case CardMoved(:final seat, :final from, :final to, :final style):
           final start = style == .knockedOut
@@ -819,6 +856,7 @@ class _TableEffectsState extends State<TableEffects> {
             to: end,
             boards: boards,
             delay: leaves,
+            isThrown: isThrown && from == TablePlace.life(seat),
             onStart: effect.isDrawn && heard.add(leaves) ? onDraw : null,
             definition: widget.catalog[effect.card?.cardId ?? ''],
             words: widget.catalog.words,
@@ -974,13 +1012,17 @@ class _TableEffectsState extends State<TableEffects> {
         : null;
   }
 
-  bool _isFlyingTo(TablePlace place) =>
-      _running.any((widget) => widget is _Flight && widget.move.to == place);
+  bool _isFlyingTo(TablePlace place) => _running.any(
+    (widget) =>
+        widget is _Flight && widget.move.to == place ||
+        widget is MomentShow && widget.arrivals.contains(place),
+  );
 
   void _onDone(Widget done) {
     if (!mounted) return;
     setState(() {
       _running.removeWhere((widget) => widget.key == done.key);
+      if (done is MomentShow) _keepHeld();
       if (done is _ToRead && _nextReveals.isNotEmpty) {
         _running.add(_nextReveals.removeAt(0));
       }
@@ -998,13 +1040,13 @@ class _TableEffectsState extends State<TableEffects> {
       children: [
         _EffectScope(
           table: this,
-          arriving: _arriving,
+          arriving: _held.isEmpty ? _arriving : {..._arriving, ..._held},
           child: NotificationListener<ScrollNotification>(
             onNotification: (_) {
               _scrolled.value++;
               return false;
             },
-            child: widget.child,
+            child: ShakenTable(shake: _shake, child: widget.child),
           ),
         ),
         Positioned.fill(
@@ -1071,7 +1113,7 @@ class const _EffectScope({
 }) extends InheritedWidget {
   @override
   bool updateShouldNotify(_EffectScope oldWidget) =>
-      !identical(arriving, oldWidget.arriving);
+      !setEquals(arriving, oldWidget.arriving);
 }
 
 /// Tells [TableEffects] where [place] is. While a card is on its way there,
@@ -1234,6 +1276,9 @@ class const _Flight({
   required final GameWords words,
   required final ValueChanged<Widget> onDone,
   required final VoidCallback? onStart,
+
+  /// Whether it tumbles on its way.
+  final bool isThrown = false,
   super.key,
 }) extends StatelessWidget {
   static const shownTime = Duration(milliseconds: 1050);
@@ -1274,7 +1319,7 @@ class const _Flight({
       delay: delay,
       onStart: onStart,
       duration: switch (move.style) {
-        .plain => const Duration(milliseconds: 340),
+        .plain => Duration(milliseconds: isThrown ? 640 : 340),
         .shown => shownTime,
         .knockedOut => const Duration(milliseconds: 520),
       },
@@ -1325,8 +1370,17 @@ class const _Flight({
               child: Opacity(
                 opacity: opacity,
                 child: FittedBox(
-                  child: Transform.scale(
-                    scaleX: math.max(0.05, turn.abs()),
+                  child: Transform(
+                    alignment: .center,
+                    transform: isThrown
+                        ? (Matrix4.rotationZ(
+                            2 * math.pi * Curves.easeOut.transform(t),
+                          )..scaleByDouble(math.max(0.05, turn.abs()), 1, 1, 1))
+                        : Matrix4.diagonal3Values(
+                            math.max(0.05, turn.abs()),
+                            1,
+                            1,
+                          ),
                     child: DecoratedBox(
                       position: .foreground,
                       decoration: BoxDecoration(

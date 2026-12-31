@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -105,6 +106,22 @@ class const _SettingsPage({
           title: 'New and returned ${catalog.words.energy}',
           children: [
             EnergyMoveOptions(looks: looks, label: catalog.words.energy),
+          ],
+        ),
+      if (looks != null)
+        _Section(
+          title: 'Card animations',
+          children: [
+            // This page is not below what draws the pictures elsewhere.
+            CardArtScope(
+              builder: (context, card, fallback) => CorsairCardArt(
+                card: card,
+                tint: CardArtTint.maybeOf(context),
+                catalog: catalog,
+                fallback: fallback,
+              ),
+              child: MomentOptions(looks: looks, catalog: catalog),
+            ),
           ],
         ),
       if (sounds != null)
