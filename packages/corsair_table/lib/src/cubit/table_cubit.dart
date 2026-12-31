@@ -1417,7 +1417,10 @@ class TableCubit extends Cubit<TableState> {
       case .online:
         if (current.reconnecting) {
           emit(
-            current.copyWith(errorBanner: 'Wait until the connection is back.'),
+            current.copyWith(
+              errorBanner: 'Wait until the connection is back.',
+              isErrorBrief: true,
+            ),
           );
           return;
         }
@@ -1525,6 +1528,7 @@ class TableCubit extends Cubit<TableState> {
       emit(
         current.copyWith(
           errorBanner: 'No active ${_catalog.words.energy} left.',
+          isErrorBrief: true,
         ),
       );
       return;
@@ -1765,6 +1769,7 @@ class TableCubit extends Cubit<TableState> {
           table.copyWith(
             emoteCoolingDown: false,
             errorBanner: 'Your reaction was not sent: $error',
+            isErrorBrief: true,
           ),
         );
       }
@@ -2333,7 +2338,11 @@ class TableCubit extends Cubit<TableState> {
         _logger?.failed(.refused, error.message, action: action);
         _saveLog();
         emit(
-          current.copyWith(errorBanner: error.message, attachingEnergy: false),
+          current.copyWith(
+            errorBanner: error.message,
+            isErrorBrief: true,
+            attachingEnergy: false,
+          ),
         );
     }
   }
@@ -2678,6 +2687,7 @@ class TableCubit extends Cubit<TableState> {
           emit(
             current.copyWith(
               errorBanner: message,
+              isErrorBrief: true,
               clearSelectedHand: true,
               clearSelectedAttacker: true,
               attachingEnergy: false,

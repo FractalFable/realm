@@ -741,6 +741,8 @@ class const _TableEdges({
       if (active.errorBanner case final message?)
         _ErrorBanner(
           message: message,
+          isBrief: active.isErrorBrief,
+          count: active.errorCount,
           maxLines: 2,
           onDismiss: context.read<TableCubit>().clearErrorBanner,
         ),

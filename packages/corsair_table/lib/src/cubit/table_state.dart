@@ -88,6 +88,13 @@ final class const TableActive({
   final String? selectedAttackerInstanceId,
   final bool attachingEnergy = false,
   final String? errorBanner,
+
+  /// Whether [errorBanner] only says why nothing happened, so that it can go away
+  /// by itself.
+  final bool isErrorBrief = false,
+
+  /// How many errors there were, so that the same one again is a new one.
+  final int errorCount = 0,
   final int? replayStep,
   final int? replayTotalSteps,
   final ReplayRecord? replayRecord,
@@ -240,6 +247,9 @@ final class const TableActive({
     bool clearSelectedAttacker = false,
     bool? attachingEnergy,
     String? errorBanner,
+
+    /// Is about the new [errorBanner], and `false` for one without it.
+    bool isErrorBrief = false,
     bool clearErrorBanner = false,
     int? replayStep,
     int? replayTotalSteps,
@@ -275,6 +285,12 @@ final class const TableActive({
         : (selectedAttackerInstanceId ?? this.selectedAttackerInstanceId),
     attachingEnergy: attachingEnergy ?? this.attachingEnergy,
     errorBanner: clearErrorBanner ? null : (errorBanner ?? this.errorBanner),
+    isErrorBrief:
+        !clearErrorBanner &&
+        (errorBanner == null ? this.isErrorBrief : isErrorBrief),
+    errorCount: errorBanner == null || clearErrorBanner
+        ? errorCount
+        : errorCount + 1,
     replayStep: replayStep ?? this.replayStep,
     replayTotalSteps: replayTotalSteps ?? this.replayTotalSteps,
     replayRecord: replayRecord ?? this.replayRecord,
@@ -311,6 +327,8 @@ final class const TableActive({
           other.selectedAttackerInstanceId == selectedAttackerInstanceId &&
           other.attachingEnergy == attachingEnergy &&
           other.errorBanner == errorBanner &&
+          other.isErrorBrief == isErrorBrief &&
+          other.errorCount == errorCount &&
           other.replayStep == replayStep &&
           other.replayTotalSteps == replayTotalSteps &&
           other.replayRecord == replayRecord &&
@@ -346,7 +364,7 @@ final class const TableActive({
     selectedHandInstanceId,
     selectedAttackerInstanceId,
     attachingEnergy,
-    errorBanner,
+    Object.hash(errorBanner, isErrorBrief, errorCount),
     replayStep,
     replayTotalSteps,
     replayRecord,

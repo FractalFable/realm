@@ -2199,6 +2199,8 @@ class const _SideRail({
               if (active.errorBanner case final message?)
                 _ErrorBanner(
                   message: message,
+                  isBrief: active.isErrorBrief,
+                  count: active.errorCount,
                   // Large text needs more lines to say the same.
                   maxLines: MediaQuery.textScalerOf(context)
                       .scale(isRoomy ? 4 : 2)

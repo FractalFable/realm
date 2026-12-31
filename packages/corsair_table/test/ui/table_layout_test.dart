@@ -1177,6 +1177,147 @@ void main() {
     }
   });
 
+  group('what went wrong on a phone', () {
+    MatchActionRejectedMessage refusal([
+      String message =
+          'An effect keeps Example Captain (EX01-001) from attacking.',
+    ]) => MatchActionRejectedMessage(
+      code: .cannotAttackNow,
+      message: message,
+      currentSequence: midGame(catalog, 'layout').sequence,
+    );
+    final note = _key('corsair_error_banner');
+    Map<String, Rect> places(WidgetTester tester) => {
+      for (final name in [
+        for (final id in [..._p1Characters, ..._p2Characters])
+          'corsair_card_$id',
+        'corsair_hand_sheet',
+        'corsair_end_turn',
+      ])
+        name: rectOf(tester, name),
+    };
+
+    for (final (size, textScale) in const [
+      (Size(280, 653), 1.0),
+      (Size(390, 844), 1.0),
+      (Size(390, 844), 1.3),
+    ]) {
+      testWidgets('is between the boards and moves nothing on $size with text '
+          '× $textScale', (tester) async {
+        final repo = await pump(tester, size, textScale: textScale);
+        final before = places(tester);
+        repo.emit(refusal());
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(places(tester), before);
+        final rect = tester.getRect(note);
+        expect((Offset.zero & size).expandToInclude(rect), Offset.zero & size);
+        // It covers the power of no own card, and not the opponent's Leader.
+        final own = before['corsair_card_a1']!;
+        final theirs = before['corsair_card_b1']!;
+        expect(rect.bottom, lessThan(own.top + 6));
+        expect(rect.top, greaterThan(theirs.center.dy));
+        // A tap on its words is enough.
+        await tester.tap(find.textContaining('An effect keeps'));
+        await tester.pumpAndSettle();
+        expect(note, findsNothing);
+        expect(places(tester), before);
+      });
+    }
+
+    testWidgets('goes away by itself, and a new one has all of its time', (
+      tester,
+    ) async {
+      final repo = await pump(tester, const Size(390, 844));
+      repo.emit(refusal('One.'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      repo.emit(refusal('Two.'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Two.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+    });
+
+    testWidgets('has all of its time again if the same thing is refused', (
+      tester,
+    ) async {
+      // On a wide page, too.
+      for (final size in const [Size(390, 844), Size(1280, 800)]) {
+        final repo = await pump(tester, size);
+        for (var i = 0; i < 2; i++) {
+          repo.emit(refusal('No.'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 3));
+          expect(note, findsOneWidget, reason: '$size');
+        }
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(note, findsNothing, reason: '$size');
+      }
+    });
+
+    testWidgets('is above a question, and moves nothing of it', (tester) async {
+      final repo = await pump(
+        tester,
+        const Size(390, 844),
+        prompt: const VisiblePrompt(
+          ChooseOptionPrompt(
+            player: .p1,
+            sourceInstanceId: 'a1',
+            abilityId: 'example',
+            controller: .p1,
+            labels: ['Top', 'Bottom'],
+            options: [
+              [DrawCardsEffect(1)],
+              [DrawCardsEffect(2)],
+            ],
+          ),
+        ),
+      );
+      final answers = [find.text('Top'), find.text('Bottom')];
+      final before = [for (final answer in answers) tester.getRect(answer)];
+      repo.emit(refusal());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect([for (final answer in answers) tester.getRect(answer)], before);
+      expect(tester.getRect(note).bottom, lessThan(before.first.top));
+      for (final answer in answers) {
+        expect(answer.hitTestable(), findsOneWidget);
+      }
+      await tester.tap(_key('corsair_dismiss_error'));
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+    });
+
+    testWidgets('stays for people who use a screen reader', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final repo = await pump(tester, const Size(390, 844));
+      repo.emit(refusal());
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(note, findsOneWidget);
+    });
+
+    testWidgets('stays if the match cannot go on', (tester) async {
+      final repo = await pump(tester, const Size(390, 844));
+      // A refusal before it does not make it a short one.
+      repo.emit(refusal());
+      await tester.pumpAndSettle();
+      repo.emit(const MatchClosedMessage());
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(note, findsOneWidget);
+      expect(find.textContaining('has left the table'), findsOneWidget);
+    });
+  });
+
   testWidgets('a long error leaves the buttons in a low column', (
     tester,
   ) async {
