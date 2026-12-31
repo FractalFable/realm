@@ -758,6 +758,50 @@ void main() {
     });
   }
 
+  testWidgets('two copies of a card on a phone each use their own ability', (
+    tester,
+  ) async {
+    const activate = 'corsair_board_activate_ex01_001_main';
+    final copies = [
+      for (final id in ['c1', 'c2'])
+        CardInstance(instanceId: id, cardId: 'EX01-001', attachedEnergy: 1),
+    ];
+    Finder on(String id) => find.descendant(
+      of: find.ancestor(
+        of: _key('corsair_card_$id'),
+        matching: find.byType(CardButtons),
+      ),
+      matching: _key(activate),
+    );
+    Matcher uses(String id) => isA<ActivateAbilityAction>().having(
+      (a) => a.sourceInstanceId,
+      'card',
+      id,
+    );
+    for (final (isBelow, used) in [(false, 'c2'), (true, 'c1')]) {
+      final repo = await pump(
+        tester,
+        characters: copies,
+        size: const Size(393, 852),
+      );
+      expect(_key(activate), findsNWidgets(2));
+      // One is chosen, so its button is below, and the other keeps its own.
+      await tester.tapAt(tester.getCenter(_key('corsair_card_c1')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(on('c1'), findsNothing);
+      await tester.tap(
+        isBelow
+            ? find.byWidgetPredicate(
+                (w) => w is RealmButton && w.key == const ValueKey(activate),
+              )
+            : on('c2'),
+      );
+      await tester.pumpAndSettle();
+      expect(lastSent(repo), uses(used));
+    }
+  });
+
   testWidgets('a card with two abilities asks which one', (tester) async {
     final stage = CardInstance(instanceId: 'stage', cardId: 'TEST-STAGE');
     final repo = await pump(tester, stage: stage);
