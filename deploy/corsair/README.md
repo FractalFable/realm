@@ -70,7 +70,7 @@ Players on Windows can have Corsair in a window of its own: **Settings → More 
 - The service `windows_app` looks for a new version every 10 minutes and takes the newest that is not newer than this server. So nobody has to do anything for it, and after an update of the server the app follows by itself, about half an hour later if the server was built right after a change. `docker compose logs windows_app` says which version players get.
 - The source keeps the last 30 versions. A server that is older than all of them offers none until its next update. One that has an app already keeps it.
 - `CORSAIR_WINDOWS_APP_URL` in `.env` says where it comes from. Leave it empty to offer none. The files are signed there, and an app refuses what is not, even from this server ([Git Workflow](../../docs/GIT_WORKFLOW.md#windows-app)). An app with changes of your own needs a fork with its own key.
-- Windows warns about a program that it does not know: **More info → Run anyway**. Only a certificate that costs money prevents that.
+- Windows warns about a program that it does not know: **More info → Run anyway**. A certificate that costs money would only show a name there. The warning goes once Windows has seen the file on many computers.
 - If you use a `Caddyfile` of your own, add the part for `/windows/` from the new one.
 
 ### Who can get in
