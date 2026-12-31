@@ -1187,6 +1187,10 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                   metrics.boardHeight +
                       (edge > 0 ? _TableEdges.bandHeight / 2 : 0),
                 );
+                // Where the upper board starts.
+                final top = open.contains(active.topSeat)
+                    ? OpenHand.heightFor(metrics)
+                    : 0.0;
                 final look = LookScope.of(context);
                 return SingleChildScrollView(
                   child: OnMat(
@@ -1194,6 +1198,43 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                     child: Stack(
                       fit: .passthrough,
                       children: [
+                        Positioned(
+                          top: top,
+                          left: 0,
+                          right: 0,
+                          height: height * 2,
+                          child: Column(
+                            crossAxisAlignment: .stretch,
+                            children: [
+                              for (final seat in [
+                                active.topSeat,
+                                active.bottomSeat,
+                              ])
+                                Expanded(
+                                  child: _BoardGround(
+                                    key: ValueKey(
+                                      'corsair_ground_${seat.name}',
+                                    ),
+                                    isBottom: seat == active.bottomSeat,
+                                    hasTurn:
+                                        active.projectedState.activePlayer ==
+                                        seat,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        // On the ground and below the cards, which keep their
+                        // colors.
+                        Positioned.fill(
+                          child: PriorityMark(
+                            seat: active.actingSeat,
+                            bottomSeat: active.bottomSeat,
+                            top: top,
+                            boardHeight: height,
+                            edge: edge,
+                          ),
+                        ),
                         Column(
                           crossAxisAlignment: .stretch,
                           children: [
@@ -1208,21 +1249,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                               ),
                             ?hand(active.bottomSeat),
                           ],
-                        ),
-                        Positioned.fill(
-                          child: PriorityMark(
-                            seat: active.actingSeat,
-                            bottomSeat: active.bottomSeat,
-                            top: open.contains(active.topSeat)
-                                ? OpenHand.heightFor(metrics)
-                                : 0,
-                            boardHeight: height,
-                            edge: edge,
-                            isChoosing:
-                                _drag.attack != null ||
-                                active.selectedAttackerInstanceId != null ||
-                                _askedOf(active) is SelectTargetsPrompt,
-                          ),
                         ),
                       ],
                     ),
@@ -1921,6 +1947,39 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
+/// What the cards of one side lie on.
+class const _BoardGround({
+  required final bool isBottom,
+  required final bool hasTurn,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final look = LookScope.of(context);
+    final mat = look.isOneMat ? look.mine.mat : look.side(isMine: isBottom).mat;
+    // The half of whoever has the turn is lit up. Who has to act now is another
+    // question, and PriorityMark answers it. Over a design, it is a veil:
+    // thinner there, and thicker the less the player wants to see of the mat.
+    final ground = hasTurn
+        ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!
+        : colors.sunken;
+    final veil = look.veil + (hasTurn ? 0 : 0.16);
+    return OnMat(
+      design: look.isOneMat ? null : mat,
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
+        decoration: BoxDecoration(
+          color: mat == null ? ground : ground.withValues(alpha: veil),
+          border: Border.symmetric(horizontal: BorderSide(color: colors.line)),
+        ),
+      ),
+    );
+  }
+}
+
 class _BoardZoneSection extends StatelessWidget {
   const _BoardZoneSection({
     required this.active,
@@ -2008,10 +2067,7 @@ class _BoardZoneSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final projected = active.projectedState;
     final words = catalog.words;
-    final isActiveSeat = projected.activePlayer == board.seat;
 
     final look = LookScope.of(context);
     // What the cards of this side lie on.
@@ -2042,7 +2098,6 @@ class _BoardZoneSection extends StatelessWidget {
       width: sideWidth,
       height: pileHeight,
       top: topOfTrash,
-      isTinted: look.priority == .spotlight,
       onPressed: () => unawaited(
         showTrashViewerDialog(
           context,
@@ -2193,23 +2248,10 @@ class _BoardZoneSection extends StatelessWidget {
       ),
     );
 
-    // The half of whoever has the turn is lit up. Who has to act now is another
-    // question, and PriorityMark answers it. Over a design, it is a veil:
-    // thinner there, and thicker the less the player wants to see of the mat.
-    final ground = isActiveSeat
-        ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!
-        : colors.sunken;
-    final veil = look.veil + (isActiveSeat ? 0 : 0.16);
-    final zone = AnimatedContainer(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 250),
-      decoration: BoxDecoration(
-        color: mat == null ? ground : ground.withValues(alpha: veil),
-        border: Border.symmetric(horizontal: BorderSide(color: colors.line)),
-      ),
-      // Not above: that would slide there when a match becomes a replay, while
-      // the cards already have their new size.
+    // What it lies on is below the light of PriorityMark, see _BoardGround.
+    final zone = Padding(
+      // As wide as the lines at the edges of the ground.
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Padding(
         padding: edge > 0
             ? EdgeInsets.fromLTRB(
@@ -2222,14 +2264,13 @@ class _BoardZoneSection extends StatelessWidget {
         child: boardRows,
       ),
     );
-    final zoneBox = OnMat(design: look.isOneMat ? null : mat, child: zone);
     // An Event has no place of its own, and neither has a Character that needs
     // another one to make room.
     return _LandingMark(
       name: '${seat.name}_board',
       isShown: played != null && landing == null && drag.isOverTable,
       isOver: true,
-      child: zoneBox,
+      child: zone,
     );
   }
 

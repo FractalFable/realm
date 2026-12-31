@@ -1239,6 +1239,21 @@ class _PreviewState extends State<_Preview> {
                 key: _table,
                 fit: .expand,
                 children: [
+                  Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      for (final isMine in const [false, true])
+                        Expanded(child: _ground(context, isMine)),
+                    ],
+                  ),
+                  LayoutBuilder(
+                    builder: (context, box) => PriorityMark(
+                      // The side that is shown acts.
+                      seat: widget.isMyAttack == (_shift == null) ? .p1 : .p2,
+                      bottomSeat: .p1,
+                      boardHeight: box.maxHeight / 2,
+                    ),
+                  ),
                   LayoutBuilder(
                     builder: (context, box) => Column(
                       children: [
@@ -1247,14 +1262,6 @@ class _PreviewState extends State<_Preview> {
                             child: _half(context, box.maxHeight / 2, isMine),
                           ),
                       ],
-                    ),
-                  ),
-                  LayoutBuilder(
-                    builder: (context, box) => PriorityMark(
-                      // The side that is shown acts.
-                      seat: widget.isMyAttack == (_shift == null) ? .p1 : .p2,
-                      bottomSeat: .p1,
-                      boardHeight: box.maxHeight / 2,
                     ),
                   ),
                   AttackArrow(
@@ -1274,11 +1281,27 @@ class _PreviewState extends State<_Preview> {
     );
   }
 
+  /// What the cards of one side lie on.
+  LookDesign? _matOf(bool isMine) =>
+      look.isOneMat ? look.mine.mat : look.side(isMine: isMine).mat;
+
+  Widget _ground(BuildContext context, bool isMine) {
+    final colors = context.colors;
+    final mat = _matOf(isMine);
+    return OnMat(
+      design: look.isOneMat ? null : mat,
+      child: ColoredBox(
+        color: mat != null
+            ? colors.ground.withValues(alpha: look.veil)
+            : colors.sunken,
+      ),
+    );
+  }
+
   Widget _half(BuildContext context, double height, bool isMine) {
     final colors = context.colors;
     final isAttacking = isMine == widget.isMyAttack;
-    final own = look.side(isMine: isMine).mat;
-    final hasMat = (look.isOneMat ? look.mine.mat : own) != null;
+    final hasMat = _matOf(isMine) != null;
     final cardHeight = height * 0.74;
     final width = cardHeight / BoardCardTile.ratio;
     Widget back(double width) => CardBackTile(
@@ -1305,25 +1328,17 @@ class _PreviewState extends State<_Preview> {
           ? null
           : Icon(icon, size: width * 0.5, color: colors.inkSoft),
     );
-    return OnMat(
-      design: look.isOneMat ? null : own,
-      child: ColoredBox(
-        color: hasMat
-            ? colors.ground.withValues(alpha: look.veil)
-            : colors.sunken,
-        child: Row(
-          mainAxisAlignment: .spaceEvenly,
-          children: [
-            back(width * 0.8),
-            card(RealmIcons.shieldStar, key: isAttacking ? null : _target),
-            card(RealmIcons.sword, key: isAttacking ? _attacker : null),
-            card(RealmIcons.sword),
-            card(null),
-            card(null),
-            back(width * 0.8),
-          ],
-        ),
-      ),
+    return Row(
+      mainAxisAlignment: .spaceEvenly,
+      children: [
+        back(width * 0.8),
+        card(RealmIcons.shieldStar, key: isAttacking ? null : _target),
+        card(RealmIcons.sword, key: isAttacking ? _attacker : null),
+        card(RealmIcons.sword),
+        card(null),
+        card(null),
+        back(width * 0.8),
+      ],
     );
   }
 }

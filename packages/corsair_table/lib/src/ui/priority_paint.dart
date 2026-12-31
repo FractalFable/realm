@@ -11,7 +11,7 @@ import 'custom_frame.dart' show sparkChance;
 /// The colors of what shows who has to act, for each board.
 typedef PriorityColors = ({Color bottom, Color top});
 
-/// Paints who has to act, over both boards of a table, in one
+/// Paints who has to act, on the ground of a table, in one
 /// [PriorityStyle]: how that goes over from one board to the other, and what is
 /// there while a player thinks.
 class PriorityPainter({
@@ -40,7 +40,7 @@ class PriorityPainter({
   final double edge = 0,
 
   /// How dark the board of the player who waits is, if the style does that.
-  final double darkness = 0.4,
+  final double darkness = 0.55,
 
   /// One pixel of the screen.
   final double pixel = 1,

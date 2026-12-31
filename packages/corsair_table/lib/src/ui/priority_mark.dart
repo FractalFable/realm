@@ -10,8 +10,9 @@ import '../look/player_looks.dart';
 import 'custom_frame.dart' show customFrameClock;
 import 'priority_paint.dart';
 
-/// Shows over both boards who has to act now, in the [PriorityStyle] of the
-/// player. When the other player has to act, it goes over to that board.
+/// Shows who has to act now, in the [PriorityStyle] of the player. It lies on
+/// the ground of both boards and below the cards, so that they keep their
+/// colors. When the other player has to act, it goes over to that board.
 ///
 /// For people who want less motion, it stands still and jumps.
 class const PriorityMark({
@@ -29,10 +30,6 @@ class const PriorityMark({
 
   /// How much room the cards leave on each side.
   final double edge = 0,
-
-  /// Whether the player who acts chooses cards of the other board. That one is
-  /// not so dark then.
-  final bool isChoosing = false,
   super.key,
 }) extends StatefulWidget {
   /// How long it moves while a player thinks, and how long it rests before the
@@ -158,28 +155,21 @@ class _PriorityMarkState extends State<PriorityMark>
       child: AnimatedOpacity(
         opacity: widget.seat == null ? 0 : 1,
         duration: isStill ? Duration.zero : const Duration(milliseconds: 250),
-        // The cards below are not painted again with each step.
+        // What is around it is not painted again with each step.
         child: RepaintBoundary(
-          child: TweenAnimationBuilder(
-            tween: Tween<double>(end: widget.isChoosing ? 0.15 : 0.4),
-            duration: isStill
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            builder: (context, darkness, _) => CustomPaint(
-              size: .infinite,
-              painter: PriorityPainter(
-                style: _style,
-                isBottom: _isBottom,
-                shift: _shift,
-                beat: _isMoving ? _beat : null,
-                clock: _isMoving && _style == .fire ? customFrameClock : null,
-                top: widget.top,
-                boardHeight: widget.boardHeight,
-                edge: widget.edge,
-                colors: priorityColorsOf(context, _style),
-                darkness: darkness,
-                pixel: pixel,
-              ),
+          child: CustomPaint(
+            size: .infinite,
+            painter: PriorityPainter(
+              style: _style,
+              isBottom: _isBottom,
+              shift: _shift,
+              beat: _isMoving ? _beat : null,
+              clock: _isMoving && _style == .fire ? customFrameClock : null,
+              top: widget.top,
+              boardHeight: widget.boardHeight,
+              edge: widget.edge,
+              colors: priorityColorsOf(context, _style),
+              pixel: pixel,
             ),
           ),
         ),
