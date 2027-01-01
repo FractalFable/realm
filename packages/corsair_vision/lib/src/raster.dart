@@ -18,7 +18,8 @@ class const Area(
   double sharedWith(Area other) =>
       _common(other) / math.min(width * height, other.width * other.height);
 
-  /// How much of this one [other] covers, from 0 to 1.
+  /// How much of this one [other] covers, from 0 to 1. This one must not be
+  /// empty.
   double coveredBy(Area other) => _common(other) / (width * height);
 
   double _common(Area other) {

@@ -10,4 +10,10 @@ void main() {
     expect(card.sharedWith(code), closeTo(0.4, 0.001));
     expect(card.coveredBy(const Area(200, 100, 50, 50)), 0);
   });
+
+  test('a code in the next place of a grid covers enough of it', () {
+    // Measured in a real picture, where the code was read as a card.
+    const place = Area(937, 88, 133, 185.6);
+    expect(place.coveredBy(const Area(941, 40, 160, 160)), closeTo(0.58, 0.01));
+  });
 }
