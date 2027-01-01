@@ -17,6 +17,16 @@ String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
     ? '2x Attack'
     : words.keyword(keyword);
 
+/// What [keyword] does, if its label alone does not say it. Right for both
+/// players, and for several cards that have it.
+String? cardKeywordMeaning(CardKeyword keyword, GameWords words) =>
+    switch (keyword) {
+      .drawsAttacks =>
+        "On this card's side, only cards with ${words.keyword(keyword)} can be "
+            'attacked.',
+      _ => null,
+    };
+
 /// What the player can do with a highlighted card: a sign on the card, and
 /// words for screen readers.
 enum CardCue {

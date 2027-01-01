@@ -1,0 +1,1 @@
+Better: The label "Draws Attacks" is now "Taunt". Point at the card, or long press it, to read what it means.

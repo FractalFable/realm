@@ -100,7 +100,7 @@ class const GameWords({
         .steadfast => 'Steadfast',
         .rushCharacters => 'Rush: Characters',
         .attacksActive => 'Attacks Active',
-        .drawsAttacks => 'Draws Attacks',
+        .drawsAttacks => 'Taunt',
         .battleProof => 'No K.O. in Battle',
         .effectProof => "Opponent Can't Remove",
         .koProof => 'No K.O. by Opponent Effects',

@@ -176,6 +176,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 ## The Table
 
 - **Use a card's effect**: press the button on the card itself. (2026-12-28)
+- **Taunt**: while a card with this label is there, only cards with it can be attacked on its side; point at it, or long press it, to read what that means. (2027-01-01)
 - **Choose cards**: tap the cards themselves; cards that can be chosen are marked. (2026-12-27)
 - **Take All / Put Back**: takes the whole pool, or puts held Energy back. (2026-12-29)
 - **Energy that is enough**: while you give Energy, you see the new power and when it is enough. (2026-12-28)

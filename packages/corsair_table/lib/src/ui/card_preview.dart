@@ -55,14 +55,14 @@ class const CardPreview({
     final printed = definition.changes?.before ?? definition;
     final nowCost = cost ?? definition.cost;
     final nowPower = power ?? definition.power;
+    final newKeywords = {
+      ...definition.keywords,
+      ...grantedKeywords,
+    }.difference(printed.ownKeywords);
     final changes = [
       if (nowCost != null && nowCost != printed.cost) 'Cost $nowCost',
       if (nowPower != null && nowPower != printed.power) 'Power $nowPower',
-      for (final keyword in {
-        ...definition.keywords,
-        ...grantedKeywords,
-      }.difference(printed.ownKeywords))
-        '+${cardKeywordLabel(keyword, words)}',
+      for (final keyword in newKeywords) '+${cardKeywordLabel(keyword, words)}',
     ];
     final isReading = readingWidth != null;
     // It lies on top of other cards, which often have the same white edge.
@@ -102,6 +102,10 @@ class const CardPreview({
               fontWeight: .w700,
             ),
           ),
+        if (isReading)
+          for (final keyword in newKeywords)
+            if (cardKeywordMeaning(keyword, words) case final meaning?)
+              Text(meaning, style: reading.copyWith(color: colors.inkSoft)),
         if (isReading && definition.ownText.isNotEmpty)
           EffectText(definition.ownText, words: words, style: reading),
         if (!isReading && definition.effectText.isNotEmpty)

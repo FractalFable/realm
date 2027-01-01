@@ -164,6 +164,16 @@ Future<void> showCardInspectorDialog(
                         ),
                     ],
                   ),
+                // As on the large card, also for what an upgrade added.
+                for (final keyword in {
+                  ...definition.keywords,
+                  ...grantedKeywords,
+                }.difference(printed.ownKeywords))
+                  if (cardKeywordMeaning(keyword, words) case final meaning?)
+                    Text(
+                      meaning,
+                      style: texts.body.copyWith(color: colors.inkSoft),
+                    ),
                 if (definition.ownText.isNotEmpty)
                   EffectText(
                     definition.ownText,
