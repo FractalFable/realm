@@ -14,6 +14,7 @@ Each pull request that adds or changes something for players also updates this l
 | Right-click, or click beside the cards | Table | Puts held Energy back, or unselects a card | 2026-12-28 |
 | Drag the Give button onto your card | Table, with Giving Energy set to Button | The card fills up to the pointer; let go to give that much | 2026-12-28 |
 | Point at a level and click, or slide a finger and press the button | Bars beside a card, with Giving Energy set to Button | You choose how much Energy the card gets | 2026-12-27 |
+| Turn the mouse wheel, or move two fingers on a touchpad | Bars beside a card, with Giving Energy set to Button | One Energy more or less | 2026-12-27 |
 | Drag a card from your hand | Table | Plays it; a Character goes to the free place where you drop it | 2026-12-28 |
 | Click a card of your hand, then a free place | Table | The Character goes to that place | 2026-12-30 |
 | Drag your attacking card onto a target | Table | An arrow aims the attack | 2026-12-28 |
@@ -37,7 +38,7 @@ Each pull request that adds or changes something for players also updates this l
 
 ### Keyboard Shortcuts
 
-The list is also in the app: **Keyboard shortcuts** in the settings or the table menu.
+The app lists the keys of the table and replays itself: **Keyboard shortcuts** in the settings or the table menu.
 
 | Key | Where | What happens | Since |
 | :--- | :--- | :--- | :--- |
@@ -147,19 +148,19 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Play Again**: a new match with the same decks from the end screen. (2026-12-28)
 - **Goldfish Practice**: try your deck alone, without an opponent. (2026-12-24)
 - **Play Both Sides**: choose two decks and play both; the table turns to whoever decides. (2026-12-28)
-- **Watch Bots**: pick two decks, levels, and styles and watch; step, go back, and see both hands. (2026-12-28)
+- **Watch Bots**: pick two decks, levels, and styles and watch; step, go back, play at 0.5x, 1x, or 2x, and see both hands. (2026-12-28)
 
 ### Arena
 
 - **Draft a run**: pick 1 of 3 Leaders, then 1 of 3 cards until the deck is full; play until 7 wins or 3 losses. (2026-12-29)
-- **Trade cards**: after a match, trade 2 copies for new offers. (2026-12-29)
+- **Trade cards**: after each match, swap copies of a card in your deck for an offered card: once after a win, which offers something rare, and up to three times after a loss. (2026-12-29)
 - **Rare cards**: light around an offered card shows how rare it is. (2026-12-31)
 - **Against people**: play your run against other players of your server. (2026-12-29)
 - **Save to My Decks**: keep the deck when the run is over. (2026-12-29)
 
 ### Voyage
 
-- **Voyage**: cross three seas on a map of islands, with 3 lives, and a deck that grows. (2026-12-27)
+- **Voyage**: cross three seas on a map of islands, with 3 lives (2 from level 8), and a deck that grows. (2026-12-27)
 - **Upgrades and treasures**: make cards better and gain lasting powers, with markets, harbors, and encounters on the way. (2026-12-27)
 - **Harder levels and new Leaders**: winning opens the next of nine levels, and beaten special Leaders can lead your next voyage. (2026-12-28)
 - **More Energy**: later seas give both sides more Energy than a normal match. (2026-12-27)
@@ -244,7 +245,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Rematch**: offer one after an online match. (2026-12-28)
 - **Their look**: opponents see your playmat, sleeves, arrow, and own pictures. (2026-12-29)
 - **Online Now**: see who is online and what they do. (2026-12-30)
-- **Watch others**: **Spectate** live matches, also their solo, Voyage, and Arena games. (2026-12-29)
+- **Watch others**: **Spectate** live matches, also others' solo, Voyage, and Arena games, where you see the player's hand. (2026-12-29)
 - **Only the cards**: while watching, hide the controls and fill the screen. (2026-12-30)
 - **Leaderboard**: Casual and Ranked standings. (2026-12-25)
 - **Tournaments**: sign up with a deck, play rounds against players with the same record, then a bracket; join the game with **I Am Ready**. (2027-01-01)
@@ -253,7 +254,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 ## Account and Backup
 
-- **Account**: sign in or create one with an invite code; set your player name and avatar. (2026-12-26)
+- **Account**: sign in or create one, on some servers only with an invite code; set your player name and avatar. (2026-12-26)
 - **Stay signed in**: for half a year. (2026-12-28)
 - **Passwords**: change yours on the Account page; for a forgotten one, ask the server owner for a link. (2026-12-28)
 - **Play Solo Offline**: play without an account or server; decks and lists move to your account later. (2026-12-24)
