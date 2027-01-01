@@ -1,5 +1,5 @@
 name: corsair_tournaments
-description: "Tournaments between the players of a server: sign-up, pairings, standings, and the bracket."
+description: "Tournaments between the players of a server or against bots: sign-up, pairings, standings, and the bracket."
 version: 0.1.0
 publish_to: none
 

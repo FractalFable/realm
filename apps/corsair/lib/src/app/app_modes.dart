@@ -1,7 +1,7 @@
 part of '../corsair_app.dart';
 
-/// The ways to play alone: the learning path, voyages, the arena, two bots, and
-/// both sides.
+/// The ways to play alone: the learning path, voyages, the arena, tournaments
+/// against bots, two bots, and both sides.
 mixin _AppModes on _AppSession {
   LearningCubit _newLearningCubit(CardCatalog catalog) => LearningCubit(
     course: LearningCourse(catalog, learningPathsOf(catalog)),
@@ -15,6 +15,16 @@ mixin _AppModes on _AppSession {
 
   ArenaCubit _newArenaCubit(CardCatalog catalog) =>
       ArenaCubit(engine: ArenaEngine(catalog), store: ArenaStore(_modeStorage));
+
+  BotTournamentCubit _newBotTournamentCubit(CardCatalog catalog) =>
+      BotTournamentCubit(
+        catalog: catalog,
+        store: BotTournamentStore(_modeStorage),
+        // The bot at the table needs some of this device, too.
+        openPlayer:
+            widget.dependencies.openPairs ??
+            (catalog) => openPairPlayer(catalog, most: 3),
+      );
 
   /// Lets the player choose two bots, and shows how they play each other.
   Future<void> _openWatch() async {
@@ -68,6 +78,14 @@ mixin _AppModes on _AppSession {
         label: 'Arena',
         hint: 'Draft a deck card by card, and see how often it beats bots or people.',
         onOpen: () => _router.go(CorsairRoutes.arena),
+      ),
+    if (_botTournamentCubit.canStart)
+      SoloMode(
+        name: 'bot_tournament',
+        scene: .summit,
+        label: 'Bot Tournament',
+        hint: 'Play a whole tournament with your deck against up to 31 bots.',
+        onOpen: () => _router.go(CorsairRoutes.botTournament),
       ),
     if (_learningCubit.course.plans.isNotEmpty)
       SoloMode(
@@ -223,6 +241,51 @@ mixin _AppModes on _AppSession {
       },
       onLeave: () => _router.go(CorsairRoutes.arena),
       leaveLabel: 'Return to Arena',
+    );
+  }
+
+  void _openTournamentGame(BotTournamentGame game) {
+    // Another tab can have been faster. Then the screen shows that now.
+    _botTournamentCubit.refresh();
+    if (_botTournamentCubit.myGame?.id == game.id) {
+      _router.go(CorsairRoutes.botTournamentGame, extra: game);
+    }
+  }
+
+  /// The table for the game that the tournament screen opened, which is [extra].
+  /// See [_learningTable].
+  ModeMatchScreen _tournamentTable(Object? extra) {
+    final cubit = _botTournamentCubit;
+    final open = cubit.myGame!;
+    final run = cubit.state.run!;
+    final opponent = run.entrants[open.p2];
+    return ModeMatchScreen(
+      openBotThinker: widget.dependencies.openBot,
+      storage: _modeStorage,
+      playerHandle: _resolvePlayerHandle(),
+      onlyContinues: extra is! BotTournamentGame || extra.id != open.id,
+      match: ModeMatch(
+        name: open.id,
+        slot: botTournamentSlot,
+        mode: .solo,
+        appCatalog: _activeCatalog,
+        catalog: cubit.catalog,
+        deck: run.entrants[open.p1].deck,
+        opponentDeck: opponent.deck,
+        opponentName: opponent.name,
+        difficulty: run.difficulty,
+        terms: .standard,
+        seed: open.seed,
+      ),
+      onEnded: (_, {required won}) {
+        cubit.gameEnded(open.id, hasWon: won);
+        if (cubit != _botTournamentCubit) {
+          // Other cards came during the game. Look again at what is kept.
+          _botTournamentCubit.refresh();
+        }
+      },
+      onLeave: () => _router.go(CorsairRoutes.botTournament),
+      leaveLabel: 'Return to Tournament',
     );
   }
 }

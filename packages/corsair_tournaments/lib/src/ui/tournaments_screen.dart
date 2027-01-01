@@ -22,6 +22,9 @@ class const TournamentsGate({
   required final VoidCallback onSignIn,
   required final Widget Function(BuildContext context, TournamentsReady state)
   builder,
+
+  /// Opens the tournament against bots, which needs no server.
+  final VoidCallback? onOpenBots,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -41,6 +44,7 @@ class const TournamentsGate({
               kind: RealmButton.new,
               onPressed: onSignIn,
             ),
+            otherButton: _bots,
           ),
           TournamentsFailure(:final message) => TournamentMessage(
             name: 'corsair_tournaments_failure',
@@ -52,10 +56,26 @@ class const TournamentsGate({
               onPressed: () =>
                   unawaited(context.read<TournamentsCubit>().retry()),
             ),
+            otherButton: _bots,
           ),
           final TournamentsReady state => builder(context, state),
         },
       );
+
+  Widget? get _bots => switch (onOpenBots) {
+    final onOpenBots? => _BotsButton(onOpenBots),
+    null => null,
+  };
+}
+
+class const _BotsButton(final VoidCallback onPressed) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => NamedButton(
+    name: 'corsair_tournaments_bots',
+    label: 'Play Against Bots',
+    icon: RealmIcons.gameController,
+    onPressed: onPressed,
+  );
 }
 
 /// The tournaments on this server, and a way to open one.
@@ -65,6 +85,9 @@ class const TournamentsScreen({
   required final TournamentDeckPicker pickDeck,
   required final VoidCallback onSignIn,
   required final VoidCallback onBack,
+
+  /// Opens the tournament against bots.
+  required final VoidCallback onOpenBots,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -110,6 +133,7 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
   @override
   Widget build(BuildContext context) => TournamentsGate(
     onSignIn: widget.onSignIn,
+    onOpenBots: widget.onOpenBots,
     builder: (context, state) {
       final open = state.tournaments.where((entry) => entry.status.isOpen);
       final over = state.tournaments.where((entry) => !entry.status.isOpen);
@@ -149,14 +173,21 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                         ),
                       ],
                     ),
-                    NamedButton(
-                      name: 'corsair_tournaments_create',
-                      label: 'New Tournament',
-                      icon: RealmIcons.add,
-                      kind: RealmButton.new,
-                      onPressed: state.isBusy
-                          ? null
-                          : () => unawaited(_create()),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        _BotsButton(widget.onOpenBots),
+                        NamedButton(
+                          name: 'corsair_tournaments_create',
+                          label: 'New Tournament',
+                          icon: RealmIcons.add,
+                          kind: RealmButton.new,
+                          onPressed: state.isBusy
+                              ? null
+                              : () => unawaited(_create()),
+                        ),
+                      ],
                     ),
                   ],
                 ),

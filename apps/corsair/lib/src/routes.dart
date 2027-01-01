@@ -65,6 +65,12 @@ abstract final class CorsairRoutes {
   /// Route pattern for one of [tournaments].
   static const String tournamentPattern = '/tournaments/:tournamentId';
 
+  /// The tournament against bots.
+  static const String botTournament = '/tournaments/bots';
+
+  /// The game that the player of [botTournament] is about to have.
+  static const String botTournamentGame = '/play/bot-tournament';
+
   /// Voyage, in which a deck grows from fight to fight.
   static const String voyage = '/voyage';
 

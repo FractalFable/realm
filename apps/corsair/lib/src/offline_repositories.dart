@@ -76,6 +76,7 @@ final class CorsairDependencies {
     this.matchLogs,
     this.replayFlags,
     this.openBot,
+    this.openPairs,
     this.resultRepository,
     this.onlineArenaRepository,
     this.tournamentRepository,
@@ -106,6 +107,7 @@ final class CorsairDependencies {
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
     ReplayFlagStore? replayFlags,
+    PairPlayer Function(CardCatalog catalog)? openPairs,
     AppStorage? storage,
     AppBranding? branding,
   }) {
@@ -132,6 +134,7 @@ final class CorsairDependencies {
       matchRepository: fakeMatch,
       matchReplays: matchReplays,
       sharedMatches: sharedMatches,
+      openPairs: openPairs,
       sessionStatus: sessionStatus,
       localMatches: localMatches,
       matchLogs: matchLogs,
@@ -315,6 +318,10 @@ final class CorsairDependencies {
   /// Opens another thread for the bot of matches on this device. Without it,
   /// the page stops while the bot thinks.
   final OpenBotThinker? openBot;
+
+  /// Plays the games between bots in a tournament, or `null` to do so on other
+  /// threads.
+  final PairPlayer Function(CardCatalog catalog)? openPairs;
 
   /// Where the solo modes keep their progress and their unfinished matches, or
   /// `null` to forget both with the page.

@@ -11,6 +11,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -44,6 +45,7 @@ class _Device {
   late final voyages = VoyageStore(storage);
   late final voyageFights = LocalMatchStore(storage, slot: 'voyage');
   late final arena = ArenaStore(storage);
+  late final tournaments = BotTournamentStore(storage);
   late final logs = MatchLogStore(storage);
 
   /// What a file would have.
@@ -83,6 +85,20 @@ class _Device {
       run = engine.pick(run, engine.offerIn(run)!.cards.first.id);
     }
     arena.save(run);
+    return run;
+  }
+
+  /// Begins a tournament against bots.
+  BotTournament compete(int seed) {
+    final run = BotTournamentRules.start(
+      catalog,
+      deck: buildStarterDeck(.red),
+      playerName: 'You',
+      players: 4,
+      difficulty: .novice,
+      seed: seed,
+    );
+    tournaments.save(run);
     return run;
   }
 
@@ -149,6 +165,8 @@ class _Device {
     draft(5);
     arena.saveBest(3);
     await play('bout', slot: 'arena');
+    compete(5);
+    await play('game', slot: 'botTournament');
     await play('lesson', slot: 'learning');
     LearningStore(storage).save(
       LearningProgress(
@@ -195,8 +213,9 @@ void main() {
     expect(old.describe(json), [
       startsWith('Voyage: won on level 2, 1 special Leader beaten, one under'),
       'Arena: best run with 3 wins, one under way with 0 wins and 0 losses',
+      'Bot Tournament: one of 4 players, in round 1',
       'Learning Path: 3 steps done',
-      '5 past matches, 1 result for your win rates',
+      '6 past matches, 1 result for your win rates',
       'Flags in 1 replay',
       '1 unfinished match',
       '1 deck',
@@ -212,9 +231,10 @@ void main() {
       'The voyage that was under way is back.',
       'Your best result in the arena is back.',
       'The arena run that was under way is back.',
+      'The tournament against bots is back.',
       'Your progress on the Learning Path is back.',
       'Your unfinished match there is back.',
-      '5 past matches are back.',
+      '6 past matches are back.',
       '1 result for your win rates is back.',
       'Flags in 1 replay are back.',
       '1 unfinished match is back.',
@@ -245,8 +265,9 @@ void main() {
     expect(await device.restore(json), [
       'Voyage: all of it was here.',
       'Arena: all of it was here.',
+      'Bot Tournament: all of it was here.',
       'Learning Path: all of it was here.',
-      '5 past matches were still here.',
+      '6 past matches were still here.',
       'Flags in replays: all of them were here.',
       '1 deck was still here.',
       'Card lists: all of it was here.',
@@ -278,9 +299,10 @@ void main() {
       'What you reached on your voyages is back.',
       startsWith('The voyage in the backup was left out'),
       startsWith('The arena run in the backup was left out'),
+      'The tournament against bots is back.',
       'Your progress on the Learning Path is back.',
       'Your unfinished match there is back.',
-      '5 past matches are back.',
+      '6 past matches are back.',
       '1 result for your win rates is back.',
       'Flags in 1 replay are back.',
       '1 unfinished match left out, for another one here.',
@@ -300,7 +322,7 @@ void main() {
     expect(open('arena'), 'other bout');
     expect(jsonEncode(now.arena.load()), jsonEncode(draft));
     expect(now.arena.loadBest(), 5);
-    expect(now.logs.ids, hasLength(8));
+    expect(now.logs.ids, hasLength(9));
     expect(now.decks.ownDecks, hasLength(2));
     final lists = (await now.lists.load()).valueOrNull!.lists;
     expect(lists['EX01-003'], const CardCounts(owned: 1));
@@ -315,6 +337,45 @@ void main() {
     final before = {...device.storage.texts};
     expect(await device.restore(json), ['Voyage: all of it was here.']);
     expect(device.storage.texts, before);
+  });
+
+  test('a tournament goes on with its game, unless another one does', () async {
+    final old = _Device();
+    final run = old.compete(5);
+    await old.play('game', slot: 'botTournament');
+    final json = await old.backUp();
+    final over = BotTournamentRules.leave(run);
+
+    final busy = _Device()..compete(6);
+    expect(await busy.restore({'botTournament': json['botTournament']!}), [
+      startsWith('The tournament against bots in the backup was left out'),
+    ]);
+    expect(busy.tournaments.load()!.seed, 6);
+
+    // What has happened in it since stays.
+    final later = _Device()..tournaments.save(over);
+    await later.restore(json);
+    expect(later.tournaments.load()!.isPlaying, isFalse);
+
+    final fresh = _Device();
+    await fresh.restore(json);
+    expect(fresh.tournaments.load()!.seed, 5);
+    expect(
+      LocalMatchStore(
+        fresh.storage,
+        slot: 'botTournament',
+      ).load(.soloBot)!.record.matchId,
+      'game',
+    );
+
+    final damaged = _Device();
+    expect(
+      await damaged.restore({
+        'botTournament': {'run': 3},
+      }),
+      ['Bot Tournament: it is damaged in the backup.'],
+    );
+    expect(damaged.tournaments.load(), isNull);
   });
 
   test('an arena run that has ended since stays over', () async {
@@ -465,14 +526,15 @@ void main() {
     final open = json['unfinished']! as Map<String, Object?>;
     open['goldfish'] = {'mode': 'goldfish'};
     final news = await _Device().restore(json);
-    expect(news.take(10), [
+    expect(news.take(11), [
       'What you reached on your voyages is back.',
       'Voyage: a part of it is damaged in the backup.',
       'Your best result in the arena is back.',
       'The arena run that was under way is back.',
+      'The tournament against bots is back.',
       'Your progress on the Learning Path is back.',
       'Learning Path: a part of it is damaged in the backup.',
-      '5 past matches are back.',
+      '6 past matches are back.',
       '1 result for your win rates is back.',
       'Flags in 1 replay are back.',
       '1 unfinished match is back.',
@@ -489,7 +551,7 @@ void main() {
     (matches['results']! as List<Object?>).add({'id': 3});
     (json['decks']! as List<Object?>).add(3);
     final news = await _Device().restore(json);
-    expect(news, contains('4 past matches are back.'));
+    expect(news, contains('5 past matches are back.'));
     expect(
       news,
       contains('1 past match cannot be read by this version of the app.'),

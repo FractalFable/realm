@@ -1,4 +1,3 @@
-// realm-allow-unused-file: the screens of a tournament against bots, in the next PR, use it
 import 'dart:math';
 
 import 'package:meta/meta.dart';

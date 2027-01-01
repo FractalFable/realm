@@ -1482,6 +1482,33 @@
       ]
     },
     {
+      "name": "bot_tournament",
+      "args": [
+        "--path",
+        "/tournaments",
+        "--tap",
+        "corsair_tournaments_bots",
+        "--tap",
+        "corsair_bot_tournament_new",
+        "--tap",
+        "corsair_bot_tournament_players_4",
+        "--tap",
+        "corsair_bot_tournament_difficulty_novice",
+        "--tap",
+        "corsair_bot_tournament_confirm",
+        "--tap",
+        "corsair_lobby_deck_starter-red",
+        "--tap",
+        "corsair_bot_tournament_play",
+        "--tap",
+        "corsair_back",
+        "--expect",
+        "Continue Game",
+        "--expect",
+        "Round 1: you play"
+      ]
+    },
+    {
       "name": "tournaments_without_an_account",
       "args": [
         "--path",

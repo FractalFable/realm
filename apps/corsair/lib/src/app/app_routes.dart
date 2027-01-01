@@ -168,6 +168,19 @@ mixin _AppRoutes on _AppSession, _AppModes {
             path: CorsairRoutes.tournaments,
             builder: (_, _) => const TournamentsPage(),
           ),
+          // Before the next one, which would take it for an ID.
+          GoRoute(
+            path: CorsairRoutes.botTournament,
+            builder: (_, _) => BotTournamentPage(
+              playerName: _resolvePlayerHandle(),
+              unfinishedGame: unfinishedModeMatch(
+                _modeStorage,
+                botTournamentSlot,
+                catalog: _activeCatalog,
+              ),
+              onPlay: _openTournamentGame,
+            ),
+          ),
           GoRoute(
             path: CorsairRoutes.tournamentPattern,
             builder: (_, state) {
@@ -330,6 +343,15 @@ mixin _AppRoutes on _AppSession, _AppModes {
             _arenaCubit.match == null ? CorsairRoutes.arena : null,
         builder: (_, state) =>
             _withNotice(ModeMatchPage(open: () => _arenaTable(state.extra))),
+      ),
+      GoRoute(
+        path: CorsairRoutes.botTournamentGame,
+        redirect: (_, _) => _botTournamentCubit.myGame == null
+            ? CorsairRoutes.botTournament
+            : null,
+        builder: (_, state) => _withNotice(
+          ModeMatchPage(open: () => _tournamentTable(state.extra)),
+        ),
       ),
       GoRoute(
         path: CorsairRoutes.playGoldfish,
@@ -524,6 +546,7 @@ mixin _AppRoutes on _AppSession, _AppModes {
       _voyageCubit = _newVoyageCubit(_activeCatalog);
       _arenaCubit = _newArenaCubit(_activeCatalog);
     });
+    _botTournamentCubit.refresh();
     _restores.value++;
     unawaited(oldLearning.close());
     unawaited(oldVoyage.close());

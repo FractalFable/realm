@@ -9,6 +9,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -31,6 +32,7 @@ List<BackupPart> corsairBackupParts({
 }) => [
   VoyageBackup(storage),
   ArenaBackup(storage),
+  BotTournamentBackup(storage),
   LearningBackup(storage, packId: learningPackOf(catalog)),
   MatchesBackup(MatchLogStore(storage)),
   ReplayFlagsBackup(ReplayFlagStore(storage)),
@@ -317,6 +319,76 @@ final class ArenaBackup(final AppStorage _storage) implements BackupPart {
       _ when isSame => null,
       _ => 'The arena run that was under way is back.',
     };
+  }
+}
+
+/// The tournament against bots that goes on, and its unfinished game.
+final class BotTournamentBackup(final AppStorage _storage)
+    implements BackupPart {
+  static const _otherRun =
+      'The tournament against bots in the backup was left out, because you are '
+      'in another one now. Finish that first, and restore again.';
+
+  late final _store = BotTournamentStore(_storage);
+  late final _matches = LocalMatchStore(_storage, slot: botTournamentSlot);
+
+  @override
+  String get name => 'botTournament';
+
+  @override
+  String get label => 'Bot Tournament';
+
+  static BotTournament? _going(BotTournament? run) =>
+      run == null || run.tournament.isOver ? null : run;
+
+  @override
+  Future<Result<Object?, String>> backUp() async =>
+      Ok(switch (_going(_store.load())) {
+        final run? => {
+          'run': run.toJson(),
+          'match': ?_keep(_matches, .soloBot, MatchLogStore(_storage)),
+        },
+        null => null,
+      });
+
+  @override
+  String? describe(Object json) =>
+      switch (_tryRead((json as _Json)['run'], BotTournament.fromJson).value) {
+        final run? =>
+          'Bot Tournament: one of ${counted(run.entrants.length, 'player')}, '
+              'in round ${run.tournament.rounds.length}',
+        null => 'Bot Tournament: damaged',
+      };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final parts = json as _Json;
+    final run = _going(_tryRead(parts['run'], BotTournament.fromJson).value);
+    final match = _tryRead(parts['match'], _keptOf);
+    if (run == null) {
+      return const ['Bot Tournament: it is damaged in the backup.'];
+    }
+    final kept = _store.load();
+    if (kept != null && kept.seed == run.seed) {
+      return const ['Bot Tournament: all of it was here.'];
+    }
+    if (_going(kept) != null) {
+      return const [_otherRun];
+    }
+    if (!_store.save(run)) {
+      return const ['This device has no room for the tournament against bots.'];
+    }
+    // A game that is still here belongs to a tournament that is gone.
+    _matches.forgetAll();
+    final result = switch (match.value) {
+      final match? => _restoreMatch(match, _matches, MatchLogStore(_storage)),
+      null => null,
+    };
+    return [
+      'The tournament against bots is back.',
+      if (match.isDamaged || result == .noRoom)
+        'Its unfinished game did not come along. It starts again.',
+    ];
   }
 }
 
