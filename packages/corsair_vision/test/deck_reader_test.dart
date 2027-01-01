@@ -122,6 +122,23 @@ void main() {
     expect(found.every((card) => card.isCardSure), isTrue);
   });
 
+  test('is not sure of another card when the one with a word is missing', () {
+    final page = Drawing(760, 340);
+    for (var i = 0; i < 6; i++) {
+      page
+        ..put(cardPicture(i < 3 ? 10 + i : 70 + i), 20 + i * 112, 60)
+        ..fill(20 + i * 112 + 4, 116, 92, 26, 0xE8E8E8);
+    }
+    final found = read(page);
+    expect(
+      [
+        for (final card in found)
+          if (card.isCardSure) card.cardId,
+      ],
+      ['TST-10', 'TST-11', 'TST-12'],
+    );
+  });
+
   test('skips an Energy card, which is no card of the deck', () {
     final page = Drawing(760, 340);
     for (var i = 0; i < 6; i++) {
