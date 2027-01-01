@@ -43,6 +43,12 @@ void main() {
     'delta': 3,
     'duration': 'thisTurn',
   };
+  const knockOut = {
+    'kind': 'koTarget',
+    'target': {'owner': 'opponent', 'zone': 'character'},
+    'maxTargets': 1,
+    'allTargets': true,
+  };
   Map<String, Object?> onPlay(List<Map<String, Object?>> effects) => {
     'abilities': [
       {'id': 'p', 'trigger': 'onPlay', 'effects': effects},
@@ -72,6 +78,8 @@ void main() {
           card('AFTER', [play, give]),
           card('BEFORE', [give, play]),
           card('ONLY', [give]),
+          card('KOPLAY', [knockOut, play]),
+          card('KOPLAYGIVE', [knockOut, play, give]),
           card('ENERGY', [play, energy]),
           card('COST', [play, dearer]),
           card(
@@ -270,6 +278,51 @@ void main() {
       CardMoment.effect,
     ]);
     expect(momentsOf('BEFORE'), [CardMoment.effect, CardMoment.play]);
+  });
+
+  test('a knockout before the played card is shown before it', () {
+    List<(CardMoment, List<String>)> momentsOf(
+      String id, [
+      Set<CardMoment> plain = const {},
+    ]) {
+      final first = start(.p2, id);
+      final state = first.withBoard(
+        .p1,
+        first.p1.copyWith(
+          characters: [CardInstance(instanceId: 'foe', cardId: 'PLAIN')],
+        ),
+      );
+      final next = use(state, .p2);
+      expect(next.p1.characters, isEmpty);
+      final before = projectGameState(state, .p1);
+      final after = projectGameState(next, .p1);
+      return [
+        for (final TableMoment(:moment, :hits) in momentsBetween(
+          before,
+          after,
+          effects: tableEffectsBetween(before, after),
+          catalog: catalog,
+          styleOf: (moment) => plain.contains(moment) ? .plain : .slam,
+        ))
+          (moment, [for (final hit in hits) hit.card.instanceId]),
+      ];
+    }
+
+    expect(
+      momentsOf('KOPLAY').toString(),
+      '[(CardMoment.effect, [foe]), '
+      '(CardMoment.play, [])]',
+    );
+    expect(
+      momentsOf('KOPLAYGIVE').toString(),
+      '[(CardMoment.effect, [foe]), '
+      '(CardMoment.play, []), (CardMoment.effect, [p2_leader])]',
+    );
+    // The number is left to the table, but not the knockout.
+    expect(
+      momentsOf('KOPLAYGIVE', {.play}).toString(),
+      '[(CardMoment.effect, [foe])]',
+    );
   });
 
   for (final style in [MomentStyle.plain, MomentStyle.slam]) {

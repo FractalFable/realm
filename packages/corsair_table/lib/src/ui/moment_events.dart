@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
+import 'package:flutter/foundation.dart';
 
 import '../table_changes.dart';
 
@@ -90,12 +91,33 @@ Set<String> usedBetween(ProjectedGameState before, ProjectedGameState after) {
   };
 }
 
-/// Whether the effects between [before] and [after] change cards before they
-/// play any.
+/// Whether the effects between [before] and [after] change the numbers of cards
+/// before they play any.
 bool givesFirst(
   ProjectedGameState before,
   ProjectedGameState after,
   CardCatalog catalog,
+) => _comesFirst(before, after, catalog, _changesNumbers);
+
+bool _changesNumbers(EffectStep step) => switch (step) {
+  ModifyPowerEffect() ||
+  ModifyCostEffect() ||
+  SetBasePowerEffect() ||
+  SwapBasePowerEffect() ||
+  GrantKeywordEffect() ||
+  ForbidEffect() ||
+  AttachEnergyEffect() ||
+  AttachRestedEnergyEffect() => true,
+  _ => false,
+};
+
+/// Whether the effects between [before] and [after] have a step that [isOne]
+/// before they play a card.
+bool _comesFirst(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  CardCatalog catalog,
+  bool Function(EffectStep step) isOne,
 ) {
   bool isUse(GameLogEntry entry) => _uses.contains(entry.type);
   final entries = [
@@ -117,11 +139,7 @@ bool givesFirst(
           step is SearchTopDeckEffect && step.play) {
         return false;
       }
-      if (step is TargetedEffect ||
-          step is AttachEnergyEffect ||
-          step is AttachRestedEnergyEffect) {
-        return true;
-      }
+      if (isOne(step)) return true;
     }
   }
   return false;
@@ -204,21 +222,28 @@ class _Reader(
     if (_moments.length > own) {
       final done = _moments.sublist(causes, own).where(_isOfEffect).toList();
       _moments.removeWhere(done.contains);
+      bool isPlay(TableMoment moment) => moment.moment == .play;
+      // What moves without a style comes after all shows, so what follows it
+      // would be too early in one. The table tells that.
+      final isPlain = _playsPlainly;
+      final [name, ...rest] = isPlain || done.any(isPlay)
+          ? _inParts(_moments.last)
+          : [_moments.last];
+      _moments.last = name;
       if (givesFirst(before, after, catalog)) {
         _moments.addAll(done);
-      } else if (_playsPlainly) {
-        // What moves without a style comes after all shows, so these would be
-        // too early. The table tells what they say.
-        _moments.last = _withoutHits(_moments.last).first;
       } else {
-        final [name, ...rest] = done.any((moment) => moment.moment == .play)
-            ? _withoutHits(_moments.last)
-            : [_moments.last];
-        _moments
-          ..last = name
-          ..addAll(done.where((moment) => moment.moment == .play))
-          ..addAll(done.where((moment) => moment.moment != .play))
-          ..addAll(rest);
+        _moments.addAll(done.where(isPlay));
+        if (!isPlain) {
+          _moments.addAll(done.where((moment) => !isPlay(moment)));
+        }
+      }
+      if (isPlain || !_isShown(.effect)) {
+        for (final part in rest) {
+          _forget(part.hits);
+        }
+      } else {
+        _moments.addAll(rest);
       }
     }
     _readKnockOuts();
@@ -232,14 +257,37 @@ class _Reader(
     return _plays.any((move) => !used.contains(move.card!.instanceId));
   }
 
-  /// [effect] as its name alone, and as what it changes, if it does and the
-  /// player wants to see that.
-  List<TableMoment> _withoutHits(TableMoment effect) {
+  bool _hasNewNumbers(MomentHit hit) {
+    final MomentHit(card: was, after: now, :power, :powerAfter) = hit;
+    return now != null &&
+        (power != powerAfter ||
+            before.effectiveCost(was, catalog) !=
+                after.effectiveCost(now, catalog) ||
+            !setEquals(
+              before.grantedKeywords(was, catalog),
+              after.grantedKeywords(now, catalog),
+            ));
+  }
+
+  /// [effect] with what it does before it plays a card, and then with the rest,
+  /// if there is some.
+  List<TableMoment> _inParts(TableMoment effect) {
     final TableMoment(:moment, :seat, :card, :hits, :by, :isInNewTurn) = effect;
-    if (hits.isEmpty) return [effect];
-    final later = {
+    final givesLater = !givesFirst(before, after, catalog);
+    final allLater = !_comesFirst(
+      before,
+      after,
+      catalog,
+      (step) => step is TargetedEffect || _changesNumbers(step),
+    );
+    final later = [
+      for (final hit in hits)
+        if (allLater || givesLater && _hasNewNumbers(hit)) hit,
+    ];
+    if (later.isEmpty) return [effect];
+    final moves = {
       for (final move in effect.shows.whereType<CardMoved>())
-        if (hits.any((hit) => hit.card.instanceId == move.card?.instanceId))
+        if (later.any((hit) => hit.card.instanceId == move.card?.instanceId))
           move,
     };
     final source = by ?? card;
@@ -251,22 +299,25 @@ class _Reader(
         by: by,
         from: effect.from,
         to: effect.to,
+        hits: [
+          for (final hit in hits)
+            if (!later.contains(hit)) hit,
+        ],
         word: effect.word,
-        shows: effect.shows.difference(later),
+        shows: effect.shows.difference(moves),
         isInNewTurn: isInNewTurn,
       ),
-      if (_isShown(.effect))
-        TableMoment(
-          moment: .effect,
-          seat: seat,
-          by: source,
-          from: source != null && _cardOf(after, source.instanceId) != null
-              ? .card(source.instanceId)
-              : .trash(seat),
-          hits: hits,
-          shows: later,
-          isInNewTurn: isInNewTurn,
-        ),
+      TableMoment(
+        moment: .effect,
+        seat: seat,
+        by: source,
+        from: source != null && _cardOf(after, source.instanceId) != null
+            ? .card(source.instanceId)
+            : .trash(seat),
+        hits: later,
+        shows: moves,
+        isInNewTurn: isInNewTurn,
+      ),
     ];
   }
 
