@@ -414,6 +414,49 @@ void main() {
       expect(answer(state, 3).pendingPrompt, isNull);
     });
 
+    test('and the Life that the rest gives back comes in time', () {
+      final rules = jsonDecode(builtInRulesJson) as Map<String, Object?>;
+      final other = SmallMatch(
+        [
+          card(
+            'LAST_LIFE',
+            effects: [
+              {
+                'kind': 'playCard',
+                'target': at('life'),
+                'minTargets': 1,
+                'maxTargets': 1,
+              },
+              {'kind': 'recoverLife', 'count': 1},
+            ],
+          ),
+        ],
+        rules: {
+          ...rules,
+          'life': {...rules['life']! as Map<String, Object?>, 'lose': 'atZero'},
+        },
+      );
+      for (final who in [
+        <PlayerSeat>{},
+        {PlayerSeat.p1},
+      ]) {
+        var state = other.use(
+          choosing(other.state(mine: ['LAST_LIFE'], life: ['PLAIN']), who),
+          'last_life',
+        );
+        if (state.pendingPrompt is SelectTargetsPrompt) {
+          state = other.choose(state, ['l_plain']);
+        }
+        if (who.isNotEmpty) {
+          expect(asksForSpot(state.pendingPrompt), isTrue);
+          expect(state.p1.life, isEmpty);
+          state = other.act(state, const ChooseOptionAction(0));
+        }
+        expect(state.isGameOver, isFalse);
+        expect(state.p1.life, hasLength(1));
+      }
+    });
+
     test('unless only one is free', () {
       final state = match.use(
         choosing(

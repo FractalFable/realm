@@ -105,7 +105,13 @@ extension _Turn on GameEngine {
     var next = state;
     var steps = state.abilitySteps;
     while (!next.isGameOver) {
-      if (_withoutLife(next) case final loser?) {
+      // The place of a Character makes no difference, so what the rest of the
+      // effect still does to the Life comes first.
+      final loser = switch (next.pendingPrompt) {
+        ChooseOptionPrompt(then: _?) => null,
+        _ => _withoutLife(next),
+      };
+      if (loser != null) {
         return _finishMatch(
           next,
           winner: loser.opponent,
