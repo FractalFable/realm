@@ -106,6 +106,89 @@ void main() {
     }
   });
 
+  test('splats lie below every card, and words above', () {
+    // Each thing that is drawn: a splat, a card, or words.
+    for (final moment in CardMoment.values) {
+      // The cut of a knockout and the panel of an Event are on top on purpose.
+      for (final (style, isOut) in [
+        (MomentStyle.slam, false),
+        (MomentStyle.slam, true),
+        (MomentStyle.comic, false),
+      ]) {
+        if (moment == .event && style == .comic) continue;
+        var (splats, words) = (0, 0);
+        final end = scene(moment, style).duration.inMilliseconds;
+        for (var time = 0; time <= end; time += 10) {
+          final canvas = TestRecordingCanvas();
+          final order = <String>[];
+          void note(Canvas canvas, double width) =>
+              canvas.drawColor(const Color(0xFF00695C), .src);
+          const at = (at: Offset(560, 240), width: 60.0);
+          MomentPainter(
+            scene: MomentScene(
+              moment: moment,
+              style: style,
+              boards: const Rect.fromLTWH(0, 0, 600, 340),
+              card: moment == .effect
+                  ? null
+                  : MomentCard(before: note, at: const Offset(200, 240)),
+              gone: note,
+              from: at,
+              to: at,
+              targets: [
+                for (final x in [200.0, 300.0])
+                  MomentTarget(
+                    MomentCard(before: note, at: Offset(x, 80)),
+                    goesTo: isOut ? at : null,
+                    isKnockedOut: isOut,
+                    label: 'Stronger',
+                  ),
+              ],
+              word: 'ON K.O.!',
+              energy: [note],
+            ),
+            time: time.toDouble(),
+            scale: 1,
+          ).paint(canvas, const Size(600, 340));
+          for (final RecordedInvocation(:invocation) in canvas.invocations) {
+            switch (invocation.memberName) {
+              case #drawColor:
+                order.add('card');
+              case #drawParagraph:
+                order.add('words');
+              case #drawPath
+                  when (invocation.positionalArguments[1] as Paint).style ==
+                      .fill:
+                order.add('splat');
+            }
+          }
+          final reason = '$moment $style $isOut at $time ms: $order';
+          final firstCard = order.indexOf('card');
+          if (order.contains('splat') && firstCard >= 0) {
+            splats++;
+            expect(
+              order.lastIndexOf('splat'),
+              lessThan(firstCard),
+              reason: reason,
+            );
+          }
+          if (order.contains('words') && firstCard >= 0) {
+            words++;
+            expect(
+              order.indexOf('words'),
+              greaterThan(order.lastIndexOf('card')),
+              reason: reason,
+            );
+          }
+        }
+        if (style == .comic && moment != .knockOut) {
+          expect(splats, isPositive, reason: '$moment');
+          expect(words, isPositive, reason: '$moment');
+        }
+      }
+    }
+  });
+
   test('those knocked out together go one after the other', () {
     // How far each is on its way after [time].
     List<double> places(double time) {

@@ -272,6 +272,17 @@ extension on _TableEffectsState {
     final end = to == null ? null : placeOf(_rectOf(to));
     final needsWay = kind == .event || kind == .counter;
     if (needsWay && (start == null || end == null)) return null;
+    // Its name is said where it lies now, or where it was.
+    final source = moment.by;
+    final gone =
+        kind == .effect &&
+            card == null &&
+            source != null &&
+            start != null &&
+            moment.word.isNotEmpty &&
+            !hits.any((hit) => hit.card.instanceId == source.instanceId)
+        ? shoot(source, seat, around(start.at * scale, usual), inPlay: false)
+        : null;
     final energy = isEnergy
         ? [
             for (var i = 0; i < math.min(3, moment.energy); i++)
@@ -331,6 +342,7 @@ extension on _TableEffectsState {
                 before: pictures[own],
                 at: (home ?? boards).center / scale,
               ),
+        gone: gone == null ? null : pictures[gone],
         from: start,
         to: end,
         targets: isEnergy ? const [] : all,

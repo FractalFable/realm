@@ -125,6 +125,60 @@ void main() {
     expect(knockOuts, isPositive);
   });
 
+  test('the effect of a knocked-out card is named where the card is', () {
+    final seen = <bool>{};
+    for (final states in momentMatches) {
+      for (var i = 1; i < states.length; i++) {
+        final (old, now) = (states[i - 1], states[i]);
+        if (!now.log.any(
+          (entry) =>
+              entry.sequence > old.sequence && entry.type == 'characterKo',
+        )) {
+          continue;
+        }
+        final later = withEffectOfKnockedOut(old, now);
+        final out = later.log.last.sourceInstanceId!;
+        final after = projectGameState(later, .p1);
+        if (after.findInPlay(out) != null) continue;
+        // As it was, and as if an effect knocks it out.
+        for (final start in [old, old.copyWith(clearBattle: true)]) {
+          final before = projectGameState(start, .p1);
+          final moments = momentsIn(before, after);
+          final effect = moments
+              .where((shown) => shown.moment == .effect)
+              .firstOrNull;
+          // An Event says all that comes of it.
+          if (effect == null) {
+            expect(
+              moments.map((shown) => shown.moment),
+              contains(CardMoment.event),
+            );
+            continue;
+          }
+          // It is either still there when its name is said, or in the trash.
+          final isThere = effect.hits.any((hit) => hit.card.instanceId == out);
+          seen.add(isThere);
+          expect(effect.by!.instanceId, out);
+          expect(effect.card, isNull);
+          expect(
+            effect.from,
+            isThere ? TablePlace.card(out) : TablePlace.trash(effect.seat),
+          );
+          if (!isThere) {
+            expect(
+              moments
+                  .takeWhile((shown) => shown != effect)
+                  .expand((shown) => shown.hits)
+                  .map((hit) => hit.card.instanceId),
+              contains(out),
+            );
+          }
+        }
+      }
+    }
+    expect(seen, {true, false});
+  });
+
   test('a change is told as it is, and only if a card did it', () {
     var told = 0;
     for (final viewer in PlayerSeat.values) {

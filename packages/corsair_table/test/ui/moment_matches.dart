@@ -48,3 +48,30 @@ List<TableMoment> momentsIn(
   catalog: momentCatalog,
   styleOf: styleOf ?? (_) => .slam,
 );
+
+/// [after] as if the Character that [before] still has had an effect for its
+/// own knockout, which the built-in cards do not have.
+GameState withEffectOfKnockedOut(GameState before, GameState after) {
+  final out = after.log
+      .skipWhile((entry) => entry.sequence <= before.sequence)
+      .firstWhere((entry) => entry.type == 'characterKo')
+      .targetInstanceIds
+      .first;
+  final sequence = after.sequence + 1;
+  return after.copyWith(
+    sequence: sequence,
+    log: [
+      ...after.log,
+      GameLogEntry(
+        sequence: sequence,
+        turnNumber: after.turnNumber,
+        actor: before.p1.characters.any((card) => card.instanceId == out)
+            ? .p1
+            : .p2,
+        type: 'abilityTriggered',
+        message: 'P1 used an effect.',
+        sourceInstanceId: out,
+      ),
+    ],
+  );
+}

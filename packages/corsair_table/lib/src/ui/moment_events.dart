@@ -283,9 +283,13 @@ class _Reader(
           step is KoAllEffect ||
           _changesNumbers(step),
     );
+    final source = by ?? card;
     final later = [
       for (final hit in hits)
-        if (allLater || givesLater && _hasNewNumbers(hit)) hit,
+        // Its own knockout is what began it, and not what it does.
+        if (!(hit.isKnockedOut && hit.card.instanceId == source?.instanceId) &&
+            (allLater || givesLater && _hasNewNumbers(hit)))
+          hit,
     ];
     if (later.isEmpty) return [effect];
     final moves = {
@@ -293,7 +297,6 @@ class _Reader(
         if (later.any((hit) => hit.card.instanceId == move.card?.instanceId))
           move,
     };
-    final source = by ?? card;
     return [
       TableMoment(
         moment: moment,
@@ -695,14 +698,15 @@ class _Reader(
     final seat = use.actor;
     if (seat == null) return _forget(hits);
     final card = _cardOf(after, id);
+    final isHit = hits.any((hit) => hit.card.instanceId == id);
     _moments.add(
       TableMoment(
         moment: .effect,
         seat: seat,
         // Not once more, if it is one of those that change.
-        card: hits.any((hit) => hit.card.instanceId == id) ? null : card,
+        card: isHit ? null : card,
         by: _find(id),
-        from: card == null ? .trash(seat) : .card(id),
+        from: card == null && !isHit ? .trash(seat) : .card(id),
         hits: hits,
         word: _wordFor(use),
         shows: moves,

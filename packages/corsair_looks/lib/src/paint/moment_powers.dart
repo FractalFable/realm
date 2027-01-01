@@ -58,6 +58,7 @@ extension on _Play {
   }
 
   void _powerKnockOut() {
+    if (_hit > 0) _burstAtTargets();
     if (scene.from?.at case final source?) _boltsFrom(source, 0);
     for (final (i, target) in scene.targets.indexed) {
       final since = t - _hit - i * MomentScene._between;
@@ -69,7 +70,6 @@ extension on _Play {
             )
           : _powerLeave(target, since);
     }
-    if (_hit > 0) _burstAtTargets();
   }
 
   void _powerEffect(Offset source) {
@@ -77,26 +77,29 @@ extension on _Play {
     _tricks.burst(
       source,
       0.8 * _stay(0, 140, 240, 440),
-      width: card?.width ?? MomentPen.cardWidth * 0.6,
+      width: card?.width ?? MomentPen.cardWidth,
     );
-    _strikeAll();
-    if (card != null) {
-      pen.card(
-        card.after,
-        card.at,
-        width: card.width,
-        pose: CardPose(size: 1 + 0.05 * _wave(0, 420)),
-      );
-    }
-    _boltsFrom(source, 130);
     _burstAtTargets();
+    _strikeAll(() {
+      _showGone(300, 440);
+      if (card != null) {
+        pen.card(
+          card.after,
+          card.at,
+          width: card.width,
+          pose: CardPose(size: 1 + 0.05 * _wave(0, 420)),
+        );
+      }
+      _boltsFrom(source, 130);
+    });
   }
 
   void _powerEvent() {
     final MomentScene(:card!, :from, :to, :boards) = scene;
     final middle = boards.center;
     final start = from ?? (at: middle, width: card.width);
-    _strikeAll();
+    _burstAtTargets();
+    _strikeAll(() => _boltsFrom(middle, 520));
     if (to != null) {
       pen.card(
         card.after,
@@ -118,8 +121,6 @@ extension on _Play {
     } else {
       _tricks.take(card.after, middle, _part(380, 840), width: wide);
     }
-    _boltsFrom(middle, 520);
-    _burstAtTargets();
   }
 
   void _powerCounter() {
@@ -182,17 +183,16 @@ extension on _Play {
     final since = t - _hit;
     final then = _Play(scene, pen, since);
     final kick = then._wave(0, 260) * 0.6;
+    final source = scene.from?.at;
+    if (source != null) _tricks.burst(source, 0.7 * _stay(0, 100, 130, 300));
+    _burstAtTargets(30);
     pen.card(
       after,
       at + Offset(0, 16 * kick * scene._ahead),
       width: width,
       pose: CardPose(turn: 0.13 * kick, red: 0.55 * then._wave(0, 300)),
     );
-    if (scene.from?.at case final source?) {
-      _tricks.burst(source, 0.7 * _stay(0, 100, 130, 300));
-      _boltsFrom(source, 0);
-    }
-    _burstAtTargets(30);
+    if (source != null) _boltsFrom(source, 0);
   }
 
   void _powerEnergy() {
