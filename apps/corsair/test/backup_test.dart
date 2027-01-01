@@ -368,6 +368,16 @@ void main() {
       'game',
     );
 
+    // As after signing out.
+    final matches = LocalMatchStore(fresh.storage, slot: 'botTournament')
+      ..forgetAll();
+    final again = {'botTournament': json['botTournament']!};
+    expect(await fresh.restore(again), [
+      'The unfinished game of your tournament against bots is back.',
+    ]);
+    expect(matches.load(.soloBot)!.record.matchId, 'game');
+    expect(await fresh.restore(again), ['Bot Tournament: all of it was here.']);
+
     final damaged = _Device();
     expect(
       await damaged.restore({

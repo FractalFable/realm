@@ -370,7 +370,26 @@ final class BotTournamentBackup(final AppStorage _storage)
     }
     final kept = _store.load();
     if (kept != null && kept.seed == run.seed) {
-      return const ['Bot Tournament: all of it was here.'];
+      // Unless it has gone on since, its game can be missing, such as after
+      // signing out.
+      final result = switch (match.value) {
+        final match? when jsonEncode(kept) == jsonEncode(run) => _restoreMatch(
+          match,
+          _matches,
+          MatchLogStore(_storage),
+        ),
+        _ => null,
+      };
+      return [
+        switch (result) {
+          .added =>
+            'The unfinished game of your tournament against bots is back.',
+          .noRoom =>
+            'This device has no room for the unfinished game of your '
+                'tournament against bots. It starts again.',
+          _ => 'Bot Tournament: all of it was here.',
+        },
+      ];
     }
     if (_going(kept) != null) {
       return const [_otherRun];

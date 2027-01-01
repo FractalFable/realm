@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
@@ -48,6 +49,9 @@ class BotTournamentCubit extends Cubit<BotTournamentState> {
   BotTournament? _run;
   bool _isSaved = true;
 
+  /// What the device kept when it had no room for [_run].
+  String? _keptBefore;
+
   /// Plays the games between bots while there are any.
   PairPlayer? _player;
   bool _isPlaying = false;
@@ -65,10 +69,19 @@ class BotTournamentCubit extends Cubit<BotTournamentState> {
 
   /// Shows what the device has, which another tab can have changed.
   void refresh() {
-    if (_isSaved) {
-      _run = _store.load();
-    }
+    _run = _latest();
     _show();
+  }
+
+  /// What the device has. If it had no room for [_run], that one counts, unless
+  /// something else was kept since, such as from a backup.
+  BotTournament? _latest() {
+    final stored = _store.load();
+    if (!_isSaved && jsonEncode(stored) == _keptBefore) {
+      return _run;
+    }
+    _isSaved = true;
+    return stored;
   }
 
   /// Begins a tournament in the place of the one before.
@@ -114,7 +127,7 @@ class BotTournamentCubit extends Cubit<BotTournamentState> {
 
   /// Does [step] from what the device has, so that two tabs add up.
   void _change(BotTournament Function(BotTournament run) step) {
-    final now = _isSaved ? _store.load() : _run;
+    final now = _latest();
     final next = now == null ? null : step(now);
     if (next == null || identical(next, now)) {
       _run = now;
@@ -126,6 +139,7 @@ class BotTournamentCubit extends Cubit<BotTournamentState> {
 
   void _keep(BotTournament run) {
     _isSaved = _store.save(run);
+    _keptBefore = _isSaved ? null : jsonEncode(_store.load());
     _run = run;
     _show();
   }

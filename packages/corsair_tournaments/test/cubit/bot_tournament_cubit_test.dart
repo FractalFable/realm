@@ -236,6 +236,27 @@ void main() {
     expect(shown(cubit).pairingOf(0)!.winner, 0);
   });
 
+  test('what a backup brought back takes the place of what had no room', () {
+    final other = open();
+    start(other);
+    final text = storage.read('bot_tournament')!;
+    storage
+      ..remove('bot_tournament')
+      ..isFull = true;
+    final cubit = open();
+    start(cubit);
+    cubit.refresh();
+    expect(cubit.state.run!.seed, 2);
+    storage
+      ..isFull = false
+      ..write('bot_tournament', text);
+    cubit.refresh();
+    expect(cubit.state.run!.seed, 1);
+    expect(cubit.state.isSaved, isTrue);
+    win(cubit);
+    expect(BotTournamentStore(storage).load()!.seed, 1);
+  });
+
   test('what cannot be read is no tournament', () {
     storage.write('bot_tournament', '{"seed": "x"}');
     expect(open().state.run, isNull);
