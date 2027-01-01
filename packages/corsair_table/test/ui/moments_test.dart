@@ -263,6 +263,37 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('the effect of a card that is gone shows the card', (
+    tester,
+  ) async {
+    for (final by in PlayerSeat.values) {
+      for (final style in MomentStyle.values.skip(1)) {
+        final (before, knockedOut) = stepWith(.knockOut, by: by);
+        // In a battle, it is in the trash before its effect is named.
+        expect(before.battle, isNotNull);
+        final after = withEffectOfKnockedOut(before, knockedOut);
+        await show(tester, before, style: style);
+        await emit(tester, after);
+        MomentScene? effect;
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(tester.takeException(), isNull);
+          effect ??= painters(tester)
+              .map((painter) => painter.scene)
+              .where((scene) => scene.moment == .effect)
+              .firstOrNull;
+        }
+        final MomentScene(:card, :gone, :from, :word) = effect!;
+        expect(word, isNotEmpty);
+        expect(card, isNull);
+        expect(gone, isNotNull);
+        expect(from, isNotNull);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
   testWidgets('a Leader attacks with the power of its arrow', (tester) async {
     final (before, after) = stepWith(.life, by: .p1, isByLeader: true);
     await show(

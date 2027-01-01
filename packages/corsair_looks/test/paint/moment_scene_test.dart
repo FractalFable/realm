@@ -106,6 +106,138 @@ void main() {
     }
   });
 
+  test('splats lie below every card, and words above', () {
+    // Each thing that is drawn: a splat, a card, or words.
+    for (final moment in CardMoment.values) {
+      // The panel of an Event is on top on purpose.
+      for (final (style, isOut) in [
+        (MomentStyle.slam, false),
+        (MomentStyle.slam, true),
+        (MomentStyle.comic, false),
+        if (moment == .knockOut) (MomentStyle.comic, true),
+        (MomentStyle.quiet, false),
+        (MomentStyle.power, false),
+      ]) {
+        if (moment == .event && style == .comic) continue;
+        // Whoever is knocked out always goes somewhere.
+        if (moment == .knockOut && !isOut) continue;
+        var (splats, words) = (0, 0);
+        final end = scene(moment, style).duration.inMilliseconds;
+        for (var time = 0; time <= end; time += 10) {
+          final canvas = TestRecordingCanvas();
+          final order = <String>[];
+          void note(Canvas canvas, double width) =>
+              canvas.drawColor(const Color(0xFF00695C), .src);
+          const at = (at: Offset(560, 240), width: 60.0);
+          MomentPainter(
+            scene: MomentScene(
+              moment: moment,
+              style: style,
+              boards: const Rect.fromLTWH(0, 0, 600, 340),
+              card: moment == .effect
+                  ? null
+                  : MomentCard(before: note, at: const Offset(200, 240)),
+              gone: note,
+              from: at,
+              to: at,
+              targets: [
+                for (final x in [200.0, 300.0])
+                  MomentTarget(
+                    MomentCard(before: note, at: Offset(x, 80)),
+                    goesTo: isOut ? at : null,
+                    isKnockedOut: isOut,
+                    label: 'Stronger',
+                  ),
+              ],
+              word: 'ON K.O.!',
+              energy: [note],
+            ),
+            time: time.toDouble(),
+            scale: 1,
+          ).paint(canvas, const Size(600, 340));
+          // The path whose line of ink was drawn last.
+          Object? outlined;
+          for (final RecordedInvocation(:invocation) in canvas.invocations) {
+            final values = invocation.positionalArguments;
+            switch (invocation.memberName) {
+              case #drawColor:
+                order.add('card');
+              case #drawParagraph:
+                order.add('words');
+              // The sheet over the boards, below its lines.
+              case #drawRect:
+                order.add('splat');
+              // The light of a power is large, that of what flies is small.
+              case #drawCircle
+                  when (values[1] as double) > 60 &&
+                      (values[2] as Paint).shader != null:
+                order.add('splat');
+              case #drawPath when (values[1] as Paint).style == .stroke:
+                outlined = values[0];
+              // Each splat is a shape with a line of ink around it. So is what
+              // flies in the style of a power, which may be above a card.
+              case #drawPath
+                  when style != .power && identical(values[0], outlined):
+                order.add('splat');
+            }
+          }
+          final reason = '$moment $style $isOut at $time ms: $order';
+          final firstCard = order.indexOf('card');
+          if (order.contains('splat') && firstCard >= 0) {
+            splats++;
+            expect(
+              order.lastIndexOf('splat'),
+              lessThan(firstCard),
+              reason: reason,
+            );
+          }
+          if (order.contains('words') && firstCard >= 0) {
+            words++;
+            expect(
+              order.indexOf('words'),
+              greaterThan(order.lastIndexOf('card')),
+              reason: reason,
+            );
+          }
+        }
+        if (style == .power && moment != .knockOut) {
+          expect(splats, isPositive, reason: '$moment');
+        }
+        if (style == .comic) {
+          expect(splats, isPositive, reason: '$moment');
+          expect(words, isPositive, reason: '$moment');
+        }
+      }
+    }
+  });
+
+  test('a card that is gone is seen while its effect is named', () {
+    // Plain is no show at all.
+    for (final style in MomentStyle.values.skip(1)) {
+      final at = <Offset>[];
+      for (final time in [0.0, 200.0, 1500.0]) {
+        MomentPainter(
+          scene: MomentScene(
+            moment: .effect,
+            style: style,
+            boards: const Rect.fromLTWH(0, 0, 600, 340),
+            gone: (canvas, width) {
+              final now = canvas.getTransform();
+              at.add(Offset(now[12], now[13]));
+              // Larger than where it lies.
+              expect(width, greaterThan(80), reason: '$style');
+            },
+            from: (at: const Offset(560, 240), width: 60),
+            word: 'ON K.O.!',
+          ),
+          time: time,
+          scale: 1,
+        ).paint(Canvas(PictureRecorder()), const Size(600, 340));
+      }
+      expect(at, [const Offset(560, 240)], reason: '$style');
+    }
+  });
+
   test('those knocked out together go one after the other', () {
     // How far each is on its way after [time].
     List<double> places(double time) {

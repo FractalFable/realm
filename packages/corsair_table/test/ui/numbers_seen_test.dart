@@ -399,7 +399,8 @@ void main() {
         )
         .where((tile) => tile.instance?.instanceId == 'own')
         .map((tile) => tile.effectiveCost);
-    expect(costs, [1, 4]);
+    // While the name of its effect is said on it, and then before and after.
+    expect(costs, [1, 1, 4]);
     await tester.pumpAndSettle();
   });
 

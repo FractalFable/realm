@@ -55,6 +55,10 @@ class const MomentScene({
   /// The card that does it, if it can be seen.
   final MomentCard? card,
 
+  /// The card that does an effect, if it is not in play any more. It is shown
+  /// at [from] as long as its name is.
+  final CardDrawing? gone,
+
   /// Where [card] comes from, if it moves.
   final MomentPlace? from,
 
@@ -259,6 +263,11 @@ double _linear(double x) => x;
 double _back(double x) =>
     1 + 2.7 * math.pow(x - 1, 3) + 1.7 * math.pow(x - 1, 2);
 
+/// What is drawn for a card, from below to above: no color and no light lies on
+/// the picture of a card, and no card on words. Only what flies or cuts is above
+/// a card, and the sign of a block, which says something as words do.
+enum _Layer { effect, card, words }
+
 class const _Play(
   final MomentScene scene,
   final MomentPen pen,
@@ -300,9 +309,9 @@ class const _Play(
       case .knockOut when _style == .power:
         _powerKnockOut();
       case .knockOut:
-        for (final (i, target) in scene.targets.indexed) {
-          _leave(target, math.max(0, t - i * MomentScene._between));
-        }
+        _inLayers((target, since, layer) {
+          _leave(target, math.max(0, since), layer);
+        });
       case .counter:
         _counter();
       case .block:
@@ -401,13 +410,29 @@ class const _Play(
     }
   }
 
-  /// What a target does [since] it was hit.
-  void _struck(MomentTarget target, double since) {
+  /// Draws something for each target, [_Layer] by [_Layer], so that nothing of
+  /// one covers the card or the words of another. Each begins a little later.
+  /// The cards that [own] draws are above those of the targets.
+  void _inLayers(
+    void Function(MomentTarget target, double since, _Layer layer) draw, [
+    VoidCallback? own,
+  ]) {
+    for (final layer in _Layer.values) {
+      for (final (i, target) in scene.targets.indexed) {
+        draw(target, t - i * MomentScene._between, layer);
+      }
+      if (layer == .card) own?.call();
+    }
+  }
+
+  /// What [layer] has of a target [since] it was hit.
+  void _struck(MomentTarget target, double since, _Layer layer) {
     final MomentTarget(:card, :goesTo, :label, :isGood) = target;
     final then = _Play(scene, pen, since);
     if (goesTo != null) {
       final wait = scene._wait;
-      if (since >= wait) return then._leave(target, since - wait);
+      if (since >= wait) return then._leave(target, since - wait, layer);
+      if (layer != .card) return;
       return pen.card(
         card.before,
         card.at,
@@ -418,42 +443,48 @@ class const _Play(
         ),
       );
     }
-    final kick = _style == .slam ? then._wave(0, 240) : 0.0;
-    pen.card(
-      since < 0 ? card.before : card.after,
-      card.at + Offset(0, scene._ahead * 15 * kick),
-      width: card.width,
-      pose: CardPose(
-        turn: kick * 0.12,
-        size: 1 + 0.08 * then._wave(0, 280),
-        edge: _style == .quiet ? then._wave(0, 420) : 0,
-        edgeColor: isGood ? _green : const Color(0xFFFFB3A8),
-      ),
-    );
-    if (label == null || since < 0) return;
-    if (_style == .comic) {
-      final size = then._part(0, 130, _back) * (1 - then._part(520, 700));
-      pen
-        ..burst(card.at, 76, size, isGood ? _green : InkColors.yellow)
-        ..letters(label, card.at + const Offset(0, 4), 52, size);
-    } else {
-      pen.plate(
-        label,
-        card.at - Offset(0, 12 * then._part(0, 380, _out)),
-        then._stay(0, 80, 260, 380),
-        isGood ? const Color(0xFF1F7A3D) : const Color(0xFFB3201A),
-      );
+    final size = _style == .comic
+        ? then._part(0, 130, _back) * (1 - then._part(520, 700))
+        : 0.0;
+    switch (layer) {
+      case .effect:
+        if (label == null) return;
+        pen.burst(card.at, 96, size, isGood ? _green : InkColors.yellow);
+      case .card:
+        final kick = _style == .slam ? then._wave(0, 240) : 0.0;
+        pen.card(
+          since < 0 ? card.before : card.after,
+          card.at + Offset(0, scene._ahead * 15 * kick),
+          width: card.width,
+          pose: CardPose(
+            turn: kick * 0.12,
+            size: 1 + 0.08 * then._wave(0, 280),
+            edge: _style == .quiet ? then._wave(0, 420) : 0,
+            edgeColor: isGood ? _green : const Color(0xFFFFB3A8),
+          ),
+        );
+      case .words:
+        if (label == null || since < 0) return;
+        if (_style == .comic) {
+          pen.letters(label, card.at + const Offset(0, 4), 52, size);
+        } else {
+          pen.plate(
+            label,
+            card.at - Offset(0, 12 * then._part(0, 380, _out)),
+            then._stay(0, 80, 260, 380),
+            isGood ? const Color(0xFF1F7A3D) : const Color(0xFFB3201A),
+          );
+        }
     }
   }
 
-  void _strikeAll() {
-    for (final (i, target) in scene.targets.indexed) {
-      _struck(target, t - _hit - i * MomentScene._between);
-    }
-  }
+  void _strikeAll([VoidCallback? own]) => _inLayers(
+    (target, since, layer) => _struck(target, since - _hit, layer),
+    own,
+  );
 
-  /// A target leaves its place, [since] milliseconds ago.
-  void _leave(MomentTarget target, double since) {
+  /// What [layer] has of a target that left its place [since] milliseconds ago.
+  void _leave(MomentTarget target, double since, _Layer layer) {
     final MomentTarget(:card, :goesTo) = target;
     if (goesTo == null) return;
     final then = _Play(scene, pen, since);
@@ -463,7 +494,38 @@ class const _Play(
     // In the trash, where the table shows it once this is over.
     void lands(double alpha) =>
         show(goesTo.at, CardPose(size: small, alpha: alpha));
-    switch (target.isKnockedOut ? scene._last : MomentStyle.plain) {
+    final style = target.isKnockedOut ? scene._last : MomentStyle.plain;
+    if (layer == .effect) {
+      if (style == .slam) {
+        pen.burst(
+          card.at,
+          92,
+          then._part(0, 70, _out) * (1 - then._part(110, 220)),
+          InkColors.white,
+        );
+      } else if (style == .comic) {
+        pen.speedLines(
+          card.at,
+          66,
+          then._stay(0, 50, 820, 1050),
+          since,
+          color: InkColors.white,
+          sheet: 0.92,
+        );
+      }
+      return;
+    }
+    if (layer == .words) {
+      if (style != .comic) return;
+      return pen.letters(
+        'K.O.!',
+        card.at + const Offset(0, 78),
+        84,
+        then._part(200, 340, _back) * (1 - then._part(860, 1050)),
+        color: InkColors.red,
+      );
+    }
+    switch (style) {
       case .plain:
         final way = then._part(0, 340, _inOut);
         show(
@@ -500,23 +562,8 @@ class const _Play(
             CardPose(size: small, press: 1 - 0.06 * then._wave(520, 640)),
           );
         }
-        pen
-          ..burst(
-            card.at,
-            62,
-            then._part(0, 70, _out) * (1 - then._part(110, 220)),
-            InkColors.white,
-          )
-          ..dust(goesTo.at, then._part(520, 940, _out), 0.7 * small);
+        pen.dust(goesTo.at, then._part(520, 940, _out), 0.7 * small);
       case .comic:
-        pen.speedLines(
-          card.at,
-          66,
-          then._stay(0, 50, 820, 1050),
-          since,
-          color: InkColors.white,
-          sheet: 0.92,
-        );
         lands(then._part(850, 1050));
         if (since < 160) {
           show(card.at, CardPose(size: 1.08, white: since < 70 ? 0.9 : 0));
@@ -533,15 +580,8 @@ class const _Play(
             ),
           );
         }
-        pen
-          ..slash(card.at, -0.42, 170, then._part(60, 330))
-          ..letters(
-            'K.O.!',
-            card.at + const Offset(0, 78),
-            84,
-            then._part(200, 340, _back) * (1 - then._part(860, 1050)),
-            color: InkColors.red,
-          );
+        // The cut goes through the card.
+        pen.slash(card.at, -0.42, 170, then._part(60, 330));
       case .power:
         _powerLeave(target, since);
     }
@@ -562,12 +602,13 @@ class const _Play(
     final isUnnamed = scene.word.isEmpty && _style == .comic;
     switch (isUnnamed ? MomentStyle.quiet : _style) {
       case .plain:
-        _strikeAll();
-        own();
+        _strikeAll(own);
       case .quiet:
-        _strikeAll();
         final up = _wave(0, 520);
-        own(CardPose(size: 1 + 0.05 * up, edge: up));
+        _strikeAll(() {
+          _showGone(360, 520);
+          own(CardPose(size: 1 + 0.05 * up, edge: up));
+        });
         for (final (i, MomentTarget(card: target)) in targets.indexed) {
           final later = i * MomentScene._between;
           pen.spark(
@@ -578,40 +619,45 @@ class const _Play(
           );
         }
       case .slam:
-        _strikeAll();
+        for (final (i, MomentTarget(card: target)) in targets.indexed) {
+          final later = i * MomentScene._between;
+          pen.burst(
+            target.at,
+            92,
+            _wave(_hit + later, _hit + 170 + later),
+            InkColors.white,
+          );
+        }
         final jab =
             0.25 * _part(0, 110) -
             1.25 * _part(110, 200, _in) +
             _part(200, 480, _out);
         final up = _wave(60, 400);
-        own(
-          CardPose(size: 1 + 0.1 * up, lift: 14 * up),
-          Offset(0, -34 * jab * scene._ahead),
-        );
+        _strikeAll(() {
+          _showGone(340, 480);
+          own(
+            CardPose(size: 1 + 0.1 * up, lift: 14 * up),
+            Offset(0, -34 * jab * scene._ahead),
+          );
+        });
         for (final (i, MomentTarget(card: target)) in targets.indexed) {
           final later = i * MomentScene._between;
-          pen
-            ..shock(source, target.at, _part(170 + later, _hit + 40 + later))
-            ..burst(
-              target.at,
-              38,
-              _wave(_hit + later, _hit + 170 + later),
-              InkColors.white,
-            );
+          pen.shock(source, target.at, _part(170 + later, _hit + 40 + later));
         }
       case .comic:
         final gone = _part(400, 500);
         pen.speedLines(source, 70, _stay(0, 70, 330, 500), t, sheet: 0.7);
-        if (t >= 500) own();
-        _strikeAll();
-        if (t >= 500) return;
+        if (t >= 500) return _strikeAll(own);
         pen.burst(
           source,
           92,
           _part(30, 160, _back) * (1 - gone),
           InkColors.coral,
         );
-        own(CardPose(size: 1 + 0.12 * _stay(30, 160, 400, 500)));
+        _strikeAll(() {
+          _showGone(400, 500);
+          own(CardPose(size: 1 + 0.12 * _stay(30, 160, 400, 500)));
+        });
         pen.letters(
           scene.word,
           source + const Offset(0, 34),
@@ -622,6 +668,22 @@ class const _Play(
       case .power:
         _powerEffect(source);
     }
+  }
+
+  /// The card of an effect that is not in play any more: it comes up from where
+  /// it lies, and goes back from [begin] to [end].
+  void _showGone(num begin, num end) {
+    final MomentScene(:gone, :from) = scene;
+    if (gone == null || from == null) return;
+    final up = _stay(0, 160, begin, end);
+    pen.card(
+      gone,
+      from.at,
+      pose: CardPose(
+        size: _mix(from.width / MomentPen.cardWidth, 1.12, up),
+        alpha: _stay(0, 40, _mix(begin, end, 0.6), end),
+      ),
+    );
   }
 
   void _event() {
@@ -637,41 +699,43 @@ class const _Play(
       case .plain:
         break;
       case .quiet:
-        _strikeAll();
-        show(end.at, end.width, CardPose(alpha: _part(800, 1000)));
         final up = _part(0, 300, _out);
         final off = _part(640, _hit, _in);
         final at = _between(_between(start.at, middle, up), goal, off);
-        show(
-          at,
-          _mix(_mix(start.width, 140, up), 30, off),
-          CardPose(
-            lift: 12 * (1 - off) * up,
-            gleam: _part(300, 600),
-            white: off * 0.9,
-            alpha: 1 - _part(_hit - 40, _hit + 60),
-            edge: up * 0.7,
-          ),
-        );
         pen.glow(at, 50, MomentPen.gold, off * (1 - _part(_hit, _hit + 120)));
+        _strikeAll(() {
+          show(end.at, end.width, CardPose(alpha: _part(800, 1000)));
+          show(
+            at,
+            _mix(_mix(start.width, 140, up), 30, off),
+            CardPose(
+              lift: 12 * (1 - off) * up,
+              gleam: _part(300, 600),
+              white: off * 0.9,
+              alpha: 1 - _part(_hit - 40, _hit + 60),
+              edge: up * 0.7,
+            ),
+          );
+        });
       case .slam:
-        _strikeAll();
         final down = _part(40, 200, _in);
         final off = _part(700, 960);
         pen.dust(middle, _part(200, 620, _out), 1.25);
         final high = math.sin(math.pi * off);
-        show(
-          _between(
-                _between(middle - const Offset(0, 45), middle, down),
-                end.at,
-                _out(off),
-              ) -
-              Offset(0, 40 * high),
-          _mix(_mix(240, 140, down), end.width, off),
-          CardPose(
-            alpha: _part(30, 90),
-            turn: 0.09 * (1 - off) + off * _tau,
-            lift: _mix(30, 3, down) * (1 - off) + 20 * high,
+        _strikeAll(
+          () => show(
+            _between(
+                  _between(middle - const Offset(0, 45), middle, down),
+                  end.at,
+                  _out(off),
+                ) -
+                Offset(0, 40 * high),
+            _mix(_mix(240, 140, down), end.width, off),
+            CardPose(
+              alpha: _part(30, 90),
+              turn: 0.09 * (1 - off) + off * _tau,
+              lift: _mix(30, 3, down) * (1 - off) + 20 * high,
+            ),
           ),
         );
       case .comic:
@@ -845,6 +909,12 @@ class const _Play(
         final kick = _wave(_hit, _hit + 200);
         final at = _between(_between(home, front, jump), home, off);
         final high = math.sin(math.pi * jump);
+        pen.burst(
+          front + Offset(0, 56 * scene._ahead),
+          60,
+          _wave(_hit, _hit + 190),
+          InkColors.white,
+        );
         own(
           CardPose(
             size: 1 + 0.22 * jump * (1 - off),
@@ -852,12 +922,6 @@ class const _Play(
             lift: 18 * jump * (1 - off),
           ),
           at - Offset(0, 40 * high + 7 * kick * scene._ahead),
-        );
-        pen.burst(
-          front + Offset(0, 56 * scene._ahead),
-          46,
-          _wave(_hit, _hit + 190),
-          InkColors.white,
         );
       case .comic:
         final gone = _part(720, 900);
@@ -889,15 +953,15 @@ class const _Play(
         own(CardPose(red: 0.55 * _wave(0, 500)));
       case .slam:
         final kick = _wave(0, 260);
+        pen.burst(
+          at - Offset(0, 30 * scene._ahead),
+          84,
+          _wave(0, 200),
+          InkColors.white,
+        );
         own(
           CardPose(turn: 0.13 * kick, red: 0.55 * _wave(0, 300)),
           Offset(0, 16 * kick * scene._ahead),
-        );
-        pen.burst(
-          at - Offset(0, 30 * scene._ahead),
-          56,
-          _wave(0, 200),
-          InkColors.white,
         );
       case .comic:
         final gone = _part(700, 860);

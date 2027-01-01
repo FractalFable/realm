@@ -1,0 +1,2 @@
+Better: When a card does something, its splat of color lies under the picture of the card, and only the words are on top. That goes for "On Play!", "Stronger", and all the others.
+Fixed: An effect of a card that was knocked out, such as "On K.O.!", now shows the card, and not only a splat on the trash.
