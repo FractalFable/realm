@@ -23,19 +23,25 @@ void main() {
   final caption = find.byKey(const ValueKey('corsair_reveal_text'));
 
   /// The next [count] cards of the deck of [owner] are in the trash, because of
-  /// an effect of [by].
+  /// an effect of [by]. If one [isPicked], the first goes to the hand before.
   GameState trashed(
     int count, {
     PlayerSeat owner = .p2,
     PlayerSeat by = .p2,
     String type = 'cardsMoved',
+    bool isPicked = false,
   }) {
     final board = start.boardOf(owner);
-    final cards = board.deck.take(count).toList();
+    final picked = board.deck.take(isPicked ? 1 : 0).toList();
+    final cards = board.deck.skip(picked.length).take(count).toList();
     return start
         .withBoard(
           owner,
-          board.copyWith(deck: board.deck.skip(count).toList(), trash: cards),
+          board.copyWith(
+            deck: board.deck.skip(picked.length + count).toList(),
+            hand: [...board.hand, ...picked],
+            trash: cards,
+          ),
         )
         .copyWith(
           sequence: start.sequence + 1,
@@ -67,6 +73,7 @@ void main() {
     Size size = const Size(1280, 800),
     Brightness brightness = .dark,
     int color = 0xFF6B2D5C,
+    CardInstance? hand,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -95,6 +102,7 @@ void main() {
                   pile(.deck(seat), seat == .p1 ? .bottomLeft : .topLeft),
                   pile(.trash(seat), seat == .p1 ? .bottomRight : .topRight),
                 ],
+                if (hand != null) pile(.card(hand.instanceId), .center),
               ],
             ),
           ),
@@ -215,28 +223,60 @@ void main() {
     expect(effects.whereType<CardMoved>(), isEmpty);
   });
 
-  test('who has just searched them does not see them again', () {
-    final cards = start.p2.deck.take(2).toList();
+  group('the rest of a search', () {
+    final [pick, ...rest] = start.p2.deck.take(3).toList();
     final before = start.copyWith(
       pendingPrompt: SelectFromRevealedPrompt(
         player: .p2,
         sourceInstanceId: start.p2.leader.instanceId,
-        revealedCards: cards,
-        eligibleInstanceIds: const [],
+        revealedCards: [pick, ...rest],
+        eligibleInstanceIds: [pick.instanceId],
       ),
     );
-    List<TableEffect> seenBy(ViewerRole viewer, {bool isWatched = false}) =>
-        tableEffectsBetween(
+    final after = trashed(2, type: 'cardsWent', isPicked: true);
+
+    test('is shown to both players, also to who made it', () {
+      for (final viewer in [ViewerRole.p1, ViewerRole.p2]) {
+        final effects = tableEffectsBetween(
           table(before, viewer).projectedState,
-          table(trashed(2, type: 'cardsWent'), viewer).projectedState,
-          isWatched: isWatched,
+          table(after, viewer).projectedState,
         );
-    expect(seenBy(.p2).whereType<CardsRevealed>(), isEmpty);
-    expect(seenBy(.p2).whereType<CardMoved>(), hasLength(2));
-    expect(seenBy(.p1).whereType<CardsRevealed>(), hasLength(1));
-    expect(
-      seenBy(.p2, isWatched: true).whereType<CardsRevealed>(),
-      hasLength(1),
-    );
+        final shown = effects.whereType<CardsRevealed>().single;
+        expect(shown.cards.trashedIds, [
+          for (final card in rest) card.instanceId,
+        ]);
+        expect(shown.isRest, viewer == .p2);
+        expect(effects.whereType<CardMoved>(), hasLength(1));
+      }
+    });
+
+    testWidgets('comes once the chosen card is in the hand', (tester) async {
+      await show(tester, table(before, .p2), hand: pick);
+      await tester.pumpAndSettle();
+      await show(tester, table(after, .p2), hand: pick);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      double shown() => tester
+          .widgetList<Opacity>(
+            find.ancestor(of: caption, matching: find.byType(Opacity)),
+          )
+          .fold(1, (all, part) => all * part.opacity);
+      // It is still on its way.
+      expect(shown(), 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(shown(), 1);
+      expect(
+        tester.widget<Text>(caption).data,
+        '2 cards go from your deck to the trash',
+      );
+      expect(
+        tester
+            .widgetList<BoardCardTile>(find.byType(BoardCardTile))
+            .map((tile) => tile.definition.id),
+        rest.map((card) => card.cardId),
+      );
+      await tester.pumpAndSettle();
+      expect(caption, findsNothing);
+    });
   });
 }

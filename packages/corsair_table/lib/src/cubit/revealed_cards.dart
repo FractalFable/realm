@@ -29,9 +29,9 @@ typedef RevealedCards = ({
 /// What was revealed between [before] and [after], one after the other, without
 /// what the viewer has in front of them anyway: a card that they have searched,
 /// those from which they choose now, and a Life card whose trigger they have
-/// just decided to use. Nor what is left of a search that they made, and goes to
-/// the trash. Who only watches has [isWatched] a match, and has not
-/// been asked about that one.
+/// just decided to use. Who only watches has [isWatched] a match, and has not
+/// been asked about that one. What goes to the trash is always shown, also the
+/// rest of a search to who made it.
 List<RevealedCards> cardsRevealedBetween(
   ProjectedGameState before,
   ProjectedGameState after, {
@@ -39,17 +39,16 @@ List<RevealedCards> cardsRevealedBetween(
 }) => [
   for (final entry in after.log.skip(before.log.length))
     if (entry.actor case final seat? when entry.revealedCardIds.isNotEmpty)
-      if (_trashing.contains(entry.type)) ...[
-        if (isWatched || !_hasSearched(before, entry))
-          (
-            // An effect of the other player can do it.
-            seat: _ownerOf(after, entry) ?? seat,
-            cardIds: entry.revealedCardIds,
-            reason: .trashed,
-            lifeCardId: null,
-            trashedIds: entry.targetInstanceIds,
-          ),
-      ] else if (!_inView(
+      if (_trashing.contains(entry.type))
+        (
+          // An effect of the other player can do it.
+          seat: _ownerOf(after, entry) ?? seat,
+          cardIds: entry.revealedCardIds,
+          reason: .trashed,
+          lifeCardId: null,
+          trashedIds: entry.targetInstanceIds,
+        )
+      else if (!_inView(
             after,
             seat,
             entry,
@@ -84,12 +83,13 @@ PlayerSeat? _ownerOf(ProjectedGameState state, GameLogEntry entry) => PlayerSeat
     )
     .firstOrNull;
 
-/// Whether the viewer has just chosen among the cards of [entry].
-bool _hasSearched(ProjectedGameState before, GameLogEntry entry) =>
+/// Whether the viewer has just chosen among [cards], which go to the trash.
+bool isRestOfSearch(ProjectedGameState before, RevealedCards cards) =>
+    cards.trashedIds.isNotEmpty &&
     switch (before.pendingPrompt) {
       VisiblePrompt(prompt: SelectFromRevealedPrompt(:final revealedCards)) => {
         for (final card in revealedCards) card.instanceId,
-      }.containsAll(entry.targetInstanceIds),
+      }.containsAll(cards.trashedIds),
       _ => false,
     };
 

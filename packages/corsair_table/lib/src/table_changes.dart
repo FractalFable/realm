@@ -72,6 +72,9 @@ final class const AttackEnded({
 final class const CardsRevealed(
   final RevealedCards cards, {
 
+  /// Whether the viewer has taken others of them, which go to the hand first.
+  final bool isRest = false,
+
   /// Whether that was after the start of a new turn.
   final bool isInNewTurn = false,
 }) extends TableEffect;
@@ -188,6 +191,7 @@ List<TableEffect> tableEffectsBetween(
     for (final cards in reveals)
       CardsRevealed(
         cards,
+        isRest: isRestOfSearch(before, cards),
         isInNewTurn: inNewTurn.any(
           (entry) => identical(entry.revealedCardIds, cards.cardIds),
         ),

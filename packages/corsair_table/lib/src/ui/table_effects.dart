@@ -607,6 +607,8 @@ class _TableEffectsState extends State<TableEffects> {
         if (cards.reason == .taken) cards.seat: cards.cardIds.length,
     };
 
+    // When the last card has come from a deck.
+    var inHand = Duration.zero;
     for (final effect in effects) {
       if (styled.contains(effect)) continue;
       switch (effect) {
@@ -630,6 +632,9 @@ class _TableEffectsState extends State<TableEffects> {
               : isCause(effect)
               ? delay
               : results;
+          if (effect.isDrawn) {
+            inHand = later(inHand, leaves + _Flight.plainTime);
+          }
           final isHeard = effect.isDrawn && heard.add(leaves);
           final flight = _Flight(
             key: UniqueKey(),
@@ -719,7 +724,7 @@ class _TableEffectsState extends State<TableEffects> {
               onDone: _onDone,
             ),
           );
-        case CardsRevealed(:final cards, :final isInNewTurn):
+        case CardsRevealed(:final cards, :final isInNewTurn, :final isRest):
           final definitions = [
             for (final id in cards.cardIds) ?widget.catalog[id],
           ];
@@ -741,6 +746,8 @@ class _TableEffectsState extends State<TableEffects> {
               ? times.end
               : cards.reason == .trigger && turn == null
               ? beforeReveals(effects)
+              : isRest
+              ? later(wait, inHand)
               : wait;
           final reveal = cards.reason == .trigger
               ? _TriggerReveal(
