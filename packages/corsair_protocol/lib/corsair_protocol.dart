@@ -11,5 +11,6 @@ export 'src/online_players.dart';
 export 'src/player_handle.dart';
 export 'src/profiles.dart';
 export 'src/rooms.dart';
+export 'src/saves.dart';
 export 'src/shared_matches.dart';
 export 'src/tournaments.dart';

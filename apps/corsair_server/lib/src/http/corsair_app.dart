@@ -26,6 +26,8 @@ import '../profiles/profile_endpoints.dart';
 import '../profiles/profile_service.dart';
 import '../rooms/room_endpoints.dart';
 import '../rooms/room_service.dart';
+import '../saves/save_endpoints.dart';
+import '../saves/save_service.dart';
 import '../tournaments/tournament_endpoints.dart';
 import '../tournaments/tournament_service.dart';
 
@@ -51,6 +53,7 @@ RelicApp createCorsairServerApp({
   ProfileService? profiles,
   DeckService? decks,
   CardListService? cardLists,
+  SaveService? saves,
   RoomService? rooms,
   MatchmakingService? matchmaking,
   ArenaService? arena,
@@ -160,6 +163,9 @@ RelicApp createCorsairServerApp({
         }
         if (cardLists != null) {
           registerCardListEndpoints(app, cardLists, auth);
+        }
+        if (saves != null) {
+          registerSaveEndpoints(app, saves, auth);
         }
         if (rooms != null) {
           registerRoomEndpoints(app, rooms, auth);
