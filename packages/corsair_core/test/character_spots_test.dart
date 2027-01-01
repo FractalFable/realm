@@ -422,10 +422,15 @@ void main() {
             'LAST_LIFE',
             effects: [
               {
-                'kind': 'playCard',
-                'target': at('life'),
-                'minTargets': 1,
-                'maxTargets': 1,
+                'kind': 'revealTopLife',
+                'filter': {'owner': 'self', 'zone': 'life'},
+                'effects': [
+                  {
+                    'kind': 'playCard',
+                    'target': at('life', 'self', {'chosen': true}),
+                    'minTargets': 1,
+                  },
+                ],
               },
               {'kind': 'recoverLife', 'count': 1},
             ],
