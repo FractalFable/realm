@@ -16,6 +16,7 @@ import 'hand_cards.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
+import 'table_clocks.dart';
 import 'table_menu.dart';
 import 'table_messages.dart';
 import 'table_status.dart';
@@ -359,7 +360,7 @@ class const _RailActions({
                 if (status.turn case final turn?
                     when isRoomy || status.powers == null)
                   Text(turn, textAlign: .center, style: small),
-                if (turnClock(
+                if (tableClocks(
                       active,
                       nowMs,
                       style: texts.name.copyWith(color: foreground),

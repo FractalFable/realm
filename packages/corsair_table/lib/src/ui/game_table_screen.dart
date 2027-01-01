@@ -45,6 +45,7 @@ import 'screen/question_cards.dart';
 import 'screen/replay_dock.dart';
 import 'screen/side_rail.dart';
 import 'screen/table_bars.dart';
+import 'screen/table_clocks.dart';
 import 'screen/table_edges.dart';
 import 'screen/table_menu.dart';
 import 'screen/table_messages.dart';
