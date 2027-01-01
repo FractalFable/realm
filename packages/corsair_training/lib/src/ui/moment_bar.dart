@@ -38,13 +38,13 @@ class _MomentBarState extends State<MomentBar> {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
     final state = cubit.state;
     final move = cubit.moment.move;
-    final match = 'in the match: ${move.played}, ${percentText(move.chance)}';
     final (color, title, detail) = switch (state) {
       MomentOpen() => (
         colors.ink,
         'Find a better move',
-        '${cubit.moment.habit.title(widget.words)}, $match. There was '
-            '${percentText(move.betterChance!)} to get.',
+        'In the match: ${move.played}. That left you a chance of '
+            '${percentText(move.chance)} to win. With the best move, it is '
+            '${percentText(move.betterChance!)}.',
       ),
       MomentJudging() => (
         colors.ink,
@@ -58,25 +58,24 @@ class _MomentBarState extends State<MomentBar> {
       ),
       MomentJudged(:final before, :final now, isSolved: true) => (
         colors.leaf,
-        'Well found: ${percentText(now.chance)}',
+        'Well found: ${percentText(now.chance)} to win',
         'You: ${now.played}. The bot knows nothing clearly better. It was '
             '${percentText(before.chance)} in the match.',
       ),
-      MomentJudged(:final before, :final now, :final isSame, :final isBetter) =>
-        (
-          colors.ember,
-          isSame
-              ? 'The same as in the match: ${percentText(now.chance)}'
-              : isBetter
-              ? 'Better, but there is more: ${percentText(now.chance)}'
-              : 'Not better yet: ${percentText(now.chance)}',
-          'You: ${now.played}. It was ${percentText(before.chance)} in the '
-              'match${switch (now.betterChance) {
-                final best? => ', and the bot sees ${percentText(best)}',
-                // The player gave up where there was little left to win.
-                null => '',
-              }}.',
-        ),
+      MomentJudged(:final before, :final now, :final isSame, :final isBetter) => (
+        colors.ember,
+        isSame
+            ? 'The same as in the match: ${percentText(now.chance)} to win'
+            : isBetter
+            ? 'Better, but there is more: ${percentText(now.chance)} to win'
+            : 'Not better yet: ${percentText(now.chance)} to win',
+        'You: ${now.played}. It was ${percentText(before.chance)} in the '
+            'match${switch (now.betterChance) {
+              final best? => ', and is ${percentText(best)} with the best move',
+              // The player gave up where there was little left to win.
+              null => '',
+            }}.',
+      ),
     };
     final idea = switch (state) {
       MomentJudged(:final before) => before.better ?? move.better!,

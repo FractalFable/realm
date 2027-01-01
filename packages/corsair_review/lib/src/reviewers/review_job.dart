@@ -41,7 +41,8 @@ class const ReviewJob({
   final int part = 0,
   final int parts = 1,
 
-  /// The [ReviewedMove.step] of the decisions to review, or `null` for all.
+  /// The [ReviewedMove.step] of the decisions to review, with more care, or
+  /// `null` for all.
   final List<int>? steps,
 }) {
   /// Decodes what [toJson] wrote.
@@ -73,7 +74,8 @@ class const ReviewJob({
     for (var i = part; i < decisions.length; i += parts) {
       yield ReviewNews(
         total: decisions.length,
-        move: reviewer.review(decisions[i]),
+        // For a few decisions there is time, and somebody compares them.
+        move: reviewer.review(decisions[i], isCareful: steps != null),
       );
     }
   }

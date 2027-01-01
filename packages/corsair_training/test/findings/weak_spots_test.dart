@@ -56,6 +56,24 @@ void main() {
     );
   });
 
+  test('never counts more than one win for a match', () {
+    final spots = WeakSpots(
+      [result('a'), result('b')],
+      {
+        // The chance came back twice, because the bot made mistakes, too.
+        'a': findings([
+          for (final step in [1, 2, 3]) move(step, loss: 0.5),
+          move(4, loss: 0.5, kind: .endTurn),
+        ]),
+        'b': findings([move(1, loss: 0.5)]),
+      },
+    );
+    expect(
+      {for (final cost in spots.habits) cost.habit: cost.wins},
+      {Habit.played: closeTo(1.25, 1e-9), Habit.endedTurn: closeTo(0.25, 1e-9)},
+    );
+  });
+
   test('finds the matchups that go worse than the others', () {
     WeakSpots spots(int wins, int losses) => WeakSpots([
       for (var i = 0; i < wins; i++) result('w$i', won: true, opponent: 2),
@@ -122,6 +140,18 @@ void main() {
       storage.write('match_findings', jsonEncode({...all, 'b': 'damaged'}));
       expect(store.load().keys, ['a']);
       expect(store.load()['a']!.solved, {1});
+    });
+
+    test('looks again at what an older review found', () {
+      store.save({
+        'a': findings([move(1)]),
+      });
+      final text = storage.read('match_findings')!;
+      expect(text, contains('"review":2'));
+      for (final older in ['"review":1', '"before":0']) {
+        storage.write('match_findings', text.replaceFirst('"review":2', older));
+        expect(store.load(), isEmpty, reason: older);
+      }
     });
 
     test('forgets all', () {

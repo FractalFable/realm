@@ -25,21 +25,20 @@ class const MomentRow({
     final RealmStyle(:colors, :texts) = style;
     final Moment(:match, :move, :habit, :isSolved) = moment;
     final began = DateTime.fromMillisecondsSinceEpoch(match.startedAt);
+    TextSpan chance(double value, Color color) => TextSpan(
+      text: percentText(value),
+      style: texts.figure.copyWith(color: color),
+    );
     final chances = Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: percentText(move.betterChance!),
-            style: TextStyle(color: colors.leaf),
-          ),
-          const TextSpan(text: ' to '),
-          TextSpan(
-            text: percentText(move.chance),
-            style: TextStyle(color: colors.ember),
-          ),
+          const TextSpan(text: 'Chance to win: '),
+          chance(move.chance, colors.ember),
+          const TextSpan(text: ', with the best move '),
+          chance(move.betterChance!, colors.leaf),
         ],
       ),
-      style: texts.figure,
+      style: texts.small,
     );
     return Padding(
       padding: const .symmetric(horizontal: 12, vertical: 4),

@@ -19,8 +19,12 @@ class const MatchFindings({
   final Set<int> solved = const {},
 }) {
   /// Decodes what [toJson] wrote.
+  /// Fails for findings of an older [_review], so that the match is looked at
+  /// again.
   factory MatchFindings.fromJson(Map<String, Object?> json) => MatchFindings(
-    decisions: json['decisions']! as int,
+    decisions: json['review'] == _review
+        ? json['decisions']! as int
+        : throw const FormatException('An older review.'),
     moves: [
       for (final move in json['moves']! as List<Object?>)
         ReviewedMove.fromJson((move! as Map).cast()),
@@ -28,8 +32,13 @@ class const MatchFindings({
     solved: {...?(json['solved'] as List<Object?>?)?.cast()},
   );
 
+  /// Goes up when the review gets so much better that what it found before is
+  /// wrong. Version 1 called moves bad that had left the win open.
+  static const _review = 2;
+
   /// Encodes this to JSON.
   Map<String, Object?> toJson() => {
+    'review': _review,
     'decisions': decisions,
     'moves': [for (final move in moves) move.toJson()],
     if (solved.isNotEmpty) 'solved': solved.toList(),
@@ -65,7 +74,8 @@ class const HabitCost({
   required final int matches,
 
   /// How many wins that gave away, as far as the bot can tell: all lost chances
-  /// together.
+  /// together. What the moves of one match cost is never more than one win: the
+  /// chance can come back, and be lost again.
   required final double wins,
 }) {
   /// In fewer matches, it can be a one-off.
@@ -126,9 +136,13 @@ class WeakSpots {
 
   static List<HabitCost> _habitsOf(List<Moment> moments) {
     final groups = <Habit, List<Moment>>{};
+    final lost = <String, double>{};
     for (final moment in moments) {
       (groups[moment.habit] ??= []).add(moment);
+      lost[moment.match.id] = (lost[moment.match.id] ?? 0) + moment.move.loss;
     }
+    double winsOf(Moment moment) =>
+        moment.move.loss / math.max(1, lost[moment.match.id]!);
     return List.unmodifiable(
       <HabitCost>[
         for (final MapEntry(:key, :value) in groups.entries)
@@ -136,7 +150,7 @@ class WeakSpots {
             habit: key,
             count: value.length,
             matches: {for (final moment in value) moment.match.id}.length,
-            wins: value.fold(0, (sum, moment) => sum + moment.move.loss),
+            wins: value.fold(0, (sum, moment) => sum + winsOf(moment)),
           ),
       ]..sort((a, b) {
         final byWins = b.wins.compareTo(a.wins);

@@ -208,6 +208,10 @@ class MatchReviewer {
   static const _guesses = 36;
   static const _firstGuesses = 12;
 
+  /// Guesses for a move that looks worse, with a careful rest of the turn. A
+  /// third of such moves had left the win open.
+  static const _carefulGuesses = 12;
+
   /// The [ReviewedMove.step] of each decision in which [seat] had a choice. Who
   /// gave up while the opponent had to act had none, so that is not one.
   late final List<int> decisions = [
@@ -220,7 +224,11 @@ class MatchReviewer {
   ];
 
   /// What the bot thinks of the decision at [step], one of [decisions].
-  ReviewedMove review(int step) {
+  ///
+  /// It plays the rest of the turn carefully only after a move that looks worse
+  /// than another, so the chance after other moves can be too low. With
+  /// [isCareful], it always does. That takes much longer.
+  ReviewedMove review(int step, {bool isCareful = false}) {
     final state = _states[step];
     final played = _actions[step].action;
     final planned = _bot.decide(state, seat);
@@ -246,11 +254,21 @@ class MatchReviewer {
         break;
       }
     }
+    final winMissed = isSame ? null : _winMissed(step);
     double mean(int move) =>
         results.fold<double>(0, (sum, result) => sum + result[move]) /
         results.length;
+    if (isCareful ||
+        !isSame && math.max(mean(1), winMissed ?? 0) - mean(0) >= _least) {
+      final careful = _bot
+          .tryOut(state, seat, [played, if (!isSame) best], isCareful: true)
+          .take(_carefulGuesses)
+          .toList();
+      results
+        ..clear()
+        ..addAll(careful);
+    }
     final chance = mean(0);
-    final winMissed = isSame ? null : _winMissed(step);
     // The attacks of a whole turn are worked out more exactly than played.
     final bestChance = isSame ? chance : math.max(mean(1), winMissed ?? 0);
     final isWorse =

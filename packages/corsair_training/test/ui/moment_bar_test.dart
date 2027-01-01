@@ -104,7 +104,7 @@ void main() {
     );
     expect(find.textContaining('Well found'), findsNothing);
     // They gave up in the match, too.
-    expect(find.text('The same as in the match: 30%'), findsOneWidget);
+    expect(find.text('The same as in the match: 30% to win'), findsOneWidget);
     expect(find.textContaining('It was 30% in the match.'), findsOneWidget);
   });
 
@@ -122,7 +122,7 @@ void main() {
       const EndMainPhaseAction(),
       move(30, loss: 0.3),
     );
-    expect(find.text('Not better yet: 30%'), findsOneWidget);
+    expect(find.text('Not better yet: 30% to win'), findsOneWidget);
     expect(find.textContaining('attack Example'), findsNothing);
     await tester.tap(key('idea'));
     await tester.pump();
@@ -142,7 +142,7 @@ void main() {
       const EndMainPhaseAction(),
       move(30, loss: 0),
     );
-    expect(find.text('Well found: 30%'), findsOneWidget);
+    expect(find.text('Well found: 30% to win'), findsOneWidget);
     await tester.tap(find.text('To the List'));
     expect(calls, ['leave']);
   });
@@ -150,7 +150,7 @@ void main() {
   testWidgets('says when it is the old move', (tester) async {
     final (cubit, reviewer, _) = await pump(tester);
     await judge(tester, cubit, reviewer, match.actions[30].action, move(30));
-    expect(find.text('The same as in the match: 30%'), findsOneWidget);
+    expect(find.text('The same as in the match: 30% to win'), findsOneWidget);
   });
 
   for (final (size, scale) in const [

@@ -37,9 +37,9 @@ class const _ChoiceRow({
   }
 }
 
-/// Such as `1.4 wins`.
+/// Such as `about 1.4 wins`.
 String winsText(double wins) =>
-    wins < 0.05 ? 'under 0.1 wins' : '${wins.toStringAsFixed(1)} wins';
+    wins < 0.05 ? 'under 0.1 wins' : 'about ${wins.toStringAsFixed(1)} wins';
 
 /// What one habit cost, with a bar to compare it with the others.
 class const HabitRow({
@@ -75,7 +75,7 @@ class const HabitRow({
               children: [
                 Text(habit.title(words), style: texts.name),
                 Text(
-                  'about ${winsText(wins)}',
+                  winsText(wins),
                   style: texts.name.copyWith(color: colors.ember),
                 ),
               ],

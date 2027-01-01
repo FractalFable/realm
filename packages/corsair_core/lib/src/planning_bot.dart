@@ -803,11 +803,16 @@ class PlanningBot {
   /// Each guess is the same for all [moves], so two of them can be compared
   /// guess by guess. They are not those of [decide], because the move that it
   /// likes best was lucky there.
+  ///
+  /// The rest of the turn is played quickly, which can miss a win that a move
+  /// left open. [isCareful] compares the moves of [seat] there, too, which
+  /// takes many times as long.
   Iterable<List<double>> tryOut(
     GameState state,
     PlayerSeat seat,
-    List<GameAction> moves,
-  ) sync* {
+    List<GameAction> moves, {
+    bool isCareful = false,
+  }) sync* {
     _meet(state);
     var rng = SeededRng(
       state.rngState ^ (state.sequence * 104729) ^ (seat == .p1 ? 5 : 6),
@@ -827,6 +832,7 @@ class PlanningBot {
               seat,
               turn: state.turnNumber,
               mover: state.activePlayer,
+              thinker: isCareful ? seat : null,
             ),
             null => 0,
           },
@@ -1128,14 +1134,15 @@ class PlanningBot {
   /// on with the simple bot until [turn] is over.
   ///
   /// [mover] is the player whose turn it was before the move, which can have
-  /// ended that turn.
+  /// ended that turn. [thinker] compares their moves in the rest of the turn.
   double _playOut(
     GameState start,
     PlayerSeat seat, {
     required int turn,
     required PlayerSeat mover,
+    PlayerSeat? thinker,
   }) {
-    final state = _playTurn(start, turn: turn, mover: mover);
+    final state = _playTurn(start, turn: turn, mover: mover, thinker: thinker);
     final value = _valueOf(state, seat);
     if (effort.answer == 0 || state.isGameOver) {
       return value;
@@ -1148,11 +1155,20 @@ class PlanningBot {
     return value + effort.answer * (_valueOf(answered, seat) - value);
   }
 
+  /// Compares the moves after the one that [tryOut] is about. It guesses the
+  /// hidden cards again, so it does not know those of the guess it plays in.
+  late final PlanningBot _thinker = PlanningBot(
+    catalog,
+    effort: const PlanningEffort(moves: 6),
+    weights: weights,
+  );
+
   /// The rest of the turn [turn] of [mover].
   GameState _playTurn(
     GameState start, {
     required int turn,
     required PlayerSeat mover,
+    PlayerSeat? thinker,
   }) {
     var state = start;
     for (
@@ -1168,9 +1184,10 @@ class PlanningBot {
           state.pendingPrompt?.player ??
           state.battle?.defenderSeat ??
           state.activePlayer;
-      final next = _engine
-          .applyAction(state, actor, _quickMove(state, actor))
-          .valueOrNull;
+      final move = actor == thinker
+          ? _thinker.chooseAction(state, actor)
+          : _quickMove(state, actor);
+      final next = _engine.applyAction(state, actor, move).valueOrNull;
       if (next == null) {
         break;
       }
