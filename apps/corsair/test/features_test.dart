@@ -57,7 +57,15 @@ void main() {
   });
 
   test('an entry of another form is refused', () {
-    for (final line in ['- **Dice**: roll them.', '| a | b | c |']) {
+    for (final line in [
+      '- **Dice**: roll them.',
+      '| a | b | c |',
+      '| a | b | c | soon |',
+      '* **Dice**: roll them. (2027-01-01)',
+      '  - **Dice**: roll them. (2027-01-01)',
+      '1. Dice',
+      '- **Dice**: roll them. (2027-01-01)\nor not.',
+    ]) {
       expect(
         () => AppFeatures.parse('## New\n\n$line'),
         throwsFormatException,
@@ -70,7 +78,7 @@ void main() {
       'For developers.\n\n## Easy to Miss\n\n'
       '| Do this | Where | What happens | Since |\n| :--- | :--- | :--- | :--- |\n'
       '| Turn the wheel | Table | Takes Energy | 2027-01-01 |\n\n'
-      '## Settings\n\nOpen them.\n\n### Sound\n\n'
+      '## Settings\n\nOpen them.\n\n### Sound\n\nFor the trash, a KO, and counters.\n\n'
       '- **Volume**: how loud. (2027-01-01)\n\n'
       '### Window\n\n- **Fullscreen**: for a Leader. (2027-01-01)\n\n'
       '## For the Owner of a Server\n\n- **Invites**: links. (2027-01-01)\n';
@@ -78,7 +86,13 @@ void main() {
   test('it has the words of the cards', () {
     final groups = AppFeatures.parse(
       list,
-      words: const GameWords(energy: 'Mana', leader: 'Captain'),
+      words: const GameWords(
+        energy: 'Mana',
+        leader: 'Captain',
+        trash: 'Grave',
+        knockedOut: 'Sunk',
+        counter: 'Parry',
+      ),
     );
     expect(groups.map((group) => group.title), [
       'Easy to Miss',
@@ -88,6 +102,8 @@ void main() {
     ]);
     expect(groups.first.features.single.text, 'Takes Mana. (Table)');
     expect(groups.last.features.single.text, 'for a Captain.');
+    expect(groups[1].about, 'Open them.');
+    expect(groups[2].about, 'For the grave, a Sunk, and parrys.');
   });
 
   test('a search keeps the headings above what it finds', () {
@@ -98,7 +114,9 @@ void main() {
     expect(find('  '), hasLength(4));
     expect(find('LOUD vol'), ['Settings', 'Sound']);
     expect(find('fullscreen'), ['Settings', 'Window']);
-    expect(find('o'), ['Settings', 'Sound', 'Window']);
+    expect(find('settings'), ['Settings', 'Sound', 'Window']);
+    expect(find('sound'), ['Settings', 'Sound']);
+    expect(find('sound fullscreen'), isEmpty);
     expect(find('wheel'), ['Easy to Miss']);
     expect(find('wheel loud'), isEmpty);
   });

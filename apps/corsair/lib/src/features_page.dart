@@ -176,6 +176,7 @@ class const _Card({required final List<FeatureGroup> groups})
                 ),
               ),
             ),
+            if (group.about.isNotEmpty) Text(group.about),
             for (final feature in group.features)
               Text.rich(
                 TextSpan(

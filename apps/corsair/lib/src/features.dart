@@ -9,13 +9,7 @@ class const AppFeature({
 
   /// What happens, and how to use it.
   required final String text,
-}) {
-  /// Whether it has each of [words], which are in lowercase.
-  bool has(Iterable<String> words) {
-    final all = '$name $text'.toLowerCase();
-    return words.every(all.contains);
-  }
-}
+});
 
 /// What belongs together, below its [title].
 @immutable
@@ -26,6 +20,9 @@ class const FeatureGroup({
   required final bool isPart,
 
   required final List<AppFeature> features,
+
+  /// What to know about all of it, or nothing.
+  final String about = '',
 });
 
 /// The list of features, from the file `features.md` of this app.
@@ -41,9 +38,11 @@ abstract final class AppFeatures {
 
   static final _heading = RegExp(r'^(##|###) (.+)$');
   static final _entry = RegExp(r'^- (.+?): (.+?) \(\d{4}-\d\d-\d\d\)$');
+  static final _sentence = RegExp('^[A-Za-z"]');
   static final _date = RegExp(r'^\d{4}-\d\d-\d\d$');
   static final _word = RegExp(
-    r'\b(?:Energy|Leaders?|Characters?|Events?|Stages?|Counter|Life)\b',
+    r'\b(?:Energy|Leaders?|Characters?|Events?|Stages?|Life|KO|'
+    r'[Cc]ounters?|[Tt]rash|[Tt]riggers?)\b',
   );
 
   /// Reads [markdown], with the [words] of the cards. Throws a
@@ -57,37 +56,58 @@ abstract final class AppFeatures {
         .replaceAllMapped(_word, (match) => _wordOf(words, match[0]!));
 
     final groups = <FeatureGroup>[];
+    // Of the group that is being read.
+    var title = '';
+    var isPart = false;
+    var about = <String>[];
+    var features = <AppFeature>[];
+    void close() {
+      if (title.isEmpty) return;
+      groups.add(
+        FeatureGroup(
+          title: title,
+          isPart: isPart,
+          about: about.join(' '),
+          features: features,
+        ),
+      );
+    }
+
     for (final raw in markdown.split('\n')) {
       final line = raw.trimRight();
       if (_heading.firstMatch(line) case final match?) {
         if (match[2] == _owner) break;
-        groups.add(
-          FeatureGroup(
-            title: plain(match[2]!),
-            isPart: match[1] == '###',
-            features: <AppFeature>[], // ignore: prefer_const_literals_to_create_immutables, filled below
-          ),
-        );
-      } else if (groups.isEmpty) {
+        close();
+        title = plain(match[2]!);
+        isPart = match[1] == '###';
+        about = [];
+        features = [];
+      } else if (title.isEmpty || line.isEmpty) {
         continue;
       } else if (line.startsWith('- ')) {
         final match = _entry.firstMatch(line);
         if (match == null) throw FormatException('No such entry', line);
-        groups.last.features.add(
+        features.add(
           AppFeature(name: plain(match[1]!), text: plain(match[2]!)),
         );
       } else if (line.startsWith('| ')) {
         final cells = [for (final cell in line.split('|')) cell.trim()];
         if (cells.length != 6) throw FormatException('No such row', line);
-        if (!_date.hasMatch(cells[4])) continue; // The top of the table.
-        groups.last.features.add(
+        if (cells[4] == 'Since' || cells[4] == ':---') continue;
+        if (!_date.hasMatch(cells[4])) throw FormatException('No date', line);
+        features.add(
           AppFeature(
             name: plain(cells[1]),
             text: plain('${cells[3]}. (${cells[2]})'),
           ),
         );
+      } else if (features.isEmpty && _sentence.hasMatch(line)) {
+        about.add(plain(line));
+      } else {
+        throw FormatException('Neither an entry nor what is above them', line);
       }
     }
+    close();
     return groups;
   }
 
@@ -102,31 +122,47 @@ abstract final class AppFeatures {
     'Stage' => words.stage,
     'Stages' => words.stages,
     'Counter' => words.counter,
+    'counter' => words.counter.toLowerCase(),
+    'Counters' => '${words.counter}s',
+    'counters' => '${words.counter}s'.toLowerCase(),
+    'Trash' => words.trash,
+    'trash' => words.trash.toLowerCase(),
+    'Trigger' => words.trigger,
+    'trigger' => words.trigger.toLowerCase(),
+    'Triggers' => words.triggers,
+    'triggers' => words.triggers.toLowerCase(),
     'Life' => words.life,
+    'KO' => words.knockedOut,
     _ => word,
   };
 
-  /// What is left of [groups] with each word of [search]. A part keeps the
-  /// heading that it stands below.
+  /// What is left of [groups] with each word of [search], in an entry or in the
+  /// headings above it. A part keeps the heading that it stands below.
   static List<FeatureGroup> find(List<FeatureGroup> groups, String search) {
     final words = search.toLowerCase().split(RegExp(r'\s+'))
       ..removeWhere((word) => word.isEmpty);
     if (words.isEmpty) return groups;
     final found = <FeatureGroup>[];
-    FeatureGroup? above;
+    var above = '';
+    FeatureGroup? missing;
     for (final group in groups) {
+      if (!group.isPart) above = group.title;
       final left = FeatureGroup(
         title: group.title,
         isPart: group.isPart,
+        about: group.about,
         features: [
           for (final feature in group.features)
-            if (feature.has(words)) feature,
+            if ('$above ${group.title} ${feature.name} ${feature.text}'
+                    .toLowerCase()
+                case final all when words.every(all.contains))
+              feature,
         ],
       );
-      if (!group.isPart) above = left;
+      if (!group.isPart) missing = left;
       if (left.features.isEmpty) continue;
-      if (group.isPart && above != null) found.add(above);
-      above = null;
+      if (group.isPart && missing != null) found.add(missing);
+      missing = null;
       found.add(left);
     }
     return found;

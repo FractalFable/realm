@@ -265,7 +265,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 - **Browser**: after the first visit the app also opens without a connection. (2026-12-26)
 - **Windows app**: one file that installs and updates itself. (2026-12-31)
-- **Mac app**: can be built on a Mac; it has no music yet. (2026-12-31)
+- **Mac app**: in a window of its own, like the Windows app, but without music for now. (2026-12-31)
 - **Updates**: new versions, cards, and bots arrive by themselves, or press **Update Now**. (2026-12-31)
 - **Patch notes**: after an update the start page says that there is something new. (2027-01-01)
 
