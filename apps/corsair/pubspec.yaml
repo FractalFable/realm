@@ -38,6 +38,7 @@ dependencies:
   realm_client: ^0.1.0
   realm_core: ^0.1.0
   realm_installed_app: ^0.1.0
+  realm_patch_notes: ^0.1.0
   realm_protocol: ^0.1.0
   realm_ui: ^0.1.0
   web: ^1.1.1
@@ -53,6 +54,10 @@ dev_dependencies:
 
 flutter:
   assets:
+    - path: assets/patch_notes.json
+      transformers:
+        - package: realm_patch_notes
+          args: ["--folder=patch_notes"]
     - path: assets/build_version.txt
       transformers:
         - package: realm_build_version

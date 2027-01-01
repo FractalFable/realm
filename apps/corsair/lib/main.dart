@@ -12,6 +12,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'src/app_version.dart';
 import 'src/app_window.dart';
 import 'src/corsair_start.dart';
+import 'src/patch_notes.dart';
 import 'src/updates/app_updates.dart';
 import 'src/updates/open_app_updates.dart'
     if (dart.library.js_interop) 'src/updates/open_app_updates_web.dart';
@@ -51,9 +52,10 @@ Future<void> main() async {
   final session = openServerSession(config, storage);
   ApiClient openApi() =>
       ApiClient(config: config, httpClient: session.openHttp());
-  final (opening, _) = await (
+  final (opening, _, patchNotes) = await (
     CorsairOpening.load(openApi(), storage),
     loadAppVersion(rootBundle),
+    AppPatchNotes.load(rootBundle, storage),
   ).wait;
   final window = AppWindow.open(storage);
   await window?.restore();
@@ -64,12 +66,15 @@ Future<void> main() async {
         screen: window ?? openBrowserScreen(),
         child: AppUpdatesScope(
           updates: openAppUpdates(installed),
-          child: CorsairStart(
-            config: config,
-            storage: storage,
-            session: session,
-            opening: opening,
-            openApi: openApi,
+          child: AppPatchNotesScope(
+            patchNotes: patchNotes,
+            child: CorsairStart(
+              config: config,
+              storage: storage,
+              session: session,
+              opening: opening,
+              openApi: openApi,
+            ),
           ),
         ),
       ),

@@ -162,7 +162,7 @@ async function offline() {
   assert.equal(await page.evaluate(() => fetch('/api/v1/health').then(() => 'there', () => 'gone')), 'gone');
 }
 
-/** The version that a player reads under Settings > More. */
+/** The build that a player reads under Settings > More > Patch notes. */
 async function version() {
   const { page, post } = await open();
   // Not one of `players`: their match is still going on, so the app would open that.
@@ -171,11 +171,11 @@ async function version() {
   await page.reload();
   await page.locator('flt-semantics-placeholder').evaluate((button) => button.click());
   await page.locator('[flt-semantics-identifier="corsair_settings_button"]').first().click({ timeout: 30_000 });
-  await page.locator('[flt-semantics-identifier="corsair_settings_backup"]').first().waitFor({ state: 'attached', timeout: 30_000 });
-  // Flutter puts the words of a tile in its label or in its text.
+  await page.locator('[flt-semantics-identifier="corsair_settings_patch_notes"]').first().click({ timeout: 30_000 });
+  // Flutter puts the words of a text in its label or in its text.
   const words = () => {
     for (const node of document.querySelectorAll('flt-semantics')) {
-      const found = /^Version\n(.+)$/.exec(node.getAttribute('aria-label') ?? node.textContent);
+      const found = /\(build (\S+(?: \(\w+\))?)\)\./.exec(node.getAttribute('aria-label') ?? node.textContent);
       if (found) return found[1];
     }
     return null;

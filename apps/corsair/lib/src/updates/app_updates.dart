@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../notice_plate.dart';
+
 /// Gets new versions of the app onto this device while it is open. They count
 /// from its next start on, and so do new cards of the server.
 abstract class AppUpdates extends ChangeNotifier {
@@ -211,38 +213,17 @@ class const UpdateNotice({
       listenable: updates,
       builder: (context, _) {
         if (!updates.isReady) return const SizedBox.shrink();
-        final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Semantics(
-            liveRegion: true,
-            child: DecoratedBox(
-              key: const ValueKey('corsair_update_notice'),
-              decoration: RealmStyle.of(context)
-                  .plate(.card, color: colors.brandSoft, line: colors.brand),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Wrap(
-                  alignment: .spaceBetween,
-                  crossAxisAlignment: .center,
-                  spacing: 16,
-                  runSpacing: 12,
-                  children: [
-                    Text(
-                      'A new version is ready.',
-                      style: texts.name.copyWith(color: colors.onBrandSoft),
-                    ),
-                    NamedButton(
-                      name: 'corsair_update_button',
-                      kind: RealmButton.new,
-                      onPressed: () => unawaited(_restart(context, updates)),
-                      label: 'Update Now',
-                    ),
-                  ],
-                ),
-              ),
+        return NoticePlate(
+          key: const ValueKey('corsair_update_notice'),
+          text: 'A new version is ready.',
+          actions: [
+            NamedButton(
+              name: 'corsair_update_button',
+              label: 'Update Now',
+              kind: RealmButton.new,
+              onPressed: () => unawaited(_restart(context, updates)),
             ),
-          ),
+          ],
         );
       },
     );

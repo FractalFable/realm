@@ -1,0 +1,2 @@
+New: Patch notes for each version, in the settings. After an update, the start page says that there is something new.
+Better: Versions have names that people can read, such as 2027.1.1.

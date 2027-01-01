@@ -342,6 +342,17 @@
       ]
     },
     {
+      "name": "patch_notes",
+      "args": [
+        "--tap",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_settings_patch_notes",
+        "--expect",
+        "Patch Notes"
+      ]
+    },
+    {
       "name": "settings",
       "args": [
         "--tap",
