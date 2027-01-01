@@ -223,7 +223,14 @@ class MatchReviewer {
     final state = _states[step];
     final played = _actions[step].action;
     final planned = _bot.decide(state, seat);
-    final best = planned.action;
+    final best = played is SelectRevealedCardsAction
+        ? _engine.wholeSearch(
+            state,
+            seat,
+            planned.action,
+            (now) => _bot.decide(now, seat).action,
+          )
+        : planned.action;
     final isSame =
         PlanningBot.distinctMoves(state, seat, [played], best).length == 1 &&
         played is! ConcedeAction;

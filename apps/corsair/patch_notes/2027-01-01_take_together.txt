@@ -1,0 +1,1 @@
+Better: If a card lets you take more than one card from your deck, you choose all of them first. Then they move together, instead of one by one.

@@ -868,11 +868,27 @@ void main() {
   });
 
   group('searching', () {
+    CardDefinition seeker(Map<String, Object?> how) => _card(
+      'SEEKER',
+      cost: 0,
+      abilities: [
+        _ability([
+          {
+            'kind': 'searchTopDeck',
+            'lookCount': 4,
+            'filter': _at('deckTop'),
+            ...how,
+          },
+        ]),
+      ],
+    );
+
     GameState search(
       Map<String, Object?> how,
       List<String> picks, {
       List<CardInstance> characters = const [],
       String whenFull = 'replace',
+      bool atOnce = false,
     }) => _play(
       _state(
         _board(.p1, hand: [_one('SEEKER')], characters: characters).copyWith(
@@ -889,28 +905,13 @@ void main() {
         ),
       ),
       'SEEKER',
-      catalog: _catalog(
-        whenFull: whenFull,
-        more: [
-          _card(
-            'SEEKER',
-            cost: 0,
-            abilities: [
-              _ability([
-                {
-                  'kind': 'searchTopDeck',
-                  'lookCount': 4,
-                  'filter': _at('deckTop'),
-                  ...how,
-                },
-              ]),
+      catalog: _catalog(whenFull: whenFull, more: [seeker(how)]),
+      answers: atOnce
+          ? [SelectRevealedCardsAction(chosenInstanceIds: picks)]
+          : [
+              for (final id in picks)
+                SelectRevealedCardAction(chosenInstanceId: id),
             ],
-          ),
-        ],
-      ),
-      answers: [
-        for (final id in picks) SelectRevealedCardAction(chosenInstanceId: id),
-      ],
     );
 
     test('can take more than one, and trash the others', () {
@@ -923,6 +924,160 @@ void main() {
       expect(_ids(next.p1.hand), ['top0', 'top2']);
       expect(_ids(next.p1.trash), ['top1', 'top3']);
       expect(_ids(next.p1.deck), ['top4']);
+    });
+
+    test('takes several at once as one after the other', () {
+      const picks = ['top2', 'top0'];
+      for (final how in const <Map<String, Object?>>[
+        {},
+        {'rest': 'trash'},
+        {'to': 'lifeTop'},
+        {'to': 'trash'},
+        {'to': 'play'},
+        {'to': 'play', 'rest': 'deckTop'},
+      ]) {
+        final each = {...how, 'maxPicks': 2};
+        final one = search(each, picks);
+        final all = search(each, picks, atOnce: true);
+        Object? shape(GameState state) => [
+          for (final cards in [
+            state.p1.hand,
+            state.p1.deck,
+            state.p1.life,
+            state.p1.trash,
+            state.p1.characters,
+          ])
+            _ids(cards),
+          state.pendingPrompt?.toJson(),
+        ].toString();
+        expect(shape(all), shape(one), reason: '$how');
+        expect(all.sequence, one.sequence - 1, reason: '$how');
+        // One line says all of it.
+        final lines = all.log.where((e) => e.type == 'searchResolved');
+        expect(lines, hasLength(1), reason: '$how');
+      }
+      // Fewer than it may, without another question.
+      final less = search(const {'maxPicks': 3}, ['top1'], atOnce: true);
+      expect(less.pendingPrompt, isNull);
+      expect(_ids(less.p1.hand), ['top1']);
+      final none = search(const {'maxPicks': 3}, [], atOnce: true);
+      expect(none.pendingPrompt, isNull);
+      expect(_ids(none.p1.hand), isEmpty);
+    });
+
+    test('says and shows all that it takes at once', () {
+      final shown = search(
+        {
+          'maxPicks': 2,
+          'filter': _at('deckTop', more: const {'maxCost': 9}),
+        },
+        ['top0', 'top1'],
+        atOnce: true,
+      ).log.lastWhere((e) => e.type == 'searchResolved');
+      expect(shown.revealedCardIds, ['GREETER', 'PLAIN']);
+      expect(
+        shown.seenBy(.p2)!.message,
+        'P1 revealed GREETER (GREETER) and PLAIN (PLAIN) and added them to '
+        'hand, and put 2 cards at the bottom of the deck.',
+      );
+      final secret = search(
+        const {'maxPicks': 2},
+        ['top0', 'top1'],
+        atOnce: true,
+      ).log.lastWhere((e) => e.type == 'searchResolved');
+      expect(secret.revealedCardIds, isEmpty);
+      expect(
+        secret.seenBy(.p2)!.message,
+        'P1 added 2 cards to hand, and put 2 cards at the bottom of the deck.',
+      );
+      expect(secret.seenBy(.p1)!.message, contains('PLAIN (PLAIN)'));
+    });
+
+    test('the answer of a bot can be told as one', () {
+      const how = {'maxPicks': 2};
+      final catalog = _catalog(more: [seeker(how)]);
+      final engine = GameEngine(catalog);
+      final asked = search(how, []);
+      GameAction whole(List<String?> picks) => engine.wholeSearch(
+        asked,
+        .p1,
+        SelectRevealedCardAction(chosenInstanceId: picks.first),
+        (_) => SelectRevealedCardAction(chosenInstanceId: picks[1]),
+      );
+      List<String> taken(GameAction action) => (GameAction.fromJson(
+        action.toJson(),
+      ) as SelectRevealedCardsAction).chosenInstanceIds;
+      expect(taken(whole(['top2', 'top0'])), ['top2', 'top0']);
+      expect(taken(whole(['top2', null])), ['top2']);
+      expect(whole([null]), isA<SelectRevealedCardAction>());
+      // Nothing changes where only one can be taken.
+      const one = SelectRevealedCardAction(chosenInstanceId: 'top0');
+      expect(
+        engine.wholeSearch(search(const {}, []), .p1, one, (_) => one),
+        same(one),
+      );
+
+      // The coach has ideas about all that the player takes at once.
+      final advice = MatchCoach(catalog).advise(asked, .p1)!;
+      expect([
+        for (final idea in advice.ideas) idea.action,
+      ], contains(isA<SelectRevealedCardsAction>()));
+      for (final idea in advice.ideas) {
+        final json = idea.toJson();
+        expect(CoachIdea.fromJson(json), idea);
+        // An older app reads this, and has to know the kind.
+        expect((json['action']! as Map)['kind'], 'selectRevealed');
+        expect(
+          engine.applyAction(asked, .p1, idea.action).valueOrNull,
+          isNotNull,
+        );
+      }
+    });
+
+    test('refuses cards that cannot be taken together', () {
+      void refused(
+        Map<String, Object?> how,
+        List<String> picks, {
+        int characters = 0,
+        int most = 2,
+      }) {
+        final catalog = _catalog(whenFull: 'refuse');
+        final asked = search(
+          how,
+          [],
+          whenFull: 'refuse',
+          characters: [
+            for (var i = 0; i < characters; i++) _one('PLAIN', id: 'c$i'),
+          ],
+        );
+        final prompt = asked.pendingPrompt! as SelectFromRevealedPrompt;
+        final action = SelectRevealedCardsAction(chosenInstanceIds: picks);
+        expect(
+          GameEngine(catalog).applyAction(asked, .p1, action),
+          isA<EngineErr<GameState>>(),
+          reason: '$picks',
+        );
+        // A client that got the question as text knows it as well.
+        final sent = ProjectedPrompt.fromJson(VisiblePrompt(prompt).toJson());
+        final known =
+            (sent as VisiblePrompt).prompt as SelectFromRevealedPrompt;
+        expect(known.takesSeveral, isTrue);
+        if (picks.toSet().length == picks.length &&
+            picks.length <= prompt.picksLeft) {
+          expect(known.fitTogether(picks, catalog), isFalse);
+        }
+        expect(known.fitTogether([picks.first], catalog), isTrue);
+        expect(known.mostTogether(catalog), most);
+      }
+
+      refused(const {'maxPicks': 2}, ['top0', 'top0']);
+      refused(const {'maxPicks': 2}, ['top0', 'top1', 'top2']);
+      refused(
+        const {'to': 'play', 'maxPicks': 2},
+        ['top0', 'top1'],
+        characters: 3,
+        most: 1,
+      );
     });
 
     test('shows the card that it takes, if it asks for certain ones', () {
