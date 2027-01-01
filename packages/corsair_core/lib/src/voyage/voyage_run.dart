@@ -183,6 +183,7 @@ class VoyageRun {
     required Map<String, int> deck,
     required this.lives,
     required this.gold,
+    Map<String, int> joined = const {},
     this.level = 1,
     Map<String, List<String>> upgrades = const {},
     List<String> treasures = const [],
@@ -194,6 +195,7 @@ class VoyageRun {
     this.wins = 0,
     this.beaten,
   }) : deck = Map.unmodifiable(deck),
+       joined = Map.unmodifiable(joined),
        upgrades = Map.unmodifiable({
          for (final MapEntry(:key, :value) in upgrades.entries)
            key: List<String>.unmodifiable(value),
@@ -206,6 +208,9 @@ class VoyageRun {
     seed: json['seed']! as int,
     leaderId: json['leaderId']! as String,
     deck: (json['deck']! as Map<String, Object?>).cast<String, int>(),
+    // Older runs do not have it.
+    joined: (json['joined'] as Map<String, Object?>? ?? const {})
+        .cast<String, int>(),
     lives: json['lives']! as int,
     gold: json['gold']! as int,
     // Older runs do not have it.
@@ -235,6 +240,10 @@ class VoyageRun {
 
   /// Copies of each card by its printed ID, in the order in which they came.
   final Map<String, int> deck;
+
+  /// After how many won fights the newest copy of a card came. Those from the
+  /// start, and those of older runs, are missing.
+  final Map<String, int> joined;
 
   /// IDs of the upgrades of a card, which count for all of its copies.
   final Map<String, List<String>> upgrades;
@@ -280,6 +289,7 @@ class VoyageRun {
   /// This run with other values.
   VoyageRun copyWith({
     Map<String, int>? deck,
+    Map<String, int>? joined,
     Map<String, List<String>>? upgrades,
     List<String>? treasures,
     int? lives,
@@ -291,6 +301,7 @@ class VoyageRun {
     seed: seed,
     leaderId: leaderId,
     deck: deck ?? this.deck,
+    joined: joined ?? this.joined,
     upgrades: upgrades ?? this.upgrades,
     treasures: treasures ?? this.treasures,
     lives: lives ?? this.lives,
@@ -315,6 +326,7 @@ class VoyageRun {
     seed: seed,
     leaderId: leaderId,
     deck: deck,
+    joined: joined,
     upgrades: upgrades,
     treasures: treasures,
     lives: lives,
@@ -336,6 +348,7 @@ class VoyageRun {
     'seed': seed,
     'leaderId': leaderId,
     'deck': deck,
+    if (joined.isNotEmpty) 'joined': joined,
     'upgrades': upgrades,
     'treasures': treasures,
     'lives': lives,

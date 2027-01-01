@@ -216,6 +216,18 @@ void main() {
             run = engine.trade(run, takes: takes, gives: gives);
             expect(run.deck[gives] ?? 0, had - count);
             expect(run.deck[takes], new_ + count);
+            // The deck knows after which match a card came.
+            expect(run.joined[takes], run.wins + run.losses);
+            expect(run.joined.keys, everyElement(isIn(run.deck.keys)));
+            expect(ArenaRun.fromJson(run.toJson()).joined, run.joined);
+            expect(
+              engine
+                  .deckOf(run)
+                  .mainDeck
+                  .firstWhere((entry) => entry.cardId == takes)
+                  .joined,
+              run.wins + run.losses,
+            );
             expect(validateDeck(engine.deckOf(run), catalog), isEmpty);
           }
         }

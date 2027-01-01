@@ -1,0 +1,116 @@
+import 'package:corsair_art/corsair_art.dart';
+import 'package:corsair_core/corsair_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
+
+/// A card of the deck that the player looks through, with all its copies.
+typedef DeckRow = ({CardDefinition card, int copies, int left, int? joined});
+
+/// Something by which the player can filter the cards of a deck.
+enum DeckTrait {
+  cost,
+  counter,
+  type,
+  color,
+
+  /// After which match a card joined the deck.
+  joined,
+
+  /// Whether a copy can still be drawn.
+  left;
+
+  /// What [row] has of it. Smaller ones come first.
+  Iterable<int> of(DeckRow row) => switch (this) {
+    .cost => [(row.card.cost ?? 0).clamp(0, CostHighlight.last)],
+    .counter => [row.card.counter],
+    .type => [row.card.type.index],
+    .color => row.card.colors.map((color) => color.index),
+    .joined => [row.joined ?? 0],
+    .left => [if (row.left > 0) 0 else 1],
+  };
+
+  String titleIn(GameWords words) => switch (this) {
+    .cost => 'Cost',
+    .counter => words.counter,
+    .type => 'Type',
+    .color => 'Color',
+    .joined => 'Joined',
+    .left => 'Copies',
+  };
+
+  String labelOf(int value, GameWords words) => switch (this) {
+    .cost => value == CostHighlight.last ? '$value+' : '$value',
+    .counter => value == 0 ? 'None' : '+$value',
+    .type => words.cardType(CardType.values[value]),
+    .color => _capitalized(CardColor.values[value].name),
+    .joined => value == 0 ? 'At the start' : 'After match $value',
+    .left => value == 0 ? 'Some left' : 'None left',
+  };
+
+  static String _capitalized(String text) =>
+      '${text[0].toUpperCase()}${text.substring(1)}';
+}
+
+/// What the player has chosen of each [DeckTrait]. Nothing chosen means all.
+typedef DeckFilter = Map<DeckTrait, Set<int>>;
+
+/// Whether [row] has one of the chosen values of each trait.
+bool passes(DeckFilter filter, DeckRow row) => filter.entries.every(
+  (entry) => entry.value.isEmpty || entry.key.of(row).any(entry.value.contains),
+);
+
+/// The values of each trait that tell the cards of a deck apart. One that is
+/// chosen stays, also when the match leaves no card with it.
+class const DeckFilters({
+  required final List<DeckRow> rows,
+  required final GameWords words,
+  required final DeckFilter filter,
+  required final ValueChanged<DeckFilter> onChanged,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 24,
+    runSpacing: 8,
+    children: [
+      for (final trait in DeckTrait.values)
+        if (_valuesOf(trait) case final values when values.length > 1)
+          _group(context, trait, values),
+    ],
+  );
+
+  List<int> _valuesOf(DeckTrait trait) =>
+      {...rows.expand(trait.of), ...?filter[trait]}.toList()..sort();
+
+  Widget _group(BuildContext context, DeckTrait trait, List<int> values) {
+    final chosen = filter[trait] ?? const {};
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: .center,
+      children: [
+        Text(trait.titleIn(words), style: context.texts.small),
+        for (final value in values)
+          Semantics(
+            identifier: 'corsair_deck_filter_${trait.name}_$value',
+            child: RealmChip(
+              key: ValueKey('corsair_deck_filter_${trait.name}_$value'),
+              selected: chosen.contains(value),
+              onSelected: (isChosen) => onChanged({
+                ...filter,
+                trait: isChosen
+                    ? {...chosen, value}
+                    : chosen.difference({value}),
+              }),
+              child: Text(
+                trait.labelOf(value, words),
+                // A number alone says nothing to a screen reader.
+                semanticsLabel:
+                    '${trait.titleIn(words)}: ${trait.labelOf(value, words)}',
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

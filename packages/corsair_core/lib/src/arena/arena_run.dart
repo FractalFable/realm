@@ -15,19 +15,24 @@ class ArenaRun {
     required this.seed,
     this.leaderId,
     Map<String, int> deck = const {},
+    Map<String, int> joined = const {},
     this.steps = 0,
     this.trades = 0,
     this.wins = 0,
     this.losses = 0,
     this.wonLast = false,
     this.hasRetired = false,
-  }) : deck = Map.unmodifiable(deck);
+  }) : deck = Map.unmodifiable(deck),
+       joined = Map.unmodifiable(joined);
 
   /// Decodes what [toJson] wrote. Throws if [json] is something else.
   factory ArenaRun.fromJson(Map<String, Object?> json) => ArenaRun(
     seed: json['seed']! as int,
     leaderId: json['leaderId'] as String?,
     deck: (json['deck']! as Map<String, Object?>).cast<String, int>(),
+    // Older runs do not have it.
+    joined: (json['joined'] as Map<String, Object?>? ?? const {})
+        .cast<String, int>(),
     steps: json['steps']! as int,
     trades: json['trades']! as int,
     wins: json['wins']! as int,
@@ -45,6 +50,10 @@ class ArenaRun {
 
   /// Copies of each card by its ID, in the order in which they came.
   final Map<String, int> deck;
+
+  /// After how many matches the newest copy of a card came. Those from the
+  /// start, and those of older runs, are missing.
+  final Map<String, int> joined;
 
   /// How many offers the player has answered, in the draft and after matches.
   final int steps;
@@ -75,6 +84,7 @@ class ArenaRun {
   ArenaRun copyWith({
     String? leaderId,
     Map<String, int>? deck,
+    Map<String, int>? joined,
     int? steps,
     int? trades,
     int? wins,
@@ -85,6 +95,7 @@ class ArenaRun {
     seed: seed,
     leaderId: leaderId ?? this.leaderId,
     deck: deck ?? this.deck,
+    joined: joined ?? this.joined,
     steps: steps ?? this.steps,
     trades: trades ?? this.trades,
     wins: wins ?? this.wins,
@@ -98,6 +109,7 @@ class ArenaRun {
     'seed': seed,
     'leaderId': ?leaderId,
     'deck': deck,
+    if (joined.isNotEmpty) 'joined': joined,
     'steps': steps,
     'trades': trades,
     'wins': wins,

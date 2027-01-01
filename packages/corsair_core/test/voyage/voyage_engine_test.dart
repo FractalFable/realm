@@ -201,6 +201,9 @@ void main() {
     final cards = (close.stop as AtReward).cards;
     expect(cards.toSet(), hasLength(3));
     final taken = voyage.takeCard(close, cards.first);
+    expect(close.joined, isEmpty);
+    expect(taken.joined, {cards.first: 1});
+    expect(VoyageRun.fromJson(taken.toJson()).joined, taken.joined);
     expect(taken.deckSize, close.deckSize + copiesPerOffer);
     // A second tap, or a second card.
     expect(voyage.takeCard(taken, cards.first), same(taken));
@@ -289,6 +292,10 @@ void main() {
         .sail(voyage.start(seed: 1, leaderId: 'EX01-001'), 0)
         .copyWith(
           treasures: ['compass', 'storm-engine', 'heart', 'figurehead'],
+          // Any card of the first deck.
+          joined: {
+            voyage.start(seed: 1, leaderId: 'EX01-001').deck.keys.first: 2,
+          },
         );
     final fight = voyage.fight(run)!;
     expect(
@@ -301,6 +308,7 @@ void main() {
       final now = fight.catalog.require(
         fight.playerDeck.mainDeck[index].cardId,
       );
+      expect(fight.playerDeck.mainDeck[index].joined, run.joined[id]);
       final printed = voyage.card(id);
       expect(now.power, switch (printed.power) {
         null => null,

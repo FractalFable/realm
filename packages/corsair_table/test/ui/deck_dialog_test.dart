@@ -40,8 +40,10 @@ void main() {
     int seed = 0xFF6B2D5C,
     double textScale = 1,
   }) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
@@ -128,6 +130,97 @@ void main() {
     await tester.tap(_key('corsair_deck_sort_type'));
     await tester.pumpAndSettle();
     expect(costs(), isNot(sorted));
+  });
+
+  group('filters', () {
+    /// The cards in sight, in their order.
+    List<String> shown(WidgetTester tester) => [
+      for (final element
+          in find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget.key.toString().contains('corsair_deck_card_'),
+              )
+              .evaluate())
+        (element.widget.key! as ValueKey<String>).value.split('_').last,
+    ];
+
+    Future<void> choose(WidgetTester tester, String name) async {
+      await tester.tap(_key('corsair_deck_filter_$name'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('by cost and counter, and all again', (tester) async {
+      await solo();
+      await pumpTable(tester, size: const Size(1920, 1080));
+      await open(tester);
+      final ids = [for (final entry in red.mainDeck) entry.cardId];
+      Set<String> where(bool Function(CardDefinition card) test) => {
+        for (final id in ids)
+          if (test(catalog.require(id))) id,
+      };
+
+      await choose(tester, 'cost_1');
+      expect(shown(tester).toSet(), where((card) => card.cost == 1));
+      // Two values of the same kind: either of them.
+      await choose(tester, 'cost_2');
+      final cheap = where((card) => card.cost == 1 || card.cost == 2);
+      expect(shown(tester).toSet(), cheap);
+      // Of different kinds: both of them.
+      await choose(tester, 'counter_1000');
+      expect(
+        shown(tester).toSet(),
+        cheap.intersection(where((card) => card.counter == 1000)),
+      );
+      await tester.tap(_key('corsair_deck_clear_filters'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), hasLength(ids.length + 1));
+      expect(_key('corsair_deck_filter_joined_0'), findsNothing);
+      expect(_key('corsair_deck_sort_newest'), findsNothing);
+    });
+
+    testWidgets('by the match after which a card joined, newest first', (
+      tester,
+    ) async {
+      final grown = DeckList(
+        name: 'Run',
+        leaderId: red.leaderId,
+        mainDeck: [
+          for (final (index, entry) in red.mainDeck.indexed)
+            DeckEntry(
+              cardId: entry.cardId,
+              count: entry.count,
+              joined: const {0: 2, 3: 1, 4: 2}[index],
+            ),
+        ],
+      );
+      await cubit.startSoloBot(playerDeck: grown, botDeck: blue);
+      await pumpTable(tester, size: const Size(1920, 1080));
+      await open(tester);
+      String id(int index) => red.mainDeck[index].cardId;
+      await tester.tap(_key('corsair_deck_sort_newest'));
+      await tester.pumpAndSettle();
+      expect(shown(tester).skip(1).take(4), [
+        id(4),
+        id(0),
+        id(3),
+        red.mainDeck.last.cardId,
+      ]);
+      expect(find.text('After match 2'), findsOneWidget);
+      await choose(tester, 'joined_2');
+      expect(shown(tester), [id(4), id(0)]);
+    });
+
+    testWidgets('a phone shows them once they are asked for', (tester) async {
+      await solo();
+      await pumpTable(tester, size: const Size(390, 844));
+      await open(tester);
+      expect(_key('corsair_deck_filter_cost_1'), findsNothing);
+      await tester.tap(_key('corsair_deck_filters'));
+      await tester.pumpAndSettle();
+      await choose(tester, 'cost_1');
+      expect(_key('corsair_deck_shown'), findsOneWidget);
+    });
   });
 
   group('online', () {
@@ -234,6 +327,11 @@ void main() {
         );
         await open(tester);
         expect(_dialog, findsOneWidget);
+        if (_key('corsair_deck_filter_cost_1').evaluate().isEmpty) {
+          await tester.ensureVisible(_key('corsair_deck_filters'));
+          await tester.tap(_key('corsair_deck_filters'));
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull);
         expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
         await expectLater(tester, meetsGuideline(textContrastGuideline));

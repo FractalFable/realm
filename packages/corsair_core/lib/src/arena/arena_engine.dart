@@ -241,7 +241,7 @@ class ArenaEngine {
     leaderId: run.leaderId!,
     mainDeck: [
       for (final MapEntry(:key, :value) in run.deck.entries)
-        DeckEntry(cardId: key, count: value),
+        DeckEntry(cardId: key, count: value, joined: run.joined[key]),
     ],
   );
 
@@ -306,9 +306,17 @@ class ArenaEngine {
       stageOf(run) == .draft && _isOffered(run, id)
       ? run.copyWith(
           deck: {...run.deck, id: (run.deck[id] ?? 0) + copiesOf(run, id)},
+          joined: _joinedBy(run, id),
           steps: run.steps + 1,
         )
       : run;
+
+  /// [ArenaRun.joined] once the card with [id] has come.
+  static Map<String, int> _joinedBy(ArenaRun run, String id) =>
+      switch (run.wins + run.losses) {
+        0 => run.joined,
+        final matches => {...run.joined, id: matches},
+      };
 
   /// How many copies of [gives] leave the deck of [run] for [takes], and how
   /// many come: always as many.
@@ -334,6 +342,10 @@ class ArenaEngine {
           if (key != gives) key: value else if (left > 0) key: left,
         takes: (run.deck[takes] ?? 0) + count,
       },
+      joined: _joinedBy(
+        left > 0 ? run : run.copyWith(joined: {...run.joined}..remove(gives)),
+        takes,
+      ),
       steps: run.steps + 1,
       trades: run.trades - 1,
     );
