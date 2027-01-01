@@ -19,6 +19,7 @@ class ResultsScreen extends StatefulWidget {
   const ResultsScreen({
     required this.catalog,
     required this.onBack,
+    this.onTrain,
     this.art,
     super.key,
   });
@@ -31,6 +32,9 @@ class ResultsScreen extends StatefulWidget {
 
   /// Leaves the screen.
   final VoidCallback onBack;
+
+  /// Shows what cost the player the most, or `null` if nothing can.
+  final VoidCallback? onTrain;
 
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
@@ -241,23 +245,39 @@ class _ResultsScreenState extends State<ResultsScreen> {
           ),
       ],
     );
+    final onTrain = results.any((result) => result.isAgainstBot)
+        ? widget.onTrain
+        : null;
     return [
-      if (filters.length > 1)
-        Align(
-          alignment: .centerLeft,
-          child: ResultFilterChip(
-            filters: filters,
-            selected: filter,
-            onChanged: (filter) => setState(() {
-              _filter = filter;
-              // Or it would come back by itself with the next filter.
-              if (!results.any(
-                (r) => filter.fits(r) && playedDeckOf(r) == _deck,
-              )) {
-                _deck = null;
-              }
-            }),
-          ),
+      if (filters.length > 1 || onTrain != null)
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: .center,
+          children: [
+            if (filters.length > 1)
+              ResultFilterChip(
+                filters: filters,
+                selected: filter,
+                onChanged: (filter) => setState(() {
+                  _filter = filter;
+                  // Or it would come back by itself with the next filter.
+                  if (!results.any(
+                    (r) => filter.fits(r) && playedDeckOf(r) == _deck,
+                  )) {
+                    _deck = null;
+                  }
+                }),
+              ),
+            if (onTrain != null)
+              NamedButton(
+                name: 'corsair_results_train',
+                kind: RealmButton.soft,
+                onPressed: onTrain,
+                icon: RealmIcons.crosshair,
+                label: 'Your Weak Spots',
+              ),
+          ],
         ),
       ResultSummary(
         title: deck?.name ?? 'All decks',

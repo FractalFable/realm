@@ -83,6 +83,7 @@ void main() {
     double textScale = 1,
     VoidCallback? onBack,
     LeaderArtBuilder? art,
+    VoidCallback? onTrain,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -103,6 +104,7 @@ void main() {
               catalog: catalog,
               art: art,
               onBack: onBack ?? () {},
+              onTrain: onTrain,
             ),
           ),
         ),
@@ -117,6 +119,20 @@ void main() {
     await tester.tap(key(name));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('leads to the weak spots after a match against the bot', (
+    tester,
+  ) async {
+    var trained = 0;
+    await pump(tester, several(), onTrain: () => trained++);
+    await tap(tester, 'train');
+    expect(trained, 1);
+    final people = FakeResultRepository(
+      onlineResults: played(1, 0, mode: 'ranked'),
+    );
+    await pump(tester, people, onTrain: () => trained++);
+    expect(key('train'), findsNothing);
+  });
 
   final rush = 'deck_${leaders[0].baseCardId}_Red Rush';
 
@@ -331,6 +347,7 @@ void main() {
           textScale: scale,
           brightness: brightness,
           seed: seed,
+          onTrain: () {},
         );
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

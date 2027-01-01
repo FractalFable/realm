@@ -1,5 +1,3 @@
-// realm-allow-unused-file: the page with the weak spots uses it, in the next PR.
-
 import 'dart:convert';
 
 import 'package:realm_client/realm_client.dart';
@@ -43,6 +41,7 @@ class const FindingsStore(final AppStorage _storage) {
   );
 
   /// Notes that the player has found something as good as the bot at [moment].
+  // realm-allow-unused: training at the table uses it, in the next PR.
   void solve(Moment moment) {
     final all = load();
     final id = moment.match.id;

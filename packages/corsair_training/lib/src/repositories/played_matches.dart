@@ -1,5 +1,3 @@
-// realm-allow-unused-file: the page with the weak spots uses it, in the next PR.
-
 import 'package:corsair_core/corsair_core.dart';
 
 /// The matches against the bot that this device knows. The app gives them,
