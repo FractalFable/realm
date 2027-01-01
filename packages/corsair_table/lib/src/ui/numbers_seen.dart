@@ -32,7 +32,8 @@ class _OldNumbers(
       for (final seat in PlayerSeat.values)
         for (final card in cardInPlay(before.boardOf(seat)))
           if (after.findInPlay(card.instanceId) case (final owner, final now)
-              when owner == seat && !gaveByHand(before, after, now.instanceId))
+              when owner == seat &&
+                  !gotEnergyByHand(before, after, now.instanceId))
             if (_numbersOf(before, seat, card, catalog) case final old
                 when !_areSame(old, _numbersOf(after, seat, now, catalog)))
               _OldNumbers(card.instanceId, old, waitsFor: waitsFor),
@@ -41,7 +42,8 @@ class _OldNumbers(
 
   /// Whether the match has gone on so far that nobody waits for this change.
   bool isOver(ProjectedGameState before, ProjectedGameState after) =>
-      before.turnNumber != after.turnNumber || gaveByHand(before, after, id);
+      before.turnNumber != after.turnNumber ||
+      gotEnergyByHand(before, after, id);
 
   static bool _areSame(CardNumbers a, CardNumbers b) =>
       a.power == b.power &&

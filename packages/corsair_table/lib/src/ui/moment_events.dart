@@ -139,21 +139,24 @@ Set<String> playedFirst(ProjectedGameState before, ProjectedGameState after) =>
           if (entry.type == 'cardPlayed') ?entry.sourceInstanceId,
       };
 
-/// Whether the player of the card [id] has just given it Energy by hand, and
-/// not with an effect.
-bool gaveByHand(
+/// Whether the card [id] has got Energy by hand, and not from an effect.
+bool gotEnergyByHand(
   ProjectedGameState before,
   ProjectedGameState after,
   String id,
-) =>
-    before.pendingPrompt == null &&
-    _newsBetween(before, after)
-        .takeWhile((entry) => !_uses.contains(entry.type))
-        .any(
-          (entry) =>
-              entry.type == 'energyAttached' &&
-              entry.targetInstanceIds.contains(id),
-        );
+) {
+  int? energyIn(ProjectedGameState state) =>
+      state.findInPlay(id)?.$2.attachedEnergy;
+  if ((energyIn(after) ?? 0) <= (energyIn(before) ?? 0)) return false;
+  final news = _newsBetween(before, after);
+  final ofEffects = before.pendingPrompt != null
+      ? news
+      : news.skipWhile((entry) => !_uses.contains(entry.type));
+  return !ofEffects.any(
+    (entry) =>
+        entry.type == 'energyAttached' && entry.targetInstanceIds.contains(id),
+  );
+}
 
 /// What cards did between [before] and [after], in the order to show it. Leaves
 /// out what the player wants to see [MomentStyle.plain], but an effect names all
