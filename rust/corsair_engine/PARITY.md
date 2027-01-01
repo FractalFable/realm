@@ -115,7 +115,7 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
   of `sequence` behind Dart. No pack in use has such rules. Fixed, and 500
   matches of the owner's pack with that rule turned off were the same.
 - A rule changed on purpose in Rust was reported at once, with its place.
-- On 2027-01-01, 3,100 matches with the real cards and 1,000 around the cards
+- On 2027-01-01, 1,600 matches with the real cards and 1,000 around the cards
   that ask for power were the same. Before that, 3 of 300 with the real decks
   were not: Rust lacked the steps in which continuous abilities count
   (`ContinuousStep`), and the built-in cards never show that. So **compare with
