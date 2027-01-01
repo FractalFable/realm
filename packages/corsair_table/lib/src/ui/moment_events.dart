@@ -278,7 +278,10 @@ class _Reader(
       before,
       after,
       catalog,
-      (step) => step is TargetedEffect || _changesNumbers(step),
+      (step) =>
+          step is TargetedEffect ||
+          step is KoAllEffect ||
+          _changesNumbers(step),
     );
     final later = [
       for (final hit in hits)

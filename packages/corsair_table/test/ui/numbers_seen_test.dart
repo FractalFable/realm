@@ -44,10 +44,8 @@ void main() {
     'duration': 'thisTurn',
   };
   const knockOut = {
-    'kind': 'koTarget',
+    'kind': 'koAll',
     'target': {'owner': 'opponent', 'zone': 'character'},
-    'maxTargets': 1,
-    'allTargets': true,
   };
   Map<String, Object?> onPlay(List<Map<String, Object?>> effects) => {
     'abilities': [
