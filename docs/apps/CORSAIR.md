@@ -67,6 +67,10 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | `apps/corsair` | Thin responsive Flutter shell for browsers, Windows, and macOS (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) |
 | `apps/corsair_server` | Relic 2 authoritative backend, Postgres persistence, matchmaking, match WebSocket hub, and replay API |
 
+## Patch Notes & Versions
+
+A PR that players notice adds a file to `apps/corsair/patch_notes/`, such as `2027-01-31_dice.txt`, with today's date (UTC, and not older than the newest there) and a line for each thing: `New: ...`, `Better: ...`, or `Fixed: ...`. Write what players see, in their words, without names of code; `Energy` becomes the word of the card pack. Otherwise the PR says `Patch notes: none, <why>`, such as for a move of files or a part that nobody can reach yet; [`pr_gate.py`](../../scripts/pr_gate.py) asks for one of the two. The version follows from these files, such as `2027.1.31.2` after the second of that day ([`realm_patch_notes`](../../packages/realm_patch_notes/AGENTS.md)).
+
 ## Limits
 
 [`check_hygiene.py`](../../scripts/check_hygiene.py) refuses what lets Corsair grow out of hand. Never raise a number to get a PR through.

@@ -1,0 +1,13 @@
+name: realm_patch_notes
+description: "What is new in each version of an app, from one small file for each change."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dev_dependencies:
+  realm_lints: ^0.1.0
+  test: ^1.30.0

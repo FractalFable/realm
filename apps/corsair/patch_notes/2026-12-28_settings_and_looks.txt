@@ -1,0 +1,5 @@
+New: A settings page, and fullscreen on Windows.
+New: Playmats, card sleeves, and your own pictures for cards, playmats, and sleeves.
+New: Attacks are aimed with an arrow, in the colors and the shape that you choose.
+New: Effects are used with a button on the card itself.
+New: The lobby shows the Leader of your deck and a picture for each way to play.

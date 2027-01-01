@@ -12,6 +12,7 @@ Lines it reads from the PR body, each on its own line (a leading "- " is fine):
     Money cases: <which failures are tested, or "none" and why, after changing code that handles money>
     Too big because: <why it cannot be split>
     Sensitive lines: <"Tier 4", or why the lines that changes.py flagged are harmless>
+    Patch notes: <"none" and why, if a change of Corsair adds no file to PATCH_NOTES>
     Evals: <score lines, after changing `critic` or a skill that has a test case>
 
 The text must not have a name that `reserved_names.py` refuses, because everyone can read it.
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 
@@ -55,6 +57,10 @@ MONEY_RE = re.compile(
     r"(?:bill|payment|refund|fiscal|cash|till|order|statistic|money)",
     re.IGNORECASE,
 )
+PATCH_NOTES = "apps/corsair/patch_notes/"
+PATCH_NOTE_RE = re.compile(re.escape(PATCH_NOTES) + r"(\d{4}-\d\d-\d\d)_[a-z0-9_]+\.txt\Z")
+# What can change the app that players have. The server counts, because they notice that, too.
+PLAYERS_RE = re.compile(r"(?:apps/corsair(?:_server)?|packages/corsair_\w+)/(?:lib|web|windows|macos|assets|sounds)/")
 CRITIC_RE = re.compile(r"PASS \((haiku|sonnet|opus), round (\d+)\) ([0-9a-f]{12})\Z")
 
 
@@ -97,11 +103,27 @@ def money_files(paths: list[str]) -> list[str]:
     return [p for p in paths if MONEY_RE.match(p)]
 
 
+def lacks_patch_notes(paths: list[str], there: list[str], before: list[str]) -> bool:
+    """Whether players of Corsair could notice the change, and no new note tells them.
+
+    `there` are the notes with the change, and `before` those without it. One for a
+    day before the newest would not get the version a new name.
+    """
+    newest = max((m[1] for p in before if (m := PATCH_NOTE_RE.match(p))), default="")
+    new = [m[1] for p in set(there) - set(before) if (m := PATCH_NOTE_RE.match(p))]
+    return any(PLAYERS_RE.match(p) for p in paths) and not any(day >= newest for day in new)
+
+
 def problems(
     report: Report, print_id: str, body: str, sensitive: Sequence[str] = (), evals: Sequence[str] = (),
-    money: Sequence[str] = (),
+    money: Sequence[str] = (), no_notes: bool = False,
 ) -> list[str]:
     out = []
+    if no_notes and not re.match(r"none\s*,", field(body, "Patch notes") or "", re.IGNORECASE):
+        out.append(
+            f"what do players of Corsair notice? Add {PATCH_NOTES}<today, as 2027-01-31>_<topic>.txt with lines "
+            "such as `New: ...`, `Better: ...`, or `Fixed: ...`, or `Patch notes: none, <why>` to the PR"
+        )
     if report.too_big and not field(body, "Too big because"):
         out.append(
             f"{report.files} files and {report.lines} lines (limit {MAX_FILES} and {MAX_LINES}): "
@@ -148,6 +170,11 @@ def problems(
     return out
 
 
+def notes_at(commit: str) -> list[str]:
+    command = ["git", "ls-tree", "--name-only", commit, PATCH_NOTES]
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         sys.exit("usage: pr_gate.py <pr_body.md>")
@@ -159,7 +186,7 @@ def main() -> int:
         found += problems(
             classify(files), fingerprint(base), body,
             sensitive=sensitive_files(base, files), evals=needs_evals(list(files)),
-            money=money_files(list(files)),
+            money=money_files(list(files)), no_notes=lacks_patch_notes(list(files), notes_at("HEAD"), notes_at(base)),
         )
     for problem in found:
         print(f"PR_GATE_FAILED: {problem}", file=sys.stderr)

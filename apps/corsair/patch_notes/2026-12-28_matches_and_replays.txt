@@ -1,0 +1,5 @@
+New: Play on from any moment of a replay, against the bot or with both sides.
+New: Checkpoints in every match, to go back to or to find in the replay.
+New: Watch two bots play each other.
+New: A rematch after an online match, and a time limit for players who are away.
+New: Win rates for each of your decks.

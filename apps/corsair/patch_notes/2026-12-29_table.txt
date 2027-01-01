@@ -1,0 +1,7 @@
+New: The whole app in manga ink, with palettes to choose from.
+New: Take Energy from a pool and carry it to a card.
+New: Choose for each action if one tap is enough.
+New: Opponents online see your look and your own pictures.
+Better: The strongest bot plays every match on your device, and the app goes on while it thinks.
+Better: The log is easier to read, and its names show their cards.
+Fixed: You come back to an online match after a lost connection.

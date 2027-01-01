@@ -1,0 +1,7 @@
+New: Cards are animated when they do something. Choose how in the settings.
+New: The text on cards looks as printed.
+New: Look through your own deck during a match.
+New: Both players see the cards that a deck loses to the trash.
+Better: The bot remembers the cards that it was shown, and sees the attacks that can still come.
+Fixed: Power that a card gets from others counts for effects that ask for power.
+Fixed: The power of a card no longer flickers while it gets Energy.
