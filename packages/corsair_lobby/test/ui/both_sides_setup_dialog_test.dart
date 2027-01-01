@@ -63,9 +63,16 @@ void main() {
     await tester.ensureVisible(_key('corsair_both_setup_$field'));
     await tester.tap(_key('corsair_both_setup_$field'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text(option).last);
+    // A choice of decks has one row for it, and a menu is above its field.
+    final row = field.endsWith('_deck')
+        ? find.descendant(
+            of: _key('corsair_both_setup_${field}_picker'),
+            matching: find.text(option),
+          )
+        : find.text(option).last;
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(option).last);
+    await tester.tap(row);
     await tester.pumpAndSettle();
   }
 
@@ -147,6 +154,29 @@ void main() {
       tester.widget<Text>(_key('corsair_both_setup_second_leader')).data,
       catalog.require(green.leaderId).nameWithId,
     );
+  });
+
+  testWidgets('marks the decks of the player, with the number of the Leader', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      ownDecks: [
+        DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
+      ],
+    );
+    const field = 'corsair_both_setup_first_deck';
+    await tester.tap(_key(field));
+    await tester.pumpAndSettle();
+    Finder inRow(int index, Finder what) =>
+        find.descendant(of: _key('${field}_$index'), matching: what);
+    expect(inRow(0, find.text('Mine')), findsOneWidget);
+    expect(inRow(0, find.text('Your deck')), findsOneWidget);
+    expect(
+      inRow(0, find.textContaining(red.leaderId, findRichText: true)),
+      findsOneWidget,
+    );
+    expect(inRow(1, find.byType(RealmTag)), findsNothing);
   });
 
   testWidgets('the decks fit a small phone with large text', (tester) async {

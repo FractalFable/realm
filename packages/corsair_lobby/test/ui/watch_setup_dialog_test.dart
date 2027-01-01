@@ -63,9 +63,16 @@ void main() {
     await tester.ensureVisible(_key('corsair_watch_setup_$field'));
     await tester.tap(_key('corsair_watch_setup_$field'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text(option).last);
+    // A choice of decks has one row for it, and a menu is above its field.
+    final row = field.endsWith('_deck')
+        ? find.descendant(
+            of: _key('corsair_watch_setup_${field}_picker'),
+            matching: find.text(option),
+          )
+        : find.text(option).last;
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(option).last);
+    await tester.tap(row);
     await tester.pumpAndSettle();
   }
 

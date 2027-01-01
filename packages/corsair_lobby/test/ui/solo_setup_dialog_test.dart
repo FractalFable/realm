@@ -257,9 +257,13 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tidebreak Wayfarers').last);
+    await tester.ensureVisible(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Tidebreak Wayfarers'),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tidebreak Wayfarers').last);
+    await tester.tap(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Tidebreak Wayfarers'),
+    );
     await tester.pumpAndSettle();
 
     expect(
@@ -331,9 +335,13 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tidebreak Wayfarers').last);
+    await tester.ensureVisible(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Tidebreak Wayfarers'),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tidebreak Wayfarers').last);
+    await tester.tap(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Tidebreak Wayfarers'),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(
@@ -485,9 +493,13 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.textContaining('Second Lights').last);
+    await tester.ensureVisible(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Second Lights'),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Second Lights').last);
+    await tester.tap(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Second Lights'),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('corsair_solo_setup_start_button')),
@@ -540,9 +552,11 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Mine').last);
+    await tester.ensureVisible(
+      _deckRow('corsair_solo_setup_opponent_deck', 'Mine'),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mine').last);
+    await tester.tap(_deckRow('corsair_solo_setup_opponent_deck', 'Mine'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('corsair_solo_setup_start_button')),
@@ -615,3 +629,10 @@ void main() {
     );
   }
 }
+
+/// The row of the deck called [name] in the open choice of decks. Exactly one
+/// has to fit.
+Finder _deckRow(String field, String name) => find.descendant(
+  of: find.byKey(ValueKey('${field}_picker')),
+  matching: find.text(name),
+);
