@@ -139,6 +139,12 @@ sealed class GameAction {
         'selectRevealed' => SelectRevealedCardAction(
           chosenInstanceId: json['chosenInstanceId'] as String?,
         ),
+        'selectRevealedCards' => SelectRevealedCardsAction(
+          chosenInstanceIds: [
+            for (final id in json['chosenInstanceIds']! as List<Object?>)
+              id! as String,
+          ],
+        ),
         'confirmAbility' => ConfirmAbilityAction(
           use: json['use']! as bool,
           index: json['index'] as int?,
@@ -307,7 +313,8 @@ final class SelectTargetsAction extends GameAction {
   };
 }
 
-/// Answers a [SelectFromRevealedPrompt] (`null` = take nothing).
+/// Answers a [SelectFromRevealedPrompt] (`null` = take nothing). If the player
+/// may take more, the match asks again. Bots choose like this.
 @immutable
 final class const SelectRevealedCardAction({final String? chosenInstanceId})
     extends GameAction {
@@ -315,6 +322,24 @@ final class const SelectRevealedCardAction({final String? chosenInstanceId})
   Map<String, Object?> toJson() => {
     'kind': 'selectRevealed',
     if (chosenInstanceId != null) 'chosenInstanceId': chosenInstanceId,
+  };
+}
+
+/// Answers a [SelectFromRevealedPrompt] with all the cards that the player
+/// wants, in their order, so that they move together.
+@immutable
+final class SelectRevealedCardsAction extends GameAction {
+  /// Creates a [SelectRevealedCardsAction].
+  SelectRevealedCardsAction({required List<String> chosenInstanceIds})
+    : chosenInstanceIds = List.unmodifiable(chosenInstanceIds);
+
+  /// The first one goes on top, where that matters.
+  final List<String> chosenInstanceIds;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': 'selectRevealedCards',
+    'chosenInstanceIds': chosenInstanceIds,
   };
 }
 
@@ -712,6 +737,46 @@ class const GameEngine(
       for (final id in trigger.allSaved)
         if (!leaving.contains(id)) id,
     ];
+  }
+
+  /// All that a player takes from a search who begins with [first] and goes on as
+  /// [next] says, as one answer. So it can be compared with that of a person.
+  /// Any other action stays as it is.
+  GameAction wholeSearch(
+    GameState state,
+    PlayerSeat seat,
+    GameAction first,
+    GameAction Function(GameState state) next,
+  ) {
+    final taken = <String>[];
+    var now = state;
+    var action = first;
+    while (true) {
+      final prompt = now.pendingPrompt;
+      if (prompt is! SelectFromRevealedPrompt ||
+          taken.isEmpty && prompt.picksLeft < 2 ||
+          action is! SelectRevealedCardAction) {
+        return first;
+      }
+      final id = action.chosenInstanceId;
+      if (id == null) break;
+      taken.add(id);
+      final after = applyAction(now, seat, action).valueOrNull;
+      if (after == null) return first;
+      // What follows can search as well.
+      if (after.pendingPrompt case final SelectFromRevealedPrompt more
+          when more.picksLeft == prompt.picksLeft - 1 &&
+              more.revealedCards.length == prompt.revealedCards.length - 1 &&
+              more.revealedCards.every(prompt.revealedCards.contains)) {
+        now = after;
+        action = next(now);
+      } else {
+        break;
+      }
+    }
+    return taken.isEmpty
+        ? first
+        : SelectRevealedCardsAction(chosenInstanceIds: taken);
   }
 
   /// Enumerates representative legal actions for [actor] in [state] (used for

@@ -199,6 +199,8 @@ String moveInWords(
       'choose ${cards(targetInstanceIds)}',
     SelectRevealedCardAction(:final chosenInstanceId) =>
       'take ${cards([?chosenInstanceId])}',
+    SelectRevealedCardsAction(:final chosenInstanceIds) =>
+      'take ${cards(chosenInstanceIds)}',
     ConfirmAbilityAction(:final use, :final index, :final all) =>
       switch (state.pendingPrompt) {
         ConfirmAbilityPrompt(others: [_, ...], all: final waiting)

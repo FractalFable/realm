@@ -252,6 +252,10 @@ extension _Effects on GameEngine {
                   revealedCards: revealed,
                   eligibleInstanceIds: eligible,
                   picksLeft: step.maxPicks,
+                  differentNames: filter.differentNames,
+                  room: play && _rules.fullBoard != .replace
+                      ? _rules.maxCharacters - b.characters.length
+                      : null,
                   search: step,
                   remainingEffects: remaining,
                 ),

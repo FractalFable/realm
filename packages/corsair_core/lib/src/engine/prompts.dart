@@ -109,6 +109,17 @@ extension _Prompts on GameEngine {
         SelectRevealedCardAction(:final chosenInstanceId),
       ) =>
         _resolveSelectRevealed(state, actor, p, chosenInstanceId),
+      (
+        final SelectFromRevealedPrompt p,
+        SelectRevealedCardsAction(:final chosenInstanceIds),
+      ) =>
+        _resolveSelectRevealed(
+          state,
+          actor,
+          p,
+          chosenInstanceIds.firstOrNull,
+          followedBy: chosenInstanceIds.skip(1).toList(),
+        ),
       _ => const EngineErr(
         RuleError(
           code: .promptRequired,
@@ -586,12 +597,17 @@ extension _Prompts on GameEngine {
     ], effectOf: prompt.controller ?? prompt.player);
   }
 
+  /// Takes one card, and then those that it is [followedBy]. Without that, the
+  /// match asks whether the player wants another one. The last one writes what
+  /// happened, also to those that the same answer has taken [earlier].
   EngineResult<GameState> _resolveSelectRevealed(
     GameState state,
     PlayerSeat actor,
     SelectFromRevealedPrompt prompt,
-    String? chosenInstanceId,
-  ) {
+    String? chosenInstanceId, {
+    List<String>? followedBy,
+    List<CardInstance> earlier = const [],
+  }) {
     if (chosenInstanceId != null &&
         !prompt.eligibleInstanceIds.contains(chosenInstanceId)) {
       return const EngineErr(
@@ -655,8 +671,17 @@ extension _Prompts on GameEngine {
                 )))
           card.instanceId,
     ];
-    final goesOn =
+    final canGoOn =
         picked != null && prompt.picksLeft > 1 && eligible.isNotEmpty;
+    final goesOn = canGoOn && (followedBy == null || followedBy.isNotEmpty);
+    if (!goesOn && followedBy != null && followedBy.isNotEmpty) {
+      return const EngineErr(
+        RuleError(
+          code: .invalidPromptResponse,
+          message: 'These cards cannot be taken together.',
+        ),
+      );
+    }
     final rest = [
       if (!goesOn)
         for (final card in others)
@@ -715,7 +740,37 @@ extension _Prompts on GameEngine {
             : b,
       );
     }
-    final name = picked == null ? '' : catalog.of(picked).nameWithId;
+    final all = [...earlier, ?picked];
+    final isMore = all.length > 1;
+    SelectFromRevealedPrompt? more;
+    if (goesOn) {
+      final room = prompt.room;
+      more = SelectFromRevealedPrompt(
+        player: actor,
+        sourceInstanceId: prompt.sourceInstanceId,
+        abilityId: prompt.abilityId,
+        revealedCards: others,
+        eligibleInstanceIds: eligible,
+        picksLeft: prompt.picksLeft - 1,
+        differentNames: prompt.differentNames,
+        room: room != null && catalog.of(picked).type == .character
+            ? room - 1
+            : room,
+        search: search,
+        remainingEffects: effects,
+      );
+      if (followedBy != null) {
+        return _resolveSelectRevealed(
+          // All of it is one step of the match.
+          next.copyWith(sequence: state.sequence),
+          actor,
+          more,
+          followedBy.first,
+          followedBy: followedBy.sublist(1),
+          earlier: all,
+        );
+      }
+    }
     // Cards that go to the trash have an entry of their own.
     final where = goesOn
         ? ''
@@ -728,17 +783,17 @@ extension _Prompts on GameEngine {
             .deckBottom => 'at the bottom of the deck',
             _ => 'back',
           }}';
-    String resolved(String card) =>
+    String resolved(String cards) =>
         '${actor.name.toUpperCase()} '
         '${picked == null
             ? 'took none of them'
             : intoLife
-            ? 'added $card to ${catalog.words.life}'
+            ? 'added $cards to ${catalog.words.life}'
             : !toHand
-            ? 'put $card into ${catalog.words.trash}'
+            ? 'put $cards into ${catalog.words.trash}'
             : isSecret
-            ? 'added $card to hand'
-            : 'revealed $card${search != null && search.play ? '' : ' and added it to hand'}'}'
+            ? 'added $cards to hand'
+            : 'revealed $cards${search != null && search.play ? '' : ' and added ${isMore ? 'them' : 'it'} to hand'}'}'
         '${where.isEmpty
             ? ''
             : picked == null
@@ -750,32 +805,25 @@ extension _Prompts on GameEngine {
       type: 'searchResolved',
       kind: 'search',
       sourceInstanceId: prompt.sourceInstanceId,
-      message: resolved(isSecret ? 'a card' : name),
-      hidden: isSecret ? resolved(name) : null,
+      message: resolved(
+        !isSecret
+            ? _namesOf(all)
+            : isMore
+            ? '${all.length} cards'
+            : 'a card',
+      ),
+      hidden: isSecret ? resolved(_namesOf(all)) : null,
       hiddenFor: actor,
       // Everywhere else, both players see it where it goes.
-      revealed: [if (toHand && !isSecret) ?picked],
+      revealed: [if (toHand && !isSecret) ...all],
       explained: {
-        ?picked?.instanceId,
+        for (final card in all) card.instanceId,
         if (to != .trash)
           for (final card in rest) card.instanceId,
       },
     );
-    if (goesOn) {
-      return EngineOk(
-        next.copyWith(
-          pendingPrompt: SelectFromRevealedPrompt(
-            player: actor,
-            sourceInstanceId: prompt.sourceInstanceId,
-            abilityId: prompt.abilityId,
-            revealedCards: others,
-            eligibleInstanceIds: eligible,
-            picksLeft: prompt.picksLeft - 1,
-            search: search,
-            remainingEffects: effects,
-          ),
-        ),
-      );
+    if (more != null) {
+      return EngineOk(next.copyWith(pendingPrompt: more));
     }
 
     if (_isDeckOut(next, actor)) {

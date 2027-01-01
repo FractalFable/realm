@@ -128,7 +128,8 @@ String? _play(int seed, Set<String> used) {
       // Ending each phase at once would show little.
       final action = seat == .p2 && random.nextInt(3) > 0
           ? bot.chooseFrom(legal, state, seat)
-          : legal[random.nextInt(legal.length)];
+          : _severalAtOnce(catalog, state, random) ??
+                legal[random.nextInt(legal.length)];
       done.add('  ${seat.name} ${jsonEncode(action.toJson())}');
       if (_cannotAfford(catalog, state, seat, action) case final reason?) {
         return failed('an ability can be used without its cost: $reason');
@@ -217,6 +218,28 @@ String? _staleNote(CardCatalog catalog, GameState state) {
     }
   }
   return null;
+}
+
+/// Now and then, more than one card of a search, as only a person takes them.
+GameAction? _severalAtOnce(
+  CardCatalog catalog,
+  GameState state,
+  Random random,
+) {
+  final prompt = state.pendingPrompt;
+  if (prompt is! SelectFromRevealedPrompt ||
+      prompt.picksLeft < 2 ||
+      random.nextBool()) {
+    return null;
+  }
+  final taken = <String>[];
+  for (final id in [...prompt.eligibleInstanceIds]..shuffle(random)) {
+    if (taken.length < prompt.picksLeft &&
+        prompt.fitTogether([...taken, id], catalog)) {
+      taken.add(id);
+    }
+  }
+  return SelectRevealedCardsAction(chosenInstanceIds: taken);
 }
 
 /// Why [seat] cannot pay for the ability of [action], counted in another way

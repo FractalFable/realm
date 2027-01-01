@@ -131,14 +131,31 @@ class const MatchLogReview(final CardCatalog catalog) {
         after?.log.skip(before.log.length).firstOrNull?.fullMessage ??
         '${action.toJson()}';
     // A bot never chooses the place of a Character, which changes nothing.
-    String move(GameAction action) => '${action.toJson()..remove('spot')}';
+    // Nor does it matter which card of a search is taken first.
+    String move(GameAction action) => switch (action) {
+      SelectRevealedCardsAction(:final chosenInstanceIds) =>
+        '${[...chosenInstanceIds]..sort()}',
+      _ => '${action.toJson()..remove('spot')}',
+    };
+    GameAction choice(GameState state, ReplayActionEntry entry) {
+      final first = bot.chooseAction(state, entry.actor);
+      return entry.action is SelectRevealedCardsAction
+          ? engine.wholeSearch(
+              state,
+              entry.actor,
+              first,
+              (now) => bot.chooseAction(now, entry.actor),
+            )
+          : first;
+    }
+
     return [
       for (final (i, entry) in log.record.actions.indexed)
         if (i + 1 < known &&
             people.contains(entry.actor) &&
             !asksForSpot(states[i].pendingPrompt) &&
             engine.legalActions(states[i], entry.actor).length > 1)
-          if (bot.chooseAction(states[i], entry.actor) case final other
+          if (choice(states[i], entry) case final other
               when move(other) != move(entry.action))
             OtherMove(
               step: i + 1,

@@ -971,6 +971,8 @@ class PlanningBot {
         'targets ${([for (final id in targetInstanceIds) cards[id] ?? id]..sort()).join(' ')}',
       SelectRevealedCardAction(:final chosenInstanceId) =>
         'take ${cards[chosenInstanceId] ?? chosenInstanceId}',
+      SelectRevealedCardsAction(:final chosenInstanceIds) =>
+        'take all ${([for (final id in chosenInstanceIds) cards[id] ?? id]..sort()).join(' ')}',
       _ => action.toJson().toString(),
     };
     final seen = {nameOf(usual)};

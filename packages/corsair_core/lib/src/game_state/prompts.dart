@@ -173,8 +173,8 @@ final class const ChooseOptionPrompt({
   };
 }
 
-/// Player inspects top-deck cards and picks up to 1 eligible card to add to
-/// hand; remaining cards return to the bottom of the deck.
+/// Player inspects cards of their deck and picks up to [picksLeft] of them. What
+/// happens with those and with the others is up to the [search].
 @immutable
 final class SelectFromRevealedPrompt extends PendingPrompt {
   /// Creates a [SelectFromRevealedPrompt].
@@ -185,9 +185,15 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     required List<String> eligibleInstanceIds,
     this.abilityId = 'search',
     this.picksLeft = 1,
+    this.takesSeveral = true,
+    this.differentNames = false,
+    this.room,
+    bool? toLife,
     this.search,
     List<EffectStep> remainingEffects = const [],
-  }) : revealedCards = List.unmodifiable(revealedCards),
+  }) : toLife =
+           toLife ?? (search != null && !search.play && search.to == .lifeTop),
+       revealedCards = List.unmodifiable(revealedCards),
        eligibleInstanceIds = List.unmodifiable(eligibleInstanceIds),
        remainingEffects = List.unmodifiable(remainingEffects);
 
@@ -206,8 +212,22 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
   /// Subset of [revealedCards] instance IDs matching the search filter.
   final List<String> eligibleInstanceIds;
 
-  /// How many cards the player may still take, one after the other.
+  /// How many cards the player may still take.
   final int picksLeft;
+
+  /// Whether a `SelectRevealedCardsAction` can take all of them at once. An
+  /// older server only takes one after the other.
+  final bool takesSeveral;
+
+  /// Whether no two of the cards can have the same name.
+  final bool differentNames;
+
+  /// How many more Characters there is room for, if they come into play and do
+  /// not replace others.
+  final int? room;
+
+  /// Whether the cards go on top of Life, the first one above the others.
+  final bool toLife;
 
   /// What to do with the cards. Clients do not get it.
   final SearchTopDeckEffect? search;
@@ -222,8 +242,54 @@ final class SelectFromRevealedPrompt extends PendingPrompt {
     'sourceInstanceId': sourceInstanceId,
     'revealedCards': [for (final c in revealedCards) c.toJson()],
     'eligibleInstanceIds': eligibleInstanceIds,
-    if (picksLeft != 1) 'picksLeft': picksLeft,
+    if (picksLeft != 1) ...{
+      'picksLeft': picksLeft,
+      if (takesSeveral) 'takesSeveral': true,
+      if (differentNames) 'differentNames': true,
+      'room': ?room,
+    },
+    if (toLife) 'toLife': true,
   };
+
+  /// How many cards the player can take together. That can be fewer than
+  /// [picksLeft].
+  int mostTogether(CardCatalog catalog) {
+    if (picksLeft < 2 || (room == null && !differentNames)) {
+      return math.min(picksLeft, eligibleInstanceIds.length);
+    }
+    var most = 0;
+    // One card can have several names, so it matters which one comes first.
+    for (final first in eligibleInstanceIds) {
+      final taken = [first];
+      for (final id in eligibleInstanceIds) {
+        if (taken.length < picksLeft &&
+            !taken.contains(id) &&
+            fitTogether([...taken, id], catalog)) {
+          taken.add(id);
+        }
+      }
+      most = math.max(most, taken.length);
+      if (most == picksLeft) break;
+    }
+    return most;
+  }
+
+  /// Whether the player can take the cards [ids] together.
+  bool fitTogether(List<String> ids, CardCatalog catalog) {
+    final cards = [
+      for (final card in revealedCards)
+        if (ids.contains(card.instanceId)) catalog.of(card),
+    ];
+    final names = <String>{};
+    return (room == null ||
+            cards.where((card) => card.type == .character).length <= room!) &&
+        (!differentNames ||
+            cards.every((card) {
+              final isNew = !card.names.any(names.contains);
+              names.addAll(card.names);
+              return isNew;
+            }));
+  }
 }
 
 /// Player looks at the top [cards] of a pile, and puts each back on the top or
