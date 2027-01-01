@@ -171,6 +171,7 @@ mixin _OnlineMatches
         :final p1Connected,
         :final p2Connected,
         :final turnClock,
+        :final gameClock,
         :final allowsCoach,
         :final coachedSeats,
         :final ownDeck,
@@ -218,6 +219,12 @@ mixin _OnlineMatches
                 : (
                     seat: turnClock.seat,
                     deadlineMs: _nowMs() + turnClock.remainingMs,
+                  ),
+            gameDeadline: gameClock == null
+                ? null
+                : (
+                    deadlineMs: _nowMs() + gameClock.remainingMs,
+                    lastTurn: gameClock.lastTurn,
                   ),
             emotes: before?.emotes ?? const {},
             emotesMuted: _emotesMuted,

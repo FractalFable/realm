@@ -4,6 +4,8 @@ import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
+import 'package:corsair_looks/corsair_looks.dart';
+import 'package:corsair_music/corsair_music.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -11,6 +13,14 @@ import 'package:realm_ui/realm_ui.dart';
 import 'app_version.dart';
 import 'app_window.dart';
 import 'updates/app_updates.dart';
+
+/// Opens the music from a control in [context], or `null` where the app cannot
+/// play any.
+void Function(BuildContext context)? musicOpener(BuildContext context) =>
+    switch (MusicScope.maybeOf(context)) {
+      final player? => (context) => unawaited(showMusicDialog(context, player)),
+      null => null,
+    };
 
 /// Opens everything that the player can set for this device. Each change counts
 /// at once. [catalog] has the words for the keyboard shortcuts.
@@ -133,7 +143,17 @@ class const _SettingsPage({
       if (sounds != null)
         _Section(
           title: 'Sound',
-          children: [SoundOptions(sounds: sounds)],
+          children: [
+            SoundOptions(sounds: sounds),
+            if (musicOpener(context) case final onOpen?)
+              _Link(
+                id: 'corsair_settings_music',
+                title: 'Music',
+                subtitle: 'What plays in the background, and how loud',
+                icon: RealmIcons.musicNotes,
+                onPressed: () => onOpen(context),
+              ),
+          ],
         ),
       if (sharing != null)
         _Section(

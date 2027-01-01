@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_core/realm_core.dart';
@@ -148,13 +149,11 @@ class _FieldsState extends State<_Fields> {
                     : Text(form.submitLabel),
               ),
             ),
-            Semantics(
-              identifier: 'corsair_password_cancel_button',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_password_cancel_button'),
-                onPressed: isBusy ? null : form.onCancel,
-                child: Text(form.cancelLabel),
-              ),
+            NamedButton(
+              name: 'corsair_password_cancel_button',
+              kind: RealmButton.quiet,
+              onPressed: isBusy ? null : form.onCancel,
+              label: form.cancelLabel,
             ),
           ],
         ),

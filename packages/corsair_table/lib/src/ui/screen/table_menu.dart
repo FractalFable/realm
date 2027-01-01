@@ -50,6 +50,7 @@ class const TableIcons({
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
   final ValueChanged<BuildContext>? onOpenSettings,
+  final ValueChanged<BuildContext>? onOpenMusic,
 
   /// Shows the treasures of both players, if nothing else on the page does.
   final VoidCallback? onOpenTreasures,
@@ -181,6 +182,13 @@ class const TableIcons({
           active.emotesMuted ? 'Show reactions' : 'Hide reactions',
           cubit.toggleMuteEmotes,
         ),
+      if (onOpenMusic case final onOpen?)
+        option(
+          'corsair_table_music',
+          'Music',
+          () => onOpen(context),
+          icon: RealmIcons.musicNotes,
+        ),
       if (onOpenSettings case final onOpen?)
         option(
           'corsair_table_settings',
@@ -303,68 +311,3 @@ Widget? offlineChip(
     ),
   };
 }
-
-/// How long the player whose move it is may still take, in [style] until it gets
-/// close. `null` without a limit.
-Widget? turnClock(
-  TableActive active,
-  int Function()? nowMs, {
-  required TextStyle style,
-
-  /// Whether it is below the name of the opponent, so that the time of the other
-  /// player needs a name.
-  bool isBelowOpponent = false,
-}) {
-  final deadline = active.turnDeadline;
-  if (deadline == null || active.projectedState.isGameOver) return null;
-  final isOwn = deadline.seat == active.projectedState.viewer.seat;
-  final who = isOwn ? 'you' : active.handleOf(deadline.seat);
-  return DeadlineClock(
-    deadlineMs: deadline.deadlineMs,
-    nowMs: nowMs,
-    builder: (context, seconds) {
-      final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
-      final text = isBelowOpponent && deadline.seat == active.bottomSeat
-          ? '${isOwn ? 'You' : active.bottomHandle}: $time'
-          : time;
-      if (seconds > _lowSeconds) {
-        return Semantics(
-          container: true,
-          label: 'Time left for $who: $time',
-          excludeSemantics: true,
-          child: Row(
-            key: const ValueKey('corsair_turn_clock'),
-            mainAxisSize: .min,
-            spacing: 3,
-            children: [
-              Icon(RealmIcons.clock, size: style.fontSize, color: style.color),
-              Text(
-                text,
-                // No wider or narrower each second.
-                style: style.copyWith(fontFeatures: const [.tabularFigures()]),
-              ),
-            ],
-          ),
-        );
-      }
-      return Semantics(
-        container: true,
-        // Read once, and not again each second.
-        liveRegion: isOwn,
-        label: isOwn
-            ? 'Less than a minute left, or you lose'
-            : 'Less than a minute left for $who',
-        excludeSemantics: true,
-        child: HeaderBadge(
-          key: const ValueKey('corsair_turn_clock'),
-          label: isOwn ? '$time or you lose' : text,
-          background: context.colors.danger,
-          foreground: context.colors.onDanger,
-        ),
-      );
-    },
-  );
-}
-
-/// From when on the time that is left stands out.
-const _lowSeconds = 60;

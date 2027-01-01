@@ -4,9 +4,9 @@ import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_scan/corsair_scan.dart';
-import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 
 /// The deck builder, with what it needs from other features.
@@ -62,5 +62,3 @@ class DecksTab extends StatelessWidget {
     ),
   );
 }
-
-/// The ways from the catalog to the player's lists and to the statistics.

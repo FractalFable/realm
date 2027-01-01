@@ -3,12 +3,12 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
 import 'package:realm_protocol/realm_protocol.dart' show Err, Ok;
 
-import '../look/player_looks.dart';
 import '../repositories/local_match_store.dart';
 import '../repositories/match_log_store.dart';
 import '../repositories/match_picture_repository.dart';

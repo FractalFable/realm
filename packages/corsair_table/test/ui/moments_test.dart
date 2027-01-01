@@ -1,9 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/look/card_power.dart';
-import 'package:corsair_table/src/ui/moment_scene.dart';
-import 'package:corsair_table/src/ui/moment_show.dart';
 import 'package:corsair_table/src/ui/table_effects.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';

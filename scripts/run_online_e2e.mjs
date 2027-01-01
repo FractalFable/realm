@@ -410,8 +410,14 @@ async function playTournament(players) {
     for (const player of players) await player.shot(name);
   };
   const isOver = (things) => things.some(({ label }) => label.includes('won the tournament'));
+  const back = new Set(); // Who started the app again and is not at a table since.
+  let asked = 0; // How often in a row one of them was asked to go back.
   for (let tries = 0; !isOver(await host.things()); tries++) {
-    assert(tries < 150, 'the tournament does not end');
+    if (tries === 150) {
+      const seen = await Promise.all(players.map(async (player) =>
+        `${player.name} sees ${(await player.things()).map(({ id }) => id).filter(Boolean).join(', ')}`));
+      throw new Error(`the tournament does not end\n${seen.join('\n')}`);
+    }
     const playing = [];
     for (const player of players) {
       const things = await player.things();
@@ -426,8 +432,17 @@ async function playTournament(players) {
       } else if (!isInMatch(things) && has(things, 'corsair_tournament_notice_ready')) {
         await player.shot('tournament_notice');
         await player.tap('corsair_tournament_notice_ready');
-        // The game opens for whoever starts the app again, too, once they want it.
+        // The game opens for whoever starts the app again, too. If it began before
+        // that, they are asked first.
         await player.open('/tournaments');
+        back.add(player);
+      }
+      // For all others, it has to open by itself.
+      if (isInMatch(things)) back.delete(player);
+      if (back.has(player)) {
+        // Not at once: a match that opens by itself also shows the button for a moment.
+        asked = has(things, 'corsair_lobby_rejoin_match_button') ? asked + 1 : 0;
+        if (asked > 3) await player.tap('corsair_lobby_rejoin_match_button');
       }
     }
     if (playing.length === 2) {

@@ -107,21 +107,17 @@ class _WatchSetupDialogState extends State<_WatchSetupDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_watch_setup_cancel_button',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_watch_setup_cancel_button'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_watch_setup_cancel_button',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Cancel',
         ),
-        Semantics(
-          identifier: 'corsair_watch_setup_start_button',
-          child: RealmButton(
-            key: const ValueKey('corsair_watch_setup_start_button'),
-            onPressed: _bots.isEmpty ? null : _start,
-            child: const Text('Start Watching'),
-          ),
+        NamedButton(
+          name: 'corsair_watch_setup_start_button',
+          kind: RealmButton.new,
+          onPressed: _bots.isEmpty ? null : _start,
+          label: 'Start Watching',
         ),
       ],
     );

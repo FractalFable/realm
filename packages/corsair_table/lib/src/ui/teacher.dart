@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -289,13 +290,11 @@ class const TeacherNoteCard({
             ),
             Align(
               alignment: .centerRight,
-              child: Semantics(
-                identifier: 'corsair_teacher_note_close',
-                child: RealmButton(
-                  key: const ValueKey('corsair_teacher_note_close'),
-                  onPressed: onClose,
-                  child: const Text('Got It'),
-                ),
+              child: NamedButton(
+                name: 'corsair_teacher_note_close',
+                kind: RealmButton.new,
+                onPressed: onClose,
+                label: 'Got It',
               ),
             ),
           ],

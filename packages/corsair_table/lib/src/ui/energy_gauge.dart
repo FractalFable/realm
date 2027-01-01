@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../table_changes.dart';
 import 'card_art.dart';
 import 'card_tile.dart';
 import 'energy_pool.dart' show WheelNotches;
@@ -717,13 +718,11 @@ class _EnergyGaugeState extends State<EnergyGauge> {
             ),
           ),
         ),
-        button: Semantics(
-          identifier: 'corsair_give_energy',
-          child: RealmButton(
-            key: const ValueKey('corsair_give_energy'),
-            onPressed: _give,
-            child: Text('Give $_amount'),
-          ),
+        button: NamedButton(
+          name: 'corsair_give_energy',
+          kind: RealmButton.new,
+          onPressed: _give,
+          label: 'Give $_amount',
         ),
       ),
     );

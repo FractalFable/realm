@@ -1,13 +1,14 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../../cubit/table_cubit.dart';
 import '../../cubit/table_state.dart';
-import '../../look/player_looks.dart';
 import '../card_picker.dart';
 import '../card_preview.dart';
 import '../card_sort.dart';
@@ -342,28 +343,21 @@ class const SelectionActions({
       children: [
         if (selectedHandCard != null && selectedHandDef != null)
           if (isCounterWindow)
-            Semantics(
-              identifier: 'corsair_play_counter',
-              child: RealmButton.soft(
-                key: const ValueKey('corsair_play_counter'),
-                onPressed: () => onPlay(selectedHandCard.instanceId),
-                child: Text(
-                  selectedHandCounter > 0
-                      ? '${words.counter} (+$selectedHandCounter)'
-                      : 'Play ${words.counter} ${words.event}',
-                ),
-              ),
+            NamedButton(
+              name: 'corsair_play_counter',
+              kind: RealmButton.soft,
+              onPressed: () => onPlay(selectedHandCard.instanceId),
+              label: selectedHandCounter > 0
+                  ? '${words.counter} (+$selectedHandCounter)'
+                  : 'Play ${words.counter} ${words.event}',
             )
           else if (active.allows(.play, catalog))
-            Semantics(
-              identifier: 'corsair_play_card',
-              child: RealmButton.soft(
-                key: const ValueKey('corsair_play_card'),
-                onPressed: () => onPlay(selectedHandCard.instanceId),
-                child: Text(
+            NamedButton(
+              name: 'corsair_play_card',
+              kind: RealmButton.soft,
+              onPressed: () => onPlay(selectedHandCard.instanceId),
+              label:
                   'Play (${projected.playCost(active.bottomSeat, selectedHandCard, catalog)})',
-                ),
-              ),
             ),
         if (selectedHandCard != null && selectedHandDef != null)
           RealmButton.outline(
@@ -394,58 +388,52 @@ class const SelectionActions({
                   selectedBoardCard,
                   ability,
                 ),
-          Semantics(
-            identifier: 'corsair_inspect_board_card',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_inspect_board_card'),
-              onPressed: () {
-                final boardPower = projected.effectivePower(
-                  active.bottomSeat,
-                  selectedBoardCard,
-                  catalog,
-                );
-                final boardCost = selectedBoardDef.cost == null
-                    ? null
-                    : projected.effectiveCost(selectedBoardCard, catalog);
-                final boardGranted = projected.grantedKeywords(
-                  selectedBoardCard,
-                  catalog,
-                );
-                final canActivate = usable.isNotEmpty;
-                unawaited(
-                  showCardInspectorDialog(
-                    context,
-                    definition: selectedBoardDef,
-                    words: words,
-                    instance: selectedBoardCard,
-                    effectivePower: boardPower,
-                    effectiveCost: boardCost,
-                    grantedKeywords: boardGranted,
-                    canActivateAbilities: canActivate,
-                    onActivateAbility: canActivate
-                        ? (abilityId) => unawaited(
-                            cubit.activateAbility(
-                              selectedBoardCard.instanceId,
-                              abilityId,
-                            ),
-                          )
-                        : null,
-                  ),
-                );
-              },
-              child: const Text('Inspect'),
-            ),
+          NamedButton(
+            name: 'corsair_inspect_board_card',
+            onPressed: () {
+              final boardPower = projected.effectivePower(
+                active.bottomSeat,
+                selectedBoardCard,
+                catalog,
+              );
+              final boardCost = selectedBoardDef.cost == null
+                  ? null
+                  : projected.effectiveCost(selectedBoardCard, catalog);
+              final boardGranted = projected.grantedKeywords(
+                selectedBoardCard,
+                catalog,
+              );
+              final canActivate = usable.isNotEmpty;
+              unawaited(
+                showCardInspectorDialog(
+                  context,
+                  definition: selectedBoardDef,
+                  words: words,
+                  instance: selectedBoardCard,
+                  effectivePower: boardPower,
+                  effectiveCost: boardCost,
+                  grantedKeywords: boardGranted,
+                  canActivateAbilities: canActivate,
+                  onActivateAbility: canActivate
+                      ? (abilityId) => unawaited(
+                          cubit.activateAbility(
+                            selectedBoardCard.instanceId,
+                            abilityId,
+                          ),
+                        )
+                      : null,
+                ),
+              );
+            },
+            label: 'Inspect',
           ),
         ],
         // Another tap lets go of a card on the board, but uses one of the hand.
         if (selectedHandCard != null || selectedBoardCard != null && !isTight)
-          Semantics(
-            identifier: 'corsair_unselect',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_unselect'),
-              onPressed: cubit.clearSelection,
-              child: const Text('Unselect'),
-            ),
+          NamedButton(
+            name: 'corsair_unselect',
+            onPressed: cubit.clearSelection,
+            label: 'Unselect',
           ),
       ],
     );

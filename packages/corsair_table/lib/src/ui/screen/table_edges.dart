@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -10,16 +11,16 @@ import '../../cubit/table_cubit.dart';
 import '../../cubit/table_state.dart';
 import '../card_buttons.dart';
 import '../card_sort.dart';
-import '../edge_shapes.dart';
+import '../hand_fan.dart';
 import '../reactions.dart';
 import '../table_effects.dart';
 import '../table_treasures.dart';
 import '../table_zones.dart';
-import '../waiting_ring.dart';
 import 'hand_cards.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
+import 'table_clocks.dart';
 import 'table_menu.dart';
 import 'table_messages.dart';
 import 'table_status.dart';
@@ -852,7 +853,14 @@ class const TableEdges({
                   child: Column(
                     children: [
                       turn,
-                      ?turnClock(active, nowMs, style: small),
+                      if (tableClocks(
+                            active,
+                            nowMs,
+                            style: small,
+                            isNarrow: true,
+                          )
+                          case final clocks?)
+                        FittedBox(fit: .scaleDown, child: clocks),
                     ],
                   ),
                 ),

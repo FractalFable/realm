@@ -1,0 +1,1 @@
+New: Tournaments between the players of a server: sign up with a deck, play rounds against players with the same record, and then the bracket.

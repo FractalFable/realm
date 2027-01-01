@@ -13,6 +13,23 @@ bool get canPickFiles => true;
 /// Whether it can also ask for a whole folder. Older phones cannot.
 final bool canPickFolder = HTMLInputElement().has('webkitdirectory');
 
+/// Asks the person for one file of the kinds in [accept], such as `image/*`.
+/// Gives `null` if they choose none. It is read unless it has more than
+/// [maxBytes].
+///
+/// Call this straight from their tap, or the browser refuses.
+Future<PickedFile?> pickFile({
+  required int maxBytes,
+  String accept = '',
+}) async {
+  final files = await _ask(
+    HTMLInputElement()..accept = accept,
+    reads: (_) => true,
+    maxBytes: maxBytes,
+  );
+  return files.firstOrNull;
+}
+
 /// Asks the person for files of the kinds in [accept], such as `.md`, or for a
 /// folder with everything in it. Gives no files if they choose none.
 ///
@@ -23,15 +40,20 @@ Future<List<PickedFile>> pickFiles({
   String accept = '',
   bool isFolder = false,
 }) {
-  final input = HTMLInputElement()
-    ..type = 'file'
-    ..multiple = true
-    ..hidden = true.toJS;
+  final input = HTMLInputElement()..multiple = true;
   if (isFolder) {
     input.webkitdirectory = true;
   } else {
     input.accept = accept;
   }
+  return _ask(input, reads: reads, maxBytes: maxBytes);
+}
+
+Future<List<PickedFile>> _ask(
+  HTMLInputElement input, {
+  required bool Function(String path) reads,
+  required int maxBytes,
+}) {
   final chosen = Completer<List<PickedFile>>();
   void finish(FutureOr<List<PickedFile>> files) {
     if (!chosen.isCompleted) {
@@ -41,6 +63,8 @@ Future<List<PickedFile>> pickFiles({
   }
 
   input
+    ..type = 'file'
+    ..hidden = true.toJS
     ..onChange.listen((_) {
       final list = input.files;
       finish(

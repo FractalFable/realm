@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../ui/card_tile.dart';
-import 'card_pictures.dart';
-import 'crop_dialog.dart';
 
 /// Lets the player choose a picture of their own for [card], and go back to the
 /// original. Shows nothing where the app keeps none.
@@ -70,29 +70,22 @@ class _CardPictureActionsState extends State<CardPictureActions> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            Semantics(
-              identifier: 'corsair_card_picture_choose',
-              child: RealmButton.outline(
-                key: const ValueKey('corsair_card_picture_choose'),
-                onPressed: _isBusy ? null : () => unawaited(_choose(pictures)),
-                icon: const Icon(RealmIcons.palette),
-                child: Text(
-                  hasOwn ? 'Change my picture' : 'Use my own picture',
-                ),
-              ),
+            NamedButton(
+              name: 'corsair_card_picture_choose',
+              onPressed: _isBusy ? null : () => unawaited(_choose(pictures)),
+              icon: RealmIcons.palette,
+              label: hasOwn ? 'Change my picture' : 'Use my own picture',
             ),
             if (hasOwn)
-              Semantics(
-                identifier: 'corsair_card_picture_original',
-                child: RealmButton.quiet(
-                  key: const ValueKey('corsair_card_picture_original'),
-                  onPressed: _isBusy
-                      ? null
-                      : () => unawaited(
-                          askForOriginal(context, pictures, [_number]),
-                        ),
-                  child: const Text('Back to the original'),
-                ),
+              NamedButton(
+                name: 'corsair_card_picture_original',
+                kind: RealmButton.quiet,
+                onPressed: _isBusy
+                    ? null
+                    : () => unawaited(
+                        askForOriginal(context, pictures, [_number]),
+                      ),
+                label: 'Back to the original',
               ),
           ],
         ),
@@ -216,24 +209,18 @@ class const OwnCardPicturesList({super.key}) extends StatelessWidget {
             ],
           ),
         if (openFolder != null)
-          Semantics(
-            identifier: 'corsair_card_picture_folder',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_card_picture_folder'),
-              onPressed: () => unawaited(openFolder()),
-              child: const Text('Open the folder'),
-            ),
+          NamedButton(
+            name: 'corsair_card_picture_folder',
+            onPressed: () => unawaited(openFolder()),
+            label: 'Open the folder',
           ),
         if (numbers.length > 1)
-          Semantics(
-            identifier: 'corsair_card_picture_all',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_card_picture_all'),
-              onPressed: () =>
-                  unawaited(askForOriginal(context, pictures, numbers)),
-              icon: const Icon(RealmIcons.delete),
-              child: const Text('All originals back'),
-            ),
+          NamedButton(
+            name: 'corsair_card_picture_all',
+            onPressed: () =>
+                unawaited(askForOriginal(context, pictures, numbers)),
+            icon: RealmIcons.delete,
+            label: 'All originals back',
           ),
       ],
     );

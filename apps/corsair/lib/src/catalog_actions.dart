@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -43,14 +44,12 @@ class CatalogActions extends StatelessWidget {
                 ),
         ),
         Flexible(
-          child: Semantics(
-            identifier: 'corsair_catalog_lists_button',
-            child: RealmButton.soft(
-              key: const ValueKey('corsair_catalog_lists_button'),
-              onPressed: onOpenLists,
-              icon: const Icon(RealmIcons.listChecks),
-              child: const Text('My Lists'),
-            ),
+          child: NamedButton(
+            name: 'corsair_catalog_lists_button',
+            kind: RealmButton.soft,
+            onPressed: onOpenLists,
+            icon: RealmIcons.listChecks,
+            label: 'My Lists',
           ),
         ),
       ],

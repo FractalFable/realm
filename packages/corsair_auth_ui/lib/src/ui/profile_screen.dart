@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -337,14 +338,11 @@ class _CorsairProfileScreenState extends State<CorsairProfileScreen> {
                     email: state.session.email,
                     padding: cardPadding,
                   ),
-                  Semantics(
-                    identifier: 'corsair_profile_sign_out_button',
-                    child: RealmButton.outline(
-                      key: const ValueKey('corsair_profile_sign_out_button'),
-                      onPressed: isSaving ? null : () => unawaited(_signOut()),
-                      icon: const Icon(RealmIcons.signOut),
-                      child: const Text('Sign Out'),
-                    ),
+                  NamedButton(
+                    name: 'corsair_profile_sign_out_button',
+                    onPressed: isSaving ? null : () => unawaited(_signOut()),
+                    icon: RealmIcons.signOut,
+                    label: 'Sign Out',
                   ),
                 ],
               ),

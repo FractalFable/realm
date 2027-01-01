@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -13,10 +15,6 @@ import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../cubit/teacher_cubit.dart';
-import '../look/design_paint.dart';
-import '../look/match_look.dart';
-import '../look/player_look.dart';
-import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
@@ -30,15 +28,13 @@ import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'coach.dart';
 import 'deck_dialog.dart';
-import 'edge_shapes.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
-import 'energy_pool_art.dart';
 import 'floating_window.dart';
+import 'hand_fan.dart';
 import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
-import 'priority_mark.dart';
 import 'reactions.dart';
 import 'replay_flags.dart';
 import 'screen/board_zones.dart';
@@ -49,6 +45,7 @@ import 'screen/question_cards.dart';
 import 'screen/replay_dock.dart';
 import 'screen/side_rail.dart';
 import 'screen/table_bars.dart';
+import 'screen/table_clocks.dart';
 import 'screen/table_edges.dart';
 import 'screen/table_menu.dart';
 import 'screen/table_messages.dart';
@@ -93,6 +90,7 @@ class GameTableScreen extends StatelessWidget {
     this.openCoach,
     this.lesson,
     this.onOpenSettings,
+    this.onOpenMusic,
     this.exitLabel = 'Return to Lobby',
     this.treasures = const {},
     this.connectingMessage,
@@ -104,6 +102,9 @@ class GameTableScreen extends StatelessWidget {
 
   /// Opens the settings of the app from the menu of the table, if there are any.
   final ValueChanged<BuildContext>? onOpenSettings;
+
+  /// Opens the music of the app from there, if it can play any.
+  final ValueChanged<BuildContext>? onOpenMusic;
 
   /// What the button that calls [onBack] says at the end of a match.
   final String exitLabel;
@@ -141,16 +142,13 @@ class GameTableScreen extends StatelessWidget {
         title: 'No Active Match',
         message: 'Start a solo, goldfish, online, or replay session to play.',
         onBack: onBack,
-        extraAction: Semantics(
-          identifier: 'corsair_import_replay_button',
-          child: RealmButton.outline(
-            key: const ValueKey('corsair_import_replay_button'),
-            onPressed: () => unawaited(
-              openImportReplayDialog(context, context.read<TableCubit>()),
-            ),
-            icon: const Icon(RealmIcons.fileArrowUp),
-            child: const Text('Import Replay JSON'),
+        extraAction: NamedButton(
+          name: 'corsair_import_replay_button',
+          onPressed: () => unawaited(
+            openImportReplayDialog(context, context.read<TableCubit>()),
           ),
+          icon: RealmIcons.fileArrowUp,
+          label: 'Import Replay JSON',
         ),
       ),
       TableConnecting(:final matchId) => _StatusPlaceholder(
@@ -173,7 +171,12 @@ class GameTableScreen extends StatelessWidget {
       final TableActive active => CardArtScope(
         builder: cardArtBuilder,
         child: TableLookScope(
-          table: active,
+          bottomSeat: active.bottomSeat,
+          bottomLeader: active.bottomBoard.leader.cardId,
+          topLeader: active.topBoard.leader.cardId,
+          ownSeat: active.ownSeat,
+          looks: active.looks,
+          pictures: active.lookPictures,
           child: CoachScope(
             openCoach: openCoach,
             lesson: lesson,
@@ -188,6 +191,7 @@ class GameTableScreen extends StatelessWidget {
               storage: storage,
               reviewBuilder: reviewBuilder,
               onOpenSettings: onOpenSettings,
+              onOpenMusic: onOpenMusic,
             ),
           ),
         ),
@@ -286,11 +290,13 @@ class _ActivePlaymat extends StatefulWidget {
     this.storage,
     this.reviewBuilder,
     this.onOpenSettings,
+    this.onOpenMusic,
   });
 
   final TableActive active;
   final ReplayReviewBuilder? reviewBuilder;
   final ValueChanged<BuildContext>? onOpenSettings;
+  final ValueChanged<BuildContext>? onOpenMusic;
   final CardCatalog catalog;
   final String exitLabel;
   final Map<PlayerSeat, List<Treasure>> treasures;
@@ -523,6 +529,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
       onOpenSettings: widget.onOpenSettings,
+      onOpenMusic: widget.onOpenMusic,
       // Where there is room beside the table, they are in sight.
       onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,

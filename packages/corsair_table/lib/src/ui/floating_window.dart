@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_client/realm_client.dart';
 
-import 'edge_shapes.dart';
 import 'table_effects.dart';
 
 /// A small window on top of the table, which stays as it is. The player moves

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -87,6 +88,7 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
                   'the match is in the background. You see the match as soon '
                   'as it answers.',
         storage: widget.storage,
+        onOpenMusic: musicOpener(context),
         onOpenSettings: (context) =>
             unawaited(showSettingsPage(context, catalog: table.catalog)),
         cardArtBuilder: (context, card, fallback) => CorsairCardArt(
@@ -108,13 +110,11 @@ class _WatchedMatchScreenState extends State<WatchedMatchScreen> {
               spacing: 16,
               children: [
                 Text(problem, textAlign: .center),
-                Semantics(
-                  identifier: 'corsair_watched_match_back',
-                  child: RealmButton(
-                    key: const ValueKey('corsair_watched_match_back'),
-                    onPressed: widget.onBack,
-                    child: const Text('Return to Lobby'),
-                  ),
+                NamedButton(
+                  name: 'corsair_watched_match_back',
+                  kind: RealmButton.new,
+                  onPressed: widget.onBack,
+                  label: 'Return to Lobby',
                 ),
               ],
             ),

@@ -29,6 +29,7 @@ PACKAGE_IMPORT_RE = re.compile(
     r"""^\s*(?:import|export)\s+['"]package:(flutter/(?:material|cupertino)\b|[A-Za-z0-9_]+)""",
     re.MULTILINE,
 )
+DIRECTIVE_RE = re.compile(r"^(?:import|export)\s+'(?!dart:)([^']+)'([^;]*);", re.MULTILINE)
 FORBIDDEN_CODEGEN_PACKAGES = {
     "build_runner",
     "freezed",
@@ -318,16 +319,49 @@ def check_offline_workers(errors: list[str]) -> None:
             )
 
 
+def unchosen_twins(directory: pathlib.Path) -> list[tuple[pathlib.Path, str]]:
+    """Where a library is used that has a twin for browsers, without `if (dart.library...)`.
+
+    Tests and the analyzer only see the one for the device, so only the web build fails.
+    With `show`, somebody chose what both have, such as a type.
+    """
+    found = []
+    for path in sorted(directory.rglob("*.dart")):
+        if path.stem.endswith("_web"):
+            continue
+        for uri, choice in DIRECTIVE_RE.findall(path.read_text(encoding="utf-8")):
+            own = f"package:{directory.parent.name}/"
+            if uri.startswith(own):
+                used = directory / uri.removeprefix(own)
+            elif uri.startswith("package:"):
+                continue
+            else:
+                used = path.parent / uri
+            is_chosen = "dart.library." in choice or re.search(r"\bshow\b", choice)
+            if not is_chosen and used.with_name(f"{used.stem}_web.dart").is_file():
+                found.append((path, uri))
+    return found
+
+
+def check_web_twins(errors: list[str]) -> None:
+    for base in ("packages", "apps"):
+        for lib in sorted((ROOT / base).glob("*/lib")):
+            for path, uri in unchosen_twins(lib):
+                errors.append(
+                    f"{path.relative_to(ROOT)}: '{uri}' has a twin for browsers; add "
+                    "`if (dart.library.js_interop) '..._web.dart'`, or use the library that chooses"
+                )
+
+
 # Corsair grew the fastest, so its files and notes have limits. A long file here may
 # not grow past its number. Lower the number when it gets shorter, and add no file.
 LONGEST_FILE = 1500
 LONG_FILES = {
-    "apps/corsair/lib/src/corsair_app.dart": 2250,
     "packages/corsair_core/lib/src/bot_network.dart": 1750,
     "packages/corsair_core/lib/src/engine/effects.dart": 2250,
     "packages/corsair_core/lib/src/starter_pack.dart": 1850,
+    "packages/corsair_looks/lib/src/paint/glow_powers.dart": 1800,
     "packages/corsair_table/lib/src/ui/card_tile.dart": 1650,
-    "packages/corsair_table/lib/src/ui/glow_powers.dart": 1800,
 }
 LONGEST_NOTE = 30_000  # Bytes. An agent reads the whole note for each task.
 LONGEST_INDEX = 15_000
@@ -505,6 +539,7 @@ def main() -> int:
     check_dart_lib_urls(errors)
     check_test_clocks(errors)
     check_offline_workers(errors)
+    check_web_twins(errors)
     check_corsair_sizes(errors)
     check_unused_names(errors)
     errors += reserved_names.workspace_problems()

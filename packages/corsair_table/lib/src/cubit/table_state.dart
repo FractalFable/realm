@@ -29,6 +29,10 @@ typedef ActiveEmote = ({MatchEmote emote, int sentAtMs});
 /// device.
 typedef TurnDeadline = ({PlayerSeat seat, int deadlineMs});
 
+/// Until when a game of a tournament goes on, on the clock of this device, and
+/// once that is over, the number of its last turn.
+typedef GameDeadline = ({int deadlineMs, int? lastTurn});
+
 /// UI state emitted by `TableCubit`.
 @immutable
 sealed class TableState {
@@ -61,9 +65,6 @@ final class const TableConnecting({final String? matchId}) extends TableState {
 /// sentence: see [TableActive.ownSeat] and [TableActive.ownerOf].
 const namelessPlayer = 'You';
 
-/// The name of the picture [id] of the player in [seat].
-String lookPictureKey(PlayerSeat seat, String id) => '${seat.name}/$id';
-
 /// Active playmat state for solo, goldfish, online, or replay viewing.
 @immutable
 final class const TableActive({
@@ -77,6 +78,9 @@ final class const TableActive({
 
   /// `null` where players can take as long as they want.
   final TurnDeadline? turnDeadline,
+
+  /// `null` where a game can take as long as it wants.
+  final GameDeadline? gameDeadline,
 
   /// The reactions being shown, by who sent them.
   final Map<PlayerSeat, ActiveEmote> emotes = const {},
@@ -143,7 +147,7 @@ final class const TableActive({
   /// where the player chooses the look of both sides.
   final Map<PlayerSeat, MatchLook>? looks,
 
-  /// The pictures in [looks] that have come so far, by [lookPictureKey].
+  /// The pictures in [looks] that have come so far, by `lookPictureKey`.
   final Map<String, Uint8List> lookPictures = const {},
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or
@@ -280,6 +284,7 @@ final class const TableActive({
         ? null
         : (opponentReconnectDeadlineMs ?? this.opponentReconnectDeadlineMs),
     turnDeadline: turnDeadline,
+    gameDeadline: gameDeadline,
     emotes: emotes ?? this.emotes,
     emotesMuted: emotesMuted ?? this.emotesMuted,
     emoteCoolingDown: emoteCoolingDown ?? this.emoteCoolingDown,
@@ -327,6 +332,7 @@ final class const TableActive({
           other.reconnecting == reconnecting &&
           other.opponentReconnectDeadlineMs == opponentReconnectDeadlineMs &&
           other.turnDeadline == turnDeadline &&
+          other.gameDeadline == gameDeadline &&
           mapEquals(other.emotes, emotes) &&
           other.emotesMuted == emotesMuted &&
           other.emoteCoolingDown == emoteCoolingDown &&
@@ -362,7 +368,7 @@ final class const TableActive({
     opponentConnected,
     reconnecting,
     opponentReconnectDeadlineMs,
-    turnDeadline,
+    Object.hash(turnDeadline, gameDeadline),
     Object.hash(
       emotes[PlayerSeat.p1],
       emotes[PlayerSeat.p2],

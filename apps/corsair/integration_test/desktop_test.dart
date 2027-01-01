@@ -1,16 +1,14 @@
 import 'dart:convert';
-import 'dart:ffi' hide Size;
 import 'dart:ffi' as ffi show Size;
+import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:corsair/main.dart' as app;
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
-// Only to find it.
-// ignore: implementation_imports
-import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -46,6 +44,41 @@ void main() {
       expect(milliseconds, greaterThan(20), reason: sound.name);
     }
   }, skip: skip);
+
+  testWidgets('plays a song to its end', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('corsair');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    const channel = MethodChannel('corsair/music');
+    Future<String?> play(String name, List<int> bytes) async {
+      final song = File('${folder.path}\\$name')..writeAsBytesSync(bytes);
+      await channel.invokeMethod<void>('play', {
+        'file': song.path,
+        'volume': 0.5,
+      });
+      String? state = 'playing';
+      for (var i = 0; i < 100 && state == 'playing'; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        state = await channel.invokeMethod<String>('state');
+      }
+      return state;
+    }
+
+    // What Windows says on a computer without speakers, such as that of CI
+    // (MF_E_NO_AUDIO_PLAYBACK_DEVICE). It has read the song by then, because one
+    // that it cannot read fails in another way.
+    const noSpeakers = 'failed -1072875782';
+    expect(
+      await play('broken.wav', List.filled(5000, 7)),
+      allOf(startsWith('failed'), isNot(noSpeakers)),
+    );
+    // One second of silence, with a name that is no address.
+    expect(
+      await play('My #1 song 100%.wav', _silence(seconds: 1)),
+      anyOf('ended', noSpeakers),
+    );
+    await channel.invokeMethod<void>('stop');
+    expect(await channel.invokeMethod<String>('state'), 'stopped');
+  }, skip: skip || Platform.isMacOS);
 
   testWidgets('takes a picture from the window for files', (tester) async {
     final folder = Directory.systemTemp.createTempSync('corsair');
@@ -320,6 +353,31 @@ void main() {
     expect(signIns, 1);
     await _takePicture(tester, 'signed-in');
   }, skip: skip);
+}
+
+/// A WAV file with nothing to hear.
+Uint8List _silence({required int seconds}) {
+  const rate = 8000;
+  final size = rate * 2 * seconds;
+  final head = ByteData(44)
+    ..setUint32(4, 36 + size, .little)
+    ..setUint32(16, 16, .little)
+    ..setUint16(20, 1, .little)
+    ..setUint16(22, 1, .little)
+    ..setUint32(24, rate, .little)
+    ..setUint32(28, rate * 2, .little)
+    ..setUint16(32, 2, .little)
+    ..setUint16(34, 16, .little)
+    ..setUint32(40, size, .little);
+  for (final (at, name) in [
+    (0, 'RIFF'),
+    (8, 'WAVE'),
+    (12, 'fmt '),
+    (36, 'data'),
+  ]) {
+    head.buffer.asUint8List().setAll(at, ascii.encode(name));
+  }
+  return Uint8List.fromList([...head.buffer.asUint8List(), ...Uint8List(size)]);
 }
 
 const _wmSetText = 0x000C;

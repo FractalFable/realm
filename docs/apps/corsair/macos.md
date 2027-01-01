@@ -1,10 +1,10 @@
 # Corsair: macOS App
 
-What the [Windows app](windows.md) does, `apps/corsair/macos/` does on a Mac with macOS 12 or newer, for Apple and Intel processors. It is Flutter's template without the tests and the sandbox, with `SoundPlayer.swift`, `PicturePicker.swift`, and `WindowControls.swift` on the same channels. Another brand changes the icon, `AppInfo.xcconfig`, and the names in `Runner.xcodeproj`. What differs:
+What the [Windows app](windows.md) does, `apps/corsair/macos/` does on a Mac with macOS 12 or newer, for Apple and Intel processors. It is Flutter's template without the tests and the sandbox, with `SoundPlayer.swift`, `PicturePicker.swift`, and `WindowControls.swift` on the same channels. Another brand changes the icon, `AppInfo.xcconfig`, and the names in `Runner.xcodeproj`. There is no music yet. What differs:
 
 - **Run it** with [Xcode](https://apps.apple.com/app/xcode/id497799835): `flutter run -d macos --release` in `apps/corsair`. `flutter build macos` makes `build/macos/Build/Products/Release/Corsair.app`.
 - **Not signed by a developer**: macOS opens it at once where it was built. A downloaded copy opens only after **System Settings > Privacy & Security > Open Anyway**. Avoiding that takes a paid Apple developer account.
 - **On the device**: `~/Library/Application Support/Realm/corsair`, which only its owner can open. The session is there as it is, because the keychain would ask again after each new build that is not signed. macOS asks once before the app may use Downloads.
-- **Fullscreen** is that of macOS: Control + Command + F, the green button, or the menu. So the window tells `AppWindow` when it changes (`fullscreenChanged`).
+- **Fullscreen** is that of macOS: Control + Command + F, the green button, or the menu. So the window tells `AppWindow` when it changes (`fullscreenChanged`). Only the app keeps it for the next start; the window is not `isRestorable`, so that macOS does not bring back a state of its own.
 - **Touchpad**: outside a browser, two fingers are no wheel. Whatever listens for a wheel uses `WheelListener`.
 - **CI**: `release_plan` in `check.yml` says when, on a line of its own. The job runs `integration_test/` and `scripts/test_macos_app.sh`, and keeps screenshots in the artifact `macos`.

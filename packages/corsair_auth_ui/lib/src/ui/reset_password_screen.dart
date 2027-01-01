@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -89,21 +90,17 @@ class _CorsairResetPasswordScreenState
               children: [
                 if (state.errorMessage case final error?)
                   AuthNote(text: error, isError: true),
-                Semantics(
-                  identifier: 'corsair_reset_sign_out_button',
-                  child: RealmButton(
-                    key: const ValueKey('corsair_reset_sign_out_button'),
-                    onPressed: () => unawaited(_signOut()),
-                    child: const Text('Sign Out'),
-                  ),
+                NamedButton(
+                  name: 'corsair_reset_sign_out_button',
+                  kind: RealmButton.new,
+                  onPressed: () => unawaited(_signOut()),
+                  label: 'Sign Out',
                 ),
-                Semantics(
-                  identifier: 'corsair_reset_stay_button',
-                  child: RealmButton.quiet(
-                    key: const ValueKey('corsair_reset_stay_button'),
-                    onPressed: widget.onDone,
-                    child: Text('Stay ${state.profile.handle}'),
-                  ),
+                NamedButton(
+                  name: 'corsair_reset_stay_button',
+                  kind: RealmButton.quiet,
+                  onPressed: widget.onDone,
+                  label: 'Stay ${state.profile.handle}',
                 ),
               ],
             ),

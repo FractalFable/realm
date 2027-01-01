@@ -254,6 +254,7 @@ class _ModeMatchScreenState extends State<ModeMatchScreen> {
             reviewBuilder: buildMatchReview,
             openCoach: openCoach,
             lesson: _match.lesson,
+            onOpenMusic: musicOpener(context),
             onOpenSettings: (context) =>
                 unawaited(showSettingsPage(context, catalog: _match.catalog)),
             cardArtBuilder: (context, card, fallback) => CorsairCardArt(

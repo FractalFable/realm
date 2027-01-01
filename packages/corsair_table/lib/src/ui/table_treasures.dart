@@ -54,13 +54,11 @@ Future<void> showTreasuresDialog(BuildContext context, TreasureOwners owners) =>
             ],
           ),
           actions: [
-            Semantics(
-              identifier: 'corsair_treasures_close',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_treasures_close'),
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Close'),
-              ),
+            NamedButton(
+              name: 'corsair_treasures_close',
+              kind: RealmButton.quiet,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              label: 'Close',
             ),
           ],
         );

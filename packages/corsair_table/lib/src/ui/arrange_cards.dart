@@ -1,11 +1,11 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
-import 'edge_shapes.dart';
 
 /// Lets a player put the cards of [prompt] in order, and on the top or the
 /// bottom of their pile: by dragging a card to its place, or by tapping the

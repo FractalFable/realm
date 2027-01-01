@@ -365,6 +365,29 @@
       ]
     },
     {
+      "name": "music",
+      "args": [
+        "--tap",
+        "corsair_music_button",
+        "--pick",
+        "corsair_music_add=packages/corsair_table/sounds/win.mp3",
+        "--expect",
+        "win",
+        "--tap",
+        "corsair_music_toggle",
+        "--tap",
+        "corsair_music_close",
+        "--tap",
+        "corsair_quick_solo_button",
+        "--tap",
+        "corsair_table_menu",
+        "--tap",
+        "corsair_table_music",
+        "--expect",
+        "Play"
+      ]
+    },
+    {
       "name": "one_tap_or_confirm",
       "args": [
         "--tap",

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -101,23 +102,17 @@ class _LeaveDeckDialogState extends State<_LeaveDeckDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_decks_leave_cancel',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_leave_cancel'),
-            onPressed: _isSaving
-                ? null
-                : () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_leave_cancel',
+          kind: RealmButton.quiet,
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+          label: 'Cancel',
         ),
-        Semantics(
-          identifier: 'corsair_decks_leave_discard',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_leave_discard'),
-            onPressed: _isSaving ? null : () => Navigator.of(context).pop(true),
-            child: const Text('Don’t Save'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_leave_discard',
+          kind: RealmButton.quiet,
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(true),
+          label: 'Don’t Save',
         ),
         Semantics(
           identifier: 'corsair_decks_leave_save',

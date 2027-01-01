@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -262,21 +263,17 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
         ),
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_lobby_create_cancel_button',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_lobby_create_cancel_button'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_lobby_create_cancel_button',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Cancel',
         ),
-        Semantics(
-          identifier: 'corsair_lobby_create_confirm_button',
-          child: RealmButton(
-            key: const ValueKey('corsair_lobby_create_confirm_button'),
-            onPressed: _submit,
-            child: const Text('Create'),
-          ),
+        NamedButton(
+          name: 'corsair_lobby_create_confirm_button',
+          kind: RealmButton.new,
+          onPressed: _submit,
+          label: 'Create',
         ),
       ],
     );

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -265,20 +266,17 @@ class const _Progress({
             'still works.',
             style: context.texts.small,
           ),
-          Semantics(
-            identifier: 'corsair_review_again',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_review_again'),
-              onPressed: () => unawaited(
-                context.read<MatchReviewCubit>().review(
-                  panel.catalog,
-                  panel.record,
-                  panel.seat,
-                  again: true,
-                ),
+          NamedButton(
+            name: 'corsair_review_again',
+            onPressed: () => unawaited(
+              context.read<MatchReviewCubit>().review(
+                panel.catalog,
+                panel.record,
+                panel.seat,
+                again: true,
               ),
-              child: const Text('Try Again'),
             ),
+            label: 'Try Again',
           ),
         ],
       ),

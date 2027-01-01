@@ -1,13 +1,8 @@
 import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/look/design_paint.dart';
-import 'package:corsair_table/src/ui/attack_arrow.dart';
-import 'package:corsair_table/src/ui/card_sparks.dart';
-import 'package:corsair_table/src/ui/custom_frame.dart';
-import 'package:corsair_table/src/ui/priority_mark.dart';
-import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';

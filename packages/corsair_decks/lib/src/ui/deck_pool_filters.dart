@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -52,22 +53,19 @@ class DeckPoolFilterButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<DeckBuilderCubit>();
     final count = _activeFilters(state, cubit, catalog).length;
-    return Semantics(
-      identifier: 'corsair_decks_filters_button',
-      child: RealmButton.outline(
-        key: const ValueKey('corsair_decks_filters_button'),
-        icon: const Icon(RealmIcons.sliders),
-        onPressed: () => showRealmSheet<void>(
-          context: context,
-          label: 'Filter cards',
-          scrolls: false,
-          builder: (_) => BlocProvider.value(
-            value: cubit,
-            child: _FilterSheet(catalog: catalog),
-          ),
-        ).ignore(),
-        child: Text(count == 0 ? 'Filters' : 'Filters ($count)'),
-      ),
+    return NamedButton(
+      name: 'corsair_decks_filters_button',
+      onPressed: () => showRealmSheet<void>(
+        context: context,
+        label: 'Filter cards',
+        scrolls: false,
+        builder: (_) => BlocProvider.value(
+          value: cubit,
+          child: _FilterSheet(catalog: catalog),
+        ),
+      ).ignore(),
+      icon: RealmIcons.sliders,
+      label: count == 0 ? 'Filters' : 'Filters ($count)',
     );
   }
 }
@@ -194,27 +192,23 @@ class _FilterSheet extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  Semantics(
-                    identifier: 'corsair_decks_filters_done',
-                    child: RealmButton(
-                      key: const ValueKey('corsair_decks_filters_done'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text('Show ${counted(shown, 'card')}'),
-                    ),
+                  NamedButton(
+                    name: 'corsair_decks_filters_done',
+                    kind: RealmButton.new,
+                    onPressed: () => Navigator.of(context).pop(),
+                    label: 'Show ${counted(shown, 'card')}',
                   ),
-                  Semantics(
-                    identifier: 'corsair_decks_filters_clear',
-                    child: RealmButton.quiet(
-                      key: const ValueKey('corsair_decks_filters_clear'),
-                      onPressed: active.isEmpty
-                          ? null
-                          : () {
-                              for (final filter in active) {
-                                filter.onRemove();
-                              }
-                            },
-                      child: const Text('Clear filters'),
-                    ),
+                  NamedButton(
+                    name: 'corsair_decks_filters_clear',
+                    kind: RealmButton.quiet,
+                    onPressed: active.isEmpty
+                        ? null
+                        : () {
+                            for (final filter in active) {
+                              filter.onRemove();
+                            }
+                          },
+                    label: 'Clear filters',
                   ),
                 ],
               ),

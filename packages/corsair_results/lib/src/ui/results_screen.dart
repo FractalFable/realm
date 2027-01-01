@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -117,15 +118,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
                 style: context.texts.body,
               ),
             ),
-            Semantics(
-              identifier: 'corsair_results_retry',
-              child: RealmButton.soft(
-                key: const ValueKey('corsair_results_retry'),
-                onPressed: () =>
-                    unawaited(context.read<ResultsCubit>().retry()),
-                icon: const Icon(RealmIcons.arrowCounterClockwise),
-                child: const Text('Try Again'),
-              ),
+            NamedButton(
+              name: 'corsair_results_retry',
+              kind: RealmButton.soft,
+              onPressed: () => unawaited(context.read<ResultsCubit>().retry()),
+              icon: RealmIcons.arrowCounterClockwise,
+              label: 'Try Again',
             ),
           ],
         ),
@@ -205,14 +203,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
       ],
       footer: deck == null
           ? null
-          : Semantics(
-              identifier: 'corsair_results_all_decks',
-              child: RealmButton.quiet(
-                key: const ValueKey('corsair_results_all_decks'),
-                onPressed: () => setState(() => _deck = null),
-                icon: const Icon(RealmIcons.arrowLeft),
-                child: const Text('All decks'),
-              ),
+          : NamedButton(
+              name: 'corsair_results_all_decks',
+              kind: RealmButton.quiet,
+              onPressed: () => setState(() => _deck = null),
+              icon: RealmIcons.arrowLeft,
+              label: 'All decks',
             ),
     );
     final opponentSection = ResultSection(

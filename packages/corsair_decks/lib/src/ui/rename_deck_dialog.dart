@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -55,13 +56,11 @@ class _RenameDeckDialogState extends State<_RenameDeckDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Cancel'),
       ),
-      Semantics(
-        identifier: 'corsair_decks_rename_confirm',
-        child: RealmButton(
-          key: const ValueKey('corsair_decks_rename_confirm'),
-          onPressed: _finish,
-          child: const Text('Rename'),
-        ),
+      NamedButton(
+        name: 'corsair_decks_rename_confirm',
+        kind: RealmButton.new,
+        onPressed: _finish,
+        label: 'Rename',
       ),
     ],
   );

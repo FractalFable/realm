@@ -1,9 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_preview.dart';
-import 'package:corsair_table/src/ui/edge_shapes.dart';
-import 'package:corsair_table/src/ui/energy_pool_art.dart';
+import 'package:corsair_table/src/ui/hand_fan.dart';
 import 'package:corsair_table/src/ui/life_area.dart';
 import 'package:corsair_table/src/ui/screen/side_rail.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
