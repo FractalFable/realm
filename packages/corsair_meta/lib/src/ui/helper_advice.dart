@@ -104,7 +104,10 @@ class HelperAdviceView extends StatelessWidget {
         if (isBetter) ...[
           Text('What helped, step by step', style: texts.label),
           for (final swap in result.swaps)
-            Text(swapText(swap, cubit.catalog), style: texts.small),
+            TextWithCardNames(
+              swapText(swap, cubit.catalog),
+              style: texts.small,
+            ),
           Text(
             'Each step looks a little better here than it is, because the best '
             'of several was chosen.',

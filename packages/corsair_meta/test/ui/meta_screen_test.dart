@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_meta/src/ui/meta_labels.dart';
@@ -194,6 +195,21 @@ void main() {
     expect(at('corsair_meta_include_tides').top, red.top);
     expect(at('corsair_meta_table').top, greaterThan(red.bottom));
     expect(at('corsair_meta_table').left, greaterThan(simulate.right));
+  });
+
+  testWidgets('the cards of an improvement can be looked at', (tester) async {
+    await pump(tester, full);
+    final mentioned = [
+      for (final mention in tester.widgetList<CardMention>(
+        find.byType(CardMention),
+      ))
+        (mention.card!.id, mention.opens),
+    ];
+    expect(mentioned, [
+      ('EX01-013', true),
+      (before.mainDeck.first.cardId, true),
+    ]);
+    expect(find.byType(CardMentionPage), findsOne);
   });
 
   testWidgets('choices stay when the window gets narrow', (tester) async {

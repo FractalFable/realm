@@ -85,58 +85,65 @@ class HelperCard extends StatelessWidget {
       crossAxisAlignment: .stretch,
       spacing: 6,
       children: [
-        Semantics(
-          button: true,
-          label: '$copies ${card.nameWithId}, show the card',
-          excludeSemantics: true,
-          onTap: onOpen,
-          child: RealmPressable(
-            onPressed: onOpen,
-            corners: .circular(8),
-            child: AspectRatio(
-              aspectRatio: 480 / 670,
-              child: DecoratedBox(
-                position: .foreground,
-                decoration: BoxDecoration(
-                  borderRadius: .circular(8),
-                  border: Border.all(
-                    color: isMarked ? colors.brand : colors.line,
-                    width: isMarked ? 4 : 1,
+        CardMention(
+          card: card,
+          opens: false,
+          child: Semantics(
+            button: true,
+            label: '$copies ${card.nameWithId}, show the card',
+            excludeSemantics: true,
+            onTap: onOpen,
+            child: RealmPressable(
+              onPressed: onOpen,
+              corners: .circular(8),
+              child: AspectRatio(
+                aspectRatio: 480 / 670,
+                child: DecoratedBox(
+                  position: .foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: .circular(8),
+                    border: Border.all(
+                      color: isMarked ? colors.brand : colors.line,
+                      width: isMarked ? 4 : 1,
+                    ),
                   ),
-                ),
-                child: ClipRRect(
-                  borderRadius: .circular(8),
-                  child: Stack(
-                    fit: .expand,
-                    children: [
-                      art(
-                        context,
-                        card,
-                        CardAsText(
-                          card: card,
-                          words: words,
-                          keyPrefix: 'corsair_meta_card',
-                          isSmall: true,
-                          gap: 32, // For what lies over it below.
-                        ),
-                      ),
-                      Align(
-                        // Below the cost and power of most cards.
-                        alignment: const Alignment(1, -0.6),
-                        child: Container(
-                          margin: const .all(8),
-                          padding: const .symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: ground,
-                            borderRadius: .circular(6),
-                          ),
-                          child: Text(
-                            copies,
-                            style: context.texts.name.copyWith(color: ink),
+                  child: ClipRRect(
+                    borderRadius: .circular(8),
+                    child: Stack(
+                      fit: .expand,
+                      children: [
+                        art(
+                          context,
+                          card,
+                          CardAsText(
+                            card: card,
+                            words: words,
+                            keyPrefix: 'corsair_meta_card',
+                            isSmall: true,
+                            gap: 32, // For what lies over it below.
                           ),
                         ),
-                      ),
-                    ],
+                        Align(
+                          // Below the cost and power of most cards.
+                          alignment: const Alignment(1, -0.6),
+                          child: Container(
+                            margin: const .all(8),
+                            padding: const .symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ground,
+                              borderRadius: .circular(6),
+                            ),
+                            child: Text(
+                              copies,
+                              style: context.texts.name.copyWith(color: ink),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

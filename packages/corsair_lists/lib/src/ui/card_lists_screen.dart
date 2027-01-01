@@ -78,45 +78,47 @@ class _CardListsScreenState extends State<CardListsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .stretch,
-    children: [
-      Padding(
-        padding: const .fromLTRB(4, 4, 16, 0),
-        child: Row(
-          children: [
-            Semantics(
-              identifier: 'corsair_lists_back',
-              child: RealmIconButton(
-                key: const ValueKey('corsair_lists_back'),
-                tooltip: 'Back to the catalog',
-                onPressed: widget.onOpenCatalog,
-                icon: const Icon(RealmIcons.arrowLeft),
+  Widget build(BuildContext context) => CardMentionPage(
+    child: Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Padding(
+          padding: const .fromLTRB(4, 4, 16, 0),
+          child: Row(
+            children: [
+              Semantics(
+                identifier: 'corsair_lists_back',
+                child: RealmIconButton(
+                  key: const ValueKey('corsair_lists_back'),
+                  tooltip: 'Back to the catalog',
+                  onPressed: widget.onOpenCatalog,
+                  icon: const Icon(RealmIcons.arrowLeft),
+                ),
               ),
-            ),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text('My Lists', style: context.texts.heading),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('My Lists', style: context.texts.heading),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      Expanded(
-        child: BlocBuilder<CardListsCubit, CardListsState>(
-          builder: (context, state) => switch (state) {
-            CardListsLoading() => const Center(
-              child: RealmSpinner(semanticsLabel: 'Loading your lists'),
-            ),
-            CardListsFailure(:final message) => _Failure(message: message),
-            CardListsReady() => RealmTabs(
-              tabs: [for (final kind in _ListKind.values) _tab(kind, state)],
-            ),
-          },
+        Expanded(
+          child: BlocBuilder<CardListsCubit, CardListsState>(
+            builder: (context, state) => switch (state) {
+              CardListsLoading() => const Center(
+                child: RealmSpinner(semanticsLabel: 'Loading your lists'),
+              ),
+              CardListsFailure(:final message) => _Failure(message: message),
+              CardListsReady() => RealmTabs(
+                tabs: [for (final kind in _ListKind.values) _tab(kind, state)],
+              ),
+            },
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   RealmTab _tab(_ListKind kind, CardListsReady state) {
@@ -422,22 +424,26 @@ class _CardRow extends StatelessWidget {
     );
 
     final title = RealmSelectionArea(
-      child: Column(
-        crossAxisAlignment: .start,
-        children: [
-          Text(name, style: texts.name),
-          Text(
-            [
-              if (card == null) 'Not in the cards loaded now' else cardId,
-              if (prices case final prices?)
-                if (prices.centsOf(cardId) case final cents?)
-                  '${prices.format(cents)}${copies > 1 ? ' each' : ''}',
-              if (kind != .owned && counts.owned > 0) 'you own ${counts.owned}',
-              if (kind != .buy && counts.toBuy > 0) '${counts.toBuy} to buy',
-            ].join(' • '),
-            style: texts.small,
-          ),
-        ],
+      child: CardMention(
+        card: card,
+        child: Column(
+          crossAxisAlignment: .start,
+          children: [
+            Text(name, style: texts.name),
+            Text(
+              [
+                if (card == null) 'Not in the cards loaded now' else cardId,
+                if (prices case final prices?)
+                  if (prices.centsOf(cardId) case final cents?)
+                    '${prices.format(cents)}${copies > 1 ? ' each' : ''}',
+                if (kind != .owned && counts.owned > 0)
+                  'you own ${counts.owned}',
+                if (kind != .buy && counts.toBuy > 0) '${counts.toBuy} to buy',
+              ].join(' • '),
+              style: texts.small,
+            ),
+          ],
+        ),
       ),
     );
     final actions = Wrap(

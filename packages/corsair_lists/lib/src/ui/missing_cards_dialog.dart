@@ -25,7 +25,9 @@ Future<void> showMissingCardsDialog(
     context: context,
     builder: (_) => BlocProvider.value(
       value: cubit,
-      child: _MissingCardsDialog(deck: deck, catalog: catalog),
+      child: CardMentionPage(
+        child: _MissingCardsDialog(deck: deck, catalog: catalog),
+      ),
     ),
   );
 }
@@ -171,31 +173,34 @@ class _MissingCardsDialog extends StatelessWidget {
           ),
         ),
         for (final card in missing)
-          Row(
+          CardMention(
             key: ValueKey('corsair_lists_missing_card_${card.cardId}'),
-            crossAxisAlignment: .start,
-            spacing: 12,
-            children: [
-              Text('${card.missing}×', style: texts.name),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(catalog[card.cardId]?.name ?? card.cardId),
-                    Text(
-                      [
-                        card.cardId,
-                        'you own ${card.owned} of ${card.needed}',
-                        if (prices?.centsOf(card.cardId) case final cents?)
-                          prices!.format(cents) +
-                              (card.missing > 1 ? ' each' : ''),
-                      ].join(' • '),
-                      style: texts.small,
-                    ),
-                  ],
+            card: catalog[card.cardId],
+            child: Row(
+              crossAxisAlignment: .start,
+              spacing: 12,
+              children: [
+                Text('${card.missing}×', style: texts.name),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(catalog[card.cardId]?.name ?? card.cardId),
+                      Text(
+                        [
+                          card.cardId,
+                          'you own ${card.owned} of ${card.needed}',
+                          if (prices?.centsOf(card.cardId) case final cents?)
+                            prices!.format(cents) +
+                                (card.missing > 1 ? ' each' : ''),
+                        ].join(' • '),
+                        style: texts.small,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
       ],
     );
