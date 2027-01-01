@@ -82,7 +82,11 @@ void main() {
     expect(table(normal).p1Handle, 'Normal');
     expect(
       normal.localReplayRecord!.terms,
-      const MatchTerms(choosers: {.p1}, choosersPlace: true),
+      const MatchTerms(
+        choosers: {.p1},
+        choosersPlace: true,
+        placesAtOnce: true,
+      ),
       reason: 'The player chooses each target, and the bot does not.',
     );
     final again = openRun();

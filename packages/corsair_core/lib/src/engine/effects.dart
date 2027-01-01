@@ -65,6 +65,21 @@ extension _Effects on GameEngine {
         continue;
       }
       final remaining = effects.sublist(i + 1);
+      // A Character lies on the table before the effect goes on. Of several,
+      // each has a spot before the first one is asked about.
+      if (next.placesAtOnce &&
+          !(step is PlayCardEffect && step.chosenId != null)) {
+        while (next.unplaced.isNotEmpty) {
+          next = _askForSpot(
+            next,
+            then: _later(next, controller, sourceInstanceId, abilityId, [
+              step,
+              ...remaining,
+            ]),
+          );
+          if (next.pendingPrompt != null) return next;
+        }
+      }
       GameState ask(
         Map<String, List<EffectStep>> options, {
         PlayerSeat? player,

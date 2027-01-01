@@ -158,6 +158,9 @@ final class const ChooseOptionPrompt({
   /// just played: the spot behind each of [labels]. The last one is where it is
   /// now. See [BoardView.characterSpots].
   final List<int>? spots,
+
+  /// What is left of the effect that has played it. Clients do not get it.
+  final PendingTrigger? then,
 }) extends PendingPrompt {
   @override
   Map<String, Object?> toJson() => {

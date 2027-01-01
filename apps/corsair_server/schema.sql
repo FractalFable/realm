@@ -205,7 +205,9 @@ CREATE TABLE matches (
   -- it ends, once that is so.
   ends_at timestamptz,
   last_turn integer,
-  tournament_id uuid REFERENCES tournaments (id) ON DELETE SET NULL
+  tournament_id uuid REFERENCES tournaments (id) ON DELETE SET NULL,
+  -- Whether players choose that place before the rest of that effect.
+  players_place_at_once boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

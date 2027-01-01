@@ -322,8 +322,9 @@ extension _Zones on GameEngine {
       ? state.copyWith(unplaced: [...state.unplaced, id])
       : state;
 
-  /// Asks where the first of [GameState.unplaced] goes, if there is a choice.
-  GameState _askForSpot(GameState state) {
+  /// Asks where the first of [GameState.unplaced] goes, if there is a choice, and
+  /// [then] goes on.
+  GameState _askForSpot(GameState state, {PendingTrigger? then}) {
     final [id, ...others] = state.unplaced;
     final next = state.copyWith(unplaced: others);
     for (final player in state.choosers) {
@@ -353,6 +354,7 @@ extension _Zones on GameEngine {
           labels: [for (final spot in spots) 'Place ${spot + 1}'],
           targetId: id,
           spots: List.unmodifiable(spots),
+          then: then,
         ),
       );
     }

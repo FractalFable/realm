@@ -48,13 +48,33 @@ Map<String, Object?> card(
 ///
 /// There are always a Leader `LEAD` and a Character `PLAIN`.
 class SmallMatch {
-  SmallMatch(List<Map<String, Object?>> cards)
+  SmallMatch(List<Map<String, Object?>> cards, {Map<String, Object?>? rules})
     : catalog = CardCatalog.fromManifest(
         CardPackManifest.parse(
           jsonEncode({
             'packId': 'test',
             'name': 'Test',
             'version': '1',
+            if (rules != null) ...{
+              // With rules of its own, a pack needs a deck of its own.
+              'rules': {
+                ...rules,
+                'deck': {
+                  ...rules['deck']! as Map<String, Object?>,
+                  'copies': 50,
+                },
+              },
+              'starterDecks': [
+                {
+                  'id': 'plain',
+                  'name': 'Plain',
+                  'leaderId': 'LEAD',
+                  'mainDeck': [
+                    {'cardId': 'PLAIN', 'count': 50},
+                  ],
+                },
+              ],
+            },
             'cards': [
               card('LEAD', more: {'type': 'leader', 'life': 4, 'cost': null}),
               card('PLAIN'),

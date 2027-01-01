@@ -91,6 +91,7 @@ String? _play(int seed, Set<String> used) {
               if (random.nextBool()) seat,
           },
           choosersPlace: true,
+          placesAtOnce: random.nextInt(4) > 0,
         ),
       )
       .valueOrNull!;
@@ -142,6 +143,9 @@ String? _play(int seed, Set<String> used) {
       if (sendingProblem(state, catalog) case final problem?) {
         return failed(problem);
       }
+      if (_goesOnTooEarly(state)) {
+        return failed('a Character waits for its spot, and the effect goes on');
+      }
       if (_staleNote(catalog, state) case final card?) {
         return failed('what the match remembers about $card is out of date');
       }
@@ -170,6 +174,17 @@ String? _play(int seed, Set<String> used) {
   }
   return null;
 }
+
+/// Whether a player is asked for anything else before the spot of a Character
+/// that has been played. To make room for the next one comes first.
+bool _goesOnTooEarly(GameState state) =>
+    state.placesAtOnce &&
+    !state.isGameOver &&
+    state.unplaced.isNotEmpty &&
+    switch (state.pendingPrompt) {
+      SelectTargetsPrompt(pendingEffect: PlayCardEffect(chosenId: _?)) => false,
+      final prompt => !asksForSpot(prompt),
+    };
 
 /// What is wrong about the cards that everybody knows of in a hand after one
 /// action, or `null`.
