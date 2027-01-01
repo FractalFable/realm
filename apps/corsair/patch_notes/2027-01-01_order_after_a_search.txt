@@ -1,0 +1,1 @@
+New: After a search, you choose the order of the cards that go to the bottom of your deck. Press Done to keep the order they have.

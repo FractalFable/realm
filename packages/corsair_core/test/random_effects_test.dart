@@ -92,6 +92,7 @@ String? _play(int seed, Set<String> used) {
           },
           choosersPlace: true,
           placesAtOnce: random.nextInt(4) > 0,
+          choosersOrder: true,
         ),
       )
       .valueOrNull!;

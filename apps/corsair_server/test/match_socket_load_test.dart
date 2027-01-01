@@ -215,9 +215,17 @@ void _assertNoHiddenLeaks({
       );
     }
 
+    // A player sees the cards that they are putting in order, and only them.
+    final ordering = {
+      if (expectedState.pendingPrompt
+          case ArrangeCardsPrompt(:final player, :final cards)
+          when viewer.seat == player)
+        for (final card in cards) card.instanceId,
+    };
     for (final card in authBoard.deck) {
       _require(
-        !seenIds.contains(card.instanceId),
+        !seenIds.contains(card.instanceId) ||
+            ordering.contains(card.instanceId),
         'Leaked deck card ${card.instanceId} to ${viewer.name}.',
       );
     }

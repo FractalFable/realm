@@ -78,6 +78,11 @@ class const MatchTerms({
   /// after the rest of the effect. Matches from before have their answers in the
   /// other order.
   final bool placesAtOnce = false,
+
+  /// Whether [choosers] are also asked for the order of the cards that are left
+  /// after a search and go to the bottom of the deck. Without it, they keep the
+  /// order that they had.
+  final bool choosersOrder = false,
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
@@ -90,18 +95,24 @@ class const MatchTerms({
     },
     choosersPlace: (json['choosersPlace'] as bool?) ?? false,
     placesAtOnce: (json['placesAtOnce'] as bool?) ?? false,
+    choosersOrder: (json['choosersOrder'] as bool?) ?? false,
   );
 
-  /// These terms with other [choosers], who are asked for spots if [place].
-  MatchTerms withChoosers(Set<PlayerSeat> choosers, {bool place = false}) =>
-      MatchTerms(
-        freeDecks: freeDecks,
-        p1: p1,
-        p2: p2,
-        choosers: choosers,
-        choosersPlace: place,
-        placesAtOnce: place,
-      );
+  /// These terms with other [choosers], who are asked for spots if [place], and
+  /// for the order after a search if [order].
+  MatchTerms withChoosers(
+    Set<PlayerSeat> choosers, {
+    bool place = false,
+    bool order = false,
+  }) => MatchTerms(
+    freeDecks: freeDecks,
+    p1: p1,
+    p2: p2,
+    choosers: choosers,
+    choosersPlace: place,
+    placesAtOnce: place,
+    choosersOrder: order,
+  );
 
   /// Whether the decks and the start are those of a normal match.
   bool get isFair => withChoosers(const {}) == standard;
@@ -121,6 +132,7 @@ class const MatchTerms({
       ],
     if (choosersPlace) 'choosersPlace': true,
     if (placesAtOnce) 'placesAtOnce': true,
+    if (choosersOrder) 'choosersOrder': true,
   };
 
   @override
@@ -132,7 +144,8 @@ class const MatchTerms({
       other.choosers.length == choosers.length &&
       other.choosers.containsAll(choosers) &&
       other.choosersPlace == choosersPlace &&
-      other.placesAtOnce == placesAtOnce;
+      other.placesAtOnce == placesAtOnce &&
+      other.choosersOrder == choosersOrder;
 
   @override
   int get hashCode => Object.hash(
@@ -142,6 +155,7 @@ class const MatchTerms({
     Object.hashAllUnordered(choosers),
     choosersPlace,
     placesAtOnce,
+    choosersOrder,
   );
 }
 

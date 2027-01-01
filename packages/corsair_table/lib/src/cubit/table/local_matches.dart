@@ -228,10 +228,11 @@ mixin _LocalMatches on _TableSession, _MatchLogs, _BotTurns {
     _stopReplayTimer();
     _clearLocalMatch();
     // Only people choose where there is no choice. Bots play as they learned.
-    final played = terms.withChoosers({
-      _localSeat,
-      if (mode == .bothSides) _localSeat.opponent,
-    }, place: true);
+    final played = terms.withChoosers(
+      {_localSeat, if (mode == .bothSides) _localSeat.opponent},
+      place: true,
+      order: true,
+    );
     final created = _engine.createMatch(
       matchId: matchId,
       p1Deck: playerDeck,

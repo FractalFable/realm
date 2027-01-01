@@ -207,7 +207,9 @@ CREATE TABLE matches (
   last_turn integer,
   tournament_id uuid REFERENCES tournaments (id) ON DELETE SET NULL,
   -- Whether players choose that place before the rest of that effect.
-  players_place_at_once boolean NOT NULL DEFAULT false
+  players_place_at_once boolean NOT NULL DEFAULT false,
+  -- Whether players order the cards that are left after a search.
+  players_order boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

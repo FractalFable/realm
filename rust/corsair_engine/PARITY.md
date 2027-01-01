@@ -33,6 +33,10 @@ run on Rust, they are in Git, last in commit `c3861f3e`.
   `GameState.choosersPlace` and, for when it comes, `placesAtOnce`. Before Rust
   runs a match that somebody sees, it needs both.
 
+- The question for the order of the cards after a search
+  (`GameState.choosersOrder`) is also only for `GameState.choosers`. Bots and
+  recorded matches never get it, so Rust does not have it.
+
 ## How they are compared
 
 ```bash

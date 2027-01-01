@@ -188,12 +188,12 @@ SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
       await migrateTo(_migrations);
       await insert();
       final rows = await pool.execute(
-        'SELECT players_choose, players_place, players_place_at_once '
-        'FROM matches',
+        'SELECT players_choose, players_place, players_place_at_once, '
+        'players_order FROM matches',
       );
       expect(rows, [
-        [false, false, false],
-        [false, false, false],
+        [false, false, false, false],
+        [false, false, false, false],
       ]);
     },
   );
