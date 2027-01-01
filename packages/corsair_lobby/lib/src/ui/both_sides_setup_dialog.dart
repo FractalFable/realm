@@ -3,6 +3,8 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'deck_picker_dialog.dart';
+import 'play_card.dart';
 import 'solo_setup_dialog.dart';
 
 /// The decks chosen in [showBothSidesSetupDialog].
@@ -22,12 +24,14 @@ Future<BothSidesSetupDraft?> showBothSidesSetupDialog(
   required CardCatalog catalog,
   List<DeckList> ownDecks = const [],
   DeckList? initialDeck,
+  LobbyArtBuilder? art,
 }) => showRealmDialog<BothSidesSetupDraft>(
   context: context,
   builder: (_) => _BothSidesSetupDialog(
     catalog: catalog,
     ownDecks: ownDecks,
     initialDeck: initialDeck,
+    art: art,
   ),
 );
 
@@ -35,6 +39,7 @@ class const _BothSidesSetupDialog({
   required final CardCatalog catalog,
   required final List<DeckList> ownDecks,
   required final DeckList? initialDeck,
+  required final LobbyArtBuilder? art,
 }) extends StatefulWidget {
   @override
   State<_BothSidesSetupDialog> createState() => _BothSidesSetupDialogState();
@@ -65,21 +70,15 @@ class _BothSidesSetupDialogState extends State<_BothSidesSetupDialog> {
       crossAxisAlignment: .stretch,
       spacing: 6,
       children: [
-        Semantics(
-          identifier: '${id}_deck',
-          child: RealmSelect(
-            key: ValueKey('${id}_deck'),
-            label: label,
-            value: deck,
-            options: [
-              for (final deck in _decks)
-                RealmOption(
-                  value: deck,
-                  child: Text(soloDeckLabel(deck, widget.ownDecks)),
-                ),
-            ],
-            onChanged: onChanged,
-          ),
+        SetupDeckField(
+          name: '${id}_deck',
+          label: label,
+          deck: deck,
+          decks: _decks,
+          ownDecks: widget.ownDecks,
+          catalog: widget.catalog,
+          art: widget.art,
+          onChanged: onChanged,
         ),
         if (leader != null)
           Row(

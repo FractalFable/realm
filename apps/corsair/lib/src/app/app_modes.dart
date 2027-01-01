@@ -27,6 +27,7 @@ mixin _AppModes on _AppSession {
       catalog: _activeCatalog,
       ownDecks: _ownDecks,
       initialDeck: _resolveActiveDeck(),
+      art: leaderArtOf(_activeCatalog),
     );
     if (draft != null && mounted) {
       _router.go(CorsairRoutes.playWatch, extra: draft);
@@ -44,6 +45,7 @@ mixin _AppModes on _AppSession {
       catalog: _activeCatalog,
       ownDecks: _ownDecks,
       initialDeck: _resolveActiveDeck(),
+      art: leaderArtOf(_activeCatalog),
     );
     if (draft != null && mounted) {
       _router.go(CorsairRoutes.playBothSides, extra: draft);

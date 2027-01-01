@@ -44,6 +44,21 @@
       ]
     },
     {
+      "name": "search_decks_in_solo_setup",
+      "args": [
+        "--tap",
+        "corsair_solo_setup_button",
+        "--tap",
+        "corsair_solo_setup_opponent_deck",
+        "--type",
+        "corsair_solo_setup_opponent_deck_search=EX02-001",
+        "--expect",
+        "1 of",
+        "--expect",
+        "Tidebreak Wayfarers"
+      ]
+    },
+    {
       "name": "deck_from_a_picture",
       "args": [
         "--tap",

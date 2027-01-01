@@ -257,7 +257,9 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tidebreak Wayfarers (EX02-001)').last);
+    await tester.ensureVisible(find.text('Tidebreak Wayfarers').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tidebreak Wayfarers').last);
     await tester.pumpAndSettle();
 
     expect(
@@ -329,7 +331,9 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tidebreak Wayfarers (EX02-001)').last);
+    await tester.ensureVisible(find.text('Tidebreak Wayfarers').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tidebreak Wayfarers').last);
     await tester.pumpAndSettle();
 
     await tester.tap(
@@ -481,6 +485,8 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.textContaining('Second Lights').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Second Lights').last);
     await tester.pumpAndSettle();
     await tester.tap(
@@ -534,7 +540,9 @@ void main() {
       find.byKey(const ValueKey('corsair_solo_setup_opponent_deck')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mine (${red.leaderId}) • Your deck'));
+    await tester.ensureVisible(find.text('Mine').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mine').last);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('corsair_solo_setup_start_button')),

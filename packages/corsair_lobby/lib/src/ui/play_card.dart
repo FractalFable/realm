@@ -166,7 +166,11 @@ class const PlayHero({
                 if (deck == null)
                   notice
                 else
-                  LeaderLine(deck: deck, leader: leader, words: words),
+                  LeaderLine(
+                    leaderId: deck.leaderId,
+                    leader: leader,
+                    words: words,
+                  ),
                 const SizedBox(height: 6),
                 ...actions,
               ],
@@ -286,48 +290,6 @@ class const LeaderPicture({
     return leader == null
         ? fallback
         : art?.call(context, leader, fallback, alignment) ?? fallback;
-  }
-}
-
-/// The Leader of a deck with its number and its colors.
-class const LeaderLine({
-  /// The deck.
-  required final SavedDeckDto deck,
-
-  /// The Leader of [deck], if the cards are known.
-  required final CardDefinition? leader,
-
-  /// What the game calls its parts.
-  final GameWords words = const GameWords(),
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final leader = this.leader;
-    final colors = [
-      for (final color in CardColor.values)
-        if (leader?.colors.contains(color) ?? false) color,
-    ];
-    return Text.rich(
-      TextSpan(
-        style: context.texts.small,
-        children: [
-          for (final color in colors)
-            WidgetSpan(
-              alignment: .middle,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: CardColorDot(color: color),
-              ),
-            ),
-          TextSpan(
-            text: leader == null
-                ? '${words.leader} ${deck.leaderId}'
-                : '${leader.nameWithId} • ${cardColorsLabel(colors)}',
-          ),
-        ],
-      ),
-    );
   }
 }
 

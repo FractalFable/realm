@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
-import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
@@ -10,6 +9,8 @@ import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
+
+import 'leader_art.dart';
 
 /// What people play who have no deck of their own. A pack that somebody opened
 /// alone may have none for them, and then the table says so.
@@ -107,6 +108,7 @@ class _LobbyTabState extends State<LobbyTab> {
       context,
       catalog: catalog,
       ownDecks: [for (final saved in decks) _cardsOf(saved)],
+      art: leaderArtOf(catalog),
     );
     if (draft == null || !mounted) {
       return;
@@ -135,12 +137,7 @@ class _LobbyTabState extends State<LobbyTab> {
     final catalog = context.watch<TableCubit>().catalog;
 
     return CorsairLobbyScreen(
-      art: (_, card, fallback, alignment) => CorsairCardArt(
-        card: card,
-        catalog: catalog,
-        fallback: fallback,
-        alignment: alignment,
-      ),
+      art: leaderArtOf(catalog),
       availableDecks: availableDecks,
       catalog: catalog,
       access: switch (authState) {

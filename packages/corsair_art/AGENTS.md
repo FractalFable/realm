@@ -10,4 +10,5 @@
   - Text of a card is always an `EffectText`, and its trigger a `TriggerText` where all of it is shown, so that it looks as printed everywhere.
   - `DeckHighlighter` dims the cards of a deck that a number of it (`HighlightSource`) does not count. What it holds must match how that number counts, also for cards without a cost.
   - A treasure can be on any color and as small as text: keep both edges of `TreasurePicture`, the dark one and the light one.
+  - Wherever a player chooses a deck, it is `showDeckChoice`, so that the search and the filters are the same everywhere.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.

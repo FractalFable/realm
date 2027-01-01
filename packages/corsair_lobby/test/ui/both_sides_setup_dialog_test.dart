@@ -63,6 +63,8 @@ void main() {
     await tester.ensureVisible(_key('corsair_both_setup_$field'));
     await tester.tap(_key('corsair_both_setup_$field'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(option).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(option).last);
     await tester.pumpAndSettle();
   }
@@ -93,8 +95,8 @@ void main() {
         DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
       ],
     );
-    await choose(tester, 'first_deck', 'Mine (${red.leaderId}) • Your deck');
-    await choose(tester, 'second_deck', '${green.name} (${green.leaderId})');
+    await choose(tester, 'first_deck', 'Mine');
+    await choose(tester, 'second_deck', green.name);
     for (final (side, deck) in [('first', red), ('second', green)]) {
       expect(
         tester.widget<Text>(_key('corsair_both_setup_${side}_leader')).data,
@@ -111,11 +113,59 @@ void main() {
     tester,
   ) async {
     final answers = await open(tester, initialDeck: green);
-    await choose(tester, 'second_deck', '${green.name} (${green.leaderId})');
+    await choose(tester, 'second_deck', green.name);
     await start(tester);
     final (first, second) = answers.single!.names;
     expect(first, endsWith('#1'));
     expect(second, endsWith('#2'));
+  });
+
+  testWidgets('finds a deck by its Leader, and keeps the old one on Cancel', (
+    tester,
+  ) async {
+    final answers = await open(tester, initialDeck: red);
+    const field = 'corsair_both_setup_second_deck';
+    await tester.tap(_key(field));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('${field}_search'), green.leaderId);
+    await tester.pumpAndSettle();
+    expect(find.text(green.name), findsOneWidget);
+    expect(find.text(red.name), findsNothing);
+    await tester.tap(_key('${field}_picker_close'));
+    await tester.pumpAndSettle();
+    await start(tester);
+    expect(answers.single!.second.name, isNot(green.name));
+
+    await open(tester, initialDeck: red);
+    await tester.tap(_key(field));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('${field}_color_green'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(green.name));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(_key('corsair_both_setup_second_leader')).data,
+      catalog.require(green.leaderId).nameWithId,
+    );
+  });
+
+  testWidgets('the decks fit a small phone with large text', (tester) async {
+    await open(
+      tester,
+      ownDecks: [
+        DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
+      ],
+      size: const Size(320, 568),
+      textScale: 2,
+    );
+    final field = _key('corsair_both_setup_first_deck');
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(find.text('Your deck'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
   });
 
   testWidgets('one deck alone plays itself, and none cannot start', (

@@ -62,6 +62,8 @@ void main() {
 
   Future<void> pickBlue(WidgetTester tester) async {
     await tap(tester, 'corsair_decks_selector_strip');
+    await tester.ensureVisible(_key('corsair_decks_deck_chip_starter-blue'));
+    await tester.pumpAndSettle();
     await tap(tester, 'corsair_decks_deck_chip_starter-blue');
   }
 

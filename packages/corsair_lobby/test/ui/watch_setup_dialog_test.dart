@@ -63,6 +63,8 @@ void main() {
     await tester.ensureVisible(_key('corsair_watch_setup_$field'));
     await tester.tap(_key('corsair_watch_setup_$field'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(option).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(option).last);
     await tester.pumpAndSettle();
   }
@@ -93,9 +95,9 @@ void main() {
         DeckList(name: 'Mine', leaderId: red.leaderId, mainDeck: red.mainDeck),
       ],
     );
-    await choose(tester, 'first_deck', 'Mine (${red.leaderId}) • Your deck');
+    await choose(tester, 'first_deck', 'Mine');
     await choose(tester, 'first_style', 'Aggressive');
-    await choose(tester, 'second_deck', '${green.name} (${green.leaderId})');
+    await choose(tester, 'second_deck', green.name);
     await choose(tester, 'second_style', 'Careful');
     await choose(tester, 'second_difficulty', 'Novice');
     // Only the strongest has a style.
@@ -115,7 +117,7 @@ void main() {
     tester,
   ) async {
     final answers = await open(tester, initialDeck: green);
-    await choose(tester, 'second_deck', '${green.name} (${green.leaderId})');
+    await choose(tester, 'second_deck', green.name);
     await start(tester);
     final (first, second) = answers.single!.names;
     expect(first, endsWith('#1'));
