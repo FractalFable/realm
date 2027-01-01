@@ -1,7 +1,7 @@
 part of '../corsair_app.dart';
 
 /// What each address shows, and what its pages ask of the app.
-mixin _AppRoutes on _AppSession, _AppModes {
+mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
   @override
   late final GoRouter _router = GoRouter(
     initialLocation: widget.initialLocation,
@@ -54,6 +54,7 @@ mixin _AppRoutes on _AppSession, _AppModes {
               onReviewMatch: (match) =>
                   _router.go(CorsairRoutes.replay, extra: match),
               onOpenResults: () => _router.go(CorsairRoutes.results),
+              onTrain: () => _router.go(CorsairRoutes.training),
               onOpenTournaments: () => _router.go(CorsairRoutes.tournaments),
               onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
               onOpenSignIn: () => _router.go(CorsairRoutes.auth),
@@ -89,10 +90,15 @@ mixin _AppRoutes on _AppSession, _AppModes {
                         catalog: _activeCatalog,
                         art: leaderArtOf(_activeCatalog),
                         onBack: () => _router.go(CorsairRoutes.lobby),
+                        onTrain: () => _router.go(CorsairRoutes.training),
                       ),
                     ),
                   ),
                 ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.training,
+            builder: (context, _) => _trainingPage(context),
           ),
           GoRoute(
             path: CorsairRoutes.learn,
@@ -403,6 +409,14 @@ mixin _AppRoutes on _AppSession, _AppModes {
         ),
       ),
       GoRoute(
+        path: CorsairRoutes.trainingMoment,
+        // Nobody knows which one it was after a reload.
+        redirect: (_, state) =>
+            state.extra is Practice ? null : CorsairRoutes.training,
+        builder: (context, state) =>
+            _practicePage(context, state.extra! as Practice),
+      ),
+      GoRoute(
         path: CorsairRoutes.matchPattern,
         builder: (context, state) {
           final matchId = state.pathParameters['matchId'] ?? '';
@@ -584,8 +598,5 @@ mixin _AppRoutes on _AppSession, _AppModes {
 
   Widget _withNotice(Widget table) => TableWithTournamentNotice(child: table);
 
-  void _exitTable({String? to}) {
-    unawaited(_tableCubit.reset());
-    _router.go(to ?? CorsairRoutes.lobby);
-  }
+  void _exitTable({String? to}) => _leaveTable(to ?? CorsairRoutes.lobby);
 }

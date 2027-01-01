@@ -41,7 +41,6 @@ class const FindingsStore(final AppStorage _storage) {
   );
 
   /// Notes that the player has found something as good as the bot at [moment].
-  // realm-allow-unused: training at the table uses it, in the next PR.
   void solve(Moment moment) {
     final all = load();
     final id = moment.match.id;

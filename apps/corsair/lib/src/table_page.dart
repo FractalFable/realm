@@ -87,6 +87,14 @@ final class ReplayLaunch extends TableLaunch {
   final MatchRecord? played;
 }
 
+/// A try from a step of a match that this device has kept.
+final class TryLaunch extends TableLaunch {
+  const TryLaunch({required this.match, required this.step});
+
+  final MatchRecord match;
+  final int step;
+}
+
 /// A match of two bots.
 final class WatchLaunch extends TableLaunch {
   const WatchLaunch(this.setup);
@@ -204,6 +212,11 @@ class _TablePageState extends State<TablePage> {
       BothSidesLaunch(setup: final b, seed: final seedB),
     ) =>
       !identical(a, b) || seedA != seedB,
+    (
+      TryLaunch(match: final a, step: final stepA),
+      TryLaunch(match: final b, step: final stepB),
+    ) =>
+      a.id != b.id || stepA != stepB,
     (WatchLaunch(setup: final a), WatchLaunch(setup: final b)) => !identical(
       a,
       b,
@@ -345,6 +358,8 @@ class _TablePageState extends State<TablePage> {
         if (matchId.trim().isNotEmpty) {
           unawaited(table.joinOnlineMatch(matchId: matchId));
         }
+      case TryLaunch(:final match, :final step):
+        unawaited(table.tryPlayedMatch(match, step));
       case ReplayLaunch(:final replay, :final played):
         if (replay != null) {
           unawaited(

@@ -244,6 +244,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Match review**: shows where another move was clearly better, and the chance to win. (2026-12-28)
 - **Play from here**: go on from any shown moment, against the bot or with both sides. (2026-12-28)
 - **Go to a checkpoint**: jump to your marks in a replay. (2026-12-28)
+- **Your Weak Spots**: a tile in the lobby and a button in Win Rates. The bot looks at your last matches against it and shows which kinds of moves and which Leaders cost you the most, and says what can still be luck. Tap one to see only its moments. (2027-01-01)
+- **Start Training**: plays those moments again, one after the other. After your first move, the bar above the table says how it compares with what you did in the match. **Show Idea** tells what the bot would do, and **Try Again** goes back. Solved moments get a check mark. (2027-01-01)
 - **Win Rates**: how often you win with each deck, against bot or people, going first or second, with the picture and the colors of each Leader. Green is more than half, and a striped bar means fewer than 10 matches. (2027-01-01)
 
 ## Online

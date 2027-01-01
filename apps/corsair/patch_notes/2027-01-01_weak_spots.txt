@@ -1,0 +1,2 @@
+New: Your Weak Spots, in the lobby and under Win Rates, shows which moves and matchups cost you the most in your matches against the bot.
+New: Start Training opens those moments again. Find a better move, and the bot says how it compares with what you did.

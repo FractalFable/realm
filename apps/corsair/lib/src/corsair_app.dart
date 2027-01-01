@@ -17,9 +17,11 @@ import 'package:corsair_meta/corsair_meta.dart';
 import 'package:corsair_music/corsair_music.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
+import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_tournaments/corsair_tournaments.dart';
+import 'package:corsair_training/corsair_training.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -40,6 +42,7 @@ import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
     if (dart.library.js_interop) 'page_exit/ask_before_page_exit_web.dart';
+import 'practice_page.dart';
 import 'routes.dart';
 import 'settings_page.dart';
 import 'shared_match.dart';
@@ -66,6 +69,7 @@ export 'routes.dart' show CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 part 'app/app_modes.dart';
 part 'app/app_routes.dart';
 part 'app/app_session.dart';
+part 'app/app_training.dart';
 
 /// Root Flutter shell for the Corsair online card battle simulator.
 ///
@@ -94,7 +98,8 @@ class CorsairApp extends StatefulWidget {
   State<CorsairApp> createState() => _CorsairAppState();
 }
 
-class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
+class _CorsairAppState extends _AppSession
+    with _AppModes, _AppTraining, _AppRoutes {
   /// The last one that turned out to be no different from [_activeCatalog].
   CardCatalog? _sameCatalog;
 

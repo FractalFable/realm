@@ -29,6 +29,7 @@ dependencies:
   corsair_scan: ^0.1.0
   corsair_table: ^0.1.0
   corsair_tournaments: ^0.1.0
+  corsair_training: ^0.1.0
   corsair_voyage: ^0.1.0
   flutter:
     sdk: flutter

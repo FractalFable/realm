@@ -15,6 +15,7 @@ import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_tournaments/corsair_tournaments.dart';
+import 'package:corsair_training/corsair_training.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
@@ -581,6 +582,7 @@ final class const OfflineFallbackAuthRepository({
   final List<LocalMatchStore> modeMatches = const [],
   final MatchLogStore? matchLogs,
   final ReplayFlagStore? replayFlags,
+  final FindingsStore? findings,
   final CorsairSessionStatus? sessionStatus,
   final SyncedCardListRepository? cardLists,
   final VoidCallback? onSignedOut,
@@ -605,6 +607,7 @@ final class const OfflineFallbackAuthRepository({
          ],
          matchLogs: MatchLogStore(storage),
          replayFlags: ReplayFlagStore(storage),
+         findings: FindingsStore(storage),
          sessionStatus: sessionStatus,
          cardLists: cardLists,
          onSignedOut: onSignedOut,
@@ -618,6 +621,7 @@ final class const OfflineFallbackAuthRepository({
     }
     matchLogs?.forgetAll();
     replayFlags?.forgetAll();
+    findings?.forgetAll();
     cardLists?.forgetAccount();
   }
 
