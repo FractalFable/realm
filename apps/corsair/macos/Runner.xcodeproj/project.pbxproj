@@ -29,6 +29,7 @@
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		C05A12100000000000000001 /* PicturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05A12000000000000000001 /* PicturePicker.swift */; };
 		C05A12100000000000000002 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05A12000000000000000002 /* SoundPlayer.swift */; };
+		C05A12100000000000000009 /* MusicPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05A12000000000000000009 /* MusicPlayer.swift */; };
 		C05A12100000000000000003 /* WindowControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05A12000000000000000003 /* WindowControls.swift */; };
 /* End PBXBuildFile section */
 
@@ -73,6 +74,7 @@
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		C05A12000000000000000001 /* PicturePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicturePicker.swift; sourceTree = "<group>"; };
 		C05A12000000000000000002 /* SoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPlayer.swift; sourceTree = "<group>"; };
+		C05A12000000000000000009 /* MusicPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlayer.swift; sourceTree = "<group>"; };
 		C05A12000000000000000003 /* WindowControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowControls.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -147,6 +149,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				C05A12000000000000000003 /* WindowControls.swift */,
 				C05A12000000000000000002 /* SoundPlayer.swift */,
+				C05A12000000000000000009 /* MusicPlayer.swift */,
 				C05A12000000000000000001 /* PicturePicker.swift */,
 				33CC11242044D66E0003C045 /* Resources */,
 				33BA886A226E78AF003329D5 /* Configs */,
@@ -292,6 +295,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				C05A12100000000000000003 /* WindowControls.swift in Sources */,
 				C05A12100000000000000002 /* SoundPlayer.swift in Sources */,
+				C05A12100000000000000009 /* MusicPlayer.swift in Sources */,
 				C05A12100000000000000001 /* PicturePicker.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,

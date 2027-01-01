@@ -7,16 +7,30 @@ import 'music_files.dart';
 import 'music_output.dart';
 import 'music_track.dart';
 
-/// The music of [app] in the app for Windows. Outside of it and of browsers,
-/// nothing can play it yet.
+/// The music of [app] in the apps for Windows and macOS. Outside of them and of
+/// browsers, nothing can play it yet.
 (MusicFiles, MusicOutput)? openMusic(String app) =>
     switch (Platform.environment) {
       {'APPDATA': final folder} when Platform.isWindows => (
         FolderMusicFiles(Directory('$folder\\Realm\\$app-music')),
         DeviceMusicOutput(),
       ),
+      {'HOME': final home} when Platform.isMacOS => (
+        FolderMusicFiles(
+          Directory('$home/Library/Application Support/Realm/$app-music'),
+        ),
+        DeviceMusicOutput(),
+      ),
       _ => null,
     };
+
+/// Where Flutter puts what comes with the app.
+String get _assets {
+  final program = File(Platform.resolvedExecutable).parent;
+  return Platform.isMacOS
+      ? '${program.parent.path}/Frameworks/App.framework/Resources/flutter_assets'
+      : '${program.path}/data/flutter_assets';
+}
 
 /// The files in [_folder], where the player puts them.
 class FolderMusicFiles(final Directory _folder) implements MusicFiles {
@@ -39,11 +53,9 @@ class FolderMusicFiles(final Directory _folder) implements MusicFiles {
 
   @override
   Future<String?> open(MusicTrack track) async {
-    // Flutter puts what comes with the app beside the program.
     final path = track.isOwn
         ? '${_folder.path}/${track.file}'
-        : '${File(Platform.resolvedExecutable).parent.path}/data/'
-              'flutter_assets/packages/corsair_music/music/${track.file}';
+        : '$_assets/packages/corsair_music/music/${track.file}';
     final file = File(path);
     if (!file.existsSync()) return null;
     return Platform.isWindows ? path.replaceAll('/', r'\') : path;
@@ -58,6 +70,8 @@ class FolderMusicFiles(final Directory _folder) implements MusicFiles {
       await _folder.create(recursive: true);
       if (Platform.isWindows) {
         await Process.start('explorer.exe', [_folder.path]);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [_folder.path]);
       }
     } on IOException {
       // The page says where it is.
@@ -69,7 +83,8 @@ class FolderMusicFiles(final Directory _folder) implements MusicFiles {
   Future<void> remove(String file) async {}
 }
 
-/// Plays songs with `windows/runner/music_player.cpp` of the app.
+/// Plays songs with `windows/runner/music_player.cpp` or
+/// `macos/Runner/MusicPlayer.swift` of the app.
 class DeviceMusicOutput implements MusicOutput {
   /// The way to that player.
   static const channel = MethodChannel('corsair/music');
