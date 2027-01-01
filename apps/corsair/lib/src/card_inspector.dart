@@ -30,8 +30,8 @@ class const AppCardInspector(final CardCatalog catalog)
       _Sentence(parts, words: catalog.words, style: style);
 }
 
-/// Shows all of [card] on a tap. Unlike a button, it leaves the text in [child]
-/// to be selected and copied.
+/// Shows all of [card] on a tap. Unlike on a button, a drag still selects the
+/// text in [child]. A double click opens the card, too.
 class const _Opens(
   final CardDefinition card, {
   required final CardCatalog catalog,
