@@ -21,6 +21,7 @@ class RealmSelect<T> extends StatefulWidget {
     this.helper,
     this.error,
     this.validator,
+    this.choose,
   });
 
   /// What is chosen, or `null` for nothing yet. The field shows a new choice
@@ -49,6 +50,11 @@ class RealmSelect<T> extends StatefulWidget {
   /// Returns what is wrong with the choice, or `null` if it is good.
   // ignore: unsafe_variance, as in every control that has a choice
   final FormFieldValidator<T>? validator;
+
+  /// Lets people choose in another way than from a menu, such as in a dialog
+  /// with a search. Returns `null` if they pick nothing. [options] then only say
+  /// how the field shows [value].
+  final Future<T?> Function()? choose;
 
   @override
   State<RealmSelect<T>> createState() => _RealmSelectState<T>();
@@ -85,16 +91,23 @@ class _RealmSelectState<T> extends State<RealmSelect<T>> {
   }
 
   Future<void> _open(BuildContext context) async {
+    if (widget.choose case final choose?) {
+      final choice = await choose();
+      if (choice != null && mounted) _take(choice);
+      return;
+    }
     final choice = await showRealmMenu(
       context: context,
       options: widget.options,
       selected: widget.value,
       fillsWidth: true,
     );
-    if (choice != null && mounted) {
-      _formKey.currentState?.didChange(choice.value);
-      widget.onChanged?.call(choice.value);
-    }
+    if (choice != null && mounted) _take(choice.value);
+  }
+
+  void _take(T choice) {
+    _formKey.currentState?.didChange(choice);
+    widget.onChanged?.call(choice);
   }
 
   @override

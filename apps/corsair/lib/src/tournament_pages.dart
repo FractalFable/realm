@@ -1,4 +1,3 @@
-import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -10,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'leader_art.dart';
 import 'routes.dart';
 
 /// What the tournaments need to hear from the live connection of [lobby].
@@ -68,12 +68,7 @@ Future<String?> _pickDeck(BuildContext context) async {
     context,
     decks: decks,
     catalog: catalog,
-    art: (_, card, fallback, alignment) => CorsairCardArt(
-      card: card,
-      catalog: catalog,
-      fallback: fallback,
-      alignment: alignment,
-    ),
+    art: leaderArtOf(catalog),
   );
   return deck?.id;
 }

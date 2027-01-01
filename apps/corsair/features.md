@@ -209,7 +209,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Formats**: choose a format and see if the deck is legal in it. (2026-12-25)
 - **New Deck**: start empty with a Leader, from a picture, or let the bot build one for a random or chosen Leader. (2026-12-31)
 - **More deck actions**: Rename, Clone, Delete, and the tools below. (2026-12-25)
-- **Choose your deck**: **Change Deck** in the lobby, or a tournament, lists your decks; search them by name, Leader, or card number, and tap one or two colors to see only decks with them. (2027-01-01)
+- **Find a deck**: wherever you choose a deck (**Change Deck**, a tournament, Solo Setup, Play Both Sides, Watch Bots, and the deck builder), search by name, Leader, or card number, and tap one or two colors to see only decks with them. (2027-01-01)
 - **Unsaved changes**: the app asks before they get lost. (2026-12-26)
 - **Statistics**: cost curve, colors, types, counters, and triggers. (2026-12-25)
 - **Test Hand**: draw sample opening hands. (2026-12-25)

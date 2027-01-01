@@ -275,37 +275,32 @@ class _DeckPicker extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final cubit = context.read<DeckBuilderCubit>();
     final format = state.selectedFormat(catalog);
-    final choice = await showRealmMenu<SavedDeckDto?>(
-      context: context,
-      fillsWidth: true,
-      selected: state.activeSavedDeck,
-      options: [
-        if (state.activeSavedDeck == null)
-          RealmOption(value: null, child: Text('$_name (Draft)')),
+    final choice = await showDeckChoice(
+      context,
+      name: 'corsair_decks_deck_chip',
+      title: 'Open a Deck',
+      decks: [
         for (final deck in state.decks)
-          RealmOption(
+          DeckChoice(
             value: deck,
-            key: ValueKey('corsair_decks_deck_chip_${deck.id}'),
-            identifier: 'corsair_decks_deck_chip_${deck.id}',
-            child: _DeckOption(
-              name: deck.name,
-              leader: catalog[deck.leaderId],
-              art: art,
+            id: deck.id,
+            name: deck.name,
+            leaderId: deck.leaderId,
+            mark: _LegalMark(
               isLegal: validateDeck(
-                DeckList(
-                  name: deck.name,
-                  leaderId: deck.leaderId,
-                  mainDeck: deck.mainDeck,
-                ),
+                deck.toDeckList(),
                 catalog,
                 format: format,
               ).isEmpty,
             ),
           ),
       ],
+      catalog: catalog,
+      picture: (context, leader) => _LeaderThumbnail(leader: leader, art: art),
+      selected: state.activeSavedDeck,
     );
     // The open deck again is no new choice, and keeps its changes.
-    if (choice?.value case final deck? when deck.id != state.activeDeckId) {
+    if (choice case final deck? when deck.id != state.activeDeckId) {
       if (context.mounted && await confirmLeavingDeck(context)) {
         cubit.selectDeck(deck);
       }
@@ -398,32 +393,13 @@ class _DeckPicker extends StatelessWidget {
   }
 }
 
-class _DeckOption extends StatelessWidget {
-  const _DeckOption({
-    required this.name,
-    required this.isLegal,
-    required this.leader,
-    required this.art,
-  });
-
-  final String name;
-  final bool isLegal;
-  final CardDefinition? leader;
-  final DeckArtBuilder? art;
-
+class const _LegalMark({required final bool isLegal}) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: 8,
-    children: [
-      _LeaderThumbnail(leader: leader, art: art),
-      Expanded(child: Text(name)),
-      Icon(
-        isLegal ? RealmIcons.checkCircle : RealmIcons.warningCircle,
-        size: 16,
-        color: isLegal ? context.colors.brand : context.colors.danger,
-        semanticLabel: isLegal ? 'Legal' : 'Illegal',
-      ),
-    ],
+  Widget build(BuildContext context) => Icon(
+    isLegal ? RealmIcons.checkCircle : RealmIcons.warningCircle,
+    size: 20,
+    color: isLegal ? context.colors.brand : context.colors.danger,
+    semanticLabel: isLegal ? 'Legal' : 'Illegal',
   );
 }
 
@@ -444,19 +420,11 @@ class _LeaderThumbnail extends StatelessWidget {
       },
     );
     return ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: Leaf.small,
-        child: SizedBox(
-          width: 56,
-          height: 40,
-          child: switch (leader) {
-            final leader? =>
-              art?.call(context, leader, color, const Alignment(0, -0.72)) ??
-                  color,
-            null => color,
-          },
-        ),
-      ),
+      child: switch (leader) {
+        final leader? =>
+          art?.call(context, leader, color, const Alignment(0, -0.8)) ?? color,
+        null => color,
+      },
     );
   }
 }

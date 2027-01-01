@@ -156,6 +156,39 @@ void main() {
     expect(find.text('Harbor Watch'), findsOneWidget);
   });
 
+  for (final (size, scale) in const [
+    (Size(320, 568), 1.0),
+    (Size(667, 375), 2.0),
+    (Size(1920, 1080), 1.0),
+  ]) {
+    testWidgets('searches the decks at $size with text x$scale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpBuilder(tester, size: size);
+      await tester.tap(_key('corsair_decks_selector_strip'));
+      await tester.pumpAndSettle();
+      final dialog = _key('corsair_decks_deck_chip_picker');
+      final before = tester.getSize(dialog);
+      final search = _key('corsair_decks_deck_chip_search');
+      await tester.ensureVisible(search);
+      await tester.enterText(search, buildStarterDeck(.blue).leaderId);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(dialog), before);
+      expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+      expect(_key('corsair_decks_deck_chip_starter-red'), findsNothing);
+      final blue = _key('corsair_decks_deck_chip_starter-blue');
+      await tester.ensureVisible(blue);
+      await tester.pumpAndSettle();
+      await tester.tap(blue);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.text(buildStarterDeck(.blue).name), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('keeps the changes when the open deck is picked again', (
     tester,
   ) async {
@@ -164,11 +197,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_decks_selector_strip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(_key('corsair_decks_deck_chip_starter-red'));
+    await tester.pumpAndSettle();
     await tester.tap(_key('corsair_decks_deck_chip_starter-red'));
     await tester.pumpAndSettle();
     expect(find.text('49/50 · Not saved'), findsOneWidget);
 
     await tester.tap(_key('corsair_decks_selector_strip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(_key('corsair_decks_deck_chip_starter-blue'));
     await tester.pumpAndSettle();
     await tester.tap(_key('corsair_decks_deck_chip_starter-blue'));
     await tester.pumpAndSettle();

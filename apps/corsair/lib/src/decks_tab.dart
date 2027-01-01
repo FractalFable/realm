@@ -9,6 +9,8 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_scan/corsair_scan.dart';
 import 'package:flutter/widgets.dart';
 
+import 'leader_art.dart';
+
 /// The deck builder, with what it needs from other features.
 class DecksTab extends StatelessWidget {
   const DecksTab({
@@ -36,12 +38,7 @@ class DecksTab extends StatelessWidget {
       'corsair_decks_${catalog.manifest.packId}_${catalog.manifest.version}',
     ),
     catalog: catalog,
-    art: (_, card, fallback, alignment) => CorsairCardArt(
-      card: card,
-      catalog: catalog,
-      fallback: fallback,
-      alignment: alignment,
-    ),
+    art: leaderArtOf(catalog),
     onPlaySolo: onPlaySolo,
     onSelectForOnline: onSelectForOnline,
     onGetHelp: onGetHelp,

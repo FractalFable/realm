@@ -33,6 +33,7 @@ import 'cards.dart';
 import 'catalog_actions.dart';
 import 'corsair_shell.dart';
 import 'decks_tab.dart';
+import 'leader_art.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'

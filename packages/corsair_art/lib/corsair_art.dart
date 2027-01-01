@@ -10,6 +10,7 @@ export 'src/open_picture.dart';
 export 'src/shape_painting.dart';
 export 'src/treasure_picture.dart';
 export 'src/widgets/counter_counts.dart';
+export 'src/widgets/deck_choice.dart';
 export 'src/widgets/drawn_card.dart';
 export 'src/widgets/named.dart';
 export 'src/widgets/run_parts.dart';

@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'deck_picker_dialog.dart';
+import 'play_card.dart';
+
 /// User choices collected by [showSoloSetupDialog].
 @immutable
 class const SoloSetupDraft({
@@ -214,6 +217,7 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
   List<DeckList> ownDecks = const [],
   DeckList? initialOpponentDeck,
   BotDifficulty initialDifficulty = .planning,
+  LobbyArtBuilder? art,
 }) => showRealmDialog<SoloSetupDraft>(
   context: context,
   builder: (_) => _SoloSetupDialog(
@@ -221,6 +225,7 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
     ownDecks: ownDecks,
     initialOpponentDeck: initialOpponentDeck,
     initialDifficulty: initialDifficulty,
+    art: art,
   ),
 );
 
@@ -230,12 +235,14 @@ class _SoloSetupDialog extends StatefulWidget {
     this.ownDecks = const [],
     this.initialOpponentDeck,
     this.initialDifficulty = .planning,
+    this.art,
   });
 
   final CardCatalog? catalog;
   final List<DeckList> ownDecks;
   final DeckList? initialOpponentDeck;
   final BotDifficulty initialDifficulty;
+  final LobbyArtBuilder? art;
 
   @override
   State<_SoloSetupDialog> createState() => _SoloSetupDialogState();
@@ -367,21 +374,15 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
               style: texts.body.copyWith(color: colors.danger),
             )
           else ...[
-            Semantics(
-              identifier: 'corsair_solo_setup_opponent_deck',
-              child: RealmSelect(
-                key: const ValueKey('corsair_solo_setup_opponent_deck'),
-                label: 'Opponent Deck',
-                value: selectedDeck,
-                options: [
-                  for (final deck in _opponentDecks)
-                    RealmOption(
-                      value: deck,
-                      child: Text(soloDeckLabel(deck, widget.ownDecks)),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _selectedDeck = value),
-              ),
+            SetupDeckField(
+              name: 'corsair_solo_setup_opponent_deck',
+              label: 'Opponent Deck',
+              deck: selectedDeck,
+              decks: _opponentDecks,
+              ownDecks: widget.ownDecks,
+              catalog: _previewCatalog,
+              art: widget.art,
+              onChanged: (deck) => setState(() => _selectedDeck = deck),
             ),
             _OpponentDeckPreview(
               words: _previewCatalog.words,
