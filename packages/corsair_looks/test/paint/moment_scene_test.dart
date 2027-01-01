@@ -124,13 +124,6 @@ void main() {
         var (splats, words) = (0, 0);
         final end = scene(moment, style).duration.inMilliseconds;
         for (var time = 0; time <= end; time += 10) {
-          // The cut goes through the cards.
-          if (moment == .knockOut &&
-              style == .comic &&
-              time > 60 &&
-              time < 400) {
-            continue;
-          }
           final canvas = TestRecordingCanvas();
           final order = <String>[];
           void note(Canvas canvas, double width) =>
@@ -179,7 +172,13 @@ void main() {
                       style != .quiet &&
                       (invocation.positionalArguments[1] as Paint).style ==
                           .fill:
-                order.add('splat');
+                final path = invocation.positionalArguments[0] as Path;
+                // The cut goes through the card, and the lines over the boards.
+                final isCut =
+                    moment == .knockOut &&
+                    style == .comic &&
+                    path.getBounds().longestSide < 400;
+                order.add(isCut ? 'cut' : 'splat');
             }
           }
           final reason = '$moment $style $isOut at $time ms: $order';
