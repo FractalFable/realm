@@ -49,7 +49,7 @@ void main() {
       opponent: blue,
       seed: 0xFFFFFFFF,
       difficulty: .planning,
-      effort: const PlanningEffort(guesses: 1, moves: 3),
+      effort: const PlanningEffort(guesses: 1, moves: 3, answer: .25),
     );
     final copy = MatchPair.fromJson(
       (jsonDecode(jsonEncode(pair)) as Map).cast(),

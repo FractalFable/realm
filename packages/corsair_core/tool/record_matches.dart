@@ -485,6 +485,11 @@ List<Object?> _cards(List<CardInstance> cards) => [
   for (final card in cards) card.toJson(),
 ];
 
+/// What a search tells the screen so that a person can take several cards at
+/// once. It follows from the search and the table, and bots take one by one, so
+/// Rust does not have it.
+const _onlyForTheTable = {'takesSeveral', 'differentNames', 'room', 'toLife'};
+
 /// Everything in [state] that the rules go by, also what `toJson` of its parts
 /// leaves out for the players. Only the log is left out, and on which spot each
 /// Character lies, which is only for the eye.
@@ -518,7 +523,8 @@ Map<String, Object?> dumpState(GameState state) => {
   'pendingPrompt': switch (state.pendingPrompt) {
     null => null,
     final prompt => {
-      ...prompt.toJson(),
+      for (final MapEntry(:key, :value) in prompt.toJson().entries)
+        if (!_onlyForTheTable.contains(key)) key: value,
       ...switch (prompt) {
         SelectTargetsPrompt(:final remainingEffects) => {
           'remainingEffects': _steps(remainingEffects),

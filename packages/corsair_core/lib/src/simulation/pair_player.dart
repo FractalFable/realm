@@ -43,6 +43,7 @@ class const MatchPair({
     effort: PlanningEffort(
       guesses: json['guesses']! as int,
       moves: json['moves']! as int,
+      answer: (json['answer']! as num).toDouble(),
     ),
     isSingle: json['isSingle']! as bool,
   );
@@ -55,6 +56,7 @@ class const MatchPair({
     'opponentDifficulty': ?opponentDifficulty?.name,
     'guesses': effort.guesses,
     'moves': effort.moves,
+    'answer': effort.answer,
     'isSingle': isSingle,
   };
 

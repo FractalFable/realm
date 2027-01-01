@@ -212,7 +212,7 @@ impl Engine<'_> {
                         revealed.extend(board.trash.iter().filter(|card| fits(card)).cloned());
                     }
                     if revealed.is_empty() {
-                        continue;
+                        resolve!(with_rest(search.if_none.clone()));
                     }
                     let fits = |card: &Card| next.matches_filter(controller, card, &search.filter, self.catalog, source);
                     let eligible = revealed

@@ -308,6 +308,8 @@ pub struct SearchTopDeck {
     pub rested: bool,
     pub reveal: bool,
     pub or_trash: bool,
+    /// What follows if the player takes none of them.
+    pub if_none: Vec<Step>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -544,6 +546,7 @@ impl Step {
                 rested: opt_bool(json, "rested"),
                 reveal: opt_bool(json, "reveal"),
                 or_trash: opt_bool(json, "orTrash"),
+                if_none: steps_from(json, "ifNone"),
             }),
             "revealTopLife" => Step::RevealTopDeck {
                 filter: TargetFilter::req(json, "filter"),
@@ -914,6 +917,9 @@ impl Step {
                 flag!("rested", step.rested);
                 flag!("reveal", step.reveal);
                 flag!("orTrash", step.or_trash);
+                if !step.if_none.is_empty() {
+                    put!("ifNone", steps_json(&step.if_none));
+                }
             }
             Step::RevealTopDeck { filter, effects, to, life, .. } => {
                 put!("kind", if *life { "revealTopLife" } else { "revealTopDeck" });

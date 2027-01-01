@@ -63,9 +63,11 @@ class const ThreadQuestion({
 /// that it was asked about last.
 class ThreadThinker(final CardCatalog catalog) {
   /// How long the bot thinks about one decision, while the app goes on. With a
-  /// trained network, 18 guesses won 54.8% ±2.7 of 640 matches against 6. They
-  /// take three times as long: 0.2 seconds on average in Chrome, and 1.4 at most.
-  static const botEffort = PlanningEffort(guesses: 18);
+  /// trained network, 18 guesses won 54.8% ±2.7 of 640 matches against 6, and
+  /// with the turn after this one 54.1% ±1.7 of 1,600 more against 18
+  /// without it. A decision takes 0.4 seconds on average in Chrome, without
+  /// that turn 0.2.
+  static const botEffort = PlanningEffort(guesses: 18, answer: .3);
 
   late final _coach = MatchCoach(catalog);
   late final _bot = MatchBot(catalog, effort: botEffort);
