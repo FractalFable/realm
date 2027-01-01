@@ -9,5 +9,5 @@
   - What the player adds stays on the device: it is never sent anywhere, and no file in their folder is changed or deleted.
   - A song opens late, fails, or ends while another one is chosen: whatever comes from the one before does not count (`MusicPlayer._round`, one audio element or engine per song). Test each new way to change the song for that.
   - A browser is silent until the first touch; `isPlaying` says what the player wants, not what is heard.
-  - Without `openMusic` for a system (now everything but browsers and Windows), there is no player, and the app shows no control for it.
+  - Without `openMusic` for a system (now everything but browsers, Windows, and macOS), there is no player, and the app shows no control for it.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.

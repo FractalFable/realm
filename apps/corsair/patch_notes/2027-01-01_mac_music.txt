@@ -1,0 +1,1 @@
+New: music in the Mac app. It plays the songs in your own folder, which the music window opens.
