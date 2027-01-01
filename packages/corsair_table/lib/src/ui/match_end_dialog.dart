@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,7 +12,6 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../sound/table_sound.dart';
-import 'banner_letters.dart';
 import 'checkpoint_dialog.dart';
 
 /// Tells the player that the match of [active] has just ended, a moment after

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -281,24 +282,20 @@ Future<void> showCoachDialog(
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_coach_off',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_coach_off'),
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              if (coach.isOn && !coach.isClosed) coach.toggle();
-            },
-            child: const Text('Turn Off'),
-          ),
+        NamedButton(
+          name: 'corsair_coach_off',
+          kind: RealmButton.quiet,
+          onPressed: () {
+            Navigator.of(dialogContext).pop();
+            if (coach.isOn && !coach.isClosed) coach.toggle();
+          },
+          label: 'Turn Off',
         ),
-        Semantics(
-          identifier: 'corsair_coach_close',
-          child: RealmButton(
-            key: const ValueKey('corsair_coach_close'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_coach_close',
+          kind: RealmButton.new,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          label: 'Close',
         ),
       ],
     );

@@ -1,7 +1,7 @@
 # packages/corsair_review
 
 - **Purpose**: Review of a finished Corsair match: where the chances to win dropped, and what the bot would have played instead. Also runs the threads on which the coach and the bot of a match think.
-- **Allowed deps**: `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`.
+- **Allowed deps**: `corsair_art`, `corsair_core`, `flutter_bloc`, `meta`, `realm_ui`, `realm_web_worker`.
 - **Public API**: `lib/corsair_review.dart`.
 - **Commands**: `./scripts/check.sh --quiet packages/corsair_review`.
 - **Invariants**:

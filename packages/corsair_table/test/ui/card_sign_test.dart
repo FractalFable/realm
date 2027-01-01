@@ -1,9 +1,8 @@
 import 'dart:convert';
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/ui/card_sign.dart';
-import 'package:corsair_table/src/ui/counter_mark.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

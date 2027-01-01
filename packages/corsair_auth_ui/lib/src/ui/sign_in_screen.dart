@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -389,24 +390,19 @@ class _CorsairSignInScreenState extends State<CorsairSignInScreen> {
                       'password. Your decks and results stay.',
                 )
               else
-                Semantics(
-                  identifier: 'corsair_auth_forgot_button',
-                  child: RealmButton.quiet(
-                    key: const ValueKey('corsair_auth_forgot_button'),
-                    onPressed: () => setState(() => _hasForgotten = true),
-                    child: const Text('Forgot your password?'),
-                  ),
+                NamedButton(
+                  name: 'corsair_auth_forgot_button',
+                  kind: RealmButton.quiet,
+                  onPressed: () => setState(() => _hasForgotten = true),
+                  label: 'Forgot your password?',
                 ),
             if (widget.onContinueSolo case final onContinueSolo?) ...[
               const RealmDivider(),
-              Semantics(
-                identifier: 'corsair_auth_solo_button',
-                child: RealmButton.outline(
-                  key: const ValueKey('corsair_auth_solo_button'),
-                  onPressed: isBusy ? null : onContinueSolo,
-                  icon: const Icon(RealmIcons.lightning),
-                  child: const Text('Play Solo Offline'),
-                ),
+              NamedButton(
+                name: 'corsair_auth_solo_button',
+                onPressed: isBusy ? null : onContinueSolo,
+                icon: RealmIcons.lightning,
+                label: 'Play Solo Offline',
               ),
             ],
           ],

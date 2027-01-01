@@ -8,6 +8,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';

@@ -1,6 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 
-import '../look/moment_look.dart';
 import '../table_changes.dart';
 
 /// A card to which something happened in a [TableMoment].

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -445,21 +446,17 @@ class _ImportPackDialogState extends State<_ImportPackDialog> {
       ),
     ),
     actions: [
-      Semantics(
-        identifier: 'corsair_catalog_import_cancel',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_catalog_import_cancel'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
+      NamedButton(
+        name: 'corsair_catalog_import_cancel',
+        kind: RealmButton.quiet,
+        onPressed: () => Navigator.of(context).pop(),
+        label: 'Cancel',
       ),
-      Semantics(
-        identifier: 'corsair_catalog_import_confirm',
-        child: RealmButton(
-          key: const ValueKey('corsair_catalog_import_confirm'),
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Import Pack'),
-        ),
+      NamedButton(
+        name: 'corsair_catalog_import_confirm',
+        kind: RealmButton.new,
+        onPressed: () => Navigator.of(context).pop(_controller.text),
+        label: 'Import Pack',
       ),
     ],
   );

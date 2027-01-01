@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/widgets.dart';
@@ -88,21 +89,17 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
           '${activeMatch.opponentHandle} wins.',
         ),
         actions: [
-          Semantics(
-            identifier: 'corsair_close_match_cancel',
-            child: RealmButton.quiet(
-              key: const ValueKey('corsair_close_match_cancel'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep It'),
-            ),
+          NamedButton(
+            name: 'corsair_close_match_cancel',
+            kind: RealmButton.quiet,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            label: 'Keep It',
           ),
-          Semantics(
-            identifier: 'corsair_close_match_confirm',
-            child: RealmButton(
-              key: const ValueKey('corsair_close_match_confirm'),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Give Up and Close'),
-            ),
+          NamedButton(
+            name: 'corsair_close_match_confirm',
+            kind: RealmButton.new,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            label: 'Give Up and Close',
           ),
         ],
       ),
@@ -187,22 +184,17 @@ class ActiveMatchRejoinBanner extends StatelessWidget {
       ],
     );
 
-    final rejoinButton = Semantics(
-      identifier: 'corsair_lobby_rejoin_match_button',
-      child: RealmButton(
-        key: const ValueKey('corsair_lobby_rejoin_match_button'),
-        onPressed: () => onRejoin(activeMatch.matchId),
-        icon: const Icon(RealmIcons.signIn),
-        child: const Text('Rejoin Match'),
-      ),
+    final rejoinButton = NamedButton(
+      name: 'corsair_lobby_rejoin_match_button',
+      kind: RealmButton.new,
+      onPressed: () => onRejoin(activeMatch.matchId),
+      icon: RealmIcons.signIn,
+      label: 'Rejoin Match',
     );
-    final closeButton = Semantics(
-      identifier: 'corsair_lobby_close_match_button',
-      child: RealmButton.outline(
-        key: const ValueKey('corsair_lobby_close_match_button'),
-        onPressed: () => unawaited(_close(context)),
-        child: const Text('Close Match'),
-      ),
+    final closeButton = NamedButton(
+      name: 'corsair_lobby_close_match_button',
+      onPressed: () => unawaited(_close(context)),
+      label: 'Close Match',
     );
 
     return Semantics(

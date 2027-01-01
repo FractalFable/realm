@@ -1,13 +1,11 @@
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../table_changes.dart';
-import 'card_sparks.dart';
 import 'card_tile.dart';
-import 'edge_shapes.dart';
 import 'table_effects.dart';
 
 /// How large the words on a card are that is [width] wide.

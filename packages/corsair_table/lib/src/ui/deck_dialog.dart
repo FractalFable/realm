@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -148,13 +149,11 @@ class _DeckDialogState extends State<_DeckDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_deck_close',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_deck_close'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_deck_close',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Close',
         ),
       ],
     );

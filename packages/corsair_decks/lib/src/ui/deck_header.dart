@@ -88,13 +88,11 @@ class DeckHeader extends StatelessWidget {
               child: const Text('Cancel'),
             ),
           ),
-          Semantics(
-            identifier: 'corsair_decks_delete_confirm',
-            child: RealmButton.danger(
-              key: const ValueKey('corsair_decks_delete_confirm'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(isDraft ? 'Discard' : 'Delete'),
-            ),
+          NamedButton(
+            name: 'corsair_decks_delete_confirm',
+            kind: RealmButton.danger,
+            onPressed: () => Navigator.of(context).pop(true),
+            label: isDraft ? 'Discard' : 'Delete',
           ),
         ],
       ),
@@ -131,25 +129,21 @@ class DeckHeader extends StatelessWidget {
     // Only while there is something to save. Beside the deck stands `Saved`.
     final save = !isDirty && !state.isSaving
         ? null
-        : Semantics(
-            identifier: 'corsair_decks_save_button',
-            child: RealmButton.soft(
-              key: const ValueKey('corsair_decks_save_button'),
-              onPressed: state.isSaving ? null : cubit.saveActiveDeck,
-              icon: const Icon(RealmIcons.save),
-              child: Text(state.isSaving ? 'Saving...' : 'Save'),
-            ),
+        : NamedButton(
+            name: 'corsair_decks_save_button',
+            kind: RealmButton.soft,
+            onPressed: state.isSaving ? null : cubit.saveActiveDeck,
+            icon: RealmIcons.save,
+            label: state.isSaving ? 'Saving...' : 'Save',
           );
-    final play = Semantics(
-      identifier: 'corsair_decks_play_solo_button',
-      child: RealmButton(
-        key: const ValueKey('corsair_decks_play_solo_button'),
-        onPressed: onPlaySolo != null && state.isLegal
-            ? () => onPlaySolo!(state.toDeckList())
-            : null,
-        icon: const Icon(RealmIcons.play),
-        child: const Text('Play Solo'),
-      ),
+    final play = NamedButton(
+      name: 'corsair_decks_play_solo_button',
+      kind: RealmButton.new,
+      onPressed: onPlaySolo != null && state.isLegal
+          ? () => onPlaySolo!(state.toDeckList())
+          : null,
+      icon: RealmIcons.play,
+      label: 'Play Solo',
     );
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final isStacked = width - 32 < 580 * scale;
@@ -232,14 +226,12 @@ class DeckHeader extends StatelessWidget {
                   ),
                 ),
                 if (getHelp != null && showsHelp)
-                  Semantics(
-                    identifier: 'corsair_decks_helper_button',
-                    child: RealmButton.quiet(
-                      key: const ValueKey('corsair_decks_helper_button'),
-                      onPressed: getHelp,
-                      icon: const Icon(RealmIcons.magicWand),
-                      child: const Text('Deck Helper'),
-                    ),
+                  NamedButton(
+                    name: 'corsair_decks_helper_button',
+                    kind: RealmButton.quiet,
+                    onPressed: getHelp,
+                    icon: RealmIcons.magicWand,
+                    label: 'Deck Helper',
                   ),
                 ?save,
                 play,

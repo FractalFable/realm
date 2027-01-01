@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:meta/meta.dart';
 
 import 'cubit/revealed_cards.dart';
@@ -12,35 +13,6 @@ const turnBannerTime = Duration(milliseconds: 1600);
 
 /// How long a card that both players may see takes to its new place.
 const shownCardTime = Duration(milliseconds: 1050);
-
-/// A place on the table from which, or to which, something can move.
-extension type const TablePlace._(String id) {
-  /// Where a card is, in play or in a hand that can be seen.
-  new card(String instanceId) : id = 'card:$instanceId';
-
-  new life(PlayerSeat seat) : id = 'life:${seat.name}';
-  new deck(PlayerSeat seat) : id = 'deck:${seat.name}';
-  new trash(PlayerSeat seat) : id = 'trash:${seat.name}';
-
-  /// A hand whose cards cannot be seen.
-  new hand(PlayerSeat seat) : id = 'hand:${seat.name}';
-  new energy(PlayerSeat seat) : id = 'energy:${seat.name}';
-
-  /// A place for a Character on the side at the bottom, from the left.
-  new spot(int index) : id = 'spot:$index';
-
-  /// The picture of [new energy], where there is one.
-  new energyArt(PlayerSeat seat) : id = 'energyArt:${seat.name}';
-
-  /// The middle between the boards, as large as a card. From there comes a
-  /// Character for which its player has just chosen a place.
-  const new middle() : id = 'middle';
-
-  /// Both boards together, as much of them as can be seen.
-  const new boards() : id = 'boards';
-
-  bool get isCard => id.startsWith('card:');
-}
 
 /// Something that happened on the table, and that is worth showing.
 @immutable
@@ -81,21 +53,6 @@ final class const EnergyAttached({
   required final PlayerSeat seat,
   required final TablePlace to,
 }) extends TableEffect;
-
-/// Energy that a player got from its deck or returned to it.
-@immutable
-class const EnergyMove({
-  required final bool isGain,
-
-  /// How much it was.
-  required final int amount,
-
-  /// What is in the deck afterwards.
-  required final int left,
-
-  /// Whether it arrived rested, or was rested when it left.
-  final bool isRested = false,
-});
 
 /// A player got Energy from its deck, or returned some to it.
 final class const EnergyMoved({

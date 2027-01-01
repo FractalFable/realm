@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_protocol/realm_protocol.dart';
@@ -69,14 +70,11 @@ class _ChangePasswordCardState extends State<ChangePasswordCard> {
               onCancel: () => _show(isOpen: false),
             )
           else
-            Semantics(
-              identifier: 'corsair_profile_change_password_button',
-              child: RealmButton.outline(
-                key: const ValueKey('corsair_profile_change_password_button'),
-                onPressed: () => _show(isOpen: true),
-                icon: const Icon(RealmIcons.lock),
-                child: const Text('Change Password'),
-              ),
+            NamedButton(
+              name: 'corsair_profile_change_password_button',
+              onPressed: () => _show(isOpen: true),
+              icon: RealmIcons.lock,
+              label: 'Change Password',
             ),
         ],
       ),

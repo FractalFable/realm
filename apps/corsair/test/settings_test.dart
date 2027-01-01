@@ -4,6 +4,7 @@ import 'package:corsair/src/app_window.dart';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair/src/updates/app_updates.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';

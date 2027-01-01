@@ -164,13 +164,11 @@ Future<void> showStatisticsCards(
       ],
     ),
     actions: [
-      Semantics(
-        identifier: 'corsair_statistics_cards_close',
-        child: RealmButton.quiet(
-          key: const ValueKey('corsair_statistics_cards_close'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
+      NamedButton(
+        name: 'corsair_statistics_cards_close',
+        kind: RealmButton.quiet,
+        onPressed: () => Navigator.of(context).pop(),
+        label: 'Close',
       ),
     ],
   ),

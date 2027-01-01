@@ -24,7 +24,7 @@ final class const DeviceBackupFiles() implements BackupFiles {
       saveTextFile(name: name, text: text, type: 'application/json');
 
   @override
-  bool get canPick => canPickTextFile;
+  bool get canPick => canPickFiles;
 
   @override
   Future<TextFile?> pick() => pickTextFile(accept: '.json,application/json');

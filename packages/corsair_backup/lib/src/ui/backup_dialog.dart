@@ -120,14 +120,12 @@ class const _Ready(final BackupReady state) extends StatelessWidget {
             'that it cannot get lost, or to go on with it on another device.',
           ),
           _Lines(contents),
-          Semantics(
-            identifier: 'corsair_backup_save',
-            child: RealmButton(
-              key: const ValueKey('corsair_backup_save'),
-              onPressed: () => unawaited(cubit.save()),
-              icon: const Icon(RealmIcons.download),
-              child: const Text('Save a Backup'),
-            ),
+          NamedButton(
+            name: 'corsair_backup_save',
+            kind: RealmButton.new,
+            onPressed: () => unawaited(cubit.save()),
+            icon: RealmIcons.download,
+            label: 'Save a Backup',
           ),
         ],
         if (savedAs != null)
@@ -143,14 +141,11 @@ class const _Ready(final BackupReady state) extends StatelessWidget {
           style: texts.small,
         ),
         if (cubit.files.canPick)
-          Semantics(
-            identifier: 'corsair_backup_pick',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_backup_pick'),
-              onPressed: () => unawaited(cubit.pick()),
-              icon: const Icon(RealmIcons.folderOpen),
-              child: const Text('Choose a File'),
-            ),
+          NamedButton(
+            name: 'corsair_backup_pick',
+            onPressed: () => unawaited(cubit.pick()),
+            icon: RealmIcons.folderOpen,
+            label: 'Choose a File',
           )
         else ...[
           Text(

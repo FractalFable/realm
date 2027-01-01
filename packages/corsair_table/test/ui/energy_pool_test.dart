@@ -1,14 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/energy_gauge.dart';
 import 'package:corsair_table/src/ui/energy_pool.dart';
-import 'package:corsair_table/src/ui/energy_pool_art.dart';
-import 'package:corsair_table/src/ui/moment_show.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
-import 'package:corsair_table/src/ui/waiting_ring.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';

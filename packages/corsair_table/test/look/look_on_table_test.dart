@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/look/design_paint.dart';
-import 'package:corsair_table/src/ui/attack_arrow.dart';
-import 'package:corsair_table/src/ui/edge_shapes.dart';
 import 'package:corsair_table/src/ui/match_end_dialog.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/services.dart';

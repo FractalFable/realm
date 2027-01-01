@@ -61,9 +61,6 @@ final class const TableConnecting({final String? matchId}) extends TableState {
 /// sentence: see [TableActive.ownSeat] and [TableActive.ownerOf].
 const namelessPlayer = 'You';
 
-/// The name of the picture [id] of the player in [seat].
-String lookPictureKey(PlayerSeat seat, String id) => '${seat.name}/$id';
-
 /// Active playmat state for solo, goldfish, online, or replay viewing.
 @immutable
 final class const TableActive({
@@ -143,7 +140,7 @@ final class const TableActive({
   /// where the player chooses the look of both sides.
   final Map<PlayerSeat, MatchLook>? looks,
 
-  /// The pictures in [looks] that have come so far, by [lookPictureKey].
+  /// The pictures in [looks] that have come so far, by `lookPictureKey`.
   final Map<String, Uint8List> lookPictures = const {},
 }) extends TableState {
   /// Seat rendered at the bottom of the playmat (always the viewer's seat, or

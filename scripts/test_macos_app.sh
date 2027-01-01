@@ -33,7 +33,8 @@ ask() {
 runs() { pgrep -x Corsair > /dev/null; }
 is_gone() { ! runs; }
 has_window() { [[ "$(ask 'get title of window 1')" == Corsair ]]; }
-is_full() { [[ "$(ask 'get value of attribute "AXFullScreen" of window 1')" == "$1" ]]; }
+says_full() { ask 'get value of attribute "AXFullScreen" of window 1'; }
+is_full() { [[ "$(says_full)" == "$1" ]]; }
 
 # Does something in the app as a person would, or says why it cannot.
 use() {
@@ -52,7 +53,8 @@ codesign --verify --deep --strict "$app"
 rm -f "$kept"
 
 start
-is_full false || fail "It fills the screen at first."
+said="$(says_full)" || true
+[[ "$said" == false ]] || fail "It fills the screen at first, or does not say so: $said."
 screencapture -x "$pictures/macos-app.png"
 use 'set frontmost to true'
 use 'keystroke "f" using {control down, command down}'

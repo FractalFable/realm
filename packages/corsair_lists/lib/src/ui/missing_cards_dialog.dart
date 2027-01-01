@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -159,16 +160,14 @@ class _MissingCardsDialog extends StatelessWidget {
           ),
         Align(
           alignment: .centerLeft,
-          child: Semantics(
-            identifier: 'corsair_lists_missing_copy',
-            child: RealmButton.quiet(
-              key: const ValueKey('corsair_lists_missing_copy'),
-              onPressed: () => unawaited(
-                copyCards(context, catalog, toBuy, done: pasteIntoCardmarket),
-              ),
-              icon: const Icon(RealmIcons.copy),
-              child: const Text('Copy for Cardmarket'),
+          child: NamedButton(
+            name: 'corsair_lists_missing_copy',
+            kind: RealmButton.quiet,
+            onPressed: () => unawaited(
+              copyCards(context, catalog, toBuy, done: pasteIntoCardmarket),
             ),
+            icon: RealmIcons.copy,
+            label: 'Copy for Cardmarket',
           ),
         ),
         for (final card in missing)

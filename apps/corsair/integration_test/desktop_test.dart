@@ -1,16 +1,14 @@
 import 'dart:convert';
-import 'dart:ffi' hide Size;
 import 'dart:ffi' as ffi show Size;
+import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:corsair/main.dart' as app;
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
-// Only to find it.
-// ignore: implementation_imports
-import 'package:corsair_table/src/ui/attack_arrow.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

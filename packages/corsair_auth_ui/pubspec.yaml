@@ -10,6 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  corsair_art: ^0.1.0
   corsair_protocol: ^0.1.0
   flutter:
     sdk: flutter

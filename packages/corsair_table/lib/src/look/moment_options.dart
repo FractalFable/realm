@@ -1,18 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-import '../table_changes.dart';
 import '../ui/card_tile.dart';
-import '../ui/energy_card.dart';
-import '../ui/moment_pen.dart';
-import '../ui/moment_scene.dart';
-import '../ui/moment_show.dart';
-import '../ui/table_shake.dart';
-import 'moment_look.dart';
-import 'player_look.dart';
-import 'player_looks.dart';
-import 'power.dart';
 
 /// Lets the player choose how each [CardMoment] looks, and shows it at once on
 /// a small table.

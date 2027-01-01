@@ -391,21 +391,17 @@ class _SoloSetupDialogState extends State<_SoloSetupDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_solo_setup_cancel_button',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_solo_setup_cancel_button'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_solo_setup_cancel_button',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Cancel',
         ),
-        Semantics(
-          identifier: 'corsair_solo_setup_start_button',
-          child: RealmButton(
-            key: const ValueKey('corsair_solo_setup_start_button'),
-            onPressed: hasOpponentDecks ? _submit : null,
-            child: const Text('Start Match'),
-          ),
+        NamedButton(
+          name: 'corsair_solo_setup_start_button',
+          kind: RealmButton.new,
+          onPressed: hasOpponentDecks ? _submit : null,
+          label: 'Start Match',
         ),
       ],
     );

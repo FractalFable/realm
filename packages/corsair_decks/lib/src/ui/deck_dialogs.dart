@@ -214,14 +214,12 @@ class _NewDeckDialog extends StatelessWidget {
             'Choose every card yourself:',
             style: texts.small.copyWith(color: colors.inkSoft),
           ),
-          Semantics(
-            identifier: 'corsair_decks_new_empty',
-            child: RealmButton(
-              key: const ValueKey('corsair_decks_new_empty'),
-              onPressed: () => Navigator.of(context).pop(const NewEmptyDeck()),
-              icon: const Icon(RealmIcons.add),
-              child: Text('Pick a $leader and start empty'),
-            ),
+          NamedButton(
+            name: 'corsair_decks_new_empty',
+            kind: RealmButton.new,
+            onPressed: () => Navigator.of(context).pop(const NewEmptyDeck()),
+            icon: RealmIcons.add,
+            label: 'Pick a $leader and start empty',
           ),
           if (readsPictures) ...[
             Text(
@@ -229,15 +227,13 @@ class _NewDeckDialog extends StatelessWidget {
               'its list:',
               style: texts.small.copyWith(color: colors.inkSoft),
             ),
-            Semantics(
-              identifier: 'corsair_decks_new_picture',
-              child: RealmButton(
-                key: const ValueKey('corsair_decks_new_picture'),
-                onPressed: () =>
-                    Navigator.of(context).pop(const NewDeckFromPicture()),
-                icon: const Icon(RealmIcons.image),
-                child: const Text('From a picture'),
-              ),
+            NamedButton(
+              name: 'corsair_decks_new_picture',
+              kind: RealmButton.new,
+              onPressed: () =>
+                  Navigator.of(context).pop(const NewDeckFromPicture()),
+              icon: RealmIcons.image,
+              label: 'From a picture',
             ),
           ],
           if (hasBot) ...[
@@ -250,16 +246,14 @@ class _NewDeckDialog extends StatelessWidget {
               ('random', 'For a random $leader', RealmIcons.shuffle, false),
               ('leader', 'For a $leader that I choose', RealmIcons.user, true),
             ])
-              Semantics(
-                identifier: 'corsair_decks_new_bot_$name',
-                child: RealmButton(
-                  key: ValueKey('corsair_decks_new_bot_$name'),
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .pop(NewDeckFromBot(picksLeader: picksLeader)),
-                  icon: Icon(icon),
-                  child: Text(label),
-                ),
+              NamedButton(
+                name: 'corsair_decks_new_bot_$name',
+                kind: RealmButton.new,
+                onPressed: () =>
+                    Navigator.of(context)
+                        .pop(NewDeckFromBot(picksLeader: picksLeader)),
+                icon: icon,
+                label: label,
               ),
           ],
           Text(
@@ -286,13 +280,11 @@ class _NewDeckDialog extends StatelessWidget {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_decks_new_deck_cancel',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_new_deck_cancel'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_new_deck_cancel',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Cancel',
         ),
       ],
     );
@@ -592,13 +584,11 @@ class _LeaderPickerDialogState extends State<_LeaderPickerDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_decks_leader_cancel',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_leader_cancel'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_leader_cancel',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Close',
         ),
       ],
     );
@@ -880,27 +870,22 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                Semantics(
-                  identifier: 'corsair_decks_copy_code_button',
-                  child: RealmButton.outline(
-                    key: const ValueKey('corsair_decks_copy_code_button'),
-                    onPressed: canCopyCode
-                        ? () => _copyToClipboard(
-                            _shareCodeController.text,
-                            'Copied share code to clipboard.',
-                          )
-                        : null,
-                    child: const Text('Copy Code'),
-                  ),
+                NamedButton(
+                  name: 'corsair_decks_copy_code_button',
+                  onPressed: canCopyCode
+                      ? () => _copyToClipboard(
+                          _shareCodeController.text,
+                          'Copied share code to clipboard.',
+                        )
+                      : null,
+                  label: 'Copy Code',
                 ),
-                Semantics(
-                  identifier: 'corsair_decks_import_code_button',
-                  child: RealmButton.soft(
-                    key: const ValueKey('corsair_decks_import_code_button'),
-                    onPressed: () =>
-                        unawaited(_handleImport(_shareCodeController.text)),
-                    child: const Text('Import Code'),
-                  ),
+                NamedButton(
+                  name: 'corsair_decks_import_code_button',
+                  kind: RealmButton.soft,
+                  onPressed: () =>
+                      unawaited(_handleImport(_shareCodeController.text)),
+                  label: 'Import Code',
                 ),
               ],
             ),
@@ -976,34 +961,28 @@ class _ImportExportDialogState extends State<_ImportExportDialog> {
         ],
       ),
       actions: [
-        Semantics(
-          identifier: 'corsair_decks_copy_text_button',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_copy_text_button'),
-            onPressed: canCopyText
-                ? () => _copyToClipboard(
-                    _controller.text,
-                    'Copied decklist to clipboard.',
-                  )
-                : null,
-            child: const Text('Copy Text'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_copy_text_button',
+          kind: RealmButton.quiet,
+          onPressed: canCopyText
+              ? () => _copyToClipboard(
+                  _controller.text,
+                  'Copied decklist to clipboard.',
+                )
+              : null,
+          label: 'Copy Text',
         ),
-        Semantics(
-          identifier: 'corsair_decks_import_export_close',
-          child: RealmButton.quiet(
-            key: const ValueKey('corsair_decks_import_export_close'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_import_export_close',
+          kind: RealmButton.quiet,
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Close',
         ),
-        Semantics(
-          identifier: 'corsair_decks_apply_import_button',
-          child: RealmButton(
-            key: const ValueKey('corsair_decks_apply_import_button'),
-            onPressed: () => unawaited(_handleImport(_controller.text)),
-            child: const Text('Import'),
-          ),
+        NamedButton(
+          name: 'corsair_decks_apply_import_button',
+          kind: RealmButton.new,
+          onPressed: () => unawaited(_handleImport(_controller.text)),
+          label: 'Import',
         ),
       ],
     );
@@ -1069,13 +1048,11 @@ class _ImportSummaryRow extends StatelessWidget {
               ),
             ),
             if (showClear)
-              Semantics(
-                identifier: 'corsair_decks_clear_text_button',
-                child: RealmButton.quiet(
-                  key: const ValueKey('corsair_decks_clear_text_button'),
-                  onPressed: onClear,
-                  child: const Text('Clear'),
-                ),
+              NamedButton(
+                name: 'corsair_decks_clear_text_button',
+                kind: RealmButton.quiet,
+                onPressed: onClear,
+                label: 'Clear',
               ),
           ],
         ),

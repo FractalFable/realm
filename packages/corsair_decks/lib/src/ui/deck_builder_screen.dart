@@ -352,13 +352,11 @@ class _FailureView extends StatelessWidget {
               textAlign: .center,
             ),
             Text(message, style: texts.body, textAlign: .center),
-            Semantics(
-              identifier: 'corsair_decks_retry_button',
-              child: RealmButton(
-                key: const ValueKey('corsair_decks_retry_button'),
-                onPressed: onRetry,
-                child: const Text('Retry'),
-              ),
+            NamedButton(
+              name: 'corsair_decks_retry_button',
+              kind: RealmButton.new,
+              onPressed: onRetry,
+              label: 'Retry',
             ),
           ],
         ),

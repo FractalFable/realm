@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -156,13 +157,11 @@ class _Failure extends StatelessWidget {
         children: [
           Text('Could not load your lists.', style: context.texts.name),
           Text(message, textAlign: .center),
-          Semantics(
-            identifier: 'corsair_lists_retry',
-            child: RealmButton(
-              key: const ValueKey('corsair_lists_retry'),
-              onPressed: () => unawaited(context.read<CardListsCubit>().load()),
-              child: const Text('Try Again'),
-            ),
+          NamedButton(
+            name: 'corsair_lists_retry',
+            kind: RealmButton.new,
+            onPressed: () => unawaited(context.read<CardListsCubit>().load()),
+            label: 'Try Again',
           ),
         ],
       ),
@@ -218,13 +217,11 @@ class _CardList extends StatelessWidget {
               child: const Text('Cancel'),
             ),
           ),
-          Semantics(
-            identifier: 'corsair_lists_clear_confirm',
-            child: RealmButton.danger(
-              key: const ValueKey('corsair_lists_clear_confirm'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Clear'),
-            ),
+          NamedButton(
+            name: 'corsair_lists_clear_confirm',
+            kind: RealmButton.danger,
+            onPressed: () => Navigator.of(context).pop(true),
+            label: 'Clear',
           ),
         ],
       ),
@@ -283,18 +280,14 @@ class _CardList extends StatelessWidget {
                       ),
                       Wrap(
                         children: [
-                          Semantics(
-                            identifier: 'corsair_lists_copy_${kind.key}',
-                            child: RealmButton.quiet(
-                              key: ValueKey('corsair_lists_copy_${kind.key}'),
-                              onPressed: () => unawaited(_copy(context)),
-                              icon: const Icon(RealmIcons.copy),
-                              child: Text(
-                                kind == .owned
-                                    ? 'Copy as Text'
-                                    : 'Copy for Cardmarket',
-                              ),
-                            ),
+                          NamedButton(
+                            name: 'corsair_lists_copy_${kind.key}',
+                            kind: RealmButton.quiet,
+                            onPressed: () => unawaited(_copy(context)),
+                            icon: RealmIcons.copy,
+                            label: kind == .owned
+                                ? 'Copy as Text'
+                                : 'Copy for Cardmarket',
                           ),
                           if (kind == .owned)
                             _PasteButton(catalog: catalog, isMain: false),
@@ -362,13 +355,11 @@ class _CardList extends StatelessWidget {
               'in the menu of a deck to add all that you lack for it.',
       }, textAlign: .center),
       if (kind == .owned) _PasteButton(catalog: catalog, isMain: true),
-      Semantics(
-        identifier: 'corsair_lists_open_catalog_${kind.key}',
-        child: RealmButton.soft(
-          key: ValueKey('corsair_lists_open_catalog_${kind.key}'),
-          onPressed: onOpenCatalog,
-          child: const Text('Open Catalog'),
-        ),
+      NamedButton(
+        name: 'corsair_lists_open_catalog_${kind.key}',
+        kind: RealmButton.soft,
+        onPressed: onOpenCatalog,
+        label: 'Open Catalog',
       ),
     ],
   );
@@ -417,13 +408,12 @@ class _CardRow extends StatelessWidget {
     final what = card?.nameWithId ?? cardId;
 
     Widget button(String action, String label, VoidCallback onPressed) =>
-        Semantics(
-          identifier: 'corsair_lists_${action}_${kind.key}_$cardId',
-          child: RealmButton.quiet(
-            key: ValueKey('corsair_lists_${action}_${kind.key}_$cardId'),
-            onPressed: onPressed,
-            child: Text(label, semanticsLabel: '$label, $what'),
-          ),
+        NamedButton(
+          name: 'corsair_lists_${action}_${kind.key}_$cardId',
+          kind: RealmButton.quiet,
+          onPressed: onPressed,
+          label: label,
+          semanticsLabel: '$label, $what',
         );
     void got(int n) => unawaited(
       kind == .buy

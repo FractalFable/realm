@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -13,10 +15,6 @@ import '../cubit/coach_cubit.dart';
 import '../cubit/table_cubit.dart';
 import '../cubit/table_state.dart';
 import '../cubit/teacher_cubit.dart';
-import '../look/design_paint.dart';
-import '../look/match_look.dart';
-import '../look/player_look.dart';
-import '../look/player_looks.dart';
 import '../sound/sound_scope.dart';
 import 'ability_labels.dart';
 import 'action_log_sheet.dart';
@@ -30,15 +28,13 @@ import 'card_tile.dart';
 import 'checkpoint_dialog.dart';
 import 'coach.dart';
 import 'deck_dialog.dart';
-import 'edge_shapes.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
-import 'energy_pool_art.dart';
 import 'floating_window.dart';
+import 'hand_fan.dart';
 import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
-import 'priority_mark.dart';
 import 'reactions.dart';
 import 'replay_flags.dart';
 import 'screen/board_zones.dart';
@@ -141,16 +137,13 @@ class GameTableScreen extends StatelessWidget {
         title: 'No Active Match',
         message: 'Start a solo, goldfish, online, or replay session to play.',
         onBack: onBack,
-        extraAction: Semantics(
-          identifier: 'corsair_import_replay_button',
-          child: RealmButton.outline(
-            key: const ValueKey('corsair_import_replay_button'),
-            onPressed: () => unawaited(
-              openImportReplayDialog(context, context.read<TableCubit>()),
-            ),
-            icon: const Icon(RealmIcons.fileArrowUp),
-            child: const Text('Import Replay JSON'),
+        extraAction: NamedButton(
+          name: 'corsair_import_replay_button',
+          onPressed: () => unawaited(
+            openImportReplayDialog(context, context.read<TableCubit>()),
           ),
+          icon: RealmIcons.fileArrowUp,
+          label: 'Import Replay JSON',
         ),
       ),
       TableConnecting(:final matchId) => _StatusPlaceholder(
@@ -173,7 +166,12 @@ class GameTableScreen extends StatelessWidget {
       final TableActive active => CardArtScope(
         builder: cardArtBuilder,
         child: TableLookScope(
-          table: active,
+          bottomSeat: active.bottomSeat,
+          bottomLeader: active.bottomBoard.leader.cardId,
+          topLeader: active.topBoard.leader.cardId,
+          ownSeat: active.ownSeat,
+          looks: active.looks,
+          pictures: active.lookPictures,
           child: CoachScope(
             openCoach: openCoach,
             lesson: lesson,

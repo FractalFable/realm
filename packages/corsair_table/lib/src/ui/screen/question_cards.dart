@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -13,7 +14,6 @@ import '../ability_labels.dart';
 import '../card_picker.dart';
 import '../card_preview.dart';
 import '../card_tile.dart';
-import '../edge_shapes.dart';
 import '../table_dialogs.dart';
 import 'match_questions.dart';
 
@@ -291,28 +291,24 @@ Widget activateButton(
 ) {
   final id = 'corsair_board_activate_${ability.id}';
   final canUse = usableAbilities(active, catalog, card).contains(ability);
-  return Semantics(
-    identifier: id,
-    child: RealmButton.soft(
-      key: ValueKey(id),
-      onPressed: canUse
-          ? () => unawaited(
-              context.read<TableCubit>().activateAbility(
-                card.instanceId,
-                ability.id,
-              ),
-            )
-          : null,
-      child: Text(
-        activateMainLabel(
-          ability,
-          card: catalog.require(card.cardId),
-          words: catalog.words,
-          alreadyUsed:
-              ability.oncePerTurn &&
-              card.usedOncePerTurnAbilityIds.contains(ability.id),
-        ),
-      ),
+  return NamedButton(
+    name: id,
+    kind: RealmButton.soft,
+    onPressed: canUse
+        ? () => unawaited(
+            context.read<TableCubit>().activateAbility(
+              card.instanceId,
+              ability.id,
+            ),
+          )
+        : null,
+    label: activateMainLabel(
+      ability,
+      card: catalog.require(card.cardId),
+      words: catalog.words,
+      alreadyUsed:
+          ability.oncePerTurn &&
+          card.usedOncePerTurnAbilityIds.contains(ability.id),
     ),
   );
 }
