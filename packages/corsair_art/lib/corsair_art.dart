@@ -3,6 +3,7 @@
 /// features of Corsair share.
 library;
 
+export 'src/bot_labels.dart';
 export 'src/card_colors.dart';
 export 'src/deck_highlight.dart';
 export 'src/effect_text.dart';

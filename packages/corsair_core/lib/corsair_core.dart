@@ -51,6 +51,7 @@ export 'src/simulation/pair_player.dart';
 export 'src/simulation/real_results.dart';
 export 'src/solo_bot.dart';
 export 'src/starter_pack.dart';
+export 'src/tournament/bot_tournament.dart';
 export 'src/tournament/swiss.dart' show TournamentStanding, standingsOf;
 export 'src/tournament/tournament.dart';
 export 'src/tournament/tournament_rules.dart';

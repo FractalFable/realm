@@ -45,6 +45,11 @@ class const PlayedResult({
   /// The [MatchRecord.mode] of a normal match against the bot.
   static const soloMode = 'soloBot';
 
+  /// The [MatchRecord.mode] of a game of a tournament against bots. Its results
+  /// are kept as [soloMode]: the decks are normal ones, and nobody has a head
+  /// start.
+  static const botTournamentMode = 'botTournament';
+
   /// The most results that are kept or sent. The oldest ones go.
   static const maxCount = 1000;
 
@@ -56,12 +61,14 @@ class const PlayedResult({
   static PlayedResult? of(MatchRecord log) {
     final winner = log.result?.winner;
     final record = log.record;
-    if (winner == null || log.mode != soloMode || !record.terms.isFair) {
+    if (winner == null ||
+        !const {soloMode, botTournamentMode}.contains(log.mode) ||
+        !record.terms.isFair) {
       return null;
     }
     return PlayedResult(
       id: log.id,
-      mode: log.mode,
+      mode: soloMode,
       difficulty: log.difficulty,
       startedAt: log.startedAt,
       deckName: record.p1Deck.name,

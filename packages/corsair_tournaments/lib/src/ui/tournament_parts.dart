@@ -146,11 +146,12 @@ class const ProblemTag(final String problem, {super.key})
   );
 }
 
-/// A page with only a [text], and mostly a [button] below it.
+/// A page with only a [text], and mostly a [button] or two below it.
 class const TournamentMessage({
   required final String name,
   required final String text,
   final Widget? button,
+  final Widget? otherButton,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -167,6 +168,7 @@ class const TournamentMessage({
             Icon(RealmIcons.trophy, size: 40, color: context.colors.inkSoft),
             Text(text, textAlign: .center, style: context.texts.body),
             ?button,
+            ?otherButton,
           ],
         ),
       ),
@@ -204,3 +206,154 @@ Future<bool> confirmInTournament(
       ),
     ) ??
     false;
+
+/// What to call the player with this [number] in a list.
+String nameInList(TournamentDto dto, int number) {
+  final name = dto.nameOf(number);
+  return number != dto.me
+      ? name
+      : name == 'You'
+      ? name
+      : '$name (you)';
+}
+
+/// The name of a tournament, what there is to say about it, and the way back.
+class const TournamentHeader({
+  required final String title,
+  required final String text,
+  required final VoidCallback onBack,
+  final TournamentStatus? status,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: .start,
+    spacing: 4,
+    children: [
+      RealmIconButton(
+        key: const ValueKey('corsair_tournament_back'),
+        tooltip: 'All tournaments',
+        onPressed: onBack,
+        icon: const Icon(RealmIcons.arrowLeft),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: .start,
+          spacing: 6,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(title, style: context.texts.title),
+            ),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: .center,
+              children: [
+                Text(text, style: context.texts.body),
+                if (status case final status?) StatusTag(status: status),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The page of a tournament. [builder] also gets whether there is room for two
+/// things beside each other.
+class const TournamentPageLayout({
+  required final List<Widget> Function({required bool isWide}) builder,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      padding: const .all(16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1400),
+          child: Column(
+            crossAxisAlignment: .stretch,
+            spacing: 16,
+            children: builder(
+              isWide:
+                  constraints.maxWidth >=
+                  MediaQuery.textScalerOf(context).scale(900),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Two parts of a page, beside each other if it [isWide].
+class const SideBySide(
+  final Widget first,
+  final Widget second, {
+  required final bool isWide,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => isWide
+      ? Row(
+          crossAxisAlignment: .start,
+          spacing: 16,
+          children: [
+            Expanded(child: first),
+            Expanded(child: second),
+          ],
+        )
+      : Column(
+          crossAxisAlignment: .stretch,
+          spacing: 16,
+          children: [first, second],
+        );
+}
+
+/// Whether the bracket of [tournament] takes the whole width of a page.
+bool hasLargeBracket(Tournament tournament) =>
+    tournament.seeds.length > 2 && tournament.rounds.last.isBracket;
+
+/// Who won the tournament, and how far the player came.
+class const WinnerCard({required final TournamentDto dto, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ranking = TournamentRules.ranking(dto.tournament!);
+    final place = switch (dto.me) {
+      final me? => ranking.indexOf(me) + 1,
+      null => 0,
+    };
+    return RealmCard(
+      key: const ValueKey('corsair_tournament_winner'),
+      padding: const .all(16),
+      child: Row(
+        spacing: 16,
+        children: [
+          Icon(RealmIcons.trophy, size: 40, color: context.colors.rare),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Text(
+                  place == 1
+                      ? 'You won the tournament!'
+                      : '${dto.nameOf(ranking.first)} won the tournament',
+                  style: context.texts.title,
+                ),
+                if (place > 1)
+                  Text(
+                    'You are number $place of ${ranking.length}.',
+                    style: context.texts.body,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

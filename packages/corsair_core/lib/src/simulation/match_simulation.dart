@@ -63,6 +63,9 @@ SimulatedMatch simulateMatch(
 /// Like [simulateMatch], but gives `null` after every move and the result at
 /// the end, for callers that have something else to do in between. [onState]
 /// gets the match after every move, with its log.
+///
+/// With [choosesOrder], [first] only sits at `p1`, and whoever [seed] names
+/// says whether they go first, as at the table.
 Iterable<SimulatedMatch?> simulateMatchSteps(
   CardCatalog catalog, {
   required DeckList first,
@@ -74,6 +77,7 @@ Iterable<SimulatedMatch?> simulateMatchSteps(
   PlanningWeights? firstWeights,
   PlanningWeights? secondWeights,
   MatchTerms terms = .standard,
+  bool choosesOrder = false,
   void Function(GameState state)? onState,
 }) sync* {
   final engine = GameEngine(catalog, writesLog: onState != null);
@@ -106,7 +110,7 @@ Iterable<SimulatedMatch?> simulateMatchSteps(
         prompt?.player ?? state.battle?.defenderSeat ?? state.activePlayer;
     // Turn order is fixed, so that each deck gets the same number of first
     // turns and the statistics don't depend on what the bot would choose.
-    final action = prompt is ChooseTurnOrderPrompt
+    final action = prompt is ChooseTurnOrderPrompt && !choosesOrder
         ? ChooseTurnOrderAction(goFirst: seat == .p1)
         : (seat == .p1 ? bot : secondBot).chooseAction(state, seat);
     state = switch (engine.applyAction(state, seat, action)) {
