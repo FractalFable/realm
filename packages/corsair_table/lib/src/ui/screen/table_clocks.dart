@@ -48,12 +48,15 @@ Widget? _gameClock(
     return Semantics(
       container: true,
       liveRegion: true,
-      label: '$text, then whoever has more Life wins',
+      label: '$text, within five minutes. Then whoever has more Life wins',
       excludeSemantics: true,
-      child: Builder(
-        builder: (context) => HeaderBadge(
+      // These turns have a time limit, too.
+      child: DeadlineClock(
+        deadlineMs: deadline.deadlineMs,
+        nowMs: nowMs,
+        builder: (context, seconds) => HeaderBadge(
           key: const ValueKey('corsair_game_clock'),
-          label: text,
+          label: '$text · ${_clockText(seconds)}',
           background: context.colors.danger,
           foreground: context.colors.onDanger,
         ),
@@ -64,7 +67,7 @@ Widget? _gameClock(
     deadlineMs: deadline.deadlineMs,
     nowMs: nowMs,
     builder: (context, seconds) {
-      final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
+      final time = _clockText(seconds);
       return Semantics(
         container: true,
         label: 'Time left for the game: $time',
@@ -109,7 +112,7 @@ Widget? _turnClock(
     deadlineMs: deadline.deadlineMs,
     nowMs: nowMs,
     builder: (context, seconds) {
-      final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
+      final time = _clockText(seconds);
       final text = isBelowOpponent && deadline.seat == active.bottomSeat
           ? '${isOwn ? 'You' : active.bottomHandle}: $time'
           : time;
@@ -154,3 +157,6 @@ Widget? _turnClock(
 
 /// From when on the time that is left stands out.
 const _lowSeconds = 60;
+
+String _clockText(int seconds) =>
+    '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';

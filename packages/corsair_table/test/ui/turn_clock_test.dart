@@ -110,7 +110,7 @@ void main() {
             lastTurn: match.turnNumber + 2,
           ),
         );
-        expect(find.text('3 turns left').hitTestable(), findsOneWidget);
+        expect(find.text('3 turns left · 5:00').hitTestable(), findsOneWidget);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         expect(tester.takeException(), isNull);
       }
@@ -119,7 +119,7 @@ void main() {
         null,
         gameClock: GameClockDto(remainingMs: 0, lastTurn: match.turnNumber),
       );
-      expect(find.text('Last turn'), findsOneWidget);
+      expect(find.text('Last turn · 0:00'), findsOneWidget);
 
       await show(
         null,
