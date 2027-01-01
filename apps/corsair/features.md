@@ -89,7 +89,7 @@ Open with the **Settings** button at the top, or **Settings** in the table menu.
 - **Color on a target**: Red (default) and more; power arrows also have "Its own colors". (2026-12-28)
 - **Color while you aim**: Gold at first; for your own side. (2026-12-28)
 - **Arrow over the bar of the battle**: off by default, so the powers stay readable. (2026-12-30)
-- **Signs on cards**: choose the signs for cards that can take Energy, count as a Counter, can be chosen, can block, or are chosen. (2026-12-30)
+- **Signs on cards**: choose a whole set (**Sticker**, **Ink cut**, **Jolly Roger**, or **Classic**), or one by one the labels and the signs for cards that can take Energy, count as a Counter, can be chosen, can block, or are chosen. Sticker by default. (2027-01-01)
 - **Who has to act**: Spotlight (default), Light runs over, Ink stroke, Turn the page, Clash, Corner clamps, Sword cut, Fire, Sliding lines. (2026-12-30)
 - **Borders**: style, color, and **Moves all the time** (off) for Waiting (Running lights at first), Counter, Usable, and Energy in hand. (2026-12-29)
 - **Blockers**: Shield (default) or Like other cards. (2026-12-28)

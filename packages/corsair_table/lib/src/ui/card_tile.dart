@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 import 'coach.dart';
+import 'label_marks.dart';
 import 'printed_face.dart';
 
 /// Short human-readable label for a [CardKeyword].
@@ -814,23 +815,28 @@ class CardMarks extends StatelessWidget {
       :counter,
       :attachedEnergy,
     ) = _marks;
+    final style = LookScope.of(context).labels;
     Widget pill(
       String label, {
+      required LabelMark mark,
       Key? key,
       IconData? icon,
       bool isLost = false,
+      double fontSize = 9.5,
     }) => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width * 0.8),
-      child: _StatPill(
-        key: key,
-        icon: icon,
-        label: label,
-        background: isLost ? colors.dangerSoft : colors.emberSoft,
-        foreground: isLost ? colors.onDangerSoft : colors.onEmberSoft,
-        borderColor: isLost ? colors.danger : colors.ember,
-        fontSize: 9.5,
-        isStruck: isLost,
-      ),
+      constraints: BoxConstraints(maxWidth: width * 0.9),
+      child: style != .plain
+          ? CardLabel(label, key: key, style: style, mark: mark, isLost: isLost)
+          : _StatPill(
+              key: key,
+              icon: icon,
+              label: label,
+              background: isLost ? colors.dangerSoft : colors.emberSoft,
+              foreground: isLost ? colors.onDangerSoft : colors.onEmberSoft,
+              borderColor: isLost ? colors.danger : colors.ember,
+              fontSize: fontSize,
+              isStruck: isLost,
+            ),
     );
     final names = definition.changes?.names ?? const <String>[];
     // The printed text begins at about 0.6 of it.
@@ -851,35 +857,40 @@ class CardMarks extends StatelessWidget {
     // Below the numbers in the corners, which stay where they cover printed ones.
     final pills = [
       if (_marks.showsCounter && !hasCounterMark)
-        _StatPill(
+        pill(
           key: const ValueKey('corsair_tile_changed_counter_pill'),
           icon: RealmIcons.shieldCheck,
-          label: _formatCounterPill(counter),
-          background: colors.emberSoft,
-          foreground: colors.onEmberSoft,
-          borderColor: colors.ember,
+          mark: .bolt,
+          _formatCounterPill(counter),
+          fontSize: 11,
         ),
       for (final keyword in _marks.newKeywords)
         pill(
           key: ValueKey('corsair_granted_keyword_${keyword.name}'),
+          mark: labelMarkOf(keyword),
           '${_marks.isOnlyNamed(keyword) ? '' : '+'}'
           '${cardKeywordLabel(keyword, words)}',
         ),
       if (explained.isEmpty)
-        for (final name in names) pill(name, icon: RealmIcons.sparkle),
+        for (final name in names)
+          pill(name, mark: .spark, icon: RealmIcons.sparkle),
       for (final keyword in _marks.lostKeywords)
         pill(
           key: ValueKey('corsair_lost_keyword_${keyword.name}'),
+          mark: labelMarkOf(keyword),
           cardKeywordLabel(keyword, words),
           isLost: true,
         ),
       if (_marks.lostTrigger)
         pill(
           key: const ValueKey('corsair_lost_trigger'),
+          mark: .bolt,
           words.trigger,
           isLost: true,
         ),
     ];
+    // Elsewhere if there is a mark for the Counter, or what the upgrades do.
+    final hasLabels = pills.isNotEmpty && explained.isEmpty && !hasCounterMark;
     // Nothing but a cover for a number that the card does not have.
     Widget cover(String name) =>
         ColoredBox(key: ValueKey('corsair_lost_$name'), color: colors.surface);
@@ -917,9 +928,7 @@ class CardMarks extends StatelessWidget {
           left: inset,
           right: inset,
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: explained.isEmpty ? .infinity : height * 0.58,
-            ),
+            constraints: BoxConstraints(maxHeight: height * 0.58),
             child: Column(
               mainAxisSize: .min,
               crossAxisAlignment: .stretch,
@@ -949,7 +958,6 @@ class CardMarks extends StatelessWidget {
                     else if (definition.type == .leader)
                       // The printed Life stays free.
                       SizedBox(height: math.max(width * 0.16, 20 * scale)),
-                    if (explained.isEmpty && !hasCounterMark) ...pills,
                   ],
                   right: [
                     if (_marks.showsPower)
@@ -966,16 +974,34 @@ class CardMarks extends StatelessWidget {
                             ? Size(width * 0.38, width * 0.12)
                             : Size(width * 0.46, width * 0.15),
                       ),
-                    if (attachedEnergy > 0)
-                      _StatPill(
-                        key: const ValueKey('corsair_tile_energy_pill'),
-                        icon: RealmIcons.lightning,
-                        label: '+$attachedEnergy',
-                        background: colors.brand,
-                        foreground: colors.onBrand,
-                      ),
                   ],
                 ),
+                // Long words, or many, get smaller without the numbers above.
+                if (hasLabels || attachedEnergy > 0)
+                  Flexible(
+                    child: _Changes(
+                      left: [if (hasLabels) ...pills],
+                      right: [
+                        if (attachedEnergy > 0)
+                          if (style != .plain)
+                            CardLabel(
+                              '+$attachedEnergy',
+                              key: const ValueKey('corsair_tile_energy_pill'),
+                              style: style,
+                              mark: .bang,
+                              fontSize: 12,
+                            )
+                          else
+                            _StatPill(
+                              key: const ValueKey('corsair_tile_energy_pill'),
+                              icon: RealmIcons.lightning,
+                              label: '+$attachedEnergy',
+                              background: colors.brand,
+                              foreground: colors.onBrand,
+                            ),
+                      ],
+                    ),
+                  ),
                 if (hasCounterMark && explained.isEmpty)
                   Padding(
                     padding: .only(
@@ -1026,6 +1052,7 @@ class const _Changes({
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, box) => FittedBox(
       fit: .scaleDown,
+      alignment: .topLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: box.maxWidth),
         child: Row(

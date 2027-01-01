@@ -100,6 +100,27 @@ void main() {
     }
   });
 
+  test('a set changes every sign and the labels, and is kept', () {
+    expect(const PlayerLook().signSet, SignSet.sticker);
+    for (final set in SignSet.values) {
+      expect(
+        {for (final style in set.styles) style.sign},
+        {...CardSign.values},
+      );
+      final look = const PlayerLook(signs: {.energy: .coin}).withSet(set);
+      expect(look.signSet, set);
+      expect(look.labels, set.labels);
+      expect(PlayerLook.fromJson(look.toJson()), look);
+      expect(look.withSign(.berry).signSet, isNull);
+      expect(look.withSign(.berry).labels, set.labels);
+    }
+    // What an older or a newer app has kept.
+    for (final kept in [null, 'something else', 3]) {
+      final json = const PlayerLook().toJson()..['labels'] = kept;
+      expect(PlayerLook.fromJson(json), const PlayerLook());
+    }
+  });
+
   test('keeps how each moment of a card looks', () {
     final storage = MemoryAppStorage();
     open(storage).look = const PlayerLook()

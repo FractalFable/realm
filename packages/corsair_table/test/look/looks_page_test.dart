@@ -426,8 +426,33 @@ void main() {
       look = look.withSign(style);
       expect(looks.look, look);
     }
+    for (final labels in [...LabelStyle.values.skip(1), LabelStyle.sticker]) {
+      await tap(tester, 'labels_${labels.name}');
+      look = look.copyWith(labels: labels);
+      expect(looks.look, look);
+    }
     // There is no picture for it.
     expect(_key('sign_picture'), findsNothing);
+  });
+
+  testWidgets('a whole set of signs can be chosen', (tester) async {
+    await open(tester);
+    bool isChosen(SignSet set) => tester
+        .widget<LookTile>(
+          find.byWidgetPredicate(
+            (tile) =>
+                tile is LookTile && tile.id == 'corsair_look_set_${set.name}',
+          ),
+        )
+        .isChosen!;
+    expect(SignSet.values.where(isChosen), [SignSet.sticker]);
+    for (final set in [...SignSet.values.skip(1), SignSet.sticker]) {
+      await tap(tester, 'set_${set.name}');
+      expect(looks.look, const PlayerLook().withSet(set));
+      expect(SignSet.values.where(isChosen), [set]);
+    }
+    await tap(tester, 'sign_rogerBlock');
+    expect(SignSet.values.where(isChosen), isEmpty);
   });
 
   testWidgets('every kind of particles can be chosen', (tester) async {
