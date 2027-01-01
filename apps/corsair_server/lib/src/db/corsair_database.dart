@@ -30,6 +30,8 @@ import '../profiles/profile_repository.dart';
 import '../profiles/profile_service.dart';
 import '../rooms/room_repository.dart';
 import '../rooms/room_service.dart';
+import '../saves/save_repository.dart';
+import '../saves/save_service.dart';
 import '../tournaments/tournament_repository.dart';
 import '../tournaments/tournament_service.dart';
 
@@ -182,6 +184,9 @@ final class CorsairDatabase._(
   late final CardListService cardLists = CardListService(
     CardListRepository(_pool),
   );
+
+  /// What players have reached, for all of their devices.
+  late final SaveService saves = SaveService(SaveRepository(_pool));
 
   late final RoomRepository _roomRepository = RoomRepository(_pool);
 

@@ -168,6 +168,7 @@ Future<RunningCorsairServer> openCorsairServer(
     profiles: database.profiles,
     decks: database.decks,
     cardLists: database.cardLists,
+    saves: database.saves,
     rooms: database.rooms,
     matchmaking: database.matchmaking,
     arena: database.arena,
