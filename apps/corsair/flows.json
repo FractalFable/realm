@@ -235,6 +235,23 @@
       ]
     },
     {
+      "name": "pictures_in_the_log",
+      "args": [
+        "--path",
+        "/play/solo?seed=42",
+        "--tap",
+        "corsair_go_first",
+        "--tap",
+        "corsair_keep_hand",
+        "--tap",
+        "corsair_combat_log",
+        "--tap",
+        "corsair_log_pictures_button",
+        "--expect",
+        "You kept the opening hand"
+      ]
+    },
+    {
       "name": "play_on_with_the_log_open",
       "args": [
         "--large",

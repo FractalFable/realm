@@ -927,6 +927,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
           catalog: widget.catalog,
           match: widget.active.projectedState,
         ),
+        storage: widget.storage,
         titleBuilder: handle,
         onClose: () => setState(() => _actionLogFloats = false),
       ),

@@ -1,0 +1,1 @@
+New: The action log can show small pictures of the cards instead of their names. Press Pictures in the log to switch.
