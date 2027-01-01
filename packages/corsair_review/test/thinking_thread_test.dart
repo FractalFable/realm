@@ -51,13 +51,18 @@ void main() {
   group('a bot', () {
     const kind = (difficulty: BotDifficulty.planning, style: BotStyle.balanced);
     final move = MatchBot(catalog).decideIn(record, seat, kind).toJson();
+    final longer = MatchBot(
+      catalog,
+      effort: ThreadThinker.botEffort,
+    ).decideIn(record, seat, kind).toJson();
 
-    test('makes the same move on another thread', () async {
+    test('thinks longer on another thread', () async {
       final bot = openBotThinker(catalog);
       addTearDown(bot.close);
       final wrong = bot.decide(broken, .p1, kind);
       unawaited(expectLater(wrong, throwsStateError));
-      expect((await bot.decide(record, seat, kind)).toJson(), move);
+      expect((await bot.decide(record, seat, kind)).toJson(), longer);
+      expect(longer, isNot(move));
     });
 
     test('starts its thread at once, and does without if it must', () async {

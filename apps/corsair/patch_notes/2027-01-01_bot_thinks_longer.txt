@@ -1,0 +1,1 @@
+Better: The trained bot looks at 18 possible hands of yours before each move instead of 6, and wins more often. It takes a little longer to think.

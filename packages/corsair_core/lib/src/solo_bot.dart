@@ -48,9 +48,8 @@ class const SoloBot(
   final CardCatalog catalog, {
   final BotDifficulty difficulty = .standard,
 
-  /// How long it thinks at [BotDifficulty.planning]. A match against a person
-  /// has time for more guesses than the many matches of a simulation.
-  final PlanningEffort effort = const PlanningEffort(guesses: 6),
+  /// How long it thinks at [BotDifficulty.planning].
+  final PlanningEffort effort = usualEffort,
 
   /// What it cares about at [BotDifficulty.planning], or `null` for what the
   /// card pack says.
@@ -60,6 +59,10 @@ class const SoloBot(
   /// tell which moves are about as good, so they play the same with each style.
   final BotStyle style = .balanced,
 }) {
+  /// For a bot that the app waits for. The many matches of a simulation have less
+  /// time for each decision, and a bot on a thread of its own has more.
+  static const usualEffort = PlanningEffort(guesses: 6);
+
   /// Hard cap on [GameEngine.applyAction] calls per tactical decision.
   static const int maxLookaheadEvals = 24;
 
