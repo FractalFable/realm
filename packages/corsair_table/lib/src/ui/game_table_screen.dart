@@ -35,6 +35,7 @@ import 'hand_fan.dart';
 import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
+import 'pile_places.dart';
 import 'reactions.dart';
 import 'replay_flags.dart';
 import 'screen/board_zones.dart';

@@ -28,6 +28,7 @@ Each pull request that adds or changes something for players also updates this l
 | Slide a finger sideways over your hand | Touch screen with a full, squeezed hand | Opens one card after the other | 2026-12-28 |
 | Press anywhere | While revealed or trashed cards show large | Sends them on at once | 2026-12-31 |
 | Drag a card to its place, or tap the card and then the place | When you put cards in order | Sets the order | 2026-12-27 |
+| Tap the cards one after the other | When you choose several cards for your Life or a deck | Each card says where it will lie, such as Top or Bottom; tap it again to take it back | 2027-01-01 |
 | Tap the treasures | Voyage fight | Shows what all treasures do | 2026-12-28 |
 | Right-click a card | Card list of the deck builder | Adds up to 4 copies at once | 2026-12-30 |
 | Point at a cost bar or a counter number; tap or click to keep it | Deck builder and Arena deck | The other cards turn dim | 2026-12-31 |

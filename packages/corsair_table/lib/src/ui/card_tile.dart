@@ -8,8 +8,10 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'ability_labels.dart';
 import 'card_art.dart';
+import 'card_ground.dart';
 import 'coach.dart';
 import 'label_marks.dart';
+import 'pile_places.dart';
 import 'printed_face.dart';
 
 /// Short human-readable label for a [CardKeyword].
@@ -72,6 +74,7 @@ class BoardCardTile extends StatelessWidget {
     this.artBuilder,
     this.selected = false,
     this.place,
+    this.pilePlace,
     this.highlighted = false,
     this.faded = false,
     this.dimmed = false,
@@ -143,6 +146,10 @@ class BoardCardTile extends StatelessWidget {
   /// Where it stands among several chosen cards, from 1: some effects place
   /// them in the order in which they were chosen.
   final int? place;
+
+  /// Where it will lie in the pile that it is chosen for, such as "Top". It
+  /// stands on the card instead of [place].
+  final String? pilePlace;
 
   /// Whether this tile is a legal target or highlighted option.
   final bool highlighted;
@@ -310,7 +317,10 @@ class BoardCardTile extends StatelessWidget {
         'not enough ${words.energy}'
       else if (dimmed)
         'not playable now',
-      if (place != null) 'chosen as number $place',
+      if (pilePlace case final there?)
+        'goes to this place: $there'
+      else if (place != null)
+        'chosen as number $place',
       ?cue?.semantics,
       if (warns) 'a tap uses it at once',
       if (isIdea) 'idea of the coach',
@@ -437,7 +447,9 @@ class BoardCardTile extends StatelessWidget {
                                     ),
                                     ?pointerRing,
                                   ],
-                                  if (sign != null && !isCounter)
+                                  if (pilePlace case final there?)
+                                    PilePlaceOnCard(there, cardWidth: width)
+                                  else if (sign != null && !isCounter)
                                     Align(
                                       alignment: const Alignment(0, 0.1),
                                       child: SignArt(
@@ -498,47 +510,6 @@ class BoardCardTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What a card lies on, and the light around it.
-///
-/// Not a `BoxShadow`: for a card that leans, a browser blurs that again in every
-/// frame. See [Meshes].
-@visibleForTesting
-class const CardGroundPainter({
-  required final Color ground,
-
-  /// The color of the light, which [isBright] if something can be done.
-  required final Color light,
-  required final bool isBright,
-
-  /// The color of more light while the mouse pointer is on the card.
-  required final Color? pointed,
-}) extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final card = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(10),
-    );
-    canvas.drawShadowAround(
-      card,
-      light,
-      blur: isBright ? 10 : 2,
-      spread: isBright ? 1 : 0,
-    );
-    if (pointed case final color?) {
-      canvas.drawShadowAround(card, color, blur: 16, spread: 3);
-    }
-    canvas.drawRRect(card, Paint()..color = ground);
-  }
-
-  @override
-  bool shouldRepaint(CardGroundPainter old) =>
-      old.ground != ground ||
-      old.light != light ||
-      old.isBright != isBright ||
-      old.pointed != pointed;
 }
 
 /// Takes some of the light from what is below it. [CardArt] has made the picture

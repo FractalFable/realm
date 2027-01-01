@@ -14,6 +14,7 @@ import '../card_preview.dart';
 import '../card_sort.dart';
 import '../card_tile.dart';
 import '../hand_row.dart';
+import '../pile_places.dart';
 import '../table_dialogs.dart';
 import '../table_effects.dart';
 import '../table_zones.dart';
@@ -180,6 +181,7 @@ class const HandCards({
           selected: _isUp(card),
           isAbout: aboutOf(active) == card.instanceId,
           place: placeAmong(chosen, card.instanceId),
+          pilePlace: chosenPlace(projected, asked, chosen, card.instanceId),
           highlighted: isAsked || canCounter || canPlay,
           faded: !isAsked && !canCounter && isChoosing,
           dimmed:

@@ -47,13 +47,23 @@ mixin _PromptPanels on _CardMoves {
           fits: _fitTogether,
           hasFilters: true,
           ideaCards: _ideaCards,
-          note: switch (togetherLabel(pendingEffect).trim()) {
-            '' => null,
-            final label => label,
+          pilePlaceOf: (chosen, id) =>
+              chosenPlace(active.projectedState, prompt, chosen, id),
+          note: switch ([
+            ?orderNote(prompt),
+            if (togetherLabel(pendingEffect).trim() case final label
+                when label.isNotEmpty)
+              label,
+          ]) {
+            [] => null,
+            final notes => notes.join(' · '),
           },
           onConfirm: (ids) =>
               submit(SelectTargetsAction(targetInstanceIds: ids)),
-          onFull: _isOneTap(maxTargets > 1 ? .several : .elsewhere)
+          // Where the order counts, the player sees it before it is final.
+          onFull:
+              !isOrderedBy(prompt) &&
+                  _isOneTap(maxTargets > 1 ? .several : .elsewhere)
               ? (ids) =>
                     submitAtOnce(SelectTargetsAction(targetInstanceIds: ids))
               : null,

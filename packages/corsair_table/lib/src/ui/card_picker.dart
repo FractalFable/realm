@@ -129,6 +129,8 @@ class _CardPanelState extends State<CardPanel> {
               alignment: .center,
               crossAxisAlignment: .center,
               spacing: 10,
+              // The plate is drawn a little beyond its edges.
+              runSpacing: 8,
               children: [
                 InkPlate.caption(
                   child: Text(
@@ -275,6 +277,9 @@ class const CardPicker({
   /// Whether the cards can be chosen together.
   final bool Function(List<String> chosen)? fits,
 
+  /// Where a card will lie in a pile once the chosen ones are confirmed.
+  final String? Function(List<String> chosen, String id)? pilePlaceOf,
+
   /// More than how many are chosen, beside the title.
   final String? note,
 
@@ -402,6 +407,7 @@ class _CardPickerState extends State<CardPicker> {
         width: width,
         selected: isChosen,
         place: widget.max > 1 ? placeAmong(_chosen, id) : null,
+        pilePlace: widget.pilePlaceOf?.call(_chosen, id),
         highlighted: canChoose,
         faded: !canChoose,
         isIdea: widget.ideaCards.contains(id),

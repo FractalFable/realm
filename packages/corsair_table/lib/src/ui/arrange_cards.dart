@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'card_picker.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
+import 'pile_places.dart';
 
 /// Lets a player put the cards of [prompt] in order, and on the top or the
 /// bottom of their pile: by dragging a card to its place, or by tapping the
@@ -21,7 +22,7 @@ class const ArrangeCards({
   super.key,
 }) extends StatefulWidget {
   /// How high the words above each card are, before the text is scaled.
-  static const captionHeight = 20.0;
+  static const captionHeight = 26.0;
 
   /// Whether the player says which cards go to the bottom. If [prompt] has the
   /// whole pile of [pileSize] cards, the top and the bottom are only an order.
@@ -106,15 +107,18 @@ class _ArrangeCardsState extends State<ArrangeCards> {
   /// What stands above the card at [index] of [pile].
   String _captionOf(List<CardInstance> pile, int index) {
     final prompt = widget.prompt;
-    final isLast = index == pile.length - 1;
     if (prompt.firstToDeck) {
-      return index == 0 ? 'Deck' : '${widget.catalog.words.life} $index';
+      return index == 0
+          ? 'Top of deck'
+          : '${pilePlace(index - 1, size: pile.length - 1)} '
+                '${widget.catalog.words.life}';
     }
-    if (prompt.atBottom || identical(pile, _bottom)) {
-      return isLast ? 'Bottom' : '${widget.pileSize - pile.length + index + 1}';
-    }
-    if (index == 0) return 'Top';
-    return isLast && widget.pileSize == pile.length ? 'Bottom' : '${index + 1}';
+    final isBelow = prompt.atBottom || identical(pile, _bottom);
+    return pilePlace(
+      index + (isBelow ? widget.pileSize - pile.length : 0),
+      size: widget.pileSize,
+      fromBottom: isBelow,
+    );
   }
 
   /// [child] with [caption] above it. Each has the same height.
@@ -127,7 +131,7 @@ class _ArrangeCardsState extends State<ArrangeCards> {
             .scale(ArrangeCards.captionHeight),
         child: FittedBox(
           fit: .scaleDown,
-          child: Text(caption, style: context.texts.small),
+          child: caption.isEmpty ? null : PilePlaceLabel(caption),
         ),
       ),
       child,
@@ -211,6 +215,15 @@ class _ArrangeCardsState extends State<ArrangeCards> {
         '${prompt.owner == prompt.player ? 'Your' : "Opponent's"} $pile';
   }
 
+  /// What the order means for the match.
+  String get _rule {
+    final prompt = widget.prompt;
+    if (prompt.life) return 'The top card is taken first';
+    return prompt.atBottom
+        ? 'The bottom card is drawn last'
+        : 'The top card is drawn first';
+  }
+
   /// One card, large, and a button for each place where it can go.
   Widget _single(CardInstance card) {
     final prompt = widget.prompt;
@@ -267,7 +280,7 @@ class _ArrangeCardsState extends State<ArrangeCards> {
           ? 'Now tap its new place'
           : prompt.firstToDeck
           ? 'The first card goes on top of the deck'
-          : 'Drag a card to its new place, or tap both',
+          : '$_rule. Drag a card to its new place, or tap both',
       actions: [
         _button('done', 'Done', () => _finish(top: _top, bottom: _bottom)),
       ],

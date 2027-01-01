@@ -161,6 +161,7 @@ mixin _CardMoves on _EnergyHolding, _TapChoices {
       }
     });
     if (isAdded &&
+        !isOrderedBy(prompt) &&
         _isOneTap(.several) &&
         isFullChoice(
           _pendingMultiTargets,

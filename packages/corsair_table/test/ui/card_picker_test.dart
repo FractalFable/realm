@@ -475,7 +475,10 @@ void main() {
     await tap(tester, 'corsair_panel_toggle');
     await tap(tester, 'corsair_hand_${inHand.instanceId}');
     await tap(tester, 'corsair_panel_toggle');
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(
+      find.text('1 / 2 · The last one goes to the bottom'),
+      findsOneWidget,
+    );
     await tap(tester, 'corsair_pick_${inHand.instanceId}');
     await tap(tester, 'corsair_pick_confirm');
     expect(
