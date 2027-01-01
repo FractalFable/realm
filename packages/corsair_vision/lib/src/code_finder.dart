@@ -23,6 +23,7 @@ class const CodeFinder(final Raster _picture) {
               (below.x - at.x).abs() < unit * 2 &&
               math.max(right.unit, below.unit) < at.unit * 1.5 &&
               math.min(right.unit, below.unit) > at.unit / 1.5) {
+            // From the outer edges of the corners, without the white around.
             codes.add(
               Area(
                 at.x - unit * 3.5,
