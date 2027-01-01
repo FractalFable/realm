@@ -61,6 +61,14 @@ enum LookColor {
 
 /// The drawn designs.
 enum LookPattern {
+  shards('Shards', isInk: true),
+  impact('Impact', isInk: true),
+  splash('Ink splash', isInk: true),
+  speed('Speed lines', isInk: true),
+  checkers('Checkers', isInk: true),
+  torn('Torn paper', isInk: true),
+  bigStars('Big stars', isInk: true),
+  panels('Comic page', isInk: true),
   waves('Waves'),
   scales('Scales'),
   stars('Stars'),
@@ -70,9 +78,12 @@ enum LookPattern {
   planks('Planks'),
   plain('Plain');
 
-  new(this.label);
+  new(this.label, {this.isInk = false});
 
   final String label;
+
+  /// Whether it is manga ink, as the app is. Such a one has many parts.
+  final bool isInk;
 }
 
 /// How the arrow from an attacker to its target looks. The first one is how the

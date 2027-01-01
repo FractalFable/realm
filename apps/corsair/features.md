@@ -79,7 +79,7 @@ Open with the **Settings** button at the top, or **Settings** in the table menu.
 
 - **My side / Bot's side**: a playmat, sleeves, and attack arrow for each side. (2026-12-28)
 - **Add a Leader**: gives one Leader a look of its own, whoever plays it. (2026-12-30)
-- **Playmat** and **Sleeves**: Standard (default), Waves, Scales, Stars, Compass, Diamonds, Rays, Planks, Plain, each in a color, or My picture with Crop. (2026-12-28)
+- **Playmat** and **Sleeves**: Standard (default), Shards, Impact, Ink splash, Speed lines, Checkers, Torn paper, Big stars, Comic page, Waves, Scales, Stars, Compass, Diamonds, Rays, Planks, Plain, each in a color, or My picture with Crop. (2027-01-01)
 - **Show pictures of other players**: on by default; their own playmats and sleeves online. (2026-12-29)
 - **My playmat covers the whole table**: off by default. (2026-12-28)
 - **How clearly playmats show**: a slider, 7 of 10 at first. (2026-12-28)
