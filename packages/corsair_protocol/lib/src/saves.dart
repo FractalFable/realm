@@ -62,8 +62,9 @@ class const SaveInfoDto({
   int get hashCode => Object.hash(name, revision, format, size);
 }
 
-/// All saves of the account. One that a device knows and that is missing here is
-/// gone, because the server does not remember deleted ones for ever.
+/// All saves of the account, and the last ones that were deleted. The server
+/// forgets others. So if one is missing that a device knows, nobody can say
+/// whether it was deleted or lost, and the device keeps it.
 @immutable
 class ListSavesResponse {
   /// Creates a [ListSavesResponse].
