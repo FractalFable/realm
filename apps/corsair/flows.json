@@ -29,6 +29,21 @@
       ]
     },
     {
+      "name": "search_decks_in_lobby",
+      "args": [
+        "--tap",
+        "corsair_lobby_change_deck_button",
+        "--type",
+        "corsair_lobby_deck_search=starter",
+        "--tap",
+        "corsair_lobby_deck_color_blue",
+        "--expect",
+        "1 of",
+        "--expect",
+        "Show all"
+      ]
+    },
+    {
       "name": "deck_from_a_picture",
       "args": [
         "--tap",
