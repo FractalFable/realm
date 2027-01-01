@@ -222,7 +222,8 @@ class Player {
       if (found) return found;
       await pause(150);
     } while (Date.now() < end);
-    throw new Error(`${this.name} waited ${seconds} seconds for ${what}`);
+    const seen = (await this.things()).map(({ id, label }) => id ?? label.slice(0, 60)).filter(Boolean);
+    throw new Error(`${this.name} waited ${seconds} seconds for ${what}, and sees ${[...new Set(seen)].join(' | ')}`);
   }
 
   sees(text, seconds) {
@@ -243,8 +244,8 @@ class Player {
   }
 
   /** Taps what has this identifier or label, which can be below the fold. */
-  async tap(name) {
-    await this.until(name, (things) => things.some((thing) => thing.id === name || thing.label === name));
+  async tap(name, seconds) {
+    await this.until(name, (things) => things.some((thing) => thing.id === name || thing.label === name), seconds);
     const node = this.page
       .locator(`[flt-semantics-identifier="${name}"], flt-semantics[role=button]:text-is("${name}"), [aria-label="${name}"]`)
       .last();
@@ -463,7 +464,12 @@ async function playTournament(players) {
         await player.sees('Friday Cup');
       } else if (has(things, 'corsair_tournament_ready')) {
         await shoot('tournament_ready');
-        await player.tap('corsair_tournament_ready');
+        // It can go in the meantime, and whoever it waits for only gets ready if
+        // this goes on. If the tournament needs it after all, it is there again.
+        await player.tap('corsair_tournament_ready', 2).catch(async (error) => {
+          if (has(await player.things(), 'corsair_tournament_ready')) throw error;
+          console.log(error.message);
+        });
       } else if (!isInMatch(things) && has(things, 'corsair_tournament_notice_ready')) {
         await player.shot('tournament_notice');
         await player.tap('corsair_tournament_notice_ready');
