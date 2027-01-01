@@ -163,10 +163,11 @@ class BoardZoneSection extends StatelessWidget {
 
     final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight) = metrics;
     final seat = board.seat;
+    final seen = pilesSeen(context, board);
     final life = EffectAnchor(
       place: .life(seat),
       child: LifeArea(
-        life: board.life,
+        life: seen.life,
         catalog: catalog,
         isMine: isBottom,
         width: sideWidth,
@@ -179,14 +180,14 @@ class BoardZoneSection extends StatelessWidget {
     // The opponent's stays closed.
     final onOpenDeck = isBottom ? deckOpener(context, active) : null;
     final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
-    final topOfTrash = catalog[board.trash.lastOrNull?.cardId ?? ''];
+    final topOfTrash = catalog[seen.trash.lastOrNull?.cardId ?? ''];
     final trash = Semantics(
       identifier: 'corsair_trash_pile_${seat.name}',
       child: CardPile(
         key: ValueKey('corsair_trash_${board.seat.name}'),
         label: words.trash,
         words: words,
-        count: board.trash.length,
+        count: seen.trash.length,
         width: sideWidth,
         height: pileHeight,
         top: topOfTrash,
@@ -215,7 +216,7 @@ class BoardZoneSection extends StatelessWidget {
             label: 'Deck',
             words: words,
             isMine: isBottom,
-            count: board.deckCount,
+            count: seen.deck,
             width: sideWidth,
             height: pileHeight,
             onPressed: onOpenDeck,

@@ -59,6 +59,9 @@ extension on _TableEffectsState {
       if (show == null) continue;
       starts.add(show);
       shows.addAll(moment.shows);
+      for (final effect in moment.shows) {
+        _showsPileCards(effect, show.widget);
+      }
       at = show.widget.delay + show.leads;
       final end = show.widget.delay + show.duration;
       for (final card in show.cards) {
@@ -330,12 +333,13 @@ extension on _TableEffectsState {
     // How long it takes does not depend on the pictures.
     final plan = scene([for (final _ in shots) (_, _) {}]);
     final (:delay, :waits) = turnOf(cards);
+    final key = UniqueKey();
     return _MomentStart(
       duration: plan.duration,
       cards: cards,
       leads: plan.leads,
       widget: MomentShow(
-        key: UniqueKey(),
+        key: key,
         shots: shots,
         scene: scene,
         scale: scale,
@@ -344,7 +348,10 @@ extension on _TableEffectsState {
         holds: holds,
         arrivals: {if (kind == .play) ?to},
         shake: _shake,
-        onReady: () => _hold(holds),
+        onReady: () {
+          _leavePiles(key);
+          _hold(holds);
+        },
         onDone: _onDone,
       ),
     );

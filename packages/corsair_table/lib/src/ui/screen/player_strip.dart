@@ -56,7 +56,7 @@ class const PlayerStrip({
         : EffectAnchor(
             place: .hand(board.seat),
             child: HandCount(
-              count: board.handCount,
+              count: pilesSeen(context, board).hand,
               isMine: board.seat == active.bottomSeat,
               isLarge: hasHandLine,
             ),
