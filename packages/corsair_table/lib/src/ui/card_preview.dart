@@ -94,6 +94,14 @@ class const CardPreview({
           overflow: isReading ? null : .ellipsis,
           style: isReading ? texts.name.copyWith(fontSize: 21) : texts.name,
         ),
+        if (definition.attributes.isNotEmpty)
+          AttributeNames(
+            definition.attributes,
+            key: const ValueKey('corsair_preview_attributes'),
+            style: isReading
+                ? reading.copyWith(fontWeight: .w700)
+                : texts.small.copyWith(color: colors.ink),
+          ),
         if (changes.isNotEmpty)
           Text(
             changes.join(' · '),

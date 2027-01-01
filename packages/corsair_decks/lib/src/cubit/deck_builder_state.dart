@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:flutter/foundation.dart';
@@ -44,6 +45,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     this.typeFilter,
     this.packFilter,
     this.keywordFilter,
+    this.attributeFilter,
     this.selectedFormatId,
     this.isSaving = false,
     this.statusMessage,
@@ -85,6 +87,9 @@ final class DeckBuilderReady extends DeckBuilderState {
 
   /// Optional printed keyword filter over the card pool.
   final CardKeyword? keywordFilter;
+
+  /// Optional attribute filter over the card pool.
+  final CardAttribute? attributeFilter;
 
   /// Selected [GameFormat.id] for legality checks, or `null` for all packs.
   final String? selectedFormatId;
@@ -177,9 +182,16 @@ final class DeckBuilderReady extends DeckBuilderState {
         keyword,
   ];
 
+  /// Returns distinct attributes of the non-leader cards in [catalog].
+  List<CardAttribute> availableAttributes(CardCatalog catalog) =>
+      sortedAttributes({
+        for (final card in catalog.manifest.cards)
+          if (card.type != .leader) ...card.attributes,
+      });
+
   /// Returns main-deck cards from [catalog] that the active Leader may
-  /// have, filtered to [typeFilter], [packFilter], [keywordFilter], and
-  /// [searchQuery], sorted by cost then ID.
+  /// have, filtered to [typeFilter], [packFilter], [keywordFilter],
+  /// [attributeFilter], and [searchQuery], sorted by cost then ID.
   List<CardDefinition> filteredPool(CardCatalog catalog) {
     final leader = catalog[leaderId];
     final q = searchQuery.trim().toLowerCase();
@@ -190,6 +202,8 @@ final class DeckBuilderReady extends DeckBuilderState {
             (typeFilter == null || card.type == typeFilter) &&
             (packFilter == null || catalog.packIdFor(card.id) == packFilter) &&
             (keywordFilter == null || card.keywords.contains(keywordFilter)) &&
+            (attributeFilter == null ||
+                card.attributes.contains(attributeFilter)) &&
             (q.isEmpty ||
                 card.name.toLowerCase().contains(q) ||
                 card.id.toLowerCase().contains(q) ||
@@ -228,6 +242,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     CardType? Function()? typeFilter,
     String? Function()? packFilter,
     CardKeyword? Function()? keywordFilter,
+    CardAttribute? Function()? attributeFilter,
     String? Function()? selectedFormatId,
     bool? isSaving,
     String? Function()? statusMessage,
@@ -243,6 +258,9 @@ final class DeckBuilderReady extends DeckBuilderState {
     typeFilter: typeFilter != null ? typeFilter() : this.typeFilter,
     packFilter: packFilter != null ? packFilter() : this.packFilter,
     keywordFilter: keywordFilter != null ? keywordFilter() : this.keywordFilter,
+    attributeFilter: attributeFilter != null
+        ? attributeFilter()
+        : this.attributeFilter,
     selectedFormatId: selectedFormatId != null
         ? selectedFormatId()
         : this.selectedFormatId,
@@ -262,6 +280,7 @@ final class DeckBuilderReady extends DeckBuilderState {
           other.typeFilter == typeFilter &&
           other.packFilter == packFilter &&
           other.keywordFilter == keywordFilter &&
+          other.attributeFilter == attributeFilter &&
           other.selectedFormatId == selectedFormatId &&
           other.isSaving == isSaving &&
           other.statusMessage == statusMessage &&
@@ -279,6 +298,7 @@ final class DeckBuilderReady extends DeckBuilderState {
     typeFilter,
     packFilter,
     keywordFilter,
+    attributeFilter,
     selectedFormatId,
     isSaving,
     statusMessage,

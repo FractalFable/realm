@@ -2,6 +2,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import '../card_attributes.dart';
 import '../card_colors.dart';
 import '../effect_text.dart';
 
@@ -188,7 +189,12 @@ class CardAsText extends StatelessWidget {
                       Text(
                         isSmall
                             ? card.printedId
-                            : '${card.printedId} • ${words.cardType(card.type)}',
+                            : [
+                                card.printedId,
+                                words.cardType(card.type),
+                                ...sortedAttributes(card.attributes)
+                                    .map(cardAttributeLabel),
+                              ].join(' • '),
                         style: texts.tiny,
                       ),
                       if (!isSmall) ...[

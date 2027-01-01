@@ -1,0 +1,2 @@
+New: Each card at the table shows its attribute, such as Wisdom or Slash, as a round sign beside its power. The large card says it in words, too.
+New: Filter by attribute in the catalog, the deck builder, your deck, a trash, and when you choose from a search.

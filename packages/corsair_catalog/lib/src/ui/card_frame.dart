@@ -25,15 +25,6 @@ class const _ColorDots(final Set<CardColor> colors) extends StatelessWidget {
   );
 }
 
-/// Human-readable display label for a [CardAttribute].
-String formatCardAttributeLabel(CardAttribute attribute) => switch (attribute) {
-  .strike => 'Strike',
-  .slash => 'Slash',
-  .ranged => 'Ranged',
-  .special => 'Special',
-  .wisdom => 'Wisdom',
-};
-
 /// High-legibility, zero-IP geometric and typographic card widget for a
 /// [CardDefinition].
 ///
@@ -194,7 +185,12 @@ class CorsairCardFrame extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      '${card.printedId} • ${words.cardType(card.type)}',
+                      [
+                        card.printedId,
+                        words.cardType(card.type),
+                        ...sortedAttributes(card.attributes)
+                            .map(cardAttributeLabel),
+                      ].join(' • '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: texts.tiny.copyWith(color: colors.inkSoft),
@@ -707,12 +703,7 @@ class CardDetailSheet extends StatelessWidget {
                   if (card.attributes.isNotEmpty)
                     _DetailSection(
                       title: 'Attributes',
-                      child: Text(
-                        card.attributes
-                            .map(formatCardAttributeLabel)
-                            .join(', '),
-                        style: texts.body,
-                      ),
+                      child: AttributeNames(card.attributes, style: texts.body),
                     ),
                   if (card.traits.isNotEmpty)
                     _DetailSection(

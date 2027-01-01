@@ -797,6 +797,23 @@
       ]
     },
     {
+      "name": "catalog_attribute_filter",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_filters_button",
+        "--tap",
+        "corsair_catalog_attribute_wisdom",
+        "--tap",
+        "corsair_catalog_filters_done",
+        "--expect",
+        "Filters (1)",
+        "--expect",
+        "Wisdom"
+      ]
+    },
+    {
       "name": "deck_opening_hand_simulator",
       "args": [
         "--tap",

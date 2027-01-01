@@ -38,6 +38,12 @@ List<(String, String, VoidCallback)> activeCatalogFilters(
       state.catalog.words.keyword(keyword),
       () => cubit.setKeywordFilter(null),
     ),
+  if (state.selectedAttribute case final attribute?)
+    (
+      'attribute',
+      cardAttributeLabel(attribute),
+      () => cubit.setAttributeFilter(null),
+    ),
   if (state.selectedTrait case final trait?)
     ('trait', trait, () => cubit.setTraitFilter(null)),
 ];
@@ -165,6 +171,11 @@ List<_Choice<CardKeyword>> _keywords(CatalogReady state) => [
     (keyword, 'keyword_${keyword.name}', state.catalog.words.keyword(keyword)),
 ];
 
+List<_Choice<CardAttribute>> _attributes(CatalogReady state) => [
+  for (final attribute in state.availableAttributes)
+    (attribute, 'attribute_${attribute.name}', cardAttributeLabel(attribute)),
+];
+
 List<_Choice<String>> _traits(CatalogReady state) {
   final taken = <String>{};
   final choices = <_Choice<String>>[];
@@ -283,6 +294,15 @@ class const CatalogToolbar({
                 choices: _keywords(state),
                 selected: state.selectedKeyword,
                 onSelected: cubit.setKeywordFilter,
+              ),
+            if (state.availableAttributes.isNotEmpty)
+              _FilterMenu(
+                name: 'attribute',
+                label: 'Attribute',
+                noneLabel: 'Any attribute',
+                choices: _attributes(state),
+                selected: state.selectedAttribute,
+                onSelected: cubit.setAttributeFilter,
               ),
             if (state.availableTraits.isNotEmpty)
               _FilterMenu(
@@ -498,6 +518,16 @@ class const _FilterGroups({required final CatalogReady state})
           group('Keyword', [
             for (final keyword in _keywords(state))
               _chip(keyword, state.selectedKeyword, cubit.setKeywordFilter),
+          ]),
+        if (state.availableAttributes.isNotEmpty)
+          group('Attribute', [
+            for (final attribute in _attributes(state))
+              _chip(
+                attribute,
+                state.selectedAttribute,
+                cubit.setAttributeFilter,
+                icon: AttributeSign(attribute.$1, size: 18),
+              ),
           ]),
         if (state.availableTraits.isNotEmpty)
           // There can be hundreds of them.

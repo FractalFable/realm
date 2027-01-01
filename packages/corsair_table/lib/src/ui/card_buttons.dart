@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
+import 'card_tilt.dart';
 import 'table_effects.dart';
 
 /// How large the words on a card are that is [width] wide.

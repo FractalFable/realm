@@ -45,6 +45,7 @@ abstract final class RealmIcons {
     fontFamily: _f,
     fontPackage: _p,
   );
+  static const brainFilled = IconData(0xe74e, fontFamily: _f, fontPackage: _p);
   static const calendar = IconData(0xe10a, fontFamily: _o, fontPackage: _p);
   static const calendarFilled = IconData(
     0xe10a,
@@ -122,6 +123,11 @@ abstract final class RealmIcons {
   static const cornersOut = IconData(0xe1d0, fontFamily: _o, fontPackage: _p);
   static const creditCard = IconData(0xe1d2, fontFamily: _o, fontPackage: _p);
   static const crosshair = IconData(0xe1d6, fontFamily: _o, fontPackage: _p);
+  static const crosshairFilled = IconData(
+    0xe1d6,
+    fontFamily: _f,
+    fontPackage: _p,
+  );
   static const delete = IconData(0xe4a6, fontFamily: _o, fontPackage: _p);
   static const download = IconData(0xe20c, fontFamily: _o, fontPackage: _p);
   static const edit = IconData(0xe3b4, fontFamily: _o, fontPackage: _p);
@@ -148,6 +154,11 @@ abstract final class RealmIcons {
     fontPackage: _p,
   );
   static const globe = IconData(0xe28c, fontFamily: _o, fontPackage: _p);
+  static const handFistFilled = IconData(
+    0xe57a,
+    fontFamily: _f,
+    fontPackage: _p,
+  );
   static const handWaving = IconData(0xe580, fontFamily: _o, fontPackage: _p);
   static const handshake = IconData(0xe582, fontFamily: _o, fontPackage: _p);
   static const heart = IconData(0xe2a8, fontFamily: _o, fontPackage: _p);
@@ -235,6 +246,11 @@ abstract final class RealmIcons {
   static const snowflake = IconData(0xe5aa, fontFamily: _o, fontPackage: _p);
   static const spark = IconData(0xe6a4, fontFamily: _o, fontPackage: _p);
   static const sparkle = IconData(0xe6a2, fontFamily: _o, fontPackage: _p);
+  static const sparkleFilled = IconData(
+    0xe6a2,
+    fontFamily: _f,
+    fontPackage: _p,
+  );
   static const speaker = IconData(0xe44a, fontFamily: _o, fontPackage: _p);
   static const speakerSlash = IconData(0xe45a, fontFamily: _o, fontPackage: _p);
   static const square = IconData(0xe45e, fontFamily: _o, fontPackage: _p);
@@ -242,6 +258,7 @@ abstract final class RealmIcons {
   static const starFilled = IconData(0xe46a, fontFamily: _f, fontPackage: _p);
   static const sun = IconData(0xe472, fontFamily: _o, fontPackage: _p);
   static const sword = IconData(0xe5ba, fontFamily: _o, fontPackage: _p);
+  static const swordFilled = IconData(0xe5ba, fontFamily: _f, fontPackage: _p);
   static const table = IconData(0xe476, fontFamily: _o, fontPackage: _p);
   static const terminal = IconData(0xeae8, fontFamily: _o, fontPackage: _p);
   static const textAlignLeft = IconData(

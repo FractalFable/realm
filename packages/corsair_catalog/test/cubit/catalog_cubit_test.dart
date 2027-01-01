@@ -442,6 +442,30 @@ void main() {
       expect(mergedState.availableTraits, contains('Crimson Fleet'));
     });
 
+    test('filters by attribute, and clears it', () async {
+      final cubit = CatalogCubit(
+        FakeCatalogRepository(initialCatalog: buildDefaultCorsairCatalog()),
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      CatalogReady ready() => cubit.state as CatalogReady;
+      final all = ready().filteredCards;
+      expect(ready().availableAttributes, CardAttribute.values);
+
+      cubit.setAttributeFilter(.wisdom);
+      expect(ready().hasActiveFilters, isTrue);
+      expect(ready().filteredCards, [
+        for (final card in all)
+          if (card.attributes.contains(CardAttribute.wisdom)) card,
+      ]);
+      // It stays while another one is added.
+      cubit.setTypeFilter(.leader);
+      expect(ready().selectedAttribute, CardAttribute.wisdom);
+
+      cubit.clearFilters();
+      expect(ready().filteredCards, all);
+    });
+
     blocTest<CatalogCubit, CatalogState>(
       'filters traits case-insensitively and ignores surrounding whitespace',
       build: () => CatalogCubit(
