@@ -207,8 +207,10 @@ class TrainingScreen extends StatelessWidget {
         else if (moments.isEmpty)
           'There is none here. Against this ${words.leader}, the bot found '
               'nothing clearly better, or your matches are too old.'
-        else
+        else ...[
           'How likely a win was after your move, and with the best one.',
+          'What the bot would do shows once you solve a moment.',
+        ],
         if (solved > 0) '$solved of ${moments.length} solved.',
       ].join(' '),
       rows: [

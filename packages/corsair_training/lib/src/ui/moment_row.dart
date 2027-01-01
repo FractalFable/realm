@@ -7,7 +7,7 @@ import '../findings/weak_spots.dart';
 import 'cost_rows.dart';
 
 /// One moment to play again: what the player did, and what it cost. What the bot
-/// would have done is not here, because the player is to find it.
+/// would have done is only here once the player has found something as good.
 class const MomentRow({
   required final Moment moment,
 
@@ -82,6 +82,7 @@ class const MomentRow({
                     ],
                   ),
                   Text('You: ${move.played}', style: texts.label),
+                  if (isSolved) Text('Bot: ${move.better}', style: texts.label),
                   Text(
                     'Turn ${move.turn} against $opponent, '
                     '${match.won ? 'won' : 'lost'} on ${began.englishMonthDay}',

@@ -24,8 +24,9 @@ void main() {
     bool isGoldfish = false,
     Brightness brightness = .light,
     int color = 0xFF6B2D5C,
+    bool isYou = false,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final seeks = <int>[];
     await tester.pumpWidget(
@@ -51,6 +52,7 @@ void main() {
                 record: record,
                 seat: .p1,
                 name: 'Ann',
+                isYou: isYou,
                 step: step,
                 onSeek: seeks.add,
                 onPlayFromHere: onPlayFromHere,
@@ -89,11 +91,23 @@ void main() {
         color: color,
       );
       expect(find.text('Match review: Ann'), findsOneWidget);
-      expect(find.text('Turn 3 · 40% instead of 60%'), findsOneWidget);
-      expect(
-        find.text('Turn 5 · 40% instead of 90% · missed win'),
-        findsOneWidget,
-      );
+      expect(find.text('Turn 3'), findsOneWidget);
+      expect(find.text('Turn 5 · missed win'), findsOneWidget);
+      // Both moves of a moment, each with its own chance.
+      final tile = _key('corsair_review_moment_20');
+      for (final (text, chance) in [
+        ('Ann: End the phase', '40%'),
+        ('Bot: Play Deckhand (EX01-003)', '90%'),
+      ]) {
+        final line = find.ancestor(
+          of: find.descendant(of: tile, matching: find.text(text)),
+          matching: find.byType(Row),
+        );
+        expect(
+          find.descendant(of: line.first, matching: find.text(chance)),
+          findsOneWidget,
+        );
+      }
       expect(
         find.text('In 2 of 4 decisions the bot found nothing clearly better.'),
         findsOneWidget,
@@ -152,6 +166,12 @@ void main() {
       expect(find.text('Vs Goldfish'), findsOneWidget);
     });
   }
+
+  testWidgets('says you to the player whose moves these are', (tester) async {
+    await pumpPanel(tester, moves: moves, step: 10, isYou: true);
+    expect(find.text('You: End the phase'), findsNWidgets(3));
+    expect(find.textContaining('Ann: '), findsNothing);
+  });
 
   testWidgets('a tap on the chart goes to the decision there', (tester) async {
     final seeks = await pumpPanel(tester, moves: moves);
