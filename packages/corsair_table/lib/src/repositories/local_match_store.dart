@@ -84,8 +84,12 @@ class const LocalMatchStore(final AppStorage _storage, {final String? slot}) {
     }
   }
 
-  /// Keeps [match] instead of the last one of its mode.
-  void save(SavedLocalMatch match) =>
+  /// Whether something is kept for [mode], also if this version cannot read it.
+  bool has(TableMode mode) => _storage.read(_name(mode)) != null;
+
+  /// Keeps [match] instead of the last one of its mode. Returns `false` if the
+  /// device has no room.
+  bool save(SavedLocalMatch match) =>
       _storage.write(_name(match.mode), jsonEncode(match.toJson()));
 
   /// Forgets the match of [mode] with [matchId]. One that another tab has

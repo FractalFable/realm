@@ -7,7 +7,8 @@
 // arena. Each sees the playmat and sleeves that the other one has chosen, also a
 // picture from the device of the other, and finds the other in the list of those
 // who are online. Somebody else watches one of the matches,
-// and then the voyage of one of the two. At last, all three play a tournament.
+// and then the voyage of one of the two, who goes on with it on another device.
+// At last, all three play a tournament.
 // Real app, real server, and an empty
 // Postgres that is gone afterwards.
 //
@@ -376,6 +377,40 @@ async function watchVoyage(cleo, ana) {
 }
 
 /**
+ * `ana`, who has left a fight of her voyage, signs in on `other`, a device on
+ * which she has begun another voyage before. She goes on there, and then here.
+ */
+async function changeDevice(ana, other) {
+  await other.open('/voyage');
+  await other.tap('corsair_voyage_start_1');
+  await other.until('the map', (things) => things.some(({ id }) => id === 'corsair_voyage_place_0_0'));
+  await other.post('auth/sign-in', { email: 'Ana@example.com', password: 'seven calm harbors' });
+  await other.open('/voyage');
+  await other.sees('Another voyage of yours waits');
+  await other.shot('device_waiting');
+  await other.tap('corsair_waiting_voyage_0_switch');
+  await other.sees('Continue Fight');
+  await other.shot('device_switched');
+  await other.tap('corsair_voyage_fight');
+  await other.until('the fight', isInMatch);
+  const turn = roundOf(await other.things());
+  assert(turn >= 2, `the fight begins again in turn ${turn}`);
+  await other.shot('device_fight');
+  await concede(other);
+  await other.tap('Return to Voyage');
+  await other.sees('You have lost to them 1 time');
+  await other.open('/lobby');
+  await other.tap('corsair_settings_button');
+  await other.sees('Saved in your account');
+  await other.shot('device_settings');
+
+  await ana.open('/voyage');
+  await ana.sees('You have lost to them 1 time');
+  await ana.sees('Another voyage of yours waits');
+  await ana.shot('device_back');
+}
+
+/**
  * A tournament of three, so that each has a bye, and then the final of the best
  * two. Whoever comes later in `players` gives up each match, so the first wins.
  */
@@ -678,6 +713,9 @@ try {
   for (const player of [ana, ben]) await player.shot('arena_after');
 
   await watchVoyage(cleo, ana);
+  const other = new Player('AnaToo', await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage(), await startLine(port));
+  await changeDevice(ana, other);
+  players.push(other);
   await playTournament([ana, ben, cleo]);
 
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));

@@ -19,6 +19,7 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
+import 'package:corsair_sync/corsair_sync.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:corsair_training/corsair_training.dart';
@@ -38,6 +39,7 @@ import 'cards.dart';
 import 'catalog_actions.dart';
 import 'corsair_shell.dart';
 import 'decks_tab.dart';
+import 'kept_runs.dart';
 import 'leader_art.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
@@ -47,6 +49,8 @@ import 'practice_page.dart';
 import 'routes.dart';
 import 'settings_page.dart';
 import 'shared_match.dart';
+import 'sync_parts.dart';
+import 'sync_views.dart';
 import 'table_page.dart';
 import 'tabs.dart';
 import 'tournament_pages.dart';
@@ -70,6 +74,7 @@ export 'routes.dart' show CorsairRoutes, CorsairTab, SoloMatchLaunchArgs;
 part 'app/app_modes.dart';
 part 'app/app_routes.dart';
 part 'app/app_session.dart';
+part 'app/app_sync.dart';
 part 'app/app_training.dart';
 
 /// Root Flutter shell for the Corsair online card battle simulator.
@@ -100,7 +105,7 @@ class CorsairApp extends StatefulWidget {
 }
 
 class _CorsairAppState extends _AppSession
-    with _AppModes, _AppTraining, _AppRoutes {
+    with _AppModes, _AppSync, _AppTraining, _AppRoutes {
   /// The last one that turned out to be no different from [_activeCatalog].
   CardCatalog? _sameCatalog;
 
@@ -151,6 +156,7 @@ class _CorsairAppState extends _AppSession
     _lifecycle = AppLifecycleListener(
       onResume: () {
         unawaited(_cardListsCubit.refresh());
+        _syncNow();
         // The player can have put files into the folder.
         unawaited(_cardPictures.refresh());
       },
@@ -166,6 +172,7 @@ class _CorsairAppState extends _AppSession
       decks.onMoved = () => unawaited(_deckBuilderCubit.load());
     }
     _router.routerDelegate.addListener(_sayPlace);
+    _openSync();
     unawaited(_catalogCubit.load());
     unawaited(_authCubit.bootstrap());
     unawaited(_deckBuilderCubit.load());
@@ -313,6 +320,7 @@ class _CorsairAppState extends _AppSession
     unawaited(_ownedSubscription?.cancel());
     _lifecycle.dispose();
     _stopAskingBeforeExit();
+    _closeSync();
     _router.dispose();
     _sharing?.dispose();
     _sounds.dispose();
@@ -384,6 +392,8 @@ class _CorsairAppState extends _AppSession
         wasWaiting: oldOnlineArena.isWaiting,
       );
     });
+    _openPartsOf(nextCatalog);
+    _syncNow();
     unawaited(oldDecks.close());
     unawaited(oldTable.close());
     unawaited(oldMeta.close());
@@ -508,45 +518,51 @@ class _CorsairAppState extends _AppSession
         child: BotDecksWatch(
           store: BotDeckStore(_modeStorage),
           catalog: _activeCatalog,
-          child: _withSharing(
-            SoundScope(
-              sounds: _sounds,
-              child: MusicScope(
-                player: _music,
-                child: LookScope(
-                  looks: _looks,
-                  child: CardPicturesScope(
-                    pictures: _cardPictures,
-                    child: Builder(
-                      builder: (context) {
-                        final look = LookScope.of(context);
-                        final own = CardPicturesScope.maybeOf(context);
-                        return OwnCardPictures(
-                          pictureOf: (card) =>
-                              own?.imageOf(CardPictures.numberOf(card)),
-                          actionsFor: (card) => CardPictureActions(card: card),
-                          child: StandardColor(
-                            color: Color(branding.primaryColorArgb),
-                            child: EnergyPictureScope(
-                              picture: _energyPicture(context),
-                              child: UpdateWatch(
-                                mayRestart: _mayRestart,
-                                child: CardInspectorScope(
-                                  inspector: AppCardInspector(_activeCatalog),
-                                  child: RealmApp.router(
-                                    title: branding.name,
-                                    branding: _colored(branding, look.appColor),
-                                    brightness:
-                                        look.brightness ?? widget.brightness,
-                                    finish: .ink,
-                                    routerConfig: _router,
+          child: _withSync(
+            _withSharing(
+              SoundScope(
+                sounds: _sounds,
+                child: MusicScope(
+                  player: _music,
+                  child: LookScope(
+                    looks: _looks,
+                    child: CardPicturesScope(
+                      pictures: _cardPictures,
+                      child: Builder(
+                        builder: (context) {
+                          final look = LookScope.of(context);
+                          final own = CardPicturesScope.maybeOf(context);
+                          return OwnCardPictures(
+                            pictureOf: (card) =>
+                                own?.imageOf(CardPictures.numberOf(card)),
+                            actionsFor: (card) =>
+                                CardPictureActions(card: card),
+                            child: StandardColor(
+                              color: Color(branding.primaryColorArgb),
+                              child: EnergyPictureScope(
+                                picture: _energyPicture(context),
+                                child: UpdateWatch(
+                                  mayRestart: _mayRestart,
+                                  child: CardInspectorScope(
+                                    inspector: AppCardInspector(_activeCatalog),
+                                    child: RealmApp.router(
+                                      title: branding.name,
+                                      branding: _colored(
+                                        branding,
+                                        look.appColor,
+                                      ),
+                                      brightness:
+                                          look.brightness ?? widget.brightness,
+                                      finish: .ink,
+                                      routerConfig: _router,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),

@@ -12,6 +12,7 @@ import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'leader_art.dart';
+import 'sync_views.dart';
 
 /// What people play who have no deck of their own. A pack that somebody opened
 /// alone may have none for them, and then the table says so.
@@ -80,12 +81,13 @@ class _LobbyTabState extends State<LobbyTab> {
   bool _hasBothSides = false;
   bool _hasPlayed = false;
 
-  /// Runs again when the cards change, a table closes, or somebody signs out,
-  /// which can all take the kept matches away.
+  /// Runs again when the cards change, a table closes, somebody signs out, or
+  /// something comes from the account, which can all change the kept matches.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     context.watch<PlayerAuthCubit>();
+    AccountProgressScope.maybeOf(context);
     final table = context.watch<TableCubit>();
     _hasSolo = table.canResumeLocalMatch(.soloBot);
     _hasGoldfish = table.canResumeLocalMatch(.goldfish);

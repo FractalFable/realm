@@ -118,6 +118,24 @@ abstract final class CorsairRoutes {
     };
   }
 
+  /// Whether a match is open at [path], which nothing may change meanwhile.
+  static bool isTable(String path) =>
+      path.startsWith('/play/') ||
+      path.startsWith('/match/') ||
+      const {learnMatch, voyageFight, arenaMatch}.contains(path);
+
+  /// Whether the page at [path] shows something that the player can have done on
+  /// another device.
+  static bool showsProgress(String path) => const {
+    lobby,
+    results,
+    training,
+    learn,
+    arena,
+    voyage,
+    botTournament,
+  }.contains(path);
+
   /// Whether the page at [path] looks the same after the app was closed. That is
   /// no table, no form, and nothing that is still being worked out.
   static bool canOpenAgain(String path) =>
