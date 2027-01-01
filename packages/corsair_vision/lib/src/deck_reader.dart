@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import 'card_finder.dart';
 import 'card_print.dart';
+import 'code_finder.dart';
 import 'copies_reader.dart';
 import 'line_finder.dart';
 import 'line_reader.dart';
@@ -146,9 +147,13 @@ class DeckReader({
   }
 
   List<ReadCard> _fromPictures(Raster picture, CardPrints prints) {
+    final codes = CodeFinder(picture).find();
+    bool isNoCard(FoundCard card) => isClear(card.looksLike)
+        ? card.looksLike.first.cardId == energyPrint
+        : codes.any((code) => card.area.coveredBy(code) > 0.4);
     final found = [
       for (final (:area, :looksLike) in CardFinder(prints).find(picture))
-        if (!(isClear(looksLike) && looksLike.first.cardId == energyPrint))
+        if (!isNoCard((area: area, looksLike: looksLike)))
           if ([
                 for (final match in looksLike)
                   if (_byId.containsKey(match.cardId)) match,
@@ -176,6 +181,7 @@ class DeckReader({
       final isSure = card.isSure;
       final id = card.looksLike.first.cardId;
       final at = isLeader(card) ? null : next++;
+      if (at != null && copies[at] == 0) continue;
       // Cards that nobody knows may differ, also if they look like the same one.
       final key = isSure ? id : '$id $index';
       final before = read[key];
@@ -192,7 +198,8 @@ class DeckReader({
     return [...read.values];
   }
 
-  /// How often the deck has each of [cards], and where that is sure.
+  /// How often the deck has each of [cards], and where that is sure. None of
+  /// those that are no card after all, such as a sign of the website.
   (List<int>, List<bool>) _copiesOf(List<_Found> cards, Raster picture) {
     final reader = CopiesReader(picture);
     int sum(List<int> copies) => copies.fold(0, (sum, one) => sum + one);
@@ -212,16 +219,27 @@ class DeckReader({
       areas,
       most: _mostCopies,
       deckSize: _deckSize,
+      areCards: [for (final card in cards) card.isSure],
       printed: [
         for (final card in cards) _byId[card.looksLike.first.cardId]!.digits,
       ],
     );
     final areDigitsWhole =
-        digits.fold(0, (sum, digit) => sum + (digit?.copies ?? 0)) == _deckSize;
+        digits.fold(0, (sum, digit) => sum + (digit?.copies ?? 0)) ==
+            _deckSize &&
+        digits.indexed.every(
+          (digit) => digit.$2 != null || !cards[digit.$1].isSure,
+        );
     final stacked = stacks.where((copies) => copies > 1).length;
     // The cards of a stack show their own digits, such as the cost.
     if (!areDigitsWhole && stacked > cards.length / 2) {
       return sureIfWhole(stacks);
+    }
+    if (areDigitsWhole) {
+      return (
+        [for (final digit in digits) digit?.copies ?? 0],
+        [for (final digit in digits) digit?.isSure ?? false],
+      );
     }
     if (digits.any((digit) => digit != null)) {
       return (

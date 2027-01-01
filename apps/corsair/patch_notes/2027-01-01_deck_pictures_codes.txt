@@ -1,0 +1,1 @@
+Fixed: New Deck, From a Picture no longer takes a QR code beside the deck for a card, which also made it read wrong numbers.

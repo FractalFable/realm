@@ -34,12 +34,15 @@ class CopiesReader(final Raster _picture) {
 
   /// The number of copies for each of [cards], or `null` where the picture says
   /// nothing. It is sure if all of them make a deck of [deckSize] cards, or if
-  /// the digit is very clear. [most] is how many a deck may have of one card. [printed] has the
-  /// digits that are printed on each card, which are no number of copies.
+  /// the digit is very clear. [most] is how many a deck may have of one card.
+  /// [printed] has the digits that are printed on each card, which are no number
+  /// of copies. Where [areCards] is `false`, there may be something else, which
+  /// needs no digit for a whole deck.
   List<({int copies, bool isSure})?> read(
     List<Area> cards, {
     required int most,
     required List<Set<int>> printed,
+    List<bool>? areCards,
     int? deckSize,
   }) {
     if (cards.isEmpty) return const [];
@@ -68,7 +71,11 @@ class CopiesReader(final Raster _picture) {
       ].length;
       if (same == there && there > 2) score -= 0.8;
       final sum = read.nonNulls.fold(0, (sum, digit) => sum + digit.$1);
-      final fits = there == cards.length && sum == deckSize;
+      final fits =
+          sum == deckSize &&
+          read.indexed.every(
+            (digit) => digit.$2 != null || !(areCards?[digit.$1] ?? true),
+          );
       if (fits) score += 1;
       if (score > bestScore) {
         bestScore = score;
