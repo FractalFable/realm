@@ -164,7 +164,11 @@ Future<void> showCardInspectorDialog(
                         ),
                     ],
                   ),
-                for (final keyword in uniqueGranted)
+                // As on the large card, also for what an upgrade added.
+                for (final keyword in {
+                  ...definition.keywords,
+                  ...grantedKeywords,
+                }.difference(printed.ownKeywords))
                   if (cardKeywordMeaning(keyword, words) case final meaning?)
                     Text(
                       meaning,

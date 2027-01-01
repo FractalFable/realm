@@ -87,25 +87,42 @@ void main() {
   }
 
   group('showCardInspectorDialog stats, modifiers, and keywords', () {
-    testWidgets('explains Taunt once, on a phone', (tester) async {
-      await pumpDialogTrigger(
+    for (final (from, isUpgrade) in [
+      ('an effect', false),
+      ('an upgrade', true),
+    ]) {
+      testWidgets('explains Taunt once, on a phone, from $from', (
         tester,
-        size: const Size(390, 844),
-        onOpen: (context) => showCardInspectorDialog(
-          context,
-          definition: freeMainCard,
-          words: const GameWords(),
-          grantedKeywords: const {.drawsAttacks, .rush},
-        ),
-      );
-      expect(find.text('+Taunt'), findsWidgets);
-      expect(
-        find.text(
-          "On this card's side, only cards with Taunt can be attacked.",
-        ),
-        findsOneWidget,
-      );
-    });
+      ) async {
+        await pumpDialogTrigger(
+          tester,
+          size: const Size(390, 844),
+          onOpen: (context) => showCardInspectorDialog(
+            context,
+            definition: isUpgrade
+                ? upgradedCard(freeMainCard, const [
+                    CardUpgrade(
+                      id: 'taunt',
+                      name: 'Loud',
+                      text: 'It is loud.',
+                      keywords: {.drawsAttacks},
+                    ),
+                  ])
+                : freeMainCard,
+            words: const GameWords(),
+            grantedKeywords: isUpgrade ? const {} : const {.drawsAttacks},
+          ),
+        );
+        // An upgrade makes it a keyword of the card itself.
+        expect(find.text(isUpgrade ? 'Taunt' : '+Taunt'), findsOneWidget);
+        expect(
+          find.text(
+            "On this card's side, only cards with Taunt can be attacked.",
+          ),
+          findsOneWidget,
+        );
+      });
+    }
 
     testWidgets('shows modified cost/power deltas and deduplicates keywords', (
       tester,
