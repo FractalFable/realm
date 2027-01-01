@@ -216,6 +216,7 @@ pub fn all_steps<'a>(steps: &'a [Step], found: &mut Vec<&'a Step>) {
             | Step::PutOff { effects, .. }
             | Step::OpponentDoes { effects }
             | Step::WithTarget { effects, .. } => all_steps(effects, found),
+            Step::SearchTopDeck(search) => all_steps(&search.if_none, found),
             Step::PlayCard { then, .. } => all_steps(then, found),
             Step::MayDo { effects, if_done, otherwise, .. } => {
                 all_steps(effects, found);

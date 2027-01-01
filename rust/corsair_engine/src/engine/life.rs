@@ -118,7 +118,16 @@ impl Engine<'_> {
         let mut event = Happening::new(before, unique(cards.iter().map(|card| card.id)));
         event.effect_of = effect_of;
         event.in_battle = in_battle;
-        self.react(after, AbilityTrigger::OnLifeLost, &event)
+        let mut next = after;
+        for seat in SEATS {
+            let board = before.board(seat);
+            if board.life.iter().any(|life| cards.iter().any(|card| card.id == life.id)) {
+                // Both players see what is remembered, so it names the Leader
+                // and not the Life card.
+                next = self.remember(next, TurnEvent::LifeLost, seat, &board.leader);
+            }
+        }
+        self.react(next, AbilityTrigger::OnLifeLost, &event)
     }
 
     pub(super) fn react_to_damage(&self, state: GameState, seat: Seat, effect_of: Option<Seat>) -> GameState {

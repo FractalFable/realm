@@ -314,6 +314,11 @@ impl Engine<'_> {
                 });
             }
         }
+        if let (None, Some(search)) = (picked, search) {
+            if *picks_left == search.max_picks {
+                effects.extend(search.if_none.iter().cloned());
+            }
+        }
         effects.extend(remaining_effects.iter().cloned());
         let is_played = |card: &Card| effects.iter().any(|e| matches!(e, Step::PlayCard { chosen_id: Some(id), .. } if *id == card.id));
         // A set in Dart, so each card once.

@@ -8,7 +8,7 @@ use crate::json::*;
 use crate::named;
 use crate::steps::*;
 
-named!(TurnEvent { CharacterKo = "characterKo", EventPlayed = "eventPlayed", BattledCharacter = "battledCharacter" });
+named!(TurnEvent { CharacterKo = "characterKo", EventPlayed = "eventPlayed", BattledCharacter = "battledCharacter", LifeLost = "lifeLost" });
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Condition {

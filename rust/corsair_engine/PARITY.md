@@ -32,6 +32,10 @@ run on Rust, they are in Git, last in commit `c3861f3e`.
   `ChooseOptionPrompt.spots`), which only `GameState.choosers` get, and only with
   `GameState.choosersPlace` and, for when it comes, `placesAtOnce`. Before Rust
   runs a match that somebody sees, it needs both.
+- A person can take all cards of a search with one answer
+  (`SelectRevealedCardsAction`), and bots take them one after the other. So
+  Rust has only the single answers, and `dumpState` leaves out what the prompt
+  tells the screen for it (`takesSeveral`, `differentNames`, `room`, `toLife`).
 
 ## How they are compared
 
@@ -120,6 +124,9 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
   (`ContinuousStep`), and the built-in cards never show that. So **compare with
   `--catalog` after a change of the rules**, and not only with the built-in
   cards.
+- Later that day, 1,500 matches around the cards that ask for lost Life
+  (`lifeLost`) or for a search that took nothing (`ifNone`), and 1,800 with
+  decks of every card, 1,500 of them with `--bot`, were the same.
 
 With `--bot`, what the network reads was the same at every step of 19,800
 matches: 3,230,777 steps, of 2,300 matches with the real decks and 17,500
