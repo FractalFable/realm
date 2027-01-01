@@ -120,6 +120,7 @@ packages/realm_crypto                   (pure Dart AEAD and key derivation, app-
 packages/realm_web_push                 (Dart servers: notifications to browsers, app-neutral, Tier 4)
 packages/realm_llm                      (language models of any service, for servers and browsers, app-neutral, Tier 4)
 packages/realm_build_version            (build tool: tells an app which commit it is from, app-neutral)
+packages/realm_patch_notes              (what is new in each version of an app, and the name of that version, app-neutral)
 packages/realm_installed_app            (installed Windows app that updates itself from its server, app-neutral)
 packages/realm_web_worker               (runs Dart programs beside an app: isolates, or web workers that it compiles; app-neutral)
 ```
@@ -142,6 +143,7 @@ packages/realm_web_worker               (runs Dart programs beside an app: isola
 | `realm_web_push` | Web Push for servers: message encryption (RFC 8291), the sender's key (VAPID), and the client for push services (Tier 4) | `pointycastle` (pure Dart P-256; `cryptography` has none), `meta` | Flutter, DB access, any app's packages |
 | `realm_llm` | Clients for language models: Anthropic's API, and OpenAI's Chat Completions API that most others and local programs have too (Tier 4) | `http`, `realm_core` (`ServiceKey`), `meta` | Flutter, `dart:io`, prompts, storing keys, any app's packages |
 | `realm_build_version` | Asset transformer that puts the commit an app is built from into the app | None | Flutter, any app's packages |
+| `realm_patch_notes` | Patch notes from one small file for each change, the name of the version that follows from them, and the asset transformer that puts them into the app | None | Flutter, `dart:io` in `lib/`, any app's packages |
 | `realm_installed_app` | Finds out whether a launcher installed the app, gets signed updates from its server, and makes and signs them (`bin/release.dart`) | `crypto`, `cryptography`, `http`, `meta` | Flutter, any app's packages |
 | `realm_web_worker` | `openBackground`, which runs a Dart program beside the app in an isolate or a web worker, and the asset transformer that compiles it for the web while Flutter builds the app | `web` | Flutter (but for `dart:ui_web` in `platform_web.dart`, which knows where the assets are), any app's packages |
 | `realm_a2ui` | Optional generative UI ([A2UI](A2UI.md)) | `realm_core`, `realm_ui`, `a2ui_*` | Required by any non-AI core feature, any app's packages |

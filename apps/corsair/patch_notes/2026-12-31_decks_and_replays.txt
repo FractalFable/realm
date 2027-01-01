@@ -1,0 +1,6 @@
+New: Build a deck from a picture of it.
+New: Point at a cost or a counter in the deck builder to see its cards.
+New: Flags in replays that pause, wait, change the speed, or show a note.
+New: The bot teaches new players in the Learning Path.
+Better: The arena leaves out cards that do nothing with your Leader, and shows how rare a card is.
+Fixed: A match can be watched while its player is away.

@@ -3,7 +3,7 @@
 import unittest
 
 from changes import classify
-from pr_gate import CAUSES, causes, money_files, needs_evals, problems
+from pr_gate import CAUSES, causes, lacks_patch_notes, money_files, needs_evals, problems
 
 ID = "0123456789ab"
 OTHER = "ba9876543210"
@@ -70,6 +70,31 @@ class Problems(unittest.TestCase):
         self.check(body.replace("sonnet", "opus") + "Money cases: Repeat: bills_test.dart", money=yes)
         self.check(body + "Money cases: none, only a note on the order", money=yes)
         self.check(body + "Money cases: None of these can happen", "needs opus", money=yes)
+
+    def test_patch_notes(self):
+        folder = "apps/corsair/patch_notes/"
+        before = [folder + "2027-01-30_a.txt", folder + "2027-01-31_a.txt"]
+        for path in [
+            "apps/corsair/lib/main.dart", "apps/corsair/web/index.html", "apps/corsair_server/lib/src/a.dart",
+            "packages/corsair_core/lib/src/a.dart", "apps/corsair/windows/runner/main.cpp",
+            "packages/corsair_table/sounds/a.mp3",
+        ]:
+            self.assertTrue(lacks_patch_notes(["docs/a.md", path], before, before), path)
+            for name in ["2027-01-31_dice.txt", "2027-02-01_dice.txt"]:
+                self.assertFalse(lacks_patch_notes([path], [*before, folder + name], before), path)
+        code = ["apps/corsair/lib/main.dart"]
+        for name in ["README.md", "2027-01-31_dice.md", "2027-01-31.txt", "2027-01-30_late.txt"]:
+            self.assertTrue(lacks_patch_notes(code, [*before, folder + name], before), name)
+        self.assertTrue(lacks_patch_notes([*code, before[1]], before[:1], before), "only removes a note")
+        self.assertFalse(lacks_patch_notes(code, before[:1], []), "the first")
+        self.assertFalse(lacks_patch_notes([
+            "packages/corsair_core/test/a_test.dart", "apps/tavern/lib/main.dart", "packages/realm_ui/lib/a.dart",
+            "apps/corsair/AGENTS.md", "deploy/corsair/compose.yaml",
+        ], before, before))
+        body = f"Critic: PASS (sonnet, round 1) {ID}\n"
+        self.check(body, "what do players", no_notes=True)
+        self.check(body + "Patch notes: none", "what do players", no_notes=True)
+        self.check(body + "Patch notes: none, only moves files", no_notes=True)
 
     def test_size(self):
         big = classify({"docs/a.md": 1201})

@@ -1,0 +1,5 @@
+New: The arena. Draft a deck and play a run with it, against the bot or against people.
+New: A coach at the table, which shows what the bot would do in your place.
+New: Meet a friend online with a room code.
+New: Watch the matches of others, also their voyages and arena runs.
+New: Paste a whole collection into your owned cards.

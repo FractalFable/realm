@@ -1,0 +1,8 @@
+New: Choose the place of a Character. It stays there.
+New: Nine ways to show who has to act.
+New: Attack arrows that look like fire, ice, and other powers.
+New: Each Leader can have a look of its own.
+New: The mouse wheel takes Energy and puts it back.
+Better: Cost and power are on every card at all times.
+Better: When a card asks you something, the question is between the two boards, in the colors of that card.
+Fixed: Boxes and buttons no longer move around during a battle.

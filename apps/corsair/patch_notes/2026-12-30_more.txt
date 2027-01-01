@@ -1,0 +1,6 @@
+New: See who is online and what they do.
+New: A picture for each treasure of a voyage.
+Better: Leaders that only voyages have can set out from the start.
+New: While watching a match, you see the hands, and can slow it down.
+Better: The card list of the deck builder no longer jumps, and a click on a card adds a copy.
+Better: Pages scroll evenly on an iPhone.

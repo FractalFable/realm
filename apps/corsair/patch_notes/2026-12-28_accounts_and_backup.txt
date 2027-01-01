@@ -1,0 +1,3 @@
+New: Back up decks, matches, and progress to a file, and restore them.
+New: Change your password, or reset a forgotten one.
+Better: You stay signed in for half a year, also in the app for Windows.

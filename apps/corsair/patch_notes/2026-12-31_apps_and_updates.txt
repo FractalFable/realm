@@ -1,0 +1,2 @@
+New: The app for Windows is one file that installs and updates itself. Get it in the settings.
+New: An open page gets new versions, cards, and bots by itself.
