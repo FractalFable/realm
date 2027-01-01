@@ -21,8 +21,10 @@
 **New Deck > From a picture** (`corsair_scan`) reads a picture of a deck on the player's device (`corsair_vision`). There is no service and no AI model behind it: nothing leaves the device, and it costs nothing.
 
 - **Pictures of cards**: `CardFinder` looks for outlines in the shape of a card, and compares what is inside with the prints of all cards: a few hundred bytes about how each one looks. `CopiesReader` then finds the number of copies: a digit that stands in the same place on each card (a small neural network), a stack, or repeated cards. If all of them make a full deck, the numbers count as sure.
+- **Other scans of a card**: many pictures have a word such as "SAMPLE" across the middle, or a tint. So each card is compared twice: as it is, and without the rows of that word and the mean of its colors. The smaller difference counts.
+- **Energy cards** are skipped: a print with the ID `Don` (`energyPrint`) says how one looks.
 - **Lists**: `LineFinder` and `LineReader` (another small network) turn a screenshot into text, and `ListReader` finds card numbers or names in it. Letters that look alike count as the same.
 - **Prints** come from `card-prints.bin` below the `imageBaseUrl` of the pack. Whoever has pictures of cards makes the file from them with `CardPrints` and `Printer`. It is as private as the pictures, so it lies beside them, where only players get it. The built-in cards have no pictures, so without a pack only lists can be read.
-- **Unclear cards** are marked, come first, and offer what else they may be. The deck changes only after **Use This Deck**, and need not be legal.
+- **Unclear cards** are marked, come first, and show "Yours" and "Our guess" side by side, with a button for yes and one for no, which offers what else they may be. The deck changes only after **Use This Deck**, and need not be legal.
 - A picture takes about five seconds in a browser and three on Windows, a list one or two.
 - Photos of real cards on a table are not supported: the cards must be straight.

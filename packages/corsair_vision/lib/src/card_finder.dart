@@ -270,6 +270,7 @@ bool _isClear(List<double> distances) => switch (distances) {
   [final only] => only < 0.36,
   [final first, final second, ...] =>
     first < 0.36 && second - first > 0.06 ||
+        first < 0.5 && second - first > 0.12 ||
         first < 0.56 && second - first > 0.2,
 };
 

@@ -148,19 +148,20 @@ class DeckReader({
   List<ReadCard> _fromPictures(Raster picture, CardPrints prints) {
     final found = [
       for (final (:area, :looksLike) in CardFinder(prints).find(picture))
-        if ([
-              for (final match in looksLike)
-                if (_byId.containsKey(match.cardId)) match,
-            ]
-            case final known when known.isNotEmpty)
-          (
-            area: area,
-            looksLike: known,
-            // One that is not known here may be more like it.
-            isSure:
-                isClear(looksLike) &&
-                looksLike.first.cardId == known.first.cardId,
-          ),
+        if (!(isClear(looksLike) && looksLike.first.cardId == energyPrint))
+          if ([
+                for (final match in looksLike)
+                  if (_byId.containsKey(match.cardId)) match,
+              ]
+              case final known when known.isNotEmpty)
+            (
+              area: area,
+              looksLike: known,
+              // One that is not known here may be more like it.
+              isSure:
+                  isClear(looksLike) &&
+                  looksLike.first.cardId == known.first.cardId,
+            ),
     ];
     bool isLeader(_Found card) =>
         card.isSure && _byId[card.looksLike.first.cardId]!.isLeader;

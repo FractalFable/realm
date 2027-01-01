@@ -106,6 +106,48 @@ void main() {
     expect(unsure.single.area.left, closeTo(20 + 3 * 112, 4));
   });
 
+  test('knows cards with a word across them, which the prints lack', () {
+    final page = Drawing(760, 340);
+    for (var i = 0; i < 6; i++) {
+      page
+        ..put(cardPicture(10 + i), 20 + i * 112, 60)
+        // Thick letters look like a light band from afar.
+        ..fill(20 + i * 112 + 4, 116, 92, 26, 0xE8E8E8);
+    }
+    final found = read(page);
+    expect(
+      [for (final card in found) card.cardId],
+      [for (var i = 0; i < 6; i++) 'TST-${10 + i}'],
+    );
+    expect(found.every((card) => card.isCardSure), isTrue);
+  });
+
+  test('skips an Energy card, which is no card of the deck', () {
+    final page = Drawing(760, 340);
+    for (var i = 0; i < 6; i++) {
+      page.put(cardPicture(i == 5 ? 99 : 10 + i), 20 + i * 112, 60);
+    }
+    final found = DeckReader(
+      cards: cards,
+      prints: CardPrints([
+        for (final (id, number) in [
+          for (var i = 0; i < 60; i++) ('TST-$i', i),
+          (energyPrint, 99),
+        ])
+          (
+            id,
+            Printer(cardPicture(number).raster).of(const Area(0, 0, 100, 140)),
+          ),
+      ]),
+      deckSize: 5,
+    ).read(page.raster);
+    expect(
+      [for (final card in found) card.cardId],
+      [for (var i = 0; i < 5; i++) 'TST-${10 + i}'],
+    );
+    expect(found.every((card) => card.areCopiesSure), isTrue);
+  });
+
   test('reads the digits on the cards', () {
     const copies = [4, 3, 1, 2, 4, 3];
     final page = Drawing(1500, 440);

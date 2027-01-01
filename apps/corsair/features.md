@@ -211,7 +211,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Statistics**: cost curve, colors, types, counters, and triggers. (2026-12-25)
 - **Test Hand**: draw sample opening hands. (2026-12-25)
 - **Import / Export**: as a text list such as `4xEX01-003`, or as a share code. (2026-12-25)
-- **From a picture**: reads a picture of the cards or of a list on your device; check the marked cards, then **Use This Deck**. (2026-12-31)
+- **From a picture**: reads a picture of the cards or of a list on your device; compare the marked cards (**Yours** and **Our guess**), then **Use This Deck**. (2026-12-31)
 - **Deck Helper**: finds better cards by playing many matches; keep cards, ban cards, or use only cards you own. (2026-12-28)
 - **Missing Cards**: compares the deck with the cards you own and adds the rest to a list. (2026-12-26)
 - **Catalog**: all cards with search and filters; open one for its details. (2026-12-24)
