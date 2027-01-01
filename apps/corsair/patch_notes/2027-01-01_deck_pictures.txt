@@ -1,0 +1,2 @@
+Fixed: New Deck, From a Picture also knows cards that have SAMPLE or a tint across them in your picture, and skips Energy cards.
+Better: When a deck is read from a picture, each unclear card says which picture is yours and which one is our guess, with buttons for yes and no.

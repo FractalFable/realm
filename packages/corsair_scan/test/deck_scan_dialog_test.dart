@@ -129,21 +129,30 @@ void main() {
   ) async {
     await open(tester);
     await read(tester, cards);
-    expect(find.text('6/50 cards'), findsOneWidget);
-    expect(find.text('One card is unclear. Please check it.'), findsOneWidget);
-    expect(find.text('Which card?'), findsOneWidget);
+    expect(find.text('We Found 6/50 Cards'), findsOneWidget);
+    expect(
+      find.text(
+        'We are not sure about one card. Please compare it with yours.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Same card?'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Yours')).dx,
+      lessThan(tester.getCenter(find.text('Our guess')).dx),
+    );
 
     await tester.tap(key('change_0'));
     await tester.pumpAndSettle();
     await tester.tap(key('choose_${third.cardId}'));
     await tester.pumpAndSettle();
-    expect(find.text('Which card?'), findsNothing);
+    expect(find.text('Same card?'), findsNothing);
 
     await tester.tap(key('more_0'));
     await tester.pump();
     await tester.tap(key('less_1'));
     await tester.pumpAndSettle();
-    expect(find.text('6/50 cards'), findsOneWidget);
+    expect(find.text('We Found 6/50 Cards'), findsOneWidget);
 
     await tester.tap(key('use'));
     await tester.pumpAndSettle();
@@ -151,6 +160,31 @@ void main() {
     expect(
       {for (final entry in result!.mainDeck) entry.cardId: entry.count},
       {third.cardId: 3, first.cardId: 3},
+    );
+  });
+
+  testWidgets('a tap says that the guess is right', (tester) async {
+    await open(tester);
+    await read(tester, cards);
+    expect(find.text('Yes, the Same'), findsOneWidget);
+    await tester.tap(key('confirm_0'));
+    await tester.pumpAndSettle();
+    expect(find.text('Same card?'), findsNothing);
+    expect(find.text('Our guess'), findsNothing);
+    expect(key('change_0'), findsOneWidget);
+  });
+
+  testWidgets('says what to do with too many cards', (tester) async {
+    await open(tester);
+    await read(tester, [
+      readCard(leaderId, copies: 1),
+      readCard(first.cardId, copies: 51),
+    ]);
+    expect(
+      find.text(
+        'These are too many cards. Remove what is not in your picture.',
+      ),
+      findsOneWidget,
     );
   });
 
@@ -172,7 +206,7 @@ void main() {
     await search(third.cardId.toLowerCase());
     await tester.tap(key('choose_${third.cardId}'));
     await tester.pumpAndSettle();
-    expect(find.text('7/50 cards'), findsOneWidget);
+    expect(find.text('We Found 7/50 Cards'), findsOneWidget);
     expect(
       find.text(catalog[third.cardId]!.nameWithId),
       findsWidgets,
@@ -249,7 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     await paste();
     await tester.pumpAndSettle();
-    expect(find.text('6/50 cards'), findsOneWidget);
+    expect(find.text('We Found 6/50 Cards'), findsOneWidget);
     expect(scans.started, hasLength(1));
   });
 

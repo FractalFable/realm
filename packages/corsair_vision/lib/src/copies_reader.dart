@@ -53,6 +53,7 @@ class CopiesReader(final Raster _picture) {
     ]..sort((a, b) => b.score.compareTo(a.score));
 
     List<(int, double)?>? best;
+    _Place? bestPlace;
     var bestScore = 0.0;
     var isWhole = false;
     for (final place in places.take(10)) {
@@ -72,19 +73,40 @@ class CopiesReader(final Raster _picture) {
       if (score > bestScore) {
         bestScore = score;
         best = read;
+        bestPlace = place;
         isWhole = fits;
       }
     }
+    if (best == null || bestPlace == null) {
+      return List.filled(cards.length, null);
+    }
     return [
-      for (final digit in best ?? List.filled(cards.length, null))
+      for (final (i, digit) in best.indexed)
         switch (digit) {
           (final copies, final chance) => (
             copies: copies,
-            isSure: isWhole || chance > 0.95,
+            isSure:
+                isWhole ||
+                chance > 0.95 && _isSteady(cards[i], bestPlace, most, copies),
           ),
           null => null,
         },
     ];
+  }
+
+  /// Whether the digit is still [copies] when [card] moves by less than a pixel
+  /// or so. The network can be very sure of a wrong one, but not each time.
+  bool _isSteady(Area card, _Place place, int most, int copies) {
+    final by = card.width * 0.006;
+    return const [(-1, -1), (1, -1), (-1, 1), (1, 1)].every((to) {
+      final moved = Area(
+        card.left + to.$1 * by,
+        card.top + to.$2 * by,
+        card.width,
+        card.height,
+      );
+      return _digitIn(moved, place, most)?.$1 == copies;
+    });
   }
 
   /// How sure the network is of each digit around [card], in a grid with one

@@ -25,6 +25,14 @@ const _edge = 0.035;
 const _mostLight = 40;
 const _mostColor = 36;
 
+/// Some pictures have a word such as "SAMPLE" printed across these rows.
+bool _isBehindStamp(int row, int rows) =>
+    row * 16 >= 6 * rows && row * 16 < 10 * rows;
+
+/// The ID of prints that show an Energy card, which pictures of decks may have
+/// although it is no card of the deck.
+const String energyPrint = 'Don';
+
 /// Describes parts of one picture so that they can be compared.
 class Printer(Raster picture) {
   final Sums _light = Sums(picture.light, picture.width, picture.height);
@@ -97,9 +105,14 @@ class CardPrints {
   }
 
   CardPrints._(this.cardIds, this._bytes)
-    : _rough = Int8List(cardIds.length * _roughLength) {
+    : _plain = Int8List(_bytes.length),
+      _rough = Int8List(cardIds.length * _roughLength) {
     for (var i = 0; i < cardIds.length; i++) {
-      _rough.setAll(i * _roughLength, _roughly(_bytes, i * printLength));
+      final plain = _withoutStamp(
+        Int8List.sublistView(_bytes, i * printLength, (i + 1) * printLength),
+      );
+      _plain.setAll(i * printLength, plain);
+      _rough.setAll(i * _roughLength, _roughly(plain));
     }
   }
 
@@ -138,12 +151,49 @@ class CardPrints {
   final List<String> cardIds;
   final Int8List _bytes;
 
-  /// The same with much larger cells, which is enough to leave out most cards.
+  /// The same as [_withoutStamp] leaves them.
+  final Int8List _plain;
+
+  /// [_plain] with much larger cells, which is enough to leave out most cards.
   final Int8List _rough;
   static const _roughLength = 40;
   static const _roughCount = 80;
 
-  static Int8List _roughly(Int8List print, int from) {
+  /// [print] as if the rows did not exist that may have a word across them, and
+  /// without a tint of the whole picture, because such a picture often comes
+  /// from another source, with other colors.
+  static Int8List _withoutStamp(Int8List print) {
+    final plain = Int8List(printLength);
+    void add(int start, int columns, int rows, {required bool isLight}) {
+      final cells = [
+        for (var i = 0; i < columns * rows; i++)
+          if (!_isBehindStamp(i ~/ columns, rows)) start + i,
+      ];
+      var sum = 0;
+      var squares = 0;
+      for (final cell in cells) {
+        sum += print[cell];
+        squares += print[cell] * print[cell];
+      }
+      final mean = sum / cells.length;
+      final spread =
+          math.sqrt(math.max(0, squares / cells.length - mean * mean)) + 2;
+      for (final cell in cells) {
+        final value = print[cell] - mean;
+        plain[cell] = (isLight ? value / spread * 32 : value).round().clamp(
+          -100,
+          100,
+        );
+      }
+    }
+
+    add(0, _columns, _rows, isLight: true);
+    add(_lightCells, _colorColumns, _colorRows, isLight: false);
+    add(_lightCells + _colorCells, _colorColumns, _colorRows, isLight: false);
+    return plain;
+  }
+
+  static Int8List _roughly(Int8List print) {
     final rough = Int8List(_roughLength);
     var to = 0;
     void add(int start, int columns, int rows, int across, int down) {
@@ -152,7 +202,7 @@ class CardPrints {
           var sum = 0;
           for (var y = row; y < row + down; y++) {
             for (var x = column; x < column + across; x++) {
-              sum += print[from + start + y * columns + x];
+              sum += print[start + y * columns + x];
             }
           }
           rough[to++] = (sum / (across * down)).round();
@@ -166,9 +216,9 @@ class CardPrints {
     return rough;
   }
 
-  /// The prints that are roughly like [print].
-  List<int> _roughlyLike(Int8List print) {
-    final rough = _roughly(print, 0);
+  /// The prints that are roughly like the one that is [plain].
+  List<int> _roughlyLike(Int8List plain) {
+    final rough = _roughly(plain);
     final sums = Int32List(cardIds.length);
     final counts = Int32List(_roughLength * 200);
     for (var index = 0, at = 0; index < cardIds.length; index++) {
@@ -198,22 +248,32 @@ class CardPrints {
             ..add(Uint8List.sublistView(_bytes)))
           .toBytes();
 
-  /// How different [print] is from the one at [index].
+  /// How different [print] is from the one at [index]. A word across one of the
+  /// two does not count.
   double distance(Int8List print, int index) =>
-      _sum(print, index * printLength, 1 << 30) / _scale;
+      _difference(print, _withoutStamp(print), index, 1 << 30) / _scale;
 
   static const _scale = _lightCells * 32.0;
 
-  int _sum(Int8List print, int from, int most) {
+  int _difference(Int8List print, Int8List plain, int index, int most) {
+    final from = index * printLength;
+    final whole = _sum(print, _bytes, from, most);
+    // A quarter of the rows is missing here, and a third of the others is added
+    // for them.
+    final rest = _sum(plain, _plain, from, math.min(whole, most) * 3 ~/ 4 + 1);
+    return math.min(whole, rest * 4 ~/ 3);
+  }
+
+  static int _sum(Int8List print, Int8List others, int from, int most) {
     var sum = 0;
     for (var i = 0; i < _lightCells; i++) {
-      final off = (print[i] - _bytes[from + i]).abs();
+      final off = (print[i] - others[from + i]).abs();
       sum += off > _mostLight ? _mostLight : off;
       // Most cards look so different that a few rows are enough.
       if (i % 24 == 23 && sum >= most) return sum;
     }
     for (var i = _lightCells; i < printLength; i++) {
-      final off = (print[i] - _bytes[from + i]).abs();
+      final off = (print[i] - others[from + i]).abs();
       sum += (off > _mostColor ? _mostColor : off) * 2;
     }
     return sum;
@@ -224,10 +284,11 @@ class CardPrints {
     Int8List print, {
     int count = 5,
   }) {
+    final plain = _withoutStamp(print);
     final best = <({int index, int sum})>[];
-    for (final index in _roughlyLike(print)) {
+    for (final index in _roughlyLike(plain)) {
       final most = best.length < count ? 1 << 30 : best.last.sum;
-      final sum = _sum(print, index * printLength, most);
+      final sum = _difference(print, plain, index, most);
       if (sum >= most) continue;
       var place = best.length;
       while (place > 0 && best[place - 1].sum > sum) {

@@ -298,7 +298,18 @@ class const _ReadyDialog({
               crossAxisAlignment: .start,
               spacing: 20,
               children: [
-                Expanded(flex: 4, child: whole),
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .start,
+                    spacing: 12,
+                    children: [
+                      Text('Your Picture', style: context.texts.name),
+                      Flexible(child: whole),
+                    ],
+                  ),
+                ),
                 Expanded(flex: 6, child: SingleChildScrollView(child: cards)),
               ],
             )
@@ -307,6 +318,7 @@ class const _ReadyDialog({
               crossAxisAlignment: .stretch,
               spacing: 16,
               children: [
+                Text('Your Picture', style: context.texts.name),
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: math.max(160, screen.height * 0.3),
@@ -364,7 +376,7 @@ class const _Cards({
       spacing: 12,
       children: [
         Text(
-          '${deck.size}/$deckSizeLabel cards',
+          'We Found ${deck.size}/$deckSizeLabel Cards',
           key: const ValueKey('corsair_scan_size'),
           style: texts.name.copyWith(color: isFull ? null : colors.danger),
         ),
@@ -372,12 +384,17 @@ class const _Cards({
           switch (unclear) {
             0 when deck.leader == null =>
               'No $leaderName was found. Please choose one.',
-            0 when isFull => 'Everything was easy to read.',
+            0 when isFull =>
+              'Everything was easy to read. On the left of each is the card in '
+                  'your picture, and next to it the one that we found.',
             0 when deck.size > maxDeckSize =>
-              'These are too many cards. Compare them with the picture.',
-            0 => 'Compare it with the picture. Some copies may be missing.',
-            1 => 'One card is unclear. Please check it.',
-            _ => '$unclear cards are unclear. Please check them.',
+              'These are too many cards. Remove what is not in your picture.',
+            0 => 'Compare it with your picture. Some copies may be missing.',
+            1 =>
+              'We are not sure about one card. Please compare it with yours.',
+            _ =>
+              'We are not sure about $unclear cards. Please compare them with '
+                  'yours.',
           },
           key: const ValueKey('corsair_scan_unclear'),
           style: texts.small.copyWith(color: colors.inkSoft),
@@ -466,6 +483,21 @@ class const _CardTile({
                 ? 92.0
                 : 64.0;
             final isNarrow = room < 2 * width + 18 + beside;
+            // Two pictures side by side do not say which one is whose.
+            Widget captioned(String caption, Widget child) => SizedBox(
+              width: width,
+              child: card.isUnclear && area != null
+                  ? Column(
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .start,
+                      spacing: 4,
+                      children: [
+                        Text(caption, style: texts.name),
+                        child,
+                      ],
+                    )
+                  : child,
+            );
             final controls = [
               if (card.isUnclear)
                 Padding(
@@ -477,8 +509,8 @@ class const _CardTile({
                       !card.isCardUnclear
                           ? 'How many?'
                           : !card.areCopiesUnclear
-                          ? 'Which card?'
-                          : 'Which, and how many?',
+                          ? 'Same card?'
+                          : 'Same card, and how many?',
                     ),
                   ),
                 ),
@@ -498,11 +530,10 @@ class const _CardTile({
                   crossAxisAlignment: .start,
                   spacing: 6,
                   children: [
-                    if (!isLine && crop != null)
-                      SizedBox(width: width, child: crop),
-                    SizedBox(
-                      width: width,
-                      child: ScanCardFace(card: definition, art: art),
+                    if (!isLine && crop != null) captioned('Yours', crop),
+                    captioned(
+                      'Our guess',
+                      ScanCardFace(card: definition, art: art),
                     ),
                     Expanded(
                       child: Column(
@@ -556,18 +587,27 @@ class const _CardTile({
           () => onCopies(card.copies + 1),
         ),
       ],
-      _button(
-        'change',
-        'Not ${definition.nameWithId}? Choose another card',
-        RealmIcons.edit,
-        onChange,
-      ),
-      if (card.isUnclear)
+      if (card.isUnclear) ...[
         NamedButton(
           name: 'corsair_scan_confirm_$name',
-          label: 'It Is Right',
+          label: card.isCardUnclear ? 'Yes, the Same' : 'The Number Is Right',
           kind: RealmButton.quiet,
           onPressed: onConfirm,
+        ),
+        if (card.isCardUnclear)
+          NamedButton(
+            name: 'corsair_scan_change_$name',
+            label: 'No, Choose Another',
+            kind: RealmButton.quiet,
+            onPressed: onChange,
+          ),
+      ],
+      if (!card.isCardUnclear)
+        _button(
+          'change',
+          'Not ${definition.nameWithId}? Choose another card',
+          RealmIcons.edit,
+          onChange,
         ),
     ],
   );
