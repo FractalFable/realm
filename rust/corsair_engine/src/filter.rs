@@ -226,6 +226,11 @@ pub struct TargetFilter {
 }
 
 impl TargetFilter {
+    /// Whether it asks for the power that a card has at the moment.
+    pub fn asks_for_power(&self) -> bool {
+        self.min_power.is_some() || self.max_power.is_some() || self.any_of.iter().any(TargetFilter::asks_for_power)
+    }
+
     pub fn new(owner: TargetOwner, zone: TargetZone) -> TargetFilter {
         TargetFilter {
             owner,

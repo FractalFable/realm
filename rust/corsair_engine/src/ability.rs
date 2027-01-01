@@ -1,7 +1,7 @@
 //! `AbilityCondition` and `CardAbility` of `ability.dart`, and the ways in
 //! which the engine rewrites steps once it knows which cards they are about.
 
-use crate::cards::CardColor;
+use crate::cards::{CardColor, CardKeyword};
 use crate::filter::*;
 use crate::ids::Iid;
 use crate::json::*;
@@ -213,7 +213,87 @@ fn causes(json: &Obj, key: &str) -> Vec<AbilityCause> {
     all
 }
 
+/// The order in which continuous abilities are added up. Each step sees what
+/// the ones before it have changed, and nothing of its own.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ContinuousStep {
+    /// Who is silenced, because the abilities of those do not count.
+    Silencing,
+    /// The costs of cards in play. An ability that changes something else as
+    /// well does that in one of the later steps.
+    Costs,
+    BasePower,
+    /// Base power that is the same as that of another card.
+    SameBasePower,
+    /// Power on top of that.
+    Power,
+    /// Changes of either that ask how much power a card has.
+    PowerByPower,
+    /// All others, such as keywords.
+    Others,
+}
+
+impl ContinuousStep {
+    pub const ALL: [ContinuousStep; 7] = {
+        use ContinuousStep::*;
+        [Silencing, Costs, BasePower, SameBasePower, Power, PowerByPower, Others]
+    };
+}
+
+impl Condition {
+    fn asks_for_power(&self) -> bool {
+        match self {
+            Condition::Matching { filter, .. } | Condition::OnlyMatching(filter) => filter.asks_for_power(),
+            Condition::AnyOf(conditions) => conditions.iter().any(Condition::asks_for_power),
+            _ => false,
+        }
+    }
+}
+
+impl Step {
+    /// Whether what it does all the time depends on the power of a card.
+    fn asks_for_power(&self) -> bool {
+        match self {
+            Step::ModifyPower(stat) | Step::ModifyCost(stat) => {
+                stat.aim.target.asks_for_power() || stat.per.as_ref().and_then(|per| per.filter.as_ref()).is_some_and(TargetFilter::asks_for_power)
+            }
+            Step::SetBasePower { aim, same_as, of_base, .. } => {
+                aim.target.asks_for_power() || same_as.as_ref().is_some_and(|same_as| !of_base || same_as.asks_for_power())
+            }
+            Step::GrantKeyword(grant) => grant.aim.target.asks_for_power(),
+            Step::ModifyCounter { target, .. } => target.asks_for_power(),
+            _ => false,
+        }
+    }
+}
+
 impl CardAbility {
+    /// The steps in which this ability counts, if it is continuous.
+    pub fn continuous_steps(&self) -> Vec<ContinuousStep> {
+        let any = |is: fn(&Step) -> bool| self.effects.iter().any(is);
+        if any(|e| matches!(e, Step::GrantKeyword(grant) if grant.keyword == CardKeyword::Silenced)) {
+            return vec![ContinuousStep::Silencing];
+        }
+        let changes_base = any(|e| matches!(e, Step::SetBasePower { .. }));
+        let changes_power = changes_base || any(|e| matches!(e, Step::ModifyPower(_)));
+        let mut steps = Vec::new();
+        if any(|e| matches!(e, Step::ModifyCost(_))) {
+            steps.push(ContinuousStep::Costs);
+        }
+        if changes_power && (self.conditions.iter().any(Condition::asks_for_power) || any(Step::asks_for_power)) {
+            steps.push(ContinuousStep::PowerByPower);
+        } else if any(|e| matches!(e, Step::SetBasePower { same_as: Some(_), .. })) {
+            steps.push(ContinuousStep::SameBasePower);
+        } else if changes_base {
+            steps.push(ContinuousStep::BasePower);
+        } else if changes_power {
+            steps.push(ContinuousStep::Power);
+        } else if any(|e| !matches!(e, Step::ModifyCost(_))) {
+            steps.push(ContinuousStep::Others);
+        }
+        steps
+    }
+
     pub fn from_json(json: &Obj) -> CardAbility {
         let mut ability = CardAbility {
             id: req_str(json, "id").into(),
