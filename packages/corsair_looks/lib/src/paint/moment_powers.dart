@@ -98,6 +98,7 @@ extension on _Play {
     final MomentScene(:card!, :from, :to, :boards) = scene;
     final middle = boards.center;
     final start = from ?? (at: middle, width: card.width);
+    _tricks.burst(middle, 0.9 * _stay(220, 420, 560, 780), width: 130);
     _burstAtTargets();
     if (to != null) {
       pen.card(
@@ -110,7 +111,6 @@ extension on _Play {
     _strikeAll(() => _boltsFrom(middle, 520));
     final up = _part(0, 260, _out);
     final wide = _mix(start.width, 130, up);
-    _tricks.burst(middle, 0.9 * _stay(220, 420, 560, 780), width: 130);
     if (t < 380) {
       pen.card(
         card.after,
@@ -128,6 +128,12 @@ extension on _Play {
     final MomentCard(:at, :width, :before, :after) = targets.first.card;
     final label = targets.first.label;
     final start = from ?? (at: at, width: width);
+    _tricks.burst(
+      at,
+      _stay(_hit - 80, _hit + 120, 720, 950),
+      width: width,
+      isLarge: true,
+    );
     if (to != null) {
       pen.card(
         card.after,
@@ -136,12 +142,6 @@ extension on _Play {
         pose: CardPose(alpha: _part(720, 950)),
       );
     }
-    _tricks.burst(
-      at,
-      _stay(_hit - 80, _hit + 120, 720, 950),
-      width: width,
-      isLarge: true,
-    );
     pen.card(
       t < _hit ? before : after,
       at,

@@ -114,17 +114,23 @@ void main() {
         (MomentStyle.slam, false),
         (MomentStyle.slam, true),
         (MomentStyle.comic, false),
+        if (moment == .knockOut) (MomentStyle.comic, true),
         (MomentStyle.quiet, false),
         (MomentStyle.power, false),
       ]) {
-        // Those of a power are no single shape, and quiet ones have none.
-        final hasSplats = style == .slam || style == .comic;
         if (moment == .event && style == .comic) continue;
         // Whoever is knocked out always goes somewhere.
         if (moment == .knockOut && !isOut) continue;
         var (splats, words) = (0, 0);
         final end = scene(moment, style).duration.inMilliseconds;
         for (var time = 0; time <= end; time += 10) {
+          // The cut goes through the cards.
+          if (moment == .knockOut &&
+              style == .comic &&
+              time > 60 &&
+              time < 400) {
+            continue;
+          }
           final canvas = TestRecordingCanvas();
           final order = <String>[];
           void note(Canvas canvas, double width) =>
@@ -162,15 +168,23 @@ void main() {
                 order.add('card');
               case #drawParagraph:
                 order.add('words');
+              // The light of a power is large, that of what flies is small.
+              case #drawCircle
+                  when (invocation.positionalArguments[1] as double) > 60 &&
+                      (invocation.positionalArguments[2] as Paint).shader !=
+                          null:
+                order.add('splat');
               case #drawPath
-                  when (invocation.positionalArguments[1] as Paint).style ==
-                      .fill:
+                  when style != .power &&
+                      style != .quiet &&
+                      (invocation.positionalArguments[1] as Paint).style ==
+                          .fill:
                 order.add('splat');
             }
           }
           final reason = '$moment $style $isOut at $time ms: $order';
           final firstCard = order.indexOf('card');
-          if (hasSplats && order.contains('splat') && firstCard >= 0) {
+          if (order.contains('splat') && firstCard >= 0) {
             splats++;
             expect(
               order.lastIndexOf('splat'),
@@ -186,6 +200,9 @@ void main() {
               reason: reason,
             );
           }
+        }
+        if (style == .power && moment != .knockOut) {
+          expect(splats, isPositive, reason: '$moment');
         }
         if (style == .comic) {
           expect(splats, isPositive, reason: '$moment');

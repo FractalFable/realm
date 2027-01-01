@@ -264,7 +264,8 @@ double _back(double x) =>
     1 + 2.7 * math.pow(x - 1, 3) + 1.7 * math.pow(x - 1, 2);
 
 /// What is drawn for a card, from below to above: no color and no light lies on
-/// the picture of a card, and no card on words.
+/// the picture of a card, and no card on words. Only what flies or cuts is above
+/// a card, and the sign of a block, which says something as words do.
 enum _Layer { effect, card, words }
 
 class const _Play(
@@ -697,6 +698,7 @@ class const _Play(
         final up = _part(0, 300, _out);
         final off = _part(640, _hit, _in);
         final at = _between(_between(start.at, middle, up), goal, off);
+        pen.glow(at, 50, MomentPen.gold, off * (1 - _part(_hit, _hit + 120)));
         _strikeAll(() {
           show(end.at, end.width, CardPose(alpha: _part(800, 1000)));
           show(
@@ -710,7 +712,6 @@ class const _Play(
               edge: up * 0.7,
             ),
           );
-          pen.glow(at, 50, MomentPen.gold, off * (1 - _part(_hit, _hit + 120)));
         });
       case .slam:
         final down = _part(40, 200, _in);
