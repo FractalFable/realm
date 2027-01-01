@@ -164,6 +164,12 @@ Future<void> showCardInspectorDialog(
                         ),
                     ],
                   ),
+                for (final keyword in uniqueGranted)
+                  if (cardKeywordMeaning(keyword, words) case final meaning?)
+                    Text(
+                      meaning,
+                      style: texts.body.copyWith(color: colors.inkSoft),
+                    ),
                 if (definition.ownText.isNotEmpty)
                   EffectText(
                     definition.ownText,

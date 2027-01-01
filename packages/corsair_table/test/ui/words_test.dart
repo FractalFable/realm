@@ -17,6 +17,21 @@ void main() {
     expect(cardKeywordLabel(.rush, const GameWords()), 'Rush');
   });
 
+  test('what Taunt means is right for both players and for several cards', () {
+    String? meaning(GameWords words) =>
+        cardKeywordMeaning(.drawsAttacks, words);
+    expect(cardKeywordLabel(.drawsAttacks, const GameWords()), 'Taunt');
+    expect(
+      meaning(const GameWords()),
+      "On this card's side, only cards with Taunt can be attacked.",
+    );
+    expect(
+      meaning(const GameWords(keywordNames: {.drawsAttacks: 'Decoy'})),
+      contains('cards with Decoy can'),
+    );
+    expect(cardKeywordMeaning(.rush, words), isNull);
+  });
+
   test('the badge of a trigger follows its name', () {
     expect(triggerBadgeLabel(const GameWords()), 'TRG');
     expect(triggerBadgeLabel(const GameWords(trigger: 'Spark')), 'SPA');

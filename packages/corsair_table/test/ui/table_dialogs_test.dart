@@ -87,6 +87,26 @@ void main() {
   }
 
   group('showCardInspectorDialog stats, modifiers, and keywords', () {
+    testWidgets('explains Taunt once, on a phone', (tester) async {
+      await pumpDialogTrigger(
+        tester,
+        size: const Size(390, 844),
+        onOpen: (context) => showCardInspectorDialog(
+          context,
+          definition: freeMainCard,
+          words: const GameWords(),
+          grantedKeywords: const {.drawsAttacks, .rush},
+        ),
+      );
+      expect(find.text('+Taunt'), findsWidgets);
+      expect(
+        find.text(
+          "On this card's side, only cards with Taunt can be attacked.",
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('shows modified cost/power deltas and deduplicates keywords', (
       tester,
     ) async {

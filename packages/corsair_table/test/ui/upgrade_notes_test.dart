@@ -96,6 +96,34 @@ void main() {
     expect(find.byType(UpgradeNotes), findsNothing);
   });
 
+  testWidgets('the large card explains Taunt only while it has it', (
+    tester,
+  ) async {
+    for (final granted in const <Set<CardKeyword>>[
+      {.drawsAttacks, .rush},
+      {.rush},
+    ]) {
+      await pump(
+        tester,
+        CardPreview(
+          card: PreviewedCard(
+            definition: card(),
+            words: const GameWords(),
+            grantedKeywords: granted,
+          ),
+          artWidth: null,
+          readingWidth: 300,
+        ),
+      );
+      final isShown = granted.contains(CardKeyword.drawsAttacks);
+      expect(find.text(isShown ? '+Taunt · +Rush' : '+Rush'), findsOneWidget);
+      expect(
+        find.textContaining('only cards with Taunt'),
+        isShown ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgets('a card with no text of its own shows only the upgrade', (
     tester,
   ) async {
