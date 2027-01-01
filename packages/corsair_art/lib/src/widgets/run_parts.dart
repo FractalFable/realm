@@ -26,7 +26,8 @@ class const RunStatusBar({
         crossAxisAlignment: .center,
         spacing: 12,
         children: [
-          Row(mainAxisSize: .min, spacing: 16, children: status),
+          // In two lines where large text leaves no room for one.
+          Wrap(crossAxisAlignment: .center, spacing: 16, children: status),
           Row(mainAxisSize: .min, children: actions),
         ],
       ),

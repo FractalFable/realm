@@ -765,6 +765,67 @@ void main() {
     expect(find.text('You have won on the highest level'), findsOneWidget);
   });
 
+  testWidgets('a survival run is chosen, counts, and ends with its record', (
+    tester,
+  ) async {
+    final cubit = await pump(
+      tester,
+      progress: VoyageProgress(won: 1, survived: const {2: 1}),
+    );
+    expect(byName('corsair_voyage_record'), findsNothing);
+    await tap(tester, 'corsair_voyage_survival');
+    expect(find.text('Your record on level 2: 1 fight won.'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_level_1');
+    expect(find.text('You have no record on level 1 yet.'), findsOneWidget);
+    await tap(tester, 'corsair_voyage_start_0');
+    expect(runOf(cubit).isSurvival, isTrue);
+    expect(byName('corsair_voyage_wins'), findsOneWidget);
+
+    final runs = survivalRuns(engine);
+    await pump(tester, run: runs['survival at sea 3']);
+    expect(find.text('Level 2 is open'), findsOneWidget);
+    await pump(tester, run: runs['survival fight']);
+    expect(find.textContaining('+5000 power'), findsOneWidget);
+    final over = runs['survival over']!;
+    await pump(tester, run: over);
+    expect(find.text('Your survival run is over'), findsOneWidget);
+    expect(find.text('This is your record on level 1.'), findsOneWidget);
+    await pump(
+      tester,
+      run: over,
+      progress: VoyageProgress(survived: {1: over.wins + 1}),
+    );
+    expect(
+      find.text('Your record on level 1: ${over.wins + 1} fights won.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a treasure island says why there is only gold', (tester) async {
+    final treasure = engine.content.treasures.map((item) => item.id).toList();
+    for (var seed = 1; ; seed++) {
+      final run = engine
+          .start(seed: seed, leaderId: engine.startLeaders(seed).first.id)
+          .copyWith(treasures: treasure)
+          .movedTo(sea: 1, row: 2, column: 0, stop: const OnMap());
+      final map = engine.mapOf(run);
+      final column = map.rows[3].indexOf(.treasure);
+      if (map.nextFrom(3, 0).contains(column)) {
+        await pump(tester, run: engine.sail(run, column));
+        break;
+      }
+    }
+    expect(find.text('A treasure'), findsOneWidget);
+    expect(find.text('+$goldForTreasure gold'), findsOneWidget);
+    expect(find.textContaining('every treasure'), findsOneWidget);
+    // The ship has only just come here, unlike after a fight.
+    bool arrives() =>
+        tester.widget<EncounterScene>(find.byType(EncounterScene)).arrives;
+    expect(arrives(), isTrue);
+    await pump(tester, run: beatenBoss(engine, sea: 1));
+    expect(arrives(), isFalse);
+  });
+
   testWidgets('a full device is no secret', (tester) async {
     final cubit = await pump(tester, run: runs[AtHarbor], isFull: true);
     expect(byName('corsair_voyage_not_saved'), findsNothing);
@@ -869,8 +930,12 @@ void main() {
 
   test('there is a run for every stop', () => expect(runs, hasLength(8)));
 
-  for (final run in [null, ...runs.values]) {
-    final name = run?.stop.runtimeType ?? 'the start';
+  for (final (name, run) in [
+    ('the start', null),
+    for (final MapEntry(:key, :value) in runs.entries) ('$key', value),
+    for (final MapEntry(:key, :value) in survivalRuns(engine).entries)
+      ('the $key', value),
+  ]) {
     testWidgets('$name fits every size and brand, and is accessible', (
       tester,
     ) async {
@@ -911,7 +976,7 @@ void main() {
     final handle = tester.ensureSemantics();
     for (final (size, brightness, brand, scale) in looks) {
       for (final (run, buttons) in [
-        (null, const ['corsair_voyage_any_leader']),
+        (null, const ['corsair_voyage_survival', 'corsair_voyage_any_leader']),
         (beatenBoss(engine, sea: 1), const <String>[]),
         (beatenBoss(engine), const <String>[]),
       ]) {

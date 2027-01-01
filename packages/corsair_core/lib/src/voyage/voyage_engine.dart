@@ -49,6 +49,9 @@ abstract final class VoyagePrices {
   static const int removal = 45;
 }
 
+/// Gold on an island whose treasure the player would find, but who has them all.
+const int goldForTreasure = 60;
+
 /// A fight, ready to be played.
 @immutable
 class const VoyageFight({
@@ -72,6 +75,10 @@ class const VoyageFight({
 
   /// How many different cards of the opponent are upgraded.
   required final int opponentUpgrades,
+
+  /// How much more power the Leader and the Characters of the opponent have,
+  /// because a survival run has come so far.
+  final int opponentPower = 0,
 }) {
   /// The most Energy that the player can have.
   int get energyLimit =>
@@ -87,7 +94,19 @@ class const _Strength({
   final int upgrades = 0,
   final int treasures = 0,
   final int customCards = 0,
+  final int power = 0,
 }) {
+  /// The same after [seas] more seas than a voyage has. It has no limit, so that
+  /// each survival run ends.
+  _Strength after(int seas) => _Strength(
+    deck: deck,
+    life: life + seas,
+    upgrades: upgrades + 3 * seas,
+    treasures: treasures + min(seas, 3),
+    customCards: customCards + min(seas, 4),
+    power: 1000 * seas,
+  );
+
   /// The same on [level], for a fight of [kind]. See [VoyageEngine.rulesOf].
   _Strength on(int level, FightKind kind) => _Strength(
     deck: deck,
@@ -95,6 +114,7 @@ class const _Strength({
     upgrades: level < 2 ? upgrades : upgrades + 1,
     treasures: level < 4 || kind == .fight ? treasures : treasures + 1,
     customCards: customCards,
+    power: power,
   );
 }
 
@@ -257,6 +277,7 @@ class VoyageEngine {
     CardDefinition leader,
     List<Treasure> treasures, {
     int life = 0,
+    int power = 0,
   }) {
     final upgrades = [for (final treasure in treasures) ?treasure.leader];
     final most = maxVoyageLife - upgradedCard(leader, upgrades).life!;
@@ -271,8 +292,21 @@ class VoyageEngine {
           text: '${change > 0 ? '+' : ''}$change ${base.words.life}.',
           life: change,
         ),
+      ?_morePower(leader, power),
     ]);
   }
+
+  /// [power] on top for a [card] of an opponent, or `null` if it gets none.
+  static CardUpgrade? _morePower(CardDefinition card, int power) =>
+      power == 0 || (card.type != .leader && card.type != .character)
+      ? null
+      : CardUpgrade(
+          // With a dot, as for the Life of a Leader.
+          id: 'power.$power',
+          name: 'Survival',
+          text: '+$power power.',
+          power: power,
+        );
 
   static List<CardUpgrade> _fromTreasures(
     CardDefinition printed,
@@ -392,15 +426,18 @@ class VoyageEngine {
       level < 8 ? maxVoyageLives : maxVoyageLives - 1;
 
   /// Sets out with one of [startLeaders] or, if the player has them, another of
-  /// [leaders] or one of [customLeaders].
+  /// [leaders] or one of [customLeaders]. A survival run goes on beyond the last
+  /// sea, until the last life is lost.
   VoyageRun start({
     required int seed,
     required String leaderId,
     int level = 1,
+    bool isSurvival = false,
   }) => VoyageRun(
     seed: seed,
     leaderId: leaderId,
     level: level,
+    isSurvival: isSurvival,
     deck: {
       for (final entry
           in content.starts[leaderId] ??
@@ -428,7 +465,7 @@ class VoyageEngine {
     final leader = _customCards[run.leaderId] ?? base[run.leaderId];
     if (leader?.type != .leader ||
         run.sea < 1 ||
-        run.sea > voyageSeas ||
+        (run.sea > voyageSeas && !run.isSurvival) ||
         run.row >= VoyageMap.length ||
         (run.row >= 0 &&
             (run.column ?? 0) >= mapOf(run).rows[run.row].length)) {
@@ -496,21 +533,25 @@ class VoyageEngine {
       column: column,
       stop: const OnMap(),
     );
+    final treasures = _treasureOffers(there, 2);
     return there.copyWith(
       stop: switch (map.rows[row][column]) {
         .fight || .elite || .boss => const BeforeFight(),
         .harbor => const AtHarbor(),
         .treasure => AtReward(
-          gold: 0,
+          gold: treasures.isEmpty ? goldForTreasure : 0,
           cards: const [],
-          treasures: _treasureOffers(there, 2),
+          treasures: treasures,
         ),
         .market => AtMarket(
           cards: [..._cardOffers(there, 3), ..._customOffers(there, 1)],
-          treasures: _treasureOffers(there, 2),
+          treasures: treasures,
         ),
         .encounter => AtEncounter(_encounterAt(there).id),
       },
+      gold: map.rows[row][column] == .treasure && treasures.isEmpty
+          ? there.gold + goldForTreasure
+          : null,
     );
   }
 
@@ -533,9 +574,12 @@ class VoyageEngine {
     return content.places[place] ?? content.places[islandsOf(run)[row][column]];
   }
 
-  /// The sea where [run] is.
-  VoyageSea seaOf(VoyageRun run) =>
-      content.seas[min(run.sea, content.seas.length) - 1];
+  /// The sea where [run] is. A survival run sails through them again and again.
+  VoyageSea seaOf(VoyageRun run) {
+    final seas = content.seas;
+    final index = (run.sea - 1) % max<int>(voyageSeas, seas.length);
+    return seas[min(index, seas.length - 1)];
+  }
 
   /// The names of the islands on the map of [run], by row and column.
   List<List<String>> islandsOf(VoyageRun run) {
@@ -585,7 +629,7 @@ class VoyageEngine {
       ...{
         ...shuffled,
         // A pack may have fewer names than the map has islands.
-        ...defaultSeas[run.sea - 1].islands,
+        ...defaultSeas[(run.sea - 1) % defaultSeas.length].islands,
       }.where((name) => !homes.containsKey(name)),
     ];
     // The place of somebody or something that is not here comes last.
@@ -927,7 +971,10 @@ class VoyageEngine {
       return null;
     }
     final lost = (run.stop as BeforeFight).lost;
-    final strength = _strengthOf(kind, run).on(run.level, kind);
+    final strength = _strengthOf(
+      kind,
+      run,
+    ).after(max(0, run.sea - voyageSeas)).on(run.level, kind);
     final opponent = _opponentFor(run, kind);
     final leader = card(opponent.leaderId);
 
@@ -1004,7 +1051,12 @@ class VoyageEngine {
     }
 
     final playerLeader = leaderIn(run);
-    final opponentLeader = _leaderWith(leader, treasures, life: strength.life);
+    final opponentLeader = _leaderWith(
+      leader,
+      treasures,
+      life: strength.life,
+      power: strength.power,
+    );
     final playerDeck = DeckList(
       name: 'Voyage',
       leaderId: add(playerLeader, run.leaderId),
@@ -1028,6 +1080,7 @@ class VoyageEngine {
                 entry.cardId,
                 treasures,
                 isUpgraded: upgraded.contains(entry.cardId),
+                power: strength.power,
                 rng: _rng(run, 100 + index),
               ),
               entry.cardId,
@@ -1057,6 +1110,7 @@ class VoyageEngine {
       playerTreasures: [...own.where((treasure) => treasure.helpsInFights)],
       opponentTreasures: treasures,
       opponentUpgrades: upgraded.length,
+      opponentPower: strength.power,
     );
   }
 
@@ -1104,7 +1158,7 @@ class VoyageEngine {
       gold: run.gold + gold,
       beaten: _opponentFor(run, kind).leaderId,
     );
-    if (kind == .boss && run.sea >= voyageSeas) {
+    if (kind == .boss && run.sea >= voyageSeas && !run.isSurvival) {
       return next.copyWith(stop: const VoyageOver(hasWon: true));
     }
     final count =
@@ -1144,19 +1198,30 @@ class VoyageEngine {
   VoyageProgress progressWith(VoyageProgress progress, VoyageRun run) =>
       progress.joined(
         VoyageProgress(
-          won: switch (run.stop) {
-            VoyageOver(hasWon: true) => min(run.level, maxVoyageLevel),
-            _ => 0,
-          },
+          won: hasCrossed(run) ? min(run.level, maxVoyageLevel) : 0,
           leaders: {?unlockedIn(run)?.id},
+          survived: {if (run.isSurvival && run.wins > 0) run.level: run.wins},
         ),
       );
+
+  /// Whether the player has beaten the boss of the last sea of a voyage in
+  /// [run], with which a survival run goes on.
+  bool hasCrossed(VoyageRun run) => switch (run.stop) {
+    VoyageOver(hasWon: true) => true,
+    AtReward() when run.row == VoyageMap.length - 1 => run.sea >= voyageSeas,
+    _ => run.sea > voyageSeas,
+  };
 
   VoyageOpponent _opponentFor(VoyageRun run, FightKind kind) {
     final fitting = [
       for (final opponent in content.opponents)
         if (opponent.kind == kind &&
-            (opponent.sea == null || opponent.sea == run.sea) &&
+            switch (opponent.sea) {
+              null => true,
+              // Beyond the last sea, everybody but the weakest comes back.
+              final sea when run.sea > voyageSeas => sea > 1,
+              final sea => sea == run.sea,
+            } &&
             opponent.level <= run.level &&
             // Without a deck of its own, there have to be cards for one.
             (opponent.deck != null ||
@@ -1184,6 +1249,7 @@ class VoyageEngine {
     String id,
     List<Treasure> treasures, {
     required bool isUpgraded,
+    required int power,
     required SeededRng rng,
   }) {
     final printed = card(id);
@@ -1195,6 +1261,7 @@ class VoyageEngine {
       if (isUpgraded && options.isNotEmpty)
         options[rng.nextInt(options.length).$1],
       ..._fromTreasures(printed, treasures),
+      ?_morePower(printed, power),
     ]);
   }
 
@@ -1207,7 +1274,7 @@ class VoyageEngine {
 
   /// How much more of it each turn brings in [sea], so that it is not only for
   /// the longest fights.
-  static int moreEnergyEachTurnIn(int sea) => sea - 1;
+  static int moreEnergyEachTurnIn(int sea) => min(sea, voyageSeas) - 1;
 
   /// What [treasures] give before the first turn to somebody with [deck] and
   /// [leader].

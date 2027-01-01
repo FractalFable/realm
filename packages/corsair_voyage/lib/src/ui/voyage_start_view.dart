@@ -39,7 +39,10 @@ class VoyageStartView extends StatelessWidget {
         child: Text('Set out on a voyage', style: context.texts.title),
       ),
       Text(
-        'Cross three seas with a small, weak deck and make it a great one. '
+        '${state.isSurvival ? 'Set out with a small, weak deck and see how far '
+                  'it takes you. One sea follows the other until you have lost '
+                  'your last life.' : 'Cross three seas with a small, weak deck '
+                  'and make it a great one.'} '
         'Every fight brings gold and new cards. Markets, harbors, and '
         'treasures make your cards stronger than they were ever printed. '
         'Your opponents grow, too. You have '
@@ -66,6 +69,7 @@ class VoyageStartView extends StatelessWidget {
             'replaces it.',
           ),
         ),
+      _Kind(cubit: cubit, state: state),
       _Level(cubit: cubit, state: state),
       VoyageSection(
         icon: RealmIcons.compass,
@@ -117,6 +121,62 @@ class VoyageStartView extends StatelessWidget {
   );
 }
 
+/// Whether the voyage ends after three seas.
+class _Kind extends StatelessWidget {
+  const _Kind({required this.cubit, required this.state});
+
+  final VoyageCubit cubit;
+  final VoyageChoosing state;
+
+  @override
+  Widget build(BuildContext context) {
+    final best = state.survived[state.level];
+    return VoyageSection(
+      icon: RealmIcons.sailboat,
+      title: 'How far do you sail?',
+      children: [
+        // Only as wide as its words.
+        Align(
+          alignment: .centerLeft,
+          child: RealmSegments<bool>(
+            selected: state.isSurvival,
+            onSelected: (isSurvival) =>
+                cubit.chooseSurvival(isSurvival: isSurvival),
+            segments: const [
+              RealmSegment(
+                value: false,
+                key: ValueKey('corsair_voyage_three_seas'),
+                identifier: 'corsair_voyage_three_seas',
+                child: Text('Three Seas'),
+              ),
+              RealmSegment(
+                value: true,
+                key: ValueKey('corsair_voyage_survival'),
+                identifier: 'corsair_voyage_survival',
+                child: Text('Survival Run'),
+              ),
+            ],
+          ),
+        ),
+        if (state.isSurvival) ...[
+          const Text(
+            'From sea 4 on, all opponents get stronger with each sea, without '
+            'an end. What counts is how many fights you win.',
+          ),
+          Text(
+            best == null
+                ? 'You have no record on level ${state.level} yet.'
+                : 'Your record on level ${state.level}: '
+                      '${counted(best, 'fight')} won.',
+            key: const ValueKey('corsair_voyage_record'),
+            style: context.texts.label,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// How hard the voyage is, with what that means.
 class _Level extends StatelessWidget {
   const _Level({required this.cubit, required this.state});
@@ -150,7 +210,8 @@ class _Level extends StatelessWidget {
         for (final rule in cubit.engine.rulesOf(level)) Text('• $rule'),
       if (state.openLevel < maxVoyageLevel)
         Text(
-          'Win a voyage on level ${state.openLevel}, and a harder one opens.',
+          '${state.isSurvival ? 'Beat the boss of sea 3' : 'Win a voyage'} on '
+          'level ${state.openLevel}, and a harder one opens.',
           style: context.texts.small,
         ),
     ],

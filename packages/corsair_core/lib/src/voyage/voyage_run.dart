@@ -162,7 +162,8 @@ final class AfterEncounter extends VoyageStop {
   };
 }
 
-/// Has beaten the last boss, or lost the last life.
+/// Has beaten the last boss, or lost the last life. A survival run only ends
+/// with the last life.
 final class VoyageOver extends VoyageStop {
   const VoyageOver({required this.hasWon});
 
@@ -185,6 +186,7 @@ class VoyageRun {
     required this.gold,
     Map<String, int> joined = const {},
     this.level = 1,
+    this.isSurvival = false,
     Map<String, List<String>> upgrades = const {},
     List<String> treasures = const [],
     this.sea = 1,
@@ -215,6 +217,7 @@ class VoyageRun {
     gold: json['gold']! as int,
     // Older runs do not have it.
     level: json['level'] as int? ?? 1,
+    isSurvival: json['isSurvival'] as bool? ?? false,
     upgrades: {
       for (final MapEntry(:key, :value)
           in (json['upgrades']! as Map<String, Object?>).entries)
@@ -259,6 +262,10 @@ class VoyageRun {
 
   /// How hard the voyage is, from 1 to `maxVoyageLevel`.
   final int level;
+
+  /// Whether one sea follows the other until the last life is lost, instead of
+  /// only `voyageSeas` of them.
+  final bool isSurvival;
 
   /// Number of the sea, from 1.
   final int sea;
@@ -307,6 +314,7 @@ class VoyageRun {
     lives: lives ?? this.lives,
     gold: gold ?? this.gold,
     level: level,
+    isSurvival: isSurvival,
     sea: sea,
     row: row,
     column: column,
@@ -332,6 +340,7 @@ class VoyageRun {
     lives: lives,
     gold: gold,
     level: level,
+    isSurvival: isSurvival,
     sea: sea,
     row: row,
     column: column,
@@ -354,6 +363,7 @@ class VoyageRun {
     'lives': lives,
     'gold': gold,
     if (level > 1) 'level': level,
+    if (isSurvival) 'isSurvival': true,
     'sea': sea,
     'row': row,
     'column': column,

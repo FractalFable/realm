@@ -161,7 +161,13 @@ class _Device {
   /// Something of everything.
   Future<void> fill() async {
     sail(5);
-    voyages.saveProgress(VoyageProgress(won: 2, leaders: const {'CUSTOM'}));
+    voyages.saveProgress(
+      VoyageProgress(
+        won: 2,
+        leaders: const {'CUSTOM'},
+        survived: const {1: 12, 2: 9},
+      ),
+    );
     await play('fight', slot: 'voyage');
     draft(5);
     arena.saveBest(3);
@@ -217,7 +223,10 @@ void main() {
     final json = await old.backUp();
     expect(json.keys, [for (final part in old.parts) part.name]);
     expect(old.describe(json), [
-      startsWith('Voyage: won on level 2, 1 special Leader beaten, one under'),
+      startsWith(
+        'Voyage: won on level 2, 1 special Leader beaten, survival record of '
+        '12 wins, one under',
+      ),
       'Arena: best run with 3 wins, one under way with 0 wins and 0 losses',
       'Bot Tournament: one of 4 players, in round 1',
       'Learning Path: 3 steps done',
@@ -344,6 +353,7 @@ void main() {
     expect(now.looks.look, const PlayerLook(appColor: .teal));
     expect(jsonEncode(now.voyages.load()), jsonEncode(run));
     expect(now.voyages.loadProgress().won, 2);
+    expect(now.voyages.loadProgress().survived, {1: 12, 2: 9});
     expect(now.voyages.loadProgress().leaders, {'OTHER', 'CUSTOM'});
     String? open(String? slot) =>
         LocalMatchStore(now.storage, slot: slot).load(.soloBot)?.record.matchId;

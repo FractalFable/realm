@@ -67,6 +67,23 @@ abstract class _StopView extends StatelessWidget {
     ],
   };
 
+  /// What winning brings for the next voyages.
+  Widget _news() => VoyageSection(
+    icon: RealmIcons.trophy,
+    tone: .gold,
+    title: run.level < maxVoyageLevel
+        ? 'Level ${run.level + 1} is open'
+        : 'You have won on the highest level',
+    children: [
+      if (run.level < maxVoyageLevel)
+        for (final rule in engine.rulesOf(run.level + 1)) Text(rule),
+      Text(
+        'You can now set out with any ${engine.base.words.leader}, not only '
+        'with one of three.',
+      ),
+    ],
+  );
+
   /// A treasure that the player could get.
   Widget treasureOffer(
     String id, {
@@ -140,10 +157,16 @@ class VoyageRewardView extends _StopView {
 
   @override
   Widget build(BuildContext context) {
-    final hasWon = reward.gold > 0;
+    final hasWon =
+        engine.mapOf(run).rows[run.row][run.column!] != VoyagePlace.treasure;
     final isLast = reward.cards.isEmpty && reward.treasures.isEmpty;
     final leave = _leave(isLast ? 'Sail On' : 'Leave the Rest', isLast: isLast);
-    final unlocked = _unlocked();
+    final unlocked = [
+      // A survival run goes on where a voyage would have been won.
+      if (run.isSurvival && run.sea == voyageSeas && engine.hasCrossed(run))
+        _news(),
+      ..._unlocked(),
+    ];
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
@@ -158,6 +181,12 @@ class VoyageRewardView extends _StopView {
               Text(
                 'This includes more for each ${engine.base.words.life} card that '
                 'you had left.',
+              ),
+            ] else if (reward.gold > 0) ...[
+              GoldGain(reward.gold),
+              const Text(
+                'You have every treasure that such islands hide, so you sell '
+                'this one.',
               ),
             ],
             if (isLast && unlocked.isEmpty)
@@ -483,7 +512,11 @@ class VoyageOverView extends _StopView {
       VoyageSheet(
         icon: hasWon ? RealmIcons.trophy : RealmIcons.heartBreak,
         tone: hasWon ? .gold : .life,
-        title: hasWon ? 'All three seas are yours!' : 'The voyage is over',
+        title: hasWon
+            ? 'All three seas are yours!'
+            : run.isSurvival
+            ? 'Your survival run is over'
+            : 'The voyage is over',
         children: [
           Text(
             'You won ${counted(run.wins, 'fight')} on level ${run.level} with '
@@ -492,6 +525,15 @@ class VoyageOverView extends _StopView {
                       '${run.sea}.'} '
             'Have a last look at your deck, or set out again.',
           ),
+          if (run.isSurvival && run.wins > 0)
+            Text(
+              run.wins >= cubit.survivedOn(run.level)
+                  ? 'This is your record on level ${run.level}.'
+                  : 'Your record on level ${run.level}: '
+                        '${counted(cubit.survivedOn(run.level), 'fight')} won.',
+              key: const ValueKey('corsair_voyage_record'),
+              style: context.texts.label,
+            ),
           Padding(
             padding: const .only(top: 8),
             child: NamedButton(
@@ -505,23 +547,6 @@ class VoyageOverView extends _StopView {
         ],
       ),
       if (hasWon) ...[_news(), ..._unlocked()],
-    ],
-  );
-
-  /// What winning brings for the next voyages.
-  Widget _news() => VoyageSection(
-    icon: RealmIcons.trophy,
-    tone: .gold,
-    title: run.level < maxVoyageLevel
-        ? 'Level ${run.level + 1} is open'
-        : 'You have won on the highest level',
-    children: [
-      if (run.level < maxVoyageLevel)
-        for (final rule in engine.rulesOf(run.level + 1)) Text(rule),
-      Text(
-        'You can now set out with any ${engine.base.words.leader}, not only '
-        'with one of three.',
-      ),
     ],
   );
 }

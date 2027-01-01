@@ -88,9 +88,19 @@ List<List<String>> pagesForDeck(VoyageEngine engine, VoyageRun run) {
 
 /// A run that has just beaten the boss of [sea] on [level], and with the last
 /// one the whole voyage.
-VoyageRun beatenBoss(VoyageEngine engine, {int sea = 3, int level = 1}) {
+VoyageRun beatenBoss(
+  VoyageEngine engine, {
+  int sea = 3,
+  int level = 1,
+  bool isSurvival = false,
+}) {
   final run = engine
-      .start(seed: 5, leaderId: engine.startLeaders(5).first.id, level: level)
+      .start(
+        seed: 5,
+        leaderId: engine.startLeaders(5).first.id,
+        level: level,
+        isSurvival: isSurvival,
+      )
       .movedTo(
         sea: sea,
         row: VoyageMap.length - 1,
@@ -105,9 +115,29 @@ VoyageRun beatenBoss(VoyageEngine engine, {int sea = 3, int level = 1}) {
   );
 }
 
+/// A survival run that is far beyond the last sea of a voyage, at each stop that
+/// says something of its own.
+Map<String, VoyageRun> survivalRuns(VoyageEngine engine) {
+  final won = beatenBoss(engine, sea: 7, isSurvival: true);
+  final fight = won
+      .copyWith(wins: 41)
+      .movedTo(
+        sea: 8,
+        row: VoyageMap.length - 1,
+        column: 0,
+        stop: const BeforeFight(),
+      );
+  return {
+    'survival at sea 3': beatenBoss(engine, isSurvival: true),
+    'survival fight': fight,
+    'survival over': engine.giveUp(fight),
+  };
+}
+
 /// What a player has reached who has seen a lot.
 VoyageProgress muchProgress(VoyageEngine engine) => VoyageProgress(
   won: 8,
+  survived: const {9: 23},
   leaders: {
     for (final card in engine.content.cards)
       if (card.type == .leader) card.id,
