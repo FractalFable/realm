@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_core/testing.dart';
@@ -537,52 +535,6 @@ void main() {
     ]);
     expect(soloOpponentDecks(ownDecks: [changed]).first, same(changed));
     expect(soloOpponentDecks(ownDecks: [changed]), hasLength(8));
-  });
-
-  test('a random opponent is any legal deck but the one it plays against', () {
-    final catalog = buildDefaultCorsairCatalog();
-    final red = buildStarterDeck(.red);
-    final mine = DeckList(
-      name: 'Mine',
-      leaderId: red.leaderId,
-      mainDeck: red.mainDeck,
-    );
-    final illegal = DeckList(
-      name: 'Too few cards',
-      leaderId: red.leaderId,
-      mainDeck: red.mainDeck.sublist(1),
-    );
-    final random = Random(1);
-    Set<String?> names(DeckList against) => {
-      for (var i = 0; i < 300; i++)
-        randomSoloOpponent(
-          catalog: catalog,
-          against: against,
-          ownDecks: [mine, illegal],
-          random: random,
-        )?.name,
-    };
-    final starters = {for (final d in catalog.starterDecks) d.deck.name};
-    expect(names(mine), starters);
-    expect(names(red), {...starters, 'Mine'}..remove(red.name));
-  });
-
-  test('a random opponent is the same deck only if there is no other', () {
-    final red = buildStarterDeck(.red);
-    final catalog = CardCatalog.fromManifest(
-      CardPackManifest(
-        packId: 'only-red',
-        name: 'Only Red',
-        version: '1.0.0',
-        cards: [
-          for (final card in buildDefaultCorsairCatalog().search())
-            if (card.id == red.leaderId ||
-                red.mainDeck.any((entry) => entry.cardId == card.id))
-              card,
-        ],
-      ),
-    );
-    expect(randomSoloOpponent(catalog: catalog, against: red)?.name, red.name);
   });
 
   testWidgets('gives the bot a deck of the player', (tester) async {

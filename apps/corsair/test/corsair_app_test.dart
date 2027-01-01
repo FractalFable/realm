@@ -301,9 +301,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('corsair_lobby_change_deck_button')),
+    final changeDeck = find.byKey(
+      const ValueKey('corsair_lobby_change_deck_button'),
     );
+    await tester.ensureVisible(changeDeck);
+    await tester.pumpAndSettle();
+    await tester.tap(changeDeck);
     await tester.pumpAndSettle();
     final green = buildStarterDeck(.green);
     await tester.tap(find.textContaining(green.name));
@@ -1378,6 +1381,42 @@ void main() {
         expect(table.botDifficulty, BotDifficulty.planning);
         await tester.tap(find.byKey(const ValueKey('corsair_back')));
         await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('Quick Solo never gives the bot a deck that is off', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Future<void> tap(String name) async {
+        final target = find.byKey(ValueKey(name));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      final storage = MemoryAppStorage();
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: .offline(storage: storage),
+          brightness: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap('corsair_bot_decks_button');
+      await tap('corsair_bot_decks_all_off');
+      await tap('corsair_bot_decks_unchanged-starter-ex02-tidebreak');
+      await tap('corsair_bot_decks_picker_close');
+      // By chance, it would be this one each time in 1 of 216 runs.
+      for (var i = 0; i < 3; i++) {
+        await tap('corsair_quick_solo_button');
+        final table = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(table.localReplayRecord?.p2Deck.leaderId, 'EX02-001');
+        await tap('corsair_back');
       }
     });
 

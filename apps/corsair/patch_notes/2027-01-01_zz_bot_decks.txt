@@ -1,0 +1,1 @@
+New: Bot Decks, next to Solo Setup, turns off the decks that Quick Solo Bot is not to play.

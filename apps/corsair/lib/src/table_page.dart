@@ -33,8 +33,8 @@ final class SoloLaunch extends TableLaunch {
 
   final DeckList? deck;
 
-  /// What the bot plays, or `null` for a random deck of the player or starter
-  /// deck. With a [seed], `null` is always the same starter deck.
+  /// What the bot plays, or `null` for a random one of the decks that are on
+  /// in [BotDeckStore]. With a [seed], `null` is always the same starter deck.
   final DeckList? opponentDeck;
   final BotDifficulty difficulty;
   final BotStyle style;
@@ -260,17 +260,20 @@ class _TablePageState extends State<TablePage> {
     }
   }
 
-  DeckList? _randomBotDeck(TableCubit table, DeckList playerDeck) =>
-      randomSoloOpponent(
-        catalog: table.catalog,
-        against: playerDeck,
-        ownDecks: switch (context.read<DeckBuilderCubit>().state) {
-          DeckBuilderReady(:final decks) => [
-            for (final saved in decks) saved.toDeckList(),
-          ],
-          DeckBuilderLoading() || DeckBuilderFailure() => const [],
-        },
-      );
+  DeckList? _randomBotDeck(TableCubit table, DeckList playerDeck) {
+    final decks = soloDecks(
+      catalog: table.catalog,
+      saved: switch (context.read<DeckBuilderCubit>().state) {
+        DeckBuilderReady(:final decks) => decks,
+        DeckBuilderLoading() || DeckBuilderFailure() => const [],
+      },
+    );
+    return randomSoloOpponent(
+      decks: decks,
+      against: playerDeck,
+      off: BotDeckStore(widget.storage).offAmong(decks),
+    );
+  }
 
   void _triggerLaunch(TableLaunch launch) {
     final table = _table = context.read<TableCubit>();

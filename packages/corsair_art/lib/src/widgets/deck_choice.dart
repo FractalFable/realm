@@ -56,6 +56,42 @@ Future<T?> showDeckChoice<T extends Object>(
   ),
 );
 
+/// Shows [decks] like [showDeckChoice], each with a switch instead of a choice.
+/// The player can also turn all decks that the search shows on or off.
+///
+/// Those in [off] are off at first. [onSwitched] keeps each change, and returns
+/// `false` if that is not possible. The dialog says [allOff] while none is on.
+Future<void> showDeckSwitches<T extends Object>(
+  BuildContext context, {
+  required String name,
+  required String title,
+  required String hint,
+  required String allOff,
+  required List<DeckChoice<T>> decks,
+  required Set<T> off,
+  required bool Function(Iterable<T> decks, {required bool isOn}) onSwitched,
+  required CardCatalog catalog,
+  required LeaderPictureBuilder picture,
+}) => showRealmDialog<void>(
+  context: context,
+  builder: (_) => _DeckChoiceDialog<T>(
+    name: name,
+    title: title,
+    decks: decks,
+    catalog: catalog,
+    picture: picture,
+    selected: null,
+    switches: (hint: hint, allOff: allOff, off: off, onSwitched: onSwitched),
+  ),
+);
+
+typedef _Switches<T> = ({
+  String hint,
+  String allOff,
+  Set<T> off,
+  bool Function(Iterable<T> decks, {required bool isOn}) onSwitched,
+});
+
 class const _DeckChoiceDialog<T>({
   required final String name,
   required final String title,
@@ -63,6 +99,9 @@ class const _DeckChoiceDialog<T>({
   required final CardCatalog catalog,
   required final T? selected,
   required final LeaderPictureBuilder picture,
+
+  /// For decks that are turned on and off, and not chosen.
+  final _Switches<T>? switches,
 }) extends StatefulWidget {
   @override
   State<_DeckChoiceDialog<T>> createState() => _DeckChoiceDialogState<T>();
@@ -75,6 +114,11 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
   final _search = TextEditingController();
   final _listKey = GlobalKey();
   Set<CardColor> _colors = const {};
+
+  late final Set<T> _off = {...?widget.switches?.off};
+
+  /// Whether the last change could not be kept.
+  bool _isFull = false;
 
   /// How high the list was with all decks. It stays so, because otherwise the
   /// search would move with each letter.
@@ -109,6 +153,14 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
     setState(() {
       if (height > _listHeight) _listHeight = height;
       change();
+    });
+  }
+
+  void _turn(Iterable<T> decks, {required bool isOn}) {
+    final isKept = widget.switches!.onSwitched(decks, isOn: isOn);
+    _change(() {
+      _isFull = !isKept;
+      if (isKept) isOn ? _off.removeAll(decks) : _off.addAll(decks);
     });
   }
 
@@ -168,7 +220,7 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
         RealmButton.quiet(
           key: ValueKey('${widget.name}_picker_close'),
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(widget.switches == null ? 'Cancel' : 'Done'),
         ),
       ],
     );
@@ -179,10 +231,29 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
     // Another color only narrows the choice further.
     final possible = {..._colors, ...shown.expand(_colorsOf)};
     final count = counted(widget.decks.length, 'deck');
+    final switches = widget.switches;
+    final on = widget.decks.length - _off.length;
+    final values = [for (final deck in shown) deck.value];
+    final which = _isFiltered ? 'Shown' : 'All';
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 6,
       children: [
+        if (switches != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _isFull
+                  ? 'This device has no room to remember this.'
+                  : on == 0 && widget.decks.isNotEmpty
+                  ? switches.allOff
+                  : switches.hint,
+              key: ValueKey('${widget.name}_hint'),
+              style: context.texts.body.copyWith(
+                color: _isFull ? context.colors.danger : null,
+              ),
+            ),
+          ),
         Semantics(
           identifier: '${widget.name}_search',
           child: RealmTextField(
@@ -224,7 +295,10 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _isFiltered ? '${shown.length} of $count' : count,
+                  [
+                    if (_isFiltered) '${shown.length} of $count' else count,
+                    if (switches != null) '$on on',
+                  ].join(' • '),
                   key: ValueKey('${widget.name}_count'),
                   style: context.texts.small,
                 ),
@@ -237,6 +311,16 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
                 onPressed: _showAll,
                 label: 'Show all',
               ),
+            if (switches != null)
+              for (final isOn in [true, false])
+                NamedButton(
+                  name: '${widget.name}_all_${isOn ? 'on' : 'off'}',
+                  kind: RealmButton.quiet,
+                  onPressed: values.any((deck) => _off.contains(deck) == isOn)
+                      ? () => _turn(values, isOn: isOn)
+                      : null,
+                  label: '$which ${isOn ? 'on' : 'off'}',
+                ),
           ],
         ),
       ],
@@ -259,21 +343,49 @@ class _DeckChoiceDialogState<T> extends State<_DeckChoiceDialog<T>> {
               width: width,
               child: Semantics(
                 identifier: '${widget.name}_${deck.id}',
-                child: RealmCard(
-                  key: ValueKey('${widget.name}_${deck.id}'),
-                  selected: deck.value == widget.selected,
-                  onPressed: () => Navigator.of(context).pop(deck.value),
-                  child: _DeckRow(
-                    deck: deck,
-                    catalog: widget.catalog,
-                    picture: widget.picture,
-                  ),
-                ),
+                child: _card(deck),
               ),
             ),
         ],
       );
     },
+  );
+
+  Widget _row(DeckChoice<T> deck) =>
+      _DeckRow(deck: deck, catalog: widget.catalog, picture: widget.picture);
+
+  Widget _card(DeckChoice<T> deck) {
+    if (widget.switches != null) {
+      return _switchCard(deck, isOn: !_off.contains(deck.value));
+    }
+    return RealmCard(
+      key: ValueKey('${widget.name}_${deck.id}'),
+      selected: deck.value == widget.selected,
+      onPressed: () => Navigator.of(context).pop(deck.value),
+      child: _row(deck),
+    );
+  }
+
+  /// The whole card turns [deck] on or off, not only its switch.
+  Widget _switchCard(DeckChoice<T> deck, {required bool isOn}) => RealmCard(
+    child: RealmPressable(
+      key: ValueKey('${widget.name}_${deck.id}'),
+      onPressed: () => _turn([deck.value], isOn: !isOn),
+      part: .card,
+      isButton: false,
+      toggled: isOn,
+      child: Row(
+        children: [
+          Expanded(
+            child: Opacity(opacity: isOn ? 1 : 0.55, child: _row(deck)),
+          ),
+          Padding(
+            padding: const .only(right: 14),
+            child: SwitchMark(isOn: isOn, isEnabled: true),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

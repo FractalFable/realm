@@ -177,6 +177,17 @@
       ]
     },
     {
+      "name": "turn_bot_decks_off",
+      "args": [
+        "--tap",
+        "corsair_bot_decks_button",
+        "--tap",
+        "corsair_bot_decks_all_off",
+        "--expect",
+        "All decks are off"
+      ]
+    },
+    {
       "name": "continue_solo_match",
       "args": [
         "--tap",
