@@ -7,7 +7,7 @@ import '../findings/weak_spots.dart';
 import 'cost_rows.dart';
 
 /// One moment to play again: what the player did, and what it cost. What the bot
-/// would have done is not here, because the player is to find it.
+/// would have done is only here once the player has found something as good.
 class const MomentRow({
   required final Moment moment,
 
@@ -25,21 +25,20 @@ class const MomentRow({
     final RealmStyle(:colors, :texts) = style;
     final Moment(:match, :move, :habit, :isSolved) = moment;
     final began = DateTime.fromMillisecondsSinceEpoch(match.startedAt);
+    TextSpan chance(double value, Color color) => TextSpan(
+      text: percentText(value),
+      style: texts.figure.copyWith(color: color),
+    );
     final chances = Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: percentText(move.betterChance!),
-            style: TextStyle(color: colors.leaf),
-          ),
-          const TextSpan(text: ' to '),
-          TextSpan(
-            text: percentText(move.chance),
-            style: TextStyle(color: colors.ember),
-          ),
+          const TextSpan(text: 'Chance to win: '),
+          chance(move.chance, colors.ember),
+          const TextSpan(text: ', with the best move '),
+          chance(move.betterChance!, colors.leaf),
         ],
       ),
-      style: texts.figure,
+      style: texts.small,
     );
     return Padding(
       padding: const .symmetric(horizontal: 12, vertical: 4),
@@ -83,6 +82,7 @@ class const MomentRow({
                     ],
                   ),
                   Text('You: ${move.played}', style: texts.label),
+                  if (isSolved) Text('Bot: ${move.better}', style: texts.label),
                   Text(
                     'Turn ${move.turn} against $opponent, '
                     '${match.won ? 'won' : 'lost'} on ${began.englishMonthDay}',

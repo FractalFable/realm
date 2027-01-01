@@ -127,6 +127,21 @@ void main() {
     fail('No match had such an attack.');
   });
 
+  test('blames no move for a win that the next one still has', () {
+    // The player gets ready and then wins in this turn. Played on quickly, each
+    // of these moves seemed to give a third of the chance away.
+    final (record, _) = play(seed: 339);
+    final reviewer = MatchReviewer(catalog, record, .p1);
+    final turn = reviewer.decisions.where((step) => step >= 75 && step <= 81);
+    expect(turn.length, greaterThan(4));
+    for (final step in turn) {
+      expect(reviewer.review(step).better, isNull, reason: '$step');
+      final move = reviewer.review(step, isCareful: true);
+      expect(move.better, isNull, reason: '$step: ${move.played}');
+      expect(move.chance, greaterThan(0.9), reason: '$step: ${move.played}');
+    }
+  });
+
   test('tells a block and a counter from letting an attack through', () {
     for (final (action, kind) in <(GameAction, MoveKind)>[
       (const DeclareBlockerAction(), .letThrough),

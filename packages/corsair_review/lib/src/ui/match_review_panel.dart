@@ -27,6 +27,7 @@ class MatchReviewPanel extends StatefulWidget {
     this.onPlayBothSides,
     this.isGoldfish = false,
     this.isCompact = false,
+    this.isYou = false,
   });
 
   final CardCatalog catalog;
@@ -35,6 +36,12 @@ class MatchReviewPanel extends StatefulWidget {
 
   /// What the player is called.
   final String name;
+
+  /// Whether that is who looks at it.
+  final bool isYou;
+
+  /// Who made the moves of [seat], in front of them.
+  String get who => isYou ? 'You' : name;
 
   /// How many actions the table shows.
   final int step;
@@ -129,7 +136,7 @@ class const _WideReview({
               checkpoints: panel.record.checkpoints,
             ),
           const SizedBox(height: 12),
-          _Verdict(review: review, step: panel.step),
+          _Verdict(review: review, panel: panel),
           const SizedBox(height: 8),
           Text('Play from here:', style: texts.label),
           const SizedBox(height: 4),
@@ -147,12 +154,17 @@ class const _WideReview({
                 ..._momentButtons(review, panel),
               ],
             ),
+            Text(
+              'The moves, and the chance to win after each.',
+              style: texts.small,
+            ),
             const SizedBox(height: 4),
             for (final moment in moments)
               Padding(
                 padding: const .only(top: 6),
                 child: _MomentTile(
                   moment: moment,
+                  who: panel.who,
                   isShown: moment.step == panel.step,
                   onPressed: () => panel.onSeek(moment.step),
                 ),
@@ -215,7 +227,7 @@ class const _CompactReview({
                 if (moments.isNotEmpty) ..._momentButtons(review, panel),
               ],
             ),
-          _Verdict(review: review, step: panel.step),
+          _Verdict(review: review, panel: panel),
           _PlayFromHere(panel: panel),
         ],
       ),
@@ -348,39 +360,20 @@ class const _PlayFromHere({required final MatchReviewPanel panel})
 /// What the bot thinks of the decision that the table shows.
 class const _Verdict({
   required final MatchReviewState review,
-  required final int step,
+  required final MatchReviewPanel panel,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final move = review.at(step);
+    final move = review.at(panel.step);
     if (move == null) {
       return const SizedBox.shrink();
     }
     final better = move.better;
     final color = better == null ? colors.onLeafSoft : colors.onEmberSoft;
     final text = texts.small.copyWith(color: color);
-    Widget line(String who, String what, double chance) => Row(
-      crossAxisAlignment: .start,
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '$who: ',
-                  style: const TextStyle(fontWeight: .w700),
-                ),
-                TextSpan(text: sentence(what)),
-              ],
-            ),
-            style: text,
-          ),
-        ),
-        Text(percentText(chance), style: texts.name.copyWith(color: color)),
-      ],
-    );
+    Widget line(String who, String what, double chance) =>
+        _MoveLine(who: who, what: what, chance: chance, color: color);
     return DecoratedBox(
       key: const ValueKey('corsair_review_verdict'),
       decoration: BoxDecoration(
@@ -394,7 +387,7 @@ class const _Verdict({
             crossAxisAlignment: .stretch,
             spacing: 6,
             children: [
-              line('Played', move.played, move.chance),
+              line(panel.who, move.played, move.chance),
               if (better != null)
                 line('Bot', better, move.betterChance!)
               else
@@ -412,8 +405,45 @@ class const _Verdict({
   }
 }
 
+/// One move: who made it, what it was, and how likely that player won after it.
+class const _MoveLine({
+  required final String who,
+  required final String what,
+  required final double chance,
+  final Color? color,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.texts;
+    return Row(
+      crossAxisAlignment: .start,
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$who: ',
+                  style: const TextStyle(fontWeight: .w700),
+                ),
+                TextSpan(text: sentence(what)),
+              ],
+            ),
+            style: texts.small.copyWith(color: color),
+          ),
+        ),
+        Text(percentText(chance), style: texts.name.copyWith(color: color)),
+      ],
+    );
+  }
+}
+
 class const _MomentTile({
   required final ReviewedMove moment,
+
+  /// See [MatchReviewPanel.who].
+  required final String who,
   required final bool isShown,
   required final VoidCallback onPressed,
 }) extends StatelessWidget {
@@ -440,12 +470,16 @@ class const _MomentTile({
               spacing: 2,
               children: [
                 Text(
-                  'Turn ${moment.turn} · ${percentText(moment.chance)} instead of '
-                  '${percentText(moment.betterChance!)}'
+                  'Turn ${moment.turn}'
                   '${moment.winMissed == null ? '' : ' · missed win'}',
                   style: texts.label,
                 ),
-                Text('Bot: ${sentence(moment.better!)}', style: texts.small),
+                _MoveLine(who: who, what: moment.played, chance: moment.chance),
+                _MoveLine(
+                  who: 'Bot',
+                  what: moment.better!,
+                  chance: moment.betterChance!,
+                ),
               ],
             ),
           ),

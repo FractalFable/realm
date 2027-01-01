@@ -1,0 +1,3 @@
+Fixed: Your Weak Spots and the match review blame a move far less often for a win that you still had after it. The bot looks at your matches once more for this, and moments that you had solved are open again.
+Fixed: Your Weak Spots counts at most one lost win for each match.
+Better: Your Weak Spots says at each moment what its two percentages mean.

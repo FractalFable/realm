@@ -89,8 +89,12 @@ void main() {
     expect(key('habit_played'), findsOneWidget);
     expect(find.textContaining('Too few matches'), findsNWidgets(2));
     expect(find.text('Can still be luck. More matches will tell.'), findsOne);
-    // The player is to find it.
-    expect(find.textContaining('attack Example'), findsNothing);
+    // The player is to find it, and has only solved the last one.
+    Finder botIn(String moment) => find.descendant(
+      of: key('moment_$moment'),
+      matching: find.text('Bot: attack Example with Deckhand (EX01-003)'),
+    );
+    expect(botIn('a_2'), findsNothing);
 
     await tester.tap(key('start'));
     expect(opened!.$1, ['a_2', 'a_1', 'b_3', 'c_5', 'b_4']);
@@ -99,6 +103,7 @@ void main() {
     await tester.tap(key('habit_endedTurn'));
     await tester.pumpAndSettle();
     expect(find.textContaining('1 of 1 solved'), findsOneWidget);
+    expect(botIn('b_4'), findsOneWidget);
     await tester.tap(key('moment_b_4'));
     expect(opened!.$1, ['b_4']);
     await tester.tap(key('all_moments'));

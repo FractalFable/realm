@@ -243,10 +243,10 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Flags**: make a replay pause, wait, change speed, or show a note at a step. (2026-12-31)
 - **Copy and import**: **Copy Replay JSON** and **Import Replay JSON** share a match. (2026-12-26)
 - **Review a Match**: open an earlier match against the bot from the lobby. (2026-12-28)
-- **Match review**: shows where another move was clearly better, and the chance to win. (2026-12-28)
+- **Match review**: shows where another move was clearly better, with your move and that of the bot, and the chance to win after each. (2027-01-01)
 - **Play from here**: go on from any shown moment, against the bot or with both sides. (2026-12-28)
 - **Go to a checkpoint**: jump to your marks in a replay. (2026-12-28)
-- **Your Weak Spots**: a tile in the lobby and a button in Win Rates. The bot looks at your last matches against it and shows which kinds of moves and which Leaders cost you the most, and says what can still be luck. Tap one to see only its moments. (2027-01-01)
+- **Your Weak Spots**: a tile in the lobby and a button in Win Rates. The bot looks at your last matches against it and shows which kinds of moves and which Leaders cost you the most, and says what can still be luck. Each moment shows your chance to win after your move, and with the best move. Once you solve a moment, it also shows what the bot would do. Tap one to see only its moments. (2027-01-01)
 - **Start Training**: plays those moments again, one after the other. After your first move, the bar above the table says how it compares with what you did in the match. **Show Idea** tells what the bot would do, and **Try Again** goes back. Solved moments get a check mark. (2027-01-01)
 - **Win Rates**: how often you win with each deck, against bot or people, going first or second, with the picture and the colors of each Leader. Green is more than half, and a striped bar means fewer than 10 matches. (2027-01-01)
 

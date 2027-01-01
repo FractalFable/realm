@@ -1,0 +1,2 @@
+Better: The match review shows your move next to the bot's at each moment under "What cost the most", each with its chance to win.
+Better: Your Weak Spots shows what the bot would do at the moments that you have solved.

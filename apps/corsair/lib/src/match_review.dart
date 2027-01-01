@@ -38,6 +38,7 @@ Widget buildMatchReview(
     record: replay.replayRecord!,
     seat: replay.bottomSeat,
     name: replay.bottomHandle,
+    isYou: replay.ownSeat == replay.bottomSeat,
     step: replay.replayStep ?? 0,
     onSeek: table.seekReplay,
     onPlayFromHere: playFromHere(bothSides: false),

@@ -122,8 +122,8 @@ class TrainingScreen extends StatelessWidget {
       title: 'Moves that cost the most',
       hint: spots.habits.isEmpty
           ? null
-          : 'The chances to win that you gave away, added up. Tap one to see '
-                'only its moments.',
+          : 'The chances to win that you gave away, added up, with at most one '
+                'win for each match. Tap one to see only its moments.',
       limit: 6,
       rows: [
         for (final cost in spots.habits)
@@ -207,8 +207,10 @@ class TrainingScreen extends StatelessWidget {
         else if (moments.isEmpty)
           'There is none here. Against this ${words.leader}, the bot found '
               'nothing clearly better, or your matches are too old.'
-        else
-          'What you could have had, and what you had after your move.',
+        else ...[
+          'How likely a win was after your move, and with the best one.',
+          'What the bot would do shows once you solve a moment.',
+        ],
         if (solved > 0) '$solved of ${moments.length} solved.',
       ].join(' '),
       rows: [
