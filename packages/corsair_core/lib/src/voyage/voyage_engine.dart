@@ -845,10 +845,12 @@ class VoyageEngine {
 
   VoyageRun _withCard(VoyageRun run, String id) => run.copyWith(
     deck: {...run.deck, id: (run.deck[id] ?? 0) + copiesPerOffer},
+    joined: run.wins == 0 ? null : {...run.joined, id: run.wins},
   );
 
   VoyageRun _without(VoyageRun run, String id) => run.copyWith(
     deck: {...run.deck}..remove(id),
+    joined: {...run.joined}..remove(id),
     upgrades: {...run.upgrades}..remove(id),
   );
 
@@ -1008,7 +1010,11 @@ class VoyageEngine {
       leaderId: add(playerLeader, run.leaderId),
       mainDeck: [
         for (final MapEntry(:key, :value) in run.deck.entries)
-          DeckEntry(cardId: add(cardIn(run, key), key), count: value),
+          DeckEntry(
+            cardId: add(cardIn(run, key), key),
+            count: value,
+            joined: run.joined[key],
+          ),
       ],
     );
     final opponentDeck = DeckList(

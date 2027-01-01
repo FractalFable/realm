@@ -13,6 +13,7 @@ import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
+import 'deck_filters.dart';
 import 'table_dialogs.dart';
 
 /// Opens the whole deck of the side at the bottom of [table]. `null` where the
@@ -58,7 +59,13 @@ class const _DeckDialog({
 class _DeckDialogState extends State<_DeckDialog> {
   static const _sorts = [CardSort.cost, CardSort.counter, CardSort.type];
 
-  CardSort _sort = .cost;
+  /// `null` for those that joined the deck last.
+  CardSort? _sort = .cost;
+  DeckFilter _filter = const {};
+
+  /// Whether the player has asked for the filters. Large pages always have them,
+  /// and smaller ones need their room for the cards.
+  bool _wantsFilters = false;
   late TableActive _table = widget.opened;
 
   /// The match goes on while the deck is open. If the table turns to the other
@@ -83,16 +90,30 @@ class _DeckDialogState extends State<_DeckDialog> {
     final words = catalog.words;
     final texts = context.texts;
     final left = cardsLeft(deck, _table.projectedState, _table.bottomSeat);
-    final copies = <String, int>{};
-    for (final DeckEntry(:cardId, :count) in deck.mainDeck) {
-      copies[cardId] = (copies[cardId] ?? 0) + count;
+    final rows = <String, DeckRow>{};
+    for (final DeckEntry(:cardId, :count, :joined) in deck.mainDeck) {
+      if (catalog[cardId] case final card?) {
+        rows[cardId] = (
+          card: card,
+          copies: count + (rows[cardId]?.copies ?? 0),
+          left: left[cardId] ?? 0,
+          joined: joined,
+        );
+      }
     }
-    final cards = _sort.apply([
-      for (final id in copies.keys) CardInstance(instanceId: id, cardId: id),
-    ], catalog);
+    final grows = rows.values.any((row) => row.joined != null);
+    final cards = _inOrder(rows);
+    final shown = [
+      for (final row in cards)
+        if (passes(_filter, row)) row,
+    ];
+    final isFiltered = _filter.values.any((chosen) => chosen.isNotEmpty);
+    final copiesShown = shown.fold(0, (sum, row) => sum + row.copies);
     final leader = catalog[deck.leaderId];
     final allLeft = left.values.fold(0, (sum, count) => sum + count);
-    final isWide = MediaQuery.sizeOf(context).width >= 700;
+    final page = MediaQuery.sizeOf(context);
+    final isWide = page.width >= 700;
+    final isRoomy = isWide && page.height >= 700;
     return RealmDialog(
       key: const ValueKey('corsair_deck_dialog'),
       // Seven cards in a row, if the window has the room.
@@ -114,36 +135,83 @@ class _DeckDialogState extends State<_DeckDialog> {
           ),
           Wrap(
             runSpacing: 6,
+            crossAxisAlignment: .center,
             children: [
-              for (final sort in _sorts)
+              Padding(
+                padding: const .only(right: 6),
+                child: Text('Sort by', style: texts.small),
+              ),
+              for (final sort in [..._sorts, if (grows) null])
                 Padding(
                   padding: const .only(right: 6),
                   child: Semantics(
-                    identifier: 'corsair_deck_sort_${sort.name}',
+                    identifier: 'corsair_deck_sort_${sort?.name ?? 'newest'}',
                     child: RealmChip(
-                      key: ValueKey('corsair_deck_sort_${sort.name}'),
+                      key: ValueKey(
+                        'corsair_deck_sort_${sort?.name ?? 'newest'}',
+                      ),
                       selected: sort == _sort,
                       onSelected: (_) => setState(() => _sort = sort),
-                      child: Text(sort.labelIn(words, unsorted: '')),
+                      child: Text(
+                        sort?.labelIn(words, unsorted: '') ?? 'Newest',
+                      ),
                     ),
+                  ),
+                ),
+              if (!isRoomy)
+                Semantics(
+                  identifier: 'corsair_deck_filters',
+                  child: RealmChip(
+                    key: const ValueKey('corsair_deck_filters'),
+                    selected: _wantsFilters,
+                    onSelected: (wants) =>
+                        setState(() => _wantsFilters = wants),
+                    icon: const Icon(RealmIcons.sliders),
+                    child: const Text('Filters'),
                   ),
                 ),
             ],
           ),
+          if (isRoomy || _wantsFilters)
+            DeckFilters(
+              rows: cards,
+              words: words,
+              filter: _filter,
+              onChanged: (filter) => setState(() => _filter = filter),
+            ),
+          if (isFiltered)
+            Wrap(
+              spacing: 10,
+              crossAxisAlignment: .center,
+              children: [
+                Text(
+                  'Showing $copiesShown of ${deck.mainDeckCount} cards.',
+                  key: const ValueKey('corsair_deck_shown'),
+                  style: texts.small,
+                ),
+                Semantics(
+                  identifier: 'corsair_deck_clear_filters',
+                  child: RealmButton.quiet(
+                    key: const ValueKey('corsair_deck_clear_filters'),
+                    onPressed: () => setState(() => _filter = const {}),
+                    child: const Text('Show all'),
+                  ),
+                ),
+              ],
+            ),
           Wrap(
             runSpacing: 10,
             children: [
-              if (leader != null)
+              if (leader != null && !isFiltered)
                 _card(leader, words.leader, words, isWide: isWide),
-              for (final CardInstance(:cardId) in cards)
-                if (catalog[cardId] case final card?)
-                  _card(
-                    card,
-                    '${left[cardId]} of ${copies[cardId]} left',
-                    words,
-                    isWide: isWide,
-                    isGone: left[cardId] == 0,
-                  ),
+              for (final row in shown)
+                _card(
+                  row.card,
+                  '${row.left} of ${row.copies} left',
+                  words,
+                  isWide: isWide,
+                  isGone: row.left == 0,
+                ),
             ],
           ),
         ],
@@ -157,6 +225,24 @@ class _DeckDialogState extends State<_DeckDialog> {
         ),
       ],
     );
+  }
+
+  List<DeckRow> _inOrder(Map<String, DeckRow> rows) {
+    if (_sort case final sort?) {
+      return [
+        for (final card in sort.apply([
+          for (final id in rows.keys) CardInstance(instanceId: id, cardId: id),
+        ], widget.cubit.catalog))
+          rows[card.cardId]!,
+      ];
+    }
+    // The deck has its cards in the order in which their first copies came.
+    final indexed = rows.values.indexed.toList()
+      ..sort((a, b) {
+        final byMatch = (b.$2.joined ?? 0).compareTo(a.$2.joined ?? 0);
+        return byMatch != 0 ? byMatch : b.$1.compareTo(a.$1);
+      });
+    return [for (final (_, row) in indexed) row];
   }
 
   Widget _card(

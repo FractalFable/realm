@@ -8,23 +8,35 @@ import 'game_rules.dart';
 class const DeckEntry({
   required final String cardId,
   required final int count,
+
+  /// After how many matches the newest copy came into the deck, in a mode where
+  /// decks grow. `null` if all were there from the start, and in other decks.
+  final int? joined,
 }) {
   /// Decodes a [DeckEntry] from JSON.
   factory DeckEntry.fromJson(Map<String, Object?> json) => DeckEntry(
     cardId: (json['cardId']! as String).trim().toUpperCase(),
     count: json['count']! as int,
+    joined: json['joined'] as int?,
   );
 
   /// Encodes this entry to JSON.
-  Map<String, Object?> toJson() => {'cardId': cardId, 'count': count};
+  Map<String, Object?> toJson() => {
+    'cardId': cardId,
+    'count': count,
+    'joined': ?joined,
+  };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is DeckEntry && other.cardId == cardId && other.count == count);
+      (other is DeckEntry &&
+          other.cardId == cardId &&
+          other.count == count &&
+          other.joined == joined);
 
   @override
-  int get hashCode => Object.hash(cardId, count);
+  int get hashCode => Object.hash(cardId, count, joined);
 }
 
 /// Constructed deck consisting of 1 Leader and a list of main-deck entries.

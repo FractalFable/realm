@@ -316,6 +316,12 @@
         "corsair_view_deck",
         "--tap",
         "corsair_deck_sort_type",
+        "--tap",
+        "corsair_deck_filters",
+        "--tap",
+        "corsair_deck_filter_cost_1",
+        "--expect",
+        "Showing",
         "--expect",
         "are still in the deck"
       ]

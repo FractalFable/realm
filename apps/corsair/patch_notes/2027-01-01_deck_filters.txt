@@ -1,0 +1,2 @@
+New: Filter your deck in a match by cost, counter, type, color, and the copies that are left.
+New: In the arena and in voyages, see after which match a card joined your deck.

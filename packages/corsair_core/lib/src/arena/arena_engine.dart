@@ -235,13 +235,22 @@ class ArenaEngine {
     return max(0, [copiesPerPick, room, free].reduce(min));
   }
 
-  /// The deck of [run].
-  DeckList deckOf(ArenaRun run, {String name = 'Arena'}) => DeckList(
+  /// The deck of [run]. Only [forMatch] does it know when its cards joined it: a
+  /// deck that the player saves does not grow any more.
+  DeckList deckOf(
+    ArenaRun run, {
+    String name = 'Arena',
+    bool forMatch = false,
+  }) => DeckList(
     name: name,
     leaderId: run.leaderId!,
     mainDeck: [
       for (final MapEntry(:key, :value) in run.deck.entries)
-        DeckEntry(cardId: key, count: value),
+        DeckEntry(
+          cardId: key,
+          count: value,
+          joined: forMatch ? run.joined[key] : null,
+        ),
     ],
   );
 
@@ -306,9 +315,17 @@ class ArenaEngine {
       stageOf(run) == .draft && _isOffered(run, id)
       ? run.copyWith(
           deck: {...run.deck, id: (run.deck[id] ?? 0) + copiesOf(run, id)},
+          joined: _joinedBy(run, id),
           steps: run.steps + 1,
         )
       : run;
+
+  /// [ArenaRun.joined] once the card with [id] has come.
+  static Map<String, int> _joinedBy(ArenaRun run, String id) =>
+      switch (run.wins + run.losses) {
+        0 => run.joined,
+        final matches => {...run.joined, id: matches},
+      };
 
   /// How many copies of [gives] leave the deck of [run] for [takes], and how
   /// many come: always as many.
@@ -334,6 +351,10 @@ class ArenaEngine {
           if (key != gives) key: value else if (left > 0) key: left,
         takes: (run.deck[takes] ?? 0) + count,
       },
+      joined: _joinedBy(
+        left > 0 ? run : run.copyWith(joined: {...run.joined}..remove(gives)),
+        takes,
+      ),
       steps: run.steps + 1,
       trades: run.trades - 1,
     );
@@ -370,7 +391,7 @@ class ArenaEngine {
     final number = run.wins + run.losses;
     return ArenaMatch(
       id: id,
-      deck: deckOf(run),
+      deck: deckOf(run, forMatch: true),
       opponentDeck: _opponentDeck(run),
       difficulty: .planning,
       // Its decks are no decks of the player, so it does not count for the win
