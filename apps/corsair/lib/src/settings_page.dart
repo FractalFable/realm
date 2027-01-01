@@ -12,6 +12,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'app_window.dart';
+import 'patch_notes.dart';
 import 'updates/app_updates.dart';
 
 /// Opens the music from a control in [context], or `null` where the app cannot
@@ -190,7 +191,17 @@ class const _SettingsPage({
               onPressed: () =>
                   unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
             ),
-          if (appVersion case final version?)
+          if (AppPatchNotesScope.maybeOf(context) case final patchNotes?)
+            _Link(
+              id: 'corsair_settings_patch_notes',
+              title: 'Patch notes',
+              subtitle: 'Version ${patchNotes.version}',
+              icon: RealmIcons.info,
+              onPressed: () => unawaited(
+                showPatchNotesPage(context, patchNotes, words: catalog.words),
+              ),
+            )
+          else if (appVersion case final version?)
             RealmTile(
               key: const ValueKey('corsair_settings_version'),
               padding: .zero,

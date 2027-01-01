@@ -1,4 +1,5 @@
 import 'package:corsair_art/corsair_art.dart' show named;
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -9,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
+import 'patch_notes.dart';
 import 'routes.dart';
 import 'settings_page.dart';
 import 'updates/app_updates.dart';
@@ -22,6 +24,7 @@ const double corsairMediumBreakpoint = 600;
 class CorsairShell extends StatelessWidget {
   const CorsairShell({
     required this.branding,
+    required this.words,
     required this.location,
     required this.onSelectTab,
     required this.onRejoin,
@@ -31,6 +34,7 @@ class CorsairShell extends StatelessWidget {
   });
 
   final AppBranding branding;
+  final GameWords words;
   final String location;
   final void Function(CorsairTab tab) onSelectTab;
 
@@ -58,6 +62,8 @@ class CorsairShell extends StatelessWidget {
       crossAxisAlignment: .stretch,
       children: [
         const UpdateNotice(confirm: confirmLeavingDeck),
+        // Not where it would take room from a deck or the catalog.
+        if (location == CorsairRoutes.lobby) PatchNotesNotice(words: words),
         TournamentNotice(
           shownId: location.startsWith('${CorsairRoutes.tournaments}/')
               ? Uri.parse(location).pathSegments.last

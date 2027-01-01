@@ -15,6 +15,7 @@ mixin _AppRoutes on _AppSession, _AppModes {
       ShellRoute(
         builder: (context, state, child) => CorsairShell(
           branding: _branding,
+          words: _activeCatalog.words,
           location: state.uri.path,
           onSelectTab: _onSelectTab,
           onRejoin: (matchId) => _router.go(CorsairRoutes.match(matchId)),
