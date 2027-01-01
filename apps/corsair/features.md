@@ -20,6 +20,7 @@ Each pull request that adds or changes something for players also updates this l
 | Drag your attacking card onto a target | Table | An arrow aims the attack | 2026-12-28 |
 | Long press a card | Table, hand, and deck builder | Opens all of the card | 2026-12-26 |
 | Point at a card with the mouse | Table | The card shows large, with its text | 2026-12-27 |
+| Point at the name of a card | Improve decks, Deck Helper, Missing Cards, My Lists, Learn | The card shows large; in a list, a click opens all of it | 2027-01-01 |
 | Point at a card name | Action log | Shows that card | 2026-12-29 |
 | Tap your own deck | Table | Lists your whole deck and how many copies are left | 2026-12-31 |
 | Tap a trash pile, or a face-up Life card | Table | Opens the cards | 2026-12-24 |

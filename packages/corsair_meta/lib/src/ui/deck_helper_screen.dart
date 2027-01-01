@@ -35,63 +35,65 @@ class DeckHelperScreen extends StatelessWidget {
   final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context) => Column(
-    key: const ValueKey('corsair_helper_screen'),
-    crossAxisAlignment: .stretch,
-    children: [
-      Padding(
-        padding: const .fromLTRB(4, 4, 16, 4),
-        child: Row(
-          children: [
-            Semantics(
-              identifier: 'corsair_helper_back',
-              child: RealmIconButton(
-                key: const ValueKey('corsair_helper_back'),
-                tooltip: 'Back to the decks',
-                onPressed: onBack,
-                icon: const Icon(RealmIcons.arrowLeft),
+  Widget build(BuildContext context) => CardMentionPage(
+    child: Column(
+      key: const ValueKey('corsair_helper_screen'),
+      crossAxisAlignment: .stretch,
+      children: [
+        Padding(
+          padding: const .fromLTRB(4, 4, 16, 4),
+          child: Row(
+            children: [
+              Semantics(
+                identifier: 'corsair_helper_back',
+                child: RealmIconButton(
+                  key: const ValueKey('corsair_helper_back'),
+                  tooltip: 'Back to the decks',
+                  onPressed: onBack,
+                  icon: const Icon(RealmIcons.arrowLeft),
+                ),
               ),
-            ),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text('Deck Helper', style: context.texts.heading),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('Deck Helper', style: context.texts.heading),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      Expanded(
-        child: BlocBuilder<DeckHelperCubit, DeckHelperState>(
-          builder: (context, state) => switch (state.deck) {
-            null => Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Padding(
-                  padding: const .all(16),
-                  child: Column(
-                    mainAxisSize: .min,
-                    crossAxisAlignment: .stretch,
-                    spacing: 16,
-                    children: [
-                      const Text(
-                        'Open a deck under Decks, and ask for help there.',
-                        textAlign: .center,
-                      ),
-                      HelperRandomButton(
-                        cubit: context.read<DeckHelperCubit>(),
-                        state: state,
-                      ),
-                    ],
+        Expanded(
+          child: BlocBuilder<DeckHelperCubit, DeckHelperState>(
+            builder: (context, state) => switch (state.deck) {
+              null => Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Padding(
+                    padding: const .all(16),
+                    child: Column(
+                      mainAxisSize: .min,
+                      crossAxisAlignment: .stretch,
+                      spacing: 16,
+                      children: [
+                        const Text(
+                          'Open a deck under Decks, and ask for help there.',
+                          textAlign: .center,
+                        ),
+                        HelperRandomButton(
+                          cubit: context.read<DeckHelperCubit>(),
+                          state: state,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            final deck => _body(context, state, deck),
-          },
+              final deck => _body(context, state, deck),
+            },
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   Widget _body(BuildContext context, DeckHelperState state, DeckList deck) {

@@ -44,43 +44,43 @@ class LearningScreen extends StatelessWidget {
   final String? unfinishedMatch;
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<LearningCubit, LearningState>(
-        builder: (context, state) {
-          final cubit = context.read<LearningCubit>();
-          return SingleChildScrollView(
-            // Another step starts at its top.
-            key: switch (state) {
-              LearningOnPath(:final plan, :final stepIndex) => ValueKey(
-                'corsair_learning_${plan.path.id}_$stepIndex',
-              ),
-              LearningChoosing() || LearningUnavailable() => const ValueKey(
-                'corsair_learning_choice',
-              ),
-            },
-            padding: const .all(16),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: RealmSelectionArea(
-                  child: switch (state) {
-                    LearningUnavailable() => const Text(
-                      'These cards have no learning path.',
-                    ),
-                    LearningChoosing(:final progress) => LearningChoice(
-                      course: cubit.course,
-                      progress: progress,
-                      onChoose: cubit.choosePath,
-                      cardBuilder: cardBuilder,
-                    ),
-                    LearningOnPath() => _onPath(cubit, state),
-                  },
-                ),
+  Widget build(BuildContext context) => CardMentionPage(
+    child: BlocBuilder<LearningCubit, LearningState>(
+      builder: (context, state) {
+        final cubit = context.read<LearningCubit>();
+        return SingleChildScrollView(
+          // Another step starts at its top.
+          key: switch (state) {
+            LearningOnPath(:final plan, :final stepIndex) => ValueKey(
+              'corsair_learning_${plan.path.id}_$stepIndex',
+            ),
+            LearningChoosing() ||
+            LearningUnavailable() => const ValueKey('corsair_learning_choice'),
+          },
+          padding: const .all(16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: RealmSelectionArea(
+                child: switch (state) {
+                  LearningUnavailable() => const Text(
+                    'These cards have no learning path.',
+                  ),
+                  LearningChoosing(:final progress) => LearningChoice(
+                    course: cubit.course,
+                    progress: progress,
+                    onChoose: cubit.choosePath,
+                    cardBuilder: cardBuilder,
+                  ),
+                  LearningOnPath() => _onPath(cubit, state),
+                },
               ),
             ),
-          );
-        },
-      );
+          ),
+        );
+      },
+    ),
+  );
 
   Widget _onPath(LearningCubit cubit, LearningOnPath state) => Column(
     crossAxisAlignment: .stretch,
@@ -211,14 +211,17 @@ class _Deck extends StatelessWidget {
       title: 'Your deck: ${deck.mainDeckCount} cards',
       children: [
         for (final entry in deck.mainDeck)
-          Row(
+          CardMention(
             key: ValueKey('corsair_learning_deck_${entry.cardId}'),
-            crossAxisAlignment: .start,
-            spacing: 12,
-            children: [
-              Text('${entry.count} ×', style: context.texts.label),
-              Expanded(child: Text(catalog.require(entry.cardId).nameWithId)),
-            ],
+            card: catalog.require(entry.cardId),
+            child: Row(
+              crossAxisAlignment: .start,
+              spacing: 12,
+              children: [
+                Text('${entry.count} ×', style: context.texts.label),
+                Expanded(child: Text(catalog.require(entry.cardId).nameWithId)),
+              ],
+            ),
           ),
         if (state.isDeckComplete)
           NamedButton(

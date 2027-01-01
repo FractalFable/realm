@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:corsair_arena/corsair_arena.dart';
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_backup/corsair_backup.dart';
 import 'package:corsair_catalog/corsair_catalog.dart';
@@ -29,6 +30,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'backup_parts.dart';
+import 'card_inspector.dart';
 import 'cards.dart';
 import 'catalog_actions.dart';
 import 'corsair_shell.dart';
@@ -520,13 +522,16 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
                             picture: _energyPicture(context),
                             child: UpdateWatch(
                               mayRestart: _mayRestart,
-                              child: RealmApp.router(
-                                title: branding.name,
-                                branding: _colored(branding, look.appColor),
-                                brightness:
-                                    look.brightness ?? widget.brightness,
-                                finish: .ink,
-                                routerConfig: _router,
+                              child: CardInspectorScope(
+                                inspector: AppCardInspector(_activeCatalog),
+                                child: RealmApp.router(
+                                  title: branding.name,
+                                  branding: _colored(branding, look.appColor),
+                                  brightness:
+                                      look.brightness ?? widget.brightness,
+                                  finish: .ink,
+                                  routerConfig: _router,
+                                ),
                               ),
                             ),
                           ),

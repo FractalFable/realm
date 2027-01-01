@@ -33,7 +33,12 @@ export 'src/ui/action_log_sheet.dart';
 export 'src/ui/card_art.dart' show CardArtBuilder, CardArtScope, CardArtTint;
 export 'src/ui/card_picker.dart' show cardWidthFor;
 export 'src/ui/card_preview.dart'
-    show CardPreviewHost, PreviewOnHover, PreviewedCard;
+    show
+        CardPreviewHost,
+        NamedCard,
+        PreviewOnHover,
+        PreviewedCard,
+        TextWithCards;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
 export 'src/ui/log_text.dart' show LogCards;

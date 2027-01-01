@@ -230,7 +230,10 @@ class _Progress extends StatelessWidget {
         if (run.swaps.isNotEmpty) ...[
           Text('Found so far', style: context.texts.label),
           for (final swap in run.swaps)
-            Text(swapText(swap, cubit.catalog), style: context.texts.small),
+            TextWithCardNames(
+              swapText(swap, cubit.catalog),
+              style: context.texts.small,
+            ),
         ],
         NamedButton(
           name: 'corsair_helper_stop',
@@ -244,14 +247,22 @@ class _Progress extends StatelessWidget {
 }
 
 /// A change in words, with how much it seemed to help.
-String swapText(DeckSwap swap, CardCatalog catalog) {
-  String cards(int sign) => [
-    for (final MapEntry(key: id, value: copies) in swap.changes.entries)
-      if (copies.sign == sign)
-        '${copies.abs()}× ${catalog.require(id).nameWithId}',
-  ].join(', ');
-  return '${cards(1)} for ${cards(-1)}: '
-      'about +${(swap.gain * 100).round()} points';
+List<CardTextPart> swapText(DeckSwap swap, CardCatalog catalog) {
+  List<CardTextPart> cards(int sign) => [
+    for (final (index, MapEntry(key: id, value: copies))
+        in swap.changes.entries
+            .where((change) => change.value.sign == sign)
+            .indexed) ...[
+      (text: '${index > 0 ? ', ' : ''}${copies.abs()}× ', card: null),
+      (text: catalog.require(id).nameWithId, card: catalog.require(id)),
+    ],
+  ];
+  return [
+    ...cards(1),
+    (text: ' for ', card: null),
+    ...cards(-1),
+    (text: ': about +${(swap.gain * 100).round()} points', card: null),
+  ];
 }
 
 class _Avoided extends StatelessWidget {
@@ -271,12 +282,16 @@ class _Avoided extends StatelessWidget {
         runSpacing: 8,
         children: [
           for (final id in state.avoid)
-            RealmChip.action(
-              key: ValueKey('corsair_helper_allow_$id'),
-              icon: const Icon(RealmIcons.close),
-              tooltip: 'Allow this card again',
-              onPressed: () => cubit.setAvoided(id, isAvoided: false),
-              child: Text(cubit.catalog.require(id).nameWithId),
+            CardMention(
+              card: cubit.catalog.require(id),
+              opens: false,
+              child: RealmChip.action(
+                key: ValueKey('corsair_helper_allow_$id'),
+                icon: const Icon(RealmIcons.close),
+                tooltip: 'Allow this card again',
+                onPressed: () => cubit.setAvoided(id, isAvoided: false),
+                child: Text(cubit.catalog.require(id).nameWithId),
+              ),
             ),
         ],
       ),
