@@ -129,7 +129,7 @@ class CorsairLobbyScreen extends StatefulWidget {
   final CardCatalog catalog;
 
   /// Draws the pictures of the Leaders. Without it they are ships.
-  final LobbyArtBuilder? art;
+  final LeaderArtBuilder? art;
 
   @override
   State<CorsairLobbyScreen> createState() => _CorsairLobbyScreenState();

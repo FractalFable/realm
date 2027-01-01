@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_picker_dialog.dart';
-import 'play_card.dart';
 import 'solo_setup_dialog.dart';
 
 /// The two bots chosen in [showWatchSetupDialog].
@@ -25,7 +24,7 @@ Future<WatchSetupDraft?> showWatchSetupDialog(
   required CardCatalog catalog,
   List<DeckList> ownDecks = const [],
   DeckList? initialDeck,
-  LobbyArtBuilder? art,
+  LeaderArtBuilder? art,
 }) => showRealmDialog<WatchSetupDraft>(
   context: context,
   builder: (_) => _WatchSetupDialog(
@@ -40,7 +39,7 @@ class const _WatchSetupDialog({
   required final CardCatalog catalog,
   required final List<DeckList> ownDecks,
   required final DeckList? initialDeck,
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
 }) extends StatefulWidget {
   @override
   State<_WatchSetupDialog> createState() => _WatchSetupDialogState();
@@ -137,7 +136,7 @@ class const _BotFields({
   required final List<DeckList> decks,
   required final List<DeckList> ownDecks,
   required final CardCatalog catalog,
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
   required final ValueChanged<BotPlayer> onChanged,
 }) extends StatelessWidget {
   @override

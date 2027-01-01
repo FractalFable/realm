@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -63,7 +64,7 @@ void main() {
     VoidCallback? onContinueGoldfish,
     VoidCallback? onReviewMatches,
     List<SoloMode> soloModes = const [],
-    LobbyArtBuilder? art,
+    LeaderArtBuilder? art,
     LobbyAccess access = .signedIn,
     Brightness brightness = .light,
     int seedColorArgb = 0xFF0E6BA8,

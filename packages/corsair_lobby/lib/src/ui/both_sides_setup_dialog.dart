@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_picker_dialog.dart';
-import 'play_card.dart';
 import 'solo_setup_dialog.dart';
 
 /// The decks chosen in [showBothSidesSetupDialog].
@@ -24,7 +23,7 @@ Future<BothSidesSetupDraft?> showBothSidesSetupDialog(
   required CardCatalog catalog,
   List<DeckList> ownDecks = const [],
   DeckList? initialDeck,
-  LobbyArtBuilder? art,
+  LeaderArtBuilder? art,
 }) => showRealmDialog<BothSidesSetupDraft>(
   context: context,
   builder: (_) => _BothSidesSetupDialog(
@@ -39,7 +38,7 @@ class const _BothSidesSetupDialog({
   required final CardCatalog catalog,
   required final List<DeckList> ownDecks,
   required final DeckList? initialDeck,
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
 }) extends StatefulWidget {
   @override
   State<_BothSidesSetupDialog> createState() => _BothSidesSetupDialogState();

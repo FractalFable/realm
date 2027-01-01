@@ -1,0 +1,2 @@
+Better: Your Win Rates shows each Leader with its picture and in its colors, and has green and yellow bars. A striped bar means fewer than 10 matches.
+Better: Your Win Rates says in how many matches nobody chose who goes first, because those only count in the total.
