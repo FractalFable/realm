@@ -1,0 +1,1 @@
+New: Tournaments against bots, without an account or a server. Play one of your decks against 3 to 31 bots, in rounds and then a bracket, and go on whenever you like.

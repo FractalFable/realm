@@ -16,6 +16,7 @@ abstract class _AppSession extends State<CorsairApp> {
   late LearningCubit _learningCubit;
   late VoyageCubit _voyageCubit;
   late ArenaCubit _arenaCubit;
+  late BotTournamentCubit _botTournamentCubit;
   late OnlineArenaCubit _onlineArenaCubit;
   late final TournamentsCubit _tournamentsCubit;
   late final AppStorage _modeStorage =

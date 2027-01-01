@@ -1,3 +1,4 @@
+import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -31,6 +32,24 @@ class const TournamentsPage({super.key}) extends StatelessWidget {
     pickDeck: _pickDeck,
     onSignIn: () => context.go(CorsairRoutes.auth),
     onBack: () => context.go(CorsairRoutes.lobby),
+    onOpenBots: () => context.go(CorsairRoutes.botTournament),
+  );
+}
+
+/// The tournament against bots.
+class const BotTournamentPage({
+  required final String playerName,
+  required final String? unfinishedGame,
+  required final ValueChanged<BotTournamentGame> onPlay,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => BotTournamentScreen(
+    playerName: playerName,
+    unfinishedGame: unfinishedGame,
+    onPlay: onPlay,
+    pickDeck: (context) async => (await _pickSavedDeck(context))?.toDeckList(),
+    onBack: () => context.go(CorsairRoutes.tournaments),
   );
 }
 
@@ -48,13 +67,18 @@ class const TournamentPage({required final String id, super.key})
 }
 
 /// Lets the player choose one of their finished decks.
-Future<String?> _pickDeck(BuildContext context) async {
+Future<String?> _pickDeck(BuildContext context) async =>
+    (await _pickSavedDeck(context))?.id;
+
+Future<SavedDeckDto?> _pickSavedDeck(BuildContext context) async {
+  final catalog = context.read<TableCubit>().catalog;
   final decks = [
     if (context.read<DeckBuilderCubit>().state case DeckBuilderReady(
       :final decks,
     ))
       for (final deck in decks)
-        if (deck.isValid) deck,
+        if (deck.isValid && validateDeck(deck.toDeckList(), catalog).isEmpty)
+          deck,
   ];
   if (decks.isEmpty) {
     RealmToasts.of(context).show(
@@ -63,14 +87,12 @@ Future<String?> _pickDeck(BuildContext context) async {
     );
     return null;
   }
-  final catalog = context.read<TableCubit>().catalog;
-  final deck = await showDeckPickerDialog(
+  return await showDeckPickerDialog(
     context,
     decks: decks,
     catalog: catalog,
     art: leaderArtOf(catalog),
   );
-  return deck?.id;
 }
 
 /// The table [child], below a notice when the next game of a tournament is due.

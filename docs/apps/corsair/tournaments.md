@@ -1,5 +1,9 @@
 # Corsair: Tournaments
 
+[On a server](#on-a-server) between people, or [against bots](#against-bots) on one device. Both follow the same rules.
+
+## On a Server
+
 Players of one server sign up with a deck, and the host starts. Everybody plays the Swiss rounds, and the best go on to a bracket. The rules follow the published rules for organized play of real card games.
 
 - **Rules (`packages/corsair_core/lib/src/tournament/`)**: `Tournament` is the whole state and can be saved after every step. `TournamentRules` turns one into the next; a step that is not possible returns the same. It knows only numbers of players. Neither reads a clock or makes its own random numbers.
@@ -15,3 +19,11 @@ Players of one server sign up with a deck, and the host starts. Everybody plays 
   - Nobody is told what others play: replays of its matches (`matches.tournament_id`) come only once it is over. Player numbers are never given to somebody else (`last_number`).
 - **App (`packages/corsair_tournaments`)**: `TournamentsCubit` lives as long as the app. It asks again when the server says that something changed, and every 15 seconds while the player is in a tournament. It opens the match for which the player was ready, wherever they are, and `TournamentNotice` on every page says when they have to get ready. A match that went on before the app opened is only opened when the player says so. While they are in a tournament that goes on, a new version of the app waits.
 - **Table**: `TableActive.gameDeadline` shows the time of the game below the time of the turn, and then how many turns are left and how long those may take.
+
+## Against Bots
+
+- **Rules (`bot_tournament.dart` in `corsair_core`)**: `BotTournament` is the whole state: everybody's name and deck, and the `Tournament`. The person is number 0. `BotTournamentRules` turns one into the next. Bots are ready at once and time stands still, so nobody is late and games have no time limit. The bots play the legal decks that the cards bring (`CardCatalog.starterDecks`), each once before one comes twice, and everybody sees who plays what.
+  - The seed of a game follows from that of the tournament, so it is the same after a reload, and a result can come twice or in any order. In the bracket, the seed also lets the right player say whether they go first.
+- **`BotTournamentCubit`** keeps it on the device after each game (`bot_tournament` in `AppStorage`), and always changes what is kept there, so that two tabs add up. It lives as long as the app: the bots play their games for real (`MatchPair.isSingle`) on up to three other threads, whatever page is open. A game that does not end or that fails is decided by chance, or it would hold up everybody.
+  - If the cards change and a deck is no longer legal, nothing goes on until the person has decided. Nobody is taken out by themselves, because other cards can be there for a moment only, such as while the app starts.
+- **Page (`/tournaments/bots`)**: `BotTournamentScreen`, made of the same panels. The games are on `ModeMatchScreen` in the slot `botTournament`, and count for the win rates like other matches against the bot.

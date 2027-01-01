@@ -78,6 +78,7 @@ void main() {
                       onOpen: opened.add,
                       pickDeck: pickDeck,
                       onSignIn: () => opened.add('sign-in'),
+                      onOpenBots: () => opened.add('bots'),
                       onBack: () => opened.add('back'),
                     )
                   : TournamentScreen(

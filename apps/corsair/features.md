@@ -150,6 +150,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Goldfish Practice**: try your deck alone, without an opponent. (2026-12-24)
 - **Play Both Sides**: choose two decks and play both; the table turns to whoever decides. (2026-12-28)
 - **Watch Bots**: pick two decks, levels, and styles and watch; step, go back, play at 0.5x, 1x, or 2x, and see both hands. (2026-12-28)
+- **Tournament Against Bots**: play one of your decks in rounds and then a bracket against 3 to 31 bots, without an account or a server; choose how good they are, and stop and go on whenever you like. (2027-01-01)
 
 ### Arena
 

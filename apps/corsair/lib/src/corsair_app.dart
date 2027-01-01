@@ -131,6 +131,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
     _learningCubit = _newLearningCubit(_activeCatalog);
     _voyageCubit = _newVoyageCubit(_activeCatalog);
     _arenaCubit = _newArenaCubit(_activeCatalog);
+    _botTournamentCubit = _newBotTournamentCubit(_activeCatalog);
     _onlineArenaCubit = _newOnlineArenaCubit(_activeCatalog);
     _tournamentsCubit = TournamentsCubit(
       deps.tournamentRepository ?? FakeTournamentRepository(),
@@ -322,6 +323,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
     unawaited(_learningCubit.close());
     unawaited(_voyageCubit.close());
     unawaited(_arenaCubit.close());
+    unawaited(_botTournamentCubit.close());
     unawaited(_onlineArenaCubit.close());
     unawaited(_tournamentsCubit.close());
     widget.dependencies.onDispose?.call();
@@ -349,6 +351,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
     final oldLearning = _learningCubit;
     final oldVoyage = _voyageCubit;
     final oldArena = _arenaCubit;
+    final oldBotTournament = _botTournamentCubit;
     final oldOnlineArena = _onlineArenaCubit;
     final deps = widget.dependencies;
     final nextCatalog = state.catalog;
@@ -367,6 +370,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
       _learningCubit = _newLearningCubit(nextCatalog);
       _voyageCubit = _newVoyageCubit(nextCatalog);
       _arenaCubit = _newArenaCubit(nextCatalog);
+      _botTournamentCubit = _newBotTournamentCubit(nextCatalog);
       _onlineArenaCubit = _newOnlineArenaCubit(
         nextCatalog,
         wasWaiting: oldOnlineArena.isWaiting,
@@ -379,6 +383,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
     unawaited(oldLearning.close());
     unawaited(oldVoyage.close());
     unawaited(oldArena.close());
+    unawaited(oldBotTournament.close());
     unawaited(oldOnlineArena.close());
     unawaited(nextDecks.load());
     if (_authCubit.state is! PlayerAuthLoading) {
@@ -488,6 +493,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
           BlocProvider<LearningCubit>.value(value: _learningCubit),
           BlocProvider<VoyageCubit>.value(value: _voyageCubit),
           BlocProvider<ArenaCubit>.value(value: _arenaCubit),
+          BlocProvider<BotTournamentCubit>.value(value: _botTournamentCubit),
           BlocProvider<OnlineArenaCubit>.value(value: _onlineArenaCubit),
           BlocProvider<TournamentsCubit>.value(value: _tournamentsCubit),
         ],
