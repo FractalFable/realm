@@ -924,8 +924,12 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Blocker')), findsNothing);
     await show(baseChar, granted: {.silenced, .blocker});
     expect(label, findsOneWidget);
-    await show(baseChar, granted: {.cannotBlock});
-    expect(label, findsNothing);
+    // These only stop it from blocking, and have labels of their own.
+    for (final keyword in const <CardKeyword>[.cannotBlock, .cannotBeRested]) {
+      await show(baseChar, granted: {keyword});
+      expect(label, findsOneWidget);
+      expect(_key('corsair_granted_keyword_${keyword.name}'), findsOneWidget);
+    }
     await show(baseChar, inPlay: false);
     expect(label, findsNothing);
 

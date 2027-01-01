@@ -650,14 +650,13 @@ class _Marks {
             .difference(definition.ownKeywords.difference(definition.keywords));
 
   /// Whether a card on the board has a label for a Blocker that is printed on it,
-  /// so that nobody has to read its text. It stays on a rested card, which only
-  /// has no shield.
+  /// so that nobody has to read its text. It says what the card has, and the
+  /// shield if it can block now: one that is rested or may not block keeps it.
   late final bool namesBlocker =
       inPlay &&
       definition.type == .character &&
       _now.contains(CardKeyword.blocker) &&
-      !newKeywords.contains(CardKeyword.blocker) &&
-      !grantedKeywords.contains(CardKeyword.cannotBlock);
+      !newKeywords.contains(CardKeyword.blocker);
 
   /// Keywords that the text of the card has in brackets, which a bare picture
   /// gets as well.
