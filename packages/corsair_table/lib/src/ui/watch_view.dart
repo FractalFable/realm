@@ -194,7 +194,7 @@ class const _WatchEdge({
     );
   }
 
-  Widget? _clock(BuildContext context) => turnClock(
+  Widget? _clock(BuildContext context) => tableClocks(
     active,
     nowMs,
     style: context.texts.small.copyWith(color: context.colors.ink),

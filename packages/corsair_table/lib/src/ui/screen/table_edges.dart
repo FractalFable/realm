@@ -20,6 +20,7 @@ import 'hand_cards.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
+import 'table_clocks.dart';
 import 'table_menu.dart';
 import 'table_messages.dart';
 import 'table_status.dart';
@@ -852,7 +853,14 @@ class const TableEdges({
                   child: Column(
                     children: [
                       turn,
-                      ?turnClock(active, nowMs, style: small),
+                      if (tableClocks(
+                            active,
+                            nowMs,
+                            style: small,
+                            isNarrow: true,
+                          )
+                          case final clocks?)
+                        FittedBox(fit: .scaleDown, child: clocks),
                     ],
                   ),
                 ),

@@ -16,6 +16,7 @@ import '../table_zones.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
+import 'table_clocks.dart';
 import 'table_menu.dart';
 import 'table_status.dart';
 import 'turn_buttons.dart';
@@ -34,7 +35,7 @@ class const TopBar({
   @override
   Widget build(BuildContext context) {
     final offline = offlineChip(context, active, nowMs);
-    final clock = turnClock(
+    final clock = tableClocks(
       active,
       nowMs,
       style: context.texts.small.copyWith(color: context.colors.ink),

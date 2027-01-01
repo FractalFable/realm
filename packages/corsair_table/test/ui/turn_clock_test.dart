@@ -44,6 +44,7 @@ void main() {
         TurnClockDto? turnClock, {
         GameState? state,
         ViewerRole viewer = .p1,
+        GameClockDto? gameClock,
       }) async {
         repo.emit(
           MatchSnapshotMessage(
@@ -51,6 +52,7 @@ void main() {
             p1Handle: 'Alpha',
             p2Handle: 'Beta',
             turnClock: turnClock,
+            gameClock: gameClock,
           ),
         );
         await tester.pump();
@@ -92,6 +94,32 @@ void main() {
       now += 20000;
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('0:00'), findsOneWidget);
+
+      // A game of a tournament has a time of its own, also without the other.
+      for (final turn in [
+        const TurnClockDto(seat: .p1, remainingMs: 125000),
+        null,
+      ]) {
+        await show(turn, gameClock: const GameClockDto(remainingMs: 1864000));
+        expect(find.text('31:04').hitTestable(), findsOneWidget);
+        expect(clock, turn == null ? findsNothing : findsOneWidget);
+        await show(
+          turn,
+          gameClock: GameClockDto(
+            remainingMs: 300000,
+            lastTurn: match.turnNumber + 2,
+          ),
+        );
+        expect(find.text('3 turns left · 5:00').hitTestable(), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        expect(tester.takeException(), isNull);
+      }
+
+      await show(
+        null,
+        gameClock: GameClockDto(remainingMs: 0, lastTurn: match.turnNumber),
+      );
+      expect(find.text('Last turn · 0:00'), findsOneWidget);
 
       await show(
         null,
