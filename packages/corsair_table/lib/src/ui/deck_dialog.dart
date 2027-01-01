@@ -14,6 +14,7 @@ import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
 import 'deck_filters.dart';
+import 'filtered_cards.dart';
 import 'table_dialogs.dart';
 
 /// Opens the whole deck of the side at the bottom of [table]. `null` where the
@@ -107,7 +108,6 @@ class _DeckDialogState extends State<_DeckDialog> {
       for (final row in cards)
         if (passes(_filter, row)) row,
     ];
-    final isFiltered = _filter.values.any((chosen) => chosen.isNotEmpty);
     final copiesShown = shown.fold(0, (sum, row) => sum + row.copies);
     final leader = catalog[deck.leaderId];
     final allLeft = left.values.fold(0, (sum, count) => sum + count);
@@ -122,11 +122,15 @@ class _DeckDialogState extends State<_DeckDialog> {
         '${_table.ownerOf(_table.bottomSeat)} deck '
         '(${deck.mainDeckCount} cards)',
       ),
-      content: Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        spacing: 10,
-        children: [
+      content: FilteredCards(
+        name: 'corsair_deck',
+        rows: cards,
+        words: words,
+        filter: _filter,
+        onChanged: (filter) => setState(() => _filter = filter),
+        isOpen: isRoomy || _wantsFilters,
+        count: 'Showing $copiesShown of ${deck.mainDeckCount} cards.',
+        above: [
           Text(
             '$allLeft of ${deck.mainDeckCount} are still in the deck or face '
             'down in ${words.life}.',
@@ -159,61 +163,26 @@ class _DeckDialogState extends State<_DeckDialog> {
                   ),
                 ),
               if (!isRoomy)
-                Semantics(
-                  identifier: 'corsair_deck_filters',
-                  child: RealmChip(
-                    key: const ValueKey('corsair_deck_filters'),
-                    selected: _wantsFilters,
-                    onSelected: (wants) =>
-                        setState(() => _wantsFilters = wants),
-                    icon: const Icon(RealmIcons.sliders),
-                    child: const Text('Filters'),
-                  ),
+                FiltersChip(
+                  name: 'corsair_deck',
+                  isOpen: _wantsFilters,
+                  onChanged: (wants) => setState(() => _wantsFilters = wants),
                 ),
             ],
           ),
-          if (isRoomy || _wantsFilters)
-            DeckFilters(
-              rows: cards,
-              words: words,
-              filter: _filter,
-              onChanged: (filter) => setState(() => _filter = filter),
+        ],
+        runSpacing: 10,
+        cards: [
+          if (leader != null && !_filter.isOn)
+            _card(leader, words.leader, words, isWide: isWide),
+          for (final row in shown)
+            _card(
+              row.card,
+              '${row.left} of ${row.copies} left',
+              words,
+              isWide: isWide,
+              isGone: row.left == 0,
             ),
-          if (isFiltered)
-            Wrap(
-              spacing: 10,
-              crossAxisAlignment: .center,
-              children: [
-                Text(
-                  'Showing $copiesShown of ${deck.mainDeckCount} cards.',
-                  key: const ValueKey('corsair_deck_shown'),
-                  style: texts.small,
-                ),
-                Semantics(
-                  identifier: 'corsair_deck_clear_filters',
-                  child: RealmButton.quiet(
-                    key: const ValueKey('corsair_deck_clear_filters'),
-                    onPressed: () => setState(() => _filter = const {}),
-                    child: const Text('Show all'),
-                  ),
-                ),
-              ],
-            ),
-          Wrap(
-            runSpacing: 10,
-            children: [
-              if (leader != null && !isFiltered)
-                _card(leader, words.leader, words, isWide: isWide),
-              for (final row in shown)
-                _card(
-                  row.card,
-                  '${row.left} of ${row.copies} left',
-                  words,
-                  isWide: isWide,
-                  isGone: row.left == 0,
-                ),
-            ],
-          ),
         ],
       ),
       actions: [

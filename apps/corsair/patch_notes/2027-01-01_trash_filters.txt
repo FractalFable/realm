@@ -1,0 +1,2 @@
+New: Filter the trash of both players by cost, counter, type, and color.
+New: Use the same filters when you choose a card from a trash or a search with six cards or more.

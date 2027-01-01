@@ -14,6 +14,8 @@ import 'card_art.dart';
 import 'card_preview.dart';
 import 'card_sort.dart';
 import 'card_tile.dart';
+import 'deck_filters.dart';
+import 'filtered_cards.dart';
 import 'upgrade_notes.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,
@@ -367,6 +369,13 @@ class const _TrashDialog({
 class _TrashDialogState extends State<_TrashDialog> {
   late CardSort _sort = widget.sort;
 
+  /// Unlike the order, it is not kept: a card that is missing the next time
+  /// would surprise the player.
+  DeckFilter _filter = const {};
+
+  /// As in the dialog of the deck.
+  bool _wantsFilters = false;
+
   void _choose(CardSort sort) {
     setState(() => _sort = sort);
     widget.onSort?.call(sort);
@@ -378,7 +387,18 @@ class _TrashDialogState extends State<_TrashDialog> {
     final words = catalog.words;
     final cards = _sort.apply(widget.cards.reversed.toList(), catalog);
     final summary = _trashTypeSummary(widget.cards, catalog);
-    final isWide = MediaQuery.sizeOf(context).width >= 700;
+    final page = MediaQuery.sizeOf(context);
+    final isWide = page.width >= 700;
+    final isRoomy = isWide && page.height >= 700;
+    final rows = [
+      for (final card in cards)
+        if (catalog[card.cardId] case final def?) rowOf(def),
+    ];
+    final shown = [
+      for (final card in cards)
+        if (catalog[card.cardId] case final def?)
+          if (passes(_filter, rowOf(def))) (card, def),
+    ];
     return RealmDialog(
       key: const ValueKey('corsair_trash_dialog'),
       // Seven cards in a row, if the window has the room.
@@ -386,11 +406,15 @@ class _TrashDialogState extends State<_TrashDialog> {
       title: Text('${widget.title} (${cards.length})'),
       content: cards.isEmpty
           ? Text('${words.trash}: no cards.')
-          : Column(
-              crossAxisAlignment: .start,
-              mainAxisSize: .min,
-              spacing: 10,
-              children: [
+          : FilteredCards(
+              name: 'corsair_trash',
+              rows: rows,
+              words: words,
+              filter: _filter,
+              onChanged: (filter) => setState(() => _filter = filter),
+              isOpen: isRoomy || _wantsFilters,
+              count: 'Showing ${shown.length} of ${rows.length} cards.',
+              above: [
                 if (summary.isNotEmpty)
                   Text(
                     summary,
@@ -401,7 +425,12 @@ class _TrashDialogState extends State<_TrashDialog> {
                 // says how wide it is: the last card would go to a new row.
                 Wrap(
                   runSpacing: 6,
+                  crossAxisAlignment: .center,
                   children: [
+                    Padding(
+                      padding: const .only(right: 6),
+                      child: Text('Sort by', style: context.texts.small),
+                    ),
                     for (final sort in CardSort.values)
                       Padding(
                         padding: const .only(right: 6),
@@ -417,40 +446,41 @@ class _TrashDialogState extends State<_TrashDialog> {
                           ),
                         ),
                       ),
+                    if (!isRoomy && DeckFilters.tellApart(rows))
+                      FiltersChip(
+                        name: 'corsair_trash',
+                        isOpen: _wantsFilters,
+                        onChanged: (wants) =>
+                            setState(() => _wantsFilters = wants),
+                      ),
                   ],
                 ),
-                Wrap(
-                  runSpacing: 8,
-                  children: [
-                    for (final card in cards)
-                      if (catalog[card.cardId] case final def?)
-                        Padding(
-                          padding: const .only(right: 8),
-                          child: PreviewOnHover(
-                            card: PreviewedCard(definition: def, words: words),
-                            child: BoardCardTile(
-                              key: ValueKey(
-                                'corsair_trash_card_${card.instanceId}',
-                              ),
-                              definition: def,
-                              words: words,
-                              instance: card,
-                              width: isWide ? 156 : 92,
-                              artBuilder: widget.artBuilder,
-                              onTap: () => unawaited(
-                                showCardInspectorDialog(
-                                  context,
-                                  definition: def,
-                                  words: words,
-                                  instance: card,
-                                  artBuilder: widget.artBuilder,
-                                ),
-                              ),
-                            ),
+              ],
+              cards: [
+                for (final (card, def) in shown)
+                  Padding(
+                    padding: const .only(right: 8),
+                    child: PreviewOnHover(
+                      card: PreviewedCard(definition: def, words: words),
+                      child: BoardCardTile(
+                        key: ValueKey('corsair_trash_card_${card.instanceId}'),
+                        definition: def,
+                        words: words,
+                        instance: card,
+                        width: isWide ? 156 : 92,
+                        artBuilder: widget.artBuilder,
+                        onTap: () => unawaited(
+                          showCardInspectorDialog(
+                            context,
+                            definition: def,
+                            words: words,
+                            instance: card,
+                            artBuilder: widget.artBuilder,
                           ),
                         ),
-                  ],
-                ),
+                      ),
+                    ),
+                  ),
               ],
             ),
       actions: [

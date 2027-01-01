@@ -10,6 +10,8 @@ import 'ability_labels.dart';
 import 'card_preview.dart';
 import 'card_tile.dart';
 import 'coach.dart';
+import 'deck_filters.dart';
+import 'filtered_cards.dart';
 import 'table_dialogs.dart';
 import 'upgrade_notes.dart';
 
@@ -287,11 +289,18 @@ class const CardPicker({
 
   /// The cards that the coach has an idea about.
   final Set<String> ideaCards = const {},
+
+  /// Whether the player can filter the cards, if there are at least
+  /// [filtersFrom].
+  final bool hasFilters = false,
   super.key,
 }) extends StatefulWidget {
   /// How high the text of a card is, before it is scaled. Where the first tap
   /// takes a card, only those that cannot be taken are read there.
   static double textHeight({required bool isOneTap}) => isOneTap ? 40 : 60;
+
+  /// Fewer cards are seen at a glance.
+  static const filtersFrom = 6;
 
   @override
   State<CardPicker> createState() => _CardPickerState();
@@ -300,6 +309,37 @@ class const CardPicker({
 class _CardPickerState extends State<CardPicker> {
   final List<String> _chosen = [];
   String? _read;
+
+  /// Closing the filters also ends them, so that no card is ever missing without
+  /// the line that says so.
+  bool _isFiltering = false;
+  DeckFilter _filter = const {};
+
+  /// What was chosen when the filters changed last. It stays in sight, and a tap
+  /// on it moves no other card.
+  Set<String> _kept = const {};
+
+  late final List<DeckRow> _rows = [
+    for (final card in widget.cards.values)
+      if (card != null) rowOf(widget.catalog.require(card.cardId)),
+  ];
+
+  late final bool _canFilter =
+      widget.hasFilters &&
+      widget.cards.length >= CardPicker.filtersFrom &&
+      _rows.length == widget.cards.length &&
+      DeckFilters.tellApart(_rows);
+
+  void _setFilter(DeckFilter filter) => setState(() {
+    _filter = filter;
+    _kept = _chosen.toSet();
+  });
+
+  bool _isShown(String id) => switch (widget.cards[id]) {
+    _ when _kept.contains(id) => true,
+    final card? => passes(_filter, rowOf(widget.catalog.require(card.cardId))),
+    null => true,
+  };
 
   /// Whether the first tap already takes a card.
   bool get _isOneTap => widget.onFull != null && widget.max == 1;
@@ -392,6 +432,24 @@ class _CardPickerState extends State<CardPicker> {
         final parts => parts.join(' · '),
       },
       actions: [
+        if (_canFilter)
+          Semantics(
+            identifier: 'corsair_pick_filters',
+            expanded: _isFiltering,
+            child: InkButton(
+              key: const ValueKey('corsair_pick_filters'),
+              kind: .other,
+              onPressed: () {
+                _isFiltering = !_isFiltering;
+                _setFilter(const {});
+              },
+              child: const Row(
+                mainAxisSize: .min,
+                spacing: 8,
+                children: [Icon(RealmIcons.sliders, size: 20), Text('Filters')],
+              ),
+            ),
+          ),
         ?widget.skip,
         if (!_isOneTap)
           Semantics(
@@ -413,17 +471,55 @@ class _CardPickerState extends State<CardPicker> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final width = cardWidthFor(widget.cards.length, box.biggest);
-                return Center(
-                  child: SingleChildScrollView(
-                    child: Wrap(
-                      alignment: .center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final id in widget.cards.keys) _tile(id, width),
-                      ],
+                final shown = widget.cards.keys.where(_isShown).toList();
+                final cards = Wrap(
+                  alignment: .center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [for (final id in shown) _tile(id, width)],
+                );
+                if (!_isFiltering) {
+                  return Center(child: SingleChildScrollView(child: cards));
+                }
+                // The cards keep their size, and the filters their place.
+                return Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    FilterCount(
+                      name: 'corsair_pick',
+                      text:
+                          'Showing '
+                          '${shown.where(widget.eligible.contains).length} of '
+                          '${widget.eligible.length} that you can choose.',
+                      onShowAll: _filter.isOn
+                          ? () => _setFilter(const {})
+                          : null,
                     ),
-                  ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: .stretch,
+                          spacing: 12,
+                          children: [
+                            DeckFilters(
+                              name: 'corsair_pick',
+                              rows: _rows,
+                              words: words,
+                              filter: _filter,
+                              onChanged: _setFilter,
+                            ),
+                            if (shown.isEmpty)
+                              const Text(
+                                'No card fits all of these filters.',
+                                textAlign: .center,
+                              )
+                            else
+                              cards,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

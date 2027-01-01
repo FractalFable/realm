@@ -3,10 +3,15 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-/// A card of the deck that the player looks through, with all its copies.
+/// A card that the player looks through, in a deck with all its copies. Of a
+/// trash or a search, each copy is one of its own ([rowOf]).
 typedef DeckRow = ({CardDefinition card, int copies, int left, int? joined});
 
-/// Something by which the player can filter the cards of a deck.
+/// [card] where each copy is shown.
+DeckRow rowOf(CardDefinition card) =>
+    (card: card, copies: 1, left: 1, joined: null);
+
+/// Something by which the player can filter cards.
 enum DeckTrait {
   cost,
   counter,
@@ -54,20 +59,32 @@ enum DeckTrait {
 /// What the player has chosen of each [DeckTrait]. Nothing chosen means all.
 typedef DeckFilter = Map<DeckTrait, Set<int>>;
 
+extension DeckFilterState on DeckFilter {
+  /// Whether anything is chosen.
+  bool get isOn => values.any((chosen) => chosen.isNotEmpty);
+}
+
 /// Whether [row] has one of the chosen values of each trait.
 bool passes(DeckFilter filter, DeckRow row) => filter.entries.every(
   (entry) => entry.value.isEmpty || entry.key.of(row).any(entry.value.contains),
 );
 
-/// The values of each trait that tell the cards of a deck apart. One that is
+/// The values of each trait that tell the cards apart. One that is
 /// chosen stays, also when the match leaves no card with it.
 class const DeckFilters({
   required final List<DeckRow> rows,
   required final GameWords words,
   required final DeckFilter filter,
   required final ValueChanged<DeckFilter> onChanged,
+
+  /// What the identifiers start with.
+  final String name = 'corsair_deck',
   super.key,
 }) extends StatelessWidget {
+  /// Whether there is anything by which [rows] can be filtered.
+  static bool tellApart(List<DeckRow> rows) =>
+      DeckTrait.values.any((trait) => rows.expand(trait.of).toSet().length > 1);
+
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 24,
@@ -93,9 +110,9 @@ class const DeckFilters({
         Text(trait.titleIn(words), style: context.texts.small),
         for (final value in values)
           Semantics(
-            identifier: 'corsair_deck_filter_${trait.name}_$value',
+            identifier: '${name}_filter_${trait.name}_$value',
             child: RealmChip(
-              key: ValueKey('corsair_deck_filter_${trait.name}_$value'),
+              key: ValueKey('${name}_filter_${trait.name}_$value'),
               selected: chosen.contains(value),
               onSelected: (isChosen) => onChanged({
                 ...filter,
