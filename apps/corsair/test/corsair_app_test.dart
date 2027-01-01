@@ -311,7 +311,10 @@ void main() {
     final green = buildStarterDeck(.green);
     await tester.tap(find.textContaining(green.name));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+    final quickSolo = find.byKey(const ValueKey('corsair_quick_solo_button'));
+    await tester.ensureVisible(quickSolo);
+    await tester.pumpAndSettle();
+    await tester.tap(quickSolo);
     await tester.pumpAndSettle();
     final table = tester
         .element(find.byType(GameTableScreen))
