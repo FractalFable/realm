@@ -410,6 +410,7 @@ async function playTournament(players) {
     for (const player of players) await player.shot(name);
   };
   const isOver = (things) => things.some(({ label }) => label.includes('won the tournament'));
+  const left = new Map(); // How often in a row a player was seen outside of their match.
   for (let tries = 0; !isOver(await host.things()); tries++) {
     assert(tries < 150, 'the tournament does not end');
     const playing = [];
@@ -426,9 +427,14 @@ async function playTournament(players) {
       } else if (!isInMatch(things) && has(things, 'corsair_tournament_notice_ready')) {
         await player.shot('tournament_notice');
         await player.tap('corsair_tournament_notice_ready');
-        // The game opens for whoever starts the app again, too, once they want it.
+        // The game opens for whoever starts the app again, too. If it began before
+        // that, they are asked first.
         await player.open('/tournaments');
       }
+      // Not at once: a match that opens by itself also shows the button for a moment.
+      const isLeft = !isInMatch(things) && has(things, 'corsair_lobby_rejoin_match_button');
+      left.set(player, isLeft ? (left.get(player) ?? 0) + 1 : 0);
+      if (left.get(player) > 3) await player.tap('corsair_lobby_rejoin_match_button');
     }
     if (playing.length === 2) {
       await playUntil(playing, 2);
