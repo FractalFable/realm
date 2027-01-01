@@ -239,6 +239,137 @@ void main() {
     );
   });
 
+  group('filters of many cards', () {
+    final trash = start.p1.deck.take(12).toList();
+    CardDefinition of(CardInstance card) => catalog.require(card.cardId);
+    GameState choosing(List<CardInstance> trash) => start
+        .withBoard(.p1, start.p1.copyWith(trash: trash))
+        .copyWith(
+          pendingPrompt: SelectTargetsPrompt(
+            player: .p1,
+            sourceInstanceId: leader,
+            abilityId: 'a',
+            candidateInstanceIds: [for (final c in trash) c.instanceId],
+            minTargets: 0,
+            maxTargets: 2,
+            pendingEffect: const MoveCardsEffect(
+              target: TargetFilter(owner: .self, zone: .trash),
+              to: .hand,
+              maxTargets: 2,
+            ),
+          ),
+        );
+    Set<String> shown(WidgetTester tester, List<CardInstance> cards) => {
+      for (final card in cards)
+        if (_key('corsair_pick_${card.instanceId}').evaluate().isNotEmpty)
+          card.instanceId,
+    };
+    final cost = of(trash.first).cost!;
+    final fitting = [
+      for (final card in trash)
+        if (of(card).cost == cost) card.instanceId,
+    ];
+    final other = trash.firstWhere((card) => of(card).cost != cost);
+
+    for (final size in const [
+      Size(1920, 1080),
+      Size(390, 844),
+      Size(844, 390),
+      Size(280, 653),
+    ]) {
+      testWidgets('they leave the chosen cards and say how many there are at '
+          '$size', (tester) async {
+        await show(tester, choosing(trash), size: size);
+        Future<void> reach(String key) async {
+          await tester.ensureVisible(_key(key));
+          await tester.pumpAndSettle();
+          await tap(tester, key);
+          expect(tester.takeException(), isNull);
+        }
+
+        await reach('corsair_pick_${other.instanceId}');
+        final width = tester
+            .getSize(_key('corsair_pick_${other.instanceId}'))
+            .width;
+        await reach('corsair_pick_filters');
+        expect(
+          find.text('Showing 12 of 12 that you can choose.'),
+          findsOneWidget,
+        );
+        final chip = 'corsair_pick_filter_cost_$cost';
+        await tester.ensureVisible(_key(chip));
+        await tester.pumpAndSettle();
+        final place = tester.getTopLeft(_key(chip));
+        await tap(tester, chip);
+        expect(tester.takeException(), isNull);
+        // A second click on the same spot takes it back.
+        expect(tester.getTopLeft(_key(chip)), place);
+        expect(shown(tester, trash), {...fitting, other.instanceId});
+        expect(
+          find
+              .text('Showing ${fitting.length + 1} of 12 that you can choose.')
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSize(_key('corsair_pick_${other.instanceId}')).width,
+          width,
+        );
+        // A card that is let go stays, or the others would move.
+        await reach('corsair_pick_${other.instanceId}');
+        expect(shown(tester, trash), contains(other.instanceId));
+        await reach('corsair_pick_${other.instanceId}');
+        await reach('corsair_pick_${fitting.first}');
+        // Without the filters, no card is missing.
+        await reach('corsair_pick_filters');
+        expect(shown(tester, trash), hasLength(12));
+        await tap(tester, 'corsair_pick_confirm');
+        expect(
+          sent(),
+          isA<SelectTargetsAction>().having((a) => a.targetInstanceIds, 'ids', [
+            other.instanceId,
+            fitting.first,
+          ]),
+        );
+      });
+    }
+
+    testWidgets('a search counts only what can be taken', (tester) async {
+      await show(
+        tester,
+        start.copyWith(
+          pendingPrompt: SelectFromRevealedPrompt(
+            player: .p1,
+            sourceInstanceId: leader,
+            revealedCards: trash,
+            eligibleInstanceIds: [trash.first.instanceId, other.instanceId],
+          ),
+        ),
+      );
+      await tap(tester, 'corsair_pick_filters');
+      await tap(tester, 'corsair_pick_filter_cost_$cost');
+      expect(shown(tester, trash), fitting.toSet());
+      expect(find.text('Showing 1 of 2 that you can choose.'), findsOneWidget);
+      await tap(tester, 'corsair_pick_clear_filters');
+      expect(shown(tester, trash), hasLength(12));
+    });
+
+    testWidgets('a few cards, or cards that are all alike, have none', (
+      tester,
+    ) async {
+      await show(tester, choosing(trash.take(5).toList()));
+      expect(_key('corsair_pick_filters'), findsNothing);
+      await show(
+        tester,
+        choosing([
+          for (var i = 0; i < 8; i++)
+            CardInstance(instanceId: 'p1_same$i', cardId: trash.first.cardId),
+        ]),
+      );
+      expect(_key('corsair_pick_filters'), findsNothing);
+    });
+  });
+
   final characters = [
     for (final card in start.p1.deck)
       if (catalog.require(card.cardId).type == .character) card,

@@ -624,6 +624,134 @@ void main() {
     );
   });
 
+  group('the filters of the trash', () {
+    final catalog = buildStarterCatalog();
+    final cards = [
+      for (final (index, entry) in buildStarterDeck(.red).mainDeck.indexed)
+        for (var i = 0; i < 2; i++)
+          CardInstance(instanceId: 't${index}_$i', cardId: entry.cardId),
+    ];
+    int costOf(CardInstance card) => catalog.require(card.cardId).cost!;
+    List<String> shown() => [
+      for (final element
+          in find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget.key.toString().contains('corsair_trash_card_'),
+              )
+              .evaluate())
+        (element.widget.key! as ValueKey<String>).value.substring(19),
+    ];
+    Future<void> open(
+      WidgetTester tester,
+      Size size, {
+      List<CardInstance>? of,
+    }) {
+      // What the dialog asks for its size.
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      return pumpDialogTrigger(
+        tester,
+        size: size,
+        onOpen: (context) => showTrashViewerDialog(
+          context,
+          title: 'Your Trash',
+          cards: of ?? cards,
+          catalog: catalog,
+        ),
+      );
+    }
+
+    for (final size in const [
+      Size(1920, 1080),
+      Size(390, 844),
+      Size(844, 390),
+      Size(280, 653),
+    ]) {
+      testWidgets('leave the order, and stay in their place at $size', (
+        tester,
+      ) async {
+        await open(tester, size);
+        Future<void> tap(String key) async {
+          await tester.ensureVisible(_key(key));
+          await tester.pumpAndSettle();
+          await tester.tap(_key(key));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+
+        await tap('corsair_trash_sort_cost');
+        if (size.width < 1000) {
+          expect(_key('corsair_trash_filter_cost_1'), findsNothing);
+          await tap('corsair_trash_filters');
+        } else {
+          expect(_key('corsair_trash_filters'), findsNothing);
+        }
+        final chip = _key('corsair_trash_filter_cost_2');
+        await tester.ensureVisible(chip);
+        await tester.pumpAndSettle();
+        final place = tester.getTopLeft(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        // A second click on the same spot takes it back, also in a page that is
+        // scrolled down.
+        expect(tester.getTopLeft(chip), place);
+        final two = [
+          for (final card in cards)
+            if (costOf(card) == 2) card.instanceId,
+        ];
+        expect(two, isNotEmpty);
+        expect(shown(), unorderedEquals(two));
+        expect(
+          find.text('Showing ${two.length} of ${cards.length} cards.'),
+          findsOneWidget,
+        );
+        await tap('corsair_trash_filter_cost_1');
+        final costs = [
+          for (final id in shown())
+            costOf(cards.firstWhere((card) => card.instanceId == id)),
+        ];
+        expect(costs.toSet(), {1, 2});
+        expect(costs, [...costs]..sort());
+        await tap('corsair_trash_clear_filters');
+        expect(shown(), hasLength(cards.length));
+        expect(_key('corsair_trash_clear_filters').hitTestable(), findsNothing);
+      });
+    }
+
+    testWidgets('say so when no card fits', (tester) async {
+      await open(tester, const Size(1920, 1080));
+      final events = {
+        for (final card in cards)
+          if (catalog.require(card.cardId).type == .event) costOf(card),
+      };
+      final cost = cards.map(costOf).firstWhere((c) => !events.contains(c));
+      final dialog = tester.getRect(_key('corsair_trash_close'));
+      for (final name in ['type_${CardType.event.index}', 'cost_$cost']) {
+        await tester.tap(_key('corsair_trash_filter_$name'));
+        await tester.pumpAndSettle();
+      }
+      expect(shown(), isEmpty);
+      // Without a row of cards, it is still as wide and as high.
+      expect(tester.getRect(_key('corsair_trash_close')), dialog);
+      expect(find.text('No card fits all of these filters.'), findsOneWidget);
+    });
+
+    testWidgets('are not there for cards that are all alike', (tester) async {
+      await open(
+        tester,
+        const Size(390, 844),
+        of: [
+          for (var i = 0; i < 4; i++)
+            CardInstance(instanceId: 's$i', cardId: cards.first.cardId),
+        ],
+      );
+      expect(_key('corsair_trash_filters'), findsNothing);
+    });
+  });
+
   group('the width of the trash', () {
     for (final (count, inFirstRow) in [(4, 4), (7, 7), (10, 7)]) {
       testWidgets('$inFirstRow of $count cards are in the first row', (

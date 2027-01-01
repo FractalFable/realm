@@ -180,24 +180,27 @@ class BoardZoneSection extends StatelessWidget {
     final onOpenDeck = isBottom ? deckOpener(context, active) : null;
     final pileHeight = stacked ? cardHeight : (cardHeight - gap) / 2;
     final topOfTrash = catalog[board.trash.lastOrNull?.cardId ?? ''];
-    final trash = CardPile(
-      key: ValueKey('corsair_trash_${board.seat.name}'),
-      label: words.trash,
-      words: words,
-      count: board.trash.length,
-      width: sideWidth,
-      height: pileHeight,
-      top: topOfTrash,
-      onPressed: () => unawaited(
-        showTrashViewerDialog(
-          context,
-          title:
-              '${active.ownSeat == board.seat ? 'Your' : handle} ${words.trash}',
-          cards: board.trash,
-          catalog: catalog,
-          artBuilder: CardArtScope.maybeOf(context),
-          sort: trashSort,
-          onSort: onSortTrash,
+    final trash = Semantics(
+      identifier: 'corsair_trash_pile_${seat.name}',
+      child: CardPile(
+        key: ValueKey('corsair_trash_${board.seat.name}'),
+        label: words.trash,
+        words: words,
+        count: board.trash.length,
+        width: sideWidth,
+        height: pileHeight,
+        top: topOfTrash,
+        onPressed: () => unawaited(
+          showTrashViewerDialog(
+            context,
+            title:
+                '${active.ownSeat == board.seat ? 'Your' : handle} ${words.trash}',
+            cards: board.trash,
+            catalog: catalog,
+            artBuilder: CardArtScope.maybeOf(context),
+            sort: trashSort,
+            onSort: onSortTrash,
+          ),
         ),
       ),
     );

@@ -45,6 +45,7 @@ mixin _PromptPanels on _CardMoves {
           min: minTargets,
           max: maxTargets,
           fits: _fitTogether,
+          hasFilters: true,
           ideaCards: _ideaCards,
           note: switch (togetherLabel(pendingEffect).trim()) {
             '' => null,
@@ -76,6 +77,7 @@ mixin _PromptPanels on _CardMoves {
           cards: {for (final card in revealedCards) card.instanceId: card},
           eligible: eligibleInstanceIds.toSet(),
           ideaCards: _ideaCards,
+          hasFilters: true,
           min: 1,
           max: 1,
           note: picksLeft > 1 ? 'Up to $picksLeft more' : null,
