@@ -527,6 +527,7 @@ class const GameEngine(
       pendingPrompt: ChooseTurnOrderPrompt(player: decider),
       choosers: terms.choosers,
       choosersPlace: terms.choosersPlace,
+      placesAtOnce: terms.placesAtOnce,
       rngState: rng.state,
       sequence: 0,
       log: [

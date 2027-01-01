@@ -30,7 +30,7 @@ run on Rust, they are in Git, last in commit `c3861f3e`.
   `dumpState` leaves it out, and Rust does not have it. The same is true of
   the question for it after an effect (`GameState.unplaced`,
   `ChooseOptionPrompt.spots`), which only `GameState.choosers` get, and only with
-  `GameState.choosersPlace`. Before Rust
+  `GameState.choosersPlace` and, for when it comes, `placesAtOnce`. Before Rust
   runs a match that somebody sees, it needs both.
 
 ## How they are compared

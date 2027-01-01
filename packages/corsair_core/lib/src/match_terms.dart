@@ -73,6 +73,11 @@ class const MatchTerms({
   /// effect plays. Matches from before that question have no answers to it, so
   /// they go on without.
   final bool choosersPlace = false,
+
+  /// Whether that question comes as soon as the Character is played, and not
+  /// after the rest of the effect. Matches from before have their answers in the
+  /// other order.
+  final bool placesAtOnce = false,
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
@@ -84,6 +89,7 @@ class const MatchTerms({
         PlayerSeat.fromName(seat! as String),
     },
     choosersPlace: (json['choosersPlace'] as bool?) ?? false,
+    placesAtOnce: (json['placesAtOnce'] as bool?) ?? false,
   );
 
   /// These terms with other [choosers], who are asked for spots if [place].
@@ -94,6 +100,7 @@ class const MatchTerms({
         p2: p2,
         choosers: choosers,
         choosersPlace: place,
+        placesAtOnce: place,
       );
 
   /// Whether the decks and the start are those of a normal match.
@@ -113,6 +120,7 @@ class const MatchTerms({
           if (choosers.contains(seat)) seat.name,
       ],
     if (choosersPlace) 'choosersPlace': true,
+    if (placesAtOnce) 'placesAtOnce': true,
   };
 
   @override
@@ -123,7 +131,8 @@ class const MatchTerms({
       other.p2 == p2 &&
       other.choosers.length == choosers.length &&
       other.choosers.containsAll(choosers) &&
-      other.choosersPlace == choosersPlace;
+      other.choosersPlace == choosersPlace &&
+      other.placesAtOnce == placesAtOnce;
 
   @override
   int get hashCode => Object.hash(
@@ -132,6 +141,7 @@ class const MatchTerms({
     p2,
     Object.hashAllUnordered(choosers),
     choosersPlace,
+    placesAtOnce,
   );
 }
 

@@ -38,6 +38,54 @@ void main() {
         },
       ],
     ),
+    for (final (id, count) in [('BOOST', 1), ('BOTH', 2)])
+      card(
+        id,
+        effects: [
+          {
+            'kind': 'playCard',
+            'target': at('hand'),
+            'minTargets': count,
+            'maxTargets': count,
+          },
+          {
+            'kind': 'modifyPower',
+            'target': at('leader'),
+            'delta': 2000,
+            'duration': 'thisTurn',
+          },
+          {'kind': 'draw', 'count': 1},
+        ],
+      ),
+    card(
+      'TOP',
+      effects: [
+        {
+          'kind': 'revealTopLife',
+          'filter': {'owner': 'self', 'zone': 'life'},
+          'effects': [
+            {
+              'kind': 'mayDo',
+              'effects': [
+                {
+                  'kind': 'playCard',
+                  'target': at('life', 'self', {'chosen': true}),
+                  'minTargets': 1,
+                },
+              ],
+              'ifDone': [
+                {
+                  'kind': 'modifyPower',
+                  'target': at('leader'),
+                  'delta': 2000,
+                  'duration': 'thisTurn',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    ),
     card(
       'LAST',
       effects: [
@@ -184,7 +232,7 @@ void main() {
 
   group('a player is asked for the spot when an effect plays a Character', () {
     GameState choosing(GameState state, [Set<PlayerSeat> who = const {.p1}]) =>
-        state.copyWith(choosers: who, choosersPlace: true);
+        state.copyWith(choosers: who, choosersPlace: true, placesAtOnce: true);
 
     ChooseOptionPrompt asked(GameState state) =>
         state.pendingPrompt! as ChooseOptionPrompt;
@@ -293,6 +341,77 @@ void main() {
       expect(asked(state).spots, [3, 4, 1]);
       state = answer(state, 1);
       expect(state.pendingPrompt, isNull);
+    });
+
+    int power(GameState state) =>
+        state.effectivePower(.p1, state.p1.leader, match.catalog);
+
+    /// Takes the only target of each question, until one about a spot.
+    GameState toSpot(GameState state) {
+      var next = state;
+      while (!asksForSpot(next.pendingPrompt)) {
+        next = switch (next.pendingPrompt) {
+          final SelectTargetsPrompt asked => match.choose(
+            next,
+            asked.candidateInstanceIds.take(asked.maxTargets).toList(),
+          ),
+          ChooseOptionPrompt() => match.act(next, const ChooseOptionAction(0)),
+          final other => fail('$other'),
+        };
+      }
+      return next;
+    }
+
+    GameState toEnd(GameState state) => switch (state.pendingPrompt) {
+      final SelectTargetsPrompt asked => toEnd(
+        match.choose(state, [asked.candidateInstanceIds.first]),
+      ),
+      _ => state,
+    };
+
+    test('before the effect goes on', () {
+      for (final source in ['BOOST', 'TOP']) {
+        final start = choosing(
+          match.state(mine: [source], hand: ['NEW'], life: ['ALSO', 'PLAIN']),
+        );
+        final state = toSpot(match.use(start, source.toLowerCase()));
+        final played = source == 'TOP' ? 'l_also' : 'h_new';
+        expect(asked(state).targetId, played);
+        expect(power(state), power(start));
+        expect(state.p1.deck, hasLength(start.p1.deck.length));
+        final done = toEnd(answer(state, 3));
+        expect(done.pendingPrompt, isNull);
+        expect(done.p1.characterOn(3)!.instanceId, played);
+        expect(power(done), power(start) + 2000);
+        expect(
+          start.p1.deck.length - done.p1.deck.length,
+          source == 'TOP' ? 0 : 1,
+        );
+      }
+    });
+
+    test('of each that an effect plays, before it goes on', () {
+      final start = choosing(
+        match.state(mine: ['BOTH'], hand: ['NEW', 'ALSO']),
+      );
+      var state = toSpot(match.use(start, 'both'));
+      expect(asked(state).targetId, 'h_new');
+      expect(state.unplaced, ['h_also']);
+      state = answer(state, 4);
+      expect(asked(state).targetId, 'h_also');
+      expect(power(state), power(start));
+      state = toEnd(answer(state, 3));
+      expect(state.pendingPrompt, isNull);
+      expect(spots(state.p1), ['both', null, null, 'h_also', 'h_new']);
+      expect(power(state), power(start) + 2000);
+    });
+
+    test('after all of it in a match from before that order', () {
+      final start = choosing(match.state(mine: ['BOOST'], hand: ['NEW']))
+          .copyWith(placesAtOnce: false);
+      final state = toSpot(match.use(start, 'boost'));
+      expect(power(state), power(start) + 2000);
+      expect(answer(state, 3).pendingPrompt, isNull);
     });
 
     test('unless only one is free', () {
@@ -416,6 +535,14 @@ void main() {
         expect(terms.isFair, isTrue);
       }
       expect(old.toJson().keys, ['choosers']);
+      expect(asks.placesAtOnce, isTrue);
+      expect(
+        MatchTerms.fromJson({
+          'choosers': ['p1'],
+          'choosersPlace': true,
+        }).placesAtOnce,
+        isFalse,
+      );
       expect(asks, isNot(old));
     });
 

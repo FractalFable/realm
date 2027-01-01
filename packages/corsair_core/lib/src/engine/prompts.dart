@@ -55,19 +55,22 @@ extension _Prompts on GameEngine {
               : index == null && (all ? p.canRefuseAny : p.canRefuse) =>
         EngineOk(_resolveConfirm(state, p, use ? index ?? 0 : null, all: all)),
       (
-        ChooseOptionPrompt(:final spots?, :final targetId?),
+        ChooseOptionPrompt(:final spots?, :final targetId?, :final then),
         ChooseOptionAction(:final index, :final spot),
       )
           when index >= 0 &&
               index < spots.length &&
               (spot == null || spot == spots[index]) =>
         EngineOk(
-          _bumpSeq(state)
-              .withBoard(
-                actor,
-                state.boardOf(actor).moved(targetId, spots[index]),
-              )
-              .copyWith(clearPrompt: true),
+          _goOn(
+            _bumpSeq(state)
+                .withBoard(
+                  actor,
+                  state.boardOf(actor).moved(targetId, spots[index]),
+                )
+                .copyWith(clearPrompt: true),
+            then,
+          ),
         ),
       (
         ChooseOptionPrompt(
@@ -117,6 +120,17 @@ extension _Prompts on GameEngine {
       ),
     };
   }
+
+  /// [state] after the rest of an effect that had to wait.
+  GameState _goOn(GameState state, PendingTrigger? rest) => rest == null
+      ? state
+      : _executeEffectQueue(
+          state,
+          controller: rest.controller,
+          sourceInstanceId: rest.sourceInstanceId,
+          abilityId: rest.abilityId,
+          effects: rest.effects,
+        );
 
   /// Uses the ability [index] of [prompt], or none if it is `null`: then the
   /// player says no to the first one, or to [all] that are optional.
