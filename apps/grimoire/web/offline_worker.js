@@ -24,11 +24,12 @@ const urlOf = (path) => new URL(path, scope).href;
 
 // Flutter's other renderers, which flutter_bootstrap.js does not use, and the
 // fonts of all scripts. Emoji and symbols are here from the start, and the other
-// fonts once a text has needed them.
+// fonts once a text has needed them. So does music, which is large.
+const isMusic = (url) => url.endsWith('.mp3') && url.includes('/music/');
 const isWanted = ({ url }) =>
   url.startsWith('canvaskit/') ? /^canvaskit\/canvaskit\.(js|wasm)$/.test(url)
   : url.startsWith('fonts/') ? /^fonts\/(notocoloremoji|notosanssymbols2?|notosansmath)\//.test(url)
-  : url !== 'offline_worker.js';
+  : url !== 'offline_worker.js' && !isMusic(url);
 
 // Only one update runs at a time, so one that hangs must end for the next.
 const ask = (path, seconds) => fetch(urlOf(path), { cache: 'no-cache', signal: AbortSignal.timeout(seconds * 1000) });
@@ -147,7 +148,7 @@ async function getFile(event) {
   const kept = await cache.match(request.url);
   if (kept) return kept;
   const response = await fetch(request);
-  if (response.ok && request.url.startsWith(urlOf('fonts/'))) {
+  if (response.ok && (request.url.startsWith(urlOf('fonts/')) || isMusic(request.url))) {
     event.waitUntil(cache.put(request.url, response.clone()).catch(() => {}));
   }
   return response;

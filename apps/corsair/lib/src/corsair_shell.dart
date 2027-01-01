@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart' show named;
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -9,6 +10,7 @@ import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'routes.dart';
+import 'settings_page.dart';
 import 'updates/app_updates.dart';
 
 /// How wide a window is at least for a [RealmNavRail] instead of a
@@ -91,6 +93,16 @@ class CorsairShell extends StatelessWidget {
               key: const ValueKey('corsair_app_title'),
             ),
             actions: [
+              if (musicOpener(context) case final onOpen?)
+                named(
+                  'corsair_music_button',
+                  (key) => RealmIconButton(
+                    key: key,
+                    tooltip: 'Music',
+                    onPressed: () => onOpen(context),
+                    icon: const Icon(RealmIcons.musicNotes),
+                  ),
+                ),
               Semantics(
                 identifier: 'corsair_settings_button',
                 child: RealmIconButton(

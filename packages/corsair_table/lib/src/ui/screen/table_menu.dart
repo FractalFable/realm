@@ -50,6 +50,7 @@ class const TableIcons({
   /// Sorts the hand. Without it, a button beside the hand does that.
   final ValueChanged<CardSort>? onSortHand,
   final ValueChanged<BuildContext>? onOpenSettings,
+  final ValueChanged<BuildContext>? onOpenMusic,
 
   /// Shows the treasures of both players, if nothing else on the page does.
   final VoidCallback? onOpenTreasures,
@@ -180,6 +181,13 @@ class const TableIcons({
           'corsair_mute_emotes_button',
           active.emotesMuted ? 'Show reactions' : 'Hide reactions',
           cubit.toggleMuteEmotes,
+        ),
+      if (onOpenMusic case final onOpen?)
+        option(
+          'corsair_table_music',
+          'Music',
+          () => onOpen(context),
+          icon: RealmIcons.musicNotes,
         ),
       if (onOpenSettings case final onOpen?)
         option(

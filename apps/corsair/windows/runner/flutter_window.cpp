@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   sound_player_ = std::make_unique<SoundPlayer>(
       flutter_controller_->engine()->messenger());
+  music_player_ = std::make_unique<MusicPlayer>(
+      flutter_controller_->engine()->messenger());
   picture_picker_ = std::make_unique<PicturePicker>(
       flutter_controller_->engine()->messenger(), GetHandle());
   window_controls_ = std::make_unique<WindowControls>(
@@ -48,6 +50,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   window_controls_ = nullptr;
   picture_picker_ = nullptr;
+  music_player_ = nullptr;
   sound_player_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

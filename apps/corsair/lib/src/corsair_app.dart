@@ -13,6 +13,7 @@ import 'package:corsair_lists/corsair_lists.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_meta/corsair_meta.dart';
+import 'package:corsair_music/corsair_music.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_scan/corsair_scan.dart';
@@ -136,6 +137,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
       reconnect: _authCubit.bootstrap,
     );
 
+    unawaited(_music?.start());
     _lifecycle = AppLifecycleListener(
       onResume: () {
         unawaited(_cardListsCubit.refresh());
@@ -304,6 +306,7 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
     _router.dispose();
     _sharing?.dispose();
     _sounds.dispose();
+    _music?.dispose();
     _looks.dispose();
     _cardPictures.dispose();
     _restores.dispose();
@@ -490,36 +493,40 @@ class _CorsairAppState extends _AppSession with _AppModes, _AppRoutes {
         child: _withSharing(
           SoundScope(
             sounds: _sounds,
-            child: LookScope(
-              looks: _looks,
-              child: CardPicturesScope(
-                pictures: _cardPictures,
-                child: Builder(
-                  builder: (context) {
-                    final look = LookScope.of(context);
-                    final own = CardPicturesScope.maybeOf(context);
-                    return OwnCardPictures(
-                      pictureOf: (card) =>
-                          own?.imageOf(CardPictures.numberOf(card)),
-                      actionsFor: (card) => CardPictureActions(card: card),
-                      child: StandardColor(
-                        color: Color(branding.primaryColorArgb),
-                        child: EnergyPictureScope(
-                          picture: _energyPicture(context),
-                          child: UpdateWatch(
-                            mayRestart: _mayRestart,
-                            child: RealmApp.router(
-                              title: branding.name,
-                              branding: _colored(branding, look.appColor),
-                              brightness: look.brightness ?? widget.brightness,
-                              finish: .ink,
-                              routerConfig: _router,
+            child: MusicScope(
+              player: _music,
+              child: LookScope(
+                looks: _looks,
+                child: CardPicturesScope(
+                  pictures: _cardPictures,
+                  child: Builder(
+                    builder: (context) {
+                      final look = LookScope.of(context);
+                      final own = CardPicturesScope.maybeOf(context);
+                      return OwnCardPictures(
+                        pictureOf: (card) =>
+                            own?.imageOf(CardPictures.numberOf(card)),
+                        actionsFor: (card) => CardPictureActions(card: card),
+                        child: StandardColor(
+                          color: Color(branding.primaryColorArgb),
+                          child: EnergyPictureScope(
+                            picture: _energyPicture(context),
+                            child: UpdateWatch(
+                              mayRestart: _mayRestart,
+                              child: RealmApp.router(
+                                title: branding.name,
+                                branding: _colored(branding, look.appColor),
+                                brightness:
+                                    look.brightness ?? widget.brightness,
+                                finish: .ink,
+                                routerConfig: _router,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

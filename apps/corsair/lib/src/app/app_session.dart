@@ -21,6 +21,7 @@ abstract class _AppSession extends State<CorsairApp> {
   late final AppStorage _modeStorage =
       widget.dependencies.storage ?? MemoryAppStorage();
   late final GameSounds _sounds = GameSounds(_modeStorage);
+  late final MusicPlayer? _music = MusicPlayer.open('corsair', _modeStorage);
   late final PlayerLooks _looks = PlayerLooks(_modeStorage);
 
   /// `null` without a server.
