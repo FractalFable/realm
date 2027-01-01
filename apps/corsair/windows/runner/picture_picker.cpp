@@ -15,11 +15,12 @@ using Microsoft::WRL::ComPtr;
 PicturePicker::PicturePicker(flutter::BinaryMessenger* messenger, HWND owner)
     : channel_(std::make_unique<flutter::MethodChannel<EncodableValue>>(
           messenger, "corsair/pictures",
-          &flutter::StandardMethodCodec::GetInstance())) {
-  channel_->SetMethodCallHandler([this, owner](const auto& call, auto result) {
+          &flutter::StandardMethodCodec::GetInstance())),
+      owner_(owner) {
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "paste") {
       std::vector<uint8_t> file;
-      if (!Paste(owner, &file)) {
+      if (!Paste(owner_, &file)) {
         result->Error("not_pasted", std::to_string(::GetLastError()));
       } else if (file.empty()) {
         result->Success();
@@ -37,21 +38,41 @@ PicturePicker::PicturePicker(flutter::BinaryMessenger* messenger, HWND owner)
       result->Success();
       return;
     }
-    is_open_ = true;
-    std::string path;
-    const HRESULT status = Pick(owner, &path);
-    is_open_ = false;
-    if (SUCCEEDED(status)) {
-      result->Success(EncodableValue(path));
-    } else if (status == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
-      result->Success();
+    // Flutter takes all of its waiting tasks at once. This is one of them, and
+    // the others, such as the next frame, would wait until the window closes.
+    if (::PostMessage(owner_, kOpenMessage, 0, 0)) {
+      picking_ = std::move(result);
+      is_open_ = true;
     } else {
-      result->Error("not_picked", std::to_string(status));
+      result->Error("not_picked", std::to_string(::GetLastError()));
     }
   });
 }
 
 PicturePicker::~PicturePicker() { channel_->SetMethodCallHandler(nullptr); }
+
+void PicturePicker::Open() {
+  const auto result = std::move(picking_);
+  if (!result) {
+    return;
+  }
+  const HWND owner = owner_;
+  std::string path;
+  const HRESULT status = Pick(owner, &path);
+  // The app can end while the window is open. This is deleted then, so nothing
+  // of it may be used before this check.
+  if (!::IsWindow(owner)) {
+    return;
+  }
+  is_open_ = false;
+  if (SUCCEEDED(status)) {
+    result->Success(EncodableValue(path));
+  } else if (status == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+    result->Success();
+  } else {
+    result->Error("not_picked", std::to_string(status));
+  }
+}
 
 HRESULT PicturePicker::Pick(HWND owner, std::string* path) {
   ComPtr<IFileOpenDialog> dialog;

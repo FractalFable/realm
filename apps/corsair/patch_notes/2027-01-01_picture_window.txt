@@ -1,0 +1,1 @@
+Fixed: On Windows, the app could stand still while the window for choosing a picture was open. It now keeps running behind it.
