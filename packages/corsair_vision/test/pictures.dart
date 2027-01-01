@@ -129,6 +129,30 @@ class Drawing(final int width, final int height, {int color = 0xF4F4F0}) {
   }
 }
 
+/// Something like a QR code with 25 x 25 units of [unit] pixels, and white
+/// around it.
+Drawing codePicture(int unit) {
+  final random = math.Random(1);
+  final code = Drawing(31 * unit, 31 * unit, color: 0xFFFFFF);
+  void put(int x, int y, int size, int color) => code.fill(
+    (x + 3) * unit,
+    (y + 3) * unit,
+    size * unit,
+    size * unit,
+    color,
+  );
+  for (var i = 0; i < 625; i++) {
+    if (random.nextBool()) put(i % 25, i ~/ 25, 1, 0);
+  }
+  for (final (x, y) in const [(0, 0), (18, 0), (0, 18)]) {
+    put(x - (x > 0 ? 1 : 0), y - (y > 0 ? 1 : 0), 8, 0xFFFFFF);
+    put(x, y, 7, 0);
+    put(x + 1, y + 1, 5, 0xFFFFFF);
+    put(x + 2, y + 2, 3, 0);
+  }
+  return code;
+}
+
 /// A made-up card that looks like no other [number].
 Drawing cardPicture(int number) {
   final random = math.Random(number);

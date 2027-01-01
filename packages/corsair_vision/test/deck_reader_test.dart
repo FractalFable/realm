@@ -179,6 +179,45 @@ void main() {
     expect(found.every((card) => card.areCopiesSure), isTrue);
   });
 
+  /// Cards with these [copies] on them.
+  Drawing numbered(List<int> copies) {
+    final page = Drawing(1740, 440, color: 0x708090);
+    for (final (i, count) in copies.indexed) {
+      page
+        ..put(cardPicture(30 + i).times(2), 20 + i * 240, 60)
+        ..fill(20 + i * 240 + 130, 260, 60, 60, 0x101010)
+        ..write('$count', 20 + i * 240 + 146, 270, 38, color: 0xFFFFFF);
+    }
+    return page;
+  }
+
+  test('takes no QR code beside the cards for one of them', () {
+    final page = numbered([4, 3, 1, 2, 4, 3])..put(codePicture(9), 1455, 60);
+    // Also where the numbers do not add up.
+    for (final size in [17, 50]) {
+      final found = read(page, deckSize: size);
+      expect([for (final card in found) card.copies], [4, 3, 1, 2, 4, 3]);
+      expect(found.every((card) => card.isCardSure), isTrue);
+    }
+  });
+
+  test('leaves out what has no number if the others make a full deck', () {
+    final page = numbered([4, 3, 1, 2, 4, 3])
+      ..put(cardPicture(70).times(2), 1460, 60);
+    final found = read(page, deckSize: 17);
+    expect([for (final card in found) card.copies], [4, 3, 1, 2, 4, 3]);
+    expect(found.every((card) => card.areCopiesSure), isTrue);
+    expect(read(page, deckSize: 20), hasLength(7));
+  });
+
+  test('leaves out no card that it knows', () {
+    final page = numbered([4, 3, 1, 2, 4, 3])
+      ..put(cardPicture(41).times(2), 1460, 60);
+    final found = read(page, deckSize: 17);
+    expect(found, hasLength(7));
+    expect(found.last.areCopiesSure, isFalse);
+  });
+
   test('reads a list', () {
     const rows = {
       'TST-0': 1,
