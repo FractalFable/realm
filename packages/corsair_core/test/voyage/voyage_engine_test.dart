@@ -1051,6 +1051,159 @@ void main() {
     });
   });
 
+  group('a survival run', () {
+    VoyageRun survive({int seed = 4, int level = 1}) => voyage.start(
+      seed: seed,
+      leaderId: voyage.startLeaders(seed).first.id,
+      level: level,
+      isSurvival: true,
+    );
+
+    test('goes on after the last sea of a voyage, until the last life', () {
+      var rng = SeededRng(9);
+      var run = survive();
+      while (run.sea < 9) {
+        final steps = run.stop is BeforeFight
+            ? [() => finish(run, hasWon: true)]
+            : stepsFrom(run);
+        final (choice, next) = rng.nextInt(steps.length);
+        rng = next;
+        final after = steps[choice]();
+        expect(after, isNot(same(run)), reason: '${run.toJson()}');
+        expect(after.isSurvival, isTrue);
+        expect(reopened(after).toJson(), after.toJson());
+        expect(voyage.repaired(after)?.toJson(), after.toJson());
+        run = after;
+        if (run.stop is OnMap) {
+          final names = [for (final row in voyage.islandsOf(run)) ...row];
+          expect(names.toSet(), hasLength(names.length));
+        }
+        if (voyage.fight(run) case final fight?) {
+          final match = GameEngine(fight.catalog).createMatch(
+            matchId: fight.id,
+            p1Deck: fight.playerDeck,
+            p2Deck: fight.opponentDeck,
+            seed: fight.seed,
+            terms: fight.terms,
+          );
+          expect(match, isA<EngineOk<GameState>>(), reason: fight.id);
+        }
+      }
+      run = atBoss(run, const BeforeFight());
+      for (var lives = run.lives; lives > 0; lives--) {
+        expect(run.stop, isA<BeforeFight>());
+        run = finish(run, hasWon: false);
+      }
+      expect((run.stop as VoyageOver).hasWon, isFalse);
+    });
+
+    test('meets opponents who get stronger with each sea', () {
+      VoyageFight boss(int sea) =>
+          voyage.fight(atBoss(survive(), const BeforeFight(), sea: sea))!;
+      int powerOf(VoyageFight fight) =>
+          fight.catalog.require(fight.opponentDeck.leaderId).power! -
+          voyage.card(fight.opponent.leaderId).power! -
+          fight.opponentTreasures.fold(
+            0,
+            (sum, treasure) => sum + (treasure.leader?.power ?? 0),
+          );
+      for (final (sea, power) in const [(3, 0), (4, 1000), (8, 5000)]) {
+        expect(boss(sea).opponentPower, power);
+        expect(powerOf(boss(sea)), power);
+        expect(boss(sea).catalog.rules.energyEachTurn, 4);
+        expect(boss(sea).terms.p2.moreEnergy, greaterThanOrEqualTo(10));
+      }
+      // However far it goes, the cards are still possible.
+      expect(boss(60).opponentPower, 57000);
+      final characters = boss(5).opponentDeck.mainDeck
+          .map((entry) => boss(5).catalog.require(entry.cardId))
+          .where((card) => card.type == .character);
+      expect(
+        characters,
+        everyElement(
+          predicate<CardDefinition>(
+            (card) => card.power! >= card.changes!.before!.power! + 2000,
+          ),
+        ),
+      );
+      for (var seed = 1; seed <= 20; seed++) {
+        final run = atBoss(survive(seed: seed), const BeforeFight(), sea: 5);
+        expect(voyage.fight(run)!.opponent.sea, isNot(1));
+      }
+    });
+
+    test('opens the next level with the boss of sea 3, and no other', () {
+      VoyageProgress after(int sea) => voyage.progressWith(
+        VoyageProgress(),
+        finish(
+          atBoss(survive(level: 2), const BeforeFight(), sea: sea),
+          hasWon: true,
+        ),
+      );
+      expect((after(2).won, after(3).won, after(4).won), (0, 2, 2));
+      final atLast = atBoss(survive(), const BeforeFight(), sea: 3);
+      expect(voyage.hasCrossed(atLast), isFalse);
+      expect(voyage.hasCrossed(voyage.giveUp(atLast)), isFalse);
+      final treasure = survive().movedTo(
+        sea: 3,
+        row: 3,
+        column: 0,
+        stop: const AtReward(gold: 0, cards: [], treasures: []),
+      );
+      expect(voyage.hasCrossed(treasure), isFalse);
+    });
+
+    test('keeps the most wins of each level as a record', () {
+      var progress = voyage.progressWith(
+        VoyageProgress(),
+        survive().copyWith(wins: 12),
+      );
+      progress = voyage.progressWith(progress, survive().copyWith(wins: 5));
+      progress = voyage.progressWith(
+        progress,
+        survive(level: 3).copyWith(wins: 7),
+      );
+      // A normal voyage has none.
+      progress = voyage.progressWith(progress, start().copyWith(wins: 30));
+      expect(progress.survived, {1: 12, 3: 7});
+      final again = VoyageProgress.fromJson(
+        jsonDecode(jsonEncode(progress.toJson())) as Map<String, Object?>,
+      );
+      expect(again.survived, progress.survived);
+      expect(progress.covers(VoyageProgress(survived: const {1: 12})), isTrue);
+      expect(progress.covers(VoyageProgress(survived: const {1: 13})), isFalse);
+      expect(progress.covers(VoyageProgress(survived: const {2: 1})), isFalse);
+      expect(
+        VoyageProgress.fromJson(const {'won': 1, 'leaders': <String>[]})
+            .survived,
+        isEmpty,
+      );
+    });
+
+    test('finds gold where no treasure is left', () {
+      var found = 0;
+      for (var seed = 1; seed <= 40; seed++) {
+        final run = survive(seed: seed)
+            .copyWith(
+              treasures: [
+                for (final treasure in voyage.content.treasures) treasure.id,
+              ],
+            )
+            .movedTo(sea: 1, row: 2, column: 0, stop: const OnMap());
+        final map = voyage.mapOf(run);
+        for (final column in map.nextFrom(3, 0)) {
+          if (map.rows[3][column] == .treasure) {
+            final next = voyage.sail(run, column);
+            expect(next.gold, run.gold + goldForTreasure);
+            expect((next.stop as AtReward).gold, goldForTreasure);
+            found++;
+          }
+        }
+      }
+      expect(found, greaterThan(0));
+    });
+  });
+
   group('what a player reaches', () {
     test('a boss that is beaten can lead the next voyage', () {
       final run = atBoss(start(), const BeforeFight());

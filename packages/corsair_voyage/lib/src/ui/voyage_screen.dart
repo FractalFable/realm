@@ -332,6 +332,13 @@ class _Status extends StatelessWidget {
         label: '${run.lives} of $maxVoyageLives lives',
       ),
       Text('Level ${run.level}', style: context.texts.label),
+      if (run.isSurvival)
+        IconCount(
+          name: 'corsair_voyage_wins',
+          icon: RealmIcons.trophy,
+          text: '${run.wins}',
+          label: 'Survival run: ${counted(run.wins, 'fight')} won',
+        ),
       IconCount(
         name: 'corsair_voyage_gold',
         icon: RealmIcons.coins,

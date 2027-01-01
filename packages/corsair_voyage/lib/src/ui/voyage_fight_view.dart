@@ -63,6 +63,13 @@ class VoyageFightView extends StatelessWidget {
         if (fight.opponent.text case final text?) Text(text),
         for (final strength in strengthsOf(fight))
           Text('• $strength', style: context.texts.small),
+        if (fight.opponentPower > 0)
+          Text(
+            '• Its ${fight.catalog.words.leader} and Characters have '
+            '+${fight.opponentPower} power, because you have come so far',
+            key: const ValueKey('corsair_voyage_more_power'),
+            style: context.texts.small,
+          ),
         for (final treasure in fight.opponentTreasures)
           TreasureTile(treasure: treasure),
         Text(

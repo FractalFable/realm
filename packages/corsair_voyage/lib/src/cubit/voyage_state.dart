@@ -23,6 +23,8 @@ final class VoyageChoosing extends VoyageState {
     this.others = const [],
     this.level = 1,
     this.openLevel = 1,
+    this.isSurvival = false,
+    this.survived = const {},
     this.replacesRun = false,
     this.isSaved = true,
   });
@@ -45,6 +47,12 @@ final class VoyageChoosing extends VoyageState {
   /// The hardest level that the player can choose.
   final int openLevel;
 
+  /// Whether the voyage goes on until the last life is lost.
+  final bool isSurvival;
+
+  /// The most fights won in one survival run, by its level.
+  final Map<int, int> survived;
+
   /// Whether the device keeps a voyage that needs other cards than these, which
   /// a new one replaces.
   final bool replacesRun;
@@ -59,14 +67,16 @@ final class VoyageChoosing extends VoyageState {
     others,
   ].any((some) => some.any((leader) => leader.id == id));
 
-  /// This choice on another [level].
-  VoyageChoosing on(int level) => VoyageChoosing(
+  /// This choice on another [level], or for the other kind of voyage.
+  VoyageChoosing on({int? level, bool? isSurvival}) => VoyageChoosing(
     seed: seed,
     leaders: leaders,
     beaten: beaten,
     others: others,
-    level: level,
+    level: level ?? this.level,
     openLevel: openLevel,
+    isSurvival: isSurvival ?? this.isSurvival,
+    survived: survived,
     replacesRun: replacesRun,
     isSaved: isSaved,
   );

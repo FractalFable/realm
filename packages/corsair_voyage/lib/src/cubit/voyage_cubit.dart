@@ -40,6 +40,8 @@ class VoyageCubit extends Cubit<VoyageState> {
       others: _progress.won > 0 ? engine.leaders : const [],
       level: _progress.level,
       openLevel: _progress.level,
+      isSurvival: _wasSurvival,
+      survived: _progress.survived,
       replacesRun: replacesRun,
       isSaved: isSaved,
     );
@@ -51,6 +53,13 @@ class VoyageCubit extends Cubit<VoyageState> {
 
   /// The voyage that goes on. Unlike [state] it changes after [close], too.
   VoyageRun? _run;
+
+  /// Whether the last voyage of this visit was a survival run. Then the next one
+  /// is, too, unless the player chooses something else.
+  bool _wasSurvival = false;
+
+  /// The most fights that the player has won in a survival run on [level].
+  int survivedOn(int level) => _progress.survived[level] ?? 0;
 
   /// What the player has reached, also if the device has no room to keep it.
   VoyageProgress _progress = VoyageProgress();
@@ -114,6 +123,7 @@ class VoyageCubit extends Cubit<VoyageState> {
           seed: choosing.seed,
           leaderId: leaderId,
           level: choosing.level,
+          isSurvival: choosing.isSurvival,
         ),
       );
     }
@@ -123,7 +133,14 @@ class VoyageCubit extends Cubit<VoyageState> {
   void chooseLevel(int level) {
     if (state case final VoyageChoosing choosing
         when level >= 1 && level <= choosing.openLevel) {
-      _emit(choosing.on(level));
+      _emit(choosing.on(level: level));
+    }
+  }
+
+  /// Makes the next voyage a survival run, or one over three seas.
+  void chooseSurvival({required bool isSurvival}) {
+    if (state case final VoyageChoosing choosing) {
+      _emit(choosing.on(isSurvival: isSurvival));
     }
   }
 
@@ -172,7 +189,10 @@ class VoyageCubit extends Cubit<VoyageState> {
     if (_hasMoved()) {
       return;
     }
-    if (state case VoyageUnderway(run: VoyageRun(stop: VoyageOver()))) {
+    if (state case VoyageUnderway(
+      run: VoyageRun(stop: VoyageOver(), :final isSurvival),
+    )) {
+      _wasSurvival = isSurvival;
       _store.clear();
       _open();
     }

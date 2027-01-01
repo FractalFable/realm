@@ -67,7 +67,11 @@ void main() {
   ]) {
     testWidgets('all text can be read: $brightness $brand', (tester) async {
       final handle = tester.ensureSemantics();
-      for (final run in [null, ...runs.values]) {
+      for (final run in [
+        null,
+        ...runs.values,
+        ...survivalRuns(engine).values,
+      ]) {
         await pump(tester, run, brightness, brand);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
       }

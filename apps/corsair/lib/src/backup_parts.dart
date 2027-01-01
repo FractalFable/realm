@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:corsair_arena/corsair_arena.dart';
 import 'package:corsair_backup/corsair_backup.dart';
@@ -144,6 +145,8 @@ final class VoyageBackup(final AppStorage _storage) implements BackupPart {
         if (progress.won > 0) 'won on level ${progress.won}',
         if (progress.leaders.isNotEmpty)
           '${counted(progress.leaders.length, 'special Leader')} beaten',
+        if (progress.survived.values.fold(0, max) case final best when best > 0)
+          'survival record of ${counted(best, 'win')}',
       ],
       if (_going(run.value) case final run?)
         'one under way in sea ${run.sea}, with ${counted(run.wins, 'win')}',

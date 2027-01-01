@@ -1477,6 +1477,19 @@
       ]
     },
     {
+      "name": "survival_run",
+      "args": [
+        "--tap",
+        "corsair_mode_voyage_button",
+        "--tap",
+        "corsair_voyage_survival",
+        "--tap",
+        "corsair_voyage_start_0",
+        "--expect",
+        "Survival run: 0 fights won"
+      ]
+    },
+    {
       "name": "forgot_password",
       "args": [
         "--path",

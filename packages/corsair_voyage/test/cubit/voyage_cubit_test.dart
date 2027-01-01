@@ -148,6 +148,29 @@ void main() {
     });
   });
 
+  test('a survival run keeps its record, and another one comes next', () {
+    final cubit = open()..chooseSurvival(isSurvival: true);
+    final choosing = cubit.state as VoyageChoosing;
+    expect(choosing.isSurvival, isTrue);
+    cubit.start(choosing.leaders.first.id);
+    expect(runOf(cubit).isSurvival, isTrue);
+    cubit.act((run) => engine.sail(run, 0));
+    cubit.fightEnded(cubit.fight!.id, hasWon: true);
+    expect(cubit.survivedOn(1), 1);
+    expect(runOf(open()).isSurvival, isTrue);
+    cubit
+      ..act(engine.giveUp)
+      ..startAgain();
+    final next = cubit.state as VoyageChoosing;
+    expect(next.isSurvival, isTrue);
+    expect(next.survived, {1: 1});
+    cubit
+      ..chooseSurvival(isSurvival: false)
+      ..start(next.leaders.first.id);
+    expect(runOf(cubit).isSurvival, isFalse);
+    expect(open().survivedOn(1), 1);
+  });
+
   test('a voyage goes on after a restart', () {
     final cubit = sailing();
     final again = open();

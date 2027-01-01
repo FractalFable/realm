@@ -68,7 +68,7 @@ mixin _AppModes on _AppSession {
         name: 'voyage',
         scene: .voyage,
         label: 'Voyage',
-        hint: 'Cross three seas and build a deck that breaks all the rules.',
+        hint: 'Cross three seas, or sail until you lose, with a deck that breaks all the rules.',
         onOpen: () => _router.go(CorsairRoutes.voyage),
       ),
     if (_arenaCubit.state is! ArenaUnavailable)
