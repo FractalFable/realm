@@ -301,7 +301,12 @@ class _Reader(
       TableMoment(
         moment: moment,
         seat: seat,
-        card: card,
+        // Its name is said on it also if something happens to it later.
+        card:
+            card ??
+            (later.any((hit) => hit.card.instanceId == source?.instanceId)
+                ? _cardOf(after, source!.instanceId)
+                : null),
         by: by,
         from: effect.from,
         to: effect.to,
