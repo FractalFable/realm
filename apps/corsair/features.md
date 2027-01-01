@@ -2,7 +2,7 @@
 
 Everything Corsair can do for its players today. The date at the end of an entry is when it came (UTC). What changed in each version is in the patch notes of the app.
 
-Each pull request that adds or changes something for players also updates this list ([how](../CORSAIR.md#patch-notes--versions)). "Energy" stands for the word of the card pack.
+Each pull request that adds or changes something for players also updates this list ([how](../../docs/apps/CORSAIR.md#patch-notes--versions)). "Energy" and other words of the game stand for those of the card pack. The app shows the list to players, without this part and the last section.
 
 ## Easy to Miss
 
@@ -138,6 +138,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Back up and restore**: see Account and Backup (not offered from inside a match). (2026-12-28)
 - **Get the app for Windows**: downloads it, if your server offers it. (2026-12-31)
 - **Keyboard shortcuts**: the list of keys (not on phones). (2026-12-25)
+- **Everything you can do**: this list, with a search. (2027-01-01)
 - **Patch notes**: what is new, by version. (2027-01-01)
 
 ## Playing Alone

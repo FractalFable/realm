@@ -12,6 +12,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'app_window.dart';
+import 'features_page.dart';
 import 'patch_notes.dart';
 import 'updates/app_updates.dart';
 
@@ -191,6 +192,14 @@ class const _SettingsPage({
               onPressed: () =>
                   unawaited(showShortcutsHelpDialog(context, catalog: catalog)),
             ),
+          _Link(
+            id: 'corsair_settings_features',
+            title: 'Everything you can do',
+            subtitle: 'Also what is easy to miss, such as gestures',
+            icon: RealmIcons.star,
+            onPressed: () =>
+                unawaited(showFeaturesPage(context, words: catalog.words)),
+          ),
           if (AppPatchNotesScope.maybeOf(context) case final patchNotes?)
             _Link(
               id: 'corsair_settings_patch_notes',

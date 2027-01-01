@@ -60,7 +60,7 @@ MONEY_RE = re.compile(
 )
 PATCH_NOTES = "apps/corsair/patch_notes/"
 PATCH_NOTE_RE = re.compile(re.escape(PATCH_NOTES) + r"(\d{4}-\d\d-\d\d)_[a-z0-9_]+\.txt\Z")
-FEATURES = "docs/apps/corsair/features.md"
+FEATURES = "apps/corsair/features.md"
 # What can change the app that players have. The server counts, because they notice that, too.
 PLAYERS_RE = re.compile(r"(?:apps/corsair(?:_server)?|packages/corsair_\w+)/(?:lib|web|windows|macos|assets|sounds)/")
 CRITIC_RE = re.compile(r"PASS \((haiku|sonnet|opus), round (\d+)\) ([0-9a-f]{12})\Z")
