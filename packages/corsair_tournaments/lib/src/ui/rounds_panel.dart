@@ -15,6 +15,9 @@ class const RoundsPanel({
 
   /// Opens the table of a game to watch it, or `null` if none goes on.
   required final ValueChanged<String>? onWatch,
+
+  /// The decks of the players by their number, if everybody may know them.
+  final Map<int, String> decks = const {},
   super.key,
 }) extends StatefulWidget {
   @override
@@ -84,7 +87,12 @@ class _RoundsPanelState extends State<RoundsPanel> {
             ],
           ),
         if (shown == bracket)
-          BracketView(dto: dto, first: bracket, onWatch: widget.onWatch)
+          BracketView(
+            dto: dto,
+            first: bracket,
+            onWatch: widget.onWatch,
+            decks: widget.decks,
+          )
         else
           for (final (table, pairing) in rounds[shown].pairings.indexed)
             PairingRow(
@@ -93,6 +101,7 @@ class _RoundsPanelState extends State<RoundsPanel> {
               pairing: pairing,
               isBracket: false,
               onWatch: widget.onWatch,
+              decks: widget.decks,
             ),
         if (shown == rounds.length - 1 && left > 0 && dto.status == .running)
           Text(
@@ -112,6 +121,9 @@ class const PairingRow({
   /// Whether they play more than one game.
   required final bool isBracket,
   required final ValueChanged<String>? onWatch,
+
+  /// The decks of the players by their number, if everybody may know them.
+  final Map<int, String> decks = const {},
   super.key,
 }) extends StatelessWidget {
   bool get _isMine => dto.me != null && pairing.has(dto.me!);
@@ -147,12 +159,22 @@ class const PairingRow({
             spacing: 6,
             children: [
               Flexible(
-                child: Text(
-                  number == dto.me
-                      ? '${dto.nameOf(number)} (you)'
-                      : dto.nameOf(number),
-                  style: TextStyle(
-                    fontWeight: hasWon || !pairing.isOver ? .w700 : .w400,
+                child: Text.rich(
+                  TextSpan(
+                    text: nameInList(dto, number),
+                    style: TextStyle(
+                      fontWeight: hasWon || !pairing.isOver ? .w700 : .w400,
+                    ),
+                    children: [
+                      if (decks[number] case final deck?)
+                        TextSpan(
+                          text: ' · $deck',
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: .w400,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -217,6 +239,9 @@ class const BracketView({
   /// The index of its first round.
   required final int first,
   required final ValueChanged<String>? onWatch,
+
+  /// The decks of the players by their number, if everybody may know them.
+  final Map<int, String> decks = const {},
   super.key,
 }) extends StatelessWidget {
   @override
@@ -277,6 +302,7 @@ class const BracketView({
               pairing: round.pairings[table],
               isBracket: true,
               onWatch: onWatch,
+              decks: decks,
             ),
       ],
     );

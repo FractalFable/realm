@@ -26,6 +26,10 @@ class const MatchPair({
 
   /// How long the bots think at [BotDifficulty.planning].
   final PlanningEffort effort = const PlanningEffort(),
+
+  /// Whether it is only one match, as at the table: whoever [seed] names says
+  /// whether they go first. In its record, only who won means something.
+  final bool isSingle = false,
 }) {
   factory MatchPair.fromJson(Map<String, Object?> json) => MatchPair(
     deck: DeckList.fromJson((json['deck']! as Map).cast()),
@@ -40,6 +44,7 @@ class const MatchPair({
       guesses: json['guesses']! as int,
       moves: json['moves']! as int,
     ),
+    isSingle: json['isSingle']! as bool,
   );
 
   Map<String, Object?> toJson() => {
@@ -50,13 +55,14 @@ class const MatchPair({
     'opponentDifficulty': ?opponentDifficulty?.name,
     'guesses': effort.guesses,
     'moves': effort.moves,
+    'isSingle': isSingle,
   };
 
-  /// Plays both matches, with `null` after every move and the record of [deck]
+  /// Plays the matches, with `null` after every move and the record of [deck]
   /// at the end.
   Iterable<MatchupRecord?> steps(CardCatalog catalog) sync* {
     var record = const MatchupRecord();
-    for (final isFirst in const [true, false]) {
+    for (final isFirst in [true, if (!isSingle) false]) {
       for (final match in simulateMatchSteps(
         catalog,
         first: isFirst ? deck : opponent,
@@ -65,6 +71,7 @@ class const MatchPair({
         difficulty: isFirst ? difficulty : opponentDifficulty ?? difficulty,
         secondDifficulty: isFirst ? opponentDifficulty : difficulty,
         effort: effort,
+        choosesOrder: isSingle,
       )) {
         if (match == null) {
           yield null;
@@ -76,7 +83,7 @@ class const MatchPair({
     yield record;
   }
 
-  /// Plays both matches at once.
+  /// Plays them at once.
   MatchupRecord play(CardCatalog catalog) => steps(catalog).last!;
 }
 

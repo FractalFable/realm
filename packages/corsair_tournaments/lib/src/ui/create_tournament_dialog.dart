@@ -90,33 +90,13 @@ class _CreateTournamentDialogState extends State<_CreateTournamentDialog> {
               onSubmitted: (_) => _submit(),
             ),
           ),
-          Column(
-            crossAxisAlignment: .start,
-            spacing: 4,
-            children: [
-              Text('Bracket at the end', style: context.texts.label),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final (size, name, label) in [
-                    (null, 'usual', 'Usual'),
-                    (0, 'none', 'None'),
-                    for (final size in TournamentRules.bracketSizes)
-                      (size, '$size', 'Best $size'),
-                  ])
-                    Semantics(
-                      identifier: 'corsair_tournament_bracket_$name',
-                      child: RealmChip(
-                        key: ValueKey('corsair_tournament_bracket_$name'),
-                        selected: _bracketSize == size,
-                        onSelected: (_) => setState(() => _bracketSize = size),
-                        child: Text(label),
-                      ),
-                    ),
-                ],
-              ),
-              Text(_bracketText, style: context.texts.small),
-            ],
+          Choices(
+            title: 'Bracket at the end',
+            name: 'corsair_tournament_bracket',
+            choices: bracketChoices(),
+            chosen: _bracketSize,
+            onChosen: (size) => setState(() => _bracketSize = size),
+            text: _bracketText,
           ),
           Semantics(
             identifier: 'corsair_tournament_host_plays',
@@ -149,6 +129,55 @@ class _CreateTournamentDialogState extends State<_CreateTournamentDialog> {
         kind: RealmButton.new,
         onPressed: _submit,
       ),
+    ],
+  );
+}
+
+/// The sizes that a bracket can have with so many [players], as [Choices].
+List<(int?, String, String)> bracketChoices({int? players}) => [
+  (null, 'usual', 'Usual'),
+  (0, 'none', 'None'),
+  for (final size in TournamentRules.bracketSizes)
+    if (players == null || size <= players) (size, '$size', 'Best $size'),
+];
+
+/// One of several [choices] for a new tournament, each with its value, its name
+/// for tests, and its label.
+class const Choices<T>({
+  required final String title,
+
+  /// What the names of the [choices] begin with.
+  required final String name,
+  required final List<(T, String, String)> choices,
+  required final T chosen,
+  required final ValueChanged<T> onChosen,
+
+  /// What the one that is [chosen] means.
+  final String? text,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: .start,
+    spacing: 4,
+    children: [
+      Text(title, style: context.texts.label),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final (value, key, label) in choices)
+            named(
+              '${name}_$key',
+              (key) => RealmChip(
+                key: key,
+                selected: value == chosen,
+                onSelected: (_) => onChosen(value),
+                child: Text(label),
+              ),
+            ),
+        ],
+      ),
+      if (text case final text?) Text(text, style: context.texts.small),
     ],
   );
 }

@@ -121,69 +121,22 @@ class _TournamentScreenState extends State<TournamentScreen> {
               )
             : const Center(child: RealmSpinner());
       }
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide =
-              constraints.maxWidth >=
-              MediaQuery.textScalerOf(context).scale(900);
-          return SingleChildScrollView(
-            padding: const .all(16),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1400),
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  spacing: 16,
-                  children: [
-                    _header(context, seen.tournament),
-                    if (state.problem case final problem?) ProblemTag(problem),
-                    ..._body(context, state, seen, isWide: isWide),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+      final dto = seen.tournament;
+      return TournamentPageLayout(
+        builder: ({required isWide}) => [
+          TournamentHeader(
+            title: dto.name,
+            text:
+                '${counted(dto.players.length, 'player')} · hosted by '
+                '${dto.hostHandle}',
+            status: dto.status,
+            onBack: widget.onBack,
+          ),
+          if (state.problem case final problem?) ProblemTag(problem),
+          ..._body(context, state, seen, isWide: isWide),
+        ],
       );
     },
-  );
-
-  Widget _header(BuildContext context, TournamentDto dto) => Row(
-    crossAxisAlignment: .start,
-    spacing: 4,
-    children: [
-      RealmIconButton(
-        key: const ValueKey('corsair_tournament_back'),
-        tooltip: 'All tournaments',
-        onPressed: widget.onBack,
-        icon: const Icon(RealmIcons.arrowLeft),
-      ),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: .start,
-          spacing: 6,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(dto.name, style: context.texts.title),
-            ),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              crossAxisAlignment: .center,
-              children: [
-                Text(
-                  '${counted(dto.players.length, 'player')} · hosted by '
-                  '${dto.hostHandle}',
-                  style: context.texts.small,
-                ),
-                StatusTag(status: dto.status),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ],
   );
 
   List<Widget> _body(
@@ -208,7 +161,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
               'started it for a week.',
               style: context.texts.body,
             );
-      return [_beside(isWide: isWide, signUp, players)];
+      return [SideBySide(isWide: isWide, signUp, players)];
     }
     return [
       if (dto.status == .running && dto.isPlaying)
@@ -217,12 +170,9 @@ class _TournamentScreenState extends State<TournamentScreen> {
           isBusy: state.isBusy,
           onOpenMatch: widget.onOpenMatch,
         ),
-      if (dto.status == .finished) _winner(context, dto, tournament),
-      _beside(
-        // A bracket with several rounds takes the whole width.
-        isWide:
-            isWide &&
-            !(tournament.seeds.length > 2 && tournament.rounds.last.isBracket),
+      if (dto.status == .finished) WinnerCard(dto: dto),
+      SideBySide(
+        isWide: isWide && !hasLargeBracket(tournament),
         RoundsPanel(
           key: const ValueKey('corsair_tournament_rounds'),
           dto: dto,
@@ -259,21 +209,6 @@ class _TournamentScreenState extends State<TournamentScreen> {
         ),
     ];
   }
-
-  Widget _beside(Widget first, Widget second, {required bool isWide}) => isWide
-      ? Row(
-          crossAxisAlignment: .start,
-          spacing: 16,
-          children: [
-            Expanded(child: first),
-            Expanded(child: second),
-          ],
-        )
-      : Column(
-          crossAxisAlignment: .stretch,
-          spacing: 16,
-          children: [first, second],
-        );
 
   Widget _signUp(
     BuildContext context,
@@ -346,46 +281,6 @@ class _TournamentScreenState extends State<TournamentScreen> {
             style: context.texts.small,
           ),
       ],
-    );
-  }
-
-  Widget _winner(
-    BuildContext context,
-    TournamentDto dto,
-    Tournament tournament,
-  ) {
-    final ranking = TournamentRules.ranking(tournament);
-    final place = switch (dto.me) {
-      final me? => ranking.indexOf(me) + 1,
-      null => 0,
-    };
-    return RealmCard(
-      key: const ValueKey('corsair_tournament_winner'),
-      padding: const .all(16),
-      child: Row(
-        spacing: 16,
-        children: [
-          Icon(RealmIcons.trophy, size: 40, color: context.colors.rare),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(
-                  place == 1
-                      ? 'You won the tournament!'
-                      : '${dto.nameOf(ranking.first)} won the tournament',
-                  style: context.texts.title,
-                ),
-                if (place > 1)
-                  Text(
-                    'You are number $place of ${ranking.length}.',
-                    style: context.texts.body,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -14,6 +14,9 @@ class const StandingsPanel({
 
   /// Takes out a player, or `null` if whoever looks cannot.
   required final ValueChanged<int>? onRemove,
+
+  /// The decks of the players by their number, if everybody may know them.
+  final Map<int, String> decks = const {},
   super.key,
 }) extends StatelessWidget {
   static String _percent(double rate) => '${(rate * 100).toStringAsFixed(1)}%';
@@ -84,9 +87,11 @@ class const StandingsPanel({
               crossAxisAlignment: .start,
               children: [
                 Text(
-                  isMe ? '$name (you)' : name,
+                  nameInList(dto, number),
                   style: const TextStyle(fontWeight: .w700),
                 ),
+                if (decks[number] case final deck?)
+                  Text(deck, style: const TextStyle(fontSize: 14.5)),
                 Text(
                   [record, if (isWide) rates].join(' · '),
                   style: const TextStyle(fontSize: 14.5),

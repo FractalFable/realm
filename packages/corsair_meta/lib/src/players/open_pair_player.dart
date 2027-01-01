@@ -10,12 +10,13 @@ import 'play_pairs.dart';
 const _maxWorkers = 24;
 
 /// Something that plays many matches with the cards of [catalog] as fast as
-/// this device can: on all cores but one, which the app itself needs.
-PairPlayer openPairPlayer(CardCatalog catalog) {
+/// this device can: on all cores but one, which the app itself needs, or on up
+/// to [most].
+PairPlayer openPairPlayer(CardCatalog catalog, {int most = _maxWorkers}) {
   // One text for all of them.
   final cards = [jsonEncode(catalog)];
   return PooledPairPlayer(catalog, [
-    for (var i = 0; i < (processorCount - 1).clamp(1, _maxWorkers); i++)
+    for (var i = 0; i < (processorCount - 1).clamp(1, most); i++)
       _BackgroundWorker(cards),
   ]);
 }
