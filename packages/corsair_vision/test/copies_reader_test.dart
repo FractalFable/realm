@@ -36,17 +36,22 @@ void main() {
         ..fill(20 + i * 240 + 130, 260, 60, 60, 0x101010)
         ..write('$count', 20 + i * 240 + 146, 270, 38, color: 0xFFFFFF);
     }
-    List<int?> read({required bool isCard, required int deckSize}) => [
-      for (final digit in CopiesReader(page.raster).read(
-        [for (var i = 0; i < 4; i++) Area(20 + i * 240, 60, 200, 280)],
-        most: 4,
-        printed: [for (var i = 0; i < 4; i++) const {}],
-        areCards: [true, true, true, isCard],
-        deckSize: deckSize,
-      ))
-        digit?.copies,
-    ];
-    expect(read(isCard: false, deckSize: 8), [4, 3, 1, null]);
-    expect(read(isCard: true, deckSize: 8), [4, 3, 1, null]);
+    // Only a whole deck makes this one sure, because a part of it is missing.
+    page.fill(404, 272, 8, 10, 0x101010);
+    List<({int copies, bool isSure})?> read({required bool isCard}) =>
+        CopiesReader(page.raster).read(
+          [for (var i = 0; i < 4; i++) Area(20 + i * 240, 60, 200, 280)],
+          most: 4,
+          printed: [for (var i = 0; i < 4; i++) const {}],
+          areCards: [true, true, true, isCard],
+          deckSize: 8,
+        );
+    expect(read(isCard: false), [
+      (copies: 4, isSure: true),
+      (copies: 3, isSure: true),
+      (copies: 1, isSure: true),
+      null,
+    ]);
+    expect(read(isCard: true)[1], (copies: 3, isSure: false));
   });
 }

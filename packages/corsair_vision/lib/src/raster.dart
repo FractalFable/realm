@@ -15,11 +15,16 @@ class const Area(
   double get bottom => top + height;
 
   /// How much of the smaller one of both the two share, from 0 to 1.
-  double sharedWith(Area other) {
+  double sharedWith(Area other) =>
+      _common(other) / math.min(width * height, other.width * other.height);
+
+  /// How much of this one [other] covers, from 0 to 1.
+  double coveredBy(Area other) => _common(other) / (width * height);
+
+  double _common(Area other) {
     final across = math.min(right, other.right) - math.max(left, other.left);
     final down = math.min(bottom, other.bottom) - math.max(top, other.top);
-    if (across <= 0 || down <= 0) return 0;
-    return across * down / math.min(width * height, other.width * other.height);
+    return across <= 0 || down <= 0 ? 0 : across * down;
   }
 
   /// This area in a picture that is [factor] times as large.

@@ -201,10 +201,10 @@ void main() {
     }
   });
 
-  test('keeps an unclear card that touches a QR code', () {
+  test('keeps an unclear card with a small QR code on it', () {
     final page = numbered([4, 3, 1, 2, 4, 3])
-      ..put(codePicture(3), 1655, 60)
-      ..put(cardPicture(70).times(2), 1460, 60);
+      ..put(cardPicture(70).times(2), 1460, 60)
+      ..put(codePicture(3), 1510, 130);
     final found = read(page, deckSize: 50);
     expect(found, hasLength(7));
     expect(found.where((card) => !card.isCardSure), hasLength(1));

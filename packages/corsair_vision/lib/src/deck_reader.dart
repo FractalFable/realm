@@ -150,7 +150,7 @@ class DeckReader({
     final codes = CodeFinder(picture).find();
     bool isNoCard(FoundCard card) => isClear(card.looksLike)
         ? card.looksLike.first.cardId == energyPrint
-        : codes.any((code) => code.sharedWith(card.area) > 0.3);
+        : codes.any((code) => card.area.coveredBy(code) > 0.4);
     final found = [
       for (final (:area, :looksLike) in CardFinder(prints).find(picture))
         if (!isNoCard((area: area, looksLike: looksLike)))
