@@ -6,7 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 import 'tournament_parts.dart';
 
 /// How everybody stands, the best one first.
-// realm-allow-unused: the pages come in the next PR.
 class const StandingsPanel({
   required final TournamentDto dto,
 

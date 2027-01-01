@@ -64,7 +64,6 @@ class TournamentsCubit extends Cubit<TournamentsState> {
 
   /// The tournament to which the match with [matchId] belongs, as far as this
   /// has heard of it.
-  // realm-allow-unused: the pages come in the next PRs.
   String? tournamentOf(String matchId) => _matches[matchId] ?? _others[matchId];
 
   /// Whether the player is in a tournament that goes on. Then the app stays
@@ -86,7 +85,6 @@ class TournamentsCubit extends Cubit<TournamentsState> {
   }
 
   /// Says that a page that called [watch] is gone.
-  // realm-allow-unused: the pages come in the next PRs.
   void unwatch([String? id]) {
     _watchers--;
     if (id != null && _shownId == id) {

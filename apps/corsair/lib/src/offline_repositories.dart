@@ -13,12 +13,14 @@ import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:flutter/foundation.dart';
 import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_protocol/realm_protocol.dart';
 
 import 'mode_match.dart';
+import 'tournament_pages.dart';
 
 /// Default neutral white-label branding used when no runtime branding override
 /// is supplied.
@@ -75,6 +77,7 @@ final class CorsairDependencies {
     this.openBot,
     this.resultRepository,
     this.onlineArenaRepository,
+    this.tournamentRepository,
     this.storage,
     this.cardPictures,
     this.cardPrints,
@@ -94,6 +97,7 @@ final class CorsairDependencies {
     CardListRepository? cardListRepository,
     ResultRepository? resultRepository,
     OnlineArenaRepository? onlineArenaRepository,
+    TournamentRepository? tournamentRepository,
     MatchSessionRepository? matchRepository,
     MatchReplayRepository? matchReplays,
     SharedMatchRepository? sharedMatches,
@@ -123,6 +127,7 @@ final class CorsairDependencies {
       cardListRepository: cardListRepository ?? FakeCardListRepository(),
       resultRepository: resultRepository,
       onlineArenaRepository: onlineArenaRepository,
+      tournamentRepository: tournamentRepository,
       matchRepository: fakeMatch,
       matchReplays: matchReplays,
       sharedMatches: sharedMatches,
@@ -220,6 +225,12 @@ final class CorsairDependencies {
         isSignedIn: () => sessionStatus.isSignedIn,
         isServerGone: () => sessionStatus.isServerGone,
       ),
+      tournamentRepository: ApiTournamentRepository(
+        api,
+        isSignedIn: () => sessionStatus.isSignedIn,
+        isServerGone: () => sessionStatus.isServerGone,
+        changes: () => tournamentChanges(lobbyRepository),
+      ),
       matchRepository: matchRepository,
       matchReplays: ApiMatchReplayRepository(api),
       sharedMatches: ApiSharedMatchRepository(
@@ -271,6 +282,9 @@ final class CorsairDependencies {
 
   /// The runs in the arena against people, or `null` without a server.
   final OnlineArenaRepository? onlineArenaRepository;
+
+  /// The tournaments between people, or `null` without a server.
+  final TournamentRepository? tournamentRepository;
 
   /// Optional WebSocket transport for authoritative online matches.
   final MatchSessionRepository? matchRepository;

@@ -13,7 +13,6 @@ import 'tournament_parts.dart';
 
 /// What the player has to do now in the tournament that they [seen]: get ready
 /// for the next game, go to the table, or wait.
-// realm-allow-unused: the pages come in the next PR.
 class const MyGamePanel({
   required final SeenTournament seen,
   required final bool isBusy,
