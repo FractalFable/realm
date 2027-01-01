@@ -83,6 +83,13 @@ class _TableEffectsState extends State<TableEffects> {
   /// Cards that are still on their way to where they already are.
   Set<TablePlace> _arriving = const {};
 
+  /// Those of [_arriving] that are about to land, so that their hand has made
+  /// room for them.
+  Set<TablePlace> _landing = const {};
+
+  /// How long before a card lands its hand makes room for it.
+  static const _roomTime = Duration(milliseconds: 200);
+
   /// Cards that the table does not show yet in the pile to which they go, or
   /// still in the one that they leave.
   List<_PileCard> _onTheirWay = const [];
@@ -642,6 +649,7 @@ class _TableEffectsState extends State<TableEffects> {
             continue;
           }
           shown.add(to);
+          final isToHand = _isInHand(to);
           final isOfTurn =
               times != null && effect.isDrawn && seat == turn!.seat;
           final leaves = effect.isDrawn
@@ -659,6 +667,7 @@ class _TableEffectsState extends State<TableEffects> {
             isMine: seat == widget.active.bottomSeat,
             from: start,
             to: end,
+            toNow: isToHand ? () => _rectOf(to) : null,
             boards: boards,
             delay: leaves,
             isThrown: isThrown && from == TablePlace.life(seat),
@@ -673,6 +682,11 @@ class _TableEffectsState extends State<TableEffects> {
           _running.add(flight);
           _showsPileCards(effect, flight);
           if (isOfTurn) _startKeys.add(flight.key!);
+          if (isToHand) {
+            final room = _roomFor(to, leaves + flight.duration);
+            _running.add(room);
+            if (isOfTurn) _startKeys.add(room.key!);
+          }
           if (effect.isDrawn) {
             draws[seat] = leaves + const Duration(milliseconds: 90);
           } else if (isCause(effect)) {
@@ -890,6 +904,26 @@ class _TableEffectsState extends State<TableEffects> {
         : null;
   }
 
+  /// Whether [place] is that of a card in a hand that can be seen.
+  bool _isInHand(TablePlace place) => PlayerSeat.values.any(
+    (seat) =>
+        widget.active.projectedState
+            .boardOf(seat)
+            .visibleHand
+            ?.any((card) => TablePlace.card(card.instanceId) == place) ??
+        false,
+  );
+
+  /// Lets the hand make room at [place] shortly before its card [lands].
+  Widget _roomFor(TablePlace place, Duration lands) => _Cue(
+    key: UniqueKey(),
+    delay: lands > _roomTime * 2 ? lands - _roomTime : lands * 0.5,
+    onDone: (cue) {
+      if (_arriving.contains(place)) _landing = {..._landing, place};
+      _onDone(cue);
+    },
+  );
+
   bool _isFlyingTo(TablePlace place) => _running.any(
     (widget) =>
         widget is _Flight && widget.move.to == place ||
@@ -920,12 +954,14 @@ class _TableEffectsState extends State<TableEffects> {
   Widget build(BuildContext context) {
     _keepPileCards();
     _keepOldNumbers();
+    _landing = _landing.intersection(_arriving);
     return Stack(
       fit: .expand,
       children: [
         _EffectScope(
           table: this,
           arriving: _held.isEmpty ? _arriving : {..._arriving, ..._held},
+          withoutRoom: _arriving.difference(_landing),
           onTheirWay: _onTheirWay,
           oldNumbers: _oldNumbers,
           start: _turnStart,
@@ -1006,6 +1042,9 @@ class const ClickThrough({required final Widget child, super.key})
 class const _EffectScope({
   required final _TableEffectsState table,
   required final Set<TablePlace> arriving,
+
+  /// Those of [arriving] for which their hand has no room yet.
+  required final Set<TablePlace> withoutRoom,
   required final List<_PileCard> onTheirWay,
   required final List<_OldNumbers> oldNumbers,
   required final _TurnStart? start,
@@ -1020,10 +1059,22 @@ class const _EffectScope({
   @override
   bool updateShouldNotify(_EffectScope oldWidget) =>
       !setEquals(arriving, oldWidget.arriving) ||
+      !setEquals(withoutRoom, oldWidget.withoutRoom) ||
       !listEquals(onTheirWay, oldWidget.onTheirWay) ||
       !listEquals(oldNumbers, oldWidget.oldNumbers) ||
       start != oldWidget.start ||
       startStep != oldWidget.startStep;
+}
+
+/// Those of the cards [ids] of a hand that are still on their way to it, so that
+/// it makes no room for them yet.
+Set<String> comingToHand(BuildContext context, Iterable<String> ids) {
+  final scope = context.dependOnInheritedWidgetOfExactType<_EffectScope>();
+  return {
+    if (scope != null)
+      for (final id in ids)
+        if (scope.withoutRoom.contains(TablePlace.card(id))) id,
+  };
 }
 
 /// Tells [TableEffects] where [place] is. While a card is on its way there,
@@ -1061,6 +1112,20 @@ class _EffectAnchorState extends State<EffectAnchor> {
     if (table == _table) return;
     _leave(widget.place);
     _table = table?.._anchors[widget.place] = this;
+  }
+
+  // What flies asks for the place while the table is built, and must not find
+  // one that has just gone.
+  @override
+  void deactivate() {
+    _leave(widget.place);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _table?._anchors[widget.place] = this;
   }
 
   @override

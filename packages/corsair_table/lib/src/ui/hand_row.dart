@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'table_effects.dart';
+
 /// Where the cards of a hand lie, so that all of them fit: side by side while
 /// there is room, and then on top of each other. The one that is open is seen
 /// whole, and the others move closer together for it.
@@ -65,7 +67,7 @@ class const HandLayout({
 
 /// The cards of a hand in one row that never leaves the screen. The card below
 /// the mouse pointer opens, and so does the one below a finger that slides along
-/// the row.
+/// the row. One that still flies to the hand gets room only when it lands.
 class const HandRow({
   /// The cards from left to right.
   required final List<String> ids,
@@ -115,8 +117,8 @@ class _HandRowState extends State<HandRow> {
   String? get _open =>
       widget.isCarrying ? widget.open : _slidTo ?? _pointedAt ?? widget.open;
 
-  void _slide(HandLayout layout, double x) {
-    final id = widget.ids[layout.cardAt(x)];
+  void _slide(HandLayout layout, List<String> ids, double x) {
+    final id = ids[layout.cardAt(x)];
     if (id == _slidTo) return;
     setState(() => _slidTo = id);
     widget.onSlide(id);
@@ -128,33 +130,57 @@ class _HandRowState extends State<HandRow> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final ids = widget.ids;
-      final open = _open;
-      final at = open == null ? -1 : ids.indexOf(open);
-      final layout = HandLayout(
+  Widget build(BuildContext context) {
+    final coming = comingToHand(context, widget.ids);
+    return LayoutBuilder(builder: (context, box) => _row(context, box, coming));
+  }
+
+  Widget _row(BuildContext context, BoxConstraints box, Set<String> coming) {
+    final ids = [
+      for (final id in widget.ids)
+        if (!coming.contains(id)) id,
+    ];
+    final open = _open;
+    final at = open == null ? -1 : ids.indexOf(open);
+    final layout = HandLayout(
+      room: box.maxWidth,
+      cardWidth: widget.cardWidth,
+      count: ids.length,
+      open: at < 0 ? null : at,
+    );
+    final lefts = layout.lefts;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
+    /// Where the card [id] would lie if it were the next to land.
+    double landsAt(String id) {
+      final then = [
+        for (final other in widget.ids)
+          if (other == id || !coming.contains(other)) other,
+      ];
+      return HandLayout(
         room: box.maxWidth,
         cardWidth: widget.cardWidth,
-        count: ids.length,
-        open: at < 0 ? null : at,
-      );
-      final lefts = layout.lefts;
-      final duration = MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180);
-      Widget place(int i) {
-        final id = ids[i];
-        return AnimatedPositioned(
-          key: ValueKey('hand_place_$id'),
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          left: lefts[i],
-          width: widget.cardWidth,
-          top: 0,
-          bottom: 0,
-          // As high as the row, or a card that rises would leave the pointer
-          // at its lower edge, and fall, and rise again.
+        count: then.length,
+        open: at < 0 ? null : then.indexOf(open!),
+      ).lefts[then.indexOf(id)];
+    }
+
+    Widget place(String id, double left) {
+      final isComing = coming.contains(id);
+      return AnimatedPositioned(
+        key: ValueKey('hand_place_$id'),
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        left: left,
+        width: widget.cardWidth,
+        top: 0,
+        bottom: 0,
+        // As high as the row, or a card that rises would leave the pointer
+        // at its lower edge, and fall, and rise again.
+        child: IgnorePointer(
+          ignoring: isComing,
           child: MouseRegion(
             onEnter: (event) {
               if (event.kind == .mouse) setState(() => _pointedAt = id);
@@ -170,50 +196,52 @@ class _HandRowState extends State<HandRow> {
                   curve: Curves.easeOutCubic,
                   left: 0,
                   // Up to the line around the table, and not over a card there.
-                  top: i == at || widget.isUp(id) ? -4 : 6,
+                  top: id == open || widget.isUp(id) ? -4 : 6,
                   child: widget.cardBuilder(id),
                 ),
               ],
             ),
           ),
-        );
-      }
-
-      return RawGestureDetector(
-        excludeFromSemantics: true,
-        gestures: {
-          // A mouse needs no slide, and drags a card in all directions.
-          if (layout.isSqueezed)
-            HorizontalDragGestureRecognizer:
-                GestureRecognizerFactoryWithHandlers<
-                  HorizontalDragGestureRecognizer
-                >(
-                  () => HorizontalDragGestureRecognizer(
-                    supportedDevices: const {.touch, .stylus, .invertedStylus},
-                  ),
-                  (recognizer) => recognizer
-                    ..onStart = (details) {
-                      _isSliding = true;
-                      _slide(layout, details.localPosition.dx);
-                    }
-                    ..onUpdate = (details) {
-                      _slide(layout, details.localPosition.dx);
-                    }
-                    ..onEnd = ((_) => _endSlide())
-                    ..onCancel = _endSlide,
-                ),
-        },
-        child: Stack(
-          clipBehavior: .none,
-          children: [
-            for (var i = 0; i < ids.length; i++)
-              if (i != at && ids[i] != widget.front) place(i),
-            if (at >= 0 && open != widget.front) place(at),
-            if (widget.front case final front? when ids.contains(front))
-              place(ids.indexOf(front)),
-          ],
         ),
       );
-    },
-  );
+    }
+
+    return RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {
+        // A mouse needs no slide, and drags a card in all directions.
+        if (layout.isSqueezed)
+          HorizontalDragGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<
+                HorizontalDragGestureRecognizer
+              >(
+                () => HorizontalDragGestureRecognizer(
+                  supportedDevices: const {.touch, .stylus, .invertedStylus},
+                ),
+                (recognizer) => recognizer
+                  ..onStart = (details) {
+                    _isSliding = true;
+                    _slide(layout, ids, details.localPosition.dx);
+                  }
+                  ..onUpdate = (details) {
+                    _slide(layout, ids, details.localPosition.dx);
+                  }
+                  ..onEnd = ((_) => _endSlide())
+                  ..onCancel = _endSlide,
+              ),
+      },
+      child: Stack(
+        clipBehavior: .none,
+        children: [
+          for (final id in widget.ids)
+            if (coming.contains(id)) place(id, landsAt(id)),
+          for (final (i, id) in ids.indexed)
+            if (i != at && id != widget.front) place(id, lefts[i]),
+          if (at >= 0 && open != widget.front) place(open!, lefts[at]),
+          if (widget.front case final front? when ids.contains(front))
+            place(front, lefts[ids.indexOf(front)]),
+        ],
+      ),
+    );
+  }
 }

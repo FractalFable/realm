@@ -1,0 +1,1 @@
+Better: Your hand makes room for a new card only when it lands there, and no longer leaves empty places while the card is still on its way.

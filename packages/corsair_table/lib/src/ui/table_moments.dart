@@ -80,7 +80,14 @@ extension on _TableEffectsState {
     }
     starts
       ..forEach(_cutShort)
-      ..forEach((start) => _running.add(start.widget));
+      ..forEach((start) {
+        final MomentShow(:delay, :arrivals) = start.widget;
+        _running.addAll([
+          start.widget,
+          for (final place in arrivals)
+            if (_isInHand(place)) _roomFor(place, delay + start.duration),
+        ]);
+      });
     return (shows: shows, leads: leads, named: named, ends: last);
   }
 
@@ -357,7 +364,11 @@ extension on _TableEffectsState {
         delay: delay,
         waits: waits,
         holds: holds,
-        arrivals: {if (kind == .play) ?to},
+        arrivals: {
+          if (kind == .play) ?to,
+          for (final (:hit, after: _, before: _, at: _, to: _) in targets)
+            if (hit.goesTo case final to? when _isInHand(to)) to,
+        },
         shake: _shake,
         onReady: () {
           _hasBegun(key);
