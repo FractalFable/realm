@@ -48,6 +48,7 @@ enum MoveKind {
     ResolveLifeTriggerAction() ||
     SelectTargetsAction() ||
     SelectRevealedCardAction() ||
+    SelectRevealedCardsAction() ||
     ConfirmAbilityAction() ||
     ChooseOptionAction() ||
     ArrangeCardsAction() => .choice,

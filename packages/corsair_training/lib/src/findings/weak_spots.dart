@@ -1,5 +1,3 @@
-// realm-allow-unused-file: the page with the weak spots uses it, in the next PR.
-
 import 'dart:math' as math;
 
 import 'package:corsair_core/corsair_core.dart';
