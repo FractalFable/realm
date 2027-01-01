@@ -41,6 +41,7 @@ export 'src/ui/card_preview.dart'
         TextWithCards;
 export 'src/ui/card_tile.dart';
 export 'src/ui/game_table_screen.dart';
+export 'src/ui/label_marks.dart' show cardKeywordLabel, cardKeywordMeaning;
 export 'src/ui/log_text.dart' show LogCards;
 export 'src/ui/played_matches_dialog.dart';
 export 'src/ui/report_problem_dialog.dart';

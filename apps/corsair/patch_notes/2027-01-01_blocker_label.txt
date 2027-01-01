@@ -1,0 +1,1 @@
+Better: Each Character in play that has Blocker now says "Blocker" on a label, not only with the shield. "+Blocker" still means that it got it from an effect or an upgrade.
