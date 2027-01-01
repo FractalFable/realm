@@ -23,8 +23,15 @@ class const PlanningEffort({
 
   /// Different moves that it compares.
   final int moves = 8,
+
+  /// How much the table after the next player's turn counts, from 0 to 1. The
+  /// rest is the table before that turn. Above 0, a decision takes two to three
+  /// times as long.
+  final double answer = 0,
 }) {
-  this : assert(guesses > 0 && moves > 0, 'It needs something to compare.');
+  this
+    : assert(guesses > 0 && moves > 0, 'It needs something to compare.'),
+      assert(answer >= 0 && answer <= 1, 'It is a share.');
 }
 
 /// What a [PlanningBot] thinks that things on the table are worth, in steps on
@@ -411,8 +418,9 @@ enum PositionFeature {
 /// A network that is ready to look at a table.
 typedef _Sense = ({NetworkInput input, NetworkRun run});
 
-/// A bot that plays every move that it thinks about to the end of the turn,
-/// several times, and takes the one that ends best.
+/// A bot that plays every move that it thinks about to the end of the turn, or
+/// of the next one as well ([PlanningEffort.answer]), several times, and takes
+/// the one that ends best.
 ///
 /// It looks at nothing that a player at the table would not see: the cards in
 /// the opponent's hand, in the decks, and in Life are guessed anew each time.
@@ -1127,6 +1135,25 @@ class PlanningBot {
     required int turn,
     required PlayerSeat mover,
   }) {
+    final state = _playTurn(start, turn: turn, mover: mover);
+    final value = _valueOf(state, seat);
+    if (effort.answer == 0 || state.isGameOver) {
+      return value;
+    }
+    final answered = _playTurn(
+      state,
+      turn: state.turnNumber,
+      mover: state.activePlayer,
+    );
+    return value + effort.answer * (_valueOf(answered, seat) - value);
+  }
+
+  /// The rest of the turn [turn] of [mover].
+  GameState _playTurn(
+    GameState start, {
+    required int turn,
+    required PlayerSeat mover,
+  }) {
     var state = start;
     for (
       var i = 0;
@@ -1149,7 +1176,7 @@ class PlanningBot {
       }
       state = next;
     }
-    return _valueOf(state, seat);
+    return state;
   }
 
   double _valueOf(GameState state, PlayerSeat seat) {

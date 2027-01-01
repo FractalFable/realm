@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:corsair_core/corsair_core.dart';
 import 'package:test/test.dart';
 
@@ -129,6 +131,33 @@ void main() {
           .valueOrNull!;
     }
     expect(next.winner, seat);
+  });
+
+  test("the other player's next turn counts as much as it is told", () {
+    final state = statesOf(
+      2,
+    ).lastWhere((state) => state.pendingPrompt == null && state.battle == null);
+    final seat = state.activePlayer;
+    // Too many attacks to survive, and too much Life to win before them.
+    final own = state.boardOf(seat);
+    final other = state.boardOf(seat.opponent);
+    final lost = state
+        .withBoard(
+          seat,
+          own.copyWith(life: const [], hand: const [], characters: const []),
+        )
+        .withBoard(
+          seat.opponent,
+          other.copyWith(life: [...other.life, ...other.deck.take(5)]),
+        );
+    double chance(double answer) => PlanningBot(
+      catalog,
+      effort: PlanningEffort(answer: answer),
+    ).decide(lost, seat).chances.reduce(math.max);
+    final now = chance(0);
+    expect(now, greaterThan(0));
+    expect(chance(1), 0);
+    expect(chance(.25), closeTo(.75 * now, .1));
   });
 
   group('weights', () {
