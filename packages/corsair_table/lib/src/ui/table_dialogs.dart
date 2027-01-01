@@ -143,6 +143,12 @@ Future<void> showCardInspectorDialog(
                       const RealmTag(child: Text('Rested')),
                   ],
                 ),
+                if (definition.attributes.isNotEmpty)
+                  AttributeNames(
+                    definition.attributes,
+                    key: const ValueKey('corsair_inspector_attributes'),
+                    style: texts.name,
+                  ),
                 if (definition.traits.isNotEmpty)
                   Text(
                     'Traits: ${definition.traits.join(' / ')}',

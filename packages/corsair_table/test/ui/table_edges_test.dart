@@ -1,3 +1,4 @@
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -403,6 +404,16 @@ void main() {
                 .definition,
             definition,
           );
+          // The plate of the power covers the printed ones.
+          for (final attribute in definition.attributes) {
+            expect(
+              find.descendant(
+                of: _key('corsair_card_preview'),
+                matching: find.text(cardAttributeLabel(attribute)),
+              ),
+              findsOneWidget,
+            );
+          }
           await mouse.removePointer();
           await tester.pumpAndSettle();
 

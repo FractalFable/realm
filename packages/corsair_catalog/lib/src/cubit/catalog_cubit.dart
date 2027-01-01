@@ -84,6 +84,13 @@ class CatalogCubit extends Cubit<CatalogState> {
     }
   }
 
+  /// Updates the active card [attribute] filter (`null` clears it).
+  void setAttributeFilter(CardAttribute? attribute) {
+    if (state case final CatalogReady ready) {
+      emit(_copyWithFilters(ready, selectedAttribute: () => attribute));
+    }
+  }
+
   /// Updates the active card [trait] filter (`null` clears it).
   void setTraitFilter(String? trait) {
     if (state case final CatalogReady ready) {
@@ -156,6 +163,7 @@ class CatalogCubit extends Cubit<CatalogState> {
     int? Function()? selectedCost,
     String? Function()? selectedPackId,
     CardKeyword? Function()? selectedKeyword,
+    CardAttribute? Function()? selectedAttribute,
     String? Function()? selectedTrait,
     String? Function()? importError,
   }) => _buildReady(
@@ -172,6 +180,9 @@ class CatalogCubit extends Cubit<CatalogState> {
     selectedKeyword: selectedKeyword != null
         ? selectedKeyword()
         : ready.selectedKeyword,
+    selectedAttribute: selectedAttribute != null
+        ? selectedAttribute()
+        : ready.selectedAttribute,
     selectedTrait: selectedTrait != null
         ? selectedTrait()
         : ready.selectedTrait,
@@ -186,6 +197,7 @@ class CatalogCubit extends Cubit<CatalogState> {
     int? selectedCost,
     String? selectedPackId,
     CardKeyword? selectedKeyword,
+    CardAttribute? selectedAttribute,
     String? selectedTrait,
     String? importError,
   }) {
@@ -201,6 +213,8 @@ class CatalogCubit extends Cubit<CatalogState> {
                 catalog.packIdFor(card.id) == selectedPackId) &&
             (selectedKeyword == null ||
                 card.keywords.contains(selectedKeyword)) &&
+            (selectedAttribute == null ||
+                card.attributes.contains(selectedAttribute)) &&
             (normalizedTrait == null ||
                 normalizedTrait.isEmpty ||
                 card.traits.any(
@@ -216,6 +230,7 @@ class CatalogCubit extends Cubit<CatalogState> {
       selectedCost: selectedCost,
       selectedPackId: selectedPackId,
       selectedKeyword: selectedKeyword,
+      selectedAttribute: selectedAttribute,
       selectedTrait: selectedTrait,
       filteredCards: filtered,
       importError: importError,

@@ -32,6 +32,12 @@ List<_ActiveFilter> _activeFilters(
       label: catalog.words.keyword(keyword),
       onRemove: () => cubit.setKeywordFilter(null),
     ),
+  if (state.attributeFilter case final attribute?)
+    (
+      name: 'attribute',
+      label: cardAttributeLabel(attribute),
+      onRemove: () => cubit.setAttributeFilter(null),
+    ),
 ];
 
 /// Opens the filters of the card pool, and says how many are on.
@@ -124,6 +130,7 @@ class _FilterSheet extends StatelessWidget {
         }
         final active = _activeFilters(state, cubit, catalog);
         final keywords = state.availableKeywords(catalog);
+        final attributes = state.availableAttributes(catalog);
         final shown = state.filteredPool(catalog).length;
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
@@ -183,6 +190,21 @@ class _FilterSheet extends StatelessWidget {
                               ),
                           },
                           onSelected: cubit.setKeywordFilter,
+                        ),
+                      if (attributes.isNotEmpty)
+                        _FilterGroup(
+                          title: 'Attribute',
+                          name: 'attribute',
+                          allLabel: 'All Attributes',
+                          selected: state.attributeFilter,
+                          options: {
+                            for (final attribute in attributes)
+                              attribute: (
+                                attribute.name,
+                                cardAttributeLabel(attribute),
+                              ),
+                          },
+                          onSelected: cubit.setAttributeFilter,
                         ),
                     ],
                   ),

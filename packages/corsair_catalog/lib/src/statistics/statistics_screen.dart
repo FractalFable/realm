@@ -445,7 +445,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         'Attributes',
         _rows(
           stats.attributes,
-          formatCardAttributeLabel,
+          cardAttributeLabel,
           nameOf: (attribute) => attribute.name,
         ),
       ),

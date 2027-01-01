@@ -470,6 +470,16 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     }
   }
 
+  /// Updates the card pool attribute filter (`null` shows all cards).
+  void setAttributeFilter(CardAttribute? attribute) {
+    if (state case final DeckBuilderReady r
+        when r.attributeFilter != attribute) {
+      emit(
+        r.copyWith(attributeFilter: () => attribute, statusMessage: () => null),
+      );
+    }
+  }
+
   /// Selects a [GameFormat] by [formatId] (`null` for all packs) and
   /// re-validates the active draft.
   void setFormat(String? formatId) {
@@ -729,6 +739,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
           typeFilter: current.typeFilter,
           packFilter: current.packFilter,
           keywordFilter: current.keywordFilter,
+          attributeFilter: current.attributeFilter,
           selectedFormatId: current.selectedFormatId,
         ),
       );
@@ -756,6 +767,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
             typeFilter: latest.typeFilter,
             packFilter: latest.packFilter,
             keywordFilter: latest.keywordFilter,
+            attributeFilter: latest.attributeFilter,
             selectedFormatId: latest.selectedFormatId,
           ),
         );
@@ -781,6 +793,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
     CardType? typeFilter,
     String? packFilter,
     CardKeyword? keywordFilter,
+    CardAttribute? attributeFilter,
     String? selectedFormatId,
   }) {
     // Decks from when the server had other cards stay in the list, but do not
@@ -812,6 +825,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         typeFilter: typeFilter,
         packFilter: packFilter,
         keywordFilter: keywordFilter,
+        attributeFilter: attributeFilter,
         selectedFormatId: selectedFormatId,
         statusMessage: statusMessage,
       );
@@ -835,6 +849,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
       typeFilter: typeFilter,
       packFilter: packFilter,
       keywordFilter: keywordFilter,
+      attributeFilter: attributeFilter,
       selectedFormatId: selectedFormatId,
       statusMessage: statusMessage,
     );

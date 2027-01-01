@@ -783,6 +783,25 @@ void main() {
           isTrue,
         );
 
+        cubit
+          ..setKeywordFilter(null)
+          ..setPackFilter(null)
+          ..setAttributeFilter(.wisdom);
+        final wise = cubit.state as DeckBuilderReady;
+        expect(wise, isNot(wise.copyWith(attributeFilter: () => null)));
+        expect(
+          wise.availableAttributes(merged),
+          contains(CardAttribute.wisdom),
+        );
+        expect(wise.filteredPool(merged), [
+          for (final card
+              in wise
+                  .copyWith(attributeFilter: () => null)
+                  .filteredPool(merged))
+            if (card.attributes.contains(CardAttribute.wisdom)) card,
+        ]);
+        expect(wise.filteredPool(merged), isNotEmpty);
+
         final base = ready.copyWith(
           packFilter: () => null,
           keywordFilter: () => null,

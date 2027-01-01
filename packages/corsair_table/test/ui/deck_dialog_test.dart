@@ -151,6 +151,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('by attribute', (tester) async {
+      await solo();
+      await pumpTable(tester, size: const Size(1920, 1080));
+      await open(tester);
+      await choose(tester, 'attribute_${CardAttribute.slash.index}');
+      expect(shown(tester).toSet(), {
+        for (final entry in red.mainDeck)
+          if (catalog
+              .require(entry.cardId)
+              .attributes
+              .contains(CardAttribute.slash))
+            entry.cardId,
+      });
+      expect(shown(tester), isNotEmpty);
+    });
+
     testWidgets('by cost and counter, and all again', (tester) async {
       await solo();
       await pumpTable(tester, size: const Size(1920, 1080));

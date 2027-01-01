@@ -17,6 +17,7 @@ enum DeckTrait {
   counter,
   type,
   color,
+  attribute,
 
   /// After which match a card joined the deck.
   joined,
@@ -30,6 +31,7 @@ enum DeckTrait {
     .counter => [row.card.counter],
     .type => [row.card.type.index],
     .color => row.card.colors.map((color) => color.index),
+    .attribute => row.card.attributes.map((attribute) => attribute.index),
     .joined => [row.joined ?? 0],
     .left => [if (row.left > 0) 0 else 1],
   };
@@ -39,6 +41,7 @@ enum DeckTrait {
     .counter => words.counter,
     .type => 'Type',
     .color => 'Color',
+    .attribute => 'Attribute',
     .joined => 'Joined',
     .left => 'Copies',
   };
@@ -48,6 +51,7 @@ enum DeckTrait {
     .counter => value == 0 ? 'None' : '+$value',
     .type => words.cardType(CardType.values[value]),
     .color => _capitalized(CardColor.values[value].name),
+    .attribute => cardAttributeLabel(CardAttribute.values[value]),
     .joined => value == 0 ? 'At the start' : 'After match $value',
     .left => value == 0 ? 'Some left' : 'None left',
   };

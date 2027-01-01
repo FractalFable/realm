@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:meta/meta.dart';
 
@@ -28,6 +29,7 @@ final class CatalogReady extends CatalogState {
     this.selectedCost,
     this.selectedPackId,
     this.selectedKeyword,
+    this.selectedAttribute,
     this.selectedTrait,
     this.importError,
     this.homeCatalog,
@@ -63,6 +65,9 @@ final class CatalogReady extends CatalogState {
   /// Optional active printed keyword filter.
   final CardKeyword? selectedKeyword;
 
+  /// Optional active card attribute filter.
+  final CardAttribute? selectedAttribute;
+
   /// Optional active card trait filter.
   final String? selectedTrait;
 
@@ -80,6 +85,7 @@ final class CatalogReady extends CatalogState {
       selectedCost != null ||
       selectedPackId != null ||
       selectedKeyword != null ||
+      selectedAttribute != null ||
       selectedTrait != null;
 
   /// Whether the active catalog is the single built-in starter pack.
@@ -109,6 +115,13 @@ final class CatalogReady extends CatalogState {
       if (catalog.manifest.cards.any((card) => card.keywords.contains(keyword)))
         keyword,
   ]);
+
+  /// Distinct attributes of the cards in [catalog], in enum declaration order.
+  late final List<CardAttribute> availableAttributes = List.unmodifiable(
+    sortedAttributes({
+      for (final card in catalog.manifest.cards) ...card.attributes,
+    }),
+  );
 
   /// Sorted distinct trimmed card traits available in [catalog] (deduplicated
   /// case-insensitively).
@@ -147,6 +160,7 @@ final class CatalogReady extends CatalogState {
         other.selectedCost != selectedCost ||
         other.selectedPackId != selectedPackId ||
         other.selectedKeyword != selectedKeyword ||
+        other.selectedAttribute != selectedAttribute ||
         other.selectedTrait != selectedTrait ||
         other.importError != importError ||
         other.filteredCards.length != filteredCards.length) {
@@ -169,6 +183,7 @@ final class CatalogReady extends CatalogState {
     selectedCost,
     selectedPackId,
     selectedKeyword,
+    selectedAttribute,
     selectedTrait,
     importError,
     Object.hashAll(filteredCards),

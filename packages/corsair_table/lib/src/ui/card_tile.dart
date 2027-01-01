@@ -9,6 +9,7 @@ import 'package:realm_ui/realm_ui.dart';
 import 'ability_labels.dart';
 import 'card_art.dart';
 import 'card_ground.dart';
+import 'card_tilt.dart';
 import 'coach.dart';
 import 'label_marks.dart';
 import 'pile_places.dart';
@@ -712,6 +713,8 @@ class _Marks {
     if (definition.type == .leader)
       '${words.life.toLowerCase()} ${definition.life ?? 0}',
     if (counter > 0) '${words.counter.toLowerCase()} $counter',
+    for (final attribute in sortedAttributes(definition.attributes))
+      cardAttributeLabel(attribute).toLowerCase(),
     if (definition.hasLifeTrigger) words.trigger.toLowerCase(),
     for (final keyword in _now.intersection(definition.ownKeywords))
       cardKeywordLabel(keyword, words),
@@ -862,6 +865,26 @@ class CardMarks extends StatelessWidget {
     ];
     // Elsewhere if there is a mark for the Counter, or what the upgrades do.
     final hasLabels = pills.isNotEmpty && explained.isEmpty && !hasCounterMark;
+    // Where printed cards have it, which the plate of the power covers. On a small
+    // card, for two of them, or with long numbers and arrows, there is no room,
+    // so they are right below it.
+    final signs = [
+      if (_marks.showsCost) '$cost',
+      if (_marks.costModified) '↑',
+      '$power',
+      if (_marks.powerModified) '↑',
+    ].join().length;
+    final isBeside =
+        isReadable && definition.attributes.length == 1 && signs <= 7;
+    final attributes = [
+      if (_marks.showsPower)
+        for (final attribute in sortedAttributes(definition.attributes))
+          AttributeSign(
+            attribute,
+            key: ValueKey('corsair_tile_attribute_${attribute.name}'),
+            size: isBeside ? width * 0.115 : math.max(12, width * 0.15),
+          ),
+    ];
     // Nothing but a cover for a number that the card does not have.
     Widget cover(String name) =>
         ColoredBox(key: ValueKey('corsair_lost_$name'), color: colors.surface);
@@ -939,6 +962,7 @@ class CardMarks extends StatelessWidget {
                             : null,
                         value: power!,
                         printed: printed.power,
+                        signs: isBeside ? attributes : const [],
                         fontSize: 16 * growth,
                         // The printed number, which is longer on some other cards.
                         covers: pictured == null
@@ -948,46 +972,69 @@ class CardMarks extends StatelessWidget {
                   ],
                 ),
                 // Long words, or many, get smaller without the numbers above.
-                if (hasLabels || attachedEnergy > 0)
+                if (!hasLabels && attachedEnergy == 0) ...[
+                  // Not flexible, or it takes half of the room of the upgrades.
+                  if (!isBeside && attributes.isNotEmpty)
+                    Row(
+                      mainAxisAlignment: .end,
+                      spacing: 2,
+                      children: attributes,
+                    ),
+                ] else
                   Flexible(
                     child: _Changes(
                       left: [if (hasLabels) ...pills],
                       right: [
-                        if (attachedEnergy > 0)
-                          if (style != .plain)
-                            CardLabel(
-                              '+$attachedEnergy',
-                              key: const ValueKey('corsair_tile_energy_pill'),
-                              style: style,
-                              mark: .bang,
-                              fontSize: 12,
-                            )
-                          else
-                            _StatPill(
-                              key: const ValueKey('corsair_tile_energy_pill'),
-                              icon: RealmIcons.lightning,
-                              label: '+$attachedEnergy',
-                              background: colors.brand,
-                              foreground: colors.onBrand,
-                            ),
+                        Row(
+                          mainAxisSize: .min,
+                          crossAxisAlignment: .start,
+                          spacing: 2,
+                          children: [
+                            if (attachedEnergy > 0)
+                              if (style != .plain)
+                                CardLabel(
+                                  '+$attachedEnergy',
+                                  key: const ValueKey(
+                                    'corsair_tile_energy_pill',
+                                  ),
+                                  style: style,
+                                  mark: .bang,
+                                  fontSize: 12,
+                                )
+                              else
+                                _StatPill(
+                                  key: const ValueKey(
+                                    'corsair_tile_energy_pill',
+                                  ),
+                                  icon: RealmIcons.lightning,
+                                  label: '+$attachedEnergy',
+                                  background: colors.brand,
+                                  foreground: colors.onBrand,
+                                ),
+                            if (!isBeside) ...attributes,
+                          ],
+                        ),
                       ],
                     ),
                   ),
                 if (hasCounterMark && explained.isEmpty)
-                  Padding(
-                    padding: .only(
-                      left: hasRoundCounter
-                          ? width * 0.48
-                          : CounterMark.widthOn(width),
-                    ),
-                    child: Align(
-                      alignment: .topLeft,
-                      child: FittedBox(
-                        fit: .scaleDown,
-                        child: Column(
-                          crossAxisAlignment: .start,
-                          spacing: 2,
-                          children: pills,
+                  Flexible(
+                    child: Padding(
+                      padding: .only(
+                        left: hasRoundCounter
+                            ? width * 0.48
+                            : CounterMark.widthOn(width),
+                      ),
+                      child: Align(
+                        alignment: .topLeft,
+                        heightFactor: 1,
+                        child: FittedBox(
+                          fit: .scaleDown,
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            spacing: 2,
+                            children: pills,
+                          ),
                         ),
                       ),
                     ),
@@ -1211,34 +1258,6 @@ class const LargeCard({
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Leans a rested card to the side, and makes it a little smaller, so that it
-/// stays inside its place. Lying on its side, nobody could read it.
-/// Leans [child] to the side while its card is rested. What lies on the card
-/// leans with it.
-class const CardTilt({
-  required final bool rested,
-  required final Widget child,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
-    return AnimatedRotation(
-      turns: rested ? 7 / 360 : 0.0,
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      child: AnimatedScale(
-        scale: rested ? 0.855 : 1,
-        duration: duration,
-        curve: Curves.easeOutCubic,
-        child: child,
       ),
     );
   }
@@ -1491,6 +1510,7 @@ class _StatPill extends StatelessWidget {
     this.prefix,
     this.icon,
     this.borderColor,
+    this.signs = const [],
     this.fontSize = 11,
     this.isStruck = false,
     this.covers = .zero,
@@ -1506,6 +1526,7 @@ class _StatPill extends StatelessWidget {
     bool isLowGood = false,
     bool isRefused = false,
     IconData? icon,
+    List<Widget> signs = const [],
     double fontSize = 11,
     Size covers = .zero,
     Key? key,
@@ -1532,6 +1553,7 @@ class _StatPill extends StatelessWidget {
       background: background,
       foreground: foreground,
       borderColor: border,
+      signs: signs,
       fontSize: fontSize,
       covers: covers,
     );
@@ -1547,6 +1569,9 @@ class _StatPill extends StatelessWidget {
   final Color background;
   final Color foreground;
   final Color? borderColor;
+
+  /// What stands behind the text.
+  final List<Widget> signs;
   final double fontSize;
 
   /// Whether it is not true, although it is printed.
@@ -1571,7 +1596,7 @@ class _StatPill extends StatelessWidget {
       overflow: .ellipsis,
       style: style,
     );
-    final content = prefix == null && icon == null
+    final content = prefix == null && icon == null && signs.isEmpty
         ? labelText
         : Row(
             mainAxisSize: .min,
@@ -1586,6 +1611,8 @@ class _StatPill extends StatelessWidget {
               ],
               if (prefix != null) Text(prefix!, style: style),
               Flexible(child: labelText),
+              for (final sign in signs)
+                Padding(padding: const .only(left: 3), child: sign),
             ],
           );
     return DecoratedBox(
