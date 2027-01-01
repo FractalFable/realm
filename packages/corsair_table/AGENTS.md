@@ -22,5 +22,6 @@
   - A handle can be "You", and a replay can be seen from the other side: a sentence about a player asks `TableActive.ownSeat` or `ownerOf`, not `viewer.seat` or the handle alone.
   - What moves between the two sides compares seats, not "bottom" and "top": when the table turns, the boards jump, and nothing may slide after them. Test it with a change of `viewer`.
   - What is found by comparing two states is tested on those of `projectGameState`, for both viewers, as `life_moves_test.dart` does: a face-down Life card has another ID there, which made-up states hide.
+  - `isInteractive` is also false while the own turn starts (`isTurnStarting`), so it does not mean that the opponent acts. One step of a match can end a turn and start the next: what is from before `turnStarted` in the log shows before the words of the new turn.
   - Replay mode never dispatches gameplay mutations and steps deterministically via `replayToStep`.
 - **Tier**: at least Tier 2; run `./scripts/changes.py`.
