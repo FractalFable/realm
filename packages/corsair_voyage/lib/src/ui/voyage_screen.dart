@@ -128,17 +128,19 @@ class VoyageScreen extends StatelessWidget {
   /// The island where the player is, beside or above what happens there.
   static Widget _scene(VoyageEngine engine, VoyageRun run, Size around) {
     final VoyageRun(:sea, :row, :column) = run;
+    final place = row < 0 || column == null
+        ? VoyagePlace.encounter
+        : engine.mapOf(run).rows[row][column];
     return EncounterScene(
       // The same as long as the player stays.
       key: ValueKey('corsair_voyage_scene_$sea/$row'),
       run: run,
       around: around,
-      place: row < 0 || column == null
-          ? .encounter
-          : engine.mapOf(run).rows[row][column],
+      place: place,
       picture: engine.pictureAt(run),
       arrives: switch (run.stop) {
-        AtReward(:final gold) => gold == 0,
+        // After a fight, the ship is there already.
+        AtReward() => place == .treasure,
         AfterEncounter() || VoyageOver() => false,
         _ => true,
       },

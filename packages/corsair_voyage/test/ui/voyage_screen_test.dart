@@ -818,6 +818,12 @@ void main() {
     expect(find.text('A treasure'), findsOneWidget);
     expect(find.text('+$goldForTreasure gold'), findsOneWidget);
     expect(find.textContaining('every treasure'), findsOneWidget);
+    // The ship has only just come here, unlike after a fight.
+    bool arrives() =>
+        tester.widget<EncounterScene>(find.byType(EncounterScene)).arrives;
+    expect(arrives(), isTrue);
+    await pump(tester, run: beatenBoss(engine, sea: 1));
+    expect(arrives(), isFalse);
   });
 
   testWidgets('a full device is no secret', (tester) async {

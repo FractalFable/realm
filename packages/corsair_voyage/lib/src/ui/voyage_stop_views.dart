@@ -185,7 +185,8 @@ class VoyageRewardView extends _StopView {
             ] else if (reward.gold > 0) ...[
               GoldGain(reward.gold),
               const Text(
-                'You have every treasure that there is, so you sell this one.',
+                'You have every treasure that such islands hide, so you sell '
+                'this one.',
               ),
             ],
             if (isLast && unlocked.isEmpty)
