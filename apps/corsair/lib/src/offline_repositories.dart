@@ -13,6 +13,7 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_review/corsair_review.dart';
 import 'package:corsair_scan/corsair_scan.dart';
+import 'package:corsair_sync/corsair_sync.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_tournaments/corsair_tournaments.dart';
 import 'package:corsair_training/corsair_training.dart';
@@ -43,6 +44,10 @@ final class CorsairSessionStatus extends ChangeNotifier {
 
   /// Whether the server could not be reached when the app last looked for it.
   bool isServerGone = false;
+
+  /// Keeps what the account does not have when somebody signs out, or when
+  /// another player signs in.
+  AccountSync? sync;
 
   /// Updates [accountId] and notifies listeners if the value changed.
   set accountId(String? value) {
@@ -86,6 +91,7 @@ final class CorsairDependencies {
     this.cardPrints,
     this.branding,
     this.sessionStatus,
+    this.saves,
     this.onDispose,
   });
 
@@ -105,6 +111,7 @@ final class CorsairDependencies {
     MatchReplayRepository? matchReplays,
     SharedMatchRepository? sharedMatches,
     CorsairSessionStatus? sessionStatus,
+    RemoteSaves? saves,
     LocalMatchStore? localMatches,
     MatchLogStore? matchLogs,
     ReplayFlagStore? replayFlags,
@@ -137,6 +144,7 @@ final class CorsairDependencies {
       sharedMatches: sharedMatches,
       openPairs: openPairs,
       sessionStatus: sessionStatus,
+      saves: saves,
       localMatches: localMatches,
       matchLogs: matchLogs,
       replayFlags: replayFlags,
@@ -169,6 +177,7 @@ final class CorsairDependencies {
     AppBranding? branding,
     VoidCallback? onSignedOut,
   }) {
+    final watched = WatchedAppStorage(storage);
     final live = LiveConnection(
       config: config,
       path: lobbyLiveUpdatesPath,
@@ -181,19 +190,19 @@ final class CorsairDependencies {
       connectSocket: session.connect,
     );
     final sessionStatus = CorsairSessionStatus();
-    final localDecks = LocalDeckRepository(catalog: catalog, storage: storage);
-    final accountDecks = AccountDeckCopy(storage);
+    final localDecks = LocalDeckRepository(catalog: catalog, storage: watched);
+    final accountDecks = AccountDeckCopy(watched);
     final cardLists = SyncedCardListRepository(
       remote: ApiCardLists(api),
-      storage: storage,
+      storage: watched,
       accountId: () => sessionStatus.accountId,
     );
-    final matchLogs = MatchLogStore(storage);
+    final matchLogs = MatchLogStore(watched);
     final deckRepository = OfflineFallbackDeckRepository(
       remote: ApiDeckRepository(api),
       local: localDecks,
       accountDecks: accountDecks,
-      storage: storage,
+      storage: watched,
       sessionStatus: sessionStatus,
     );
     final lobbyRepository = OfflineFallbackLobbyRepository(
@@ -210,7 +219,7 @@ final class CorsairDependencies {
       ),
       deckRepository: deckRepository,
       authRepository: OfflineFallbackAuthRepository.keeping(
-        storage,
+        watched,
         remote: ApiPlayerAuthRepository(api),
         accountDecks: accountDecks,
         sessionStatus: sessionStatus,
@@ -245,15 +254,16 @@ final class CorsairDependencies {
         beforeWatching: cards.check,
       ),
       matchPictures: ApiMatchPictureRepository(api),
-      localMatches: LocalMatchStore(storage),
+      localMatches: LocalMatchStore(watched),
       matchLogs: matchLogs,
-      replayFlags: ReplayFlagStore(storage),
+      replayFlags: ReplayFlagStore(watched),
       openBot: openBotThinker,
-      storage: storage,
+      storage: watched,
       branding: branding,
       cardPictures: openCardPictureStore('corsair'),
       cardPrints: ServerCardPrints(api.getFile),
       sessionStatus: sessionStatus,
+      saves: ApiRemoteSaves(api),
       onDispose: () {
         unawaited(lobbyRepository.dispose());
         unawaited(matchRepository.dispose());
@@ -341,6 +351,10 @@ final class CorsairDependencies {
 
   /// Optional session tracker synchronized with `PlayerAuthCubit`.
   final CorsairSessionStatus? sessionStatus;
+
+  /// What the account keeps for all devices of the player, or `null` without a
+  /// server. It needs a [sessionStatus] and a [WatchedAppStorage] as [storage].
+  final RemoteSaves? saves;
 
   /// Optional cleanup hook invoked when `CorsairApp` is disposed.
   final VoidCallback? onDispose;
@@ -634,11 +648,25 @@ final class const OfflineFallbackAuthRepository({
     return result;
   }
 
-  ApiResult<SessionDto> _forgetOthers(ApiResult<SessionDto> result) {
+  /// Forgets what is here because of [account], which signs in or out. What is
+  /// left of another player stays if it finds no room to wait.
+  Future<void> _forgetFor(String? account) async {
+    final sync = sessionStatus?.sync;
+    if (sync == null || account == null || await sync.makeWayFor(account)) {
+      _forget();
+    } else {
+      accountDecks?.forget();
+      cardLists?.forgetAccount();
+    }
+  }
+
+  Future<ApiResult<SessionDto>> _forgetOthers(
+    ApiResult<SessionDto> result,
+  ) async {
     final owner = accountDecks?.owner;
     if (result case Ok(value: final session)
         when owner != null && owner != session.accountId) {
-      _forget();
+      await _forgetFor(session.accountId);
     }
     return result;
   }
@@ -669,7 +697,7 @@ final class const OfflineFallbackAuthRepository({
   Future<ApiResult<SessionDto>> signIn({
     required String email,
     required String password,
-  }) async => _forgetOthers(
+  }) async => await _forgetOthers(
     _note(await remote.signIn(email: email, password: password)),
   );
 
@@ -679,7 +707,7 @@ final class const OfflineFallbackAuthRepository({
     required String password,
     required String handle,
     String? inviteCode,
-  }) async => _forgetOthers(
+  }) async => await _forgetOthers(
     _note(
       await remote.register(
         email: email,
@@ -692,10 +720,16 @@ final class const OfflineFallbackAuthRepository({
 
   @override
   Future<ApiResult<EmptyPayload>> signOut() async {
+    final sync = sessionStatus?.sync;
+    final account = sessionStatus?.accountId;
+    await sync?.beforeSignOut();
     final result = _note(await remote.signOut());
     if (result.isOk) {
-      _forget();
+      await _forgetFor(account);
+      await sync?.signedOut();
       onSignedOut?.call();
+    } else {
+      sync?.staysSignedIn();
     }
     return result;
   }
@@ -720,7 +754,7 @@ final class const OfflineFallbackAuthRepository({
     final result = await remote.resetPassword(request);
     // A link that has ended is "not found", which does not mean that the server
     // is gone.
-    return result.isOk ? _forgetOthers(_note(result)) : result;
+    return result.isOk ? await _forgetOthers(_note(result)) : result;
   }
 }
 

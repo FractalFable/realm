@@ -14,6 +14,7 @@ import 'app_version.dart';
 import 'app_window.dart';
 import 'features_page.dart';
 import 'patch_notes.dart';
+import 'sync_views.dart';
 import 'updates/app_updates.dart';
 
 /// Opens the music from a control in [context], or `null` where the app cannot
@@ -50,6 +51,7 @@ class const _SettingsPage({
     final sounds = SoundScope.maybeOf(context);
     final window = AppWindowScope.maybeOf(context);
     final sharing = MatchSharingScope.maybeOf(context);
+    final progress = AccountProgressScope.maybeOf(context);
     final first = [
       if (window != null)
         _Section(
@@ -165,6 +167,7 @@ class const _SettingsPage({
       _Section(
         title: 'More',
         children: [
+          if (progress != null) AccountProgressTile(progress: progress),
           if (onOpenBackup case final onOpen?)
             _Link(
               id: 'corsair_settings_backup',

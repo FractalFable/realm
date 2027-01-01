@@ -1,4 +1,3 @@
-// realm-allow-unused-file: the app gets it in the next PR
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';

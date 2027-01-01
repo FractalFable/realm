@@ -62,7 +62,7 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | `packages/corsair_results` | The player's own win rates (`ResultsScreen`, `ResultsCubit`, `ResultRepository`) |
 | `packages/corsair_review` | Review of a finished match in its replay (`MatchReviewPanel`, `MatchReviewCubit`). Also the threads of the coach (`openCoach`) and of the bot (`openBotThinker`) |
 | `packages/corsair_scan` | Builds a deck from a picture: choose or paste it, compare what was read, and correct it (`showDeckScanDialog`, `CardPrintRepository`). Also the thread that reads it (`StartScan`) |
-| `packages/corsair_sync` | Keeps the device and the account the same (`AccountSync`, `SyncPart`). Not a feature |
+| `packages/corsair_sync` | [Progress in the Account](corsair/lobby_and_offline.md#progress-in-the-account) (`AccountSync`, `SyncPart`). Not a feature |
 | `packages/corsair_table` | Responsive playmat with mobile layout, stacked compact top bar, turn-grouped `ActionLogSheet`, prompt banners + `TableLegalHints`, pending trigger tray, granted keyword badges, desktop keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, and reactions (`TableCubit`, `WebSocketMatchRepository`) |
 | `packages/corsair_tournaments` | Tournaments between the players of a server or against bots: sign-up, pairings, standings, and the bracket (`TournamentsScreen`, `TournamentScreen`, `TournamentsCubit`, `BotTournamentCubit`) |
 | `packages/corsair_training` | What cost the player the most, and those moments to play again (`TrainingScreen`, `MomentBar`) |

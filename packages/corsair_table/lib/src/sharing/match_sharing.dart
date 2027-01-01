@@ -45,6 +45,14 @@ class MatchSharing extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Looks at what the device has, which can have come from the account.
+  void refresh() {
+    final isOn = _storage.read(_offName) == null;
+    if (isOn == _isOn) return;
+    _isOn = isOn;
+    notifyListeners();
+  }
+
   /// Whether matches are shared at the moment.
   bool get isSharing => _isOn && _isSignedIn();
 

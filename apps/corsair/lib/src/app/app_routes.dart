@@ -1,7 +1,7 @@
 part of '../corsair_app.dart';
 
 /// What each address shows, and what its pages ask of the app.
-mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
+mixin _AppRoutes on _AppSession, _AppModes, _AppSync, _AppTraining {
   @override
   late final GoRouter _router = GoRouter(
     initialLocation: widget.initialLocation,
@@ -31,35 +31,42 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
         routes: [
           GoRoute(
             path: CorsairRoutes.lobby,
-            builder: (context, _) => LobbyTab(
-              storage: _modeStorage,
-              onPlaySolo: _openSoloPlay,
-              onPlaySoloWithSetup: _openSoloPlay,
-              onPlayGoldfish: _openGoldfishPlay,
-              // Without a deck, these go on with the match that was kept.
-              onContinueSolo: () => _router.go(CorsairRoutes.playSolo),
-              onContinueGoldfish: () => _router.go(CorsairRoutes.playGoldfish),
-              onPlayBothSides: () => unawaited(_openBothSides()),
-              onContinueBothSides: () =>
-                  _router.go(CorsairRoutes.playBothSides),
-              isServerGone: () =>
-                  widget.dependencies.sessionStatus?.isServerGone ?? false,
-              onReconnect: () {
-                unawaited(_lobbyCubit.load());
-                return _authCubit.bootstrap();
-              },
-              onOpenMatch: (matchId) =>
-                  _router.go(CorsairRoutes.match(matchId)),
-              onOpenReplay: (replay) =>
-                  _router.go(CorsairRoutes.replay, extra: replay),
-              onReviewMatch: (match) =>
-                  _router.go(CorsairRoutes.replay, extra: match),
-              onOpenResults: () => _router.go(CorsairRoutes.results),
-              onTrain: () => _router.go(CorsairRoutes.training),
-              onOpenTournaments: () => _router.go(CorsairRoutes.tournaments),
-              onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
-              onOpenSignIn: () => _router.go(CorsairRoutes.auth),
-              soloModes: _soloModes,
+            builder: (context, _) => _withOthers(
+              [
+                for (final mode in TableMode.values)
+                  if (mode.isLocal) .matches(_modeStorage, mode),
+              ],
+              (_) => LobbyTab(
+                storage: _modeStorage,
+                onPlaySolo: _openSoloPlay,
+                onPlaySoloWithSetup: _openSoloPlay,
+                onPlayGoldfish: _openGoldfishPlay,
+                // Without a deck, these go on with the match that was kept.
+                onContinueSolo: () => _router.go(CorsairRoutes.playSolo),
+                onContinueGoldfish: () =>
+                    _router.go(CorsairRoutes.playGoldfish),
+                onPlayBothSides: () => unawaited(_openBothSides()),
+                onContinueBothSides: () =>
+                    _router.go(CorsairRoutes.playBothSides),
+                isServerGone: () =>
+                    widget.dependencies.sessionStatus?.isServerGone ?? false,
+                onReconnect: () {
+                  unawaited(_lobbyCubit.load());
+                  return _authCubit.bootstrap();
+                },
+                onOpenMatch: (matchId) =>
+                    _router.go(CorsairRoutes.match(matchId)),
+                onOpenReplay: (replay) =>
+                    _router.go(CorsairRoutes.replay, extra: replay),
+                onReviewMatch: (match) =>
+                    _router.go(CorsairRoutes.replay, extra: match),
+                onOpenResults: () => _router.go(CorsairRoutes.results),
+                onTrain: () => _router.go(CorsairRoutes.training),
+                onOpenTournaments: () => _router.go(CorsairRoutes.tournaments),
+                onOpenDeckBuilder: () => _router.go(CorsairRoutes.decks),
+                onOpenSignIn: () => _router.go(CorsairRoutes.auth),
+                soloModes: _soloModes,
+              ),
             ),
           ),
           GoRoute(
@@ -103,50 +110,60 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
           ),
           GoRoute(
             path: CorsairRoutes.learn,
-            builder: (context, _) => LearningScreen(
-              catalog: _activeCatalog,
-              cardBuilder: (card) => ModeCard(card, catalog: _activeCatalog),
-              unfinishedMatch: unfinishedModeMatch(
-                _modeStorage,
-                learningSlot,
+            builder: (context, _) => _withOthers(
+              const [],
+              (_) => LearningScreen(
                 catalog: _activeCatalog,
+                cardBuilder: (card) => ModeCard(card, catalog: _activeCatalog),
+                unfinishedMatch: unfinishedModeMatch(
+                  _modeStorage,
+                  learningSlot,
+                  catalog: _activeCatalog,
+                ),
+                onPlay: (match) =>
+                    _router.go(CorsairRoutes.learnMatch, extra: match),
+                onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
               ),
-              onPlay: (match) =>
-                  _router.go(CorsairRoutes.learnMatch, extra: match),
-              onSaveDeck: (deck) => unawaited(_saveDeck(context, deck)),
             ),
           ),
           GoRoute(
             path: CorsairRoutes.voyage,
-            builder: (_, _) => VoyageScreen(
-              cardBuilder: (card) => VoyageCard(card, catalog: _activeCatalog),
-              unfinishedFight: unfinishedModeMatch(
-                _modeStorage,
-                voyageSlot,
-                // The cards of the fight, among them the upgraded ones.
-                catalog: _voyageCubit.fight?.catalog ?? _activeCatalog,
+            builder: (_, _) => _withOthers(
+              [.voyage(_modeStorage)],
+              (_) => VoyageScreen(
+                cardBuilder: (card) =>
+                    VoyageCard(card, catalog: _activeCatalog),
+                unfinishedFight: unfinishedModeMatch(
+                  _modeStorage,
+                  voyageSlot,
+                  // The cards of the fight, among them the upgraded ones.
+                  catalog: _voyageCubit.fight?.catalog ?? _activeCatalog,
+                ),
+                onFight: _openFight,
               ),
-              onFight: _openFight,
             ),
           ),
           GoRoute(
             path: CorsairRoutes.arena,
-            builder: (context, _) => CardArtScope(
-              builder: _smallCardArt,
-              child: CardPreviewHost(
-                child: ArenaScreen(
-                  cardBuilder: (card) =>
-                      ModeCard(card, catalog: _activeCatalog, isLarge: true),
-                  smallCardBuilder: (card) =>
-                      SmallCard(card, catalog: _activeCatalog),
-                  unfinishedMatch: unfinishedModeMatch(
-                    _modeStorage,
-                    arenaSlot,
-                    catalog: _activeCatalog,
+            builder: (context, _) => _withOthers(
+              [.arena(_modeStorage)],
+              (_) => CardArtScope(
+                builder: _smallCardArt,
+                child: CardPreviewHost(
+                  child: ArenaScreen(
+                    cardBuilder: (card) =>
+                        ModeCard(card, catalog: _activeCatalog, isLarge: true),
+                    smallCardBuilder: (card) =>
+                        SmallCard(card, catalog: _activeCatalog),
+                    unfinishedMatch: unfinishedModeMatch(
+                      _modeStorage,
+                      arenaSlot,
+                      catalog: _activeCatalog,
+                    ),
+                    onPlay: _openArenaMatch,
+                    onSaveDeck: (deck) => _saveDeck(context, deck),
+                    onOpenOnline: () => _router.go(CorsairRoutes.arenaOnline),
                   ),
-                  onPlay: _openArenaMatch,
-                  onSaveDeck: (deck) => _saveDeck(context, deck),
-                  onOpenOnline: () => _router.go(CorsairRoutes.arenaOnline),
                 ),
               ),
             ),
@@ -179,14 +196,17 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
           // Before the next one, which would take it for an ID.
           GoRoute(
             path: CorsairRoutes.botTournament,
-            builder: (_, _) => BotTournamentPage(
-              playerName: _resolvePlayerHandle(),
-              unfinishedGame: unfinishedModeMatch(
-                _modeStorage,
-                botTournamentSlot,
-                catalog: _activeCatalog,
+            builder: (_, _) => _withOthers(
+              [.botTournament(_modeStorage)],
+              (_) => BotTournamentPage(
+                playerName: _resolvePlayerHandle(),
+                unfinishedGame: unfinishedModeMatch(
+                  _modeStorage,
+                  botTournamentSlot,
+                  catalog: _activeCatalog,
+                ),
+                onPlay: _openTournamentGame,
               ),
-              onPlay: _openTournamentGame,
             ),
           ),
           GoRoute(

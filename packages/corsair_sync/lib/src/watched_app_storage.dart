@@ -1,4 +1,3 @@
-// realm-allow-unused-file: the app gets it in the next PR
 import 'package:realm_client/realm_client.dart';
 
 /// What the names begin with under which the sync keeps what it knows. A change

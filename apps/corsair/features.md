@@ -275,6 +275,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 - **Account**: sign in or create one, on some servers only with an invite code; set your player name and avatar. (2026-12-26)
 - **Stay signed in**: for half a year. (2026-12-28)
+- **Same progress everywhere**: Voyage, Arena, tournaments against bots, the Learning Path, win rates, and unfinished matches carry over between your browser and the Windows app while you are signed in; **Settings** shows whether all of it is saved. (2027-01-01)
+- **Two runs**: if you began one on each device, both stay, and **Switch to It** goes on with the other one. (2027-01-01)
 - **Passwords**: change yours on the Account page; for a forgotten one, ask the server owner for a link. (2026-12-28)
 - **Play Solo Offline**: play without an account or server; decks and lists move to your account later. (2026-12-24)
 - **Back up and restore**: save decks, matches, progress, lists, looks, and pictures to a file; restoring only adds what is missing. (2026-12-28)
