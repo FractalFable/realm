@@ -90,7 +90,6 @@ extension on _TableEffectsState {
         old.shownBy = cue.key;
       }
     }
-    _keepOldNumbers(hasStarted: true);
   }
 
   /// Leaves out the numbers that were seen to change. Those of this step have

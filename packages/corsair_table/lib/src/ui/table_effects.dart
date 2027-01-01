@@ -451,6 +451,7 @@ class _TableEffectsState extends State<TableEffects> {
       _isAboutToShow = false;
       setState(() {
         _start(effects, before, firstDraw, onDraw, moments, used);
+        _keepOldNumbers(hasStarted: true);
         // Where nothing can be seen to move, the card is simply there.
         _onTheirWay = [
           for (final card in _onTheirWay)
