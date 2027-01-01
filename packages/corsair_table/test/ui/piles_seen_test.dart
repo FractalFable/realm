@@ -24,6 +24,7 @@ void main() {
   final caption = find.byKey(const ValueKey('corsair_reveal_text'));
 
   var seen = <PlayerSeat, PilesSeen>{};
+  var draws = 0;
 
   GameState next(
     GameState state,
@@ -104,6 +105,7 @@ void main() {
         home: TableEffects(
           active: active,
           catalog: catalog,
+          onDraw: () => draws++,
           child: EffectAnchor(
             place: const .boards(),
             child: Builder(
@@ -282,6 +284,7 @@ void main() {
       );
       await show(tester, start);
       await tester.pumpAndSettle();
+      draws = 0;
       await show(tester, after);
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
@@ -290,6 +293,8 @@ void main() {
       expect(counts(.p2).$4, board.hand.length);
       await tester.pumpAndSettle();
       expect(counts(.p2), countsIn(after, .p2));
+      // It is heard once, as it leaves the deck.
+      expect(draws, 1);
     },
   );
 
