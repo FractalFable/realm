@@ -184,6 +184,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Energy that is enough**: while you give Energy, you see the new power and when it is enough. (2026-12-28)
 - **Sort your hand and trash**: by cost, Counter, or type; it stays for later matches. (2026-12-27)
 - **Filter a trash**: by cost, counter, type, and color, in the trash of both players. (2027-01-01)
+- **Take several cards of a search**: if you may take more than one, choose all of them, then press **Take**; they move together, in the order of their numbers. (2027-01-01)
 - **Filter cards to choose from**: from six cards on, **Filters** below the cards of a trash or a search leaves only some of them; the chosen ones stay. (2027-01-01)
 - **Your deck**: also in the menu; filter by cost, counter, type, color, and copies left. (2027-01-01)
 - **Joined in Arena and Voyage**: sort and filter your deck by after which match a card came. (2027-01-01)

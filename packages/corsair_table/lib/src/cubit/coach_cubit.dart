@@ -206,13 +206,18 @@ class CoachCubit extends Cubit<CoachState> {
     return null;
   }
 
-  /// Whether both do the same, wherever a card goes and however much Energy it
-  /// gets at once.
+  /// Whether both do the same, wherever a card goes, however much Energy it gets
+  /// at once, and whichever card of a search comes first.
   static bool _isLike(GameAction a, GameAction b) => switch ((a, b)) {
     (final AttachEnergyAction a, final AttachEnergyAction b) =>
       a.targetInstanceId == b.targetInstanceId,
     (final PlayCardAction a, final PlayCardAction b) =>
       a.handInstanceId == b.handInstanceId,
+    (
+      SelectRevealedCardsAction(chosenInstanceIds: final a),
+      SelectRevealedCardsAction(chosenInstanceIds: final b),
+    ) =>
+      a.length == b.length && a.every(b.contains),
     _ => isSameAction(a, b),
   };
 

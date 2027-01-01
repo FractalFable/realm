@@ -179,7 +179,12 @@ void main() {
       );
 
   final revealed = start.p1.deck.take(5).toList();
-  GameState search({int sequence = 40}) => start.copyWith(
+  GameState search({
+    int sequence = 40,
+    bool takesSeveral = false,
+    bool differentNames = false,
+    bool toLife = false,
+  }) => start.copyWith(
     sequence: sequence,
     pendingPrompt: SelectFromRevealedPrompt(
       player: .p1,
@@ -187,6 +192,9 @@ void main() {
       revealedCards: revealed,
       eligibleInstanceIds: [revealed[1].instanceId, revealed[3].instanceId],
       picksLeft: 2,
+      takesSeveral: takesSeveral,
+      differentNames: differentNames,
+      toLife: toLife,
     ),
   );
 
@@ -432,6 +440,106 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
+  });
+
+  for (final size in const [Size(1920, 1000), Size(390, 780)]) {
+    testWidgets('all cards of a search are taken together at $size', (
+      tester,
+    ) async {
+      final [a, b] = [revealed[1].instanceId, revealed[3].instanceId];
+      List<String> taken() =>
+          (sent().single as SelectRevealedCardsAction).chosenInstanceIds;
+      final state = search(takesSeveral: true);
+      // One tap for one card says nothing about several.
+      await show(tester, state, size: size, oneTap: {.search});
+      expect(find.text('Take cards'), findsOneWidget);
+      expect(find.text('0 / 2'), findsOneWidget);
+      await tap(tester, 'pick_$b');
+      await tap(tester, 'pick_$a');
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(sent(), isEmpty);
+      await tap(tester, 'pick_confirm');
+      expect(taken(), [b, a]);
+
+      // One of them can be enough.
+      await show(tester, state, size: size);
+      await tap(tester, 'pick_$a');
+      await tap(tester, 'pick_confirm');
+      expect(taken(), [a]);
+
+      await show(tester, state, size: size);
+      await tap(tester, 'take_none');
+      expect(
+        (sent().single as SelectRevealedCardAction).chosenInstanceId,
+        isNull,
+      );
+
+      // The last one confirms them.
+      await show(tester, state, size: size, oneTap: {.several});
+      await tap(tester, 'pick_$a');
+      expect(sent(), isEmpty);
+      await tap(tester, 'pick_$b');
+      expect(taken(), [a, b]);
+    });
+  }
+
+  testWidgets('cards of a search for Life say where they will lie', (
+    tester,
+  ) async {
+    final [a, b] = [revealed[1].instanceId, revealed[3].instanceId];
+    final state = search(takesSeveral: true, toLife: true);
+    await show(
+      tester,
+      state.withBoard(
+        .p1,
+        state.p1.copyWith(life: start.p1.deck.skip(20).take(3).toList()),
+      ),
+      oneTap: {.several},
+    );
+    expect(find.textContaining('The first one goes on top'), findsOneWidget);
+    await tap(tester, 'pick_$b');
+    await tap(tester, 'pick_$a');
+    expect(find.text('Top'), findsOneWidget);
+    expect(find.text('2nd'), findsOneWidget);
+    // The player sees the order before it counts.
+    expect(sent(), isEmpty);
+    await tap(tester, 'pick_confirm');
+    expect((sent().single as SelectRevealedCardsAction).chosenInstanceIds, [
+      b,
+      a,
+    ]);
+  });
+
+  testWidgets('a search for different names takes no two of one', (
+    tester,
+  ) async {
+    final state = search(takesSeveral: true, differentNames: true);
+    final prompt = state.pendingPrompt! as SelectFromRevealedPrompt;
+    final twins = [
+      for (final id in prompt.eligibleInstanceIds)
+        CardInstance(instanceId: id, cardId: revealed[1].cardId),
+    ];
+    await show(
+      tester,
+      state.copyWith(
+        pendingPrompt: SelectFromRevealedPrompt(
+          player: .p1,
+          sourceInstanceId: prompt.sourceInstanceId,
+          revealedCards: twins,
+          eligibleInstanceIds: prompt.eligibleInstanceIds,
+          picksLeft: 2,
+          differentNames: true,
+        ),
+      ),
+    );
+    // So it is as if it was for one card, and another tap chooses another one.
+    expect(find.text('Take a card'), findsOneWidget);
+    await tap(tester, 'pick_${twins[0].instanceId}');
+    await tap(tester, 'pick_${twins[1].instanceId}');
+    await tap(tester, 'pick_confirm');
+    expect((sent().single as SelectRevealedCardsAction).chosenInstanceIds, [
+      twins[1].instanceId,
+    ]);
   });
 
   GameState fromTrash({required int max}) {

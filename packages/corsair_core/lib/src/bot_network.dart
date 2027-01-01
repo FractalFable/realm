@@ -1338,6 +1338,12 @@ class NetworkInput {
         case SelectRevealedCardAction(:final chosenInstanceId):
           add(chosenInstanceId == null ? .takeNothing : .take);
           about(.take, _openCard(state, chosenInstanceId)?.cardId);
+        // Only people take several at once.
+        case SelectRevealedCardsAction(:final chosenInstanceIds):
+          add(chosenInstanceIds.isEmpty ? .takeNothing : .take);
+          for (final id in chosenInstanceIds) {
+            about(.take, _openCard(state, id)?.cardId);
+          }
         case ConfirmAbilityAction(:final use, :final index):
           add(use ? .use : .refuse);
           about(use ? .use : .refuse, switch (state.pendingPrompt) {

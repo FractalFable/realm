@@ -31,7 +31,12 @@ class const CoachIdea({
 }) {
   /// Decodes what [toJson] wrote.
   factory CoachIdea.fromJson(Map<String, Object?> json) => CoachIdea(
-    action: GameAction.fromJson((json['action']! as Map).cast()),
+    action: switch (json['taken']) {
+      final List<Object?> ids => SelectRevealedCardsAction(
+        chosenInstanceIds: ids.cast(),
+      ),
+      _ => GameAction.fromJson((json['action']! as Map).cast()),
+    },
     move: json['move']! as String,
     chance: (json['chance'] as num?)?.toDouble(),
     why: json['why'] as String?,
@@ -53,12 +58,23 @@ class const CoachIdea({
     PlayCounterCardAction(:final handInstanceId) => {handInstanceId},
     SelectTargetsAction(:final targetInstanceIds) => {...targetInstanceIds},
     SelectRevealedCardAction(:final chosenInstanceId) => {?chosenInstanceId},
+    SelectRevealedCardsAction(:final chosenInstanceIds) => {
+      ...chosenInstanceIds,
+    },
     _ => const {},
   };
 
   /// Encodes this idea to JSON.
   Map<String, Object?> toJson() => {
-    'action': action.toJson(),
+    // An app from before people took several cards at once only knows the first.
+    if (action case SelectRevealedCardsAction(
+      chosenInstanceIds: final ids,
+    )) ...{
+      'action': SelectRevealedCardAction(chosenInstanceId: ids.firstOrNull)
+          .toJson(),
+      'taken': ids,
+    } else
+      'action': action.toJson(),
     'move': move,
     'chance': ?chance,
     'why': ?why,
@@ -206,7 +222,19 @@ class MatchCoach {
         ..removeWhere((move) => isSameAction(move, finish))
         ..insert(0, finish);
     }
-    final compared = moves.take(mostIdeas).toList();
+    // The player takes all cards of a search at once.
+    final compared = <GameAction>[];
+    for (final move in moves.take(mostIdeas)) {
+      final whole = _engine.wholeSearch(
+        state,
+        seat,
+        move,
+        (now) => _bot.decide(now, seat).action,
+      );
+      if (!compared.any((other) => _takesSame(other, whole))) {
+        compared.add(whole);
+      }
+    }
     final canCompare = state.pendingPrompt is! ChooseTurnOrderPrompt;
     final results = canCompare
         ? _bot.tryOut(state, seat, compared).take(_guesses).toList()
@@ -275,6 +303,12 @@ class MatchCoach {
     }
     return [...useful.isEmpty ? liked : useful];
   }
+
+  static bool _takesSame(GameAction a, GameAction b) =>
+      a is SelectRevealedCardsAction &&
+      b is SelectRevealedCardsAction &&
+      a.chosenInstanceIds.length == b.chosenInstanceIds.length &&
+      a.chosenInstanceIds.every(b.chosenInstanceIds.contains);
 
   /// Whether move [a] is better than move [b] by more than chance.
   static bool _isBetter(List<List<double>> results, int a, int b) {

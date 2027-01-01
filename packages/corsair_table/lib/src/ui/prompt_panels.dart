@@ -24,6 +24,11 @@ mixin _PromptPanels on _CardMoves {
     }
 
     final key = ValueKey('corsair_ask_${active.projectedState.sequence}');
+    // The order in which the player takes them for Life counts.
+    final isOrdered =
+        prompt is SelectFromRevealedPrompt &&
+        prompt.toLife &&
+        _picksOf(prompt) > 1;
     return switch (prompt) {
       SelectTargetsPrompt(
         :final candidateInstanceIds,
@@ -78,10 +83,11 @@ mixin _PromptPanels on _CardMoves {
       ) =>
         CardPicker(
           key: key,
-          title: switch (search?.to) {
-            .trash => 'Take a card to the ${words.trash}',
-            .lifeTop => 'Take a card to your ${words.life}',
-            _ => 'Take a card',
+          title: switch (_picksOf(prompt) > 1 ? 'cards' : 'a card') {
+            final what when prompt.toLife => 'Take $what to your ${words.life}',
+            final what when search?.to == .trash =>
+              'Take $what to the ${words.trash}',
+            final what => 'Take $what',
           },
           catalog: catalog,
           cards: {for (final card in revealedCards) card.instanceId: card},
@@ -89,15 +95,29 @@ mixin _PromptPanels on _CardMoves {
           ideaCards: _ideaCards,
           hasFilters: true,
           min: 1,
-          max: 1,
-          note: picksLeft > 1 ? 'Up to $picksLeft more' : null,
+          max: _picksOf(prompt),
+          fits: (ids) => prompt.fitTogether(ids, catalog),
+          note: picksLeft > 1 && !prompt.takesSeveral
+              ? 'Up to $picksLeft more'
+              : isOrdered
+              ? firstOnTop
+              : null,
+          pilePlaceOf: isOrdered
+              ? (chosen, id) => switch (chosen.indexOf(id)) {
+                  -1 => null,
+                  final index => pilePlace(
+                    index,
+                    size:
+                        chosen.length +
+                        active.projectedState.boardOf(prompt.player).lifeCount,
+                  ),
+                }
+              : null,
           confirmLabel: 'Take',
-          onConfirm: (ids) =>
-              submit(SelectRevealedCardAction(chosenInstanceId: ids.single)),
-          onFull: _isOneTap(.search)
-              ? (ids) => submitAtOnce(
-                  SelectRevealedCardAction(chosenInstanceId: ids.single),
-                )
+          onConfirm: (ids) => submit(_take(prompt, ids)),
+          onFull:
+              !isOrdered && _isOneTap(_picksOf(prompt) > 1 ? .several : .search)
+              ? (ids) => submitAtOnce(_take(prompt, ids))
               : null,
           isPaused: () => _isPaused,
           skip: Semantics(
@@ -174,6 +194,17 @@ mixin _PromptPanels on _CardMoves {
     };
   }
 
+  /// How many cards the player can take with one answer. If only one is there to
+  /// take, it is as if only one was allowed.
+  int _picksOf(SelectFromRevealedPrompt prompt) => prompt.takesSeveral
+      ? math.max(1, prompt.mostTogether(widget.catalog))
+      : 1;
+
+  static GameAction _take(SelectFromRevealedPrompt prompt, List<String> ids) =>
+      prompt.takesSeveral && prompt.picksLeft > 1
+      ? SelectRevealedCardsAction(chosenInstanceIds: ids)
+      : SelectRevealedCardAction(chosenInstanceId: ids.single);
+
   /// How many cards the pile has that [prompt] is about.
   int _pileSizeOf(ArrangeCardsPrompt prompt) {
     final board = widget.active.projectedState.boardOf(prompt.owner);
@@ -205,7 +236,9 @@ mixin _PromptPanels on _CardMoves {
     };
     if (count == 0) return room;
     final isOneTap =
-        prompt is SelectFromRevealedPrompt && _isOneTap(.search) ||
+        prompt is SelectFromRevealedPrompt &&
+            _picksOf(prompt) == 1 &&
+            _isOneTap(.search) ||
         prompt is SelectTargetsPrompt &&
             prompt.maxTargets == 1 &&
             _isOneTap(.elsewhere);

@@ -49,11 +49,14 @@ CardDestination? _pileOf(EffectStep effect) => switch (effect) {
 bool isOrderedBy(SelectTargetsPrompt prompt) =>
     mostTargets(prompt) > 1 && _pileOf(prompt.pendingEffect) != null;
 
+/// What the order does of cards that are put on top of others.
+const firstOnTop = 'The first one goes on top';
+
 /// What the order of the chosen cards does, or `null` if it does nothing.
 String? orderNote(SelectTargetsPrompt prompt) => !isOrderedBy(prompt)
     ? null
     : switch (_pileOf(prompt.pendingEffect)) {
-        .deckTop || .lifeTop => 'The first one goes on top',
+        .deckTop || .lifeTop => firstOnTop,
         .deckBottom || .lifeBottom => 'The last one goes to the bottom',
         // The match asks about one after the other.
         _ => 'You place number 1 first, and number 2 above or below it',
