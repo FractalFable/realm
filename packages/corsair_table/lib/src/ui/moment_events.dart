@@ -90,6 +90,30 @@ Set<String> usedBetween(ProjectedGameState before, ProjectedGameState after) {
   };
 }
 
+/// Whether the ability that was used last changes cards before it plays any.
+bool givesFirst(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  CardCatalog catalog,
+) {
+  bool isUse(GameLogEntry entry) => _uses.contains(entry.type);
+  final entry =
+      _newsBetween(before, after).where(isUse).lastOrNull ??
+      before.log.where(isUse).lastOrNull;
+  final ability = [
+    for (final card in catalog.manifest.cards)
+      if (entry != null && entry.message.contains('(${card.id})'))
+        for (final ability in card.abilities)
+          if (ability.id == entry.abilityId) ability,
+  ].firstOrNull;
+  if (ability == null) return false;
+  for (final step in CardDefinition.allSteps(ability.effects)) {
+    if (step is PlayCardEffect || step is PlayFromTrashEffect) return false;
+    if (step is TargetedEffect) return true;
+  }
+  return false;
+}
+
 /// What cards did between [before] and [after], in the order to show it. Leaves
 /// out what the player wants to see [MomentStyle.plain], but an effect names all
 /// that it did, also a knockout.
@@ -138,9 +162,53 @@ class _Reader(
       _moments
         ..removeWhere(done.contains)
         ..addAll(done);
+      if (done.any((moment) => moment.moment == .play)) _splitEffect(done);
     }
     _readKnockOuts();
     return _moments;
+  }
+
+  /// Shows what an effect changes only after the cards [played] by it, if its
+  /// ability says so in that order.
+  void _splitEffect(List<TableMoment> played) {
+    final at = _moments.length - played.length - 1;
+    final TableMoment(:moment, :seat, :card, :hits, :by, :from, :to) =
+        _moments[at];
+    if (hits.isEmpty || !_isShown(.effect)) return;
+    if (givesFirst(before, after, catalog)) return;
+    final later = {
+      for (final effect in _moments[at].shows)
+        if (effect is CardMoved &&
+            hits.any((hit) => hit.card.instanceId == effect.card?.instanceId))
+          effect,
+    };
+    final isInNewTurn = _moments[at].isInNewTurn;
+    final source = by?.instanceId ?? card?.instanceId;
+    _moments
+      ..[at] = TableMoment(
+        moment: moment,
+        seat: seat,
+        card: card,
+        by: by,
+        from: from,
+        to: to,
+        word: _moments[at].word,
+        shows: _moments[at].shows.difference(later),
+        isInNewTurn: isInNewTurn,
+      )
+      ..add(
+        TableMoment(
+          moment: .effect,
+          seat: seat,
+          by: by ?? card,
+          from: source != null && _cardOf(after, source) != null
+              ? .card(source)
+              : .trash(seat),
+          hits: hits,
+          shows: later,
+          isInNewTurn: isInNewTurn,
+        ),
+      );
   }
 
   /// Whether the last effect did [moment].

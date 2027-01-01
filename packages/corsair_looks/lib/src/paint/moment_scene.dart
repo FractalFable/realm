@@ -558,7 +558,9 @@ class const _Play(
     }
 
     if (source == null) return _strikeAll();
-    switch (_style) {
+    // The second part of an effect whose name was there before.
+    final isUnnamed = scene.word.isEmpty && _style == .comic;
+    switch (isUnnamed ? MomentStyle.quiet : _style) {
       case .plain:
         _strikeAll();
         own();
