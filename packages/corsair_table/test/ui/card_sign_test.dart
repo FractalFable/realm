@@ -129,7 +129,7 @@ void main() {
   testWidgets('a round Counter says what it adds once, if it adds something', (
     tester,
   ) async {
-    for (final style in const [SignStyle.burst, SignStyle.seal]) {
+    for (final style in CardSign.counter.styles.where((s) => s != .edge)) {
       final look = const PlayerLook().withSign(style);
       await show(tester, tile(.counter), look: look);
       final numbers = find.descendant(
@@ -148,6 +148,52 @@ void main() {
       await show(tester, tile(.counter, counter: 0), look: look);
       expect(_key('counter_mark'), findsOneWidget);
       expect(find.textContaining('+'), findsNothing);
+    }
+  });
+
+  testWidgets('labels are in every design, and never make a number smaller', (
+    tester,
+  ) async {
+    for (final labels in LabelStyle.values) {
+      for (final width in [48.0, 114.0, 194.0]) {
+        Future<Rect> powerWith(Set<CardKeyword> granted) async {
+          await show(
+            tester,
+            BoardCardTile(
+              definition: card,
+              words: const GameWords(),
+              width: width,
+              inPlay: true,
+              effectivePower: 12000,
+              effectiveCost: 9,
+              grantedKeywords: granted,
+              instance: CardInstance(
+                instanceId: 'a',
+                cardId: card.id,
+                attachedEnergy: granted.length,
+              ),
+            ),
+            look: PlayerLook(labels: labels),
+          );
+          expect(tester.takeException(), isNull);
+          return tester.getRect(_key('power_pill'));
+        }
+
+        final power = await powerWith(const {});
+        final tile = tester.getRect(find.byType(BoardCardTile));
+        for (final keyword in CardKeyword.values) {
+          expect(await powerWith({keyword}), power);
+          final label = tester.getRect(
+            find.byKey(ValueKey('corsair_granted_keyword_${keyword.name}')),
+          );
+          expect(tile.contains(label.centerLeft), isTrue);
+          expect(tile.contains(label.centerRight), isTrue);
+          expect(
+            find.byType(CardLabel),
+            labels == .plain ? findsNothing : findsNWidgets(2),
+          );
+        }
+      }
     }
   });
 
@@ -174,6 +220,11 @@ void main() {
       isBlocker: true,
     );
     await show(tester, blocker);
+    expect(
+      tester.widget<SignArt>(_key('shield')).style,
+      SignStyle.stickerBlock,
+    );
+    await show(tester, blocker, look: const PlayerLook().withSign(.shield));
     expect(tester.widget(_key('shield')), isNot(isA<SignArt>()));
     await show(tester, blocker, look: const PlayerLook().withSign(.crest));
     expect(tester.widget<SignArt>(_key('shield')).style, SignStyle.crest);

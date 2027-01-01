@@ -278,6 +278,10 @@ enum CardSign {
 
 /// The designs of the signs on cards.
 enum SignStyle(final CardSign sign, final String label) {
+  stickerEnergy(.energy, 'Sticker'),
+  cutEnergy(.energy, 'Ink cut'),
+  rogerEnergy(.energy, 'Jolly Roger'),
+
   /// The letters of [EnergyGiving.boom].
   letters(.energy, 'Boom!!'),
 
@@ -290,23 +294,77 @@ enum SignStyle(final CardSign sign, final String label) {
   berry(.energy, 'Swirl berry'),
   bolt(.energy, 'Lightning'),
 
+  stickerCounter(.counter, 'Sticker'),
+  cutCounter(.counter, 'Ink cut'),
+  rogerCounter(.counter, 'Jolly Roger'),
+
   /// Along the left edge of the card.
   edge(.counter, 'Red edge'),
   burst(.counter, 'Burst'),
   seal(.counter, 'Red circle'),
 
+  stickerTarget(.target, 'Sticker'),
+  cutTarget(.target, 'Ink cut'),
+  rogerTarget(.target, 'Jolly Roger'),
   crosshair(.target, 'Crosshair'),
   bullseye(.target, 'Bullseye'),
   cross(.target, 'Red cross'),
   arrow(.target, 'Arrow'),
 
+  stickerBlock(.block, 'Sticker'),
+  cutBlock(.block, 'Ink cut'),
+  rogerBlock(.block, 'Jolly Roger'),
   shield(.block, 'Shield'),
   roundShield(.block, 'Round shield'),
   crest(.block, 'Crest'),
 
+  stickerChosen(.chosen, 'Sticker'),
+  cutChosen(.chosen, 'Ink cut'),
+  rogerChosen(.chosen, 'Jolly Roger'),
   check(.chosen, 'Check mark'),
   stamp(.chosen, 'Green stamp'),
   star(.chosen, 'Gold star'),
+}
+
+/// The designs of the labels on cards, such as of a new keyword.
+enum LabelStyle(final String label) {
+  sticker('Sticker'),
+  cut('Ink cut'),
+  roger('Jolly Roger'),
+  plain('Plain'),
+}
+
+/// Designs of all signs and labels that belong together. The first one is how
+/// the app comes.
+enum SignSet(
+  final String label,
+  final LabelStyle labels,
+  final List<SignStyle> styles,
+) {
+  sticker('Sticker', .sticker, [
+    .stickerEnergy,
+    .stickerCounter,
+    .stickerTarget,
+    .stickerBlock,
+    .stickerChosen,
+  ]),
+  cut('Ink cut', .cut, [
+    .cutEnergy,
+    .cutCounter,
+    .cutTarget,
+    .cutBlock,
+    .cutChosen,
+  ]),
+  roger('Jolly Roger', .roger, [
+    .rogerEnergy,
+    .rogerCounter,
+    .rogerTarget,
+    .rogerBlock,
+    .rogerChosen,
+  ]),
+
+  /// What the app had at first.
+  classic('Classic', .plain, [.letters, .edge, .crosshair, .shield, .check]),
 }
 
 typedef _Json = Map<String, Object?>;
@@ -669,6 +727,9 @@ class const PlayerLook({
   /// The designs of signs on cards, where it is not the first one of a sign.
   final Map<CardSign, SignStyle> signs = const {},
 
+  /// The design of the labels on cards.
+  final LabelStyle labels = .sticker,
+
   /// How Energy is given on a table with room for a pool.
   final EnergyGiving energyGiving = .boom,
 
@@ -730,6 +791,7 @@ class const PlayerLook({
           for (final style in sign.styles.skip(1))
             if (style.name == kept[sign.name]) sign: style,
     },
+    labels: LabelStyle.values.asNameMap()[json['labels']] ?? .sticker,
     energyGiving:
         EnergyGiving.values.asNameMap()[json['energyGiving']] ?? .boom,
     scrollsEnergy: json['scrollsEnergy'] != false,
@@ -802,6 +864,7 @@ class const PlayerLook({
       for (final MapEntry(key: sign, value: style) in signs.entries)
         sign.name: style.name,
     },
+    'labels': labels.name,
     'energyGiving': energyGiving.name,
     'scrollsEnergy': scrollsEnergy,
     'energyMoves': energyMoves.name,
@@ -845,6 +908,18 @@ class const PlayerLook({
           sign: style,
     },
   );
+
+  /// The set that all signs and labels are of, or `null` if they are mixed.
+  SignSet? get signSet => SignSet.values
+      .where((set) => set.labels == labels && set.styles.every(_has))
+      .firstOrNull;
+
+  bool _has(SignStyle style) => signOf(style.sign) == style;
+
+  /// The same with all signs and labels of [set].
+  PlayerLook withSet(SignSet set) => set.styles
+      .fold(this, (look, style) => look.withSign(style))
+      .copyWith(labels: set.labels);
 
   /// Whether a tap for [choice] counts at once.
   bool isOneTap(TapChoice choice) => oneTap.contains(choice);
@@ -967,6 +1042,7 @@ class const PlayerLook({
     PriorityStyle? priority,
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
+    LabelStyle? labels,
     EnergyGiving? energyGiving,
     bool? scrollsEnergy,
     EnergyMoveStyle? energyMoves,
@@ -993,6 +1069,7 @@ class const PlayerLook({
     priority: priority ?? this.priority,
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
+    labels: labels ?? this.labels,
     energyGiving: energyGiving ?? this.energyGiving,
     scrollsEnergy: scrollsEnergy ?? this.scrollsEnergy,
     energyMoves: energyMoves ?? this.energyMoves,
@@ -1023,6 +1100,7 @@ class const PlayerLook({
       other.priority == priority &&
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
+      other.labels == labels &&
       other.energyGiving == energyGiving &&
       other.scrollsEnergy == scrollsEnergy &&
       other.energyMoves == energyMoves &&
@@ -1054,6 +1132,7 @@ class const PlayerLook({
     priority,
     sparks,
     Object.hashAllUnordered(signs.values),
+    labels,
     energyGiving,
     scrollsEnergy,
     energyMoves,

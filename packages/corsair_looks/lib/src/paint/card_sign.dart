@@ -6,6 +6,7 @@ import 'package:realm_ui/realm_ui.dart';
 import '../look/player_look.dart';
 import 'counter_mark.dart';
 import 'energy_pool_art.dart';
+import 'sign_sets.dart';
 
 // The drawings are paths of an SVG, which go on in the next line.
 // ignore_for_file: missing_whitespace_between_adjacent_strings
@@ -58,6 +59,7 @@ class const SignArt({
           null => _drawn(.print),
         },
         .burst || .seal || .edge => _counter(),
+        _ when isOfSet(style) => _ofSet(),
         _ => _drawn(style),
       },
     );
@@ -99,6 +101,35 @@ class const SignArt({
             child: _Number('$place', width: size * 0.5, height: size * 0.5),
           ),
   );
+
+  /// One of a [SignSet], with its number on it.
+  Widget _ofSet() {
+    final text = place != null
+        ? '$place'
+        : counter > 0
+        ? '+$counter'
+        : null;
+    final number = text == null ? null : numberOfSet(style);
+    return CustomPaint(
+      painter: SignPainter(style, isBlank: text != null),
+      child: number == null
+          ? null
+          : Align(
+              alignment: Alignment(0, number.top),
+              child: Transform.rotate(
+                angle: number.turn,
+                child: _Number(
+                  text!,
+                  width: size * number.width,
+                  height: size * number.height,
+                  family: RealmTexts.shout,
+                  color: number.color,
+                  line: number.line,
+                ),
+              ),
+            ),
+    );
+  }
 
   Widget _picture(ImageProvider picture) => DecoratedBox(
     position: .foreground,
@@ -144,16 +175,26 @@ class const SignArt({
   }
 }
 
-/// White with a dark line around it, which can be read on any color.
+/// With a line around it, so that it can be read on any color.
 class const _Number(
   final String text, {
   required final double width,
   required final double height,
+
+  /// That of the text around it if `null`.
+  final String? family,
+  final Color color = MangaPen.white,
+  final Color line = MangaPen.black,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style
-        .copyWith(fontSize: 40, fontWeight: .w900, height: 1);
+    final style = DefaultTextStyle.of(context).style.copyWith(
+      fontFamily: family,
+      fontSize: 40,
+      // The letters of a set are bold already.
+      fontWeight: family == null ? .w900 : .w400,
+      height: 1,
+    );
     Widget write(TextStyle style) =>
         Text(text, textScaler: .noScaling, maxLines: 1, style: style);
     return SizedBox(
@@ -169,11 +210,11 @@ class const _Number(
                     ..style = .stroke
                     ..strokeWidth = 9
                     ..strokeJoin = .round
-                    ..color = MangaPen.black,
+                    ..color = line,
                 ),
               ),
             ),
-            write(style.copyWith(color: MangaPen.white)),
+            write(style.copyWith(color: color)),
           ],
         ),
       ),
@@ -248,6 +289,8 @@ class const SignPainter(
             );
         case .picture || .bolt || .crosshair || .shield || .check:
           break; // An icon or a picture.
+        case _:
+          paintSetSign(pen, style, hasNumber: isBlank);
       }
     });
   }

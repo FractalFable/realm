@@ -314,8 +314,15 @@ class MangaPen(final Canvas canvas) {
     canvas.restore();
   }
 
-  /// [path] in the color [fill], with a line around it that is [line] wide.
-  void shape(Path path, {Color? fill, Color ink = _ink, double line = 0}) {
+  /// [path] in the color [fill], with a line around it that is [line] wide, and
+  /// has round corners and ends unless it [isSharp].
+  void shape(
+    Path path, {
+    Color? fill,
+    Color ink = _ink,
+    double line = 0,
+    bool isSharp = false,
+  }) {
     if (fill != null) canvas.drawPath(path, Paint()..color = fill);
     if (line == 0) return;
     canvas.drawPath(
@@ -324,14 +331,20 @@ class MangaPen(final Canvas canvas) {
         ..color = ink
         ..style = .stroke
         ..strokeWidth = line
-        ..strokeCap = .round
-        ..strokeJoin = .round,
+        ..strokeCap = isSharp ? .butt : .round
+        ..strokeJoin = isSharp ? .miter : .round,
     );
   }
 
   /// The same with a path as it is written in an SVG.
-  void draw(String path, {Color? fill, Color ink = _ink, double line = 0}) =>
-      shape(_pathOf(path), fill: fill, ink: ink, line: line);
+  void draw(
+    String path, {
+    Color? fill,
+    Color ink = _ink,
+    double line = 0,
+    bool isSharp = false,
+  }) =>
+      shape(_pathOf(path), fill: fill, ink: ink, line: line, isSharp: isSharp);
 
   void dot(Offset middle, double radius, Color color) =>
       canvas.drawCircle(middle, radius, Paint()..color = color);
@@ -539,6 +552,9 @@ class MangaPen(final Canvas canvas) {
     draw(_word, line: 2.6);
   }
 
+  /// The same word in one [color], without an outline.
+  void plainLetters(Color color) => draw(_word, fill: color);
+
   /// The same word in black, with a little white around it.
   void blackLetters() {
     draw(_word, ink: _white, line: 9);
@@ -562,19 +578,29 @@ final Path _swirl = () {
   return path;
 }();
 
-/// A star with [points] of about the length [far], and notches at [near].
-Path mangaStar(int points, double far, double near, {double wide = 1}) =>
-    Path()..addPolygon([
-      for (var i = 0; i < points * 2; i++)
-        if ((
-              i * math.pi / points - 1.4,
-              i.isOdd ? near : far * (0.84 + 0.16 * math.sin(i * 2.7)),
-            )
-            case (final turn, final length))
-          Offset(math.cos(turn) * length * wide, math.sin(turn) * length),
-    ], true);
+/// A star with [points] of about the length [far], and notches at [near]. The
+/// more [uneven], the more its points differ.
+Path mangaStar(
+  int points,
+  double far,
+  double near, {
+  double wide = 1,
+  double uneven = 0.16,
+}) => Path()
+  ..addPolygon([
+    for (var i = 0; i < points * 2; i++)
+      if ((
+            i * math.pi / points - 1.4,
+            i.isOdd ? near : far * (1 - uneven + uneven * math.sin(i * 2.7)),
+          )
+          case (final turn, final length))
+        Offset(math.cos(turn) * length * wide, math.sin(turn) * length),
+  ], true);
 
 final Map<String, Path> _paths = {};
+
+/// The path that an SVG writes as [text].
+Path mangaPath(String text) => _pathOf(text);
 
 /// Reads a path as an SVG writes it, as far as the drawings here need that.
 Path _pathOf(String text) => _paths[text] ??= _read(text);

@@ -597,6 +597,40 @@ class _LooksPageState extends State<_LooksPage> {
     final hasPicture = EnergyPictureScope.maybeOf(context) != null;
     return [
       _heading(context, 'Signs on cards'),
+      const Text('All signs and labels at once'),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final set in SignSet.values)
+            LookTile(
+              id: 'corsair_look_set_${set.name}',
+              label: 'All signs and labels: ${set.label}',
+              text: set.label,
+              size: const Size(130, 64),
+              isChosen: _look.signSet == set,
+              onPressed: () => _looks.look = _look.withSet(set),
+              child: _SetSample(set),
+            ),
+        ],
+      ),
+      const Text('Labels, such as for a new keyword'),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final style in LabelStyle.values)
+            LookTile(
+              id: 'corsair_look_labels_${style.name}',
+              label: 'Labels: ${style.label}',
+              text: style.label,
+              size: const Size(108, 50),
+              isChosen: _look.labels == style,
+              onPressed: () => _looks.look = _look.copyWith(labels: style),
+              child: _LabelSample(style, text: '+Rush'),
+            ),
+        ],
+      ),
       for (final sign in CardSign.values) ...[
         Text(switch (sign) {
           .energy => 'A card that can take ${words.energy}',
@@ -613,7 +647,8 @@ class _LooksPageState extends State<_LooksPage> {
               if (style != .picture || hasPicture)
                 LookTile(
                   id: 'corsair_look_sign_${style.name}',
-                  label: 'Sign: ${style.label}',
+                  // Each set has one of the same name for every sign.
+                  label: 'Sign for ${sign.name}: ${style.label}',
                   text: style.label,
                   size: const Size(84, 84),
                   isChosen: _look.signOf(sign) == style,
@@ -911,6 +946,57 @@ class const _ArrowSample(final LeaderLook look, {required final bool isMine})
       ),
     ),
   );
+}
+
+/// Three signs of a set.
+class const _SetSample(final SignSet set) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.sunken,
+    child: Row(
+      mainAxisAlignment: .spaceEvenly,
+      children: [
+        for (final sign in const <CardSign>[.block, .target, .energy])
+          SignArt(
+            style: set.styles.firstWhere((style) => style.sign == sign),
+            size: 36,
+          ),
+      ],
+    ),
+  );
+}
+
+/// A label as on a card.
+class const _LabelSample(final LabelStyle style, {required final String text})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ColoredBox(
+      color: colors.sunken,
+      child: Center(
+        child: style == .plain
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.emberSoft,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: colors.ember),
+                ),
+                child: Padding(
+                  padding: const .symmetric(horizontal: 4, vertical: 1),
+                  child: Text(
+                    text,
+                    style: context.texts.tiny.copyWith(
+                      color: colors.onEmberSoft,
+                      fontWeight: .w700,
+                    ),
+                  ),
+                ),
+              )
+            : CardLabel(text, style: style, mark: .speed, fontSize: 16),
+      ),
+    );
+  }
 }
 
 /// One sign, or the edge of a card with it.

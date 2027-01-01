@@ -15,6 +15,7 @@ export 'src/options/look_tile.dart';
 export 'src/paint/attack_arrow.dart';
 export 'src/paint/band_mesh.dart';
 export 'src/paint/banner_letters.dart';
+export 'src/paint/card_label.dart';
 export 'src/paint/card_sign.dart';
 export 'src/paint/card_sparks.dart';
 export 'src/paint/counter_mark.dart';

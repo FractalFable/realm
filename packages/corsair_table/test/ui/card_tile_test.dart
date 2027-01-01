@@ -9,6 +9,7 @@ import 'package:corsair_table/src/ui/color_wheel.dart';
 import 'package:corsair_table/src/ui/table_zones.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 
@@ -382,7 +383,7 @@ void main() {
         ),
       ],
     );
-    final label = find.text('+${words.keyword(.effectProof)}');
+    final label = find.text('+${words.keyword(.effectProof)}'.toUpperCase());
     for (final always in [true, false]) {
       await _pumpTile(
         tester,
@@ -993,17 +994,27 @@ void main() {
       onTap: onTap,
     );
 
+    /// With the Counter at the left edge of a card.
+    Widget atEdge(Widget child) {
+      final looks = PlayerLooks(MemoryAppStorage())
+        ..look = const PlayerLook().withSign(.edge);
+      addTearDown(looks.dispose);
+      return LookScope(looks: looks, child: child);
+    }
+
     testWidgets('has its mark beside all else, at every size', (tester) async {
       for (final brightness in Brightness.values) {
         for (final width in [48.0, 66.0, 114.0, 194.0]) {
           await _pumpTile(
             tester,
-            inHand(
-              width: width,
-              counter: 3000,
-              isMarked: true,
-              isIdea: true,
-              onTap: () {},
+            atEdge(
+              inHand(
+                width: width,
+                counter: 3000,
+                isMarked: true,
+                isIdea: true,
+                onTap: () {},
+              ),
             ),
             brightness: brightness,
             seed: brightness == .dark ? 0xFF0B6E4F : 0xFF6B2D5C,
@@ -1049,7 +1060,9 @@ void main() {
       for (final width in [48.0, 114.0, 194.0]) {
         await _pumpTile(
           tester,
-          inHand(width: width, definition: triggerTextEvent, onTap: () {}),
+          atEdge(
+            inHand(width: width, definition: triggerTextEvent, onTap: () {}),
+          ),
         );
         expect(tester.takeException(), isNull);
         final mark = _key('corsair_tile_counter_mark');
@@ -1147,13 +1160,16 @@ void main() {
       expect(within('corsair_tile_cost_pill', '↓'), findsOneWidget);
       expect(within('corsair_tile_power_pill', '6000'), findsOneWidget);
       expect(
-        within('corsair_tile_changed_counter_pill', '+2k'),
+        within('corsair_tile_changed_counter_pill', '+2K'),
         findsOneWidget,
       );
-      expect(find.text('+Rush'), findsOneWidget);
-      expect(find.text('Clever'), findsOneWidget);
+      expect(find.text('+RUSH'), findsOneWidget);
+      expect(find.text('CLEVER'), findsOneWidget);
       // It is printed on the picture, and true.
-      expect(find.textContaining('Blocker'), findsNothing);
+      expect(
+        find.textContaining(RegExp('blocker', caseSensitive: false)),
+        findsNothing,
+      );
       expect(_key('corsair_tile_true_text'), findsNothing);
       expect(
         find.bySemanticsLabel(RegExp(r'cost 3 \(base 4\).*Clever')),
@@ -1198,7 +1214,7 @@ void main() {
         );
       }
       expect(find.text('5000'), findsOneWidget);
-      expect(find.text('Blocker'), findsOneWidget);
+      expect(find.text('BLOCKER'), findsOneWidget);
 
       // On top of the trash and in Life that is face up, too. Only a card of a
       // voyage has a frame.
@@ -1254,7 +1270,7 @@ void main() {
       );
       expect(tester.widget<Text>(_key('corsair_tile_name')).data, custom.name);
       expect(find.text('2'), findsOneWidget);
-      expect(find.text('+Rush'), findsOneWidget);
+      expect(find.text('+RUSH'), findsOneWidget);
       expect(_key('corsair_lost_counter'), findsNothing);
       expect(_key('corsair_lost_keyword_blocker'), findsNothing);
 
@@ -1283,7 +1299,7 @@ void main() {
       // Also where the player has no own pictures at all.
       await _pumpTile(tester, inHand(card));
       expectWords(findsOneWidget);
-      expect(find.text('Blocker'), findsOneWidget);
+      expect(find.text('BLOCKER'), findsOneWidget);
       expect(_key('corsair_custom_border'), findsOneWidget);
       await pump(inHand(card));
       expectWords(findsOneWidget);
@@ -1399,10 +1415,11 @@ void main() {
           // The text says it already.
           expect(_key('corsair_granted_keyword_blocker'), findsNothing);
           if (shown == better) {
-            expect(find.text('+Rush'), findsOneWidget);
+            expect(find.text('+RUSH'), findsOneWidget);
             expect(
-              tester.getRect(find.text('Rousing')).bottom,
-              lessThan(rect('effect_text').top),
+              tester.getRect(find.text('ROUSING')).bottom,
+              // Nobody can read the text of a tiny card, but the labels.
+              lessThan(rect('effect_text').top + (width == 64 ? 16 : 0)),
             );
           }
         }
@@ -1452,7 +1469,7 @@ void main() {
       expect(
         find.descendant(
           of: _key('corsair_tile_changed_counter_pill'),
-          matching: find.text('+3k'),
+          matching: find.text('+3K'),
         ),
         findsOneWidget,
       );
@@ -1521,7 +1538,10 @@ void main() {
         expect(changed, pill == null ? findsNothing : findsOneWidget);
         if (pill != null) {
           expect(
-            find.descendant(of: changed, matching: find.text(pill)),
+            find.descendant(
+              of: changed,
+              matching: find.text(pill.toUpperCase()),
+            ),
             findsOneWidget,
           );
         }
@@ -1579,9 +1599,9 @@ void main() {
           matching: find.byType(Text),
         ),
       );
-      expect(lost.data, 'Blocker');
+      expect(lost.data, 'BLOCKER');
       expect(lost.style!.decoration, TextDecoration.lineThrough);
-      expect(find.text('+Rush'), findsOneWidget);
+      expect(find.text('+RUSH'), findsOneWidget);
       expect(find.text('4'), findsOneWidget);
       expect(find.text('9000'), findsOneWidget);
       // It has no counter, so that the printed one is only covered.
@@ -1723,11 +1743,11 @@ void main() {
         tester,
         BoardCardTile(definition: card, words: const GameWords(), width: 200),
       );
-      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.name.toUpperCase()), findsOneWidget);
       expect(find.text(rally.text), findsNothing);
       // Too small to read it.
       await _pumpTile(tester, large(card, 92));
-      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.name.toUpperCase()), findsOneWidget);
       expect(find.text(rally.text), findsNothing);
     });
 
@@ -1752,7 +1772,7 @@ void main() {
     testWidgets('but not where all of its text is on it', (tester) async {
       final card = upgradedCard(plain.asCustom(pictured: plain), [rally]);
       await _pumpTile(tester, large(card, 300));
-      expect(find.text(rally.name), findsOneWidget);
+      expect(find.text(rally.name.toUpperCase()), findsOneWidget);
       expect(find.text(rally.text), findsNothing);
     });
 

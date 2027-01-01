@@ -245,8 +245,8 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(find.text('+Rush'), findsOneWidget);
-          expect(find.text('+Evasive'), findsOneWidget);
+          expect(find.text('+RUSH'), findsOneWidget);
+          expect(find.text('+EVASIVE'), findsOneWidget);
 
           await tester.longPress(leaderTile);
           await tester.pumpAndSettle();

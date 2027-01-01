@@ -1,0 +1,3 @@
+New: Three sets of signs and labels for cards: Sticker, Ink cut, and Jolly Roger. Sticker is the new standard. Choose a whole set, or each sign and the labels, in Settings, Look of the Table, Signs on Cards. The signs of before are there as Classic.
+Better: Labels on cards, such as Blocker or Rush, have a small drawing and a color for what they do.
+Fixed: Costs and powers no longer get smaller beside a long label.

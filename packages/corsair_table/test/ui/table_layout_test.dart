@@ -755,7 +755,7 @@ void main() {
       Finder within(Finder finder) =>
           find.descendant(of: preview, matching: finder);
       expect(within(find.text('Cost 3 · Power 6000 · +Rush')), findsOneWidget);
-      expect(within(find.text('+Rush')), findsOneWidget);
+      expect(within(find.text('+RUSH')), findsOneWidget);
       // The frame is around the picture, and covers nothing of it.
       final frame = tester.getRect(within(_key('corsair_preview_frame')));
       final picture = tester.getRect(within(find.byType(LargeCard)));
@@ -871,7 +871,7 @@ void main() {
 
           for (final (card, mark) in [
             (own, _key('corsair_tile_name')),
-            (better, find.text('Clever')),
+            (better, find.text('CLEVER')),
           ]) {
             await tester.pumpWidget(const SizedBox());
             await show(['EX01-009', card.id]);
@@ -1807,10 +1807,10 @@ void main() {
 
       await tester.tap(_key('corsair_card_a1'));
       await tester.pumpAndSettle();
-      expect(signOf('corsair_card_a1'), SignStyle.check);
+      expect(signOf('corsair_card_a1'), SignStyle.stickerChosen);
       expect(signOf('corsair_card_b1'), isNull);
       expect(tileOf('corsair_card_b1').faded, isTrue);
-      expect(signOf('corsair_card_b2'), SignStyle.crosshair);
+      expect(signOf('corsair_card_b2'), SignStyle.stickerTarget);
       expect(tileOf('corsair_card_b2').faded, isFalse);
       expect(labelOf('corsair_card_b2'), contains('legal target'));
       semantics.dispose();

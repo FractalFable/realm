@@ -226,7 +226,7 @@ void main() {
           ),
           matching: find.text('${place + 1}'),
         ),
-        findsOneWidget,
+        findsWidgets, // The line around it, too.
       );
     }
     await tap(tester, 'corsair_pick_confirm');
