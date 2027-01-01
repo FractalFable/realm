@@ -1,0 +1,3 @@
+Better: A turn starts step by step: your cards get ready, you draw, and then the new Energy comes. Nobody can play before that, and the bot waits until you have seen each of its moves.
+Fixed: The name of an effect, such as On Play, shows before what the effect does, and not after it.
+Fixed: A card that an effect plays from the trash, deck, Life, or hand flies from there, and not from the question in the middle.

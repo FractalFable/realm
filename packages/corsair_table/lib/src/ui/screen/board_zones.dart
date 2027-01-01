@@ -404,7 +404,7 @@ class BoardZoneSection extends StatelessWidget {
         place: .card(card.instanceId),
         isAsked: answersOn.contains(card.instanceId),
         isChosen: active.selectedAttackerInstanceId == card.instanceId,
-        rested: card.rested,
+        rested: cardSeen(context, card).rested,
         isSmall: !hasCardButtons,
         child: _playCardTile(context, card),
       );
@@ -544,7 +544,7 @@ class BoardZoneSection extends StatelessWidget {
         key: ValueKey('corsair_card_${card.instanceId}'),
         definition: def,
         words: catalog.words,
-        instance: face,
+        instance: cardSeen(context, face),
         effectivePower: power,
         effectiveCost: cost,
         grantedKeywords: grantedKeywords,

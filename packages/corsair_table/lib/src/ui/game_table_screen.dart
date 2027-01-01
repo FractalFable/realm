@@ -397,6 +397,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
 
   @override
   Widget build(BuildContext context) {
+    final cubit = context.read<TableCubit>();
     final coach = context.watch<CoachCubit>();
     _coach = coach.state;
     _isLesson = coach.lesson != null;
@@ -413,6 +414,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
             catalog: widget.catalog,
             drag: _drag,
             onDraw: () => SoundScope.play(context, .draw),
+            onShowing: cubit.tableShows,
+            onShowsTurnStarts: (shows) => cubit.showsTurnStarts = shows,
             child: MatchEndNotice(
               active: widget.active,
               exitLabel: widget.exitLabel,

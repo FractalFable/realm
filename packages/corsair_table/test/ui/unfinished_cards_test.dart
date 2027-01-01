@@ -114,6 +114,8 @@ void main() {
           _ => cubit.endTurn(),
         };
         await tester.pump();
+        // Nobody can play before the start of a turn was seen.
+        await tester.pump(const Duration(seconds: 5));
         expect(_toast, findsNothing);
       }
     }

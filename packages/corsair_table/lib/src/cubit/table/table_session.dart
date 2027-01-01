@@ -94,6 +94,31 @@ abstract class _TableSession extends Cubit<TableState> {
   /// revealed.
   Duration _toRead = .zero;
 
+  /// What the page with the table still shows. Without one, it is nothing.
+  TableShowing _showing = .nothing;
+
+  /// Whether a page shows how each turn starts. It says with `tableShows` when
+  /// that is over.
+  bool showsTurnStarts = false;
+
+  /// Nobody plays from the very state with which a turn starts.
+  @override
+  void emit(TableState state) {
+    final before = this.state;
+    super.emit(
+      showsTurnStarts &&
+              before is TableActive &&
+              state is TableActive &&
+              state.isPlaying &&
+              startsTurnBetween(before, state)
+          ? state.copyWith(isTurnStarting: true)
+          : state,
+    );
+  }
+
+  /// A step is due, and comes as soon as nothing is shown any more.
+  void Function()? _afterShowing;
+
   /// The turn that the bot thinks about elsewhere, or `null`. Another one means
   /// that nobody waits for the answer any more.
   Object? _botTurn;
@@ -207,6 +232,7 @@ abstract class _TableSession extends Cubit<TableState> {
   void _stopReplayTimer() {
     _replayTimer?.cancel();
     _replayTimer = null;
+    _afterShowing = null;
     _toRead = .zero;
     _isHeldByFlag = false;
   }
@@ -214,6 +240,10 @@ abstract class _TableSession extends Cubit<TableState> {
   /// Whether another [interval] goes by before the next step.
   bool _hasToRead(Duration interval) =>
       interval > .zero && (_toRead -= interval) > .zero;
+
+  /// Does [step] now, or once the table has shown what came before it.
+  void _whenShown(void Function() step) =>
+      _showing == .nothing ? step() : _afterShowing = step;
 
   /// Whether there is an online match to leave.
   bool get _isConnected => _onlineSubscription != null;

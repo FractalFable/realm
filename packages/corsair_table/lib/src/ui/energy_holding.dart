@@ -370,17 +370,13 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   Widget? _energyPool(Size page) {
     if (!_usesPool) return null;
     final board = widget.active.bottomBoard;
-    final attached = [
-      board.leader,
-      ...board.characters,
-    ].fold(0, (sum, card) => sum + card.attachedEnergy);
-    final pool = EnergyPool(
+    Widget pool({required int count, required int total}) => EnergyPool(
       key: const ValueKey('corsair_energy_pool'),
       artKey: _pool,
       artPlace: .energyArt(board.seat),
       look: _giving,
-      count: _inPool,
-      total: board.activeEnergy + board.restedEnergy + attached,
+      count: count,
+      total: total,
       label: widget.catalog.words.energy,
       isUpright: _hasEdges(page),
       size: _hasEdges(page)
@@ -398,6 +394,16 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       },
       onWheel: _onWheel,
     );
-    return KeyedSubtree(key: _poolHome, child: pool);
+    return KeyedSubtree(
+      key: _poolHome,
+      child: Builder(
+        builder: (context) {
+          final (:active, :total) = energySeen(context, board);
+          // What is held or sent has left the pool.
+          final gone = board.activeEnergy - _inPool;
+          return pool(count: active - gone, total: total);
+        },
+      ),
+    );
   }
 }

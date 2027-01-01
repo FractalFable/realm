@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
+import 'table_effects.dart' show energySeen;
 
 /// How large the cards on the table are, and how a board is laid out.
 ///
@@ -265,8 +266,9 @@ class const EnergyCount({
         board;
     final cards = [board.leader, ...board.characters];
     final attached = cards.fold(0, (sum, card) => sum + card.attachedEnergy);
+    final seen = energySeen(context, board);
     final amount = Text(
-      '$activeEnergy/${activeEnergy + restedEnergy + attached}',
+      '${seen.active}/${seen.total}',
       key: ValueKey('corsair_energy_${board.seat.name}'),
       style: (isLarge ? texts.title : texts.name).copyWith(
         fontFamily: texts.name.fontFamily,

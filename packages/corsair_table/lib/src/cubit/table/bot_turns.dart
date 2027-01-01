@@ -28,11 +28,20 @@ mixin _BotTurns on _TableSession, _MatchLogs {
   /// Shows [_nextSteps] one after the other, and then the outcome.
   void _startSteps() {
     _isStepDue = false;
+    _afterShowing = null;
     _opponentTimer?.cancel();
     _opponentTimer = Timer.periodic(
       opponentStepInterval,
-      (_) => _hasToRead(opponentStepInterval) ? null : _showNextStep(),
+      (_) => _hasToRead(opponentStepInterval)
+          ? null
+          : _whenShown(_showNextStepNow),
     );
+  }
+
+  /// The one after it has its whole time again, also if this one came late.
+  void _showNextStepNow() {
+    _startSteps();
+    _showNextStep();
   }
 
   void _showNextStep() {
@@ -169,6 +178,7 @@ mixin _BotTurns on _TableSession, _MatchLogs {
     _opponentTimer = null;
     _nextSteps.clear();
     _isStepDue = false;
+    _afterShowing = null;
     _toRead = .zero;
   }
 

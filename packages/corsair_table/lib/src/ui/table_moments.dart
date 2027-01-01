@@ -25,20 +25,30 @@ extension on _TableEffectsState {
   ];
 
   /// Starts what can be shown, one after the other. Says what need not be shown
-  /// any more, and when what follows from it can begin.
-  ({Set<TableEffect> shows, Duration leads}) _startMoments(
+  /// any more, when what follows from a blow can begin, when the last name of an
+  /// effect was read, and when all of it is over. Nothing begins before [from],
+  /// what a card does not before it is there ([arrivals]), and what a [trigger]
+  /// does not before that was read.
+  ({Set<TableEffect> shows, Duration leads, Duration named, Duration ends})
+  _startMoments(
     List<TableMoment> moments,
     Map<TablePlace, Rect> before,
     Rect? Function(PlayerSeat seat, TablePlace place) onBoard,
-    Rect boards,
-  ) {
+    Rect boards, {
+    Duration from = Duration.zero,
+    Map<TablePlace, Duration> arrivals = const {},
+    Duration trigger = Duration.zero,
+  }) {
     final shows = <TableEffect>{};
-    var at = Duration.zero;
+    var at = from;
     // When each card is free for what comes next.
-    final ends = <TablePlace, Duration>{};
+    final ends = {...arrivals};
     final starts = <_MomentStart>[];
     var leads = Duration.zero;
+    var named = Duration.zero;
+    var last = Duration.zero;
     for (final moment in moments) {
+      if (!moment.isCause && trigger > at) at = trigger;
       final show = _showOf(moment, before, onBoard, boards, (cards) {
         final free = cards.map((card) => ends[card]).nonNulls;
         return (
@@ -50,16 +60,20 @@ extension on _TableEffectsState {
       starts.add(show);
       shows.addAll(moment.shows);
       at = show.widget.delay + show.leads;
+      final end = show.widget.delay + show.duration;
       for (final card in show.cards) {
-        ends[card] = show.widget.delay + show.duration;
+        ends[card] = end;
       }
+      if (end > last) last = end;
+      if (moment.moment == .effect) named = end;
+      if (moment.moment == .event) named = at;
       // The card of the Life goes when the Leader was hit.
       if (moment.moment == .life) leads = at;
     }
     starts
       ..forEach(_cutShort)
       ..forEach((start) => _running.add(start.widget));
-    return (shows: shows, leads: leads);
+    return (shows: shows, leads: leads, named: named, ends: last);
   }
 
   /// Ends what still shows a card in the way it was before.

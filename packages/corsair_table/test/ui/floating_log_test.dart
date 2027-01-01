@@ -306,6 +306,8 @@ void main() {
     await answerPrompt(cubit);
     await answerPrompt(cubit);
     for (var i = 0; i < 6; i++) {
+      // Nobody can play before the start of a turn was seen.
+      await tester.pumpAndSettle();
       await cubit.endTurn();
     }
     await tester.pumpAndSettle();

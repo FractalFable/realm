@@ -116,7 +116,8 @@ class TableCubit extends _TableSession
       return;
     }
     // Nobody has to wait for the bot to give up.
-    if (current.opponentActing && action is! ConcedeAction) {
+    if ((current.opponentActing || current.isTurnStarting) &&
+        action is! ConcedeAction) {
       return;
     }
     // The bot has already won, only it has not been seen yet.
@@ -175,6 +176,22 @@ class TableCubit extends _TableSession
       case .replay:
         break;
     }
+  }
+
+  /// The table tells what it still shows. Nobody plays while a turn starts, and
+  /// the bot and a replay go on once everything was seen.
+  void tableShows(TableShowing showing) {
+    if (isClosed) return;
+    _showing = showing;
+    final isStarting = showing == .turnStart;
+    if (state case final TableActive table
+        when table.isPlaying && table.isTurnStarting != isStarting) {
+      emit(table.copyWith(isTurnStarting: isStarting));
+    }
+    if (showing != .nothing) return;
+    final next = _afterShowing;
+    _afterShowing = null;
+    next?.call();
   }
 
   /// Dismisses any visible transient error banner.

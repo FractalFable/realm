@@ -622,12 +622,14 @@ mixin _Replays on _TableSession, _MatchLogs, _BotTurns, _LocalMatches {
 
   void _scheduleReplayTick(num speed) {
     _replayTimer?.cancel();
+    _afterShowing = null;
     _isHeldByFlag = false;
     final interval = replayStepInterval * (1 / speed);
-    _replayTimer = Timer.periodic(
-      interval,
-      (_) => _hasToRead(interval) ? null : _playNextStep(),
-    );
+    _replayTimer = Timer.periodic(interval, (_) {
+      if (_hasToRead(interval)) return;
+      // Whoever wants it faster does not wait for what moves.
+      speed > 1 ? _playNextStep() : _whenShown(_playNextStep);
+    });
   }
 
   /// The next step of auto-play, and what a flag there says.

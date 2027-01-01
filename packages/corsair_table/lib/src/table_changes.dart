@@ -69,7 +69,12 @@ final class const AttackEnded({
 }) extends TableEffect;
 
 /// A player showed cards that the viewer would not see otherwise.
-final class const CardsRevealed(final RevealedCards cards) extends TableEffect;
+final class const CardsRevealed(
+  final RevealedCards cards, {
+
+  /// Whether that was after the start of a new turn.
+  final bool isInNewTurn = false,
+}) extends TableEffect;
 
 /// It is now the turn of [seat], which can be [another] one in a row.
 final class const TurnPassed(
@@ -89,6 +94,15 @@ bool goesOnFrom(TableActive before, TableActive after) {
           ? after.replayStep == (before.replayStep ?? 0) + 1
           : to.sequence > from.sequence);
 }
+
+/// Whether a turn starts between [before] and [after] that is shown from its
+/// beginning. What was missed is over, and a fast replay has no time for it.
+bool startsTurnBetween(TableActive before, TableActive after) =>
+    goesOnFrom(before, after) &&
+    after.projectedState.turnNumber > before.projectedState.turnNumber &&
+    !after.projectedState.isGameOver &&
+    !before.reconnecting &&
+    !(after.replayPlaying && after.replaySpeed > 1);
 
 /// Whether [table] is a match in which nobody has had a turn. The bot can have
 /// chosen who begins before the table is seen, so the hands may be there.
@@ -135,12 +149,20 @@ CardMoved _drawn(PlayerSeat seat, CardInstance? card) => CardMoved(
 
 /// What happened between [before] and [after], in the order to show it. The
 /// viewer has decided nothing in a match that [isWatched].
+///
+/// A card that an effect plays leaves where it was before its player is asked
+/// where it goes, and moves only after the answer. Until then, [origins] keeps
+/// where it was. Without them, such a card comes from the middle.
 List<TableEffect> tableEffectsBetween(
   ProjectedGameState before,
   ProjectedGameState after, {
   bool isWatched = false,
+  Map<String, TablePlace>? origins,
 }) {
   final reveals = cardsRevealedBetween(before, after, isWatched: isWatched);
+  final inNewTurn = after.log
+      .skip(before.log.length)
+      .skipWhile((entry) => entry.type != 'turnStarted');
   // They go to the trash from the middle, after they have been read.
   final read = {
     for (final cards in reveals) ...[?cards.lifeCardId, ...cards.trashedIds],
@@ -161,8 +183,15 @@ List<TableEffect> tableEffectsBetween(
           before.boardOf(seat),
           after.boardOf(seat),
           lives: LifeMoves(before: before, after: after, seat: seat),
+          origins: origins,
         ).where((effect) => !isRead(effect)),
-    ...reveals.map(CardsRevealed.new),
+    for (final cards in reveals)
+      CardsRevealed(
+        cards,
+        isInNewTurn: inNewTurn.any(
+          (entry) => identical(entry.revealedCardIds, cards.cardIds),
+        ),
+      ),
     if (!after.isGameOver)
       if (before.activePlayer != after.activePlayer)
         TurnPassed(after.activePlayer)
@@ -278,6 +307,7 @@ Iterable<TableEffect> _movesOf(
   ProjectedPlayerBoard before,
   ProjectedPlayerBoard after, {
   required LifeMoves lives,
+  required Map<String, TablePlace>? origins,
 }) sync* {
   final seat = after.seat;
   final wasInPlay = {
@@ -291,7 +321,9 @@ Iterable<TableEffect> _movesOf(
   // Cards that left a hidden hand.
   var played = 0;
   TablePlace origin(String id) {
-    if (before.unplaced.contains(id)) return const .middle();
+    if (before.unplaced.contains(id)) {
+      return origins?[id] ?? const .middle();
+    }
     if (wasInPlay.containsKey(id) || wasInHand.contains(id)) return .card(id);
     if (wasTrash.contains(id)) return .trash(seat);
     if (lives.take(id)) return .life(seat);
@@ -382,18 +414,24 @@ Iterable<TableEffect> _movesOf(
 
   for (final id in after.unplaced) {
     // It has left where it was, and is seen to move once it has a place.
-    if (!before.unplaced.contains(id)) origin(id);
+    if (before.unplaced.contains(id)) continue;
+    final from = origin(id);
+    origins?[id] = from;
   }
   for (final card in cardInPlay(after)) {
     final id = card.instanceId;
     final earlier = wasInPlay[id];
-    if (earlier == null) {
+    if (earlier == null || before.unplaced.contains(id)) {
+      final from = origin(id);
       yield CardMoved(
         seat: seat,
-        from: origin(id),
+        from: from,
         to: .card(id),
         card: card,
-        turnsUp: !wasInHand.contains(id) && !before.unplaced.contains(id),
+        turnsUp:
+            from == TablePlace.deck(seat) ||
+            from == TablePlace.life(seat) ||
+            from == TablePlace.hand(seat),
       );
     } else if (card.attachedEnergy > earlier.attachedEnergy) {
       yield EnergyAttached(seat: seat, to: .card(id));

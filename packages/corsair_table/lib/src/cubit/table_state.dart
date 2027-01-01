@@ -123,6 +123,10 @@ final class const TableActive({
   /// the moment before the table turns to the other side.
   final bool opponentActing = false,
 
+  /// Whether the table still shows how the turn starts. Nobody plays before the
+  /// cards are ready, the card is drawn, and the Energy is there.
+  final bool isTurnStarting = false,
+
   /// Where the player sat in the match of this replay. `null` if they had both
   /// sides, or none.
   final PlayerSeat? replayOwnSeat,
@@ -205,7 +209,10 @@ final class const TableActive({
       (mode == .online || mode == .soloBot);
 
   /// Whether the viewer can currently submit gameplay actions.
-  bool get isInteractive => isPlaying && !opponentActing;
+  bool get isInteractive => canThink && !isTurnStarting;
+
+  /// Whether the next choice of the viewer is known, also while the turn starts.
+  bool get canThink => isPlaying && !opponentActing;
 
   /// Who has to act now, which is not always the player whose turn it is: the
   /// other one defends, and answers questions. Null after the match.
@@ -269,6 +276,7 @@ final class const TableActive({
     ReplayFlags? replayFlags,
     TableLegalHints? legalHints,
     bool? opponentActing,
+    bool? isTurnStarting,
     MatchRematchMessage? rematch,
     bool clearRematch = false,
     Map<PlayerSeat, MatchLook>? looks,
@@ -311,6 +319,7 @@ final class const TableActive({
     replayFlags: replayFlags ?? this.replayFlags,
     legalHints: legalHints ?? this.legalHints,
     opponentActing: opponentActing ?? this.opponentActing,
+    isTurnStarting: isTurnStarting ?? this.isTurnStarting,
     replayOwnSeat: replayOwnSeat,
     triedFrom: triedFrom,
     rematch: clearRematch ? null : (rematch ?? this.rematch),
@@ -351,6 +360,7 @@ final class const TableActive({
           other.replayFlags == replayFlags &&
           other.legalHints == legalHints &&
           other.opponentActing == opponentActing &&
+          other.isTurnStarting == isTurnStarting &&
           other.replayOwnSeat == replayOwnSeat &&
           other.triedFrom == triedFrom &&
           other.rematch == rematch &&
@@ -387,6 +397,7 @@ final class const TableActive({
     legalHints,
     Object.hash(
       opponentActing,
+      isTurnStarting,
       replayOwnSeat,
       triedFrom,
       rematch,
@@ -612,3 +623,14 @@ final class TableLegalHints {
 
 bool _setEq(Set<String> a, Set<String> b) =>
     a.length == b.length && a.containsAll(b);
+
+/// What the table still shows of what has happened.
+enum TableShowing {
+  nothing,
+
+  /// Cards move or do something. The player can go on, but the bot waits.
+  moves,
+
+  /// A turn starts, and nobody can play yet.
+  turnStart,
+}
