@@ -106,7 +106,7 @@ class const FilteredCards({
               onChanged: onChanged,
             ),
           if (isFiltered) line(isShown: true),
-          if (cards.isEmpty)
+          if (cards.isEmpty && isFiltered)
             const Text('No card fits all of these filters.')
           else
             Wrap(runSpacing: runSpacing, children: cards),

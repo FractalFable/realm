@@ -162,7 +162,7 @@ class _DeckDialogState extends State<_DeckDialog> {
                     ),
                   ),
                 ),
-              if (!isRoomy)
+              if (!isRoomy && DeckFilters.tellApart(cards))
                 FiltersChip(
                   name: 'corsair_deck',
                   isOpen: _wantsFilters,

@@ -728,11 +728,14 @@ void main() {
           if (catalog.require(card.cardId).type == .event) costOf(card),
       };
       final cost = cards.map(costOf).firstWhere((c) => !events.contains(c));
+      final dialog = tester.getRect(_key('corsair_trash_close'));
       for (final name in ['type_${CardType.event.index}', 'cost_$cost']) {
         await tester.tap(_key('corsair_trash_filter_$name'));
         await tester.pumpAndSettle();
       }
       expect(shown(), isEmpty);
+      // Without a row of cards, it is still as wide and as high.
+      expect(tester.getRect(_key('corsair_trash_close')), dialog);
       expect(find.text('No card fits all of these filters.'), findsOneWidget);
     });
 
