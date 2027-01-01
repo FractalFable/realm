@@ -1,2 +1,3 @@
 Better: Point at a card that Improve Decks puts in or takes out to see it large. Click it to see all of it.
-Better: The same works in Missing Cards, My Lists, the Deck Helper, and your deck on the learning path.
+Better: The same works in Missing Cards and My Lists.
+Better: Point at a card in the Deck Helper or on the learning path to see it large, also where only its name is in a sentence.
