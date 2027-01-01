@@ -159,6 +159,7 @@ void main() {
           final isThere = effect.hits.any((hit) => hit.card.instanceId == out);
           seen.add(isThere);
           expect(effect.by!.instanceId, out);
+          expect(effect.word, isNotEmpty);
           expect(effect.card, isNull);
           expect(
             effect.from,

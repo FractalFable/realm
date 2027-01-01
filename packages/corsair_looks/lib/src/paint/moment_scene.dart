@@ -642,10 +642,7 @@ class const _Play(
       case .comic:
         final gone = _part(400, 500);
         pen.speedLines(source, 70, _stay(0, 70, 330, 500), t, sheet: 0.7);
-        if (t >= 500) {
-          own();
-          return _strikeAll();
-        }
+        if (t >= 500) return _strikeAll(own);
         pen.burst(
           source,
           92,
@@ -697,23 +694,24 @@ class const _Play(
       case .plain:
         break;
       case .quiet:
-        _strikeAll();
-        show(end.at, end.width, CardPose(alpha: _part(800, 1000)));
         final up = _part(0, 300, _out);
         final off = _part(640, _hit, _in);
         final at = _between(_between(start.at, middle, up), goal, off);
-        show(
-          at,
-          _mix(_mix(start.width, 140, up), 30, off),
-          CardPose(
-            lift: 12 * (1 - off) * up,
-            gleam: _part(300, 600),
-            white: off * 0.9,
-            alpha: 1 - _part(_hit - 40, _hit + 60),
-            edge: up * 0.7,
-          ),
-        );
-        pen.glow(at, 50, MomentPen.gold, off * (1 - _part(_hit, _hit + 120)));
+        _strikeAll(() {
+          show(end.at, end.width, CardPose(alpha: _part(800, 1000)));
+          show(
+            at,
+            _mix(_mix(start.width, 140, up), 30, off),
+            CardPose(
+              lift: 12 * (1 - off) * up,
+              gleam: _part(300, 600),
+              white: off * 0.9,
+              alpha: 1 - _part(_hit - 40, _hit + 60),
+              edge: up * 0.7,
+            ),
+          );
+          pen.glow(at, 50, MomentPen.gold, off * (1 - _part(_hit, _hit + 120)));
+        });
       case .slam:
         final down = _part(40, 200, _in);
         final off = _part(700, 960);

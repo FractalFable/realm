@@ -99,7 +99,6 @@ extension on _Play {
     final middle = boards.center;
     final start = from ?? (at: middle, width: card.width);
     _burstAtTargets();
-    _strikeAll(() => _boltsFrom(middle, 520));
     if (to != null) {
       pen.card(
         card.after,
@@ -108,6 +107,7 @@ extension on _Play {
         pose: CardPose(alpha: _part(820, 1000)),
       );
     }
+    _strikeAll(() => _boltsFrom(middle, 520));
     final up = _part(0, 260, _out);
     final wide = _mix(start.width, 130, up);
     _tricks.burst(middle, 0.9 * _stay(220, 420, 560, 780), width: 130);

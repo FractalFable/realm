@@ -114,8 +114,14 @@ void main() {
         (MomentStyle.slam, false),
         (MomentStyle.slam, true),
         (MomentStyle.comic, false),
+        (MomentStyle.quiet, false),
+        (MomentStyle.power, false),
       ]) {
+        // Those of a power are no single shape, and quiet ones have none.
+        final hasSplats = style == .slam || style == .comic;
         if (moment == .event && style == .comic) continue;
+        // Whoever is knocked out always goes somewhere.
+        if (moment == .knockOut && !isOut) continue;
         var (splats, words) = (0, 0);
         final end = scene(moment, style).duration.inMilliseconds;
         for (var time = 0; time <= end; time += 10) {
@@ -164,7 +170,7 @@ void main() {
           }
           final reason = '$moment $style $isOut at $time ms: $order';
           final firstCard = order.indexOf('card');
-          if (order.contains('splat') && firstCard >= 0) {
+          if (hasSplats && order.contains('splat') && firstCard >= 0) {
             splats++;
             expect(
               order.lastIndexOf('splat'),
@@ -181,7 +187,7 @@ void main() {
             );
           }
         }
-        if (style == .comic && moment != .knockOut) {
+        if (style == .comic) {
           expect(splats, isPositive, reason: '$moment');
           expect(words, isPositive, reason: '$moment');
         }
