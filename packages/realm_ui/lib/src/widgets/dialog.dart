@@ -5,6 +5,7 @@ import '../labels.dart';
 import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
 import 'ink.dart';
+import 'scroll_bars.dart';
 
 /// Opens [builder] in front of the page, mostly a [RealmDialog], or a
 /// `RealmPage` where a small screen needs all of its room. Returns what the
@@ -316,7 +317,11 @@ class RealmDialogFrame extends StatelessWidget {
                   reach: 6,
                   dots: colors.brand.withValues(alpha: 0.16),
                 ),
-                child: child,
+                child: ScrollConfiguration(
+                  // Ink cuts the right edge of a sheet at a slant.
+                  behavior: RealmScrollBehavior(inset: style.isInk ? 13 : 3),
+                  child: child,
+                ),
               ),
             ),
           ),

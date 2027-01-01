@@ -6,6 +6,7 @@ import '../page/page_ground.dart'
     if (dart.library.js_interop) '../page/page_ground_web.dart';
 import '../theme/plates.dart';
 import '../theme/realm_theme.dart';
+import 'scroll_bars.dart';
 
 /// The root of an app that looks like Realm. It follows the device from light
 /// to dark, and shows people who use the keyboard where they are.
@@ -104,7 +105,10 @@ class RealmApp extends StatelessWidget {
             selectionColor: style.colors.brand.withValues(alpha: 0.3),
             child: _Ground(
               color: style.colors.ground,
-              child: FocusRing(child: child ?? const SizedBox.shrink()),
+              child: ScrollConfiguration(
+                behavior: const RealmScrollBehavior(),
+                child: FocusRing(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         ),
