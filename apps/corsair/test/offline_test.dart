@@ -12,6 +12,7 @@ import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_training/corsair_training.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -595,6 +596,7 @@ void main() {
         modeMatches: [LocalMatchStore(storage, slot: 'learning')],
         matchLogs: MatchLogStore(storage),
         replayFlags: ReplayFlagStore(storage),
+        findings: FindingsStore(storage),
         cardLists: SyncedCardListRepository(
           remote: FakeCardLists(),
           storage: storage,
@@ -610,6 +612,7 @@ void main() {
           ..write('match_logs', '{"a": 2}')
           ..write('match_log.a', '{}')
           ..write('replay_flags', '{}')
+          ..write('match_findings', '{}')
           ..write('card_lists.account', '{}');
       }
 

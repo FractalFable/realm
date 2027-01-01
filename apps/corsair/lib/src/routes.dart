@@ -32,6 +32,12 @@ abstract final class CorsairRoutes {
   /// How often the player won with each deck.
   static const String results = '/lobby/results';
 
+  /// Which moves and matchups cost the player the most.
+  static const String training = '/lobby/training';
+
+  /// A moment of an old match that the player of [training] plays again.
+  static const String trainingMoment = '/play/training';
+
   /// Offline match playmat against the built-in solo bot.
   static const String playSolo = '/play/solo';
 
@@ -118,6 +124,7 @@ abstract final class CorsairRoutes {
       const {
         lobby,
         results,
+        training,
         decks,
         catalog,
         cardLists,

@@ -34,6 +34,7 @@ class LobbyTab extends StatefulWidget {
     required this.onOpenReplay,
     required this.onReviewMatch,
     required this.onOpenResults,
+    required this.onTrain,
     required this.onOpenTournaments,
     required this.onOpenDeckBuilder,
     required this.onOpenSignIn,
@@ -61,6 +62,7 @@ class LobbyTab extends StatefulWidget {
   final void Function(MatchReplayResponse replay) onOpenReplay;
   final void Function(MatchRecord match) onReviewMatch;
   final VoidCallback onOpenResults;
+  final VoidCallback onTrain;
   final VoidCallback onOpenTournaments;
   final VoidCallback onOpenDeckBuilder;
   final VoidCallback onOpenSignIn;
@@ -180,6 +182,14 @@ class _LobbyTabState extends State<LobbyTab> {
               : 'Pick two decks and play against yourself.',
           onOpen: widget.onPlayBothSides,
         ),
+        if (_hasPlayed)
+          SoloMode(
+            name: 'training',
+            scene: .lighthouse,
+            label: 'Your Weak Spots',
+            hint: 'See what cost you the most, and play those moments again.',
+            onOpen: widget.onTrain,
+          ),
       ],
     );
   }

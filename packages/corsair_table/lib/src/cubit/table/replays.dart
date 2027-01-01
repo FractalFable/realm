@@ -271,7 +271,6 @@ mixin _Replays on _TableSession, _MatchLogs, _BotTurns, _LocalMatches {
 
   /// Opens the match that was [played] at [step], and lets the player go on from
   /// there against the same bot. See [playFromHere].
-  // realm-allow-unused: training at the table uses it, in the next PR.
   Future<void> tryPlayedMatch(MatchRecord played, int step) async {
     await loadPlayedMatch(played, step: step);
     // Another match can have begun while a connection closed.
