@@ -50,6 +50,10 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    if ((table.state as TableActive).isTurnStarting) {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 600));
+    }
     expect(tester.takeException(), isNull);
   }
 

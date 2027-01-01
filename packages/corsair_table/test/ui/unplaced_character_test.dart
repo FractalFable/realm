@@ -54,15 +54,37 @@ void main() {
           clearPrompt: true,
           p1: played.moved(card.instanceId, 2),
         );
-        List<CardMoved> moves(GameState a, GameState b) => tableEffectsBetween(
+        final origins = <String, TablePlace>{};
+        List<CardMoved> moves(
+          GameState a,
+          GameState b,
+          Map<String, TablePlace>? origins,
+        ) => tableEffectsBetween(
           projectGameState(a, viewer),
           projectGameState(b, viewer),
+          origins: origins,
         ).whereType<CardMoved>().toList();
-        expect(moves(before, asked), isEmpty);
-        final landing = moves(asked, placed).single;
-        expect(landing.from, const TablePlace.middle());
+        expect(moves(before, asked, origins), isEmpty);
+        // It comes from where it was, and not from the question.
+        final landing = moves(asked, placed, origins).single;
+        final seesHand = viewer == ViewerRole.p1;
+        expect(landing.from, switch (name) {
+          'the hand' =>
+            seesHand ? TablePlace.card(card.instanceId) : TablePlace.hand(.p1),
+          'the trash' => TablePlace.trash(.p1),
+          'Life' => TablePlace.life(.p1),
+          _ => TablePlace.deck(.p1),
+        });
         expect(landing.to, TablePlace.card(card.instanceId));
-        expect(landing.turnsUp, isFalse);
+        expect(
+          landing.turnsUp,
+          name != 'the trash' && !(name == 'the hand' && seesHand),
+        );
+        // Who opens the table during the question cannot know it.
+        expect(
+          moves(asked, placed, null).single.from,
+          const TablePlace.middle(),
+        );
 
         final moments = momentsBetween(
           projectGameState(asked, viewer),

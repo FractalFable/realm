@@ -22,9 +22,11 @@ part 'card_reveal.dart';
 part 'table_drag.dart';
 part 'table_moments.dart';
 part 'trigger_reveal.dart';
+part 'turn_start.dart';
 
 /// Shows on top of [child] what happens in the match: cards that move, attacks,
-/// and whose turn it is. It never takes a tap, and nothing waits for it.
+/// and whose turn it is. It never takes a tap. Who waits for it gets to know with
+/// [onShowing] when it is over.
 class const TableEffects({
   required final TableActive active,
   required final CardCatalog catalog,
@@ -34,6 +36,13 @@ class const TableEffects({
   /// is seen, however many there are. Called once for two that leave together,
   /// and for all that are simply there.
   final VoidCallback? onDraw,
+
+  /// Called when it shows something else than before.
+  final ValueChanged<TableShowing>? onShowing,
+
+  /// Called with whether it shows how a turn starts, which it does not where
+  /// animations are off or once it is gone.
+  final ValueChanged<bool>? onShowsTurnStarts,
 
   /// What the player drags, which is drawn on top.
   final TableDrag? drag,
@@ -80,6 +89,23 @@ class _TableEffectsState extends State<TableEffects> {
   /// The cards that a [MomentShow] shows in their place.
   Set<TablePlace> _held = const {};
 
+  /// How the turn starts, until all of that was seen.
+  _TurnStart? _turnStart;
+
+  /// What belongs to [_turnStart] in [_running].
+  final Set<Key> _startKeys = {};
+
+  /// What [TableEffects.onShowing] has told.
+  TableShowing _told = .nothing;
+
+  /// Something starts after this frame.
+  bool _isAboutToShow = false;
+
+  /// Where the cards were that an effect plays, while their player is asked
+  /// where they go. One from the hand has no place there any more.
+  final Map<String, TablePlace> _origins = {};
+  final Map<TablePlace, Rect> _lastInHand = {};
+
   bool _hasOpened = false;
 
   @override
@@ -91,6 +117,7 @@ class _TableEffectsState extends State<TableEffects> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    widget.onShowsTurnStarts?.call(!MediaQuery.disableAnimationsOf(context));
     if (_hasOpened) return;
     _hasOpened = true;
     if (isBeforeFirstTurn(widget.active)) {
@@ -99,9 +126,40 @@ class _TableEffectsState extends State<TableEffects> {
     }
   }
 
-  /// Cards that do less than they say and were played in the turn [_toldIn].
-  Set<String> _told = const {};
-  (String matchId, int turnNumber)? _toldIn;
+  /// Tells who waits what is shown now.
+  void _tellShowing() {
+    if (widget.onShowing == null) return;
+    final now = _turnStart != null
+        ? TableShowing.turnStart
+        : _running.isEmpty && _nextReveals.isEmpty && !_isAboutToShow
+        ? TableShowing.nothing
+        : TableShowing.moves;
+    final active = widget.active;
+    // A new state of the match may not know it.
+    final isKnown =
+        !active.isPlaying || active.isTurnStarting == (now == .turnStart);
+    if (now == _told && isKnown) return;
+    _told = now;
+    widget.onShowing!(now);
+  }
+
+  /// The match has gone on, so what is left of the start of the turn is over.
+  void _endTurnStart() {
+    if (_turnStart == null) return;
+    _running.removeWhere(
+      (widget) => widget is! _TurnBanner && _startKeys.contains(widget.key),
+    );
+    _startKeys.clear();
+    _turnStart = null;
+    _arriving = {
+      for (final place in _arriving)
+        if (_isFlyingTo(place)) place,
+    };
+  }
+
+  /// Cards that do less than they say and were played in the turn [_unfinishedIn].
+  Set<String> _unfinished = const {};
+  (String matchId, int turnNumber)? _unfinishedIn;
 
   /// Tells the players about each card that does less than it says.
   void _tellUnfinished(ProjectedGameState? before) {
@@ -111,12 +169,12 @@ class _TableEffectsState extends State<TableEffects> {
     // The next message takes the place of the last one, maybe before anybody
     // could read it. So it repeats those of the same turn.
     final told = {
-      if (_toldIn == (now.matchId, now.turnNumber)) ..._told,
+      if (_unfinishedIn == (now.matchId, now.turnNumber)) ..._unfinished,
       ...names,
     };
     if (before != null) {
-      _told = told;
-      _toldIn = (now.matchId, now.turnNumber);
+      _unfinished = told;
+      _unfinishedIn = (now.matchId, now.turnNumber);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -143,6 +201,11 @@ class _TableEffectsState extends State<TableEffects> {
   void dispose() {
     if (widget.drag case final drag? when drag._table == this) {
       drag._table = null;
+    }
+    widget.onShowsTurnStarts?.call(false);
+    // Nobody waits for a table that is gone. While it goes, nothing may change.
+    if (_told != .nothing || widget.active.isTurnStarting) {
+      unawaited(Future.microtask(() => widget.onShowing?.call(.nothing)));
     }
     _scrolled.dispose();
     _presses.dispose();
@@ -191,6 +254,9 @@ class _TableEffectsState extends State<TableEffects> {
     final before = oldWidget.active;
     final after = widget.active;
     _settleDrag(before, after);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tellShowing();
+    });
     if (before.projectedState.matchId != after.projectedState.matchId) {
       // They would cover the new match.
       _running.removeWhere(
@@ -199,6 +265,9 @@ class _TableEffectsState extends State<TableEffects> {
       );
       _held = const {};
       _nextReveals.clear();
+      _endTurnStart();
+      _origins.clear();
+      _lastInHand.clear();
       if (isBeforeFirstTurn(after)) {
         _showOpening();
         _tellUnfinished(null);
@@ -209,22 +278,30 @@ class _TableEffectsState extends State<TableEffects> {
       // The table has turned, and what still flies has lost its way.
       _running.removeWhere((widget) => widget is! _TurnBanner);
       _nextReveals.clear();
+      _endTurnStart();
       _arriving = const {};
       _held = const {};
     }
     if (!goesOnFrom(before, after)) return;
+    _endTurnStart();
     _tellUnfinished(before.projectedState);
     final effects = [
       for (final effect in tableEffectsBetween(
         before.projectedState,
         after.projectedState,
         isWatched: after.mode == .replay,
+        origins: _origins,
       ))
         // Those that were missed would cover the match one after the other.
         if (effect is! CardsRevealed && effect is! EnergyMoved ||
             !before.reconnecting)
           effect,
     ];
+    for (final MapEntry(key: id, value: place) in _origins.entries) {
+      if (before.projectedState.findInPlay(id) != null) continue;
+      if (place != TablePlace.card(id)) continue;
+      if (_rectOf(place) case final rect?) _lastInHand[place] = rect;
+    }
     final isNewHand = newHandsBetween(
       before.projectedState,
       after.projectedState,
@@ -243,6 +320,7 @@ class _TableEffectsState extends State<TableEffects> {
       );
       return;
     }
+    _turnStart = _TurnStart.between(before, after);
     final moments = _momentsOf(before.projectedState, effects);
     // The places as they are before this update, and those that are new after.
     final places = {
@@ -265,6 +343,9 @@ class _TableEffectsState extends State<TableEffects> {
         TablePlace.life(seat): ?_rectOf(.life(seat)),
       for (final moment in moments)
         for (final place in _placesOf(moment)) place: ?_rectOf(place),
+      for (final effect in effects)
+        if (effect case CardMoved(:final from, :final to) when from == to)
+          from: ?_lastInHand[from],
       // From where the player has let go of it.
       if (widget.drag case TableDrag(
         _isDropped: true,
@@ -279,6 +360,7 @@ class _TableEffectsState extends State<TableEffects> {
       firstDraw: isNewHand ? _shuffling : .zero,
       onDraw: onDraw,
       moments: moments,
+      used: usedBetween(before.projectedState, after.projectedState),
     );
   }
 
@@ -312,8 +394,10 @@ class _TableEffectsState extends State<TableEffects> {
     required Duration firstDraw,
     required VoidCallback? onDraw,
     List<TableMoment> moments = const [],
+    Set<String> used = const {},
   }) {
-    if (effects.isEmpty && moments.isEmpty) return;
+    if (effects.isEmpty && moments.isEmpty && _turnStart == null) return;
+    _isAboutToShow = true;
     _arriving = {
       ..._arriving,
       for (final effect in effects)
@@ -321,7 +405,9 @@ class _TableEffectsState extends State<TableEffects> {
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() => _start(effects, before, firstDraw, onDraw, moments));
+      _isAboutToShow = false;
+      setState(() => _start(effects, before, firstDraw, onDraw, moments, used));
+      _tellShowing();
     });
   }
 
@@ -331,6 +417,7 @@ class _TableEffectsState extends State<TableEffects> {
     Duration firstDraw,
     VoidCallback? onDraw,
     List<TableMoment> moments,
+    Set<String> used,
   ) {
     // A hand that was put back while it was dealt.
     _running.removeWhere(
@@ -348,7 +435,7 @@ class _TableEffectsState extends State<TableEffects> {
     var delay = effects.any((effect) => effect is AttackEnded)
         ? const Duration(milliseconds: 180)
         : Duration.zero;
-    // Both players draw at the same time.
+    // Each player draws one card after the other, both at the same time.
     final draws = <PlayerSeat, Duration>{};
     final heard = <Duration>{};
     var isThereAtOnce = false;
@@ -363,13 +450,70 @@ class _TableEffectsState extends State<TableEffects> {
       );
     }
 
-    final (shows: styled, :leads) = _startMoments(
-      moments,
+    final turn = _turnStart;
+    bool isCause(TableEffect effect) => switch (effect) {
+      AttackEnded() => true,
+      CardMoved(:final from, :final card, :final seat) =>
+        used.contains(card?.instanceId) ||
+            effects.any(
+              (ended) =>
+                  ended is AttackEnded &&
+                  (ended.target == from || from == TablePlace.life(seat)),
+            ),
+      _ => false,
+    };
+    final shownByMoment = {for (final moment in moments) ...moment.shows};
+    // What a card does comes once it is there, and a trigger once it was read.
+    final trigger = effects
+        .whereType<CardsRevealed>()
+        .where((effect) => effect.cards.reason == .trigger)
+        .fold(Duration.zero, (sum, effect) => sum + revealTime(effect.cards));
+    final (shows: styled, :leads, :named, :ends) = _startMoments(
+      [
+        for (final moment in moments)
+          if (!moment.isInNewTurn) moment,
+      ],
       before,
       onBoard,
       boards,
+      arrivals: {
+        for (final effect in effects)
+          if (effect case CardMoved(:final to, style: .plain)
+              when to.isCard &&
+                  isCause(effect) &&
+                  !shownByMoment.contains(effect))
+            to: _Flight.plainTime,
+      },
+      trigger: trigger,
     );
     if (leads > delay) delay = leads;
+    // First what a card or a player does, and then what comes of it: the name of
+    // the effect, the cards that it moves or shows, and last what is drawn.
+    Duration later(Duration a, Duration b) => a > b ? a : b;
+    final wait = later(beforeReveals(effects), named);
+    var results = later(delay, later(named, trigger));
+    final read = effects
+        .whereType<CardsRevealed>()
+        .where((effect) => effect.cards.reason == .shown)
+        .fold(Duration.zero, (sum, effect) => sum + revealTime(effect.cards));
+    // A used card is large in the middle before it does something, and so is one
+    // that was thrown away for it.
+    bool isShown(TableEffect effect) =>
+        effect is CardMoved &&
+        effect.style == .shown &&
+        !styled.contains(effect);
+    if (effects.any((effect) => isShown(effect) && isCause(effect))) {
+      results = later(results, delay + shownCardTime);
+    }
+    final outcome = [
+      results,
+      if (effects.any((effect) => isShown(effect) && !isCause(effect)))
+        results + shownCardTime,
+      if (read > .zero) wait + read,
+    ].reduce(later);
+    final times = turn == null
+        ? null
+        : _timesOf(turn, effects, ends, delay: results, firstDraw: firstDraw);
     // Whoever loses Life to a heavy blow sees the card tumble.
     final isThrown =
         LookScope.of(context).momentStyle(.life) == .slam &&
@@ -388,9 +532,13 @@ class _TableEffectsState extends State<TableEffects> {
             continue;
           }
           shown.add(to);
+          final isOfTurn =
+              times != null && effect.isDrawn && seat == turn!.seat;
           final leaves = effect.isDrawn
-              ? draws[seat] ?? delay + firstDraw
-              : delay;
+              ? draws[seat] ?? (isOfTurn ? times.draw : outcome + firstDraw)
+              : isCause(effect)
+              ? delay
+              : results;
           final flight = _Flight(
             key: UniqueKey(),
             move: effect,
@@ -406,10 +554,13 @@ class _TableEffectsState extends State<TableEffects> {
             onDone: _onDone,
           );
           _running.add(flight);
+          if (isOfTurn) _startKeys.add(flight.key!);
           if (effect.isDrawn) {
             draws[seat] = leaves + const Duration(milliseconds: 90);
-          } else {
+          } else if (isCause(effect)) {
             delay += const Duration(milliseconds: 70);
+          } else {
+            results += const Duration(milliseconds: 70);
           }
         case EnergyAttached(:final seat, :final to):
           final start = before[TablePlace.energy(seat)];
@@ -431,9 +582,12 @@ class _TableEffectsState extends State<TableEffects> {
           _running.removeWhere(
             (widget) => widget is _EnergyShow && widget.seat == seat,
           );
+          final isOfTurn = times != null && seat == turn!.seat;
+          final key = UniqueKey();
+          if (isOfTurn) _startKeys.add(key);
           _running.add(
             _EnergyShow(
-              key: UniqueKey(),
+              key: key,
               seat: seat,
               move: move,
               boardNow: () => widget.active.projectedState.boardOf(seat),
@@ -449,9 +603,11 @@ class _TableEffectsState extends State<TableEffects> {
                 isMine: isMine,
               ),
               deckLabel: '${widget.catalog.words.energy} deck',
-              delay: effects.any((effect) => effect is TurnPassed)
+              delay: isOfTurn
+                  ? times.energy
+                  : effects.any((effect) => effect is TurnPassed)
                   ? _TurnBanner.fades
-                  : .zero,
+                  : outcome,
               onDone: _onDone,
             ),
           );
@@ -478,7 +634,10 @@ class _TableEffectsState extends State<TableEffects> {
           final isMine = cards.seat == widget.active.bottomSeat;
           final time = revealTime(cards);
           // The others start when this one is over.
-          final wait = isRevealing ? Duration.zero : beforeReveals(effects);
+          final delay = isRevealing
+              ? Duration.zero
+              : times?.end ??
+                    (cards.reason == .trigger ? beforeReveals(effects) : wait);
           final reveal = cards.reason == .trigger
               ? _TriggerReveal(
                   key: UniqueKey(),
@@ -494,7 +653,7 @@ class _TableEffectsState extends State<TableEffects> {
                   ),
                   to: _placeAfterTrigger(cards),
                   time: time,
-                  delay: wait,
+                  delay: delay,
                   onDone: _onDone,
                 )
               : _Reveal(
@@ -517,7 +676,7 @@ class _TableEffectsState extends State<TableEffects> {
                     .shown || .trigger => null,
                   },
                   time: time,
-                  delay: wait,
+                  delay: delay,
                   onDone: _onDone,
                 );
           isRevealing ? _nextReveals.add(reveal) : _running.add(reveal);
@@ -529,9 +688,12 @@ class _TableEffectsState extends State<TableEffects> {
                   seat == active.projectedState.viewer.seat;
           // A short turn can end before its words are gone.
           _running.removeWhere((widget) => widget is _TurnBanner);
+          final key = UniqueKey();
+          if (times != null) _startKeys.add(key);
           _running.add(
             _TurnBanner(
-              key: UniqueKey(),
+              key: key,
+              delay: times?.banner ?? .zero,
               text: '${active.ownerOf(seat)} ${another ? 'extra ' : ''}turn',
               own: own,
               boards: boards,
@@ -539,6 +701,33 @@ class _TableEffectsState extends State<TableEffects> {
             ),
           );
       }
+    }
+    if (times != null) {
+      for (final (at, then) in [
+        (times.ready, () => turn!._isReady = true),
+        (times.energy, () => turn!._hasEnergy = true),
+      ]) {
+        final cue = _Cue(
+          key: UniqueKey(),
+          delay: at,
+          onDone: (cue) {
+            then();
+            _onDone(cue);
+          },
+        );
+        _startKeys.add(cue.key!);
+        _running.add(cue);
+      }
+      _startMoments(
+        [
+          for (final moment in moments)
+            if (moment.isInNewTurn) moment,
+        ],
+        before,
+        onBoard,
+        boards,
+        from: times.end,
+      );
     }
     if (isThereAtOnce) onDraw?.call();
     // Where nothing can be seen to move, the card is simply there.
@@ -579,7 +768,12 @@ class _TableEffectsState extends State<TableEffects> {
         for (final place in _arriving)
           if (_isFlyingTo(place)) place,
       };
+      if (!_running.any((widget) => _startKeys.contains(widget.key))) {
+        _startKeys.clear();
+        _turnStart = null;
+      }
     });
+    _tellShowing();
   }
 
   @override
@@ -590,6 +784,12 @@ class _TableEffectsState extends State<TableEffects> {
         _EffectScope(
           table: this,
           arriving: _held.isEmpty ? _arriving : {..._arriving, ..._held},
+          start: _turnStart,
+          startStep: switch (_turnStart) {
+            null => 0,
+            final start =>
+              1 + (start._isReady ? 1 : 0) + (start._hasEnergy ? 1 : 0),
+          },
           child: NotificationListener<ScrollNotification>(
             onNotification: (_) {
               _scrolled.value++;
@@ -662,11 +862,20 @@ class const ClickThrough({required final Widget child, super.key})
 class const _EffectScope({
   required final _TableEffectsState table,
   required final Set<TablePlace> arriving,
+  required final _TurnStart? start,
+
+  /// How far [start] has come.
+  required final int startStep,
   required super.child,
 }) extends InheritedWidget {
+  static _TurnStart? startOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_EffectScope>()?.start;
+
   @override
   bool updateShouldNotify(_EffectScope oldWidget) =>
-      !setEquals(arriving, oldWidget.arriving);
+      !setEquals(arriving, oldWidget.arriving) ||
+      start != oldWidget.start ||
+      startStep != oldWidget.startStep;
 }
 
 /// Tells [TableEffects] where [place] is. While a card is on its way there,
@@ -854,6 +1063,7 @@ class const _Flight({
   super.key,
 }) extends StatelessWidget {
   static const shownTime = shownCardTime;
+  static const plainTime = Duration(milliseconds: 340);
 
   /// The width of a card that is as large as it can be in [place].
   static double _widthIn(Rect place) =>
@@ -891,7 +1101,7 @@ class const _Flight({
       delay: delay,
       onStart: onStart,
       duration: switch (move.style) {
-        .plain => Duration(milliseconds: isThrown ? 640 : 340),
+        .plain => isThrown ? const Duration(milliseconds: 640) : plainTime,
         .shown => shownTime,
         .knockedOut => const Duration(milliseconds: 520),
       },
@@ -1096,85 +1306,6 @@ class const _Blow({
           ],
         );
       },
-    );
-  }
-}
-
-/// Whose turn starts, in large letters on a dark band across both boards, through
-/// which the cards can only just be seen. The band opens while the letters land
-/// from close up. They stay for a moment, and fade away towards the player.
-class const _TurnBanner({
-  required final String text,
-  required final bool own,
-
-  /// Where both boards are.
-  required final Rect boards,
-  required final ValueChanged<Widget> onDone,
-  super.key,
-}) extends StatelessWidget {
-  static const time = turnBannerTime;
-
-  /// When it starts to fade away.
-  static final Duration fades = time * _fadesAt;
-  static const _fadesAt = 0.72;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = math
-        .min(boards.width * 0.17, boards.height * 0.3)
-        .clamp(44, 150)
-        .toDouble();
-    final color = own ? BannerColors.own : BannerColors.other;
-    final edge = BannerEdge(color: color, height: math.max(2, size * 0.025));
-    final band = SizedBox(
-      key: const ValueKey('corsair_turn_band'),
-      height: size * 1.6,
-      child: ColoredBox(
-        color: BannerColors.sheet,
-        child: Column(
-          mainAxisAlignment: .spaceBetween,
-          crossAxisAlignment: .stretch,
-          children: [edge, edge],
-        ),
-      ),
-    );
-    final letters = BannerLetters(text: text, color: color, size: size);
-    return _Once(
-      duration: time,
-      onDone: () => onDone(this),
-      builder: (context, t) => Positioned.fromRect(
-        rect: boards,
-        child: Opacity(
-          opacity: _part(t, 0, 0.14) - _part(t, _fadesAt, 1),
-          child: Stack(
-            fit: .expand,
-            children: [
-              Center(
-                child: Transform.scale(
-                  scaleY: _part(t, 0, 0.16, Curves.easeOutCubic),
-                  child: band,
-                ),
-              ),
-              Transform.scale(
-                scale:
-                    1.7 -
-                    0.7 * _part(t, 0, 0.2, Curves.easeOutCubic) +
-                    0.15 * _part(t, _fadesAt, 1, Curves.easeIn),
-                child: Center(
-                  child: FittedBox(
-                    fit: .scaleDown,
-                    child: Padding(
-                      // Room for the outline, also of a long name.
-                      padding: EdgeInsets.symmetric(horizontal: size * 0.35),
-                      child: letters,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

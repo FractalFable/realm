@@ -194,7 +194,11 @@ void main() {
     await tester.pump();
     expect(table(cubit).replayPlaying, isTrue);
     await tester.pump(cubit.replayStepInterval);
-    await tester.pump(cubit.replayStepInterval);
+    expect(table(cubit).replayStep, 1);
+    // The next one comes once the cards of this one are there.
+    for (var i = 0; i < 40 && table(cubit).replayStep == 1; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(table(cubit).replayStep, 2);
     await tester.tap(_key('corsair_replay_play_pause'));
     await tester.pumpAndSettle();

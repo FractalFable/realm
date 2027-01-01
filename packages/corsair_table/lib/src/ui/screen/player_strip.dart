@@ -303,20 +303,13 @@ class const EnergyPicture({
   @override
   Widget build(BuildContext context) {
     final look = LookScope.of(context).energyGiving;
-    final attached = [
-      board.leader,
-      ...board.characters,
-    ].fold(0, (sum, card) => sum + card.attachedEnergy);
+    final (:active, :total) = energySeen(context, board);
     return SizedBox(
       width: width,
       height: width * energyPoolShapeOf(look, hasRoom: hasRoom),
       child: EffectAnchor(
         place: .energyArt(board.seat),
-        child: EnergyPoolArt(
-          look: look,
-          count: board.activeEnergy,
-          total: board.activeEnergy + board.restedEnergy + attached,
-        ),
+        child: EnergyPoolArt(look: look, count: active, total: total),
       ),
     );
   }

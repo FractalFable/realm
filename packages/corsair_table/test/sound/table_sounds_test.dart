@@ -525,6 +525,11 @@ void main() {
       await show(tester, table(after));
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
+      // First the words of the turn.
+      expect((drawn(), inHand(tester)), (0, had));
+      for (var i = 0; i < 100 && drawn() == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect((drawn(), inHand(tester)), (1, had));
       await tester.pumpAndSettle();
       expect((drawn(), inHand(tester)), (1, had + 1));

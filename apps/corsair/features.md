@@ -198,6 +198,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Numbers on your picture**: show name, numbers, and text on top of it. (2026-12-28)
 - **Manga look**: the whole app is drawn like manga ink. (2026-12-30)
 - **Animated table**: cards fly, attacks have arrows, and each turn is announced. (2026-12-28)
+- **One thing after the other**: a turn starts with the cards getting ready, then the draw, then the new Energy, and nobody plays before that is over. The name of an effect comes before what it does, and the bot waits until everything was seen. (2027-01-01)
+- **Cards come from where they were**: a Character that an effect plays flies from the trash, deck, Life, or hand to the place you choose. (2027-01-01)
 - **Sounds**: clicks, cards, and battles. (2026-12-27)
 - **Music**: plays your own music files in the browser and Windows app; none come with it. (2027-01-01)
 - **Music window**: the music button at the top, the table menu, or the settings; play, pause, skip, choose a song, volume, add or remove songs. (2027-01-01)

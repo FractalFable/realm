@@ -51,7 +51,44 @@ class const TableMoment({
 
   /// Those that are a part of this and need not be shown once more.
   final Set<TableEffect> shows = const {},
-});
+
+  /// Whether it is from after the start of a new turn.
+  final bool isInNewTurn = false,
+}) {
+  /// Whether it is what a player does in a battle, and not what comes of it.
+  bool get isCause => switch (moment) {
+    .block || .counter || .life => true,
+    .knockOut => shows.any((effect) => effect is AttackEnded),
+    .play || .effect || .event || .energy => false,
+  };
+}
+
+const _uses = {'abilityTriggered', 'abilityActivated'};
+
+/// The entries that [after] has more than [before].
+List<GameLogEntry> _newsBetween(
+  ProjectedGameState before,
+  ProjectedGameState after,
+) => [
+  for (final entry in after.log)
+    if (entry.sequence > before.sequence) entry,
+];
+
+/// The cards that players used between [before] and [after], and those that made
+/// room for them, without what the last effect did with cards.
+Set<String> usedBetween(ProjectedGameState before, ProjectedGameState after) {
+  final news = _newsBetween(before, after);
+  final effect = news.lastIndexWhere((entry) => _uses.contains(entry.type));
+  return {
+    for (final entry in effect < 0 ? news : news.take(effect))
+      if (const {
+        'cardPlayed', 'counterPlayed', 'counterEventPlayed', //
+      }.contains(entry.type)) ...[
+        ?entry.sourceInstanceId,
+        ...entry.targetInstanceIds,
+      ],
+  };
+}
 
 /// What cards did between [before] and [after], in the order to show it. Leaves
 /// out what the player wants to see [MomentStyle.plain], but an effect names all
@@ -76,10 +113,7 @@ class _Reader(
   /// The cards of which it has been said what happened to them.
   final _told = <String>{};
 
-  late final List<GameLogEntry> _news = [
-    for (final entry in after.log)
-      if (entry.sequence > before.sequence) entry,
-  ];
+  late final List<GameLogEntry> _news = _newsBetween(before, after);
   late final Set<String> _knockedOut = {
     for (final entry in _news)
       if (entry.type == 'characterKo') ...entry.targetInstanceIds,
@@ -92,12 +126,48 @@ class _Reader(
     _readBlock();
     _readCounter();
     _readAttack();
+    final causes = _moments.length;
     _readEnergy();
     _readPlays();
+    final own = _moments.length;
     _readEffects();
+    // The name of an effect comes before the cards that it plays, and before the
+    // Energy that it gives.
+    if (_moments.length > own) {
+      final done = _moments.sublist(causes, own).where(_isOfEffect).toList();
+      _moments
+        ..removeWhere(done.contains)
+        ..addAll(done);
+    }
     _readKnockOuts();
     return _moments;
   }
+
+  /// Whether the last effect did [moment].
+  bool _isOfEffect(TableMoment moment) {
+    final id = (moment.card ?? moment.hits.first.card).instanceId;
+    final effect = _news.lastIndexWhere(_isUse);
+    return effect >= 0 &&
+        _news
+            .skip(effect)
+            .any(
+              (entry) => switch (entry.type) {
+                'cardPlayed' => entry.sourceInstanceId == id,
+                'energyAttached' => entry.targetInstanceIds.contains(id),
+                _ => false,
+              },
+            );
+  }
+
+  /// Whether something came of an effect that is not about a card in play.
+  bool get _hasOutcome =>
+      before.turnNumber == after.turnNumber &&
+      effects.any(
+        (effect) =>
+            effect is CardsRevealed ||
+            effect is EnergyMoved ||
+            effect is CardMoved && effect.isDrawn,
+      );
 
   int _power(ProjectedGameState state, PlayerSeat seat, CardInstance card) =>
       state.effectivePower(seat, card, catalog);
@@ -273,7 +343,7 @@ class _Reader(
       if (card == null ||
           move.to != TablePlace.card(card.instanceId) ||
           _cardOf(before, card.instanceId) != null &&
-              move.from != const TablePlace.middle() ||
+              !before.boardOf(move.seat).unplaced.contains(card.instanceId) ||
           _cardOf(after, card.instanceId) == null) {
         continue;
       }
@@ -367,8 +437,6 @@ class _Reader(
     };
   }
 
-  static const _uses = {'abilityTriggered', 'abilityActivated'};
-
   void _readEffects() {
     final event = _news
         .where(
@@ -402,8 +470,17 @@ class _Reader(
     if (!styled) return;
     final changes = _changes();
     // The rest comes with the answer.
-    if (event == null && changes.isEmpty && after.pendingPrompt != null) return;
-    if (event == null && changes.isEmpty && isAnswer && !_news.any(_isUse)) {
+    if (event == null &&
+        changes.isEmpty &&
+        after.pendingPrompt != null &&
+        !_hasOutcome) {
+      return;
+    }
+    if (event == null &&
+        changes.isEmpty &&
+        isAnswer &&
+        !_news.any(_isUse) &&
+        !_hasOutcome) {
       return;
     }
     final hits = [for (final (hit, _) in changes) hit];
@@ -444,6 +521,9 @@ class _Reader(
         hits: hits,
         word: _wordFor(use),
         shows: moves,
+        isInNewTurn: _news
+            .takeWhile((entry) => entry != use)
+            .any((entry) => entry.type == 'turnStarted'),
       ),
     );
   }

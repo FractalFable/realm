@@ -328,6 +328,8 @@ void main() {
       i++
     ) {
       cubit.skipOpponentSteps();
+      // Nobody plays before the start of a turn was seen.
+      if (table(tester).isTurnStarting) await tester.pumpAndSettle();
       final now = table(tester).projectedState;
       await cubit.submitAction(switch (now.pendingPrompt) {
         VisiblePrompt(prompt: ChooseTurnOrderPrompt()) =>
