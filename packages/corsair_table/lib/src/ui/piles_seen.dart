@@ -216,20 +216,26 @@ extension on _TableEffectsState {
     }
   }
 
-  /// The cards that [shownBy] shows have left their piles.
-  void _leavePiles(Key shownBy) {
+  /// [shownBy] has started: the cards that it shows have left their piles, and
+  /// have their new numbers.
+  void _hasBegun(Key shownBy) {
     if (!mounted ||
-        !_onTheirWay.any((card) => card.isLeaving && card.shownBy == shownBy)) {
+        !_onTheirWay.any((card) => card.isLeaving && card.shownBy == shownBy) &&
+            !_oldNumbers.any((old) => old.shownBy == shownBy)) {
       return;
     }
     // It has started and may be over.
     // ignore: invalid_use_of_protected_member
-    setState(
-      () => _onTheirWay = [
+    setState(() {
+      _onTheirWay = [
         for (final card in _onTheirWay)
           if (!card.isLeaving || card.shownBy != shownBy) card,
-      ],
-    );
+      ];
+      _oldNumbers = [
+        for (final old in _oldNumbers)
+          if (old.shownBy != shownBy) old,
+      ];
+    });
   }
 
   /// Leaves out the cards that nothing shows any more: they are where they go.

@@ -1,0 +1,1 @@
+Fixed: New power, cost, and keywords show on a card only after the cards that the effect plays first, also when the bot plays.

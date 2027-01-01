@@ -1,5 +1,6 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
+import 'package:flutter/foundation.dart';
 
 import '../table_changes.dart';
 
@@ -90,6 +91,91 @@ Set<String> usedBetween(ProjectedGameState before, ProjectedGameState after) {
   };
 }
 
+/// Whether the effects between [before] and [after] change the numbers of cards
+/// before they play any.
+bool givesFirst(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  CardCatalog catalog,
+) => _comesFirst(before, after, catalog, _changesNumbers);
+
+bool _changesNumbers(EffectStep step) => switch (step) {
+  ModifyPowerEffect() ||
+  ModifyCostEffect() ||
+  SetBasePowerEffect() ||
+  SwapBasePowerEffect() ||
+  GrantKeywordEffect() ||
+  ForbidEffect() ||
+  AttachEnergyEffect() ||
+  AttachRestedEnergyEffect() => true,
+  _ => false,
+};
+
+/// Whether the effects between [before] and [after] have a step that [isOne]
+/// before they play a card.
+bool _comesFirst(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  CardCatalog catalog,
+  bool Function(EffectStep step) isOne,
+) {
+  bool isUse(GameLogEntry entry) => _uses.contains(entry.type);
+  final entries = [
+    // One that goes on after an answer.
+    if (before.pendingPrompt != null) ?before.log.where(isUse).lastOrNull,
+    ..._newsBetween(before, after).where(isUse),
+  ];
+  for (final entry in entries) {
+    final ability = [
+      for (final card in catalog.manifest.cards)
+        if (entry.message.contains('(${card.id})'))
+          for (final ability in card.abilities)
+            if (ability.id == entry.abilityId) ability,
+    ].firstOrNull;
+    if (ability == null) continue;
+    for (final step in CardDefinition.allSteps(ability.effects)) {
+      if (step is PlayCardEffect ||
+          step is PlayFromTrashEffect ||
+          step is SearchTopDeckEffect && step.play) {
+        return false;
+      }
+      if (isOne(step)) return true;
+    }
+  }
+  return false;
+}
+
+/// The cards that were played between [before] and [after] before any effect.
+Set<String> playedFirst(ProjectedGameState before, ProjectedGameState after) =>
+    before.pendingPrompt != null
+    ? const {}
+    : {
+        for (final entry in _newsBetween(
+          before,
+          after,
+        ).takeWhile((entry) => !_uses.contains(entry.type)))
+          if (entry.type == 'cardPlayed') ?entry.sourceInstanceId,
+      };
+
+/// Whether the card [id] has got Energy by hand, and not from an effect.
+bool gotEnergyByHand(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  String id,
+) {
+  int? energyIn(ProjectedGameState state) =>
+      state.findInPlay(id)?.$2.attachedEnergy;
+  if ((energyIn(after) ?? 0) <= (energyIn(before) ?? 0)) return false;
+  final news = _newsBetween(before, after);
+  final ofEffects = before.pendingPrompt != null
+      ? news
+      : news.skipWhile((entry) => !_uses.contains(entry.type));
+  return !ofEffects.any(
+    (entry) =>
+        entry.type == 'energyAttached' && entry.targetInstanceIds.contains(id),
+  );
+}
+
 /// What cards did between [before] and [after], in the order to show it. Leaves
 /// out what the player wants to see [MomentStyle.plain], but an effect names all
 /// that it did, also a knockout.
@@ -135,12 +221,107 @@ class _Reader(
     // Energy that it gives.
     if (_moments.length > own) {
       final done = _moments.sublist(causes, own).where(_isOfEffect).toList();
-      _moments
-        ..removeWhere(done.contains)
-        ..addAll(done);
+      _moments.removeWhere(done.contains);
+      bool isPlay(TableMoment moment) => moment.moment == .play;
+      // What moves without a style comes after all shows, so what follows it
+      // would be too early in one. The table tells that.
+      final isPlain = _playsPlainly;
+      final [name, ...rest] = isPlain || done.any(isPlay)
+          ? _inParts(_moments.last)
+          : [_moments.last];
+      _moments.last = name;
+      if (givesFirst(before, after, catalog)) {
+        _moments.addAll(done);
+      } else {
+        _moments.addAll(done.where(isPlay));
+        if (!isPlain) {
+          _moments.addAll(done.where((moment) => !isPlay(moment)));
+        }
+      }
+      if (isPlain || !_isShown(.effect)) {
+        for (final part in rest) {
+          _forget(part.hits);
+        }
+      } else {
+        _moments.addAll(rest);
+      }
     }
     _readKnockOuts();
     return _moments;
+  }
+
+  /// Whether an effect plays a card, and the player sees that plainly.
+  bool get _playsPlainly {
+    if (_isShown(.play)) return false;
+    final used = usedBetween(before, after);
+    return _plays.any((move) => !used.contains(move.card!.instanceId));
+  }
+
+  bool _hasNewNumbers(MomentHit hit) {
+    final MomentHit(card: was, after: now, :power, :powerAfter) = hit;
+    return now != null &&
+        (power != powerAfter ||
+            before.effectiveCost(was, catalog) !=
+                after.effectiveCost(now, catalog) ||
+            !setEquals(
+              before.grantedKeywords(was, catalog),
+              after.grantedKeywords(now, catalog),
+            ));
+  }
+
+  /// [effect] with what it does before it plays a card, and then with the rest,
+  /// if there is some.
+  List<TableMoment> _inParts(TableMoment effect) {
+    final TableMoment(:moment, :seat, :card, :hits, :by, :isInNewTurn) = effect;
+    final givesLater = !givesFirst(before, after, catalog);
+    final allLater = !_comesFirst(
+      before,
+      after,
+      catalog,
+      (step) =>
+          step is TargetedEffect ||
+          step is KoAllEffect ||
+          _changesNumbers(step),
+    );
+    final later = [
+      for (final hit in hits)
+        if (allLater || givesLater && _hasNewNumbers(hit)) hit,
+    ];
+    if (later.isEmpty) return [effect];
+    final moves = {
+      for (final move in effect.shows.whereType<CardMoved>())
+        if (later.any((hit) => hit.card.instanceId == move.card?.instanceId))
+          move,
+    };
+    final source = by ?? card;
+    return [
+      TableMoment(
+        moment: moment,
+        seat: seat,
+        card: card,
+        by: by,
+        from: effect.from,
+        to: effect.to,
+        hits: [
+          for (final hit in hits)
+            if (!later.contains(hit)) hit,
+        ],
+        word: effect.word,
+        shows: effect.shows.difference(moves),
+        isInNewTurn: isInNewTurn,
+      ),
+      TableMoment(
+        moment: .effect,
+        seat: seat,
+        by: source,
+        from: source != null && _cardOf(after, source.instanceId) != null
+            ? .card(source.instanceId)
+            : .trash(seat),
+        hits: later,
+        shows: moves,
+        isInNewTurn: isInNewTurn,
+      ),
+    ];
   }
 
   /// Whether the last effect did [moment].
@@ -336,22 +517,26 @@ class _Reader(
     }
   }
 
+  /// The cards that come into play.
+  Iterable<CardMoved> get _plays => _moves.where(
+    (move) => switch (move.card?.instanceId) {
+      final id? =>
+        move.to == TablePlace.card(id) &&
+            _cardOf(after, id) != null &&
+            (_cardOf(before, id) == null ||
+                before.boardOf(move.seat).unplaced.contains(id)),
+      null => false,
+    },
+  );
+
   void _readPlays() {
     if (!_isShown(.play)) return;
-    for (final move in _moves) {
-      final card = move.card;
-      if (card == null ||
-          move.to != TablePlace.card(card.instanceId) ||
-          _cardOf(before, card.instanceId) != null &&
-              !before.boardOf(move.seat).unplaced.contains(card.instanceId) ||
-          _cardOf(after, card.instanceId) == null) {
-        continue;
-      }
+    for (final move in _plays) {
       _moments.add(
         TableMoment(
           moment: .play,
           seat: move.seat,
-          card: card,
+          card: move.card,
           from: move.from,
           to: move.to,
           shows: {move},

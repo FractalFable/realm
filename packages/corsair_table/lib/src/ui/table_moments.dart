@@ -62,6 +62,11 @@ extension on _TableEffectsState {
       for (final effect in moment.shows) {
         _showsPileCards(effect, show.widget);
       }
+      for (final hit in moment.hits) {
+        if (hit.after != null) {
+          _showsNumbers(hit.card.instanceId, show.widget);
+        }
+      }
       at = show.widget.delay + show.leads;
       final end = show.widget.delay + show.duration;
       for (final card in show.cards) {
@@ -158,6 +163,7 @@ extension on _TableEffectsState {
       PlayerSeat seat,
       Rect at, {
       int? power,
+      CardNumbers? old,
       bool isGone = false,
       bool inPlay = true,
     }) {
@@ -171,12 +177,12 @@ extension on _TableEffectsState {
             definition: definition,
             words: widget.catalog.words,
             instance: card,
-            effectivePower: power,
+            effectivePower: old?.power ?? power,
             effectiveCost: definition.cost == null || !inPlay
                 ? null
-                : state.effectiveCost(card, widget.catalog),
+                : old?.cost ?? state.effectiveCost(card, widget.catalog),
             grantedKeywords: inPlay
-                ? state.grantedKeywords(card, widget.catalog)
+                ? old?.keywords ?? state.grantedKeywords(card, widget.catalog)
                 : const {},
             width: at.width,
             inPlay: inPlay,
@@ -205,12 +211,15 @@ extension on _TableEffectsState {
       final at = around(rect.center, _Flight._widthIn(rect));
       // The player has seen the new power while choosing how much Energy it is,
       // and the table shows it, too. The old one would only flicker in between.
-      final isNew = isEnergy && after != null;
+      // Not so if an effect gives it.
+      final old = _oldOf(hit.card.instanceId);
+      final isNew = isEnergy && after != null && old == null;
       final first = shoot(
         isNew ? after : hit.card,
         hit.seat,
         at,
         power: isNew ? hit.powerAfter : hit.power,
+        old: old,
         isGone: after == null,
       );
       if (first == null) continue;
@@ -239,6 +248,8 @@ extension on _TableEffectsState {
           seat,
           around(home.center, usual),
           power: state.effectivePower(seat, card, widget.catalog),
+          // What it gets itself comes with its own show.
+          old: _oldOf(card.instanceId),
         );
         if (kind != .play) holds.add(place);
       } else {
@@ -349,7 +360,7 @@ extension on _TableEffectsState {
         arrivals: {if (kind == .play) ?to},
         shake: _shake,
         onReady: () {
-          _leavePiles(key);
+          _hasBegun(key);
           _hold(holds);
         },
         onDone: _onDone,

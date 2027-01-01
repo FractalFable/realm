@@ -1,0 +1,1 @@
+Fixed: When you search your deck and trash the rest, you now see those cards go to the trash, after the one that you took is in your hand.

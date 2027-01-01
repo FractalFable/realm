@@ -543,6 +543,11 @@ class BoardZoneSection extends StatelessWidget {
     final isHighlighted = !isAimed && _isCardHighlighted(card, hints);
     final canActivate =
         isBottom && usableAbilities(active, catalog, card).isNotEmpty;
+    final numbers = numbersSeen(context, card.instanceId, (
+      power: power,
+      cost: cost,
+      keywords: grantedKeywords,
+    ));
     final tile = EffectAnchor(
       place: .card(card.instanceId),
       child: BoardCardTile(
@@ -550,9 +555,9 @@ class BoardZoneSection extends StatelessWidget {
         definition: def,
         words: catalog.words,
         instance: cardSeen(context, face),
-        effectivePower: power,
-        effectiveCost: cost,
-        grantedKeywords: grantedKeywords,
+        effectivePower: numbers.power,
+        effectiveCost: numbers.cost,
+        grantedKeywords: numbers.keywords,
         width: metrics.cardWidth,
         inPlay: true,
         cue: _cueFor(card),
