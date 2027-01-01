@@ -75,10 +75,10 @@ String? chosenPlace(
   final to = _pileOf(prompt.pendingEffect)!;
   if (to.ends != null) return null;
   // Each card goes to the pile of its owner.
-  final owner = _ownerOf(state, id);
+  final owner = _ownerOf(state, id) ?? prompt.player;
   final together = [
     for (final other in chosen)
-      if (_ownerOf(state, other) == owner) other,
+      if ((_ownerOf(state, other) ?? prompt.player) == owner) other,
   ];
   final board = state.boardOf(owner);
   final others = to.isLife ? board.lifeCount : board.deckCount;
@@ -90,15 +90,17 @@ String? chosenPlace(
   );
 }
 
-PlayerSeat _ownerOf(ProjectedGameState state, String id) =>
+/// Whose card [id] is, or `null` if the viewer does not see it.
+PlayerSeat? _ownerOf(ProjectedGameState state, String id) =>
     state.findInPlay(id)?.$1 ??
-    PlayerSeat.values.firstWhere(
-      (seat) => [
-        ...?state.boardOf(seat).visibleHand,
-        ...state.boardOf(seat).trash,
-      ].any((card) => card.instanceId == id),
-      orElse: () => state.pendingPrompt!.player,
-    );
+    PlayerSeat.values
+        .where(
+          (seat) => [
+            ...?state.boardOf(seat).visibleHand,
+            ...state.boardOf(seat).trash,
+          ].any((card) => card.instanceId == id),
+        )
+        .firstOrNull;
 
 /// The name of a [place] in a pile, above a card or on it. The two ends stand
 /// out, because they are what a player looks for.
