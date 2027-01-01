@@ -34,8 +34,10 @@ class CopiesReader(final Raster _picture) {
 
   /// The number of copies for each of [cards], or `null` where the picture says
   /// nothing. It is sure if all of them make a deck of [deckSize] cards, or if
-  /// the digit is very clear. [most] is how many a deck may have of one card. [printed] has the
-  /// digits that are printed on each card, which are no number of copies. Where [areCards] is `false`, there may be something else without a digit.
+  /// the digit is very clear. [most] is how many a deck may have of one card.
+  /// [printed] has the digits that are printed on each card, which are no number
+  /// of copies. Where [areCards] is `false`, there may be something else, which
+  /// needs no digit for a whole deck.
   List<({int copies, bool isSure})?> read(
     List<Area> cards, {
     required int most,

@@ -76,8 +76,11 @@ class const CodeFinder(final Raster _picture) {
           rows: 1,
         );
         if (at < 0) {
-          // A picture full of noise has no code, and many of these.
-          if (found.length == 60) return const [];
+          // Noise looks like a corner here and there, but not in many rows.
+          if (found.length >= _most) {
+            found.removeWhere((o) => o.rows < o.unit && o.y < y - o.unit * 7);
+            if (found.length >= _most) continue;
+          }
           found.add(corner);
         } else {
           final old = found[at];
@@ -92,6 +95,9 @@ class const CodeFinder(final Raster _picture) {
   }
 
   static const _middle = 128;
+
+  /// All of them are compared with each other, so there must not be thousands.
+  static const _most = 60;
 
   /// The width of a unit if [runs] are 1, 1, 3, 1, and 1 units long.
   static double? _unitOf(List<int> runs) {

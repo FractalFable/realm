@@ -238,7 +238,7 @@ class DeckReader({
     if (areDigitsWhole) {
       return (
         [for (final digit in digits) digit?.copies ?? 0],
-        [for (final digit in digits) digit?.isSure ?? true],
+        [for (final digit in digits) digit?.isSure ?? false],
       );
     }
     if (digits.any((digit) => digit != null)) {
