@@ -39,7 +39,7 @@ List<BackupPart> corsairBackupParts({
   ReplayFlagsBackup(ReplayFlagStore(storage)),
   UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
   DecksBackup(decks, catalog),
-  BotDecksBackup(BotDeckStore(storage)),
+  BotDecksBackup(BotDeckStore(storage), decks, catalog),
   CardListsBackup(cardLists),
   LooksBackup(looks),
   CardPicturesBackup(cardPictures),
@@ -773,7 +773,17 @@ final class DecksBackup(final DeckRepository _decks, final CardCatalog _catalog)
 }
 
 /// The decks that the player has turned off for the bot.
-final class BotDecksBackup(final BotDeckStore _store) implements BackupPart {
+final class BotDecksBackup(
+  final BotDeckStore _store,
+  final DeckRepository _decks,
+  final CardCatalog _catalog,
+) implements BackupPart {
+  Future<List<SoloDeck>> _known() async => soloDecks(
+    catalog: _catalog,
+    saved: (await _decks.listDecks()).valueOrNull ?? const [],
+    onlyLegal: false,
+  );
+
   @override
   String get name => 'botDecks';
 
@@ -782,7 +792,7 @@ final class BotDecksBackup(final BotDeckStore _store) implements BackupPart {
 
   @override
   Future<Result<Object?, String>> backUp() async {
-    final off = _store.loadAll();
+    final off = _store.loadKnown(await _known());
     return Ok(off.isEmpty ? null : off);
   }
 
@@ -795,9 +805,12 @@ final class BotDecksBackup(final BotDeckStore _store) implements BackupPart {
   @override
   Future<List<String>> restore(Object json) async {
     final off = BotDeckStore.decode(json);
-    if (_store.covers(off)) return const ['Bot Decks: all of it was here.'];
+    final decks = await _known();
+    if (_store.covers(off, decks)) {
+      return const ['Bot Decks: all of it was here.'];
+    }
     return [
-      switch (_store.restore(off)) {
+      switch (_store.restore(off, decks)) {
         true => '$label: ${off.length} turned off again.',
         false => 'This device has no room for your choice of Bot Decks.',
         null => '$label: what you have chosen here stays.',

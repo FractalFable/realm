@@ -19,9 +19,12 @@ class const SoloDeck({
 
 /// The same decks as [soloOpponentDecks], with their IDs: those of [saved], then
 /// the starter decks of [catalog].
+///
+/// Turn [onlyLegal] off for those that cannot be played at the moment, too.
 List<SoloDeck> soloDecks({
   required CardCatalog catalog,
   List<SavedDeckDto> saved = const [],
+  bool onlyLegal = true,
 }) {
   final starters = catalog.readyDecks;
   return [
@@ -34,7 +37,7 @@ List<SoloDeck> soloDecks({
       for (final MapEntry(:key, :value) in starters.entries)
         SoloDeck(id: 'unchanged-$key', deck: value, isOwn: false),
     ])
-      if (validateDeck(deck.deck, catalog).isEmpty) deck,
+      if (!onlyLegal || validateDeck(deck.deck, catalog).isEmpty) deck,
   ];
 }
 

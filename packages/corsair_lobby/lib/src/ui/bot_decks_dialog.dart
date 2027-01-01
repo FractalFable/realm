@@ -25,7 +25,7 @@ Future<void> showBotDecksDialog(
   hint: [
     'Quick Solo Bot plays a random one of the decks that are on.',
     if (!hasOwnDecks)
-      'Your own decks could not be loaded, so only starter decks are here.',
+      'Your own decks are not loaded, so only starter decks are here.',
   ].join(' '),
   allOff: 'All decks are off, so the bot plays any of them.',
   decks: [

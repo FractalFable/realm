@@ -32,6 +32,7 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'app_version.dart';
 import 'backup_parts.dart';
+import 'bot_decks_watch.dart';
 import 'card_inspector.dart';
 import 'cards.dart';
 import 'catalog_actions.dart';
@@ -504,45 +505,49 @@ class _CorsairAppState extends _AppSession
           BlocProvider<OnlineArenaCubit>.value(value: _onlineArenaCubit),
           BlocProvider<TournamentsCubit>.value(value: _tournamentsCubit),
         ],
-        child: _withSharing(
-          SoundScope(
-            sounds: _sounds,
-            child: MusicScope(
-              player: _music,
-              child: LookScope(
-                looks: _looks,
-                child: CardPicturesScope(
-                  pictures: _cardPictures,
-                  child: Builder(
-                    builder: (context) {
-                      final look = LookScope.of(context);
-                      final own = CardPicturesScope.maybeOf(context);
-                      return OwnCardPictures(
-                        pictureOf: (card) =>
-                            own?.imageOf(CardPictures.numberOf(card)),
-                        actionsFor: (card) => CardPictureActions(card: card),
-                        child: StandardColor(
-                          color: Color(branding.primaryColorArgb),
-                          child: EnergyPictureScope(
-                            picture: _energyPicture(context),
-                            child: UpdateWatch(
-                              mayRestart: _mayRestart,
-                              child: CardInspectorScope(
-                                inspector: AppCardInspector(_activeCatalog),
-                                child: RealmApp.router(
-                                  title: branding.name,
-                                  branding: _colored(branding, look.appColor),
-                                  brightness:
-                                      look.brightness ?? widget.brightness,
-                                  finish: .ink,
-                                  routerConfig: _router,
+        child: BotDecksWatch(
+          store: BotDeckStore(_modeStorage),
+          catalog: _activeCatalog,
+          child: _withSharing(
+            SoundScope(
+              sounds: _sounds,
+              child: MusicScope(
+                player: _music,
+                child: LookScope(
+                  looks: _looks,
+                  child: CardPicturesScope(
+                    pictures: _cardPictures,
+                    child: Builder(
+                      builder: (context) {
+                        final look = LookScope.of(context);
+                        final own = CardPicturesScope.maybeOf(context);
+                        return OwnCardPictures(
+                          pictureOf: (card) =>
+                              own?.imageOf(CardPictures.numberOf(card)),
+                          actionsFor: (card) => CardPictureActions(card: card),
+                          child: StandardColor(
+                            color: Color(branding.primaryColorArgb),
+                            child: EnergyPictureScope(
+                              picture: _energyPicture(context),
+                              child: UpdateWatch(
+                                mayRestart: _mayRestart,
+                                child: CardInspectorScope(
+                                  inspector: AppCardInspector(_activeCatalog),
+                                  child: RealmApp.router(
+                                    title: branding.name,
+                                    branding: _colored(branding, look.appColor),
+                                    brightness:
+                                        look.brightness ?? widget.brightness,
+                                    finish: .ink,
+                                    routerConfig: _router,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

@@ -19,16 +19,11 @@ class const BotDeckStore(final AppStorage _storage) {
     final ids = {for (final deck in decks) deck.id};
     for (final SoloDeck(:id, :deck) in decks.where((deck) => deck.isOwn)) {
       final mark = _markOf(deck);
-      final moved = next.entries
-          .where((entry) => entry.value == mark && !ids.contains(entry.key))
-          .firstOrNull;
-      if (next.containsKey(id)) {
-        next[id] = mark;
-      } else if (moved != null) {
-        next
-          ..remove(moved.key)
-          ..[id] = mark;
-      }
+      final isOff = next.containsKey(id);
+      // All of them, or a deleted copy would turn this one off again later.
+      final count = next.length;
+      next.removeWhere((key, value) => value == mark && !ids.contains(key));
+      if (isOff || next.length < count) next[id] = mark;
     }
     if (jsonEncode(next) != jsonEncode(all)) _write(next);
     return ids.intersection(next.keys.toSet());
@@ -56,15 +51,26 @@ class const BotDeckStore(final AppStorage _storage) {
     }
   }
 
-  /// Turns off what was in [others], from [loadAll], unless the player has
-  /// chosen something here. Returns `null` if nothing had to change, and
-  /// otherwise whether there was room for it.
-  bool? restore(Map<String, String> others) =>
-      others.isEmpty || loadAll().isNotEmpty ? null : _write(others);
+  /// Like [loadAll], without the decks of the player that are not among [decks],
+  /// such as deleted ones.
+  Map<String, String> loadKnown(List<SoloDeck> decks) {
+    offAmong(decks);
+    final ids = {for (final deck in decks) deck.id};
+    return {
+      for (final MapEntry(:key, :value) in loadAll().entries)
+        if (value.isEmpty || ids.contains(key)) key: value,
+    };
+  }
 
-  /// Whether all of [others] are off here.
-  bool covers(Map<String, String> others) {
-    final here = loadAll();
+  /// Turns off what was in [others], from [loadKnown], unless the player has
+  /// chosen something among [decks] here. Returns `null` then, and otherwise
+  /// whether there was room for it.
+  bool? restore(Map<String, String> others, List<SoloDeck> decks) =>
+      loadKnown(decks).isNotEmpty ? null : _write({...loadAll(), ...others});
+
+  /// Whether all of [others] are off among [decks].
+  bool covers(Map<String, String> others, List<SoloDeck> decks) {
+    final here = loadKnown(decks);
     return others.entries.every(
       (other) =>
           here.containsKey(other.key) ||
@@ -72,7 +78,7 @@ class const BotDeckStore(final AppStorage _storage) {
     );
   }
 
-  /// Reads what [loadAll] gave from [json]. Throws if it is something else.
+  /// Reads what [loadKnown] gave from [json]. Throws if it is something else.
   static Map<String, String> decode(Object? json) => {
     for (final MapEntry(:key, :value)
         in (json! as Map<String, Object?>).entries)

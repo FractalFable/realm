@@ -113,7 +113,7 @@ void main() {
 
   testWidgets('says so if the own decks are missing', (tester) async {
     await open(tester, hasOwnDecks: false);
-    expect(textOf(tester, 'hint'), contains('could not be loaded'));
+    expect(textOf(tester, 'hint'), contains('are not loaded'));
   });
 
   testWidgets('fits and can be read at each size', (tester) async {

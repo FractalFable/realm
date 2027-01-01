@@ -265,6 +265,25 @@ void main() {
     );
   });
 
+  test('a deck that changed after it was turned off comes back off', () async {
+    final old = _Device();
+    await old.saveDeck('Mine');
+    Future<List<SoloDeck>> own(_Device device) async => soloDecks(
+      catalog: old.catalog,
+      saved: (await device.decks.listDecks()).valueOrNull!,
+      onlyLegal: false,
+    ).where((deck) => deck.isOwn).toList();
+    final [mine] = await own(old);
+    BotDeckStore(old.storage).turn([mine], isOn: false);
+    await old.saveDeck('Changed', id: mine.id);
+
+    final fresh = _Device();
+    await fresh.restore(await old.backUp());
+    final [back] = await own(fresh);
+    expect(back.deck.name, 'Changed');
+    expect(BotDeckStore(fresh.storage).offAmong([back]), {back.id});
+  });
+
   test('restoring twice changes nothing', () async {
     final device = _Device();
     await device.fill();

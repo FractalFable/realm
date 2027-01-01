@@ -134,6 +134,27 @@ void main() {
       expect(store.loadAll().keys, ['b']);
     });
 
+    test('a deleted copy does not turn the other one off again', () {
+      final only = decksOf([saved('a')]);
+      store
+        ..turn(decksOf([saved('a'), saved('b')]).take(2), isOn: false)
+        ..offAmong(only)
+        ..turn(only.take(1), isOn: true);
+      expect(store.offAmong(only), isEmpty);
+    });
+
+    test('a deleted deck is not in a backup, nor in the way of one', () {
+      final none = decksOf(const []);
+      store.turn(decksOf([saved('a')]).take(1), isOn: false);
+      expect(store.loadKnown(none), isEmpty);
+      final backup = {none.first.id: ''};
+      expect(store.covers(backup, none), isFalse);
+      expect(store.restore(backup, none), isTrue);
+      expect(store.offAmong(none), {none.first.id});
+      // It may only be in an account that is signed out.
+      expect(store.offAmong(decksOf([saved('a')])), contains('a'));
+    });
+
     test('leaves a copy on', () {
       store.turn(decksOf([saved('a')]).take(1), isOn: false);
       expect(store.offAmong(decksOf([saved('a'), saved('b')])), {'a'});
@@ -165,18 +186,19 @@ void main() {
     test('takes a backup only if nothing was chosen here', () {
       final decks = decksOf([saved('a')]);
       store.turn(decks.take(1), isOn: false);
-      final backup = store.loadAll();
+      final backup = store.loadKnown(decks);
+      final there = decksOf([saved('b')]);
       final other = BotDeckStore(MemoryAppStorage());
-      expect(other.covers(backup), isFalse);
-      expect(other.restore(backup), isTrue);
+      expect(other.covers(backup, there), isFalse);
+      expect(other.restore(backup, there), isTrue);
       // The deck has come back with another ID.
-      expect(other.offAmong(decksOf([saved('b')])), {'b'});
-      expect(other.covers(backup), isTrue);
+      expect(other.offAmong(there), {'b'});
+      expect(other.covers(backup, there), isTrue);
       other
-        ..turn(decksOf([saved('b')]), isOn: true)
+        ..turn(there, isOn: true)
         ..turn(decks.skip(1).take(1), isOn: false);
-      expect(other.covers(backup), isFalse);
-      expect(other.restore(backup), isNull);
+      expect(other.covers(backup, there), isFalse);
+      expect(other.restore(backup, there), isNull);
       expect(other.offAmong(decks), {decks[1].id});
     });
   });
