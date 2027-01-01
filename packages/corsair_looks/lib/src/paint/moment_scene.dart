@@ -605,7 +605,10 @@ class const _Play(
         _strikeAll(own);
       case .quiet:
         final up = _wave(0, 520);
-        _strikeAll(() => own(CardPose(size: 1 + 0.05 * up, edge: up)));
+        _strikeAll(() {
+          _showGone(360, 520);
+          own(CardPose(size: 1 + 0.05 * up, edge: up));
+        });
         for (final (i, MomentTarget(card: target)) in targets.indexed) {
           final later = i * MomentScene._between;
           pen.spark(
@@ -630,12 +633,13 @@ class const _Play(
             1.25 * _part(110, 200, _in) +
             _part(200, 480, _out);
         final up = _wave(60, 400);
-        _strikeAll(
-          () => own(
+        _strikeAll(() {
+          _showGone(340, 480);
+          own(
             CardPose(size: 1 + 0.1 * up, lift: 14 * up),
             Offset(0, -34 * jab * scene._ahead),
-          ),
-        );
+          );
+        });
         for (final (i, MomentTarget(card: target)) in targets.indexed) {
           final later = i * MomentScene._between;
           pen.shock(source, target.at, _part(170 + later, _hit + 40 + later));

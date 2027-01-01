@@ -211,6 +211,33 @@ void main() {
     }
   });
 
+  test('a card that is gone is seen while its effect is named', () {
+    // Plain is no show at all.
+    for (final style in MomentStyle.values.skip(1)) {
+      final at = <Offset>[];
+      for (final time in [0.0, 200.0, 1500.0]) {
+        MomentPainter(
+          scene: MomentScene(
+            moment: .effect,
+            style: style,
+            boards: const Rect.fromLTWH(0, 0, 600, 340),
+            gone: (canvas, width) {
+              final now = canvas.getTransform();
+              at.add(Offset(now[12], now[13]));
+              // Larger than where it lies.
+              expect(width, greaterThan(80), reason: '$style');
+            },
+            from: (at: const Offset(560, 240), width: 60),
+            word: 'ON K.O.!',
+          ),
+          time: time,
+          scale: 1,
+        ).paint(Canvas(PictureRecorder()), const Size(600, 340));
+      }
+      expect(at, [const Offset(560, 240)], reason: '$style');
+    }
+  });
+
   test('those knocked out together go one after the other', () {
     // How far each is on its way after [time].
     List<double> places(double time) {
