@@ -218,7 +218,7 @@ extension _Effects on GameEngine {
                   card,
           ];
           if (revealed.isEmpty) {
-            continue;
+            return resolve([...step.ifNone, ...remaining]);
           }
           final remDeck = b.deck.sublist(actual);
           if (step.reveal) {

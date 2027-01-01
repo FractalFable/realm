@@ -618,6 +618,7 @@ class CardDefinition {
       ],
       if (e is ChooseOneEffect)
         for (final option in e.options) ...allSteps(option.effects),
+      if (e is SearchTopDeckEffect) ...allSteps(e.ifNone),
       if (e is RevealTopDeckEffect) ...allSteps(e.effects),
       if (e is GuessTopDeckEffect) ...allSteps(e.effects),
       if (e is RevealHandEffect) ...allSteps(e.effects),

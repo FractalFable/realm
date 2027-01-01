@@ -199,6 +199,47 @@ final _match = SmallMatch([
     effects: drawOne,
     ability: _happened('characterKo', {'owner': 'opponent'}),
   ),
+  card(
+    'VULTURE',
+    effects: [
+      {
+        'kind': 'modifyCost',
+        'target': at('hand', 'self', {'onlySelf': true}),
+        'delta': -2,
+      },
+    ],
+    ability: {
+      'trigger': 'continuous',
+      ..._happened('lifeLost', {'owner': 'opponent'}),
+    },
+  ),
+  card(
+    'THIEF',
+    effects: [
+      {'kind': 'trashTopLife', 'count': 1, 'targetOwner': 'opponent'},
+    ],
+  ),
+  card(
+    'DONOR',
+    effects: drawOne,
+    ability: {
+      'costs': [
+        {'kind': 'takeLife', 'count': 1},
+      ],
+    },
+  ),
+  card(
+    'SCOUT',
+    effects: [
+      {
+        'kind': 'searchTopDeck',
+        'lookCount': 3,
+        'filter': at('deckTop'),
+        'maxPicks': 2,
+        'ifNone': drawOne,
+      },
+    ],
+  ),
   card('DUELIST', effects: drawOne, ability: _happened('battledCharacter')),
   card(
     'PARRY',
@@ -583,6 +624,79 @@ void main() {
     });
   });
 
+  group('a card is cheaper after the opponent lost Life', () {
+    // It costs 3, and there is 1 active Energy when it is played.
+    GameState poor(GameState state) => state.withBoard(
+      .p1,
+      state.p1.copyWith(activeEnergy: 1, restedEnergy: 4),
+    );
+    bool canPlay(GameState state) => _match.engine
+        .legalActions(poor(state), .p1)
+        .any((a) => a is PlayCardAction && a.handInstanceId == 'h_vulture');
+
+    test('by damage, until the turn is over', () {
+      final state = _match.state(mine: ['PLAIN'], hand: ['VULTURE']);
+      expect(canPlay(state), isFalse);
+      final hit = _match.letThrough(_match.attack(state, 'plain', 'p2_leader'));
+      expect(hit.p2.life, hasLength(3));
+      expect(canPlay(hit), isTrue);
+      expect(_match.endTurn(hit).remembered, isEmpty);
+    });
+
+    test('by an effect', () {
+      final state = _match.state(mine: ['THIEF'], hand: ['VULTURE']);
+      expect(canPlay(_match.use(state, 'thief')), isTrue);
+    });
+
+    test('but not after its own player lost some', () {
+      final state = _match.state(mine: ['DONOR'], hand: ['VULTURE']);
+      final next = _match.use(state, 'donor');
+      expect(next.p1.life, hasLength(3));
+      expect(next.remembered, hasLength(1));
+      expect(canPlay(next), isFalse);
+    });
+
+    test('and nobody is told which card it was', () {
+      final next = _match.use(
+        _match.state(mine: ['THIEF'], hand: ['VULTURE']),
+        'thief',
+      );
+      expect(next.remembered.single.cardId, 'p2_leader');
+      final view = projectGameState(next, .p1);
+      expect(
+        ProjectedGameState.fromJson(view.toJson()).remembered,
+        next.remembered,
+      );
+    });
+  });
+
+  group('a search with something for those who take nothing', () {
+    GameState look(String id) => _match.use(_match.state(mine: [id]), 'scout');
+
+    test('does it if the player takes none', () {
+      final state = look('SCOUT');
+      final next = _match.act(state, const SelectRevealedCardAction());
+      // The three cards are at the bottom before one is drawn.
+      expect(idsOf(next.p1.hand), ['p1_d3']);
+      expect(idsOf(next.p1.deck).sublist(15), [
+        'p1_d19',
+        'p1_d0',
+        'p1_d1',
+        'p1_d2',
+      ]);
+    });
+
+    test('does not if they take one of two', () {
+      var next = _match.act(
+        look('SCOUT'),
+        const SelectRevealedCardAction(chosenInstanceId: 'p1_d1'),
+      );
+      next = _match.act(next, const SelectRevealedCardAction());
+      expect(next.pendingPrompt, isNull);
+      expect(idsOf(next.p1.hand), ['p1_d1']);
+    });
+  });
+
   test('an attribute that an effect gives counts for this turn', () {
     final state = _match.state(mine: ['SMITH', 'FENCER']);
     expect(_match.canUse(state, 'fencer'), isFalse);
@@ -696,6 +810,7 @@ void main() {
       ]);
     }
     refuses(drawOne, _happened('battledCharacter', {'minBaseCost': 3}));
+    refuses(drawOne, _happened('lifeLost', {'minBaseCost': 3}));
     for (final both in [
       {'paid': true, 'chosen': true},
       {

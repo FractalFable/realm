@@ -43,6 +43,8 @@ abstract final class _AbilityChecks {
                   owner != .self ||
                   minBaseCost != 0:
             refuse('asks who the card itself has battled, and nothing else.');
+          case HappenedThisTurnCondition(what: .lifeLost, minBaseCost: > 0):
+            refuse('asks what a lost Life card costs, which nobody is told.');
           case AnyOfCondition(conditions: []):
             refuse('has a choice of conditions without any.');
           case PlayedThisTurnCondition()
@@ -823,7 +825,10 @@ abstract final class _AbilityChecks {
             ability.energyRequired > 0 ||
             ability.effects.any(
               (e) =>
-                  e is! SearchTopDeckEffect || !e.play || e.lookCount != null,
+                  e is! SearchTopDeckEffect ||
+                  !e.play ||
+                  e.lookCount != null ||
+                  e.ifNone.isNotEmpty,
             ))) {
       return 'can only put cards from the deck of a Leader into play then.';
     }

@@ -838,6 +838,10 @@ class _Maker {
             'to': _one(['play', 'trash', 'lifeTop']),
           if (_maybe(.3)) 'rest': _one(['deckTop', 'deckTopOrBottom', 'trash']),
           if (_maybe(.2)) 'reveal': true,
+          if (_maybe(.2))
+            'ifNone': [
+              {'kind': 'draw', 'count': 1},
+            ],
         },
         'arrangeTopDeck' => {
           'count': _from(1, 4),

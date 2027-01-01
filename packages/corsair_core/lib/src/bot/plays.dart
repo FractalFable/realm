@@ -525,9 +525,10 @@ extension _BotPlays on SoloBot {
 bool _isOnlyAboutCards(EffectStep step) => switch (step) {
   DrawCardsEffect() ||
   DrawThenTrashEffect() ||
-  SearchTopDeckEffect(play: false) ||
   ArrangeCardsEffect() ||
   RecoverLifeFromDeckEffect() => true,
+  SearchTopDeckEffect(:final play, :final ifNone) =>
+    !play && ifNone.every(_isOnlyAboutCards),
   ConditionalEffect(:final effects, :final otherwise) =>
     effects.every(_isOnlyAboutCards) && otherwise.every(_isOnlyAboutCards),
   _ => false,

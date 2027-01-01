@@ -626,6 +626,10 @@ extension _Prompts on GameEngine {
           chosenId: picked.instanceId,
           rested: search.rested,
         ),
+      if (picked == null &&
+          search != null &&
+          prompt.picksLeft == search.maxPicks)
+        ...search.ifNone,
       ...prompt.remainingEffects,
     ];
     final toPlay = {?picked, ...board.hand, ...board.trash}.where(

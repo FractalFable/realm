@@ -186,7 +186,11 @@ enum TurnEvent {
   eventPlayed,
 
   /// The card has battled a Character of the opponent until one of them won.
-  battledCharacter;
+  battledCharacter,
+
+  /// A card has left the Life of a player, by damage or by an effect or its
+  /// cost. Nobody is told which one.
+  lifeLost;
 
   /// Parses a [TurnEvent] from its wire [name].
   static TurnEvent fromName(String name) =>

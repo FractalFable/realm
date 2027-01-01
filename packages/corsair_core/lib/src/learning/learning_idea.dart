@@ -152,10 +152,8 @@ Iterable<LearningIdea> _ideasOfEffect(EffectStep effect) => switch (effect) {
   GuessTopDeckEffect(:final effects) ||
   RevealHandEffect(:final effects) ||
   PutOffEffect(:final effects) => effects.expand(_ideasOfEffect),
-  PlayCardEffect(:final then) => [
-    ?_ideaOfEffect(effect),
-    ...then.expand(_ideasOfEffect),
-  ],
+  PlayCardEffect(then: final more) || SearchTopDeckEffect(ifNone: final more) =>
+    [?_ideaOfEffect(effect), ...more.expand(_ideasOfEffect)],
   _ => [?_ideaOfEffect(effect)],
 };
 

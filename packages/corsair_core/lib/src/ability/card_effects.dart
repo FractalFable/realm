@@ -410,6 +410,9 @@ final class const SearchTopDeckEffect({
   /// Whether the cards in the trash that fit can be taken, too. Only to play
   /// them, and only with the whole deck.
   final bool orTrash = false,
+
+  /// What follows if the player takes none of them.
+  final List<EffectStep> ifNone = const [],
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {
@@ -423,6 +426,7 @@ final class const SearchTopDeckEffect({
     if (rested) 'rested': true,
     if (reveal) 'reveal': true,
     if (orTrash) 'orTrash': true,
+    if (ifNone.isNotEmpty) 'ifNone': [for (final e in ifNone) e.toJson()],
   };
 }
 
