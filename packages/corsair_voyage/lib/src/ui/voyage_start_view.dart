@@ -135,24 +135,28 @@ class _Kind extends StatelessWidget {
       icon: RealmIcons.sailboat,
       title: 'How far do you sail?',
       children: [
-        RealmSegments<bool>(
-          selected: state.isSurvival,
-          onSelected: (isSurvival) =>
-              cubit.chooseSurvival(isSurvival: isSurvival),
-          segments: const [
-            RealmSegment(
-              value: false,
-              key: ValueKey('corsair_voyage_three_seas'),
-              identifier: 'corsair_voyage_three_seas',
-              child: Text('Three Seas'),
-            ),
-            RealmSegment(
-              value: true,
-              key: ValueKey('corsair_voyage_survival'),
-              identifier: 'corsair_voyage_survival',
-              child: Text('Survival Run'),
-            ),
-          ],
+        // Only as wide as its words.
+        Align(
+          alignment: .centerLeft,
+          child: RealmSegments<bool>(
+            selected: state.isSurvival,
+            onSelected: (isSurvival) =>
+                cubit.chooseSurvival(isSurvival: isSurvival),
+            segments: const [
+              RealmSegment(
+                value: false,
+                key: ValueKey('corsair_voyage_three_seas'),
+                identifier: 'corsair_voyage_three_seas',
+                child: Text('Three Seas'),
+              ),
+              RealmSegment(
+                value: true,
+                key: ValueKey('corsair_voyage_survival'),
+                identifier: 'corsair_voyage_survival',
+                child: Text('Survival Run'),
+              ),
+            ],
+          ),
         ),
         if (state.isSurvival) ...[
           const Text(

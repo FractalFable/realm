@@ -336,7 +336,7 @@ class _Status extends StatelessWidget {
         IconCount(
           name: 'corsair_voyage_wins',
           icon: RealmIcons.trophy,
-          text: '${run.wins}',
+          text: '${run.wins} won',
           label: 'Survival run: ${counted(run.wins, 'fight')} won',
         ),
       IconCount(
