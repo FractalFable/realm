@@ -13,6 +13,7 @@ import '../ability_labels.dart';
 import '../card_tile.dart';
 import '../checkpoint_dialog.dart';
 import '../match_end_dialog.dart';
+import '../pile_places.dart';
 import '../table_zones.dart';
 import 'match_questions.dart';
 import 'question_cards.dart';
@@ -238,6 +239,12 @@ TableStatus statusOf(
       :final pendingEffect,
     )) {
       final together = togetherLabel(pendingEffect).trim();
+      final notes = [
+        // Where there is room for one only, it is what the player may choose.
+        // The chosen cards say where they go, too.
+        if (hasRoundButton || together.isEmpty) ?orderNote(asked),
+        if (together.isNotEmpty) together,
+      ];
       return TableStatus(
         key: key,
         title: title,
@@ -245,7 +252,7 @@ TableStatus statusOf(
         count: maxTargets > 1
             ? '${chosen.length} / ${mostTargets(asked)}'
             : null,
-        note: together.isEmpty ? null : together,
+        note: notes.isEmpty ? null : notes.join(' · '),
         tone: .asked,
         buttons: [
           ...buttons,

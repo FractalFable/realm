@@ -21,6 +21,7 @@ import '../deck_dialog.dart';
 import '../energy_gauge.dart';
 import '../game_table_screen.dart';
 import '../life_area.dart';
+import '../pile_places.dart';
 import '../table_dialogs.dart';
 import '../table_effects.dart';
 import '../table_zones.dart';
@@ -556,6 +557,12 @@ class BoardZoneSection extends StatelessWidget {
         cue: _cueFor(card),
         selected: isSelected,
         place: placeAmong(pendingMultiTargets, card.instanceId),
+        pilePlace: chosenPlace(
+          projected,
+          askedOf(active),
+          pendingMultiTargets,
+          card.instanceId,
+        ),
         highlighted: isHighlighted,
         faded:
             !isHighlighted &&

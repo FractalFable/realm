@@ -172,7 +172,7 @@ void main() {
 
   testWidgets('a whole pile has only an order', (tester) async {
     final sent = await pump(tester, count: 3, inPile: 3);
-    for (final word in ['Top', '2', 'Bottom']) {
+    for (final word in ['Top', '2nd', 'Bottom']) {
       expect(find.text(word), findsOneWidget);
     }
     expect(_key('end_bottom'), findsNothing);
@@ -199,7 +199,7 @@ void main() {
     }
     expect(_key('end_bottom'), findsNothing);
     // Both say where they are in the deck of 9.
-    expect(find.text('8'), findsOneWidget);
+    expect(find.text('2nd from bottom'), findsOneWidget);
     expect(find.text('Bottom'), findsOneWidget);
     await tester.tap(_key(ids[0]));
     await tester.pump();

@@ -419,8 +419,8 @@ void main() {
     );
     expect(find.text('Your Life'), findsOneWidget);
     expect(find.text('The first card goes on top of the deck'), findsOneWidget);
-    expect(find.text('Deck'), findsOneWidget);
-    expect(find.text('Life 1'), findsOneWidget);
+    expect(find.text('Top of deck'), findsOneWidget);
+    expect(find.text('Top Life'), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(360, 640));
     await tester.pumpAndSettle();
     expect(_key('corsair_arrange_done').hitTestable(), findsOneWidget);

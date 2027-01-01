@@ -1,0 +1,2 @@
+New: See which card will be on top and which at the bottom when you put cards into your Life or a deck.
+Better: The app always waits for the button when the order of the cards you choose counts.

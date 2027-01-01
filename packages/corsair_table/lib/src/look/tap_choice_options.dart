@@ -33,7 +33,8 @@ class const TapChoiceOptions({
       ),
       .several => (
         'Choose several cards',
-        'If off, the last card that you can choose confirms them all',
+        'If off, the last card that you can choose confirms them all, unless '
+            'their order counts',
       ),
     };
   }
