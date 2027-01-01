@@ -74,7 +74,8 @@ class const DeckFilters({
     runSpacing: 8,
     children: [
       for (final trait in DeckTrait.values)
-        if (_valuesOf(trait) case final values when values.length > 1)
+        if (_valuesOf(trait) case final values
+            when values.length > 1 || (filter[trait] ?? const {}).isNotEmpty)
           _group(context, trait, values),
     ],
   );

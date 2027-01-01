@@ -123,7 +123,7 @@ class ArenaService(
           ),
         );
       }
-      final deck = _engine.deckOf(run);
+      final deck = _engine.deckOf(run, forMatch: true);
       if (validateDeck(deck, _catalog).firstOrNull case final issue?) {
         return Err(
           ApiError(
@@ -159,7 +159,7 @@ class ArenaService(
         if (otherRun == null || _engine.stageOf(otherRun) != .match) {
           continue;
         }
-        final otherDeck = _engine.deckOf(otherRun);
+        final otherDeck = _engine.deckOf(otherRun, forMatch: true);
         if (validateDeck(otherDeck, _catalog).isNotEmpty) {
           continue;
         }

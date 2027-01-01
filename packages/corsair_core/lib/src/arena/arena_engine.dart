@@ -235,13 +235,22 @@ class ArenaEngine {
     return max(0, [copiesPerPick, room, free].reduce(min));
   }
 
-  /// The deck of [run].
-  DeckList deckOf(ArenaRun run, {String name = 'Arena'}) => DeckList(
+  /// The deck of [run]. Only [forMatch] does it know when its cards joined it: a
+  /// deck that the player saves does not grow any more.
+  DeckList deckOf(
+    ArenaRun run, {
+    String name = 'Arena',
+    bool forMatch = false,
+  }) => DeckList(
     name: name,
     leaderId: run.leaderId!,
     mainDeck: [
       for (final MapEntry(:key, :value) in run.deck.entries)
-        DeckEntry(cardId: key, count: value, joined: run.joined[key]),
+        DeckEntry(
+          cardId: key,
+          count: value,
+          joined: forMatch ? run.joined[key] : null,
+        ),
     ],
   );
 
@@ -382,7 +391,7 @@ class ArenaEngine {
     final number = run.wins + run.losses;
     return ArenaMatch(
       id: id,
-      deck: deckOf(run),
+      deck: deckOf(run, forMatch: true),
       opponentDeck: _opponentDeck(run),
       difficulty: .planning,
       // Its decks are no decks of the player, so it does not count for the win

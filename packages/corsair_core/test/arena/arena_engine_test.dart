@@ -220,9 +220,14 @@ void main() {
             expect(run.joined[takes], run.wins + run.losses);
             expect(run.joined.keys, everyElement(isIn(run.deck.keys)));
             expect(ArenaRun.fromJson(run.toJson()).joined, run.joined);
+            // A deck that the player saves is one like any other.
+            expect(
+              engine.deckOf(run).mainDeck.map((entry) => entry.joined),
+              everyElement(isNull),
+            );
             expect(
               engine
-                  .deckOf(run)
+                  .deckOf(run, forMatch: true)
                   .mainDeck
                   .firstWhere((entry) => entry.cardId == takes)
                   .joined,

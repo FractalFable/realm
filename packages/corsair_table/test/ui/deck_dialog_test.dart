@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/deck_filters.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -209,6 +210,35 @@ void main() {
       expect(find.text('After match 2'), findsOneWidget);
       await choose(tester, 'joined_2');
       expect(shown(tester), [id(4), id(0)]);
+    });
+
+    testWidgets('a chosen value stays when all cards have it', (tester) async {
+      DeckRow row(int left) => (
+        card: catalog.require(red.mainDeck.first.cardId),
+        copies: 4,
+        left: left,
+        joined: null,
+      );
+      await tester.pumpWidget(
+        RealmApp(
+          title: 'Example Realm',
+          branding: AppBranding(
+            name: 'Example Venue',
+            primaryColorArgb: 0xFF6B2D5C,
+          ),
+          home: RealmPage(
+            child: DeckFilters(
+              rows: [row(2), row(3)],
+              words: catalog.words,
+              filter: const {
+                DeckTrait.left: {0},
+              },
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(_key('corsair_deck_filter_left_0'), findsOneWidget);
     });
 
     testWidgets('a phone shows them once they are asked for', (tester) async {
