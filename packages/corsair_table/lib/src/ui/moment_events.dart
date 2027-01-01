@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 
 import '../look/moment_look.dart';
-import 'table_effects.dart';
+import '../table_changes.dart';
 
 /// A card to which something happened in a [TableMoment].
 class const MomentHit({

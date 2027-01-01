@@ -1,37 +1,5 @@
 part of 'table_effects.dart';
 
-/// How long revealed cards wait for what else is large in the middle.
-Duration _beforeReveals(List<TableEffect> effects) =>
-    effects.any((effect) => effect is TurnPassed)
-    ? _TurnBanner.time
-    : effects.any((effect) => effect is CardMoved && effect.style == .shown)
-    ? _Flight.shownTime
-    : .zero;
-
-/// How long it takes until everything that was revealed between [before] and
-/// [after] has been read. See [tableEffectsBetween] for [isWatched].
-Duration timeToRead(
-  ProjectedGameState before,
-  ProjectedGameState after, {
-  bool isWatched = false,
-}) {
-  final effects = tableEffectsBetween(before, after, isWatched: isWatched);
-  final reveals = effects.whereType<CardsRevealed>();
-  return reveals.isEmpty
-      ? .zero
-      : reveals.fold(
-          _beforeReveals(effects),
-          (sum, reveal) => sum + revealTime(reveal.cards),
-        );
-}
-
-/// The same for two states of a table.
-Duration readingTime(TableActive before, TableActive after) => timeToRead(
-  before.projectedState,
-  after.projectedState,
-  isWatched: after.mode == .replay,
-);
-
 /// Something large in the middle that has to be read, so that the next one waits
 /// until it is over.
 abstract class const _ToRead({super.key}) extends StatelessWidget;

@@ -1,7 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 
 import '../cubit/table_state.dart';
-import '../ui/table_effects.dart';
+import '../table_changes.dart';
 
 /// The sounds of the game. Each is a file with its name in `sounds/`.
 enum TableSound(

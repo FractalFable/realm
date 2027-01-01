@@ -1,6 +1,7 @@
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/cubit/revealed_cards.dart';
+import 'package:corsair_table/src/table_changes.dart';
 import 'package:corsair_table/src/ui/table_effects.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';

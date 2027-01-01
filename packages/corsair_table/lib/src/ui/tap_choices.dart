@@ -64,13 +64,13 @@ mixin _TapChoices on State<_ActivePlaymat> {
   TapChoice? _choiceOn(String id) {
     final active = widget.active;
     if (_roomFor != null) return .makeRoom;
-    if (_askedOf(active) case final asked?) {
+    if (askedOf(active) case final asked?) {
       return asked is SelectTargetsPrompt &&
               asked.candidateInstanceIds.contains(id)
           ? .target
           : null;
     }
-    final hints = _resolveHints(active, widget.catalog);
+    final hints = hintsOf(active, widget.catalog);
     if (active.isViewerDefending) {
       return active.projectedState.battle?.step == .block &&
               hints.blockerIds.contains(id)

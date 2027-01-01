@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_table/corsair_table.dart';
-import 'package:corsair_table/src/ui/table_effects.dart' show timeToRead;
+import 'package:corsair_table/src/table_changes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realm_client/realm_client.dart';
 

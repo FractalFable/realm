@@ -1,8 +1,5 @@
 part of 'game_table_screen.dart';
 
-/// How large the pool is in a column beside the table that is high enough.
-const _poolSize = Size(132, 88);
-
 /// The Energy that the player has taken from the pool and carries to a card.
 /// While there is some, the table is in the mode in which cards get Energy.
 mixin _EnergyHolding on State<_ActivePlaymat> {
@@ -52,7 +49,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
 
   bool get _usesPool =>
       _giving.hasPool &&
-      _isSeated(widget.active) &&
+      isSeated(widget.active) &&
       widget.catalog.rules.uses(.attach);
 
   @override
@@ -132,10 +129,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
         ..clearSelection()
         ..toggleAttachEnergyMode();
       if (cubit.state case TableActive(attachingEnergy: true)) {
-        _heldTargets = _resolveHints(
-          widget.active,
-          widget.catalog,
-        ).energyTargetIds;
+        _heldTargets = hintsOf(widget.active, widget.catalog).energyTargetIds;
         _heldOver = null;
         if (_placeOf(_pool) case final pool?) {
           // Also for the key, with which the pointer can be anywhere.
@@ -176,7 +170,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       // Not a Stage, for example.
       final targets = _held > 0
           ? _heldTargets
-          : _resolveHints(widget.active, widget.catalog).energyTargetIds;
+          : hintsOf(widget.active, widget.catalog).energyTargetIds;
       if (!targets.contains(card)) return;
     }
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
@@ -292,7 +286,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
         : widget.active.projectedState.findInPlay(over)?.$2;
     if (card == null) return;
     // It can be heard that this is enough for something.
-    final isEnough = _energySteps(
+    final isEnough = energyStepsFor(
       widget.active,
       widget.catalog,
       card,
@@ -391,12 +385,12 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       isUpright: _hasEdges(page),
       size: _hasEdges(page)
           ? Size(
-              _TableEdges.widthFor(page.width) - 16,
-              (_TableEdges.widthFor(page.width) - 16) *
+              TableEdges.widthFor(page.width) - 16,
+              (TableEdges.widthFor(page.width) - 16) *
                   energyPoolShapeOf(_giving, hasRoom: page.height >= 900),
             )
           : TableMetrics.hasRail(page) && page.height >= 760
-          ? _poolSize
+          ? energyPoolSize
           : const Size(72, 44),
       onTake: _canTake && (_held > 0 || _inPool > 0) ? _takeEnergy : null,
       onLetGo: (at) {

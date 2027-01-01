@@ -105,7 +105,7 @@ Your cards join the built-in ones. They can also replace them, with a game of yo
      ]
    }
    ```
-   `imageBaseUrl` and `imagePath` are optional. No card may have the `id` of a built-in card, which start with `EX01-` and `EX02-`. [`card_catalog.dart`](../../packages/corsair_core/lib/src/card_catalog.dart) and [`ability.dart`](../../packages/corsair_core/lib/src/ability.dart) have all the fields and abilities.
+   `imageBaseUrl` and `imagePath` are optional. No card may have the `id` of a built-in card, which start with `EX01-` and `EX02-`. [`card_catalog.dart`](../../packages/corsair_core/lib/src/card_catalog.dart) and [`ability.dart`](../../packages/corsair_core/lib/src/ability.dart), with the folders of the same names beside them, have all the fields and abilities.
 2. Set `CORSAIR_CARD_PACK_URL=https://<DOMAIN>/branding/cards.json` in `.env`. A file on another server works too, if this server can reach it.
 3. `docker compose up --detach --wait`, and after a later change of the file `docker compose restart corsair_server`. `docker compose logs corsair_server` says how many cards were added.
 
