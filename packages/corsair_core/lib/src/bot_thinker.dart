@@ -6,6 +6,7 @@ import 'card_catalog.dart';
 import 'followed_match.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
+import 'planning_bot.dart';
 import 'projector.dart';
 import 'solo_bot.dart';
 
@@ -52,12 +53,15 @@ abstract interface class BotThinker {
 /// Opens a [BotThinker] for matches with the cards of a catalog.
 typedef OpenBotThinker = BotThinker Function(CardCatalog catalog);
 
-/// Makes the same moves as a [SoloBot] at the table.
+/// Makes the same moves as a [SoloBot] at the table, unless it may think longer.
 class MatchBot {
   /// Plays with the cards of [catalog].
-  MatchBot(this.catalog);
+  MatchBot(this.catalog, {this.effort = SoloBot.usualEffort});
 
   final CardCatalog catalog;
+
+  /// How long it thinks about one decision.
+  final PlanningEffort effort;
   late final _match = FollowedMatch(GameEngine(catalog, writesLog: false));
   (BotKind, SoloBot)? _bot;
 
@@ -66,7 +70,12 @@ class MatchBot {
     final state = _match.after(record);
     final bot = switch (_bot) {
       (final last, final bot) when last == kind => bot,
-      _ => SoloBot(catalog, difficulty: kind.difficulty, style: kind.style),
+      _ => SoloBot(
+        catalog,
+        difficulty: kind.difficulty,
+        style: kind.style,
+        effort: effort,
+      ),
     };
     _bot = (kind, bot);
     final planned = bot.decide(state, seat);

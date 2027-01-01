@@ -62,8 +62,13 @@ class const ThreadQuestion({
 /// What answers each [ThreadQuestion] on the other thread. It keeps the match
 /// that it was asked about last.
 class ThreadThinker(final CardCatalog catalog) {
+  /// How long the bot thinks about one decision, while the app goes on. With a
+  /// trained network, 18 guesses won 54.8% ±2.7 of 640 matches against 6. They
+  /// take three times as long: 0.2 seconds on average in Chrome, and 1.4 at most.
+  static const botEffort = PlanningEffort(guesses: 18);
+
   late final _coach = MatchCoach(catalog);
-  late final _bot = MatchBot(catalog);
+  late final _bot = MatchBot(catalog, effort: botEffort);
 
   /// The `advice` or the `move`.
   Map<String, Object?> answer(ThreadQuestion question) {
