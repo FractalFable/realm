@@ -132,11 +132,20 @@ class _LearningStepViewState extends State<LearningStepView> {
             ),
             Text('Tap a card to read all of it.', style: context.texts.small),
             if (step.upgrade case final upgrade?) ...[
-              Text(
-                'They take the place of '
-                '${upgrade.replaces.map((entry) => '${entry.count} × '
-                    '${catalog.require(entry.cardId).nameWithId}').join(' and ')}.',
-              ),
+              TextWithCardNames([
+                (text: 'They take the place of ', card: null),
+                for (final (index, entry) in upgrade.replaces.indexed) ...[
+                  (
+                    text: '${index > 0 ? ' and ' : ''}${entry.count} × ',
+                    card: null,
+                  ),
+                  (
+                    text: catalog.require(entry.cardId).nameWithId,
+                    card: catalog.require(entry.cardId),
+                  ),
+                ],
+                (text: '.', card: null),
+              ]),
               Semantics(
                 identifier: 'corsair_learning_upgrade',
                 child: RealmSwitchTile(
@@ -157,12 +166,18 @@ class _LearningStepViewState extends State<LearningStepView> {
           icon: RealmIcons.sword,
           title: 'Your opponent',
           children: [
-            Text(
-              '${opponent.leader.nameWithId}, ${colorsOf(opponent.leader)}, '
-              '${opponentLevel(step.difficulty)}'
-              // Later on, it plays the deck of a rival.
-              '${step.upgrade == null ? ' and knows as much as you' : ''}.',
-            ),
+            TextWithCardNames([
+              (text: opponent.leader.nameWithId, card: opponent.leader),
+              (
+                text:
+                    ', ${colorsOf(opponent.leader)}, '
+                    '${opponentLevel(step.difficulty)}'
+                    // Later on, it plays the deck of a rival.
+                    '${step.upgrade == null ? ' and knows as much as you' : ''}'
+                    '.',
+                card: null,
+              ),
+            ]),
             if (surprises.isNotEmpty) ...[
               Text('Watch out for this:', style: context.texts.label),
               for (final idea in surprises)

@@ -20,6 +20,7 @@ Each pull request that adds or changes something for players also updates this l
 | Drag your attacking card onto a target | Table | An arrow aims the attack | 2026-12-28 |
 | Long press a card | Table, hand, and deck builder | Opens all of the card | 2026-12-26 |
 | Point at a card with the mouse | Table | The card shows large, with its text | 2026-12-27 |
+| Point at the name of a card | Improve decks, Deck Helper, Missing Cards, My Lists, Learn | The card shows large; in a list, a click opens all of it | 2027-01-01 |
 | Point at a card name | Action log | Shows that card | 2026-12-29 |
 | Tap your own deck | Table | Lists your whole deck and how many copies are left | 2026-12-31 |
 | Tap a trash pile, or a face-up Life card | Table | Opens the cards | 2026-12-24 |
@@ -206,7 +207,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **One thing after the other**: a turn starts with the cards getting ready, then the draw, then the new Energy, and nobody plays before that is over. The name of an effect comes before what it does, and the bot waits until everything was seen. (2027-01-01)
 - **Cards come from where they were**: a Character that an effect plays flies from the trash, deck, Life, or hand to the place you choose. (2027-01-01)
 - **Sounds**: clicks, cards, and battles. (2026-12-27)
-- **Music**: plays your own music files in the browser and Windows app; none come with it. (2027-01-01)
+- **Music**: plays your own music files in the browser, Windows app, and Mac app; none come with it. (2027-01-01)
 - **Music window**: the music button at the top, the table menu, or the settings; play, pause, skip, choose a song, volume, add or remove songs. (2027-01-01)
 
 ## Decks and Cards
@@ -277,7 +278,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 - **Browser**: after the first visit the app also opens without a connection. (2026-12-26)
 - **Windows app**: one file that installs and updates itself. (2026-12-31)
-- **Mac app**: in a window of its own, like the Windows app, but without music for now. (2026-12-31)
+- **Mac app**: in a window of its own, like the Windows app, but without updating itself. (2026-12-31)
 - **Updates**: new versions, cards, and bots arrive by themselves, or press **Update Now**. (2026-12-31)
 - **Patch notes**: after an update the start page says that there is something new. (2027-01-01)
 

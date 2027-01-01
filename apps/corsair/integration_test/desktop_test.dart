@@ -50,7 +50,8 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     const channel = MethodChannel('corsair/music');
     Future<String?> play(String name, List<int> bytes) async {
-      final song = File('${folder.path}\\$name')..writeAsBytesSync(bytes);
+      final song = File('${folder.path}${Platform.pathSeparator}$name')
+        ..writeAsBytesSync(bytes);
       await channel.invokeMethod<void>('play', {
         'file': song.path,
         'volume': 0.5,
@@ -78,7 +79,7 @@ void main() {
     );
     await channel.invokeMethod<void>('stop');
     expect(await channel.invokeMethod<String>('state'), 'stopped');
-  }, skip: skip || Platform.isMacOS);
+  }, skip: skip);
 
   testWidgets('takes a picture from the window for files', (tester) async {
     final folder = Directory.systemTemp.createTempSync('corsair');

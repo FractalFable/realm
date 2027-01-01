@@ -29,7 +29,7 @@ void main() {
     );
   });
 
-  group('the player of the Windows app', () {
+  group('the player of the Windows and macOS apps', () {
     late List<String> calls;
     late List<MusicEvent> events;
     late String state;

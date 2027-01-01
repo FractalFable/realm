@@ -30,57 +30,59 @@ class _MetaScreenState extends State<MetaScreen> {
   static const double _wide = 900;
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<MetaCubit, MetaState>(
-    builder: (context, state) {
-      final cubit = context.read<MetaCubit>();
-      final simulation = _Simulation(cubit: cubit, state: state);
-      final improvements = MetaImprovements(
-        key: _improvementsKey,
-        cubit: cubit,
-        state: state,
-      );
-      final decks = _Decks(cubit: cubit, state: state);
-      final results = switch (state.report) {
-        final report? => MetaResults(
-          key: _resultsKey,
-          report: report,
-          catalog: cubit.catalog,
-        ),
-        null => null,
-      };
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final isWide = constraints.maxWidth >= _wide * scale;
-          return SingleChildScrollView(
-            key: const ValueKey('corsair_meta_screen'),
-            padding: const .all(16),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: isWide ? 1800 : 760),
-                child: RealmSelectionArea(
-                  child: isWide
-                      ? Row(
-                          crossAxisAlignment: .start,
-                          spacing: 16,
-                          children: [
-                            SizedBox(
-                              width: 480 * scale,
-                              child: _column([simulation, improvements]),
-                            ),
-                            Expanded(child: _column([decks, ?results])),
-                          ],
-                        )
-                      // The decks are last, because there can be many, and
-                      // those chosen at the start fit.
-                      : _column([simulation, ?results, improvements, decks]),
+  Widget build(BuildContext context) => CardMentionPage(
+    child: BlocBuilder<MetaCubit, MetaState>(
+      builder: (context, state) {
+        final cubit = context.read<MetaCubit>();
+        final simulation = _Simulation(cubit: cubit, state: state);
+        final improvements = MetaImprovements(
+          key: _improvementsKey,
+          cubit: cubit,
+          state: state,
+        );
+        final decks = _Decks(cubit: cubit, state: state);
+        final results = switch (state.report) {
+          final report? => MetaResults(
+            key: _resultsKey,
+            report: report,
+            catalog: cubit.catalog,
+          ),
+          null => null,
+        };
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final isWide = constraints.maxWidth >= _wide * scale;
+            return SingleChildScrollView(
+              key: const ValueKey('corsair_meta_screen'),
+              padding: const .all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: isWide ? 1800 : 760),
+                  child: RealmSelectionArea(
+                    child: isWide
+                        ? Row(
+                            crossAxisAlignment: .start,
+                            spacing: 16,
+                            children: [
+                              SizedBox(
+                                width: 480 * scale,
+                                child: _column([simulation, improvements]),
+                              ),
+                              Expanded(child: _column([decks, ?results])),
+                            ],
+                          )
+                        // The decks are last, because there can be many, and
+                        // those chosen at the start fit.
+                        : _column([simulation, ?results, improvements, decks]),
+                  ),
                 ),
               ),
-            ),
-          );
-        },
-      );
-    },
+            );
+          },
+        );
+      },
+    ),
   );
 
   static Widget _column(List<Widget> children) =>

@@ -18,6 +18,7 @@ class MainFlutterWindow: NSWindow {
     let messenger = flutterViewController.engine.binaryMessenger
     parts = [
       SoundPlayer(messenger: messenger),
+      MusicPlayer(messenger: messenger),
       PicturePicker(messenger: messenger, window: self),
       WindowControls(messenger: messenger, window: self),
     ]
