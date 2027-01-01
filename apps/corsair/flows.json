@@ -353,6 +353,19 @@
       ]
     },
     {
+      "name": "features",
+      "args": [
+        "--tap",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_settings_features",
+        "--type",
+        "corsair_features_search=wheel",
+        "--expect",
+        "Turn the mouse wheel"
+      ]
+    },
+    {
       "name": "settings",
       "args": [
         "--tap",

@@ -54,6 +54,7 @@ dev_dependencies:
 
 flutter:
   assets:
+    - features.md
     - path: assets/patch_notes.json
       transformers:
         - package: realm_patch_notes

@@ -100,7 +100,7 @@ class Problems(unittest.TestCase):
         code = ["apps/corsair/lib/main.dart"]
         for note in ["New: Dice.\n", "Fixed: A typo.\nBetter: Dice roll.\n"]:
             self.assertTrue(lacks_features(code, ["Fixed: A typo.\n", note]), note)
-            self.assertFalse(lacks_features([*code, "docs/apps/corsair/features.md"], [note]), note)
+            self.assertFalse(lacks_features([*code, "apps/corsair/features.md"], [note]), note)
         self.assertFalse(lacks_features(code, []))
         self.assertFalse(lacks_features(code, ["Fixed: New: and Better: are read only at the start.\n"]))
         body = f"Critic: PASS (sonnet, round 1) {ID}\n"

@@ -2,7 +2,7 @@
 
 Everything Corsair can do for its players today. The date at the end of an entry is when it came (UTC). What changed in each version is in the patch notes of the app.
 
-Each pull request that adds or changes something for players also updates this list ([how](../CORSAIR.md#patch-notes--versions)). "Energy" stands for the word of the card pack.
+Each pull request that adds or changes something for players also updates this list ([how](../../docs/apps/CORSAIR.md#patch-notes--versions)). "Energy" and other words of the game stand for those of the card pack. The app shows the list to players, without this part and the last section.
 
 ## Easy to Miss
 
@@ -138,6 +138,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Back up and restore**: see Account and Backup (not offered from inside a match). (2026-12-28)
 - **Get the app for Windows**: downloads it, if your server offers it. (2026-12-31)
 - **Keyboard shortcuts**: the list of keys (not on phones). (2026-12-25)
+- **Everything you can do**: this list, with a search. (2027-01-01)
 - **Patch notes**: what is new, by version. (2027-01-01)
 
 ## Playing Alone
@@ -264,7 +265,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 - **Browser**: after the first visit the app also opens without a connection. (2026-12-26)
 - **Windows app**: one file that installs and updates itself. (2026-12-31)
-- **Mac app**: can be built on a Mac; it has no music yet. (2026-12-31)
+- **Mac app**: in a window of its own, like the Windows app, but without music for now. (2026-12-31)
 - **Updates**: new versions, cards, and bots arrive by themselves, or press **Update Now**. (2026-12-31)
 - **Patch notes**: after an update the start page says that there is something new. (2027-01-01)
 
