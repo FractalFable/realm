@@ -144,11 +144,13 @@ class const _Flight({
 class const _FlyingEnergy({
   required final Offset from,
   required final Offset to,
+  required final Duration delay,
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Once(
+    delay: delay,
     duration: const Duration(milliseconds: 420),
     onDone: () => onDone(this),
     builder: (context, t) {

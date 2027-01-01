@@ -347,7 +347,8 @@ class _TableEffectsState extends State<TableEffects> {
     }
     _turnStart = _TurnStart.between(before, after);
     _oldNumbers = [
-      ..._oldNumbers,
+      for (final old in _oldNumbers)
+        if (!old.isOver(before.projectedState, after.projectedState)) old,
       ..._OldNumbers.between(
         before.projectedState,
         after.projectedState,
@@ -502,7 +503,6 @@ class _TableEffectsState extends State<TableEffects> {
     }
 
     final turn = _turnStart;
-    final flying = {for (final widget in _running) widget.key};
     bool isCause(TableEffect effect) => switch (effect) {
       AttackEnded() => true,
       CardMoved(:final from, :final card, :final seat) =>
@@ -595,6 +595,23 @@ class _TableEffectsState extends State<TableEffects> {
             delay: results,
             firstDraw: firstDraw,
           );
+    // When an effect is seen, and those of the played [cards] that come first.
+    Duration seenAfter(Set<String>? cards) {
+      bool isOne(CardInstance? card) =>
+          cards == null || cards.contains(card?.instanceId);
+      return [
+        outcome,
+        for (final effect in effects)
+          if (effect case CardMoved(:final to, :final card, isDrawn: false)
+              when to.isCard && isOne(card) && !styled.contains(effect))
+            (isCause(effect) ? delay : results) + _Flight.plainTime,
+        if (moments.any(
+          (moment) => moment.moment == .play && isOne(moment.card),
+        ))
+          ends,
+      ].reduce(later);
+    }
+
     var isRevealingLater = false;
     // Whoever loses Life to a heavy blow sees the card tumble.
     final isThrown =
@@ -667,14 +684,19 @@ class _TableEffectsState extends State<TableEffects> {
           final start = before[TablePlace.energy(seat)];
           final end = _rectOf(to);
           if (start == null || end == null) continue;
-          _running.add(
-            _FlyingEnergy(
-              key: UniqueKey(),
-              from: start.center,
-              to: end.center,
-              onDone: _onDone,
-            ),
+          // Energy that an effect gives waits for the cards that it plays.
+          final old = _oldNumbers
+              .where((old) => old.shownBy == null && to == .card(old.id))
+              .firstOrNull;
+          final energy = _FlyingEnergy(
+            key: UniqueKey(),
+            from: start.center,
+            to: end.center,
+            delay: old == null ? .zero : seenAfter(old.waitsFor),
+            onDone: _onDone,
           );
+          _running.add(energy);
+          old?.shownBy = energy.key;
         case EnergyMoved(:final seat, :final move):
           final energy = _rectOf(.energy(seat));
           if (energy == null) continue;
@@ -846,20 +868,7 @@ class _TableEffectsState extends State<TableEffects> {
         from: times.end,
       );
     }
-    _holdNumbers(
-      outcome,
-      afterPlays: [
-        outcome,
-        for (final _Flight(:move, :delay, :key)
-            in _running.whereType<_Flight>())
-          if (!flying.contains(key) &&
-              move.to.isCard &&
-              !move.isDrawn &&
-              !isCause(move))
-            delay + _Flight.plainTime,
-        if (moments.any((moment) => moment.moment == .play)) ends,
-      ].reduce(later),
-    );
+    _holdNumbers(seenAfter);
     if (isThereAtOnce) onDraw?.call();
     // Where nothing can be seen to move, the card is simply there.
     _arriving = {

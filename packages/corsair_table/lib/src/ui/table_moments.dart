@@ -211,12 +211,15 @@ extension on _TableEffectsState {
       final at = around(rect.center, _Flight._widthIn(rect));
       // The player has seen the new power while choosing how much Energy it is,
       // and the table shows it, too. The old one would only flicker in between.
-      final isNew = isEnergy && after != null;
+      // Not so if an effect gives it.
+      final old = _oldOf(hit.card.instanceId);
+      final isNew = isEnergy && after != null && old == null;
       final first = shoot(
         isNew ? after : hit.card,
         hit.seat,
         at,
         power: isNew ? hit.powerAfter : hit.power,
+        old: old,
         isGone: after == null,
       );
       if (first == null) continue;
@@ -246,10 +249,7 @@ extension on _TableEffectsState {
           around(home.center, usual),
           power: state.effectivePower(seat, card, widget.catalog),
           // What it gets itself comes with its own show.
-          old: _oldNumbers
-              .where((old) => old.id == card.instanceId)
-              .firstOrNull
-              ?.numbers,
+          old: _oldOf(card.instanceId),
         );
         if (kind != .play) holds.add(place);
       } else {

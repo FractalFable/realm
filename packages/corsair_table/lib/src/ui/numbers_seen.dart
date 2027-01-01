@@ -10,32 +10,38 @@ class _OldNumbers(
   final String id,
   final CardNumbers numbers, {
 
-  /// Whether the effect does this before it plays a card.
-  required final bool isFirst,
+  /// The played cards that are seen before the change, or null for all.
+  required final Set<String>? waitsFor,
 }) {
   /// The widget after which, or with the start of which, the new ones are seen.
   Key? shownBy;
 
-  /// The cards that differ between [before] and [after]. Energy is none of it:
-  /// the player has seen the new power while giving it. What ends with a turn
-  /// does so before the next one is seen.
+  /// The cards that differ between [before] and [after], but not those that got
+  /// Energy by hand: the player has seen the new power while giving it. What
+  /// ends with a turn does so before the next one is seen.
   static List<_OldNumbers> between(
     ProjectedGameState before,
     ProjectedGameState after,
     CardCatalog catalog,
   ) {
     if (before.turnNumber != after.turnNumber) return const [];
-    final isFirst = givesFirst(before, after, catalog);
+    final waitsFor = givesFirst(before, after, catalog)
+        ? playedFirst(before, after)
+        : null;
     return [
       for (final seat in PlayerSeat.values)
         for (final card in cardInPlay(before.boardOf(seat)))
           if (after.findInPlay(card.instanceId) case (final owner, final now)
-              when owner == seat && now.attachedEnergy == card.attachedEnergy)
+              when owner == seat && !gaveByHand(before, after, now.instanceId))
             if (_numbersOf(before, seat, card, catalog) case final old
                 when !_areSame(old, _numbersOf(after, seat, now, catalog)))
-              _OldNumbers(card.instanceId, old, isFirst: isFirst),
+              _OldNumbers(card.instanceId, old, waitsFor: waitsFor),
     ];
   }
+
+  /// Whether the match has gone on so far that nobody waits for this change.
+  bool isOver(ProjectedGameState before, ProjectedGameState after) =>
+      before.turnNumber != after.turnNumber || gaveByHand(before, after, id);
 
   static bool _areSame(CardNumbers a, CardNumbers b) =>
       a.power == b.power &&
@@ -68,6 +74,9 @@ CardNumbers numbersSeen(BuildContext context, String id, CardNumbers now) =>
     now;
 
 extension on _TableEffectsState {
+  CardNumbers? _oldOf(String id) =>
+      _oldNumbers.where((old) => old.id == id).firstOrNull?.numbers;
+
   /// [show] is where the change of [id] is seen.
   void _showsNumbers(String id, Widget show) {
     for (final old in _oldNumbers) {
@@ -75,20 +84,16 @@ extension on _TableEffectsState {
     }
   }
 
-  /// Changes the numbers that nothing else shows after [delay], or [afterPlays]
-  /// if the effect plays cards before.
-  void _holdNumbers(Duration delay, {required Duration afterPlays}) {
-    for (final (isFirst, at) in [(true, delay), (false, afterPlays)]) {
-      final left = [
-        for (final old in _oldNumbers)
-          if (old.shownBy == null && old.isFirst == isFirst) old,
-      ];
-      if (left.isEmpty || at == .zero) continue;
-      final cue = _Cue(key: UniqueKey(), delay: at, onDone: _onDone);
+  /// Changes the numbers that nothing else shows at the time that [timeOf] says
+  /// for the played cards before it.
+  void _holdNumbers(Duration Function(Set<String>? cards) timeOf) {
+    for (final old in _oldNumbers) {
+      if (old.shownBy != null) continue;
+      final delay = timeOf(old.waitsFor);
+      if (delay == .zero) continue;
+      final cue = _Cue(key: UniqueKey(), delay: delay, onDone: _onDone);
       _running.add(cue);
-      for (final old in left) {
-        old.shownBy = cue.key;
-      }
+      old.shownBy = cue.key;
     }
   }
 
