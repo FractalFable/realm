@@ -1100,6 +1100,160 @@ void main() {
       expect(find.byKey(red), findsOneWidget);
     });
 
+    group('with many decks, the choice', () {
+      final search = find.byKey(const ValueKey('corsair_lobby_deck_search'));
+      final showAll = find.byKey(const ValueKey('corsair_lobby_deck_show_all'));
+      final dialog = find.byKey(const ValueKey('corsair_lobby_deck_picker'));
+      Finder deck(String id) => find.byKey(ValueKey('corsair_lobby_deck_$id'));
+      Finder color(CardColor color) =>
+          find.byKey(ValueKey('corsair_lobby_deck_color_${color.name}'));
+
+      Future<void> open(
+        WidgetTester tester, {
+        Size viewport = const Size(1280, 900),
+      }) async {
+        await cubit.load();
+        await pumpLobby(
+          tester,
+          cubit: cubit,
+          viewport: viewport,
+          decks: [
+            ...sampleDecks(),
+            for (var i = 0; i < 20; i++)
+              SavedDeckDto(
+                id: 'deck-more-$i',
+                name: 'Spare $i',
+                leaderId: buildStarterDeck(.red).leaderId,
+                mainDeck: buildStarterDeck(.red).mainDeck,
+                isValid: true,
+                updatedAt: fixedNow,
+              ),
+          ],
+        );
+        final change = find.byKey(
+          const ValueKey('corsair_lobby_change_deck_button'),
+        );
+        await tester.ensureVisible(change);
+        await tester.pumpAndSettle();
+        await tester.tap(change);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('finds them by name, Leader, and number', (tester) async {
+        await open(tester);
+        expect(find.text('22 decks'), findsOneWidget);
+        final size = tester.getSize(dialog);
+
+        final blue =
+            buildDefaultCorsairCatalog()[buildStarterDeck(.blue).leaderId]!;
+        for (final text in [
+          buildStarterDeck(.blue).name.toUpperCase(),
+          blue.name,
+          ' ${blue.id.toLowerCase()} ',
+          // In another order.
+          '${blue.id} ${blue.name.split(' ').first}',
+        ]) {
+          await tester.enterText(search, text);
+          await tester.pumpAndSettle();
+          expect(deck('deck-blue'), findsOneWidget, reason: text);
+          expect(deck('deck-red'), findsNothing, reason: text);
+          expect(find.text('1 of 22 decks'), findsOneWidget, reason: text);
+          // Or the field would move under the hands of the player.
+          expect(tester.getSize(dialog), size);
+        }
+
+        await tester.enterText(search, 'nothing like it');
+        await tester.pumpAndSettle();
+        expect(find.text('No deck matches this.'), findsOneWidget);
+        await tester.tap(showAll);
+        await tester.pumpAndSettle();
+        expect(find.text('22 decks'), findsOneWidget);
+        expect(find.text('nothing like it'), findsNothing);
+        expect(showAll, findsNothing);
+      });
+
+      testWidgets('filters by color and takes what is left', (tester) async {
+        await open(tester);
+        expect(color(.green), findsNothing);
+        await tester.tap(color(.blue));
+        await tester.pumpAndSettle();
+        expect(find.text('1 of 22 decks'), findsOneWidget);
+        // No Leader here has both.
+        expect(tester.widget<RealmChip>(color(.red)).onSelected, isNull);
+        await tester.tap(color(.blue));
+        await tester.pumpAndSettle();
+        expect(find.text('22 decks'), findsOneWidget);
+
+        await tester.tap(color(.blue));
+        await tester.pumpAndSettle();
+        await tester.tap(deck('deck-blue'));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect((cubit.state as LobbyReady).selectedDeckId, 'deck-blue');
+      });
+
+      testWidgets('keeps the search in sight while the decks scroll', (
+        tester,
+      ) async {
+        await open(tester);
+        final place = tester.getRect(search);
+        await tester.scrollUntilVisible(
+          deck('deck-more-19'),
+          300,
+          scrollable: find
+              .descendant(
+                of: find.descendant(
+                  of: dialog,
+                  matching: find.byType(SingleChildScrollView),
+                ),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(deck('deck-more-19').hitTestable(), findsOneWidget);
+        expect(tester.getRect(search), place);
+      });
+
+      for (final (size, scale) in const [
+        (Size(320, 568), 1.0),
+        (Size(390, 844), 1.0),
+        (Size(667, 375), 2.0),
+        (Size(1280, 800), 2.0),
+        (Size(1920, 1080), 1.0),
+      ]) {
+        testWidgets('fits $size with text x$scale', (tester) async {
+          await tester.runAsync(loadRealmFonts);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final handle = tester.ensureSemantics();
+          await open(tester, viewport: size);
+          final before = tester.getSize(dialog);
+          await tester.ensureVisible(color(.blue));
+          await tester.pumpAndSettle();
+          await tester.tap(color(.blue));
+          await tester.pumpAndSettle();
+          expect(find.text('1 of 22 decks'), findsOneWidget);
+          expect(tester.getSize(dialog), before);
+          expect(tester.takeException(), isNull);
+          expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
+          // Elsewhere, what is scrolled half out of sight would count as small.
+          if (scale == 1) {
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
+            );
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+          }
+          handle.dispose();
+        });
+      }
+    });
+
     testWidgets('the choice of decks fits a small phone with large text', (
       tester,
     ) async {

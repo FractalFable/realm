@@ -1,0 +1,1 @@
+New: Search your decks by name, Leader, or card number when you choose one, and filter them by color.
