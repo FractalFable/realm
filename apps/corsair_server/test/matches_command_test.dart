@@ -55,6 +55,7 @@ void main() {
       choosers: PlayerSeat.values.toSet(),
       choosersPlace: true,
       placesAtOnce: true,
+      choosersOrder: true,
     );
     expect(row.terms, terms);
     expect((await matches.findById(row.id))!.terms, terms);

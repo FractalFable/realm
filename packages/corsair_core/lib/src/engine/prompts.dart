@@ -868,6 +868,12 @@ extension _Prompts on GameEngine {
         ...effects.take(played),
         if (to == .deckTopOrBottom && rest.isNotEmpty)
           ArrangeCardsEffect(count: rest.length),
+        if (to == .deckBottom &&
+            (search == null || search.lookCount != null) &&
+            next.choosersOrder &&
+            next.choosers.contains(actor) &&
+            {for (final card in rest) card.cardId}.length > 1)
+          ArrangeCardsEffect(count: rest.length, atBottom: true),
         ...effects.skip(played),
       ],
     );

@@ -553,6 +553,7 @@ class const GameEngine(
       choosers: terms.choosers,
       choosersPlace: terms.choosersPlace,
       placesAtOnce: terms.placesAtOnce,
+      choosersOrder: terms.choosersOrder,
       rngState: rng.state,
       sequence: 0,
       log: [

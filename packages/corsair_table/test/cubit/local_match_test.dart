@@ -86,6 +86,7 @@ void main() {
         choosers: {.p1},
         choosersPlace: true,
         placesAtOnce: true,
+        choosersOrder: true,
       ),
       reason: 'The player chooses each target, and the bot does not.',
     );
@@ -97,7 +98,7 @@ void main() {
     expect(again.localReplayRecord!.toJson(), run.localReplayRecord!.toJson());
     expect(
       again.localReplayRecord!.terms,
-      terms.withChoosers(const {.p1}, place: true),
+      terms.withChoosers(const {.p1}, place: true, order: true),
     );
   });
 
