@@ -842,14 +842,11 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
             ),
           ),
         if (widget.onOpenTournaments case final onOpen?)
-          Semantics(
-            identifier: 'corsair_lobby_tournaments_button',
-            child: RealmButton.outline(
-              key: const ValueKey('corsair_lobby_tournaments_button'),
-              onPressed: onOpen,
-              icon: const Icon(RealmIcons.trophy),
-              child: const Text('Tournaments'),
-            ),
+          NamedButton(
+            name: 'corsair_lobby_tournaments_button',
+            onPressed: onOpen,
+            icon: RealmIcons.trophy,
+            label: 'Tournaments',
           ),
       ],
     );
