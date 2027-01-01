@@ -172,16 +172,28 @@ extension _Life on GameEngine {
     List<CardInstance> cards, {
     PlayerSeat? effectOf,
     bool inBattle = false,
-  }) => _react(
-    after,
-    .onLifeLost,
-    _Happening(
-      seen: before,
-      cards: {for (final card in cards) card.instanceId},
-      effectOf: effectOf,
-      inBattle: inBattle,
-    ),
-  );
+  }) {
+    final ids = {for (final card in cards) card.instanceId};
+    var next = after;
+    for (final seat in PlayerSeat.values) {
+      final board = before.boardOf(seat);
+      if (board.life.any((card) => ids.contains(card.instanceId))) {
+        // Both players see what is remembered, so it names the Leader and not
+        // the Life card.
+        next = _remember(next, .lifeLost, seat, board.leader);
+      }
+    }
+    return _react(
+      next,
+      .onLifeLost,
+      _Happening(
+        seen: before,
+        cards: ids,
+        effectOf: effectOf,
+        inBattle: inBattle,
+      ),
+    );
+  }
 
   /// After [seat] has taken one damage, by an attack or by an effect of
   /// [effectOf].

@@ -713,6 +713,13 @@ void main() {
     refuses([search], ability: {'trigger': 'onGameStart'}, more: leader);
     refuses(
       [
+        {...search, 'to': 'play', 'ifNone': _draw},
+      ],
+      ability: {'trigger': 'onGameStart'},
+      more: leader,
+    );
+    refuses(
+      [
         {...search, 'kind': 'searchTopDeck', 'lookCount': 5, 'to': 'play'},
       ],
       ability: {'trigger': 'onGameStart'},

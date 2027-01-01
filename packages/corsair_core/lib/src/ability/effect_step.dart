@@ -259,6 +259,10 @@ sealed class EffectStep {
           rested: _optBool(json, 'rested'),
           reveal: _optBool(json, 'reveal'),
           orTrash: _optBool(json, 'orTrash'),
+          ifNone: [
+            for (final raw in _optList(json, 'ifNone'))
+              EffectStep.fromJson(_asMap(raw, 'ifNone')),
+          ],
         ),
         'revealTopLife' => RevealTopDeckEffect(
           life: true,

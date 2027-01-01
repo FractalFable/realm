@@ -302,6 +302,7 @@ String conditionLabel(
           .characterKo => words.knockedOut,
           .eventPlayed => words.event,
           .battledCharacter => 'Battled a ${words.character}',
+          .lifeLost => '${words.life} Lost',
         }}${minBaseCost == 0 ? '' : ' of Cost${_range(minBaseCost, null)}'}'
         ' This Turn',
   TurnCondition(:final min, :final max) => 'Turn${_range(min, max)}',
