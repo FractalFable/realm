@@ -1,0 +1,1 @@
+Better: Quick Solo Bot plays a random deck each time, one of yours or a starter deck, always at the highest difficulty.

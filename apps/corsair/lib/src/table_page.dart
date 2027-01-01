@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_review/corsair_review.dart';
@@ -31,6 +32,9 @@ final class SoloLaunch extends TableLaunch {
   });
 
   final DeckList? deck;
+
+  /// What the bot plays, or `null` for a random deck of the player or starter
+  /// deck. With a [seed], `null` is always the same starter deck.
   final DeckList? opponentDeck;
   final BotDifficulty difficulty;
   final BotStyle style;
@@ -243,6 +247,18 @@ class _TablePageState extends State<TablePage> {
     }
   }
 
+  DeckList? _randomBotDeck(TableCubit table, DeckList playerDeck) =>
+      randomSoloOpponent(
+        catalog: table.catalog,
+        against: playerDeck,
+        ownDecks: switch (context.read<DeckBuilderCubit>().state) {
+          DeckBuilderReady(:final decks) => [
+            for (final saved in decks) saved.toDeckList(),
+          ],
+          DeckBuilderLoading() || DeckBuilderFailure() => const [],
+        },
+      );
+
   void _triggerLaunch(TableLaunch launch) {
     final table = _table = context.read<TableCubit>();
     final handle = widget.resolvePlayerHandle();
@@ -260,16 +276,21 @@ class _TablePageState extends State<TablePage> {
             table,
             mode: .soloBot,
             resume: resume,
-            start: () => table.startSoloBot(
-              replacesKept: !resume,
-              playerDeck: deck ?? widget.resolveDefaultDeck(),
-              botDeck: opponentDeck,
-              difficulty: difficulty,
-              seed: seed ?? newMatchSeed(),
-              playerHandle: handle,
-              style: style,
-              botHandle: soloBotName(difficulty, style),
-            ),
+            start: () {
+              final playerDeck = deck ?? widget.resolveDefaultDeck();
+              return table.startSoloBot(
+                replacesKept: !resume,
+                playerDeck: playerDeck,
+                botDeck:
+                    opponentDeck ??
+                    (seed == null ? _randomBotDeck(table, playerDeck) : null),
+                difficulty: difficulty,
+                seed: seed ?? newMatchSeed(),
+                playerHandle: handle,
+                style: style,
+                botHandle: soloBotName(difficulty, style),
+              );
+            },
           ),
         );
       case GoldfishLaunch(:final deck, :final seed, :final resume):
