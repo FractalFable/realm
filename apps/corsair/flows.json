@@ -1583,7 +1583,7 @@
         "--expect",
         "Find a better move",
         "--expect",
-        "Giving up",
+        "In the match: give up",
         "--absent",
         "The bot would",
         "--absent",
