@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:corsair_art/corsair_art.dart';
+import 'package:corsair_art/src/widgets/slanted_bar.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_results/corsair_results.dart';
 import 'package:corsair_results/src/ui/results_look.dart';
@@ -139,7 +140,7 @@ void main() {
 
   testWidgets('has stripes where a rate is mostly luck', (tester) async {
     await pump(tester, several(), brightness: .dark);
-    RateBarPainter bar(String name) =>
+    SlantedBarPainter bar(String name) =>
         tester
                 .widget<CustomPaint>(
                   find.descendant(
@@ -151,7 +152,7 @@ void main() {
                   ),
                 )
                 .painter!
-            as RateBarPainter;
+            as SlantedBarPainter;
     final colors = tester.element(key('total')).colors;
     expect(bar(rush).isStriped, isFalse);
     expect(bar(rush).color, colors.leaf);

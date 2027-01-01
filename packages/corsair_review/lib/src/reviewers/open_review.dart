@@ -40,6 +40,7 @@ Stream<ReviewNews> shareReview(
   PlayerSeat seat, {
   required int threads,
   required Stream<ReviewNews> Function(ReviewJob job) openThread,
+  List<int>? steps,
 }) {
   final running = <StreamSubscription<ReviewNews>>{};
   final news = StreamController<ReviewNews>();
@@ -83,6 +84,7 @@ Stream<ReviewNews> shareReview(
           seat: seat,
           part: part,
           parts: threads,
+          steps: steps,
         );
         start(openThread(job), orHere: job);
       }

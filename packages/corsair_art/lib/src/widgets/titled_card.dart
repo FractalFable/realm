@@ -67,6 +67,9 @@ class const LongListCard({
   final String? hint,
   final int limit = 12,
 
+  /// A control above the rows.
+  final Widget? action,
+
   /// A control below the rows.
   final Widget? footer,
   super.key,
@@ -103,6 +106,11 @@ class _LongListCardState extends State<LongListCard> {
                 IconHeading(icon: widget.icon, title: title),
                 if (widget.hint case final hint?)
                   Text(hint, style: context.texts.small),
+                if (widget.action case final action?)
+                  Padding(
+                    padding: const .only(top: 8),
+                    child: Align(alignment: .centerLeft, child: action),
+                  ),
               ],
             ),
           ),

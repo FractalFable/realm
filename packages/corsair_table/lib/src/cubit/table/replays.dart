@@ -248,24 +248,35 @@ mixin _Replays on _TableSession, _MatchLogs, _BotTurns, _LocalMatches {
   /// Opens the replay of a match that was [played] on a device, as it has it in
   /// its private log. That of a try does not say who played there
   /// ([MatchRecord.tryMode]), so it opens like a match against a bot.
-  Future<void> loadPlayedMatch(MatchRecord played) => loadReplay(
-    record: played.replay,
-    p1Handle: played.p1Handle,
-    p2Handle: played.p2Handle,
-    viewer: .p1,
-    // In a try, the player can have had the other side.
-    ownSeat: played.p2Handle == namelessPlayer ? .p2 : .p1,
-    hadBothSides: played.mode == TableMode.bothSides.name,
-    isGoldfish: played.mode == TableMode.goldfish.name,
-    difficulty: BotDifficulty.values
-        .where((level) => level.name == played.difficulty)
-        .firstOrNull,
-    style:
-        BotStyle.values
-            .where((style) => style.name == played.style)
-            .firstOrNull ??
-        .balanced,
-  );
+  Future<void> loadPlayedMatch(MatchRecord played, {int step = 0}) =>
+      loadReplay(
+        record: played.replay,
+        initialStep: step,
+        p1Handle: played.p1Handle,
+        p2Handle: played.p2Handle,
+        viewer: .p1,
+        // In a try, the player can have had the other side.
+        ownSeat: played.p2Handle == namelessPlayer ? .p2 : .p1,
+        hadBothSides: played.mode == TableMode.bothSides.name,
+        isGoldfish: played.mode == TableMode.goldfish.name,
+        difficulty: BotDifficulty.values
+            .where((level) => level.name == played.difficulty)
+            .firstOrNull,
+        style:
+            BotStyle.values
+                .where((style) => style.name == played.style)
+                .firstOrNull ??
+            .balanced,
+      );
+
+  /// Opens the match that was [played] at [step], and lets the player go on from
+  /// there against the same bot. See [playFromHere].
+  // realm-allow-unused: training at the table uses it, in the next PR.
+  Future<void> tryPlayedMatch(MatchRecord played, int step) async {
+    await loadPlayedMatch(played, step: step);
+    // Another match can have begun while a connection closed.
+    if (identical(_replay?.record.p1Deck, played.record.p1Deck)) playFromHere();
+  }
 
   /// Lets two bots play each other, for somebody who only watches.
   ///

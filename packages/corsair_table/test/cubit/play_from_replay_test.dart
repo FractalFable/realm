@@ -199,6 +199,25 @@ void main() {
     expect(table(cubit).mode, TableMode.bothSides);
   });
 
+  test('goes on from a step of a kept match at once', () async {
+    final cubit = open();
+    await cubit.startGoldfish(playerDeck: red, seed: 5);
+    await play(cubit, 6);
+    await cubit.concede();
+    final log = cubit.matchLog()!;
+    for (var i = 0; i < 2; i++) {
+      await cubit.tryPlayedMatch(log, 4);
+      expect(table(cubit).isTry, isTrue);
+      expect(table(cubit).triedFrom, 4);
+      // The opponent may already have passed after them.
+      expect(
+        cubit.localReplayRecord!.actions.take(4),
+        log.record.actions.take(4),
+      );
+      expect(table(cubit).mode, TableMode.goldfish);
+    }
+  });
+
   test('the bot keeps its style in a try, and in the next one', () async {
     final (record, step) = await playedMatch(open());
     final cubit = open();

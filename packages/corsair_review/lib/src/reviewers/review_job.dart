@@ -40,6 +40,9 @@ class const ReviewJob({
   /// Which share this is, from 0 to [parts] - 1.
   final int part = 0,
   final int parts = 1,
+
+  /// The [ReviewedMove.step] of the decisions to review, or `null` for all.
+  final List<int>? steps,
 }) {
   /// Decodes what [toJson] wrote.
   factory ReviewJob.fromJson(Map<String, Object?> json) => ReviewJob(
@@ -47,6 +50,7 @@ class const ReviewJob({
     seat: PlayerSeat.fromName(json['seat']! as String),
     part: json['part']! as int,
     parts: json['parts']! as int,
+    steps: (json['steps'] as List<Object?>?)?.cast(),
   );
 
   /// Encodes this to JSON.
@@ -55,12 +59,16 @@ class const ReviewJob({
     'seat': seat.name,
     'part': part,
     'parts': parts,
+    'steps': ?steps,
   };
 
   /// Reviews one decision after the other, those of the first turns first.
   Iterable<ReviewNews> run(CardCatalog catalog) sync* {
     final reviewer = MatchReviewer(catalog, record, seat);
-    final decisions = reviewer.decisions;
+    final decisions = [
+      for (final step in reviewer.decisions)
+        if (steps?.contains(step) ?? true) step,
+    ];
     yield ReviewNews(total: decisions.length);
     for (var i = part; i < decisions.length; i += parts) {
       yield ReviewNews(

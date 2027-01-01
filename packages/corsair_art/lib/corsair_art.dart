@@ -16,4 +16,5 @@ export 'src/widgets/drawn_card.dart';
 export 'src/widgets/leader_art.dart';
 export 'src/widgets/named.dart';
 export 'src/widgets/run_parts.dart';
+export 'src/widgets/slanted_bar.dart' show SlantedBar;
 export 'src/widgets/titled_card.dart';

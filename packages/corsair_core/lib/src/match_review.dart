@@ -9,6 +9,51 @@ import 'game_state.dart';
 import 'planning_bot.dart';
 import 'projector.dart';
 
+/// What somebody decided, in short. A player learns from what moves have in
+/// common, not from one alone.
+enum MoveKind {
+  /// Keeping the first hand, or drawing a new one.
+  hand,
+  energy,
+  play,
+  ability,
+  attack,
+
+  /// Ending the turn or a part of it.
+  endTurn,
+  block,
+  counter,
+
+  /// Letting an attack through, without a block or without more counters.
+  letThrough,
+
+  /// What an effect or a Life card asked.
+  choice,
+  giveUp;
+
+  /// The kind of [action].
+  static MoveKind of(GameAction action) => switch (action) {
+    MulliganAction() => .hand,
+    AttachEnergyAction() => .energy,
+    PlayCardAction() => .play,
+    ActivateAbilityAction() => .ability,
+    DeclareAttackAction() => .attack,
+    EndMainPhaseAction() => .endTurn,
+    DeclareBlockerAction(blockerInstanceId: null) ||
+    PassCounterStepAction() => .letThrough,
+    DeclareBlockerAction() => .block,
+    PlayCounterCardAction() => .counter,
+    ConcedeAction() => .giveUp,
+    ChooseTurnOrderAction() ||
+    ResolveLifeTriggerAction() ||
+    SelectTargetsAction() ||
+    SelectRevealedCardAction() ||
+    ConfirmAbilityAction() ||
+    ChooseOptionAction() ||
+    ArrangeCardsAction() => .choice,
+  };
+}
+
 /// What a [PlanningBot] thinks of one decision of a player.
 ///
 /// It is an estimate: the bot plays only this turn through, guesses the hidden
@@ -22,6 +67,7 @@ class const ReviewedMove({
 
   /// What the player did, in words for players.
   required final String played,
+  required final MoveKind kind,
 
   /// How likely the player still won after it, from 0 to 1.
   required final double chance,
@@ -29,6 +75,9 @@ class const ReviewedMove({
   /// What the bot would have done, or `null` if that is no better, as far as it
   /// can tell.
   final String? better,
+
+  /// The kind of [better].
+  final MoveKind? betterKind,
 
   /// How likely the player would have won after [better].
   final double? betterChance,
@@ -42,8 +91,13 @@ class const ReviewedMove({
     step: json['step']! as int,
     turn: json['turn']! as int,
     played: json['played']! as String,
+    kind: .values.byName(json['kind']! as String),
     chance: (json['chance']! as num).toDouble(),
     better: json['better'] as String?,
+    betterKind: switch (json['betterKind']) {
+      final String name => .values.byName(name),
+      _ => null,
+    },
     betterChance: (json['betterChance'] as num?)?.toDouble(),
     winMissed: (json['winMissed'] as num?)?.toDouble(),
   );
@@ -59,8 +113,10 @@ class const ReviewedMove({
     'step': step,
     'turn': turn,
     'played': played,
+    'kind': kind.name,
     'chance': chance,
     'better': ?better,
+    'betterKind': ?betterKind?.name,
     'betterChance': ?betterChance,
     'winMissed': ?winMissed,
   };
@@ -71,14 +127,25 @@ class const ReviewedMove({
       other.step == step &&
       other.turn == turn &&
       other.played == played &&
+      other.kind == kind &&
       other.chance == chance &&
       other.better == better &&
+      other.betterKind == betterKind &&
       other.betterChance == betterChance &&
       other.winMissed == winMissed;
 
   @override
-  int get hashCode =>
-      Object.hash(step, turn, played, chance, better, betterChance, winMissed);
+  int get hashCode => Object.hash(
+    step,
+    turn,
+    played,
+    kind,
+    chance,
+    better,
+    betterKind,
+    betterChance,
+    winMissed,
+  );
 }
 
 /// Compares what the player at [seat] did in a finished match with what a
@@ -190,8 +257,10 @@ class MatchReviewer {
       step: step,
       turn: state.turnNumber,
       played: told(played),
+      kind: .of(played),
       chance: chance,
       better: isWorse ? told(best) : null,
+      betterKind: isWorse ? .of(best) : null,
       betterChance: isWorse ? bestChance : null,
       winMissed: isWorse ? winMissed : null,
     );

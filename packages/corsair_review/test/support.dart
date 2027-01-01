@@ -34,6 +34,7 @@ ReplayRecord playedMatch({int actions = 40}) {
 /// A decision at [step], in which [loss] was given away.
 ReviewedMove decision(int step, {double loss = 0, double? winMissed}) =>
     ReviewedMove(
+      kind: .play,
       step: step,
       turn: step ~/ 5 + 1,
       played: 'end the phase',
