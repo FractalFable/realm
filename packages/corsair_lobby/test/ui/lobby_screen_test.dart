@@ -1228,10 +1228,13 @@ void main() {
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
           final handle = tester.ensureSemantics();
           await open(tester, viewport: size);
+          final before = tester.getSize(dialog);
           await tester.ensureVisible(color(.blue));
           await tester.pumpAndSettle();
           await tester.tap(color(.blue));
           await tester.pumpAndSettle();
+          expect(find.text('1 of 22 decks'), findsOneWidget);
+          expect(tester.getSize(dialog), before);
           expect(tester.takeException(), isNull);
           expect(await controlsOutOfReach(tester.pumpAndSettle), isEmpty);
           // Elsewhere, what is scrolled half out of sight would count as small.

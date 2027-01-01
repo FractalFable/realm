@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
@@ -91,8 +93,9 @@ class _DeckPickerDialogState extends State<_DeckPickerDialog> {
     ];
     // The search stays in sight above the decks, if that leaves room for them.
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    final isPinned = MediaQuery.sizeOf(context).height >= 640 * scale;
-    final list = Padding(
+    final pageHeight = MediaQuery.sizeOf(context).height;
+    final isPinned = pageHeight >= 640 * scale;
+    final content = Padding(
       padding: const .symmetric(horizontal: _reach, vertical: 6),
       child: shown.isEmpty
           ? Text(
@@ -101,6 +104,12 @@ class _DeckPickerDialogState extends State<_DeckPickerDialog> {
               style: context.texts.body,
             )
           : _decks(shown),
+    );
+    final list = ConstrainedBox(
+      key: _listKey,
+      // More than the page would only be empty room to scroll through.
+      constraints: BoxConstraints(minHeight: min(_listHeight, pageHeight)),
+      child: isPinned ? SingleChildScrollView(child: content) : content,
     );
     return RealmDialog(
       key: const ValueKey('corsair_lobby_deck_picker'),
@@ -118,16 +127,7 @@ class _DeckPickerDialogState extends State<_DeckPickerDialog> {
             padding: const .symmetric(horizontal: _reach),
             child: _filters(shown),
           ),
-          if (isPinned)
-            Flexible(
-              child: ConstrainedBox(
-                key: _listKey,
-                constraints: BoxConstraints(minHeight: _listHeight),
-                child: SingleChildScrollView(child: list),
-              ),
-            )
-          else
-            list,
+          if (isPinned) Flexible(child: list) else list,
         ],
       ),
       actions: [
