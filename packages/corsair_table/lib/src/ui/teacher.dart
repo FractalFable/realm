@@ -171,6 +171,10 @@ class TeacherLine extends StatelessWidget {
       ),
       CoachFailed() => ('I have no idea for this one.', _said(remark)),
       CoachThinks() => ('Let me think.', null),
+      _
+          when table.isTurnStarting &&
+              table.projectedState.activePlayer == table.ownSeat =>
+        ('Your turn starts.', _said(remark)),
       _ when !table.isInteractive => (
         'Watch what your opponent does.',
         _said(remark),

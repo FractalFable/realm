@@ -490,11 +490,18 @@ class _TableEffectsState extends State<TableEffects> {
     // First what a card or a player does, and then what comes of it: the name of
     // the effect, the cards that it moves or shows, and last what is drawn.
     Duration later(Duration a, Duration b) => a > b ? a : b;
-    final wait = later(beforeReveals(effects), named);
+    final wait = later(
+      // What belongs to the old turn does not wait for the words of the new one.
+      beforeReveals([
+        for (final effect in effects)
+          if (turn == null || effect is! TurnPassed) effect,
+      ]),
+      named,
+    );
     var results = later(delay, later(named, trigger));
     final read = effects
         .whereType<CardsRevealed>()
-        .where((effect) => effect.cards.reason == .shown)
+        .where((effect) => effect.cards.reason == .shown && !effect.isInNewTurn)
         .fold(Duration.zero, (sum, effect) => sum + revealTime(effect.cards));
     // A used card is large in the middle before it does something, and so is one
     // that was thrown away for it.
@@ -513,7 +520,30 @@ class _TableEffectsState extends State<TableEffects> {
     ].reduce(later);
     final times = turn == null
         ? null
-        : _timesOf(turn, effects, ends, delay: results, firstDraw: firstDraw);
+        : _timesOf(
+            turn,
+            effects,
+            [
+              ends,
+              // What is revealed or gained before the new turn.
+              effects
+                  .whereType<CardsRevealed>()
+                  .where((effect) => !effect.isInNewTurn)
+                  .fold(
+                    Duration.zero,
+                    (end, effect) =>
+                        (end == .zero ? wait : end) + revealTime(effect.cards),
+                  ),
+              if (effects.any(
+                (effect) => effect is EnergyMoved && effect.seat != turn.seat,
+              ))
+                outcome +
+                    EnergyMovePainter.timeOf(LookScope.of(context).energyMoves),
+            ].reduce(later),
+            delay: results,
+            firstDraw: firstDraw,
+          );
+    var isRevealingLater = false;
     // Whoever loses Life to a heavy blow sees the card tumble.
     final isThrown =
         LookScope.of(context).momentStyle(.life) == .slam &&
@@ -605,7 +635,8 @@ class _TableEffectsState extends State<TableEffects> {
               deckLabel: '${widget.catalog.words.energy} deck',
               delay: isOfTurn
                   ? times.energy
-                  : effects.any((effect) => effect is TurnPassed)
+                  : turn == null &&
+                        effects.any((effect) => effect is TurnPassed)
                   ? _TurnBanner.fades
                   : outcome,
               onDone: _onDone,
@@ -622,12 +653,16 @@ class _TableEffectsState extends State<TableEffects> {
               onDone: _onDone,
             ),
           );
-        case CardsRevealed(:final cards):
+        case CardsRevealed(:final cards, :final isInNewTurn):
           final definitions = [
             for (final id in cards.cardIds) ?widget.catalog[id],
           ];
           if (definitions.isEmpty) continue;
-          final isRevealing = _running.any((widget) => widget is _ToRead);
+          final isLater = times != null && isInNewTurn;
+          final isRevealing = isLater
+              ? isRevealingLater
+              : _running.any((widget) => widget is _ToRead);
+          isRevealingLater |= isLater;
           final by = cards.seat == widget.active.ownSeat
               ? namelessPlayer
               : widget.active.handleOf(cards.seat);
@@ -636,8 +671,11 @@ class _TableEffectsState extends State<TableEffects> {
           // The others start when this one is over.
           final delay = isRevealing
               ? Duration.zero
-              : times?.end ??
-                    (cards.reason == .trigger ? beforeReveals(effects) : wait);
+              : isLater
+              ? times.end
+              : cards.reason == .trigger && turn == null
+              ? beforeReveals(effects)
+              : wait;
           final reveal = cards.reason == .trigger
               ? _TriggerReveal(
                   key: UniqueKey(),

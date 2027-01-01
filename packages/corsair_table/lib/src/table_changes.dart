@@ -69,7 +69,12 @@ final class const AttackEnded({
 }) extends TableEffect;
 
 /// A player showed cards that the viewer would not see otherwise.
-final class const CardsRevealed(final RevealedCards cards) extends TableEffect;
+final class const CardsRevealed(
+  final RevealedCards cards, {
+
+  /// Whether that was after the start of a new turn.
+  final bool isInNewTurn = false,
+}) extends TableEffect;
 
 /// It is now the turn of [seat], which can be [another] one in a row.
 final class const TurnPassed(
@@ -155,6 +160,9 @@ List<TableEffect> tableEffectsBetween(
   Map<String, TablePlace>? origins,
 }) {
   final reveals = cardsRevealedBetween(before, after, isWatched: isWatched);
+  final inNewTurn = after.log
+      .skip(before.log.length)
+      .skipWhile((entry) => entry.type != 'turnStarted');
   // They go to the trash from the middle, after they have been read.
   final read = {
     for (final cards in reveals) ...[?cards.lifeCardId, ...cards.trashedIds],
@@ -177,7 +185,13 @@ List<TableEffect> tableEffectsBetween(
           lives: LifeMoves(before: before, after: after, seat: seat),
           origins: origins,
         ).where((effect) => !isRead(effect)),
-    ...reveals.map(CardsRevealed.new),
+    for (final cards in reveals)
+      CardsRevealed(
+        cards,
+        isInNewTurn: inNewTurn.any(
+          (entry) => identical(entry.revealedCardIds, cards.cardIds),
+        ),
+      ),
     if (!after.isGameOver)
       if (before.activePlayer != after.activePlayer)
         TurnPassed(after.activePlayer)

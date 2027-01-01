@@ -195,6 +195,58 @@ void main() {
         !after.isGameOver,
   );
 
+  for (final isLate in [false, true]) {
+    testWidgets('what the ${isLate ? 'new' : 'old'} turn trashes from a deck '
+        'is seen in its place', (tester) async {
+      final (before, after) = ownTurn;
+      final card = before.p2.deck.first;
+      final news = after.log.skip(before.log.length).toList();
+      final trashed = GameLogEntry(
+        sequence: after.sequence,
+        turnNumber: after.turnNumber,
+        actor: .p2,
+        type: 'cardsMoved',
+        message: 'P2 trashed a card.',
+        revealedCardIds: [card.cardId],
+        targetInstanceIds: [card.instanceId],
+      );
+      await open(tester, before);
+      await emit(
+        tester,
+        after.copyWith(
+          log: [
+            ...before.log,
+            if (!isLate) trashed,
+            ...news,
+            if (isLate) trashed,
+          ],
+          p2: after.p2.copyWith(
+            deck: after.p2.deck.skip(1).toList(),
+            trash: [...after.p2.trash, card],
+          ),
+        ),
+      );
+      int? large;
+      int? energy;
+      final name = catalog.require(card.cardId).name;
+      bool isLarge() => tester
+          .widgetList<BoardCardTile>(find.byType(BoardCardTile))
+          .any((tile) => tile.definition.name == name && tile.width! > 200);
+      for (var at = 0; at < 12000; at += 50) {
+        if (isLarge()) large ??= at;
+        if (isPaintingEnergy(tester)) energy ??= at;
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(large, isNotNull);
+      expect(energy, isNotNull);
+      isLate
+          ? expect(large, greaterThan(energy!))
+          : expect(energy, greaterThan(large! + 2000));
+      expect(table().isInteractive, isTrue);
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('nobody waits where animations are off', (tester) async {
     await open(tester, ownTurn.$1, isStill: true);
     await emit(tester, ownTurn.$2);
