@@ -121,7 +121,7 @@ void main() {
         if (moment == .event && style == .comic) continue;
         // Whoever is knocked out always goes somewhere.
         if (moment == .knockOut && !isOut) continue;
-        var (splats, words) = (0, 0);
+        var (splats, words, cuts) = (0, 0, 0);
         final end = scene(moment, style).duration.inMilliseconds;
         for (var time = 0; time <= end; time += 10) {
           final canvas = TestRecordingCanvas();
@@ -173,16 +173,18 @@ void main() {
                       (invocation.positionalArguments[1] as Paint).style ==
                           .fill:
                 final path = invocation.positionalArguments[0] as Path;
-                // The cut goes through the card, and the lines over the boards.
+                // The cut goes through the card. Nothing else is as flat: a
+                // splat is as high as it is wide.
                 final isCut =
                     moment == .knockOut &&
                     style == .comic &&
-                    path.getBounds().longestSide < 400;
+                    path.getBounds().height < 20;
                 order.add(isCut ? 'cut' : 'splat');
             }
           }
           final reason = '$moment $style $isOut at $time ms: $order';
           final firstCard = order.indexOf('card');
+          if (order.contains('cut')) cuts++;
           if (order.contains('splat') && firstCard >= 0) {
             splats++;
             expect(
@@ -200,6 +202,8 @@ void main() {
             );
           }
         }
+        final isCutIn = moment == .knockOut && style == .comic;
+        expect(cuts, isCutIn ? isPositive : 0, reason: '$moment $style');
         if (style == .power && moment != .knockOut) {
           expect(splats, isPositive, reason: '$moment');
         }
