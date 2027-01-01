@@ -3,63 +3,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
-/// Below this many matches, a win rate is mostly luck and is shown pale.
-const int fewMatches = 10;
-
-/// A win rate in percent, or a dash without a match.
-String rateText(WinCount count) => switch (count.rate) {
-  final rate? => percentText(rate),
-  null => '–',
-};
-
-/// Out of how many matches a rate is.
-String countText(WinCount count) =>
-    count.matches == 0 ? 'No matches' : '$count won';
-
-Color _inkOf(BuildContext context, WinCount count) =>
-    count.matches < fewMatches ? context.colors.inkSoft : context.colors.ink;
-
-/// A win rate in large digits, with what it is about.
-class RateFigure extends StatelessWidget {
-  /// Creates a figure.
-  const RateFigure({
-    required this.name,
-    required this.label,
-    required this.count,
-    super.key,
-  });
-
-  /// Its key and identifier.
-  final String name;
-  final String label;
-  final WinCount count;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = context.texts;
-    return Semantics(
-      identifier: name,
-      child: MergeSemantics(
-        key: ValueKey(name),
-        child: Padding(
-          padding: const .symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .start,
-            children: [
-              Text(label, style: texts.label),
-              Text(
-                rateText(count),
-                style: texts.figure.copyWith(color: _inkOf(context, count)),
-              ),
-              Text(countText(count), style: texts.small),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+import 'results_look.dart';
 
 /// One line of a [ResultSection].
 @immutable
@@ -68,6 +12,9 @@ class const ResultRow({
   required final String name,
   required final String title,
   required final ResultTally tally,
+
+  /// Gives the picture and the colors, if the cards are known.
+  required final CardDefinition? leader,
   final String? subtitle,
   final VoidCallback? onPressed,
 });
@@ -81,6 +28,7 @@ class ResultSection extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.rows,
+    required this.art,
     super.key,
     this.hint,
     this.footer,
@@ -92,6 +40,9 @@ class ResultSection extends StatelessWidget {
   final String title;
   final String? hint;
   final List<ResultRow> rows;
+
+  /// Draws the pictures of the Leaders.
+  final LeaderArtBuilder? art;
 
   /// A control below the rows.
   final Widget? footer;
@@ -113,83 +64,169 @@ class ResultSection extends StatelessWidget {
           key: ValueKey('${name}_${row.name}'),
           name: '${name}_${row.name}',
           row: row,
+          art: art,
         ),
     ],
   );
 }
 
-class _RowView extends StatelessWidget {
-  const _RowView({required this.name, required this.row, super.key});
-
-  final String name;
-  final ResultRow row;
+/// A strip in the colors of a Leader, with its picture at the left.
+class const _RowView({
+  required final String name,
+  required final ResultRow row,
+  required final LeaderArtBuilder? art,
+  super.key,
+}) extends StatelessWidget {
+  /// The lower end of a picture is cut, so that it leans like all else.
+  static const _cut = InkCut(.zero, .zero, Offset(-22, 0), .zero);
+  static const _stripCut = InkCut(.zero, Offset(0, 3), Offset(-8, 0), .zero);
 
   @override
   Widget build(BuildContext context) {
-    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
-    final ResultTally(:all, :goingFirst, :goingSecond) = row.tally;
-    final content = Padding(
-      padding: const .symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: 5,
+    final strip = LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+        return _strip(
+          context,
+          pictureWidth: switch (width) {
+            < 260 => 48,
+            < 480 => 84,
+            _ => 166,
+          },
+          isNarrow: width < 480,
+        );
+      },
+    );
+    return Padding(
+      padding: const .symmetric(horizontal: 12, vertical: 5),
+      child: Semantics(
+        identifier: name,
+        child: row.onPressed == null
+            ? MergeSemantics(child: strip)
+            : RealmPressable(onPressed: row.onPressed, child: strip),
+      ),
+    );
+  }
+
+  Widget _strip(
+    BuildContext context, {
+    required double pictureWidth,
+    required bool isNarrow,
+  }) {
+    final colors = context.colors;
+    final accents = leaderAccents(context, row.leader);
+    return DecoratedBox(
+      decoration: InkDecoration(
+        cut: _stripCut,
+        gradient: LinearGradient(
+          colors: [
+            tintedSurface(colors, accents.first, 0.5),
+            tintedSurface(colors, accents.last, 0.16),
+          ],
+        ),
+      ),
+      child: Stack(
         children: [
-          Row(
-            crossAxisAlignment: .start,
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: .start,
-                  children: [
-                    Text(row.title, style: texts.name),
-                    if (row.subtitle case final subtitle?)
-                      Text(subtitle, style: texts.small),
-                  ],
-                ),
+          // The colors stick out from below the picture.
+          for (final (i, accent) in accents.reversed.indexed)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: pictureWidth + 6 * (accents.length - i),
+              child: DecoratedBox(
+                decoration: InkDecoration(cut: _cut, color: accent),
               ),
-              Column(
-                crossAxisAlignment: .end,
-                children: [
-                  Text(
-                    rateText(all),
-                    style: texts.name.copyWith(color: _inkOf(context, all)),
-                  ),
-                  Text(countText(all), style: texts.small),
-                ],
-              ),
-            ],
-          ),
-          ExcludeSemantics(
-            child: RealmProgressBar(
-              value: all.rate ?? 0,
-              color: all.matches < fewMatches ? colors.lineStrong : null,
+            ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: pictureWidth,
+            child: PlateClip(
+              shape: const InkShape(_cut),
+              child: LeaderArt(leader: row.leader, art: art),
             ),
           ),
-          if (goingFirst.matches + goingSecond.matches > 0)
-            Wrap(
-              spacing: 16,
-              children: [
-                for (final (label, count) in [
-                  ('First', goingFirst),
-                  ('Second', goingSecond),
-                ])
-                  Text(
-                    count.matches == 0
-                        ? '$label: no matches'
-                        : '$label: ${rateText(count)}, ${countText(count)}',
-                    style: texts.small,
-                  ),
-              ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 112),
+            child: Padding(
+              padding: .fromLTRB(
+                pictureWidth + (isNarrow ? 20 : 24),
+                10,
+                isNarrow ? 12 : 18,
+                10,
+              ),
+              child: _numbers(context, isNarrow: isNarrow),
             ),
+          ),
         ],
       ),
     );
-    return Semantics(
-      identifier: name,
-      child: row.onPressed == null
-          ? MergeSemantics(child: content)
-          : RealmPressable(onPressed: row.onPressed, child: content),
+  }
+
+  Widget _numbers(BuildContext context, {required bool isNarrow}) {
+    final RealmStyle(:colors, :texts) = RealmStyle.of(context);
+    final ResultTally(:all, :goingFirst, :goingSecond) = row.tally;
+    final names = Column(
+      crossAxisAlignment: .start,
+      children: [
+        Text(row.title, style: texts.name),
+        if (row.subtitle case final subtitle?)
+          Text(subtitle, style: texts.small),
+      ],
+    );
+    final rate = Wrap(
+      spacing: 12,
+      crossAxisAlignment: .center,
+      children: [
+        Text(countText(all), style: texts.small),
+        Text(
+          rateText(all),
+          style: texts.display.copyWith(
+            fontSize: isNarrow ? 30 : 38,
+            height: 1,
+            color: rateColor(colors, all),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      mainAxisAlignment: .center,
+      crossAxisAlignment: .stretch,
+      spacing: 6,
+      children: [
+        // Beside a name, there is no room for the numbers on a phone.
+        if (isNarrow) ...[
+          names,
+          rate,
+        ] else
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(child: names),
+              rate,
+            ],
+          ),
+        ExcludeSemantics(child: RateBar(count: all)),
+        if (goingFirst.matches + goingSecond.matches > 0)
+          Wrap(
+            spacing: 16,
+            children: [
+              for (final (label, count) in [
+                ('First', goingFirst),
+                ('Second', goingSecond),
+              ])
+                Text(
+                  count.matches == 0
+                      ? '$label: no matches'
+                      : '$label: ${rateText(count)}, ${countText(count)}',
+                  style: texts.small,
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

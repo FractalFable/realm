@@ -6,18 +6,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import 'lobby_scenes.dart';
 
-/// Draws the artwork of a card, or [fallback] while there is none to show.
-/// [alignment] is the part that shows where the place is not as high as a card.
-///
-/// The app gives one to the lobby, because this package cannot see the
-/// catalog's widgets.
-typedef LobbyArtBuilder = Widget Function(
-  BuildContext context,
-  CardDefinition card,
-  Widget fallback,
-  Alignment alignment,
-);
-
 /// A solo mode with a screen of its own.
 @immutable
 class const SoloMode({
@@ -50,7 +38,7 @@ class const PlayHero({
   required final GameWords words,
 
   /// Draws the picture of [leader].
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
 
   /// Whether the picture is above the text instead of beside it.
   required final bool isNarrow,
@@ -271,7 +259,7 @@ class const LeaderPicture({
   required final CardDefinition? leader,
 
   /// Draws the artwork.
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
 
   /// Which part of the artwork shows.
   final Alignment alignment = const Alignment(0, -0.8),

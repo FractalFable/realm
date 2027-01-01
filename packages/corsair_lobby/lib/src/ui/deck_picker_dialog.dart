@@ -13,7 +13,7 @@ Future<SavedDeckDto?> showDeckPickerDialog(
   required List<SavedDeckDto> decks,
   required CardCatalog catalog,
   String? selectedId,
-  LobbyArtBuilder? art,
+  LeaderArtBuilder? art,
 }) => showDeckChoice(
   context,
   name: 'corsair_lobby_deck',
@@ -46,7 +46,7 @@ class const SetupDeckField({
   /// Those of [decks] that the player has built.
   required final List<DeckList> ownDecks,
   required final CardCatalog catalog,
-  required final LobbyArtBuilder? art,
+  required final LeaderArtBuilder? art,
   required final ValueChanged<DeckList> onChanged,
 
   /// What to call the choice, where [label] alone does not say whose deck it is.

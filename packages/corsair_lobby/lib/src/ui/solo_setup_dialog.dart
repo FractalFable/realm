@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'deck_picker_dialog.dart';
-import 'play_card.dart';
 
 /// User choices collected by [showSoloSetupDialog].
 @immutable
@@ -239,7 +238,7 @@ Future<SoloSetupDraft?> showSoloSetupDialog(
   List<DeckList> ownDecks = const [],
   DeckList? initialOpponentDeck,
   BotDifficulty initialDifficulty = .planning,
-  LobbyArtBuilder? art,
+  LeaderArtBuilder? art,
 }) => showRealmDialog<SoloSetupDraft>(
   context: context,
   builder: (_) => _SoloSetupDialog(
@@ -264,7 +263,7 @@ class _SoloSetupDialog extends StatefulWidget {
   final List<DeckList> ownDecks;
   final DeckList? initialOpponentDeck;
   final BotDifficulty initialDifficulty;
-  final LobbyArtBuilder? art;
+  final LeaderArtBuilder? art;
 
   @override
   State<_SoloSetupDialog> createState() => _SoloSetupDialogState();

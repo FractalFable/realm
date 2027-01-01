@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_results/corsair_results.dart';
+import 'package:corsair_results/src/ui/results_look.dart';
+import 'package:corsair_results/src/ui/results_summary.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -78,6 +81,7 @@ void main() {
     Brightness brightness = .light,
     double textScale = 1,
     VoidCallback? onBack,
+    LeaderArtBuilder? art,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -94,7 +98,11 @@ void main() {
         home: RealmPage(
           child: BlocProvider.value(
             value: cubit,
-            child: ResultsScreen(catalog: catalog, onBack: onBack ?? () {}),
+            child: ResultsScreen(
+              catalog: catalog,
+              art: art,
+              onBack: onBack ?? () {},
+            ),
           ),
         ),
       ),
@@ -127,6 +135,68 @@ void main() {
       inside('opponent_${leaders[1].baseCardId}', '8 of 13 won'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('has stripes where a rate is mostly luck', (tester) async {
+    await pump(tester, several(), brightness: .dark);
+    RateBarPainter bar(String name) =>
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: find.descendant(
+                      of: key(name),
+                      matching: find.byType(RateBar),
+                    ),
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .painter!
+            as RateBarPainter;
+    final colors = tester.element(key('total')).colors;
+    expect(bar(rush).isStriped, isFalse);
+    expect(bar(rush).color, colors.leaf);
+    final other = bar(
+      'deck_${leaders[2].baseCardId}_A Deck with a Rather Long Name',
+    );
+    expect(other.isStriped, isTrue);
+    expect(other.color, colors.ember);
+    expect(find.textContaining('Striped: fewer than 10'), findsOneWidget);
+    expect(find.textContaining('nobody chose'), findsNothing);
+  });
+
+  testWidgets('says in how many matches nobody chose who goes first', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      FakeResultRepository(
+        onDevice: () => [...played(2, 1), ...played(0, 2, wentFirst: null)],
+      ),
+    );
+    expect(inside('total', '2 of 5 won'), findsOneWidget);
+    expect(inside('first', '2 of 3 won'), findsOneWidget);
+    expect(
+      find.textContaining('In 2 of these matches, nobody chose'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows the Leader of the chosen deck', (tester) async {
+    await pump(
+      tester,
+      several(),
+      art: (_, card, _, _) => Text('picture of ${card.id}'),
+    );
+    Finder summary(int leader) => find.descendant(
+      of: find.byType(ResultSummary),
+      matching: find.text('picture of ${leaders[leader].id}'),
+    );
+    expect(summary(0), findsOneWidget);
+    await tap(
+      tester,
+      'deck_${leaders[2].baseCardId}_A Deck with a Rather Long Name',
+    );
+    expect(summary(2), findsOneWidget);
   });
 
   testWidgets('narrows down to one deck and back', (tester) async {

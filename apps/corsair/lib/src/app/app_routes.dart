@@ -87,6 +87,7 @@ mixin _AppRoutes on _AppSession, _AppModes {
                       },
                       child: ResultsScreen(
                         catalog: _activeCatalog,
+                        art: leaderArtOf(_activeCatalog),
                         onBack: () => _router.go(CorsairRoutes.lobby),
                       ),
                     ),

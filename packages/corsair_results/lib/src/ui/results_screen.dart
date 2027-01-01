@@ -10,15 +10,24 @@ import '../cubit/results_cubit.dart';
 import '../cubit/results_state.dart';
 import 'results_filter.dart';
 import 'results_parts.dart';
+import 'results_summary.dart';
 
 /// Shows how often the player won with each deck, against each Leader, and with
 /// the first or second turn. Needs a [ResultsCubit] above it.
 class ResultsScreen extends StatefulWidget {
   /// Creates the screen.
-  const ResultsScreen({required this.catalog, required this.onBack, super.key});
+  const ResultsScreen({
+    required this.catalog,
+    required this.onBack,
+    this.art,
+    super.key,
+  });
 
   /// Knows the names of the Leaders.
   final CardCatalog catalog;
+
+  /// Draws the pictures of the Leaders. Without it, they are in simple shapes.
+  final LeaderArtBuilder? art;
 
   /// Leaves the screen.
   final VoidCallback onBack;
@@ -184,6 +193,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final deckSection = ResultSection(
       name: 'corsair_results_deck',
       icon: RealmIcons.cards,
+      art: widget.art,
       title: deck == null ? 'With each deck' : 'With this deck',
       hint: deck == null && decks.length > 1
           ? 'Tap a deck to see only its matches.'
@@ -194,6 +204,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ResultRow(
               name: '${played.leaderId}_${played.name}',
               title: played.name,
+              leader: widget.catalog[played.leaderId],
               subtitle: _leader(played.leaderId),
               tally: tally,
               onPressed: deck == null && decks.length > 1
@@ -216,32 +227,20 @@ class _ResultsScreenState extends State<ResultsScreen> {
       key: ValueKey(('corsair_results_opponents', deck)),
       name: 'corsair_results_opponent',
       icon: RealmIcons.crosshair,
+      art: widget.art,
       title: deck == null
           ? 'Against each ${widget.catalog.words.leader}'
           : '${deck.name} against each ${widget.catalog.words.leader}',
       rows: [
         for (final (leaderId, tally) in talliesByOpponent(shown))
-          ResultRow(name: leaderId, title: _leader(leaderId), tally: tally),
+          ResultRow(
+            name: leaderId,
+            title: _leader(leaderId),
+            leader: widget.catalog[leaderId],
+            tally: tally,
+          ),
       ],
     );
-    final figures = [
-      RateFigure(
-        name: 'corsair_results_total',
-        label: deck?.name ?? 'All decks',
-        count: total.all,
-      ),
-      RateFigure(
-        name: 'corsair_results_first',
-        label: 'Going first',
-        count: total.goingFirst,
-      ),
-      RateFigure(
-        name: 'corsair_results_second',
-        label: 'Going second',
-        count: total.goingSecond,
-      ),
-    ];
-
     return [
       if (filters.length > 1)
         Align(
@@ -260,31 +259,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
             }),
           ),
         ),
-      RealmCard(
-        padding: const .all(8),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            if (isWide)
-              Row(
-                children: [
-                  for (final figure in figures) Expanded(child: figure),
-                ],
-              )
-            else
-              Wrap(children: figures),
-            Padding(
-              padding: const .symmetric(horizontal: 12, vertical: 4),
-              child: Semantics(
-                container: true,
-                child: Text(
-                  'Gray: fewer than $fewMatches matches, so mostly luck.',
-                  style: context.texts.body,
-                ),
-              ),
-            ),
-          ],
-        ),
+      ResultSummary(
+        title: deck?.name ?? 'All decks',
+        tally: total,
+        // That of the deck that was played the most, if all count.
+        leader: switch (deck ?? decks.firstOrNull?.$1) {
+          final shown? => widget.catalog[shown.leaderId],
+          null => null,
+        },
+        art: widget.art,
+        isWide: isWide,
       ),
       if (isWide)
         Row(
