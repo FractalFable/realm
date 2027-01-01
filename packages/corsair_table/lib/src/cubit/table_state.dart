@@ -209,7 +209,10 @@ final class const TableActive({
       (mode == .online || mode == .soloBot);
 
   /// Whether the viewer can currently submit gameplay actions.
-  bool get isInteractive => isPlaying && !opponentActing && !isTurnStarting;
+  bool get isInteractive => canThink && !isTurnStarting;
+
+  /// Whether the next choice of the viewer is known, also while the turn starts.
+  bool get canThink => isPlaying && !opponentActing;
 
   /// Who has to act now, which is not always the player whose turn it is: the
   /// other one defends, and answers questions. Null after the match.

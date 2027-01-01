@@ -17,7 +17,7 @@ sealed class CoachState {
   /// `null` as long as the player shall think first.
   CoachAdvice? adviceFor(TableActive table) => switch (this) {
     CoachSays(:final advice, :final sequence, isHeldBack: false)
-        when table.isInteractive && sequence == table.projectedState.sequence =>
+        when table.canThink && sequence == table.projectedState.sequence =>
       advice,
     _ => null,
   };
@@ -239,7 +239,7 @@ class CoachCubit extends Cubit<CoachState> {
   }
 
   _Decision? _decisionAt(TableState table) {
-    if (table is! TableActive || !canCoach(table) || !table.isInteractive) {
+    if (table is! TableActive || !canCoach(table) || !table.canThink) {
       return null;
     }
     final record = _table.localReplayRecord;

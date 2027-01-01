@@ -4,6 +4,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/cubit/coach_cubit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -246,6 +247,20 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('the coach thinks while the turn starts', (tester) async {
+    await open(tester, ownTurn.$1);
+    await emit(tester, ownTurn.$2);
+    expect(table().isTurnStarting, isTrue);
+    const advice = CoachAdvice(
+      ideas: [
+        CoachIdea(action: EndMainPhaseAction(), move: 'end', chance: 0.5),
+      ],
+    );
+    final says = CoachSays(advice, table().projectedState.sequence);
+    expect(says.adviceFor(table()), advice);
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('nobody waits where animations are off', (tester) async {
     await open(tester, ownTurn.$1, isStill: true);
