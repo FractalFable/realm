@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
@@ -19,6 +19,7 @@ import 'moment_events.dart';
 import 'table_zones.dart';
 
 part 'card_reveal.dart';
+part 'piles_seen.dart';
 part 'table_drag.dart';
 part 'table_moments.dart';
 part 'trigger_reveal.dart';
@@ -79,6 +80,10 @@ class _TableEffectsState extends State<TableEffects> {
 
   /// Cards that are still on their way to where they already are.
   Set<TablePlace> _arriving = const {};
+
+  /// Cards that the table does not show yet in the pile to which they go, or
+  /// still in the one that they leave.
+  List<_PileCard> _onTheirWay = const [];
 
   /// Cards that are drawn after a shuffle wait until it has been heard.
   static const _shuffling = Duration(milliseconds: 800);
@@ -265,6 +270,7 @@ class _TableEffectsState extends State<TableEffects> {
       );
       _held = const {};
       _nextReveals.clear();
+      _onTheirWay = const [];
       _endTurnStart();
       _origins.clear();
       _lastInHand.clear();
@@ -282,7 +288,13 @@ class _TableEffectsState extends State<TableEffects> {
       _arriving = const {};
       _held = const {};
     }
-    if (!goesOnFrom(before, after)) return;
+    if (!goesOnFrom(before, after)) {
+      // Somebody looks at another place of a replay.
+      if (before.projectedState.sequence != after.projectedState.sequence) {
+        _onTheirWay = const [];
+      }
+      return;
+    }
     _endTurnStart();
     _tellUnfinished(before.projectedState);
     final effects = [
@@ -312,11 +324,17 @@ class _TableEffectsState extends State<TableEffects> {
       // A new hand is heard as a shuffle.
       if (!isNewHand && effects.any(_isDrawn)) onDraw?.call();
       // These say something that is not on the table.
+      final reveals = [...effects.whereType<CardsRevealed>()];
       _showSoon(
-        [...effects.whereType<CardsRevealed>()],
+        reveals,
         const {},
         firstDraw: .zero,
         onDraw: null,
+        piles: _pileCardsBetween(
+          before.projectedState,
+          after.projectedState,
+          reveals,
+        ),
       );
       return;
     }
@@ -361,6 +379,11 @@ class _TableEffectsState extends State<TableEffects> {
       onDraw: onDraw,
       moments: moments,
       used: usedBetween(before.projectedState, after.projectedState),
+      piles: _pileCardsBetween(
+        before.projectedState,
+        after.projectedState,
+        effects,
+      ),
     );
   }
 
@@ -395,6 +418,7 @@ class _TableEffectsState extends State<TableEffects> {
     required VoidCallback? onDraw,
     List<TableMoment> moments = const [],
     Set<String> used = const {},
+    List<_PileCard> piles = const [],
   }) {
     if (effects.isEmpty && moments.isEmpty && _turnStart == null) return;
     _isAboutToShow = true;
@@ -403,10 +427,18 @@ class _TableEffectsState extends State<TableEffects> {
       for (final effect in effects)
         if (effect case CardMoved(:final to)) to,
     };
+    _onTheirWay = [..._onTheirWay, ...piles];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _isAboutToShow = false;
-      setState(() => _start(effects, before, firstDraw, onDraw, moments, used));
+      setState(() {
+        _start(effects, before, firstDraw, onDraw, moments, used);
+        // Where nothing can be seen to move, the card is simply there.
+        _onTheirWay = [
+          for (final card in _onTheirWay)
+            if (card.shownBy != null || !piles.contains(card)) card,
+        ];
+      });
       _tellShowing();
     });
   }
@@ -549,9 +581,18 @@ class _TableEffectsState extends State<TableEffects> {
         LookScope.of(context).momentStyle(.life) == .slam &&
         moments.any((moment) => moment.moment == .life);
 
+    // Cards that were looked for go to the hand from the middle.
+    final taken = {
+      for (final CardsRevealed(:cards) in effects.whereType<CardsRevealed>())
+        if (cards.reason == .taken) cards.seat: cards.cardIds.length,
+    };
+
     for (final effect in effects) {
       if (styled.contains(effect)) continue;
       switch (effect) {
+        case CardMoved(:final seat, :final to, isDrawn: true)
+            when to == TablePlace.hand(seat) && (taken[seat] ?? 0) > 0:
+          taken[seat] = taken[seat]! - 1;
         case CardMoved(:final seat, :final from, :final to, :final style):
           final start = style == .knockedOut
               ? onBoard(seat, from)
@@ -569,6 +610,7 @@ class _TableEffectsState extends State<TableEffects> {
               : isCause(effect)
               ? delay
               : results;
+          final isHeard = effect.isDrawn && heard.add(leaves);
           final flight = _Flight(
             key: UniqueKey(),
             move: effect,
@@ -578,12 +620,16 @@ class _TableEffectsState extends State<TableEffects> {
             boards: boards,
             delay: leaves,
             isThrown: isThrown && from == TablePlace.life(seat),
-            onStart: effect.isDrawn && heard.add(leaves) ? onDraw : null,
+            onStart: (flight) {
+              _leavePiles(flight.key!);
+              if (isHeard) onDraw?.call();
+            },
             definition: widget.catalog[effect.card?.cardId ?? ''],
             words: widget.catalog.words,
             onDone: _onDone,
           );
           _running.add(flight);
+          _showsPileCards(effect, flight);
           if (isOfTurn) _startKeys.add(flight.key!);
           if (effect.isDrawn) {
             draws[seat] = leaves + const Duration(milliseconds: 90);
@@ -692,6 +738,7 @@ class _TableEffectsState extends State<TableEffects> {
                   to: _placeAfterTrigger(cards),
                   time: time,
                   delay: delay,
+                  onStart: (reveal) => _leavePiles(reveal.key!),
                   onDone: _onDone,
                 )
               : _Reveal(
@@ -715,8 +762,13 @@ class _TableEffectsState extends State<TableEffects> {
                   },
                   time: time,
                   delay: delay,
+                  onStart: (reveal) {
+                    _leavePiles(reveal.key!);
+                    if (cards.reason == .taken) onDraw?.call();
+                  },
                   onDone: _onDone,
                 );
+          _showsPileCards(effect, reveal);
           isRevealing ? _nextReveals.add(reveal) : _running.add(reveal);
         case TurnPassed(:final seat, :final another):
           final active = widget.active;
@@ -816,12 +868,14 @@ class _TableEffectsState extends State<TableEffects> {
 
   @override
   Widget build(BuildContext context) {
+    _keepPileCards();
     return Stack(
       fit: .expand,
       children: [
         _EffectScope(
           table: this,
           arriving: _held.isEmpty ? _arriving : {..._arriving, ..._held},
+          onTheirWay: _onTheirWay,
           start: _turnStart,
           startStep: switch (_turnStart) {
             null => 0,
@@ -900,6 +954,7 @@ class const ClickThrough({required final Widget child, super.key})
 class const _EffectScope({
   required final _TableEffectsState table,
   required final Set<TablePlace> arriving,
+  required final List<_PileCard> onTheirWay,
   required final _TurnStart? start,
 
   /// How far [start] has come.
@@ -912,6 +967,7 @@ class const _EffectScope({
   @override
   bool updateShouldNotify(_EffectScope oldWidget) =>
       !setEquals(arriving, oldWidget.arriving) ||
+      !listEquals(onTheirWay, oldWidget.onTheirWay) ||
       start != oldWidget.start ||
       startStep != oldWidget.startStep;
 }
@@ -1094,7 +1150,7 @@ class const _Flight({
   required final CardDefinition? definition,
   required final GameWords words,
   required final ValueChanged<Widget> onDone,
-  required final VoidCallback? onStart,
+  required final ValueChanged<Widget> onStart,
 
   /// Whether it tumbles on its way.
   final bool isThrown = false,
@@ -1137,7 +1193,7 @@ class const _Flight({
     final danger = context.colors.danger;
     return _Once(
       delay: delay,
-      onStart: onStart,
+      onStart: () => onStart(this),
       duration: switch (move.style) {
         .plain => isThrown ? const Duration(milliseconds: 640) : plainTime,
         .shown => shownTime,

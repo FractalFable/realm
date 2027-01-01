@@ -160,7 +160,7 @@ class const _WatchEdge({
               EffectAnchor(
                 place: .hand(board.seat),
                 child: HandFan(
-                  count: board.handCount,
+                  count: pilesSeen(context, board).hand,
                   isMine: !isTop,
                   isLarge: true,
                 ),
@@ -222,7 +222,7 @@ class const _WatchEdge({
         EffectAnchor(
           place: .hand(board.seat),
           child: HandCount(
-            count: board.handCount,
+            count: pilesSeen(context, board).hand,
             isMine: !isTop,
             isLarge: false,
           ),

@@ -432,7 +432,7 @@ class const TableEdges({
             EffectAnchor(
               place: .hand(board.seat),
               child: HandFan(
-                count: board.handCount,
+                count: pilesSeen(context, board).hand,
                 isMine: isBottom,
                 isSmall: _isTight,
               ),

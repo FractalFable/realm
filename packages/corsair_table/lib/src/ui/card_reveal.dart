@@ -31,6 +31,7 @@ class const _Reveal({
   required final Rect? to,
   required final Duration time,
   required final Duration delay,
+  required final ValueChanged<Widget> onStart,
   required final ValueChanged<Widget> onDone,
   super.key,
 }) extends _ToRead {
@@ -90,6 +91,7 @@ class const _Reveal({
       duration: time,
       isToRead: true,
       leaves: leaves,
+      onStart: () => onStart(this),
       onDone: () => onDone(this),
       builder: (context, t) {
         final up = isStill

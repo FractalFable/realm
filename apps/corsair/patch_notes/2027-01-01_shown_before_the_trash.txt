@@ -1,0 +1,1 @@
+Fixed: Cards that an effect puts from a deck into the trash are shown first, and lie in the trash only after that. Decks, Life, and hidden hands also change only when you see a card leave or arrive.
