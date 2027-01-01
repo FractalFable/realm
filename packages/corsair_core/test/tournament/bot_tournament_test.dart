@@ -7,16 +7,20 @@ void main() {
   final catalog = buildDefaultCorsairCatalog();
   final deck = buildStarterDeck(.red);
 
-  BotTournament start({int players = 8, int? bracketSize, int seed = 7}) =>
-      BotTournamentRules.start(
-        catalog,
-        deck: deck,
-        playerName: 'Me',
-        players: players,
-        difficulty: .novice,
-        seed: seed,
-        bracketSize: bracketSize,
-      );
+  BotTournament start({
+    int players = 8,
+    int? bracketSize,
+    int seed = 7,
+    String name = 'Me',
+  }) => BotTournamentRules.start(
+    catalog,
+    deck: deck,
+    playerName: name,
+    players: players,
+    difficulty: .novice,
+    seed: seed,
+    bracketSize: bracketSize,
+  );
 
   /// Lets the lower number win each game of the bots that can be played.
   BotTournament playBots(BotTournament run) {
@@ -53,6 +57,23 @@ void main() {
         for (final bot in bots) bot.deck.name,
       }, hasLength(players - 1 < decks ? players - 1 : decks));
     }
+  });
+
+  test('no bot has the name of the person', () {
+    final run = start(players: 32, name: ' leon ');
+    final names = {
+      for (final entrant in run.entrants) entrant.name.trim().toLowerCase(),
+    };
+    expect(names, hasLength(32));
+  });
+
+  test('a winner who is not in the game changes nothing', () {
+    final run = start();
+    final id = BotTournamentRules.myGame(run)!.id;
+    expect(
+      identical(BotTournamentRules.finish(run, id, winner: 99), run),
+      isTrue,
+    );
   });
 
   test('every seat has a game, and each result counts once', () {

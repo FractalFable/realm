@@ -140,7 +140,11 @@ abstract final class BotTournamentRules {
   }) {
     final random = Random(seed);
     final decks = decksIn(catalog)..shuffle(random);
-    final names = [..._names]..shuffle(random);
+    final mine = playerName.trim().toLowerCase();
+    final names = [
+      for (final name in _names)
+        if (name.toLowerCase() != mine) name,
+    ]..shuffle(random);
     return _goOn(
       BotTournament(
         seed: seed,
@@ -217,7 +221,8 @@ abstract final class BotTournamentRules {
     required int? winner,
   }) {
     final game = _open(run).where((game) => game.id == id).firstOrNull;
-    if (game == null) {
+    if (game == null ||
+        winner != null && winner != game.p1 && winner != game.p2) {
       return run;
     }
     var tournament = run.tournament;

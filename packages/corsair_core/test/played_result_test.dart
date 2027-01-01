@@ -65,6 +65,17 @@ void main() {
       expect(PlayedResult.of(log(winner: .p2))!.won, isFalse);
     });
 
+    test(
+      'counts a game of a tournament against bots as one against the bot',
+      () {
+        final played = PlayedResult.of(
+          log(mode: PlayedResult.botTournamentMode),
+        )!;
+        expect(played.mode, PlayedResult.soloMode);
+        expect(played.isAgainstBot, isTrue);
+      },
+    );
+
     test('knows who went first, whoever chose', () {
       for (final (chooser, goFirst, wentFirst) in const [
         (PlayerSeat.p1, true, true),
