@@ -109,7 +109,7 @@ void main() {
   test('splats lie below every card, and words above', () {
     // Each thing that is drawn: a splat, a card, or words.
     for (final moment in CardMoment.values) {
-      // The cut of a knockout and the panel of an Event are on top on purpose.
+      // The panel of an Event is on top on purpose.
       for (final (style, isOut) in [
         (MomentStyle.slam, false),
         (MomentStyle.slam, true),
@@ -121,7 +121,7 @@ void main() {
         if (moment == .event && style == .comic) continue;
         // Whoever is knocked out always goes somewhere.
         if (moment == .knockOut && !isOut) continue;
-        var (splats, words, cuts) = (0, 0, 0);
+        var (splats, words) = (0, 0);
         final end = scene(moment, style).duration.inMilliseconds;
         for (var time = 0; time <= end; time += 10) {
           final canvas = TestRecordingCanvas();
@@ -155,36 +155,34 @@ void main() {
             time: time.toDouble(),
             scale: 1,
           ).paint(canvas, const Size(600, 340));
+          // The path whose line of ink was drawn last.
+          Object? outlined;
           for (final RecordedInvocation(:invocation) in canvas.invocations) {
+            final values = invocation.positionalArguments;
             switch (invocation.memberName) {
               case #drawColor:
                 order.add('card');
               case #drawParagraph:
                 order.add('words');
+              // The sheet over the boards, below its lines.
+              case #drawRect:
+                order.add('splat');
               // The light of a power is large, that of what flies is small.
               case #drawCircle
-                  when (invocation.positionalArguments[1] as double) > 60 &&
-                      (invocation.positionalArguments[2] as Paint).shader !=
-                          null:
+                  when (values[1] as double) > 60 &&
+                      (values[2] as Paint).shader != null:
                 order.add('splat');
+              case #drawPath when (values[1] as Paint).style == .stroke:
+                outlined = values[0];
+              // Each splat is a shape with a line of ink around it. So is what
+              // flies in the style of a power, which may be above a card.
               case #drawPath
-                  when style != .power &&
-                      style != .quiet &&
-                      (invocation.positionalArguments[1] as Paint).style ==
-                          .fill:
-                final path = invocation.positionalArguments[0] as Path;
-                // The cut goes through the card. Nothing else is as flat: a
-                // splat is as high as it is wide.
-                final isCut =
-                    moment == .knockOut &&
-                    style == .comic &&
-                    path.getBounds().height < 20;
-                order.add(isCut ? 'cut' : 'splat');
+                  when style != .power && identical(values[0], outlined):
+                order.add('splat');
             }
           }
           final reason = '$moment $style $isOut at $time ms: $order';
           final firstCard = order.indexOf('card');
-          if (order.contains('cut')) cuts++;
           if (order.contains('splat') && firstCard >= 0) {
             splats++;
             expect(
@@ -202,8 +200,6 @@ void main() {
             );
           }
         }
-        final isCutIn = moment == .knockOut && style == .comic;
-        expect(cuts, isCutIn ? isPositive : 0, reason: '$moment $style');
         if (style == .power && moment != .knockOut) {
           expect(splats, isPositive, reason: '$moment');
         }
