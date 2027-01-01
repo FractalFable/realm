@@ -9,9 +9,8 @@ and the Dart engine says what is right.
 
 It has only what that training needs. The log of a match, the bot that looks
 ahead, and the engine as a library for an app, a server or a browser were here
-until January 2027 and compared the same as Dart too. They are in Git before
-"refactor(corsair): the Rust engine keeps only what the training uses", if the
-game should ever run on Rust.
+until January 2027 and compared the same as Dart too. If the game should ever
+run on Rust, they are in Git, last in commit `c3861f3e`.
 
 ## Who changes what
 
