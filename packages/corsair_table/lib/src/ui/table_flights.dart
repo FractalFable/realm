@@ -17,12 +17,22 @@ class const _Flight({
   required final ValueChanged<Widget> onDone,
   required final ValueChanged<Widget> onStart,
 
+  /// Where [to] is at the moment, if it moves while the card flies.
+  final ValueGetter<Rect?>? toNow,
+
   /// Whether it tumbles on its way.
   final bool isThrown = false,
   super.key,
 }) extends StatelessWidget {
   static const shownTime = shownCardTime;
   static const plainTime = Duration(milliseconds: 340);
+
+  /// How long it flies.
+  Duration get duration => switch (move.style) {
+    .plain => isThrown ? const Duration(milliseconds: 640) : plainTime,
+    .shown => shownTime,
+    .knockedOut => const Duration(milliseconds: 520),
+  };
 
   /// The width of a card that is as large as it can be in [place].
   static double _widthIn(Rect place) =>
@@ -59,13 +69,10 @@ class const _Flight({
     return _Once(
       delay: delay,
       onStart: () => onStart(this),
-      duration: switch (move.style) {
-        .plain => isThrown ? const Duration(milliseconds: 640) : plainTime,
-        .shown => shownTime,
-        .knockedOut => const Duration(milliseconds: 520),
-      },
+      duration: duration,
       onDone: () => onDone(this),
       builder: (context, t) {
+        final to = toNow?.call() ?? this.to;
         final double width;
         final Offset center;
         var opacity = 1.0;
