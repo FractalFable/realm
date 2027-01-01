@@ -961,7 +961,7 @@ class _TableEffectsState extends State<TableEffects> {
         _EffectScope(
           table: this,
           arriving: _held.isEmpty ? _arriving : {..._arriving, ..._held},
-          landing: _landing,
+          withoutRoom: _arriving.difference(_landing),
           onTheirWay: _onTheirWay,
           oldNumbers: _oldNumbers,
           start: _turnStart,
@@ -1042,7 +1042,9 @@ class const ClickThrough({required final Widget child, super.key})
 class const _EffectScope({
   required final _TableEffectsState table,
   required final Set<TablePlace> arriving,
-  required final Set<TablePlace> landing,
+
+  /// Those of [arriving] for which their hand has no room yet.
+  required final Set<TablePlace> withoutRoom,
   required final List<_PileCard> onTheirWay,
   required final List<_OldNumbers> oldNumbers,
   required final _TurnStart? start,
@@ -1057,7 +1059,7 @@ class const _EffectScope({
   @override
   bool updateShouldNotify(_EffectScope oldWidget) =>
       !setEquals(arriving, oldWidget.arriving) ||
-      !setEquals(landing, oldWidget.landing) ||
+      !setEquals(withoutRoom, oldWidget.withoutRoom) ||
       !listEquals(onTheirWay, oldWidget.onTheirWay) ||
       !listEquals(oldNumbers, oldWidget.oldNumbers) ||
       start != oldWidget.start ||
@@ -1071,9 +1073,7 @@ Set<String> comingToHand(BuildContext context, Iterable<String> ids) {
   return {
     if (scope != null)
       for (final id in ids)
-        if (scope.arriving.contains(TablePlace.card(id)) &&
-            !scope.landing.contains(TablePlace.card(id)))
-          id,
+        if (scope.withoutRoom.contains(TablePlace.card(id))) id,
   };
 }
 

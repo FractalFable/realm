@@ -84,6 +84,7 @@ void main() {
     ViewerRole viewer, {
     double width = 1280,
     bool isStill = false,
+    ValueChanged<String>? onSlide,
   }) async {
     await tester.binding.setSurfaceSize(Size(width, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -135,7 +136,7 @@ void main() {
                     front: null,
                     isCarrying: false,
                     staysOpen: false,
-                    onSlide: (_) {},
+                    onSlide: onSlide ?? (_) {},
                     cardBuilder: (id) => anchor(.card(id)),
                   ),
                 ),
@@ -320,6 +321,97 @@ void main() {
     expect(leftsOf(tester, other.p1.hand), sideBySide(other.p1.hand.length));
   });
 
+  testWidgets('the table turns while a card is on its way', (tester) async {
+    await show(tester, start, .p1);
+    await tester.pumpAndSettle();
+    final after = drawn(start, .p1, 2);
+    await show(tester, after, .p1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    for (final (viewer, seat) in const [
+      (ViewerRole.p2, PlayerSeat.p2),
+      (ViewerRole.p1, PlayerSeat.p1),
+    ]) {
+      await show(tester, after, viewer);
+      await tester.pump();
+      final hand = after.boardOf(seat).hand;
+      expect(leftsOf(tester, hand), sideBySide(hand.length));
+      for (final card in hand) {
+        expect(opacityOf(tester, card.instanceId), 1);
+      }
+      await tester.pumpAndSettle();
+      expect(leftsOf(tester, hand), sideBySide(hand.length));
+    }
+  });
+
+  testWidgets('a finger slides over the cards that are there', (tester) async {
+    final full = drawn(start, .p1, 10);
+    final slid = <String>[];
+    await show(tester, full, .p1, width: 280, onSlide: slid.add);
+    await tester.pumpAndSettle();
+    final after = drawn(full, .p1, 1);
+    await show(tester, after, .p1, width: 280, onSlide: slid.add);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final row = tester.getRect(find.byType(HandRow));
+    final finger = await tester.startGesture(row.center);
+    await finger.moveBy(const Offset(30, 0));
+    await finger.moveTo(row.centerRight - const Offset(1, 0));
+    // The last one is not there yet.
+    expect(slid.last, full.p1.hand.last.instanceId);
+    // It lands below the finger, which finds it then.
+    await tester.pumpAndSettle();
+    await finger.moveBy(const Offset(-1, 0));
+    expect(slid.last, after.p1.hand.last.instanceId);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a place that gets another parent is still found', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    final place = TablePlace.card('moved');
+    Widget table({required bool isLeft}) {
+      final anchor = EffectAnchor(
+        key: key,
+        place: place,
+        child: const SizedBox(width: 40, height: 56),
+      );
+      return RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(
+          name: 'Example Venue',
+          primaryColorArgb: 0xFF6B2D5C,
+        ),
+        home: TableEffects(
+          active: TableActive(
+            mode: .online,
+            p1Handle: 'Ana',
+            p2Handle: 'Ben',
+            projectedState: projectGameState(start, .p1),
+          ),
+          catalog: momentCatalog,
+          child: Row(
+            children: [
+              SizedBox(width: 200, child: isLeft ? anchor : null),
+              SizedBox(width: 200, child: isLeft ? null : anchor),
+            ],
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(table(isLeft: true));
+    expect(pageRectOf(key.currentContext!, place)!.left, lessThan(200));
+    await tester.pumpWidget(table(isLeft: false));
+    expect(
+      pageRectOf(key.currentContext!, place)!.left,
+      greaterThanOrEqualTo(200),
+    );
+  });
+
   testWidgets('without animations the room is there at once', (tester) async {
     await show(tester, start, .p1, isStill: true);
     await tester.pumpAndSettle();
@@ -337,7 +429,8 @@ void main() {
     await show(tester, full, .p1, width: 280);
     await tester.pumpAndSettle();
     final last = full.p1.hand.last.instanceId;
-    await show(tester, drawn(full, .p1, 1), .p1, width: 280);
+    final after = drawn(full, .p1, 1);
+    await show(tester, after, .p1, width: 280);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final target = tester.renderObject(
@@ -353,6 +446,24 @@ void main() {
       expect(
         tester.hitTestOnBinding(at).path.map((entry) => entry.target),
         contains(target),
+      );
+    }
+    // Nothing covers the new one once it is there.
+    await tester.pumpAndSettle();
+    final landed = after.p1.hand.last.instanceId;
+    final own = tester.renderObject(
+      find
+          .descendant(of: placeOf(landed), matching: find.byType(MouseRegion))
+          .first,
+    );
+    final place = tester.getRect(placeOf(landed));
+    for (final at in [
+      place.centerLeft + const Offset(1, 0),
+      place.centerRight - const Offset(1, 0),
+    ]) {
+      expect(
+        tester.hitTestOnBinding(at).path.map((entry) => entry.target),
+        contains(own),
       );
     }
   });
