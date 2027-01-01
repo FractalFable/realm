@@ -9,6 +9,7 @@ Scoped rules for creating or modifying shared Flutter UI primitives and white-la
    - The calligraphy (`RealmTexts.hand`) is for titles of 20 pixels and more. `ForestScene` and `SleepingDragon` are for pages with little on them, never behind work.
    - The fonts are cut down to Latin letters, renamed because of their license, and their digits are all as wide.
    - **What scrolls is painted once**: browsers draw all of a page again in each frame, and iPhones only have WebGL 1 there, which makes a new picture of each bent or crossed shape every time. `RealmCard` has a `RepaintBoundary`; a box of your own on a page that scrolls needs one too. Drawings that stand still go into a `StillPicture`. `SmoothTouchBinding.ensureInitialized()`, first in `main` (Corsair does), lets pages follow a finger evenly on an iPhone.
+   - **Scroll bars**: `RealmApp` gives everything that scrolls one in `splash` (`RealmScrollBehavior`), so never build a bar of your own.
 3. **Required Deliverables per Widget**:
    - A place in [`apps/realm_gallery`](../../apps/realm_gallery), whose test checks contrast, tap targets, labels, and large text for five brands in light and dark, and in both finishes.
    - A test in `test/` for what it does: tap, keyboard, what screen readers hear, and what is off.
