@@ -434,6 +434,24 @@ void main() {
     MatchRecord begun(String id, int at) =>
         MatchRecord.fromJson({...log.toJson(), 'id': id, 'startedAt': at});
 
+    test('takes newer ones from another device in place of older ones', () {
+      MatchRecord at(int time) => begun('$time-m', time);
+      final store = MatchLogStore(storage, maxLogs: 3);
+      [20, 30, 50].map(at).forEach(store.save);
+      final results = store.results();
+      expect(store.take(at(10)), isFalse);
+      expect(store.ids, ['20-m', '30-m', '50-m']);
+      expect(store.take(at(40)), isTrue);
+      expect(store.take(at(40)), isTrue);
+      expect(store.ids, ['30-m', '40-m', '50-m']);
+      expect(store.load('20-m'), isNull);
+      expect(store.load('40-m')!.startedAt, 40);
+      expect(store.results(), hasLength(results.length));
+      storage.isFull = true;
+      expect(store.take(at(60)), isFalse);
+      expect(store.load('60-m'), isNull);
+    });
+
     test('gets logs from elsewhere, and lets none go for them', () {
       final store = MatchLogStore(storage, maxLogs: 4)
         ..save(begun('b', 2))

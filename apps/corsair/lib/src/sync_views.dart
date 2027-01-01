@@ -61,8 +61,8 @@ class const AccountProgressTile({
       ),
       SyncDone() => (
         'Saved in your account',
-        'Voyage, arena, tournaments against bots, the Learning Path, results, '
-            'and unfinished matches are on all of your devices.',
+        'What you reach, your matches, your look, and your pictures are on all '
+            'of your devices.',
         RealmIcons.check,
       ),
       SyncWaiting() => (

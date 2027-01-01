@@ -28,8 +28,9 @@
 
 Whatever a player would miss on another device carries over through the account. Decks, card lists, and online play have endpoints of their own. `corsair_sync` does the rest with texts that the server does not look into (`/api/v1/saves`, see [Server](server.md)).
 
-- **What**: `corsairSyncParts` (`apps/corsair/lib/src/sync_parts.dart`) has a `SyncPart` for each thing. What is new in `AppStorage` needs one there and one in `corsairBackupParts`; the tests fail without. How loud it is, the window, and own songs belong to the device.
+- **What**: `corsairSyncParts` (`apps/corsair/lib/src/sync_parts.dart`) has a `SyncPart` for each thing. What is new in `AppStorage` needs one there and one in `corsairBackupParts`; the tests fail without. How loud it is, the window, and own songs belong to the device. Things that come and go, each with a name of its own, are in a `SyncShelf` (`sync_shelves.dart`): the logs of past matches, of which the account keeps 100 and a device the last 60, and own pictures.
 - **When**: `_AppSync` (`app/app_sync.dart`) compares both sides after a sign-in, when the app comes back to the front, when a page with progress opens, when a table closes, and 2 seconds after a change on the device (`WatchedAppStorage`). During a match only what `isLive` goes to the account, every 10 seconds, and nothing comes from it.
 - **Both have changed**: what was reached is joined (`SyncPart.join`). Of one run, the one that is further stays. Of two different ones, as when each device had a voyage before they met, the one on this device goes on, and the other one waits among `KeptRuns.others`. `WaitingRuns` shows it above the page, to switch to it or to delete it.
+- **Somebody else signs in**: they get nothing of the player before, apart from the look and the pictures, which stay with the device (`belongsToDevice`).
 - **Signing out** gives the account everything first, for at most 5 seconds. What does not get there waits on the device for the same player (`sync.left.<account>`).
 - **Settings** says whether the account has everything (`AccountProgressTile`).

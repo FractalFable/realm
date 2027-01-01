@@ -50,6 +50,7 @@ import 'routes.dart';
 import 'settings_page.dart';
 import 'shared_match.dart';
 import 'sync_parts.dart';
+import 'sync_shelves.dart';
 import 'sync_views.dart';
 import 'table_page.dart';
 import 'tabs.dart';
