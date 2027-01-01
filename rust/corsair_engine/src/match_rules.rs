@@ -333,21 +333,6 @@ impl GameState {
             }
     }
 
-    pub fn is_blocker(&self, card: &Card, catalog: &Catalog) -> bool {
-        if catalog.card(card.card).ctype != CardType::Character || !self.can_block(card, catalog) {
-            return false;
-        }
-        let Some(battle) = &self.battle else { return true };
-        // Too late for this attack, but not for the next one.
-        if battle.step != BattleStep::Attack && battle.step != BattleStep::Block
-            || self.find_in_play(card.id).map(|(seat, _)| seat) != Some(battle.defender_seat)
-        {
-            return true;
-        }
-        let attacker = self.find_in_play(battle.attacker).map(|(_, card)| card);
-        card.id != battle.target && !attacker.is_some_and(|attacker| self.has_keyword(attacker, CardKeyword::Evasive, catalog))
-    }
-
     /// Whether `effect` of `controller` does nothing to `card`.
     pub fn resists(&self, owner: Seat, card: &Card, effect: &Step, controller: Seat, catalog: &Catalog, source: Iid) -> bool {
         let has = |keyword| self.has_keyword(card, keyword, catalog);
@@ -360,19 +345,6 @@ impl GameState {
             Step::BounceToHand(_) | Step::BottomDeck(_) | Step::MoveCards(_) => owner != controller && has(CardKeyword::EffectProof),
             _ => false,
         }
-    }
-
-    /// The keywords that `card` has got, in the order in which it got them.
-    pub fn granted_keywords(&self, card: &Card, catalog: &Catalog) -> Vec<CardKeyword> {
-        let mut all = Vec::new();
-        let continuous = self.continuous(catalog);
-        let given = self.keyword_modifiers.iter().filter(|m| m.target == card.id && m.against.is_none()).map(|m| m.keyword);
-        for keyword in given.chain(continuous.keywords_of(card.id).iter().copied()) {
-            if !all.contains(&keyword) {
-                all.push(keyword);
-            }
-        }
-        all
     }
 
     pub fn effective_power(&self, owner: Seat, card: &Card, catalog: &Catalog) -> i64 {

@@ -50,13 +50,6 @@ impl AbilityTrigger {
         use AbilityTrigger::*;
         matches!(self, InsteadOfKo | InsteadOfLeaving | InsteadOfRest | InsteadOfDamage)
     }
-    pub fn needs_watch(self) -> bool {
-        use AbilityTrigger::*;
-        matches!(
-            self,
-            OnBattle | OnBattleEnd | OnCharacterKo | OnCharacterLeft | OnCharacterPlayed | OnEventPlayed | OnLifeLost | OnBlockerUsed | OnLifeTriggerUsed
-        )
-    }
     pub fn counts(self) -> bool {
         use AbilityTrigger::*;
         matches!(self, OnEnergyReturned | OnHandTrashed | OnDraw)

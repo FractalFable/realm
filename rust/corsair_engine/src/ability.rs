@@ -516,9 +516,3 @@ pub fn as_from_hand(steps: &[Step]) -> Vec<Step> {
     steps.iter().map(|step| rewritten(step, &change, None)).collect()
 }
 
-/// The steps of a `withTarget` with its filter in place of `chosen`.
-pub fn unfolded(target: &TargetFilter, effects: &[Step]) -> Vec<Step> {
-    let filter = target.to_json();
-    let change = |json: Obj| if is_true(&json, "chosen") { obj(&filter).clone() } else { json };
-    effects.iter().map(|step| rewritten(step, &change, Some(chooses_again))).collect()
-}

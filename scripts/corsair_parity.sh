@@ -73,7 +73,7 @@ fi
 whole="$(grep -E '^matches the same to the end: ' "$report" || true)"
 [[ "$whole" =~ :\ ([0-9]+)\ of\ ([0-9]+)$ ]] || differs "The replay did not finish."
 if [[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" || "${BASH_REMATCH[2]}" == 0 ]]; then
-  differs "${BASH_REMATCH[1]} of ${BASH_REMATCH[2]} matches are the same in Rust. Nobody has to fix this in a PR: the Rust engine is not in use and catches up on its own."
+  differs "${BASH_REMATCH[1]} of ${BASH_REMATCH[2]} matches are the same in Rust. Nobody has to fix this in a PR: only the training of bots uses the Rust engine, and it catches up on its own."
 fi
 grep -qE '^abilities read and written back: [0-9]+, different: 0$' "$report" \
   || differs "Rust reads some abilities of the cards differently."

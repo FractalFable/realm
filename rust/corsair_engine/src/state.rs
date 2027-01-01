@@ -618,22 +618,6 @@ pub struct TurnMemory {
     pub cost: i64,
 }
 
-#[derive(Clone, PartialEq, Debug)]
-pub struct LogEntry {
-    pub sequence: i64,
-    pub turn_number: i64,
-    pub actor: Option<Seat>,
-    pub kind_of: String,
-    pub message: String,
-    pub kind: Option<String>,
-    pub source: Option<Iid>,
-    pub targets: Vec<Iid>,
-    pub ability_id: Option<Text>,
-    pub hidden: Option<String>,
-    pub hidden_for: Option<Seat>,
-    pub revealed_card_ids: Vec<Text>,
-}
-
 /// All zones of one player.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Board {
@@ -721,13 +705,11 @@ pub struct GameState {
     // copy that is only read costs nothing.
     is: Rc<Match>,
     continuous: std::cell::OnceCell<Rc<crate::match_rules::Continuous>>,
-    /// The match as the log last saw it, while a log is written.
-    pub(crate) mark: Option<Rc<crate::engine::LogMark>>,
 }
 
 impl GameState {
     pub fn new(is: Match) -> GameState {
-        GameState { is: Rc::new(is), continuous: std::cell::OnceCell::new(), mark: None }
+        GameState { is: Rc::new(is), continuous: std::cell::OnceCell::new() }
     }
 
     /// What continuous abilities change, worked out once for each state.
@@ -757,9 +739,9 @@ impl std::ops::DerefMut for GameState {
 
 impl GameState {
     /// For a change of what continuous abilities cannot see: the prompt, the
-    /// waiting triggers, the point of the turn, the counters, the log. What
-    /// was worked out stays. `replay` works it out again each time and stops
-    /// if this was ever used for something else.
+    /// waiting triggers, the point of the turn, the counters. What was worked
+    /// out stays. `replay` works it out again each time and stops if this was
+    /// ever used for something else.
     #[inline]
     pub(crate) fn unseen(&mut self) -> &mut Match {
         Rc::make_mut(&mut self.is)
@@ -803,7 +785,6 @@ pub struct Match {
     pub sequence: i64,
     pub winner: Option<Seat>,
     pub end_reason: Option<EndReason>,
-    pub log: Shared<LogEntry>,
 }
 
 fn point_json(point: &Option<PhasePoint>) -> J {
@@ -832,16 +813,8 @@ impl GameState {
         self.phase == TurnPhase::GameOver
     }
 
-    /// The player whose move the match waits for.
-    pub fn waits_for(&self) -> Option<Seat> {
-        if self.is_game_over() {
-            return None;
-        }
-        Some(self.prompt.as_ref().map(Prompt::player).or(self.battle.as_ref().map(|battle| battle.defender_seat)).unwrap_or(self.active_player))
-    }
-
     /// What `dumpState` of `tool/record_matches.dart` writes.
-    pub fn dump(&self, catalog: &Catalog, writes_log: bool) -> J {
+    pub fn dump(&self, catalog: &Catalog) -> J {
         let mut json = Obj::new();
         macro_rules! put {
             ($key:literal, $value:expr) => {
@@ -876,7 +849,7 @@ impl GameState {
                 }
                 json.insert("point".into(), point_json(&battle.point));
                 json.insert("metTargets".into(), ids_json(&battle.met_targets));
-                json.insert("beforeDamage".into(), battle.before_damage.as_ref().map_or(J::Null, |before| before.dump(catalog, writes_log)));
+                json.insert("beforeDamage".into(), battle.before_damage.as_ref().map_or(J::Null, |before| before.dump(catalog)));
                 json.insert("isOver".into(), battle.is_over.into());
                 json.insert("atEnd".into(), triggers_json(&battle.at_end, catalog));
                 J::Object(json)
@@ -933,46 +906,6 @@ impl GameState {
         put!("sequence", self.sequence);
         put!("winner", seat_json(self.winner));
         put!("endReason", self.end_reason.map_or(J::Null, |reason| reason.name().into()));
-        if writes_log {
-            put!(
-                "log",
-                self.log
-                    .iter()
-                    .map(|entry| {
-                        let mut json = Obj::new();
-                        json.insert("sequence".into(), entry.sequence.into());
-                        json.insert("turnNumber".into(), entry.turn_number.into());
-                        if let Some(actor) = entry.actor {
-                            json.insert("actor".into(), actor.name().into());
-                        }
-                        json.insert("type".into(), entry.kind_of.clone().into());
-                        json.insert("message".into(), entry.message.clone().into());
-                        if let Some(kind) = &entry.kind {
-                            json.insert("kind".into(), kind.clone().into());
-                        }
-                        if let Some(source) = entry.source {
-                            json.insert("sourceInstanceId".into(), source.text().into());
-                        }
-                        if !entry.targets.is_empty() {
-                            json.insert("targetInstanceIds".into(), ids_json(&entry.targets));
-                        }
-                        if let Some(id) = &entry.ability_id {
-                            json.insert("abilityId".into(), id.to_string().into());
-                        }
-                        if let Some(hidden) = &entry.hidden {
-                            json.insert("hidden".into(), hidden.clone().into());
-                        }
-                        if let Some(seat) = entry.hidden_for {
-                            json.insert("hiddenFor".into(), seat.name().into());
-                        }
-                        if !entry.revealed_card_ids.is_empty() {
-                            json.insert("revealedCardIds".into(), entry.revealed_card_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().into());
-                        }
-                        J::Object(json)
-                    })
-                    .collect::<Vec<_>>()
-            );
-        }
         J::Object(json)
     }
 }

@@ -21,7 +21,6 @@ mod costs;
 mod effects;
 mod energy;
 mod life;
-mod log;
 mod main_phase;
 mod prompts;
 mod targets;
@@ -30,8 +29,6 @@ mod turn;
 mod zones;
 
 use effects::draw;
-pub use log::LogMark;
-use log::{up, Entry};
 use life::{face_down, from_own_life, turnable};
 use prompts::arrangements;
 use targets::{starts_to_move, target_combinations};
@@ -151,13 +148,11 @@ pub struct SeatTerms {
 
 pub struct Engine<'a> {
     pub catalog: &'a Catalog,
-    /// Whether the log of a match grows.
-    pub writes_log: bool,
 }
 
 impl<'a> Engine<'a> {
-    pub fn new(catalog: &'a Catalog, writes_log: bool) -> Engine<'a> {
-        Engine { catalog, writes_log }
+    pub fn new(catalog: &'a Catalog) -> Engine<'a> {
+        Engine { catalog }
     }
 
     /// Starts a match as Dart's `createMatch` does: only with decks that may
@@ -255,23 +250,9 @@ impl<'a> Engine<'a> {
             sequence: 0,
             winner: None,
             end_reason: None,
-            log: Shared::from(vec![LogEntry {
-                sequence: 0,
-                turn_number: 0,
-                actor: Some(decider),
-                kind_of: "matchStarted".into(),
-                message: format!("{} won the roll and may choose who goes first.", decider.name().to_uppercase()),
-                kind: Some("matchLifecycle".into()),
-                source: None,
-                targets: Vec::new(),
-                ability_id: None,
-                hidden: None,
-                hidden_for: None,
-                revealed_card_ids: Vec::new(),
-            }]),
         });
         if !rules.chooses_turn_order {
-            return Ok(self.logged(state, |next| self.advance(self.start_with(next, decider))));
+            return Ok(self.advance(self.start_with(state, decider)));
         }
         Ok(state)
     }
@@ -280,7 +261,7 @@ impl<'a> Engine<'a> {
         &self.catalog.rules
     }
 
-    fn finish_match(&self, mut state: GameState, winner: Seat, reason: EndReason, actor: Seat, message: String) -> GameState {
+    fn finish_match(&self, mut state: GameState, winner: Seat, reason: EndReason) -> GameState {
         state.unseen().phase = TurnPhase::GameOver;
         state.battle = None;
         state.unseen().prompt = None;
@@ -288,16 +269,12 @@ impl<'a> Engine<'a> {
         state.unseen().pending_removals.clear();
         state.unseen().winner = Some(winner);
         state.unseen().end_reason = Some(reason);
-        self.log(state, |_| Entry::new(actor, "matchEnded", "matchLifecycle", message))
+        state
     }
 
     /// What `action` of `actor` makes of `state`, or why it is refused.
     pub fn apply_action(&self, state: &GameState, actor: Seat, action: &Action) -> EngineResult {
-        if !self.writes_log {
-            return self.apply(state, actor, action).map(|next| self.advance(next));
-        }
-        let marked = self.begin_log(state.clone());
-        self.apply(&marked, actor, action).map(|next| self.finish_log(self.advance(next)))
+        self.apply(state, actor, action).map(|next| self.advance(next))
     }
 
     fn apply(&self, state: &GameState, actor: Seat, action: &Action) -> EngineResult {
@@ -308,7 +285,7 @@ impl<'a> Engine<'a> {
         if matches!(action, Action::Concede) {
             let mut next = state.clone();
             next.unseen().sequence += 1;
-            return Ok(self.finish_match(next, actor.opponent(), EndReason::Concede, actor, format!("{} conceded.", up(actor))));
+            return Ok(self.finish_match(next, actor.opponent(), EndReason::Concede));
         }
         if state.prompt.is_some() {
             return self.apply_prompt_action(state, actor, action);

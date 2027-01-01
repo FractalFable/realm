@@ -211,12 +211,6 @@ impl NetworkLayout {
     pub fn card_row(&self, zone: CardZone, card: usize) -> usize {
         (zone as usize * self.cards + card) * self.first
     }
-    pub fn move_row(&self, feature: usize) -> usize {
-        self.move_at() + feature * (self.second + 1)
-    }
-    pub fn mix_row(&self, feature: usize) -> usize {
-        self.mix_at() + feature * self.second
-    }
     /// Which row a move has because it is about the card at `card`.
     pub fn move_card(role: CardRole, card: usize) -> usize {
         MoveFeature::COUNT + card * CardRole::COUNT + role as usize
