@@ -2,9 +2,11 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
+import 'package:realm_ui/realm_ui.dart';
 
 import '../look/player_look.dart';
 import '../look/player_looks.dart';
+import 'ink_mats.dart';
 
 /// Fills its room with [design], as a [kind].
 class const DesignPaint({
@@ -26,8 +28,17 @@ class const DesignPaint({
     );
     switch (design) {
       case DrawnDesign(:final pattern, :final color):
+        final paint = CustomPaint(
+          painter: _DesignPainter(pattern, color, kind),
+        );
+        // A browser draws the whole table again for each frame of what moves.
         return RepaintBoundary(
-          child: CustomPaint(painter: _DesignPainter(pattern, color, kind)),
+          child: pattern.isInk && kind == .mat
+              ? StillPicture(
+                  look: design,
+                  child: SizedBox.expand(child: paint),
+                )
+              : paint,
         );
       case OwnPicture(:final id):
         final looks = LookScope.maybeOf(context);
@@ -175,6 +186,22 @@ class const _DesignPainter(
         _rays(canvas, size, fill);
       case .planks:
         _planks(canvas, size, unit, line, fill);
+      case .shards:
+        InkMat(canvas, size, color).shards();
+      case .impact:
+        InkMat(canvas, size, color).impact();
+      case .splash:
+        InkMat(canvas, size, color).splash();
+      case .speed:
+        InkMat(canvas, size, color).speed();
+      case .checkers:
+        InkMat(canvas, size, color).checkers();
+      case .torn:
+        InkMat(canvas, size, color).torn();
+      case .bigStars:
+        InkMat(canvas, size, color).bigStars();
+      case .panels:
+        InkMat(canvas, size, color).panels();
     }
     if (isSleeve) _frame(canvas, size, accent, base);
     canvas.restore();
