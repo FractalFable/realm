@@ -6,7 +6,7 @@
 - **Deck Builder Tools (`corsair_decks`)**:
   - **Header (`DeckHeader`)**: A deck picker that always says whether the deck is legal and saved, Save, and Play Solo; everything else is in the menu "More deck actions", where Delete asks first.
   - **Unsaved changes**: Whatever replaces the open deck calls `confirmLeavingDeck` first: another deck, a new one, an import, or signing out. It offers Save, Don't Save, and Cancel. Signing in and new cards keep the changes open, other tabs and matches don't touch them, and the browser asks before the page closes (`askBeforePageExit`; not on iPhones and iPads). A new deck that nobody has touched counts as nothing to lose.
-  - **Pool**: One "Filters" button with the number of active filters, which are chips that go away with a tap. Tiles show less on narrow screens; a tap on one opens all of the card.
+  - **Pool**: One "Filters" button with the number of active filters, which are chips that go away with a tap. Tiles show less on narrow screens. A tap on one adds a copy, a right-click four, and a long press opens all of the card.
   - **Stats (`DeckStatsPanel` / `computeDeckStats`)**: Color, type, and counter-value distributions plus trigger count alongside `DeckCostCurveChart`.
   - **Opening Hand Simulator (`OpeningHandDialog`, `OpeningHandStats`)**: Draws sample opening hands and extra cards from the active deck with live curve/type summary metrics.
   - **Deck Cloning & Pool Filters**: Supports cloning saved decks and filtering the card pool while building; `LocalDeckRepository` also seeds `starter-ex02-tidebreak` whenever `EX02` is present in the active catalog.

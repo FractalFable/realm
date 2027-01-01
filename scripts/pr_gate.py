@@ -13,6 +13,7 @@ Lines it reads from the PR body, each on its own line (a leading "- " is fine):
     Too big because: <why it cannot be split>
     Sensitive lines: <"Tier 4", or why the lines that changes.py flagged are harmless>
     Patch notes: <"none" and why, if a change of Corsair adds no file to PATCH_NOTES>
+    Feature list: <"none" and why, if a new patch note says `New:` or `Better:` and FEATURES stays as it was>
     Evals: <score lines, after changing `critic` or a skill that has a test case>
 
 The text must not have a name that `reserved_names.py` refuses, because everyone can read it.
@@ -59,6 +60,7 @@ MONEY_RE = re.compile(
 )
 PATCH_NOTES = "apps/corsair/patch_notes/"
 PATCH_NOTE_RE = re.compile(re.escape(PATCH_NOTES) + r"(\d{4}-\d\d-\d\d)_[a-z0-9_]+\.txt\Z")
+FEATURES = "docs/apps/corsair/features.md"
 # What can change the app that players have. The server counts, because they notice that, too.
 PLAYERS_RE = re.compile(r"(?:apps/corsair(?:_server)?|packages/corsair_\w+)/(?:lib|web|windows|macos|assets|sounds)/")
 CRITIC_RE = re.compile(r"PASS \((haiku|sonnet|opus), round (\d+)\) ([0-9a-f]{12})\Z")
@@ -114,15 +116,25 @@ def lacks_patch_notes(paths: list[str], there: list[str], before: list[str]) -> 
     return any(PLAYERS_RE.match(p) for p in paths) and not any(day >= newest for day in new)
 
 
+def lacks_features(paths: list[str], notes: Sequence[str]) -> bool:
+    """Whether the texts of the new patch notes have more than fixes, and the list of features does not change."""
+    return FEATURES not in paths and any(re.search(r"^(?:New|Better):", note, re.MULTILINE) for note in notes)
+
+
 def problems(
     report: Report, print_id: str, body: str, sensitive: Sequence[str] = (), evals: Sequence[str] = (),
-    money: Sequence[str] = (), no_notes: bool = False,
+    money: Sequence[str] = (), no_notes: bool = False, no_features: bool = False,
 ) -> list[str]:
     out = []
     if no_notes and not re.match(r"none\s*,", field(body, "Patch notes") or "", re.IGNORECASE):
         out.append(
             f"what do players of Corsair notice? Add {PATCH_NOTES}<today, as 2027-01-31>_<topic>.txt with lines "
             "such as `New: ...`, `Better: ...`, or `Fixed: ...`, or `Patch notes: none, <why>` to the PR"
+        )
+    if no_features and not re.match(r"none\s*,", field(body, "Feature list") or "", re.IGNORECASE):
+        out.append(
+            f"what can Corsair do now? Add it to {FEATURES}, or correct what it says there, also how to use it if "
+            "nobody finds that alone, or add `Feature list: none, <why>` to the PR"
         )
     if report.too_big and not field(body, "Too big because"):
         out.append(
@@ -175,6 +187,15 @@ def notes_at(commit: str) -> list[str]:
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
 
 
+def new_notes(base: str) -> list[str]:
+    """The texts of the patch notes that are not in `base`."""
+    added = sorted(path for path in set(notes_at("HEAD")) - set(notes_at(base)) if PATCH_NOTE_RE.match(path))
+    return [
+        subprocess.run(["git", "show", f"HEAD:{path}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        for path in added
+    ]
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         sys.exit("usage: pr_gate.py <pr_body.md>")
@@ -187,6 +208,7 @@ def main() -> int:
             classify(files), fingerprint(base), body,
             sensitive=sensitive_files(base, files), evals=needs_evals(list(files)),
             money=money_files(list(files)), no_notes=lacks_patch_notes(list(files), notes_at("HEAD"), notes_at(base)),
+            no_features=lacks_features(list(files), new_notes(base)),
         )
     for problem in found:
         print(f"PR_GATE_FAILED: {problem}", file=sys.stderr)

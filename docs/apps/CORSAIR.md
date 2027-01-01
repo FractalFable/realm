@@ -24,6 +24,7 @@ Read only the one for your task. A new note goes to its topic, never here.
 | [Tournaments](corsair/tournaments.md) | Swiss rounds, the bracket, standings, and the time limit of a game |
 | [Windows App](corsair/windows.md) | Running, building, and its differences from the browser |
 | [macOS App](corsair/macos.md) | Running, building, and its differences from the Windows app |
+| [Features](corsair/features.md) | All that players can do, with gestures, keys, and settings. Each change adds to it |
 | [Testing](corsair/testing.md) | Tests, load tests, and flows |
 
 ## Zero-IP & Brand-Agnostic Rule
@@ -71,6 +72,8 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 ## Patch Notes & Versions
 
 A PR that players notice adds a file to `apps/corsair/patch_notes/`, such as `2027-01-31_dice.txt`, with today's date (UTC, and not older than the newest there) and a line for each thing: `New: ...`, `Better: ...`, or `Fixed: ...`. Write what players see, in their words, without names of code; `Energy` becomes the word of the card pack. Otherwise the PR says `Patch notes: none, <why>`, such as for a move of files or a part that nobody can reach yet; [`pr_gate.py`](../../scripts/pr_gate.py) asks for one of the two. The version follows from these files, such as `2027.1.31.2` after the second of that day ([`realm_patch_notes`](../../packages/realm_patch_notes/AGENTS.md)).
+
+The same PR keeps the [list of features](corsair/features.md) true: it adds what is new, with today's date and how to use it, and corrects or removes the rest. What does not show on the screen, such as a gesture or a key, goes into **Easy to Miss**, and a setting below **Settings** with its default. If a note says `New:` or `Better:` and the list needs no change, the PR says `Feature list: none, <why>`.
 
 ## Limits
 
