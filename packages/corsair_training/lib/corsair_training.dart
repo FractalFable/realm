@@ -1,0 +1,8 @@
+/// Training for the weak spots of a player in Corsair: which matchups and moves
+/// cost them the most, and the moments to play again.
+library;
+
+export 'src/findings/habit.dart';
+export 'src/findings/weak_spots.dart';
+export 'src/repositories/findings_store.dart';
+export 'src/repositories/played_matches.dart';

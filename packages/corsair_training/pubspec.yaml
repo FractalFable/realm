@@ -1,0 +1,26 @@
+name: corsair_training
+description: "Training for your weak spots in Corsair: which matchups and moves cost a player the most, and the moments to play again."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  corsair_art: ^0.1.0
+  corsair_core: ^0.1.0
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  meta: ^1.17.0
+  realm_client: ^0.1.0
+  realm_ui: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  realm_core: ^0.1.0
+  realm_lints: ^0.1.0

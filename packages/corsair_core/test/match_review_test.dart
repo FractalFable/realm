@@ -86,6 +86,9 @@ void main() {
     final (record, step) = found!;
     final move = MatchReviewer(catalog, record, .p1).review(step);
     expect(move.played, 'end the phase');
+    expect(move.kind, MoveKind.endTurn);
+    expect(move.betterKind, isNot(MoveKind.endTurn));
+    expect(ReviewedMove.fromJson(move.toJson()), move);
     expect(move.winMissed, greaterThan(0.9));
     expect(move.betterChance, greaterThan(0.9));
     expect(move.loss, greaterThan(0.04));
@@ -122,6 +125,19 @@ void main() {
       return;
     }
     fail('No match had such an attack.');
+  });
+
+  test('tells a block and a counter from letting an attack through', () {
+    for (final (action, kind) in <(GameAction, MoveKind)>[
+      (const DeclareBlockerAction(), .letThrough),
+      (const DeclareBlockerAction(blockerInstanceId: 'a'), .block),
+      (const PassCounterStepAction(), .letThrough),
+      (const PlayCounterCardAction(handInstanceId: 'a'), .counter),
+      (const MulliganAction(keepHand: true), .hand),
+      (const ResolveLifeTriggerAction(activateTrigger: true), .choice),
+    ]) {
+      expect(MoveKind.of(action), kind);
+    }
   });
 
   test('names no card that the player does not see', () {

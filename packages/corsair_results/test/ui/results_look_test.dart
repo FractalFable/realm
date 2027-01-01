@@ -1,4 +1,5 @@
 import 'package:corsair_art/corsair_art.dart';
+import 'package:corsair_art/src/widgets/slanted_bar.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_results/src/ui/results_look.dart';
 import 'package:flutter/widgets.dart';
@@ -44,7 +45,7 @@ void main() {
           matching: find.byType(CustomPaint),
         ),
       );
-      expect((bar.painter! as RateBarPainter).isStriped, isStriped);
+      expect((bar.painter! as SlantedBarPainter).isStriped, isStriped);
     });
   }
 
