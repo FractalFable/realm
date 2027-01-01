@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
+import 'log_picture.dart';
 import 'table_dialogs.dart';
 import 'table_effects.dart';
 import 'upgrade_notes.dart';
@@ -559,10 +560,16 @@ class _PreviewOnHoverState extends State<PreviewOnHover> implements _Previewed {
 typedef TextPart = ({String text, TextStyle? style, NamedCard? card});
 
 /// A card that a text names. All parts with the same one are one name.
-class const NamedCard(final PreviewedCard card);
+class const NamedCard(
+  final PreviewedCard card, {
 
-/// A text that names cards. The [CardPreviewHost] above shows the one whose name
-/// the mouse pointer is on.
+  /// Whether its small picture stands in the text instead of its name.
+  final bool isPicture = false,
+});
+
+/// A text that names cards, or shows small pictures of them. The
+/// [CardPreviewHost] above shows the one whose name or picture the mouse pointer
+/// is on.
 class const TextWithCards({
   required final List<TextPart> parts,
   required final TextStyle style,
@@ -625,7 +632,16 @@ class _TextWithCardsState extends State<TextWithCards> {
       TextSpan(
         children: [
           for (final (:text, :style, :card) in widget.parts)
-            if (card == null || _host == null)
+            if (card != null && card.isPicture)
+              WidgetSpan(
+                alignment: .middle,
+                child: MouseRegion(
+                  onEnter: (event) => _enter(event, card),
+                  onExit: (_) => _exit(),
+                  child: LogPicture(card: card.card),
+                ),
+              )
+            else if (card == null || _host == null)
               TextSpan(text: text, style: style)
             else
               TextSpan(

@@ -77,6 +77,10 @@ class const LogText({
 
   /// See [TextWithCards.iconRoom].
   final double iconRoom = 0,
+
+  /// Whether cards are small pictures instead of names. Players keep their
+  /// names, also one that is called after a card.
+  final bool showsPictures = false,
   super.key,
 }) extends StatelessWidget {
   static final _cardNumber = RegExp(r'\(([^()\s,]+)(?:, (-?\d+))?\)');
@@ -132,7 +136,17 @@ class const LogText({
         }
         if (found == null || name == null) continue;
         between(before.substring(0, before.length - name.length - 1));
-        final card = NamedCard(PreviewedCard(definition: found, words: words));
+        final isPicture = showsPictures && player == null;
+        final card = NamedCard(
+          PreviewedCard(definition: found, words: words),
+          isPicture: isPicture,
+        );
+        from = match.end;
+        if (isPicture) {
+          shown.add((text: found.nameWithId, style: null, card: card));
+          if (match[2] case final power?) plain(' $power', bold);
+          continue;
+        }
         shown
           ..add((
             text: name,
@@ -146,7 +160,6 @@ class const LogText({
             ..add((text: power, style: bold, card: card));
         }
         shown.add((text: ')', style: soft, card: card));
-        from = match.end;
       }
       between(text.substring(from));
     }

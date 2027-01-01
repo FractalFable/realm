@@ -143,6 +143,7 @@ mixin _TableShortcuts on _CardMoves, _WatchView {
         viewerSeat: active.ownSeat,
         catalog: widget.catalog,
         artBuilder: CardArtScope.maybeOf(context),
+        storage: widget.storage,
         updates: context
             .read<TableCubit>()
             .stream

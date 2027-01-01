@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/table_state.dart';
@@ -158,6 +159,9 @@ Future<void> showActionLogSheet(
 
   /// Draws the cards that get large. The sheet is not below the table.
   CardArtBuilder? artBuilder,
+
+  /// See [ActionLogSheet.storage].
+  AppStorage? storage,
 }) => showRealmSheet<void>(
   context: context,
   label: 'Action log',
@@ -197,6 +201,7 @@ Future<void> showActionLogSheet(
                     catalog: catalog,
                     match: latest.data ?? match,
                   ),
+                  storage: storage,
                   onClose: () => Navigator.of(sheetContext).pop(),
                 ),
               ),
@@ -219,6 +224,7 @@ class ActionLogSheet extends StatefulWidget {
     required this.words,
     this.viewerSeat,
     this.cards,
+    this.storage,
     this.onClose,
     this.titleBuilder,
     super.key,
@@ -242,6 +248,9 @@ class ActionLogSheet extends StatefulWidget {
   /// Finds the cards that the entries name. Without it, names are plain text.
   final LogCards? cards;
 
+  /// Where the device keeps whether the player wants pictures of cards.
+  final AppStorage? storage;
+
   /// Closes the log, where it lies above the table.
   final VoidCallback? onClose;
 
@@ -253,12 +262,17 @@ class ActionLogSheet extends StatefulWidget {
 }
 
 class _ActionLogSheetState extends State<ActionLogSheet> {
+  static const _picturesKey = 'log.pictures';
+
   final ScrollController _scroll = ScrollController();
   ActionLogFilter _filter = .all;
   ActionLogCategory _category = .all;
   bool _copied = false;
   Timer? _copiedTimer;
   bool _showJumpToLatest = false;
+
+  /// Whether cards are small pictures instead of names.
+  late bool _showsPictures = widget.storage?.read(_picturesKey) != null;
 
   /// Whether the newest entry is in view, so that the log goes on to the next.
   /// Whoever has scrolled up to read is left there.
@@ -317,6 +331,20 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
     if (_showJumpToLatest) {
       setState(() => _showJumpToLatest = false);
     }
+  }
+
+  void _togglePictures() {
+    final follows = _follows;
+    setState(() => _showsPictures = !_showsPictures);
+    if (_showsPictures) {
+      widget.storage?.write(_picturesKey, 'true');
+    } else {
+      widget.storage?.remove(_picturesKey);
+    }
+    // The rows have another height now.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => follows ? _scrollToEnd() : _onScroll(),
+    );
   }
 
   Future<void> _copyLog(List<GameLogEntry> entries) async {
@@ -468,6 +496,20 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                                   );
                                 },
                                 child: Text(label),
+                              ),
+                            ),
+                          if (widget.cards != null)
+                            Semantics(
+                              identifier: 'corsair_log_pictures_button',
+                              selected: _showsPictures,
+                              child: RealmChip(
+                                key: const ValueKey(
+                                  'corsair_log_pictures_button',
+                                ),
+                                selected: _showsPictures,
+                                onSelected: (_) => _togglePictures(),
+                                icon: const Icon(RealmIcons.image),
+                                child: const Text('Pictures'),
                               ),
                             ),
                         ],
@@ -679,6 +721,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
         near: widget.viewerSeat ?? .p1,
         cards: widget.cards,
         iconRoom: 46,
+        showsPictures: _showsPictures,
       ),
       subtitle: Text(
         '$kindLabel${namesActor ? '' : ' · $actor'} · '

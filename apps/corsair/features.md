@@ -184,6 +184,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Joined in Arena and Voyage**: sort and filter your deck by after which match a card came. (2027-01-01)
 - **Cards that a deck loses**: both players see cards that go from a deck to the trash. (2026-12-31)
 - **Action log**: everything that happened, by turn, with filters by player and kind, and copy. (2026-12-26)
+- **Pictures in the action log**: press Pictures in the log to see small pictures of the cards instead of their names. Point at one or press it to see the card large. Names are the default, and the device remembers your choice. (2027-01-01)
 - **Coach**: **Ask the coach** in the table bar or menu shows up to three ideas and marks the cards; off at first. (2026-12-29)
 - **Checkpoints**: mark a moment; after a match against the bot, go back and try again. (2026-12-28)
 - **Reactions**: send short messages such as "Good game!" online or to the bot, or **Hide reactions**. (2026-12-27)
