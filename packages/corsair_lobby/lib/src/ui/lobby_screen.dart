@@ -59,6 +59,7 @@ class CorsairLobbyScreen extends StatefulWidget {
     this.onOpenDeckBuilder,
     this.onPlaySolo,
     this.onSoloSetup,
+    this.onChooseBotDecks,
     this.onPlayGoldfish,
     this.onContinueSolo,
     this.onContinueGoldfish,
@@ -92,6 +93,9 @@ class CorsairLobbyScreen extends StatefulWidget {
 
   /// Lets the player choose the bot and its deck first.
   final void Function(SavedDeckDto? deck)? onSoloSetup;
+
+  /// Lets the player choose which decks the bot can get from [onPlaySolo].
+  final VoidCallback? onChooseBotDecks;
 
   /// Opens a table without an opponent.
   final void Function(SavedDeckDto? deck)? onPlayGoldfish;
@@ -472,6 +476,13 @@ class _CorsairLobbyScreenState extends State<CorsairLobbyScreen> {
                   onPressed: onSoloSetup,
                   icon: RealmIcons.sliders,
                   label: 'Solo Setup',
+                ),
+              if (widget.onChooseBotDecks case final onChooseBotDecks?)
+                NamedButton(
+                  name: 'corsair_bot_decks_button',
+                  onPressed: onChooseBotDecks,
+                  icon: RealmIcons.toggleRight,
+                  label: 'Bot Decks',
                 ),
             ],
           ),

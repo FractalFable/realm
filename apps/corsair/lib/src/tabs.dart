@@ -8,6 +8,7 @@ import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'leader_art.dart';
@@ -21,6 +22,7 @@ DeckList starterDeckOf(CardCatalog catalog) =>
 /// ones.
 class LobbyTab extends StatefulWidget {
   const LobbyTab({
+    required this.storage,
     required this.onPlaySolo,
     required this.onPlaySoloWithSetup,
     required this.onPlayGoldfish,
@@ -43,6 +45,7 @@ class LobbyTab extends StatefulWidget {
   });
 
   final List<SoloMode> soloModes;
+  final AppStorage storage;
   final void Function({DeckList? deck}) onPlaySolo;
   final void Function({
     required DeckList opponentDeck,
@@ -123,6 +126,25 @@ class _LobbyTabState extends State<LobbyTab> {
     );
   }
 
+  Future<void> _chooseBotDecks() {
+    final catalog = context.read<TableCubit>().catalog;
+    final (saved, hasOwnDecks) = switch (context
+        .read<DeckBuilderCubit>()
+        .state) {
+      DeckBuilderReady(:final decks) => (decks, true),
+      DeckBuilderLoading() ||
+      DeckBuilderFailure() => (const <SavedDeckDto>[], false),
+    };
+    return showBotDecksDialog(
+      context,
+      decks: soloDecks(catalog: catalog, saved: saved),
+      store: BotDeckStore(widget.storage),
+      catalog: catalog,
+      hasOwnDecks: hasOwnDecks,
+      art: leaderArtOf(catalog),
+    );
+  }
+
   /// The cards of [saved], or the starter deck that the lobby then promises.
   DeckList _cardsOf(SavedDeckDto? saved) => saved == null
       ? starterDeckOf(context.read<TableCubit>().catalog)
@@ -155,6 +177,7 @@ class _LobbyTabState extends State<LobbyTab> {
       onReconnect: widget.onReconnect,
       onPlaySolo: (deck) => widget.onPlaySolo(deck: _cardsOf(deck)),
       onSoloSetup: (deck) => unawaited(_openSoloSetup(_cardsOf(deck))),
+      onChooseBotDecks: () => unawaited(_chooseBotDecks()),
       onPlayGoldfish: (deck) => widget.onPlayGoldfish(deck: _cardsOf(deck)),
       onContinueSolo: _hasSolo ? widget.onContinueSolo : null,
       onContinueGoldfish: _hasGoldfish ? widget.onContinueGoldfish : null,

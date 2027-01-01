@@ -8,6 +8,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_learning/corsair_learning.dart';
 import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -181,6 +182,11 @@ class _Device {
     );
     await play('open');
     await saveDeck('Mine');
+    final bots = soloDecks(
+      catalog: catalog,
+      saved: (await decks.listDecks()).valueOrNull!,
+    );
+    BotDeckStore(storage).turn([bots.first, bots.last], isOn: false);
     await lists.change(const [
       CardStep('EX01-002', owned: 3),
       CardStep('EX01-003', wanted: 1),
@@ -219,6 +225,7 @@ void main() {
       'Flags in 1 replay',
       '1 unfinished match',
       '1 deck',
+      'Bot Decks: 2 turned off',
       '2 cards on your lists',
       'Look of the table, with 1 own picture',
       '1 picture of cards',
@@ -239,6 +246,7 @@ void main() {
       'Flags in 1 replay are back.',
       '1 unfinished match is back.',
       '1 deck is back.',
+      'Bot Decks: 2 turned off again.',
       '2 cards are back on your lists.',
       'Your playmats, sleeves, and colors are back.',
       '1 own picture is back.',
@@ -257,6 +265,25 @@ void main() {
     );
   });
 
+  test('a deck that changed after it was turned off comes back off', () async {
+    final old = _Device();
+    await old.saveDeck('Mine');
+    Future<List<SoloDeck>> own(_Device device) async => soloDecks(
+      catalog: old.catalog,
+      saved: (await device.decks.listDecks()).valueOrNull!,
+      onlyLegal: false,
+    ).where((deck) => deck.isOwn).toList();
+    final [mine] = await own(old);
+    BotDeckStore(old.storage).turn([mine], isOn: false);
+    await old.saveDeck('Changed', id: mine.id);
+
+    final fresh = _Device();
+    await fresh.restore(await old.backUp());
+    final [back] = await own(fresh);
+    expect(back.deck.name, 'Changed');
+    expect(BotDeckStore(fresh.storage).offAmong([back]), {back.id});
+  });
+
   test('restoring twice changes nothing', () async {
     final device = _Device();
     await device.fill();
@@ -270,6 +297,7 @@ void main() {
       '6 past matches were still here.',
       'Flags in replays: all of them were here.',
       '1 deck was still here.',
+      'Bot Decks: all of it was here.',
       'Card lists: all of it was here.',
       'Look of the table: all of it was here.',
       'Pictures of cards: what is here stays.',
@@ -307,6 +335,7 @@ void main() {
       'Flags in 1 replay are back.',
       '1 unfinished match left out, for another one here.',
       '1 deck is back.',
+      'Bot Decks: 2 turned off again.',
       '1 card is back on your lists.',
       'Look of the table: what you have chosen here stays.',
       '1 own picture is back.',

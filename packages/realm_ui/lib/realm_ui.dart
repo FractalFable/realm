@@ -45,5 +45,5 @@ export 'src/widgets/tile.dart'
         RealmSwitchTile,
         RealmTile;
 export 'src/widgets/toast.dart' show RealmToasts;
-export 'src/widgets/toggle.dart' show RealmSwitch;
+export 'src/widgets/toggle.dart';
 export 'src/widgets/tooltip.dart' show RealmTooltip;

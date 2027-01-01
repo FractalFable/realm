@@ -6,6 +6,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_learning/corsair_learning.dart';
 import 'package:corsair_lists/corsair_lists.dart';
+import 'package:corsair_lobby/corsair_lobby.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
@@ -38,6 +39,7 @@ List<BackupPart> corsairBackupParts({
   ReplayFlagsBackup(ReplayFlagStore(storage)),
   UnfinishedBackup(LocalMatchStore(storage), MatchLogStore(storage)),
   DecksBackup(decks, catalog),
+  BotDecksBackup(BotDeckStore(storage), decks, catalog),
   CardListsBackup(cardLists),
   LooksBackup(looks),
   CardPicturesBackup(cardPictures),
@@ -766,6 +768,53 @@ final class DecksBackup(final DeckRepository _decks, final CardCatalog _catalog)
         '${counted(known, 'deck')} ${known == 1 ? 'was' : 'were'} still here.',
       if (failed > 0)
         '${counted(failed, 'deck')} ${_are(failed)} not back. $problem',
+    ];
+  }
+}
+
+/// The decks that the player has turned off for the bot.
+final class BotDecksBackup(
+  final BotDeckStore _store,
+  final DeckRepository _decks,
+  final CardCatalog _catalog,
+) implements BackupPart {
+  Future<List<SoloDeck>> _known() async => soloDecks(
+    catalog: _catalog,
+    saved: (await _decks.listDecks()).valueOrNull ?? const [],
+    onlyLegal: false,
+  );
+
+  @override
+  String get name => 'botDecks';
+
+  @override
+  String get label => 'Bot Decks';
+
+  @override
+  Future<Result<Object?, String>> backUp() async {
+    final off = _store.loadKnown(await _known());
+    return Ok(off.isEmpty ? null : off);
+  }
+
+  @override
+  String? describe(Object json) => switch (BotDeckStore.decode(json).length) {
+    0 => null,
+    final count => '$label: $count turned off',
+  };
+
+  @override
+  Future<List<String>> restore(Object json) async {
+    final off = BotDeckStore.decode(json);
+    final decks = await _known();
+    if (_store.covers(off, decks)) {
+      return const ['Bot Decks: all of it was here.'];
+    }
+    return [
+      switch (_store.restore(off, decks)) {
+        true => '$label: ${off.length} turned off again.',
+        false => 'This device has no room for your choice of Bot Decks.',
+        null => '$label: what you have chosen here stays.',
+      },
     ];
   }
 }

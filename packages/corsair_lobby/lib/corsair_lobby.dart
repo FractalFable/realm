@@ -4,7 +4,10 @@ library;
 
 export 'src/cubit/lobby_cubit.dart';
 export 'src/cubit/lobby_state.dart';
+export 'src/repositories/bot_deck_store.dart';
 export 'src/repositories/lobby_repository.dart';
+export 'src/solo_deck.dart';
+export 'src/ui/bot_decks_dialog.dart';
 export 'src/ui/both_sides_setup_dialog.dart';
 export 'src/ui/create_room_dialog.dart';
 export 'src/ui/deck_picker_dialog.dart';

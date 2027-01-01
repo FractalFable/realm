@@ -30,6 +30,7 @@ CorsairDependencies _testDependencies({
   DeckRepository? deckRepository,
   CatalogRepository? catalogRepository,
   AppBranding? branding,
+  AppStorage? storage,
 }) => CorsairDependencies.offline(
   catalogRepository: catalogRepository ?? const FakeCatalogRepository(),
   deckRepository: deckRepository ?? LocalDeckRepository(),
@@ -37,6 +38,7 @@ CorsairDependencies _testDependencies({
   lobbyRepository: lobbyRepository ?? FakeLobbyRepository.preview(),
   matchRepository: matchRepository ?? FakeMatchSessionRepository(),
   branding: branding,
+  storage: storage,
 );
 
 void main() {
@@ -301,14 +303,20 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(CorsairApp(dependencies: _testDependencies()));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('corsair_lobby_change_deck_button')),
+    final changeDeck = find.byKey(
+      const ValueKey('corsair_lobby_change_deck_button'),
     );
+    await tester.ensureVisible(changeDeck);
+    await tester.pumpAndSettle();
+    await tester.tap(changeDeck);
     await tester.pumpAndSettle();
     final green = buildStarterDeck(.green);
     await tester.tap(find.textContaining(green.name));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('corsair_quick_solo_button')));
+    final quickSolo = find.byKey(const ValueKey('corsair_quick_solo_button'));
+    await tester.ensureVisible(quickSolo);
+    await tester.pumpAndSettle();
+    await tester.tap(quickSolo);
     await tester.pumpAndSettle();
     final table = tester
         .element(find.byType(GameTableScreen))
@@ -1379,6 +1387,83 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('corsair_back')));
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('Quick Solo never gives the bot a deck that is off', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Future<void> tap(String name) async {
+        final target = find.byKey(ValueKey(name));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      final storage = MemoryAppStorage();
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: .offline(storage: storage),
+          brightness: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap('corsair_bot_decks_button');
+      await tap('corsair_bot_decks_all_off');
+      await tap('corsair_bot_decks_unchanged-starter-ex02-tidebreak');
+      await tap('corsair_bot_decks_picker_close');
+      // By chance, it would be this one each time in 1 of 216 runs.
+      for (var i = 0; i < 3; i++) {
+        await tap('corsair_quick_solo_button');
+        final table = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(table.localReplayRecord?.p2Deck.leaderId, 'EX02-001');
+        await tap('corsair_back');
+      }
+    });
+
+    testWidgets('a deck that is off and was edited is known after it moves', (
+      tester,
+    ) async {
+      final catalog = buildDefaultCorsairCatalog();
+      final red = buildStarterDeck(.red);
+      final storage = MemoryAppStorage();
+      final decks = LocalDeckRepository(catalog: catalog);
+      Future<SavedDeckDto> save(String name, {String? id}) async =>
+          (await decks.saveDeck(
+            SaveDeckRequest(
+              id: id,
+              name: name,
+              leaderId: red.leaderId,
+              mainDeck: red.mainDeck,
+            ),
+          )).valueOrNull!;
+      SoloDeck own(String id, SavedDeckDto deck) =>
+          SoloDeck(id: id, deck: deck.toDeckList(), isOwn: true);
+
+      final mine = await save('Mine');
+      final store = BotDeckStore(storage)
+        ..turn([own(mine.id, mine)], isOn: false);
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: _testDependencies(
+            catalogRepository: FakeCatalogRepository(initialCatalog: catalog),
+            deckRepository: decks,
+            storage: storage,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final edited = await save('Edited', id: mine.id);
+      await tester
+          .element(find.byType(CorsairLobbyScreen))
+          .read<DeckBuilderCubit>()
+          .load();
+      await tester.pumpAndSettle();
+      expect(store.offAmong([own('in the account', edited)]), isNotEmpty);
     });
 
     testWidgets('plays both sides with the two chosen decks', (tester) async {

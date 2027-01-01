@@ -32,6 +32,7 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppTraining {
           GoRoute(
             path: CorsairRoutes.lobby,
             builder: (context, _) => LobbyTab(
+              storage: _modeStorage,
               onPlaySolo: _openSoloPlay,
               onPlaySoloWithSetup: _openSoloPlay,
               onPlayGoldfish: _openGoldfishPlay,

@@ -146,7 +146,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 
 ## Playing Alone
 
-- **Quick Solo Bot**: one click starts a match against the strongest bot, which plays a random deck: one of yours or a starter deck. **Play Solo** in the deck builder does the same with the open deck. (2026-12-25)
+- **Quick Solo Bot**: one click starts a match against the strongest bot, which plays a random deck: one of yours or a starter deck, of those that are on in **Bot Decks**. **Play Solo** in the deck builder does the same with the open deck. (2026-12-25)
+- **Bot Decks**: turn off the decks that Quick Solo Bot is not to play, one by one or all that a search or a color shows. Your choice stays on the device. (2027-01-01)
 - **Solo Setup**: choose Novice, Standard, Tactical, or Planning, the opponent's deck, and for Planning a Play Style: Balanced, Aggressive, or Careful. (2026-12-25)
 - **Continue Match**: an unfinished match waits for you in the lobby, also after a reload. (2026-12-26)
 - **Play Again**: a new match with the same decks from the end screen. (2026-12-28)

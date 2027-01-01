@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:corsair_art/corsair_art.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:flutter/foundation.dart';
@@ -170,26 +168,6 @@ List<DeckList> soloOpponentDecks({
     ])
       if (catalog == null || validateDeck(deck, catalog).isEmpty) deck,
   ];
-}
-
-/// What the bot plays when nobody has chosen its deck: any of
-/// [soloOpponentDecks], but not the same as [against] if there is another.
-/// `null` if there is none.
-DeckList? randomSoloOpponent({
-  required CardCatalog catalog,
-  required DeckList against,
-  List<DeckList> ownDecks = const [],
-  Random? random,
-}) {
-  final decks = soloOpponentDecks(catalog: catalog, ownDecks: ownDecks);
-  final others = [
-    for (final deck in decks)
-      if (!isSameDeck(deck, against)) deck,
-  ];
-  final choices = others.isEmpty ? decks : others;
-  return choices.isEmpty
-      ? null
-      : choices[(random ?? Random()).nextInt(choices.length)];
 }
 
 /// What [deck] is called in a list. Those of [ownDecks] are marked, because a
