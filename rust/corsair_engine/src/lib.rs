@@ -1,16 +1,14 @@
 //! The rules of Corsair in Rust.
 //!
-//! `packages/corsair_core` in Dart says what is right, and stays the engine in
-//! use. This crate has to reach the same state after every step of a match.
+//! `packages/corsair_core` in Dart says what is right, and is what the game
+//! runs. This crate plays the matches of a bot's training, and has to reach the
+//! same state after every step of a match.
 //! `PARITY.md` says what that means and how it is checked.
 
 pub mod ability;
 pub mod action;
 pub mod bot;
 pub mod deck;
-#[cfg(feature = "ffi")]
-pub mod ffi;
-pub mod planner;
 pub mod cards;
 pub mod catalog;
 pub mod coverage;

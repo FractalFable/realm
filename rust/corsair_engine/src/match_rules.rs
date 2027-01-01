@@ -2,7 +2,7 @@
 //! out from the state of a match.
 
 use std::rc::Rc;
-use crate::ability::{Condition, TurnEvent};
+use crate::ability::{CardAbility, Condition, ContinuousStep, TurnEvent};
 use crate::cards::{CardAttribute, CardKeyword, CardType};
 use crate::catalog::Catalog;
 use crate::filter::*;
@@ -10,13 +10,6 @@ use crate::ids::{Iid, Seat};
 use crate::rules::AttackTarget;
 use crate::state::*;
 use crate::steps::*;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Stage {
-    Silencing,
-    Costs,
-    Others,
-}
 
 /// A number for some cards, in the order in which they got one.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -333,21 +326,6 @@ impl GameState {
             }
     }
 
-    pub fn is_blocker(&self, card: &Card, catalog: &Catalog) -> bool {
-        if catalog.card(card.card).ctype != CardType::Character || !self.can_block(card, catalog) {
-            return false;
-        }
-        let Some(battle) = &self.battle else { return true };
-        // Too late for this attack, but not for the next one.
-        if battle.step != BattleStep::Attack && battle.step != BattleStep::Block
-            || self.find_in_play(card.id).map(|(seat, _)| seat) != Some(battle.defender_seat)
-        {
-            return true;
-        }
-        let attacker = self.find_in_play(battle.attacker).map(|(_, card)| card);
-        card.id != battle.target && !attacker.is_some_and(|attacker| self.has_keyword(attacker, CardKeyword::Evasive, catalog))
-    }
-
     /// Whether `effect` of `controller` does nothing to `card`.
     pub fn resists(&self, owner: Seat, card: &Card, effect: &Step, controller: Seat, catalog: &Catalog, source: Iid) -> bool {
         let has = |keyword| self.has_keyword(card, keyword, catalog);
@@ -360,19 +338,6 @@ impl GameState {
             Step::BounceToHand(_) | Step::BottomDeck(_) | Step::MoveCards(_) => owner != controller && has(CardKeyword::EffectProof),
             _ => false,
         }
-    }
-
-    /// The keywords that `card` has got, in the order in which it got them.
-    pub fn granted_keywords(&self, card: &Card, catalog: &Catalog) -> Vec<CardKeyword> {
-        let mut all = Vec::new();
-        let continuous = self.continuous(catalog);
-        let given = self.keyword_modifiers.iter().filter(|m| m.target == card.id && m.against.is_none()).map(|m| m.keyword);
-        for keyword in given.chain(continuous.keywords_of(card.id).iter().copied()) {
-            if !all.contains(&keyword) {
-                all.push(keyword);
-            }
-        }
-        all
     }
 
     pub fn effective_power(&self, owner: Seat, card: &Card, catalog: &Catalog) -> i64 {
@@ -734,7 +699,10 @@ impl GameState {
         }
     }
 
-    /// What continuous abilities change in this state.
+    /// What continuous abilities change in this state, added up in the order of
+    /// [`ContinuousStep`]. Their conditions and filters see what the steps before
+    /// have changed of costs and power, and keywords as they are without any
+    /// continuous ability.
     pub fn continuous(&self, catalog: &Catalog) -> Rc<Continuous> {
         self.continuous_once(|| self.work_out_continuous(catalog))
     }
@@ -744,49 +712,48 @@ impl GameState {
         if !catalog.has_continuous_abilities {
             return result;
         }
-        // First who is silenced, because the abilities of those do not count.
-        // Then the costs in play, which the others may ask for.
         let mut seen = Continuous::default();
-        for stage in [Stage::Silencing, Stage::Costs, Stage::Others] {
-            if stage == Stage::Silencing && !catalog.can_silence() {
+        for step in ContinuousStep::ALL {
+            if step == ContinuousStep::Silencing && !catalog.can_silence() {
                 continue;
             }
+            let mut is_changed = false;
             for seat in SEATS {
                 for card in self.cards_in_play(seat) {
                     // Most cards have none.
-                    if !catalog.card(card.card).continuous_abilities.is_empty()
-                        && (stage == Stage::Silencing || !self.is_given(card, CardKeyword::Silenced, &result))
-                    {
-                        self.add_continuous(&mut result, seat, card, catalog, &seen, stage, false);
+                    let def = catalog.card(card.card);
+                    if def.continuous_abilities.is_empty() {
+                        continue;
+                    }
+                    let abilities = &def.continuous_by_steps[step as usize];
+                    if !abilities.is_empty() && (step == ContinuousStep::Silencing || !self.is_given(card, CardKeyword::Silenced, &result)) {
+                        self.add_continuous(&mut result, seat, card, abilities, catalog, &seen, step, false);
+                        is_changed = true;
                     }
                 }
-                if stage == Stage::Others {
+                if step == ContinuousStep::Others {
                     for card in &self.board(seat).hand {
-                        if !catalog.card(card.card).continuous_abilities.is_empty() {
-                            self.add_continuous(&mut result, seat, card, catalog, &seen, stage, true);
+                        let abilities = &catalog.card(card.card).continuous_abilities;
+                        if !abilities.is_empty() {
+                            self.add_continuous(&mut result, seat, card, abilities, catalog, &seen, step, true);
                         }
                     }
                 }
             }
-            if stage == Stage::Costs && !result.cost.0.is_empty() {
-                // A copy, because cards in hand can still change their own cost.
-                seen = Continuous { cost: result.cost.clone(), ..Continuous::default() };
+            if is_changed && step != ContinuousStep::Others {
+                // Copies, because later steps add to the same numbers.
+                seen = Continuous { cost: result.cost.clone(), base_power: result.base_power.clone(), power: result.power.clone(), ..Continuous::default() };
             }
         }
         result
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn add_continuous(&self, result: &mut Continuous, seat: Seat, card: &Card, catalog: &Catalog, seen: &Continuous, stage: Stage, in_hand: bool) {
-        let silencing = stage == Stage::Silencing;
+    fn add_continuous(&self, result: &mut Continuous, seat: Seat, card: &Card, abilities: &[Rc<CardAbility>], catalog: &Catalog, seen: &Continuous, step: ContinuousStep, in_hand: bool) {
+        let silencing = step == ContinuousStep::Silencing;
         let is_always_now = silencing || in_hand;
-        let asks_for_costs = stage == Stage::Costs;
-        let silences = |effect: &Step| matches!(effect, Step::GrantKeyword(grant) if grant.keyword == CardKeyword::Silenced);
-        for ability in &catalog.card(card.card).continuous_abilities {
-            let has_effect_on_costs = ability.effects.iter().any(|effect| matches!(effect, Step::ModifyCost(_)) == asks_for_costs);
-            if silencing != (catalog.can_silence() && ability.effects.iter().any(silences))
-                || silencing && self.is_given(card, CardKeyword::Silenced, &Continuous::default())
-                || !is_always_now && !has_effect_on_costs
+        for ability in abilities {
+            if silencing && self.is_given(card, CardKeyword::Silenced, &Continuous::default())
                 || card.attached_energy < ability.energy_required
                 || !self.all_met(seat, &ability.conditions, catalog, seen, card.id)
             {
@@ -801,7 +768,7 @@ impl GameState {
                     Step::GrantKeyword(grant) => &grant.aim.target,
                     _ => continue,
                 };
-                if !is_always_now && matches!(effect, Step::ModifyCost(_)) != asks_for_costs
+                if !is_always_now && matches!(effect, Step::ModifyCost(_)) != (step == ContinuousStep::Costs)
                     || in_hand && !(target.zone == TargetZone::Hand && target.only_self)
                 {
                     continue;

@@ -32,5 +32,5 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 - **Subagents** (`.claude/agents/`): `critic` (review), `web-researcher`, `security-auditor`, `doc-writer` (`> 3` files or `> 80` lines). Never spawn `agent-improver` on clean runs.
 - **Deterministic gate first**: `./scripts/check.sh --quiet --changed` must pass before `critic` or any runtime proof; pass `check.sh: PASSED` in the brief.
 - **Ship**: `./scripts/ship.py` checks, pushes, and opens the PR with auto-merge; don't do those steps by hand.
-- **Corsair's Rust engine** (`rust/corsair_engine`) is not in use and not yours to port: change rules and cards in Dart only. After a merge, the `parity` workflow reports where Rust is behind ([PARITY.md](rust/corsair_engine/PARITY.md)); a difference there is not a failure of your PR.
+- **Corsair's Rust engine** (`rust/corsair_engine`) only trains bots and is not yours to port: change rules and cards in Dart only. After a merge, the `parity` workflow reports where Rust is behind ([PARITY.md](rust/corsair_engine/PARITY.md)); a difference there is not a failure of your PR.
 - **Circuit breaker**: Max 2 fix attempts per failing check, then stop and report. After a `critic` FAIL, fix and review again without asking the owner, within the limits in `docs/REVIEW_POLICY.md`.

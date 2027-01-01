@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::ability::{CardAbility, TurnEvent};
+use crate::ability::{CardAbility, ContinuousStep, TurnEvent};
 use crate::cards::*;
 use crate::filter::*;
 use crate::json::*;
@@ -40,6 +40,9 @@ pub struct CardDef {
     pub has_effect: bool,
     abilities_for: Vec<Vec<Rc<CardAbility>>>,
     pub continuous_abilities: Vec<Rc<CardAbility>>,
+    /// The same by [`ContinuousStep`]. One that changes costs and something
+    /// else is in two of them.
+    pub continuous_by_steps: Vec<Vec<Rc<CardAbility>>>,
 }
 
 fn within(value: Option<i64>, min: Option<i64>, max: Option<i64>) -> bool {
@@ -79,6 +82,8 @@ impl CardDef {
                 }
             }
         }
+        let continuous_abilities: Vec<Rc<CardAbility>> =
+            abilities.iter().filter(|ability| ability.trigger == AbilityTrigger::Continuous).cloned().collect();
         let printed_id = id.split('+').next().unwrap().to_string();
         CardDef {
             index,
@@ -101,7 +106,11 @@ impl CardDef {
             has_effect: !effect_text.trim().is_empty()
                 || keyword_count(json) > 0
                 || abilities.iter().any(|ability| ability.trigger != AbilityTrigger::LifeTrigger),
-            continuous_abilities: abilities.iter().filter(|ability| ability.trigger == AbilityTrigger::Continuous).cloned().collect(),
+            continuous_by_steps: ContinuousStep::ALL
+                .iter()
+                .map(|step| continuous_abilities.iter().filter(|ability| ability.continuous_steps().contains(step)).cloned().collect())
+                .collect(),
+            continuous_abilities,
             abilities_for,
             abilities,
         }

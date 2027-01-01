@@ -3,17 +3,11 @@ name = "corsair_engine"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "The rules of Corsair in Rust. Not in use: packages/corsair_core says what is right."
+description = "The rules of Corsair in Rust, for training bots. packages/corsair_core says what is right."
 
 [features]
 # Counts which abilities and steps a replay reaches. For `replay` only.
 coverage = []
-# The functions that Dart calls (`src/ffi.rs`). Without it, a crate that uses
-# this one as a library exports none of them.
-ffi = []
-
-[lib]
-crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "replay"

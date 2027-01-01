@@ -50,13 +50,6 @@ impl AbilityTrigger {
         use AbilityTrigger::*;
         matches!(self, InsteadOfKo | InsteadOfLeaving | InsteadOfRest | InsteadOfDamage)
     }
-    pub fn needs_watch(self) -> bool {
-        use AbilityTrigger::*;
-        matches!(
-            self,
-            OnBattle | OnBattleEnd | OnCharacterKo | OnCharacterLeft | OnCharacterPlayed | OnEventPlayed | OnLifeLost | OnBlockerUsed | OnLifeTriggerUsed
-        )
-    }
     pub fn counts(self) -> bool {
         use AbilityTrigger::*;
         matches!(self, OnEnergyReturned | OnHandTrashed | OnDraw)
@@ -233,6 +226,11 @@ pub struct TargetFilter {
 }
 
 impl TargetFilter {
+    /// Whether it asks for the power that a card has at the moment.
+    pub fn asks_for_power(&self) -> bool {
+        self.min_power.is_some() || self.max_power.is_some() || self.any_of.iter().any(TargetFilter::asks_for_power)
+    }
+
     pub fn new(owner: TargetOwner, zone: TargetZone) -> TargetFilter {
         TargetFilter {
             owner,

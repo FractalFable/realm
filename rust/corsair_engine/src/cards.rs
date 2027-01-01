@@ -36,19 +36,4 @@ named!(CardKeyword {
 });
 
 impl CardKeyword {
-    pub fn is_of_leader(self) -> bool {
-        use CardKeyword::*;
-        matches!(self, CheaperNextPlay | PlaysRested | NoOnPlay | TakesNewEnergy | EnergyStaysRested | GivenAbility)
-    }
-    pub fn is_counted(self) -> bool {
-        use CardKeyword::*;
-        matches!(self, CheaperNextPlay | PaysToAttack | EnergyStaysRested)
-    }
-    pub fn hinders(self) -> bool {
-        use CardKeyword::*;
-        matches!(
-            self,
-            CannotAttack | CannotBlock | CannotBeRested | StaysRested | PlaysRested | NoOnPlay | PaysToAttack | EnergyStaysRested | Silenced
-        )
-    }
 }

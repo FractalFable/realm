@@ -11,7 +11,6 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use corsair_engine::ability::CardAbility;
 use corsair_engine::action::Action;
-use corsair_engine::planner::{Effort, Network, Planner};
 use corsair_engine::bot::{distinct_moves, free_moves, NetworkInput, Places};
 use corsair_engine::catalog::Catalog;
 use corsair_engine::deck::{validate_deck, validate_free_deck, DeckIssue};
@@ -79,36 +78,11 @@ fn panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
     panic.downcast_ref::<String>().cloned().or(panic.downcast_ref::<&str>().map(|text| text.to_string())).unwrap_or("panic".into())
 }
 
-/// The bytes that Dart's `base64Encode` wrote.
-fn base64(text: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut bits, mut count) = (0u32, 0);
-    for byte in text.bytes() {
-        let six = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => continue,
-        };
-        bits = bits << 6 | six as u32;
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            out.push((bits >> count) as u8);
-        }
-    }
-    out
-}
-
 thread_local! {
     /// The moves that were not allowed and came out as in Dart.
     static WRONG: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// The steps at which the bot's network read the same as in Dart.
     static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// The decisions that the bot that looks ahead made the same as in Dart.
-    static PLANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn main() {
@@ -119,7 +93,6 @@ fn main() {
     let mut lines = file.lines().map(|line| serde_json::from_str::<J>(&line.unwrap()).unwrap());
     let head = lines.next().expect("empty file");
     let head = obj(&head);
-    let writes_log = opt_bool(head, "writesLog");
     let catalog_json = obj(&head["catalog"]);
 
     // Every ability must come back as the JSON that Dart wrote.
@@ -145,15 +118,7 @@ fn main() {
         let bot = obj(bot);
         Places::new(&catalog, str_list(bot, "cards").collect::<Vec<_>>().into_iter(), req_int(bot, "first") as usize, req_int(bot, "second") as usize)
     });
-    // The bot that looks ahead. Without networks of a file in each match, it
-    // has the two that the recorder made, which know nothing.
-    let effort = head.get("plan").map(|plan| Effort { guesses: req_int(obj(plan), "guesses") as usize, moves: req_int(obj(plan), "moves") as usize });
-    let thinkers = head.get("plan").filter(|plan| has(obj(plan), "cards")).map(|plan| {
-        let cards: Vec<&str> = str_list(obj(plan), "cards").collect();
-        (Network::untrained(&catalog, cards.clone().into_iter(), 1, 16, 8), Network::untrained(&catalog, cards.into_iter(), 2, 16, 8))
-    });
-    let mut planner = thinkers.as_ref().map(|(network, judge)| std::cell::RefCell::new(Planner::new(&catalog, network, Some(judge), effort.unwrap())));
-    let engine = Engine::new(&catalog, writes_log);
+    let engine = Engine::new(&catalog);
     std::panic::set_hook(Box::new(|_| {}));
 
     let (mut matches, mut whole, mut steps, mut same) = (0, 0, 0, 0);
@@ -212,27 +177,12 @@ fn main() {
                 SeatTerms { extra_cards: number("extraCards"), extra_energy: number("extraEnergy"), more_energy: number("moreEnergy") }
             };
             let terms = [seat_terms("p1"), seat_terms("p2")];
-            if let Some(networks) = line.get("networks") {
-                // They stay for the rest of the run, which a comparison can
-                // afford.
-                let read = |json: &J| -> &'static Network {
-                    let json = obj(json);
-                    let cards: Vec<&str> = str_list(json, "cards").collect();
-                    let places = Places::new(&catalog, cards.into_iter(), req_int(json, "first") as usize, req_int(json, "second") as usize);
-                    let bytes = base64(req_str(json, "values"));
-                    let values = bytes.chunks_exact(4).map(|four| f32::from_le_bytes([four[0], four[1], four[2], four[3]])).collect();
-                    Box::leak(Box::new(Network::new(places, values)))
-                };
-                let moves = read(&networks["moves"]);
-                let judge = networks.get("judge").map(read);
-                planner = Some(std::cell::RefCell::new(Planner::new(&catalog, moves, judge, effort.unwrap())));
-            }
             let made = catch_unwind(AssertUnwindSafe(|| {
                 let free_decks = line.get("terms").and_then(|terms| terms.get("freeDecks")) == Some(&J::Bool(true));
                 engine.start_match(&format!("m{}", line["match"]), [&decks[0], &decks[1]], req_int(line, "seed"), terms, free_decks)
             }));
             state = match made {
-                Ok(Ok(made)) => match difference(&line["state"], &made.dump(&catalog, writes_log), "state") {
+                Ok(Ok(made)) => match difference(&line["state"], &made.dump(&catalog), "state") {
                     None => Some(made),
                     Some(why) => {
                         note(&mut reasons, &mut shown, &name, 0, why);
@@ -285,20 +235,6 @@ fn main() {
                 }
                 SHOWN.with(|count| count.set(count.get() + 1));
             }
-            // What the bot that looks ahead finds out about this decision.
-            if let (Some(planner), Some(dart)) = (&planner, line.get("plan")) {
-                let planned = planner.borrow_mut().decide(&before, seat);
-                let rust = serde_json::json!({
-                    "moves": planned.moves.iter().map(Action::to_json).collect::<Vec<J>>(),
-                    "scores": planned.scores,
-                    "chances": planned.chances,
-                    "why": planned.why.name(),
-                });
-                if let Some(why) = difference(dart, &rust, "plan") {
-                    return Err(why);
-                }
-                PLANNED.with(|count| count.set(count.get() + 1));
-            }
             // What Dart refused, or took although it was not offered.
             for tried in opt_list(line, "wrong") {
                 let tried = obj(tried);
@@ -309,7 +245,7 @@ fn main() {
                     None => tried["state"].clone(),
                 };
                 let rust = match engine.apply_action(&before, by, &wrong) {
-                    Ok(next) => next.dump(&catalog, writes_log),
+                    Ok(next) => next.dump(&catalog),
                     Err(error) => serde_json::json!({"code": error.code.name(), "message": error.message}),
                 };
                 if let Some(why) = difference(&dart, &rust, "wrong move") {
@@ -318,7 +254,7 @@ fn main() {
                 WRONG.with(|count| count.set(count.get() + 1));
             }
             match engine.apply_action(&before, seat, &action) {
-                Ok(next) => match difference(&line["state"], &next.dump(&catalog, writes_log), "state") {
+                Ok(next) => match difference(&line["state"], &next.dump(&catalog), "state") {
                     None => Ok(next),
                     Some(why) => Err(format!("after {}: {why}", action.to_json()["kind"])),
                 },
@@ -343,9 +279,6 @@ fn main() {
     }
     println!("steps the same before the first difference: {same} of {steps}");
     println!("moves that were not allowed and came out the same: {}", WRONG.with(|count| count.get()));
-    if planner.is_some() {
-        println!("decisions of the bot that looks ahead that were the same: {} of {steps}", PLANNED.with(|count| count.get()));
-    }
     if places.is_some() {
         println!("steps at which the bot's network read the same: {} of {steps}", SHOWN.with(|count| count.get()));
     }

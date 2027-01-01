@@ -60,7 +60,6 @@ impl Engine<'_> {
     }
 
     pub(super) fn take_next_life(&self, state: GameState) -> GameState {
-        let rules = self.rules();
         let battle = state.battle.as_ref().expect("a battle");
         let (defender, attacker, remaining) = (battle.defender_seat, battle.attacker, battle.remaining_leader_damage);
         let after_damage = |next: GameState| self.react_here(next, AbilityTrigger::OnAttackDamage, vec![attacker], |event| event.in_battle = true);
@@ -84,71 +83,14 @@ impl Engine<'_> {
         }
         if has_banish {
             next.board_mut(defender).trash.push(face_down(&top_life));
-            let leader = state.board(defender).leader.id;
-            return self.log(next, |_| Entry {
-                source: Some(attacker),
-                targets: vec![leader],
-                explained: vec![top_life.id],
-                ..Entry::new(
-                    battle.attacker_seat,
-                    "lifeBanished",
-                    "damage",
-                    format!(
-                        "{} lost 1 {} to [{}]: {} went to {}.",
-                        up(defender),
-                        rules.life_word,
-                        rules.keyword_word(CardKeyword::Banish),
-                        self.catalog.card(top_life.card).name_with_id,
-                        rules.trash_word
-                    ),
-                )
-            });
+            return next;
         }
         if self.catalog.card(top_life.card).has_ability_for(AbilityTrigger::LifeTrigger) {
-            next = self.log(next, |_| Entry {
-                source: Some(attacker),
-                targets: vec![state.board(defender).leader.id],
-                hidden: Some(format!(
-                    "{} took 1 {}: {}. Its [{}] can be used.",
-                    up(defender),
-                    rules.life_word,
-                    self.catalog.card(top_life.card).name_with_id,
-                    rules.trigger_word
-                )),
-                hidden_for: Some(defender),
-                explained: vec![top_life.id],
-                ..Entry::new(
-                    defender,
-                    "lifeTriggerRevealed",
-                    "damage",
-                    format!("{} took 1 {} and may use its [{}].", up(defender), rules.life_word, rules.trigger_word),
-                )
-            });
             next.unseen().prompt = Some(Prompt::LifeTrigger { player: defender, life_card: top, effect_of: None });
             return next;
         }
-        let (life_id, life_name) = (top_life.id, &self.catalog.card(top_life.card).name_with_id);
         let board = next.board_mut(defender);
         put(board, top, to, false);
-        next = self.log(next, |_| Entry {
-            source: Some(attacker),
-            targets: vec![state.board(defender).leader.id],
-            hidden: (to == CardDestination::Hand).then(|| format!("{} took 1 {} into hand: {life_name}.", up(defender), rules.life_word)),
-            hidden_for: Some(defender),
-            explained: vec![life_id],
-            ..Entry::new(
-                defender,
-                "lifeTaken",
-                "damage",
-                format!(
-                    "{} took 1 {} into {}{}.",
-                    up(defender),
-                    rules.life_word,
-                    self.name_of(to),
-                    if to == CardDestination::Hand { String::new() } else { format!(": {life_name}") }
-                ),
-            )
-        });
         if to == CardDestination::Hand {
             self.react_to_life_in_hand(next, defender, None)
         } else {
