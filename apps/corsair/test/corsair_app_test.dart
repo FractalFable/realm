@@ -1318,6 +1318,69 @@ void main() {
       },
     );
 
+    testWidgets('Quick Solo gives the bot another deck of the player', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      // Two legal decks, so the bot has no choice but the one that is not
+      // played: the starter deck and the player's own.
+      final red = buildStarterDeck(.red);
+      final catalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: 'only-red',
+          name: 'Only Red',
+          version: '1.0.0',
+          cards: [
+            for (final card in buildDefaultCorsairCatalog().search())
+              if (card.id == red.leaderId ||
+                  red.mainDeck.any((entry) => entry.cardId == card.id))
+                card,
+          ],
+        ),
+      );
+      final decks = LocalDeckRepository(catalog: catalog);
+      final saved = await decks.saveDeck(
+        SaveDeckRequest(
+          name: 'Mine',
+          leaderId: red.leaderId,
+          mainDeck: red.mainDeck,
+        ),
+      );
+      await tester.pumpWidget(
+        CorsairApp(
+          dependencies: _testDependencies(
+            catalogRepository: FakeCatalogRepository(initialCatalog: catalog),
+            deckRepository: decks,
+          ),
+          brightness: .light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final lobby = tester
+          .element(find.byType(CorsairLobbyScreen))
+          .read<LobbyCubit>();
+      final starterId = catalog.readyDecks.keys.single;
+      for (final (played, bots) in [
+        (starterId, 'Mine'),
+        (saved.valueOrNull!.id, red.name),
+      ]) {
+        lobby.selectDeck(played);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('corsair_quick_solo_button')),
+        );
+        await tester.pumpAndSettle();
+        final table = tester
+            .element(find.byType(GameTableScreen))
+            .read<TableCubit>();
+        expect(table.localReplayRecord?.p2Deck.name, bots);
+        expect(table.botDifficulty, BotDifficulty.planning);
+        await tester.tap(find.byKey(const ValueKey('corsair_back')));
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('plays both sides with the two chosen decks', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
