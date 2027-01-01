@@ -3,7 +3,7 @@
 import unittest
 
 from changes import classify
-from pr_gate import CAUSES, causes, lacks_patch_notes, money_files, needs_evals, problems
+from pr_gate import CAUSES, causes, lacks_features, lacks_patch_notes, money_files, needs_evals, problems
 
 ID = "0123456789ab"
 OTHER = "ba9876543210"
@@ -95,6 +95,18 @@ class Problems(unittest.TestCase):
         self.check(body, "what do players", no_notes=True)
         self.check(body + "Patch notes: none", "what do players", no_notes=True)
         self.check(body + "Patch notes: none, only moves files", no_notes=True)
+
+    def test_features(self):
+        code = ["apps/corsair/lib/main.dart"]
+        for note in ["New: Dice.\n", "Fixed: A typo.\nBetter: Dice roll.\n"]:
+            self.assertTrue(lacks_features(code, ["Fixed: A typo.\n", note]), note)
+            self.assertFalse(lacks_features([*code, "docs/apps/corsair/features.md"], [note]), note)
+        self.assertFalse(lacks_features(code, []))
+        self.assertFalse(lacks_features(code, ["Fixed: New: and Better: are read only at the start.\n"]))
+        body = f"Critic: PASS (sonnet, round 1) {ID}\n"
+        self.check(body, "what can Corsair do now", no_features=True)
+        self.check(body + "Feature list: none", "what can Corsair do now", no_features=True)
+        self.check(body + "Feature list: none, it only got faster", no_features=True)
 
     def test_size(self):
         big = classify({"docs/a.md": 1201})
