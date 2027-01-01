@@ -1,1 +1,1 @@
-Better: Before each move, the bot also thinks about what you could do in your next turn, and wins more often. It takes a little longer to think.
+Better: Before each move in its turn, the bot also thinks about what you could do in your next turn, and wins more often. It takes a little longer to think.
