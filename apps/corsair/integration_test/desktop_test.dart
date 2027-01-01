@@ -28,7 +28,10 @@ import 'package:realm_ui/realm_ui.dart';
 /// CI runs it. It starts a match in the real storage of the app, so elsewhere it
 /// does nothing unless `CI` is set.
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // None of the tests takes half as long. Without a limit, one that hangs stops
+  // the job only after half an hour.
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().defaultTestTimeout =
+      const Timeout(Duration(minutes: 1));
   final skip =
       !(Platform.isWindows || Platform.isMacOS) ||
       !Platform.environment.containsKey('CI');
@@ -87,6 +90,12 @@ void main() {
 
     Future<PictureFile?> pick({required String? type}) async {
       final picked = const DevicePictureFiles().pick();
+      // Windows gives Flutter everything that waits at once. The next frame has
+      // to come even if it waits together with the window. This runs on the
+      // thread that opens the window, so both wait until the sleep is over.
+      final frame = tester.pump();
+      sleep(const Duration(milliseconds: 50));
+      await frame;
       var window = 0;
       for (var i = 0; i < 150 && window == 0; i++) {
         await tester.pump(const Duration(milliseconds: 100));

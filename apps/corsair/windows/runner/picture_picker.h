@@ -19,12 +19,18 @@
 // app and no plugin, for the same reason as SoundPlayer.
 class PicturePicker {
  public:
+  // |owner| gets this message when it is time to call |Open|.
+  static constexpr UINT kOpenMessage = WM_APP + 1;
+
   // |owner| gets no clicks while the window is open.
   PicturePicker(flutter::BinaryMessenger* messenger, HWND owner);
   ~PicturePicker();
 
   PicturePicker(const PicturePicker&) = delete;
   PicturePicker& operator=(const PicturePicker&) = delete;
+
+  // Opens the window that the app has asked for, and answers when it closes.
+  void Open();
 
  private:
   // Puts the path of the chosen file into |path|. Gives
@@ -37,6 +43,8 @@ class PicturePicker {
   static bool Paste(HWND owner, std::vector<uint8_t>* file);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  HWND owner_;
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> picking_;
   bool is_open_ = false;
 };
 

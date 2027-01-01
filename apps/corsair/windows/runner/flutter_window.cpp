@@ -87,6 +87,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
+    case PicturePicker::kOpenMessage:
+      if (picture_picker_) {
+        picture_picker_->Open();
+      }
+      return 0;
+
     case WM_DISPLAYCHANGE:
       if (window_controls_) {
         window_controls_->Refill();
