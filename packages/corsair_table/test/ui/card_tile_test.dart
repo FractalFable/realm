@@ -557,17 +557,19 @@ void main() {
   testWidgets('the cost and the power are on every card at all times', (
     tester,
   ) async {
-    CardDefinition other(CardType type, {int? cost}) => CardDefinition(
-      id: 'TEST-${type.name}',
-      name: 'Example Other',
-      type: type,
-      colors: const {.red},
-      cost: cost,
-    );
+    CardDefinition other(CardType type, {int? cost, int? power}) =>
+        CardDefinition(
+          id: 'TEST-${type.name}',
+          name: 'Example Other',
+          type: type,
+          colors: const {.red},
+          cost: cost,
+          power: power,
+        );
     Widget picture(BuildContext _, CardDefinition _, Widget _) =>
         const SizedBox.expand();
     final cards = [
-      (baseChar, ['4', '5000']),
+      (other(.character, cost: 4, power: 5000), ['4', '5000']),
       (leader, ['${leader.power}']),
       (other(.event, cost: 0), ['0']),
       (other(.stage, cost: 3), ['3']),
@@ -868,6 +870,85 @@ void main() {
     expect(_key('corsair_tile_pointer_ring'), findsNothing);
   });
 
+  testWidgets('names a printed Blocker on the board while it has it', (
+    tester,
+  ) async {
+    final label = _key('corsair_printed_blocker');
+    final given = _key('corsair_granted_keyword_blocker');
+    final plain = CardDefinition(
+      id: 'TEST-002',
+      name: 'Example Cook',
+      type: .character,
+      colors: const {.blue},
+      cost: 4,
+      power: 5000,
+    );
+    Future<void> show(
+      CardDefinition card, {
+      Set<CardKeyword> granted = const {},
+      bool inPlay = true,
+      bool rested = false,
+    }) => _pumpTile(
+      tester,
+      BoardCardTile(
+        definition: card,
+        words: const GameWords(),
+        width: 100,
+        inPlay: inPlay,
+        instance: CardInstance(
+          instanceId: 'i',
+          cardId: card.id,
+          rested: rested,
+        ),
+        grantedKeywords: granted,
+        isBlocker: !rested,
+      ),
+    );
+
+    await show(baseChar);
+    expect(label, findsOneWidget);
+    expect(
+      find.descendant(of: label, matching: find.text('BLOCKER')),
+      findsOneWidget,
+    );
+    // It still has it, and only cannot use it now.
+    await show(baseChar, rested: true);
+    expect(label, findsOneWidget);
+    // Given once more, it is nothing new.
+    await show(baseChar, granted: {.blocker});
+    expect(label, findsOneWidget);
+    expect(given, findsNothing);
+
+    await show(baseChar, granted: {.silenced});
+    expect(label, findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Blocker')), findsNothing);
+    await show(baseChar, granted: {.silenced, .blocker});
+    expect(label, findsOneWidget);
+    // These only stop it from blocking, and have labels of their own.
+    for (final keyword in const <CardKeyword>[.cannotBlock, .cannotBeRested]) {
+      await show(baseChar, granted: {keyword});
+      expect(label, findsOneWidget);
+      expect(_key('corsair_granted_keyword_${keyword.name}'), findsOneWidget);
+    }
+    await show(baseChar, inPlay: false);
+    expect(label, findsNothing);
+
+    await show(plain);
+    expect(label, findsNothing);
+    await show(plain, granted: {.blocker});
+    expect(label, findsNothing);
+    expect(find.text('+BLOCKER'), findsOneWidget);
+    // From an upgrade, as in a voyage.
+    final upgraded = upgradedCard(plain, [
+      standardUpgrades.firstWhere((upgrade) => upgrade.id == 'blocker'),
+    ]);
+    await show(upgraded);
+    expect(label, findsNothing);
+    expect(given, findsOneWidget);
+    await show(upgraded, granted: {.silenced});
+    expect(given, findsNothing);
+  });
+
   testWidgets('has a shield while it can block, at every size', (tester) async {
     BoardCardTile tile({
       required double width,
@@ -900,6 +981,7 @@ void main() {
       for (final sign in [
         'corsair_tile_energy_pill',
         'corsair_tile_power_pill',
+        'corsair_printed_blocker',
         for (final name in ['rush', 'banish', 'doubleAttack'])
           'corsair_granted_keyword_$name',
       ]) {

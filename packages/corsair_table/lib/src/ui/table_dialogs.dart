@@ -16,6 +16,7 @@ import 'card_sort.dart';
 import 'card_tile.dart';
 import 'deck_filters.dart';
 import 'filtered_cards.dart';
+import 'label_marks.dart';
 import 'upgrade_notes.dart';
 
 /// Opens a dialog inspecting [definition] and optional live [instance] stats,

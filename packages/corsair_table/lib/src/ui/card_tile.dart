@@ -15,22 +15,6 @@ import 'label_marks.dart';
 import 'pile_places.dart';
 import 'printed_face.dart';
 
-/// Short human-readable label for a [CardKeyword].
-String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
-    keyword == .doubleAttack && !words.keywordNames.containsKey(keyword)
-    ? '2x Attack'
-    : words.keyword(keyword);
-
-/// What [keyword] does, if its label alone does not say it. Right for both
-/// players, and for several cards that have it.
-String? cardKeywordMeaning(CardKeyword keyword, GameWords words) =>
-    switch (keyword) {
-      .drawsAttacks =>
-        "On this card's side, only cards with ${words.keyword(keyword)} can be "
-            'attacked.',
-      _ => null,
-    };
-
 /// What the player can do with a highlighted card: a sign on the card, and
 /// words for screen readers.
 enum CardCue {
@@ -652,7 +636,8 @@ class _Marks {
       (definition.life != printed.life || pictured != null || isBare);
 
   late final Set<CardKeyword> _now = {
-    ...definition.keywords,
+    // A silenced card has only what it is given.
+    if (!grantedKeywords.contains(CardKeyword.silenced)) ...definition.keywords,
     ...grantedKeywords,
   };
 
@@ -663,6 +648,15 @@ class _Marks {
             .difference((pictured ?? printed).keywords)
             // The text on the card says these, whatever its picture is.
             .difference(definition.ownKeywords.difference(definition.keywords));
+
+  /// Whether a card on the board has a label for a Blocker that is printed on it,
+  /// so that nobody has to read its text. It says what the card has, and the
+  /// shield if it can block now: one that is rested or may not block keeps it.
+  late final bool namesBlocker =
+      inPlay &&
+      definition.type == .character &&
+      _now.contains(CardKeyword.blocker) &&
+      !newKeywords.contains(CardKeyword.blocker);
 
   /// Keywords that the text of the card has in brackets, which a bare picture
   /// gets as well.
@@ -837,6 +831,12 @@ class CardMarks extends StatelessWidget {
           mark: .bolt,
           _formatCounterPill(counter),
           fontSize: 11,
+        ),
+      if (_marks.namesBlocker)
+        pill(
+          key: const ValueKey('corsair_printed_blocker'),
+          mark: labelMarkOf(.blocker),
+          cardKeywordLabel(.blocker, words),
         ),
       for (final keyword in _marks.newKeywords)
         pill(
