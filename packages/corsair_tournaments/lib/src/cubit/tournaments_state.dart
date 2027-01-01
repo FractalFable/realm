@@ -68,7 +68,6 @@ final class const TournamentsReady({
 
   /// The player's game for which they have to get ready, or have done so while
   /// their opponent has not.
-  // realm-allow-unused: the pages come in the next PRs.
   TournamentPairing? get dueGame => switch (mine?.tournament.myPairing) {
     final pairing? when pairing.matchId == null => pairing,
     _ => null,
