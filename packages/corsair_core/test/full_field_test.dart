@@ -7,11 +7,14 @@ import 'small_match.dart';
 
 void main() {
   const digs = [
-    {'kind': 'playFromTrash', 'maxCost': 3},
+    {'kind': 'playFromTrash', 'maxCost': 4},
   ];
   final cards = [
     card('SMALL', more: {'cost': 1, 'power': 1000}),
     card('BIG', more: {'cost': 6, 'power': 8000}),
+    // Worth less in play than it is in the hand.
+    card('SHIELD', more: {'cost': 3, 'power': 4000, 'counter': 2000}),
+    card('FOUR', more: {'cost': 4, 'power': 5000}),
     card(
       'HARBOR',
       effects: digs,
@@ -167,6 +170,24 @@ void main() {
           'big4',
           't_plain',
         ]);
+      });
+
+      test('counts only what a Character is worth in play', () {
+        // Its Counter does not save the weakest one.
+        final state = harbor(match, ['BIG', 'BIG', 'BIG', 'FOUR', 'SHIELD']);
+        final next = answered(match.use(state, 'harbor'));
+        expect(idsOf(next.p1.trash), ['shield']);
+        // Nor does it hide the card that is worth the room.
+        final other = harbor(
+          match,
+          ['BIG', 'BIG', 'BIG', 'BIG', 'PLAIN'],
+          trash: ['SHIELD', 'FOUR'],
+        );
+        // Everybody has attacked already.
+        final late = idsOf(other.p1.characters).fold(other, match.rested);
+        final done = answered(match.use(late, 'harbor'));
+        expect(idsOf(done.p1.characters).last, 't_four');
+        expect(idsOf(done.p1.trash), ['t_shield', 'plain']);
       });
 
       test('but not for a worse one', () {

@@ -84,28 +84,40 @@ extension _BotTargets on SoloBot {
           _findEmptyTargetSelection(legal) ??
           legal.first;
     }
+    if (effect is PlayCardEffect &&
+        effect.chosenId != null &&
+        prompt.controller == seat) {
+      return _chooseWhoMakesRoom(state, seat, legal);
+    }
     if (effect is DrawThenTrashEffect ||
         prompt.controller != seat ||
         effect is TargetedEffect &&
             effect.target.owner == .self &&
             prompt.minTargets > 0 ||
         effect is MoveCardsEffect &&
-            effect.target.zones.contains(TargetZone.hand) ||
-        effect is PlayCardEffect && effect.chosenId != null) {
+            effect.target.zones.contains(TargetZone.hand)) {
       return _chooseHandTrash(state, seat, legal);
     }
     if (effect is ReturnFromTrashEffect ||
         effect is PlayCardEffect ||
         effect is ActivateEventEffect ||
         effect is MoveCardsEffect && effect.target.zone == .trash) {
-      final first = _chooseTrashTarget(state, seat, legal);
       // Nobody has to make room for a card that is worth less.
-      if (effect is PlayCardEffect &&
-          first is SelectTargetsAction &&
-          first.targetInstanceIds.isNotEmpty &&
-          !_isWorthRoom(state, seat, first.targetInstanceIds.first)) {
-        return _findEmptyTargetSelection(legal) ?? first;
-      }
+      final worthIt = effect is! PlayCardEffect
+          ? legal
+          : [
+              for (final action in legal)
+                if (action is! SelectTargetsAction ||
+                    action.targetInstanceIds.every(
+                      (id) => _isWorthRoom(state, seat, id),
+                    ))
+                  action,
+            ];
+      final first = _chooseTrashTarget(
+        state,
+        seat,
+        worthIt.isEmpty ? legal : worthIt,
+      );
       return effect is PlayCardEffect && prompt.maxTargets > 1
           ? _withMore(
               state,
@@ -349,6 +361,23 @@ extension _BotTargets on SoloBot {
       }
     }
     return best ?? legal.first;
+  }
+
+  /// The Character of [seat] that is worth the least, as [_isWorthRoom] counts.
+  GameAction _chooseWhoMakesRoom(
+    GameState state,
+    PlayerSeat seat,
+    List<GameAction> legal,
+  ) {
+    final worth = {
+      for (final card in state.boardOf(seat).characters)
+        card.instanceId: _printedWorth(card),
+    };
+    int worthOf(SelectTargetsAction action) =>
+        action.targetInstanceIds.fold(0, (sum, id) => sum + (worth[id] ?? 0));
+    return legal.whereType<SelectTargetsAction>().reduce(
+      (a, b) => worthOf(b) < worthOf(a) ? b : a,
+    );
   }
 
   int _printedWorth(CardInstance card) {
