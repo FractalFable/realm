@@ -15,12 +15,16 @@ VoidCallback listenForPictures(void Function(Uint8List bytes) onPicture) {
   Future<void> take(web.DataTransfer? data) async {
     final files = data?.files;
     if (files == null) return;
-    for (var i = 0; i < files.length; i++) {
-      final file = files.item(i);
-      if (file == null || !file.type.startsWith('image/')) continue;
-      final buffer = await file.arrayBuffer().toDart;
-      if (!isOver) onPicture(buffer.toDart.asUint8List());
-      return;
+    // The browser empties the list after the first wait.
+    final pictures = [
+      for (var i = 0; i < files.length; i++)
+        if (files.item(i) case final file? when file.type.startsWith('image/'))
+          file,
+    ];
+    for (final picture in pictures) {
+      final buffer = await picture.arrayBuffer().toDart;
+      if (isOver) return;
+      onPicture(buffer.toDart.asUint8List());
     }
   }
 

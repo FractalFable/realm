@@ -17,6 +17,48 @@ class FakeScans {
   }
 }
 
+/// Like [FakeScans], for pages of Cardmarket.
+class FakeMarketScans {
+  final List<({ScanJob job, Completer<MarketPage?> answer})> started = [];
+  int stopped = 0;
+
+  RunningMarketScan start(ScanJob job) {
+    final answer = Completer<MarketPage?>();
+    started.add((job: job, answer: answer));
+    return (page: answer.future, stop: () => stopped++);
+  }
+}
+
+MarketRow marketRow(
+  String? id,
+  int copies, {
+  int? version,
+  int? cents,
+  Set<MarketDoubt> doubts = const {},
+}) => MarketRow(
+  cardId: id,
+  version: version,
+  copies: copies,
+  cents: cents,
+  doubts: doubts,
+  area: const Area(4, 4, 30, 8),
+);
+
+/// A page that says itself what its [rows] add up to, or [stated] instead.
+MarketPage marketPage(
+  MarketPageKind kind,
+  List<MarketRow> rows, {
+  bool isStart = true,
+  int? stated,
+}) => MarketPage(
+  kind: kind,
+  isStart: isStart,
+  rows: rows,
+  statedCopies: isStart
+      ? stated ?? rows.fold<int>(0, (sum, row) => sum + row.copies)
+      : null,
+);
+
 ReadCard readCard(
   String id, {
   int copies = 4,

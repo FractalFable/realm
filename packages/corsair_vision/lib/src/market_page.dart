@@ -55,6 +55,20 @@ class const MarketRow({
     others: (json['others']! as List).cast(),
   );
 
+  /// This row with the price of [other], which is the same one.
+  MarketRow withPrice(MarketRow other) => MarketRow(
+    cardId: cardId,
+    version: version,
+    copies: copies,
+    cents: other.cents,
+    doubts: {
+      ...doubts.where((doubt) => doubt != MarketDoubt.price),
+      if (other.doubts.contains(MarketDoubt.price)) .price,
+    },
+    area: area,
+    others: others,
+  );
+
   Map<String, Object?> toJson() => {
     'cardId': cardId,
     'version': version,

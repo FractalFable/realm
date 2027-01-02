@@ -21,6 +21,9 @@ class const ScanJob({
 
   /// What [CardPrints.toBytes] wrote, or `null` without pictures of cards.
   required final Uint8List? prints,
+
+  /// Whether it shows an order or a wants list of Cardmarket, and no deck.
+  final bool isMarket = false,
 }) {
   /// Reads what [toPieces] wrote.
   factory ScanJob.fromText(String text) {
@@ -32,6 +35,7 @@ class const ScanJob({
       rgba: base64Decode(rgba),
       cards: json['cards']! as String,
       deckSize: json['deckSize'] as int?,
+      isMarket: json['isMarket']! as bool,
       prints: prints.isEmpty ? null : base64Decode(prints),
     );
   }
@@ -44,6 +48,7 @@ class const ScanJob({
       'height': height,
       'cards': cards,
       'deckSize': deckSize,
+      'isMarket': isMarket,
     });
     for (final bytes in [rgba, prints ?? Uint8List(0)]) {
       yield '\n';
@@ -78,6 +83,14 @@ class const ScanJob({
     deckSize: deckSize,
   ).read(Raster.fromRgba(width, height, rgba));
 
+  /// Reads the order or wants list, or gives `null` if it shows neither. This
+  /// takes a few seconds.
+  MarketPage? runMarket() => MarketReader([
+    for (final card in jsonDecode(cards) as List)
+      if (card case [final String id, final String name, ...])
+        (id: id, name: name),
+  ]).read(Raster.fromRgba(width, height, rgba));
+
   /// The cards of [catalog], for [cards].
   static String cardsAsText(CardCatalog catalog) => jsonEncode([
     for (final card in catalog.manifest.cards)
@@ -99,12 +112,18 @@ class const ScanJob({
   ]);
 }
 
-/// Starts with a [ScanJob] and answers the only question with each card.
+/// Starts with a [ScanJob] and answers the only question with each card, or with
+/// the page of Cardmarket.
 void Function(Map<String, Object?> question) readPicture(
   String job,
   void Function(Map<String, Object?> json) answer,
 ) => (_) {
-  for (final card in ScanJob.fromText(job).run()) {
+  final scan = ScanJob.fromText(job);
+  if (scan.isMarket) {
+    if (scan.runMarket() case final page?) answer(page.toJson());
+    return;
+  }
+  for (final card in scan.run()) {
     answer(card.toJson());
   }
 };
