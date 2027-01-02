@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:corsair_catalog/corsair_catalog.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_decks/corsair_decks.dart';
 import 'package:corsair_lists/corsair_lists.dart';
@@ -10,6 +9,7 @@ import 'package:corsair_scan/corsair_scan.dart';
 import 'package:flutter/widgets.dart';
 
 import 'leader_art.dart';
+import 'market_tab.dart';
 
 /// The deck builder, with what it needs from other features.
 class DecksTab extends StatelessWidget {
@@ -47,12 +47,8 @@ class DecksTab extends StatelessWidget {
       context,
       catalog: catalog,
       prints: prints,
-      pick: () async => switch (await files.pick()) {
-        PictureFile(:final bytes) => (bytes: bytes),
-        null => null,
-      },
-      art: (_, card, fallback) =>
-          CorsairCardArt(card: card, catalog: catalog, fallback: fallback),
+      pick: pickFrom(files),
+      art: scanArtOf(catalog),
     ),
     onShowMissing: (deck) => unawaited(
       showMissingCardsDialog(context, deck: deck, catalog: catalog),

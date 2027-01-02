@@ -1,5 +1,3 @@
-// realm-allow-unused-file: the next PR adds the screen that uses it
-
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;

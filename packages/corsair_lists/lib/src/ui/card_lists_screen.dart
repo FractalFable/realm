@@ -9,7 +9,6 @@ import 'package:realm_ui/realm_ui.dart';
 import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
 import 'copies_stepper.dart';
-import 'copy_cards.dart';
 import 'lists_notice.dart';
 import 'paste_cards_dialog.dart';
 import 'price_texts.dart';
@@ -56,6 +55,7 @@ class CardListsScreen extends StatefulWidget {
   const CardListsScreen({
     required this.catalog,
     required this.onOpenCatalog,
+    this.onCompareOrders,
     super.key,
   });
 
@@ -65,6 +65,9 @@ class CardListsScreen extends StatefulWidget {
 
   /// Leads back to the cards.
   final VoidCallback onOpenCatalog;
+
+  /// Leads to where orders on Cardmarket are taken off the wants lists there.
+  final VoidCallback? onCompareOrders;
 
   @override
   State<CardListsScreen> createState() => _CardListsScreenState();
@@ -104,6 +107,20 @@ class _CardListsScreenState extends State<CardListsScreen> {
             ],
           ),
         ),
+        if (widget.onCompareOrders case final onCompareOrders?)
+          Padding(
+            padding: const .symmetric(horizontal: 8),
+            child: Align(
+              alignment: .centerLeft,
+              child: NamedButton(
+                name: 'corsair_lists_compare_orders',
+                kind: RealmButton.quiet,
+                onPressed: onCompareOrders,
+                icon: RealmIcons.images,
+                label: 'Orders and Wants Lists',
+              ),
+            ),
+          ),
         Expanded(
           child: BlocBuilder<CardListsCubit, CardListsState>(
             builder: (context, state) => switch (state) {

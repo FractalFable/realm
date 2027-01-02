@@ -4,6 +4,7 @@
 library;
 
 export 'src/market/market_cubit.dart' show MarketCubit;
+export 'src/market/market_screen.dart' show MarketScreen;
 export 'src/reading/scan_job.dart' show ScanJob;
 export 'src/reading/start_scan.dart'
     show RunningMarketScan, RunningScan, StartMarketScan, StartScan;

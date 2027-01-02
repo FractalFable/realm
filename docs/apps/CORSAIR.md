@@ -61,12 +61,12 @@ Feature packages (`corsair_arena`, `corsair_auth_ui`, `corsair_backup`, `corsair
 | `packages/corsair_music` | Background music: `MusicPlayer`, `MusicScope`, `showMusicDialog`, and the player's own songs |
 | `packages/corsair_results` | The player's own win rates (`ResultsScreen`, `ResultsCubit`, `ResultRepository`) |
 | `packages/corsair_review` | Review of a finished match in its replay (`MatchReviewPanel`, `MatchReviewCubit`). Also the threads of the coach (`openCoach`) and of the bot (`openBotThinker`) |
-| `packages/corsair_scan` | Builds a deck from a picture: choose or paste it, compare what was read, and correct it (`showDeckScanDialog`, `CardPrintRepository`). Also the thread that reads it (`StartScan`) |
+| `packages/corsair_scan` | Builds a deck from a picture: choose or paste it, compare what was read, and correct it (`showDeckScanDialog`, `CardPrintRepository`). Also compares orders with wants lists (`MarketScreen`). Has their threads (`StartScan`) |
 | `packages/corsair_sync` | [Progress in the Account](corsair/lobby_and_offline.md#progress-in-the-account) (`AccountSync`, `SyncPart`). Not a feature |
-| `packages/corsair_table` | Responsive playmat with mobile layout, stacked compact top bar, turn-grouped `ActionLogSheet`, prompt banners + `TableLegalHints`, pending trigger tray, granted keyword badges, desktop keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, and reactions (`TableCubit`, `WebSocketMatchRepository`) |
+| `packages/corsair_table` | Responsive playmat with a mobile layout, `ActionLogSheet`, prompts + `TableLegalHints`, pending trigger tray, keyboard shortcuts, drag-and-drop with tap fallbacks, animations, local replay recording & `1x`/`2x` auto-play, WS auto-reconnect & grace countdown, and reactions (`TableCubit`, `WebSocketMatchRepository`) |
 | `packages/corsair_tournaments` | Tournaments between the players of a server or against bots: sign-up, pairings, standings, and the bracket (`TournamentsScreen`, `TournamentScreen`, `TournamentsCubit`, `BotTournamentCubit`) |
 | `packages/corsair_training` | What cost the player the most, and those moments to play again (`TrainingScreen`, `MomentBar`) |
-| `packages/corsair_vision` | Finds cards and lists in a picture, in plain Dart without a service (`DeckReader`, `CardPrints`). Not a feature. See [Decks from Pictures](corsair/cards_and_decks.md#decks-from-pictures) |
+| `packages/corsair_vision` | Finds cards and lists in a picture, in plain Dart without a service (`DeckReader`, `CardPrints`) or on Cardmarket (`MarketReader`). Not a feature. See [Decks from Pictures](corsair/cards_and_decks.md#decks-from-pictures) |
 | `packages/corsair_voyage` | Voyage, a solo mode in which a deck grows from fight to fight (`VoyageScreen`, `VoyageCubit`, `VoyageStore`) |
 | `apps/corsair` | Thin responsive Flutter shell for browsers, Windows, and macOS (`CorsairApp`, `CorsairDependencies`, `go_router` tabs, offline fallback wrappers) |
 | `apps/corsair_server` | Relic 2 authoritative backend, Postgres persistence, matchmaking, match WebSocket hub, and replay API |

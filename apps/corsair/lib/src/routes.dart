@@ -26,6 +26,9 @@ abstract final class CorsairRoutes {
   /// The cards that the player owns, wants, and plans to buy.
   static const String cardLists = '/catalog/lists';
 
+  /// Takes orders on Cardmarket off the wants lists there.
+  static const String market = '/catalog/lists/orders';
+
   /// What the cards do, in numbers.
   static const String cardStatistics = '/catalog/statistics';
 

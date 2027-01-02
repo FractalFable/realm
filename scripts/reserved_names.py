@@ -43,6 +43,8 @@ INLINE_MEDIA_RE = re.compile(r"data:(?:image|audio|video)/[\w.+-]+;base64,[A-Za-
 MEDIA = {
     "apps/corsair/macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png": "drawn for this project",
     "apps/corsair/test/pictures/deck_list.png": "drawn for this project, from the built-in starter deck",
+    "apps/corsair/test/pictures/order.png": "drawn for this project, with the built-in cards",
+    "apps/corsair/test/pictures/wants_list.png": "drawn for this project, with the built-in cards",
     "apps/corsair/windows/runner/resources/app_icon.ico": "drawn for this project",
     "packages/corsair_music/music/*.mp3": "free licenses, see its README.md",
     "packages/corsair_table/sounds/*.mp3": "CC0, see its README.md",

@@ -8,7 +8,6 @@ import 'package:realm_ui/realm_ui.dart';
 
 import '../cubit/card_lists_cubit.dart';
 import '../cubit/card_lists_state.dart';
-import 'copy_cards.dart';
 import 'price_texts.dart';
 
 /// Shows which cards of [deck] the player does not own, and puts them on the
