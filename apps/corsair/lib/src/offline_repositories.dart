@@ -649,10 +649,13 @@ final class const OfflineFallbackAuthRepository({
   }
 
   /// Forgets what is here because of [account], which signs in or out. What is
-  /// left of another player stays if it finds no room to wait.
-  Future<void> _forgetFor(String? account) async {
+  /// left of another player stays if it finds no room to wait, and so does that of
+  /// this one unless [isSafe].
+  Future<void> _forgetFor(String? account, {bool isSafe = true}) async {
     final sync = sessionStatus?.sync;
-    if (sync == null || account == null || await sync.makeWayFor(account)) {
+    if (sync == null ||
+        account == null ||
+        (isSafe && await sync.makeWayFor(account))) {
       _forget();
     } else {
       accountDecks?.forget();
@@ -722,10 +725,10 @@ final class const OfflineFallbackAuthRepository({
   Future<ApiResult<EmptyPayload>> signOut() async {
     final sync = sessionStatus?.sync;
     final account = sessionStatus?.accountId;
-    await sync?.beforeSignOut();
+    final isSafe = await sync?.beforeSignOut() ?? true;
     final result = _note(await remote.signOut());
     if (result.isOk) {
-      await _forgetFor(account);
+      await _forgetFor(account, isSafe: isSafe);
       await sync?.signedOut();
       onSignedOut?.call();
     } else {

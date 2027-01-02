@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:corsair_core/corsair_core.dart';
@@ -34,9 +35,15 @@ class CardPictures extends ChangeNotifier {
   static const _markedName = 'cardPictures.marked';
   Set<String> _marked = const {};
 
-  Set<String> _readMarked() {
+  /// Keeps which pictures the player has removed. Others that are gone can also
+  /// be lost, or the browser does not give them.
+  static const _removedName = 'cardPictures.removed';
+
+  Set<String> _readMarked() => _readSet(_markedName);
+
+  Set<String> _readSet(String name) {
     try {
-      final json = jsonDecode(_storage.read(_markedName) ?? '[]');
+      final json = jsonDecode(_storage.read(name) ?? '[]');
       return json is List<Object?> ? {...json.whereType<String>()} : const {};
     } on FormatException {
       return const {};
@@ -59,6 +66,47 @@ class CardPictures extends ChangeNotifier {
 
   /// The numbers of the cards with an own picture, in their order.
   List<String> get numbers => _versions.keys.toList()..sort();
+
+  final _checksums = <String, (int, String)>{};
+
+  /// Another text each time that the own picture for the card [number] changes,
+  /// also after the app was closed, and `null` if it has none.
+  Future<String?> checksumOf(String number) async {
+    final version = _versions[number];
+    if (version == null) return null;
+    if (_checksums[number] case (final known, final sum)
+        when known == version) {
+      return sum;
+    }
+    final bytes = await _store.read(number);
+    if (bytes == null) return null;
+    // Every picture is read once after the start, so some of each has to do.
+    var sum = 7;
+    final step = max(1, bytes.length ~/ 5000);
+    for (var i = 0; i < bytes.length; i += step) {
+      // Stays exact in a browser, too.
+      sum = (sum * 31 + bytes[i]) % 0x7FFFFFFF;
+    }
+    final text = '${bytes.length} $sum';
+    _checksums[number] = (version, text);
+    return text;
+  }
+
+  /// Whether the player has removed the own picture for the card [number].
+  bool wasRemoved(String number) =>
+      !_versions.containsKey(number) && _readSet(_removedName).contains(number);
+
+  void _setRemoved(String number, {required bool isRemoved}) {
+    final all = _readSet(_removedName);
+    if (all.contains(number) == isRemoved) return;
+    _storage.write(
+      _removedName,
+      jsonEncode([
+        ...all.difference({number}),
+        if (isRemoved) number,
+      ]),
+    );
+  }
 
   /// What the player calls the card [number].
   String labelOf(String number) => switch (nameOf(number)) {
@@ -128,6 +176,7 @@ class CardPictures extends ChangeNotifier {
     final cut = await files.cutCard(bytes, crop);
     if (cut == null) return .unreadable;
     final isKept = await _store.write(number, cut);
+    if (isKept) _setRemoved(number, isRemoved: false);
     await refresh();
     return isKept ? .added : .noRoom;
   }
@@ -138,6 +187,7 @@ class CardPictures extends ChangeNotifier {
     await _store.remove(number);
     await refresh();
     if (_isClosed || _versions.containsKey(number)) return;
+    _setRemoved(number, isRemoved: true);
     mark(number, isMarked: false);
   }
 

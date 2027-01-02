@@ -23,8 +23,12 @@ mixin _AppSync on _AppSession, _AppModes {
     if (_modeStorage case final WatchedAppStorage storage) {
       storage.onChanged = (_) => _sync?.changed();
     }
+    _cardPictures.addListener(_onPictureChanged);
     _router.routerDelegate.addListener(_onPathChanged);
   }
+
+  /// The pictures of cards are files, and not in the storage.
+  void _onPictureChanged() => _sync?.changed();
 
   /// Another set of cards has a learning path of its own.
   void _openPartsOf(CardCatalog catalog) {
@@ -35,6 +39,11 @@ mixin _AppSync on _AppSession, _AppModes {
         remote: saves!,
         storage: _modeStorage,
         accountId: () => sessionStatus.accountId,
+        shelves: [
+          MatchLogShelf(_modeStorage),
+          LookPictureShelf(_looks),
+          CardPictureShelf(_cardPictures),
+        ],
         parts: corsairSyncParts(_modeStorage, packId: learningPackOf(catalog)),
         onChanged: _onCame,
         isPlaying: () => CorsairRoutes.isTable(_path),
@@ -58,6 +67,7 @@ mixin _AppSync on _AppSession, _AppModes {
 
   void _closeSync() {
     _router.routerDelegate.removeListener(_onPathChanged);
+    _cardPictures.removeListener(_onPictureChanged);
     _sync?.close();
     if (_progress != null) {
       widget.dependencies.sessionStatus
@@ -99,8 +109,14 @@ mixin _AppSync on _AppSession, _AppModes {
     if (has('botTournament')) {
       _botTournamentCubit.refresh();
     }
-    if (has('results') || has('findings') || has('replayFlags')) {
+    if (has('results') ||
+        has('findings') ||
+        has('replayFlags') ||
+        names.any((name) => name.startsWith(MatchLogShelf.namePrefix))) {
       _restores.value++;
+    }
+    if (has('look')) {
+      _looks.reload();
     }
     if (has('settings')) {
       _sharing?.refresh();

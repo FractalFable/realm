@@ -36,6 +36,10 @@ class const MatchLogStore(
   /// The matches with a log, from the oldest to the newest.
   List<String> get ids => _lengths().keys.toList();
 
+  /// Another number each time that the log called [id] changes, which only ever
+  /// grows, and `null` without one.
+  int? lengthOf(String id) => _lengths()[id];
+
   /// The log called [id], or `null` if there is none that this version reads.
   MatchRecord? load(String id) {
     final text = _storage.read(_name(id));
@@ -208,6 +212,61 @@ class const MatchLogStore(
       added.clear();
     }
     return (added: added.length, leftOut: missing.length - added.length);
+  }
+
+  /// Keeps [log], which is from another device, and lets those that began before it
+  /// go for it. Returns `false`, and leaves it out, if it is older than all that
+  /// there is room for. The [results] stay as they are.
+  bool take(MatchRecord log) {
+    final text = jsonEncode(log.toJson());
+    final lengths = {..._lengths(), log.id: text.length};
+    // An ID begins with the time.
+    int began(String id) =>
+        id == log.id ? log.startedAt : int.tryParse(id.split('-').first) ?? 0;
+    final ids = [...lengths.keys]..sort((a, b) => began(a) - began(b));
+    bool isTooMuch() =>
+        ids.length > maxLogs ||
+        ids.fold(0, (sum, id) => sum + lengths[id]!) > maxLength;
+    final dropped = <String>[];
+    bool dropOldest() {
+      if (ids.first == log.id) return false;
+      dropped.add(ids.removeAt(0));
+      return true;
+    }
+
+    while (isTooMuch()) {
+      if (!dropOldest()) return false;
+    }
+    while (true) {
+      for (final id in dropped) {
+        _storage.remove(_name(id));
+      }
+      final index = jsonEncode({for (final id in ids) id: lengths[id]});
+      if (_storage.write(_name(log.id), text) &&
+          _storage.write(_index, index)) {
+        return true;
+      }
+      if (!dropOldest()) {
+        _storage
+          ..remove(_name(log.id))
+          ..write(
+            _index,
+            jsonEncode({
+              for (final id in ids)
+                if (id != log.id) id: lengths[id],
+            }),
+          );
+        return false;
+      }
+    }
+  }
+
+  /// Forgets the log called [id].
+  void remove(String id) {
+    final lengths = _lengths()..remove(id);
+    _storage
+      ..remove(_name(id))
+      ..write(_index, jsonEncode(lengths));
   }
 
   /// The log of the match that has come as far as [record], or `null` if there

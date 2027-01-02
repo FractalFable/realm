@@ -173,22 +173,24 @@ final class AccountSync({
 
   /// Before the player signs out: gives the account what it does not have yet.
   /// What does not get there stays on this device for the next time that they
-  /// sign in, because the app forgets their matches. [signedOut] or
+  /// sign in, because the app forgets their matches. Returns `false` if it has no
+  /// room for that, and the app must not forget them. [signedOut] or
   /// [staysSignedIn] has to follow.
-  Future<void> beforeSignOut({
+  Future<bool> beforeSignOut({
     Duration patience = const Duration(seconds: 5),
   }) async {
     final account = accountId();
     if (account == null) {
-      return;
+      return true;
     }
     await sync().timeout(patience, onTimeout: () {});
     _isLeaving = true;
     if (_readState().owner == account) {
       final left = storage.read(_leftName(account));
       _before = (marks: await _marks(), left: left);
-      await _setAside(account);
+      return await _setAside(account);
     }
+    return true;
   }
 
   /// The player is still signed in, because the server was not there.

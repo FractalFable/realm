@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_lobby/corsair_lobby.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_sync/corsair_sync.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_training/corsair_training.dart';
@@ -112,6 +113,15 @@ List<SyncPart> corsairSyncParts(
     merge: (here, there) => _joinMaps(here, there, (_, here, _) => here),
     isChoice: true,
   ),
+  _TextPart(
+    storage,
+    name: 'look',
+    key: 'look',
+    check: (text) => PlayerLook.fromJson(_object(text)),
+    merge: _joinLooks,
+    isChoice: true,
+    belongsToDevice: true,
+  ),
   _SettingsPart(storage),
 ];
 
@@ -161,6 +171,21 @@ String _joinResults(String here, String there) {
   ]);
 }
 
+/// The look of the account, with what only this device has chosen.
+String _joinLooks(String here, String there) {
+  final mine = _object(here);
+  final theirs = _object(there);
+  final leaders = {
+    for (final look in [mine, theirs])
+      if (look['leaders'] case final _Json leaders) ...leaders,
+  };
+  return jsonEncode({
+    ...mine,
+    ...theirs,
+    if (leaders.isNotEmpty) 'leaders': leaders,
+  });
+}
+
 /// One text in the storage of the device.
 final class _TextPart(
   final AppStorage _storage, {
@@ -175,6 +200,7 @@ final class _TextPart(
   /// Whether the last choice counts once both sides know each other. One can
   /// also be to have nothing any more.
   final bool _isChoice = false,
+  @override final bool belongsToDevice = false,
 }) extends SyncPart {
   @override
   String? read() {

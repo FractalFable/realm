@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:corsair/src/corsair_app.dart';
 import 'package:corsair/src/kept_runs.dart';
 import 'package:corsair/src/sync_parts.dart';
+import 'package:corsair/src/sync_shelves.dart';
 import 'package:corsair_auth_ui/corsair_auth_ui.dart';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_sync/corsair_sync.dart';
@@ -22,7 +23,14 @@ extension on Device {
         storage: storage,
         accountId: () => account,
         parts: corsairSyncParts(storage, packId: learningPackOf(catalog)),
-        onChanged: (_) {},
+        shelves: [
+          MatchLogShelf(storage),
+          LookPictureShelf(looks),
+          CardPictureShelf(cardPictures),
+        ],
+        onChanged: (names) {
+          if (names.any((name) => name.startsWith('look'))) looks.reload();
+        },
       );
 
   Future<void> sync(FakeRemoteSaves remote) async {
@@ -76,6 +84,11 @@ void main() {
     await fresh.sync(remote);
 
     expect(fresh.shared, old.shared);
+    expect(fresh.logs.ids, old.logs.ids);
+    expect(fresh.looks.look, old.looks.look);
+    expect(fresh.looks.pictures, old.looks.pictures);
+    expect(fresh.looks.bytesOf('sea'), old.looks.bytesOf('sea'));
+    expect(fresh.cardPictures.numbers, old.cardPictures.numbers);
     expect(fresh.shared.values.nonNulls, hasLength(greaterThan(9)));
     expect(
       old.storage.texts.keys.toSet().difference({...fresh.storage.texts.keys}),
@@ -84,10 +97,6 @@ void main() {
           // These have endpoints of their own in the account.
           equals('decks'),
           startsWith('card_lists'),
-          // These stay on the device so far.
-          startsWith('match_log'),
-          startsWith('look'),
-          startsWith('card_picture'),
         ),
       ),
       reason: 'Something is kept that does not carry over.',
@@ -219,6 +228,48 @@ void main() {
     expect(LocalMatchStore(device.storage).load(.soloBot), isNotNull);
   });
 
+  test(
+    'pictures that are removed are gone everywhere, and lost ones not',
+    () async {
+      final old = Device();
+      await old.fill();
+      await old.sync(remote);
+      final fresh = Device();
+      await fresh.sync(remote);
+      fresh.looks.remove('sea');
+      fresh.cardFiles.pictures.clear(); // As if the browser had lost them.
+      await fresh.sync(remote);
+      await old.sync(remote);
+      expect(old.looks.pictures, isEmpty);
+      expect(old.looks.look.ownPictures, isEmpty);
+      expect(old.cardPictures.numbers, ['EX01-001']);
+
+      await old.cardPictures.remove('EX01-001');
+      await old.sync(remote);
+      final third = Device();
+      await third.sync(remote);
+      expect(third.cardPictures.numbers, isEmpty);
+    },
+  );
+
+  test(
+    'the look stays when somebody else signs in, and matches do not',
+    () async {
+      final device = Device();
+      await device.fill();
+      await device.sync(remote);
+      final look = device.looks.look;
+      final other = FakeRemoteSaves();
+      final sync = device.open(other, account: 'other');
+      await sync.sync();
+      sync.close();
+      expect(device.looks.look, look);
+      expect(device.cardPictures.numbers, ['EX01-001']);
+      expect(other.saves.keys, contains('cardPicture:EX01-001'));
+      expect(other.saves['voyage']?.data, isNull);
+    },
+  );
+
   test('no room changes nothing, and loses none of two runs', () async {
     final device = Device()..sail(5);
     await device.play('fight', slot: 'voyage');
@@ -252,6 +303,35 @@ void main() {
     await device.sync(remote);
     expect(remote.saves['match.soloBot']!.data, there);
     expect(device.storage.read('local_match.soloBot'), '{"mode":"later"}');
+  });
+
+  test('without room, a match outlives signing out', () async {
+    final device = Device();
+    await device.play('open');
+    final remote = FakeRemoteSaves()
+      ..error = ApiError(code: .networkError, message: 'Offline.');
+    final session = CorsairSessionStatus()..accountId = 'me';
+    final tight = _FullFor(device.storage, 'sync.left', const {});
+    final sync = session.sync = AccountSync(
+      remote: remote,
+      storage: tight,
+      accountId: () => session.accountId,
+      parts: corsairSyncParts(tight, packId: null),
+      onChanged: (_) {},
+    );
+    final auth = OfflineFallbackAuthRepository(
+      remote: FakePlayerAuthRepository(),
+      localMatches: LocalMatchStore(device.storage),
+      matchLogs: device.logs,
+      sessionStatus: session,
+    );
+    expect((await auth.signOut()).isOk, isTrue);
+    expect(LocalMatchStore(device.storage).load(.soloBot), isNotNull);
+
+    remote.error = null;
+    await sync.sync();
+    sync.close();
+    expect(remote.saves['match.soloBot']?.data, isNotNull);
   });
 
   test('without room, a match outlives another player', () async {
@@ -330,6 +410,7 @@ void main() {
       await device.sync(remote);
       expect(device.voyageFights.load(.soloBot), isNotNull);
       expect(LocalMatchStore(device.storage).load(.soloBot), isNotNull);
+      expect(device.logs.ids, hasLength(2));
     },
   );
 

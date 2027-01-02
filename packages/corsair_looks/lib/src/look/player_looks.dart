@@ -22,11 +22,21 @@ enum AddedPicture { added, known, tooMany, unreadable, noRoom }
 class PlayerLooks extends ChangeNotifier {
   /// Reads from [_storage] what the player chose.
   PlayerLooks(this._storage, {this.files = const DevicePictureFiles()}) {
+    _readAll();
+  }
+
+  void _readAll() {
     _look = switch (_read(_name)) {
       final Map<String, Object?> json => .fromJson(json),
       _ => const PlayerLook(),
     };
     _pictures = _readIndex();
+  }
+
+  /// Looks at what the device has, which can have come from the account.
+  void reload() {
+    _readAll();
+    notifyListeners();
   }
 
   static const _name = 'look';
