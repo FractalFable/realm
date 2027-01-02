@@ -566,15 +566,17 @@ class _TableEffectsState extends State<TableEffects> {
     // that was thrown away for it.
     bool isShown(TableEffect effect) =>
         effect is CardMoved &&
-        effect.style == .shown &&
+        effect.style.largeTime > .zero &&
         !styled.contains(effect);
+    final shownAfter = timeOfLargest(
+      effects.where((effect) => isShown(effect) && !isCause(effect)),
+    );
     if (effects.any((effect) => isShown(effect) && isCause(effect))) {
       results = later(results, delay + shownCardTime);
     }
     final outcome = [
       results,
-      if (effects.any((effect) => isShown(effect) && !isCause(effect)))
-        results + shownCardTime,
+      if (shownAfter > .zero) results + shownAfter,
       if (read > .zero) wait + read,
     ].reduce(later);
     final times = turn == null
@@ -618,6 +620,11 @@ class _TableEffectsState extends State<TableEffects> {
           ends,
       ].reduce(later);
     }
+
+    final returned = [
+      for (final effect in effects)
+        if (effect case CardMoved(style: .returned)) effect,
+    ];
 
     var isRevealingLater = false;
     // Whoever loses Life to a heavy blow sees the card tumble.
@@ -670,6 +677,9 @@ class _TableEffectsState extends State<TableEffects> {
             toNow: isToHand ? () => _rectOf(to) : null,
             boards: boards,
             delay: leaves,
+            inRow: style == .returned
+                ? (returned.indexOf(effect), returned.length)
+                : (0, 1),
             isThrown: isThrown && from == TablePlace.life(seat),
             onStart: (flight) {
               _hasBegun(flight.key!);

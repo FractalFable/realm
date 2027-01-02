@@ -14,6 +14,10 @@ const turnBannerTime = Duration(milliseconds: 1600);
 /// How long a card that both players may see takes to its new place.
 const shownCardTime = Duration(milliseconds: 1050);
 
+/// How long the cards take that go from a trash back into a deck: both players
+/// have to see which ones these are.
+const returnedCardsTime = Duration(milliseconds: 1700);
+
 /// Something that happened on the table, and that is worth showing.
 @immutable
 sealed class const TableEffect();
@@ -26,8 +30,19 @@ enum CardMoveStyle {
   /// Large in the middle for a moment, because it would be gone unread.
   shown,
 
+  /// Side by side in the middle with the others that go the same way, and then
+  /// face down.
+  returned,
+
   /// Shaken, and then thrown off the board.
-  knockedOut,
+  knockedOut;
+
+  /// How long it takes if it is large in the middle for a moment, or zero.
+  Duration get largeTime => switch (this) {
+    .shown => shownCardTime,
+    .returned => returnedCardsTime,
+    .plain || .knockedOut => .zero,
+  };
 }
 
 /// A card went from one place to another.
@@ -186,6 +201,7 @@ List<TableEffect> tableEffectsBetween(
           before.boardOf(seat),
           after.boardOf(seat),
           lives: LifeMoves(before: before, after: after, seat: seat),
+          backToHand: _fromTrashToHiddenHand(before, after, seat),
           origins: origins,
         ).where((effect) => !isRead(effect)),
     for (final cards in reveals)
@@ -307,10 +323,30 @@ List<CardInstance> cardInPlay(ProjectedPlayerBoard board) => [
   ...board.laidCharacters,
 ];
 
+/// The cards of [seat] that went from its trash to a hand that the viewer does
+/// not see. Only the words of the log say that they are not in the deck.
+Set<String> _fromTrashToHiddenHand(
+  ProjectedGameState before,
+  ProjectedGameState after,
+  PlayerSeat seat,
+) {
+  if (after.boardOf(seat).visibleHand != null) return const {};
+  final told = {
+    for (final entry in after.log.skip(before.log.length))
+      if (entry.type == 'cardsWent' && entry.message.endsWith("'s hand."))
+        ...entry.targetInstanceIds,
+  };
+  return {
+    for (final card in before.boardOf(seat).trash)
+      if (told.contains(card.instanceId)) card.instanceId,
+  };
+}
+
 Iterable<TableEffect> _movesOf(
   ProjectedPlayerBoard before,
   ProjectedPlayerBoard after, {
   required LifeMoves lives,
+  required Set<String> backToHand,
   required Map<String, TablePlace>? origins,
 }) sync* {
   final seat = after.seat;
@@ -391,28 +427,34 @@ Iterable<TableEffect> _movesOf(
     ])
       card.instanceId,
   };
+  var toDeck = 0;
   for (final MapEntry(key: id, value: card) in wasInPlay.entries) {
     if (seen.contains(id)) continue;
-    yield CardMoved(
-      seat: seat,
-      from: .card(id),
-      to: lives.put(id)
-          ? .life(seat)
-          : after.visibleHand == null && after.handCount > before.handCount
-          ? .hand(seat)
-          : .deck(seat),
-      card: card,
-    );
+    final to = lives.put(id)
+        ? TablePlace.life(seat)
+        : after.visibleHand == null && after.handCount > before.handCount
+        ? TablePlace.hand(seat)
+        : TablePlace.deck(seat);
+    if (to == TablePlace.deck(seat)) toDeck++;
+    yield CardMoved(seat: seat, from: .card(id), to: to, card: card);
   }
 
   for (final card in [...?before.visibleHand, ...before.trash]) {
     final id = card.instanceId;
-    if (seen.contains(id) || !lives.put(id)) continue;
+    if (seen.contains(id)) continue;
+    final to = lives.put(id)
+        ? TablePlace.life(seat)
+        : backToHand.contains(id)
+        ? TablePlace.hand(seat)
+        : TablePlace.deck(seat);
+    if (to == TablePlace.deck(seat)) toDeck++;
+    final isOwn = wasInHand.contains(id);
     yield CardMoved(
       seat: seat,
-      from: wasInHand.contains(id) ? .card(id) : .trash(seat),
-      to: .life(seat),
+      from: isOwn ? .card(id) : .trash(seat),
+      to: to,
       card: card,
+      style: !isOwn && to == TablePlace.deck(seat) ? .returned : .plain,
     );
   }
 
@@ -470,9 +512,10 @@ Iterable<TableEffect> _movesOf(
     }
   } else {
     // Of a hidden hand, only how many cards it has got can be seen.
-    final gained = after.handCount - before.handCount + played;
+    final gained =
+        after.handCount - before.handCount + played - backToHand.length;
     final taken = lives.takeHidden(gained);
-    final drawn = before.deckCount - after.deckCount;
+    final drawn = before.deckCount - after.deckCount + toDeck;
     for (var i = 0; i < math.min(gained, taken + drawn); i++) {
       yield i < taken
           ? CardMoved(
@@ -483,11 +526,14 @@ Iterable<TableEffect> _movesOf(
             )
           : _drawn(seat, null);
     }
-    for (var i = gained; i < 0 && lives.put(); i++) {
+    for (var i = gained; i < 0; i++) {
+      final isToLife = lives.put();
+      if (!isToLife && after.deckCount - before.deckCount <= toDeck) break;
+      if (!isToLife) toDeck++;
       yield CardMoved(
         seat: seat,
         from: .hand(seat),
-        to: .life(seat),
+        to: isToLife ? .life(seat) : .deck(seat),
         card: null,
       );
     }
@@ -495,7 +541,7 @@ Iterable<TableEffect> _movesOf(
 
   // Between two piles, no card is seen.
   for (
-    var i = lives.takeHidden(after.deckCount - before.deckCount);
+    var i = lives.takeHidden(after.deckCount - before.deckCount - toDeck);
     i > 0;
     i--
   ) {
@@ -510,6 +556,11 @@ Iterable<TableEffect> _movesOf(
 Duration beforeReveals(List<TableEffect> effects) =>
     effects.any((effect) => effect is TurnPassed)
     ? turnBannerTime
-    : effects.any((effect) => effect is CardMoved && effect.style == .shown)
-    ? shownCardTime
-    : .zero;
+    : timeOfLargest(effects);
+
+/// How long the one of [effects] takes that is large in the middle for the
+/// longest time.
+Duration timeOfLargest(Iterable<TableEffect> effects) => effects
+    .whereType<CardMoved>()
+    .map((move) => move.style.largeTime)
+    .fold(.zero, (most, time) => time > most ? time : most);

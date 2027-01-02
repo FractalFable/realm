@@ -196,6 +196,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Your deck**: also in the menu; filter by cost, counter, type, color, attribute, and copies left. (2027-01-01)
 - **Joined in Arena and Voyage**: sort and filter your deck by after which match a card came. (2027-01-01)
 - **Cards that a deck loses**: both players see cards that go from a deck to the trash. (2026-12-31)
+- **Cards that go back into a deck**: cards that leave a trash for a deck are shown large side by side first. (2027-01-02)
+- **Targets of an effect**: a card that an effect has hit has red brackets until that is over, such as while its player decides whether to save it. (2027-01-02)
 - **Action log**: everything that happened, by turn, with filters by player and kind, and copy. (2026-12-26)
 - **Pictures in the action log**: press Pictures in the log to see small pictures of the cards instead of their names. Point at one or press it to see the card large. Names are the default, and the device remembers your choice. (2027-01-01)
 - **Coach**: **Ask the coach** in the table bar or menu shows up to three ideas and marks the cards; off at first. (2026-12-29)
