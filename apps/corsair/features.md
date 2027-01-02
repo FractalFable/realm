@@ -50,7 +50,7 @@ The app lists the keys of the table and replays itself: **Keyboard shortcuts** i
 | E | Table | Takes one Energy from the pool; with Button, starts giving Energy | 2026-12-25 |
 | A | Table with an Energy pool | Takes all Energy from the pool | 2026-12-29 |
 | D | Table | Looks through your deck | 2026-12-31 |
-| L | Table | Opens or closes the action log | 2026-12-25 |
+| L | Table | Opens or closes the action log; with the Playmats layout, a large one | 2026-12-25 |
 | M | Table, or a replay | Sets a checkpoint, or a flag in a replay | 2026-12-27 |
 | Esc | Table | Unselects, puts Energy or a dragged card back, or shows the controls again | 2026-12-25 |
 | ← / → | Replay | One step back or forward | 2026-12-25 |
@@ -78,6 +78,7 @@ Open with the **Settings** button at the top, or **Settings** in the table menu.
 - **Light or dark**: Like my device (default), Light, Dark. (2026-12-30)
 - **Colors of the app**: Standard (default), Ocean, Lagoon, Forest, Amber, Crimson, Rose, Violet, Slate, Night. (2026-12-28)
 - **Look of the table**: opens the page below. (2026-12-28)
+- **Layout of the table**: **Large cards** (default), or **Playmats**: a framed mat for each player, with Life at the side, the Energy as a row of cards that says how many are active, rested, and given, your hand at the lower left, and the log always open at the right. Small windows, large text, replays, and matches that you watch keep large cards. Also changes during a match. (2027-01-02)
 
 ### Look of the Table
 

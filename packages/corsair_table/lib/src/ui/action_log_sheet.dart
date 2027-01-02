@@ -227,8 +227,13 @@ class ActionLogSheet extends StatefulWidget {
     this.storage,
     this.onClose,
     this.titleBuilder,
+    this.isNarrow = false,
     super.key,
   });
+
+  /// Whether it is in a narrow column, where the filters would take the room
+  /// of the log. A button shows them.
+  final bool isNarrow;
 
   /// Chronological public match log entries.
   final List<GameLogEntry> entries;
@@ -270,6 +275,9 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
   bool _copied = false;
   Timer? _copiedTimer;
   bool _showJumpToLatest = false;
+
+  /// Whether the filters can be seen in a narrow column.
+  bool _showsFilters = false;
 
   /// Whether cards are small pictures instead of names.
   late bool _showsPictures = widget.storage?.read(_picturesKey) != null;
@@ -426,7 +434,7 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Action Log',
+                        widget.isNarrow ? 'Log' : 'Action Log',
                         style: context.texts.name,
                         maxLines: 1,
                         overflow: .ellipsis,
@@ -439,6 +447,23 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                         color: colors.inkSoft,
                       ),
                     ),
+                    if (widget.isNarrow)
+                      Semantics(
+                        identifier: 'corsair_log_filters_button',
+                        toggled: _showsFilters,
+                        child: RealmIconButton(
+                          key: const ValueKey('corsair_log_filters_button'),
+                          tooltip: 'Filters',
+                          icon: const Icon(RealmIcons.sliders),
+                          // Also while they are put away, they leave out a part
+                          // of the log.
+                          color: _showsFilters || isFiltered
+                              ? colors.brand
+                              : null,
+                          onPressed: () =>
+                              setState(() => _showsFilters = !_showsFilters),
+                        ),
+                      ),
                     Semantics(
                       identifier: 'corsair_log_copy_button',
                       child: RealmIconButton(
@@ -467,83 +492,87 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              // In a low window they scroll, and most of the room is for the log.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          for (final (mode, label, id) in filters)
-                            Semantics(
-                              identifier: id,
-                              selected: _filter == mode,
-                              child: RealmChip(
-                                key: ValueKey(id),
+              if (!widget.isNarrow || _showsFilters) ...[
+                const SizedBox(height: 8),
+                // In a low window they scroll, and most of the room is for the log.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final (mode, label, id) in filters)
+                              Semantics(
+                                identifier: id,
                                 selected: _filter == mode,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _filter = mode;
-                                    _showJumpToLatest = false;
-                                  });
-                                  WidgetsBinding.instance.addPostFrameCallback(
-                                    (_) => _scrollToEnd(),
-                                  );
-                                },
-                                child: Text(label),
-                              ),
-                            ),
-                          if (widget.cards != null)
-                            Semantics(
-                              identifier: 'corsair_log_pictures_button',
-                              selected: _showsPictures,
-                              child: RealmChip(
-                                key: const ValueKey(
-                                  'corsair_log_pictures_button',
+                                child: RealmChip(
+                                  key: ValueKey(id),
+                                  selected: _filter == mode,
+                                  onSelected: (_) {
+                                    setState(() {
+                                      _filter = mode;
+                                      _showJumpToLatest = false;
+                                    });
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => _scrollToEnd(),
+                                        );
+                                  },
+                                  child: Text(label),
                                 ),
+                              ),
+                            if (widget.cards != null)
+                              Semantics(
+                                identifier: 'corsair_log_pictures_button',
                                 selected: _showsPictures,
-                                onSelected: (_) => _togglePictures(),
-                                icon: const Icon(RealmIcons.image),
-                                child: const Text('Pictures'),
+                                child: RealmChip(
+                                  key: const ValueKey(
+                                    'corsair_log_pictures_button',
+                                  ),
+                                  selected: _showsPictures,
+                                  onSelected: (_) => _togglePictures(),
+                                  icon: const Icon(RealmIcons.image),
+                                  child: const Text('Pictures'),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 0,
-                        children: [
-                          for (final (category, label, id) in categories)
-                            Semantics(
-                              identifier: id,
-                              selected: _category == category,
-                              child: RealmChip(
-                                key: ValueKey(id),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 0,
+                          children: [
+                            for (final (category, label, id) in categories)
+                              Semantics(
+                                identifier: id,
                                 selected: _category == category,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _category = category;
-                                    _showJumpToLatest = false;
-                                  });
-                                  WidgetsBinding.instance.addPostFrameCallback(
-                                    (_) => _scrollToEnd(),
-                                  );
-                                },
-                                child: Text(label),
+                                child: RealmChip(
+                                  key: ValueKey(id),
+                                  selected: _category == category,
+                                  onSelected: (_) {
+                                    setState(() {
+                                      _category = category;
+                                      _showJumpToLatest = false;
+                                    });
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => _scrollToEnd(),
+                                        );
+                                  },
+                                  child: Text(label),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 8),
               Expanded(
                 child: groups.isEmpty
@@ -591,13 +620,12 @@ class _ActionLogSheetState extends State<ActionLogSheet> {
                     : Stack(
                         children: [
                           NotificationListener<ScrollMetricsNotification>(
-                            // The end can come into view because the window has grown.
+                            // The end can come into view because the window has
+                            // grown, and go out of it because it is smaller.
                             onNotification: (_) {
-                              if (!_follows) {
-                                WidgetsBinding.instance.addPostFrameCallback(
-                                  (_) => _onScroll(),
-                                );
-                              }
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _follows ? _scrollToEnd() : _onScroll(),
+                              );
                               return false;
                             },
                             child: ListView.builder(

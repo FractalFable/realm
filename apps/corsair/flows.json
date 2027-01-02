@@ -542,6 +542,22 @@
       ]
     },
     {
+      "name": "table_with_two_playmats",
+      "args": [
+        "--large",
+        "--tap",
+        "corsair_settings_button",
+        "--tap",
+        "corsair_table_layout_playmats",
+        "--tap",
+        "corsair_settings_back",
+        "--tap",
+        "corsair_quick_solo_button",
+        "--expect",
+        "Rested 0"
+      ]
+    },
+    {
       "name": "card_animations",
       "args": [
         "--large",

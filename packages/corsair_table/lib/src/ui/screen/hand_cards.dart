@@ -98,6 +98,7 @@ class const HandCards({
           front: about,
           isCarrying: drag.play != null,
           staysOpen: isPicking,
+          isFan: metrics.plan != null,
           onSlide: (id) {
             if (isPicking || active.selectedHandInstanceId == id) return;
             context.read<TableCubit>().selectHandCard(id);

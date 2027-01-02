@@ -127,7 +127,8 @@ mixin _TableShortcuts on _CardMoves, _WatchView {
 
   Future<void> _toggleActionLog() async {
     if (context.size case final size?
-        when _ActivePlaymatState._hasRoomBeside(size)) {
+        when _ActivePlaymatState._hasRoomBeside(size) &&
+            _planOf(size) == null) {
       setState(() => _actionLogFloats = !_actionLogFloats);
       return;
     }

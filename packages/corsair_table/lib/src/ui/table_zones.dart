@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:realm_ui/realm_ui.dart';
 
 import 'card_tile.dart';
+import 'playmat_plan.dart';
 import 'table_effects.dart' show energySeen;
 
 /// How large the cards on the table are, and how a board is laid out.
@@ -28,7 +29,20 @@ class const TableMetrics._({
 
   /// The room between two places.
   required final double gap,
+
+  /// Where everything is on a page with two playmats. `null` on any other.
+  final PlaymatPlan? plan,
 }) {
+  /// The cards on the two mats of [plan].
+  factory onMats(PlaymatPlan plan) => TableMetrics._(
+    stacked: true,
+    cardWidth: plan.cardWidth,
+    handCardWidth: plan.handCardWidth,
+    sideWidth: plan.life.width,
+    gap: plan.down,
+    plan: plan,
+  );
+
   /// Finds the largest cards with which both boards and the hand fit into
   /// [room], which is the page without its bars.
   factory TableMetrics.fit(
@@ -130,7 +144,8 @@ class const TableMetrics._({
   double get cardHeight => BoardCardTile.heightFor(cardWidth);
 
   /// How high a board is, with its edges.
-  double get boardHeight => (stacked ? 2 : 1) * (cardHeight + gap) + gap + 2;
+  double get boardHeight =>
+      plan?.board.height ?? (stacked ? 2 : 1) * (cardHeight + gap) + gap + 2;
 
   double get handCardHeight => BoardCardTile.heightFor(handCardWidth);
 }

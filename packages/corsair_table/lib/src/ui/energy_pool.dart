@@ -50,6 +50,9 @@ class const EnergyPool({
 
   /// Whether the number is below the picture, with how much there could be.
   final bool isUpright = false,
+
+  /// All of it as cards on a playmat, instead of the picture and the number.
+  final Widget? cards,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -184,38 +187,44 @@ class _EnergyPoolState extends State<EnergyPool> {
                     ),
                   ),
                 ),
-                child: Flex(
-                  direction: widget.isUpright ? .vertical : .horizontal,
-                  mainAxisSize: .min,
-                  spacing: widget.isUpright ? 2 : 8,
-                  children: [
-                    AnimatedOpacity(
-                      opacity: isEnabled ? 1 : 0.7,
-                      duration: duration,
-                      child: AnimatedScale(
-                        scale: _pointer != null && isEnabled ? 0.92 : 1,
-                        alignment: .bottomCenter,
-                        duration: duration,
-                        child: SizedBox.fromSize(
-                          key: widget.artKey,
-                          size: widget.size,
-                          child: EffectAnchor(
-                            place: widget.artPlace,
-                            child: EnergyPoolArt(
-                              look: widget.look,
-                              count: widget.count,
-                              total: widget.total,
+                child: widget.cards != null
+                    ? SizedBox.fromSize(
+                        key: widget.artKey,
+                        size: widget.size,
+                        child: widget.cards,
+                      )
+                    : Flex(
+                        direction: widget.isUpright ? .vertical : .horizontal,
+                        mainAxisSize: .min,
+                        spacing: widget.isUpright ? 2 : 8,
+                        children: [
+                          AnimatedOpacity(
+                            opacity: isEnabled ? 1 : 0.7,
+                            duration: duration,
+                            child: AnimatedScale(
+                              scale: _pointer != null && isEnabled ? 0.92 : 1,
+                              alignment: .bottomCenter,
+                              duration: duration,
+                              child: SizedBox.fromSize(
+                                key: widget.artKey,
+                                size: widget.size,
+                                child: EffectAnchor(
+                                  place: widget.artPlace,
+                                  child: EnergyPoolArt(
+                                    look: widget.look,
+                                    count: widget.count,
+                                    total: widget.total,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                          if (widget.isUpright)
+                            InkPlate.tag(child: amount)
+                          else
+                            amount,
+                        ],
                       ),
-                    ),
-                    if (widget.isUpright)
-                      InkPlate.tag(child: amount)
-                    else
-                      amount,
-                  ],
-                ),
               ),
             ),
           ),
@@ -285,6 +294,10 @@ class const HeldEnergyLayer({
   /// How much of the page on the right has buttons, which what waits at the pool
   /// must not cover.
   required final double besides,
+
+  /// Whether it is a pile of cards also without a border of its own, because
+  /// the pool has cards, too.
+  final bool isCards = false,
   super.key,
 }) extends StatelessWidget {
   /// More of them would hide the table, and the number says how many.
@@ -383,7 +396,9 @@ class const HeldEnergyLayer({
         ),
       ),
     );
-    if (glow.style != null) return _cards(context, page, pointer, number);
+    if (glow.style != null || isCards) {
+      return _cards(context, page, pointer, number);
+    }
     return Stack(
       clipBehavior: .none,
       children: [
