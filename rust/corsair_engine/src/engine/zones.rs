@@ -208,29 +208,6 @@ impl Engine<'_> {
         state
     }
 
-    pub(super) fn play_characters_from_trash(&self, state: GameState, controller: Seat, target_ids: &[Iid], character_of: Option<Seat>) -> GameState {
-        let mut next = state;
-        for id in target_ids {
-            let board = next.board(controller);
-            if board.characters.len() as i64 >= self.rules().max_characters {
-                break;
-            }
-            let Some(index) = board.trash.iter().position(|card| card.id == *id) else { continue };
-            let rested = next.leader_has(controller, CardKeyword::PlaysRested, self.catalog);
-            let turn = next.turn_number;
-            let board = next.board_mut(controller);
-            let mut played = board.trash.remove(index);
-            played.turn_played = turn;
-            played.rested = rested;
-            played.attached_energy = 0;
-            played.used.clear();
-            board.characters.push(played.clone());
-            next = as_new_card(next, &played);
-            next = self.react_to_play(next, controller, &played, TargetZone::Trash, Some(controller), character_of);
-        }
-        next
-    }
-
     pub(super) fn trash_cards_from_hand(&self, mut state: GameState, controller: Seat, target_ids: &[Iid]) -> GameState {
         let board = state.board_mut(controller);
         let (trashed, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut board.hand).into_iter().partition(|card| target_ids.contains(&card.id));

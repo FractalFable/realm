@@ -370,28 +370,14 @@ impl Engine<'_> {
                     next = self.ko_characters_batch(next, &reached, Some(CardKeyword::Steadfast), Some(controller), false);
                     next.unseen().moved = reached.iter().filter(|id| next.find_in_play(**id).is_none()).count() as i64;
                 }
+                // The same as the more general effect.
                 Step::PlayFromTrash { max_cost, required_trait, required_color } => {
-                    if next.board(controller).characters.len() as i64 >= self.rules().max_characters {
-                        continue;
-                    }
                     let mut filter = TargetFilter::new(TargetOwner::Me, TargetZone::Trash);
                     filter.card_types = vec![CardType::Character];
                     filter.max_cost = Some(*max_cost);
                     filter.required_trait = required_trait.clone();
                     filter.required_color = *required_color;
-                    let candidates: Vec<Iid> = next
-                        .find_targets(controller, &filter, self.catalog, source)
-                        .into_iter()
-                        .filter(|id| self.find_card(&next, *id).is_some_and(|(_, card)| next.may_play(controller, &card, self.catalog, false)))
-                        .collect();
-                    if candidates.is_empty() {
-                        continue;
-                    }
-                    if candidates.len() == 1 && self.rules().takes_only_target {
-                        next = self.apply_targeted_effect(next, controller, source, ability_id, step, &candidates);
-                        continue;
-                    }
-                    return asking().targets(next, controller, candidates, 0, 1, step.clone());
+                    resolve!(with_rest(vec![Step::PlayCard { aim: Aim::new(filter, 0, 1), rested: false, chosen_id: None, then: Vec::new() }]));
                 }
                 Step::DrawThenTrash { draw_count, trash_count, .. } => {
                     if !self.is_forbidden(&next, controller, source, &draw(*draw_count)) {
@@ -1005,10 +991,6 @@ impl Engine<'_> {
                 return self.ko_characters_batch(state, target_ids, saved_by, Some(controller), false);
             }
             Step::ReturnFromTrash(_) => return self.return_cards_from_trash_to_hand(state, target_ids),
-            Step::PlayFromTrash { .. } => {
-                let character_of = self.character_behind(&state, source, ability_id);
-                return self.play_characters_from_trash(state, controller, target_ids, character_of);
-            }
             Step::DrawThenTrash { .. } => {
                 let before = state.clone();
                 return trashed(&before, self.trash_cards_from_hand(state, controller, target_ids));

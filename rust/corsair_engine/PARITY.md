@@ -131,6 +131,9 @@ With the 3,004 cards and 31 decks of the owner's pack, on 2026-12-30:
 - Later that day, 1,500 matches around the cards that ask for lost Life
   (`lifeLost`) or for a search that took nothing (`ifNone`), and 1,800 with
   decks of every card, 1,500 of them with `--bot`, were the same.
+- On 2027-01-02, after an effect that plays from the trash could make room on a
+  full field, 900 matches with the built-in cards and 600 with the owner's pack,
+  900 of both with `--bot`, were the same.
 
 With `--bot`, what the network reads was the same at every step of 19,800
 matches: 3,230,777 steps, of 2,300 matches with the real decks and 17,500
