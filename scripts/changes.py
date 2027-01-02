@@ -309,14 +309,19 @@ def sensitive_files(base: str, files: dict[str, int]) -> list[str]:
 
 def fingerprint(base: str) -> str:
     """Id of the committed diff. Survives a rebase; changes with any edit."""
-    diff = git(
-        "diff", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", "--binary", "-U3",
-        base, "HEAD",
-    )
+    # Bytes: as text, Windows would turn each line end into two characters, and the
+    # id would not be the one that CI gets.
+    diff = subprocess.run(
+        [
+            "git", "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-color", "--no-renames",
+            "--full-index", "--binary", "-U3", base, "HEAD",
+        ],
+        cwd=ROOT, check=True, capture_output=True,
+    ).stdout
     out = subprocess.run(
         ["git", "patch-id", "--verbatim"],  # --stable alone ignores indentation
-        cwd=ROOT, input=diff, check=True, capture_output=True, text=True,
-    ).stdout
+        cwd=ROOT, input=diff, check=True, capture_output=True,
+    ).stdout.decode()
     return out[:12]
 
 
