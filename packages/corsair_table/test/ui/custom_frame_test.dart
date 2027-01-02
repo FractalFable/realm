@@ -73,6 +73,8 @@ void main() {
     CardCue? cue,
     bool faded = false,
     bool dimmed = false,
+    bool rested = false,
+    bool cannotAttack = false,
   }) => BoardCardTile(
     definition: card,
     words: const GameWords(),
@@ -81,6 +83,10 @@ void main() {
     highlighted: cue != null,
     faded: faded,
     dimmed: dimmed,
+    cannotAttack: cannotAttack,
+    instance: rested
+        ? CardInstance(instanceId: 'rested', cardId: card.id, rested: true)
+        : null,
     artBuilder: (_, _, _) =>
         const ColoredBox(key: _art, color: Color(0xFFFFFFFF)),
   );
@@ -112,6 +118,27 @@ void main() {
     expect(customFrameClock.isRunning, isTrue);
     await pump(tester, const SizedBox());
     expect(customFrameClock.isRunning, isFalse);
+  });
+
+  testWidgets('a card that can do nothing now is dark, and its frame, too', (
+    tester,
+  ) async {
+    for (final (name, card) in [
+      ('rested', tile(own, rested: true)),
+      ('cannot_attack', tile(own, cannotAttack: true)),
+      ('dimmed', tile(own, dimmed: true)),
+    ]) {
+      await pump(tester, card);
+      final shade = tester.widget<ColoredBox>(
+        find.byKey(ValueKey('corsair_tile_$name')),
+      );
+      expect(shade.color, const Color(0x73000000), reason: name);
+      expect(
+        tester.widget<CustomFrameBase>(_frame).isDimmed,
+        isTrue,
+        reason: name,
+      );
+    }
   });
 
   testWidgets('it stands still with less motion, and on a covered page', (

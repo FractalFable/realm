@@ -1,0 +1,1 @@
+Better: Rested cards, Characters that cannot attack, and cards in your hand that you cannot play now are darker, so that the ones you can use stand out. A custom frame gets darker with its card.
