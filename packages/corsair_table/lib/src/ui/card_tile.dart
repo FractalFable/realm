@@ -278,6 +278,7 @@ class BoardCardTile extends StatelessWidget {
         ? 3.0
         : 1.0;
 
+    final isDark = !faded && (rested || cannotAttack || dimmed);
     final frame = definition.changes == null
         ? null
         : CustomFrameShape(
@@ -392,20 +393,19 @@ class BoardCardTile extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  if (faded || rested || cannotAttack)
+                                  if (faded)
                                     ColoredBox(
-                                      key: ValueKey(
-                                        faded
-                                            ? 'corsair_tile_faded'
-                                            : rested
-                                            ? 'corsair_tile_rested'
-                                            : 'corsair_tile_cannot_attack',
-                                      ),
+                                      key: const ValueKey('corsair_tile_faded'),
                                       color: colors.ground.withValues(
-                                        alpha: faded ? 0.5 : 0.25,
+                                        alpha: 0.6,
                                       ),
-                                    ),
-                                  if (dimmed) const _Dimmed(),
+                                    )
+                                  else if (rested)
+                                    const _Dimmed('corsair_tile_rested')
+                                  else if (cannotAttack)
+                                    const _Dimmed('corsair_tile_cannot_attack')
+                                  else if (dimmed)
+                                    const _Dimmed('corsair_tile_dimmed'),
                                   // Below the numbers, which stay whole.
                                   if (frame == null) ?pointerRing,
                                   Padding(
@@ -428,7 +428,7 @@ class BoardCardTile extends StatelessWidget {
                                         'corsair_custom_border',
                                       ),
                                       shape: frame,
-                                      isDimmed: dimmed,
+                                      isDimmed: isDark,
                                     ),
                                     ?pointerRing,
                                   ],
@@ -497,15 +497,14 @@ class BoardCardTile extends StatelessWidget {
   }
 }
 
-/// Takes some of the light from what is below it. [CardArt] has made the picture
-/// gray already. No card is faded or rested at the same time. In both themes it gets darker, because a lighter card would look
-/// like a chosen one.
-class const _Dimmed() extends StatelessWidget {
+/// Takes almost half of the light from a card that can do nothing now: a rested
+/// one, one that cannot attack, or one in the hand that cannot be played. Only
+/// the last is gray, too, which [CardArt] does. In both themes it gets darker,
+/// because a lighter card would look like a chosen one.
+class const _Dimmed(final String name) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => const ColoredBox(
-    key: ValueKey('corsair_tile_dimmed'),
-    color: Color(0x4D000000),
-  );
+  Widget build(BuildContext context) =>
+      ColoredBox(key: ValueKey(name), color: const Color(0x73000000));
 }
 
 /// Tells [builder] whether the mouse pointer is on what it builds.
