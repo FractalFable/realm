@@ -151,6 +151,7 @@ void main() {
               value: cubit,
               child: VoyageScreen(
                 cardBuilder: (card) => Text(card.name),
+                smallCardBuilder: (card) => const SizedBox(height: 100),
                 onFight: (_) {},
               ),
             ),

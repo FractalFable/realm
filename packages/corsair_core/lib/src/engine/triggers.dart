@@ -480,7 +480,7 @@ extension _Triggers on GameEngine {
   }
 
   String _replacementKey(String saved, PendingTrigger trigger) =>
-      '$saved ${trigger.sourceInstanceId} ${trigger.abilityId}';
+      PendingRemoval.keyOf(saved, trigger.sourceInstanceId, trigger.abilityId);
 
   /// Offers the next replacement for the removal that comes first, or removes
   /// the cards if there is none left.

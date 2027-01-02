@@ -43,6 +43,20 @@ class const ModeCard(
   }
 }
 
+/// Only the picture of a small card, as wide as its place, for what has an
+/// action of its own. It needs a [CardArtScope].
+class const CardThumbnail(
+  final CardDefinition card, {
+  required final CardCatalog catalog,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) =>
+        LargeCard(definition: card, words: catalog.words, width: box.maxWidth),
+  );
+}
+
 /// A card for a place where many have to be in sight. The mouse pointer or a
 /// tap makes it large. It needs a [CardPreviewHost] and a [CardArtScope].
 class const SmallCard(
@@ -60,15 +74,7 @@ class const SmallCard(
           onPressed: () => unawaited(
             CardDetailSheet.show(context, card: card, catalog: catalog),
           ),
-          child: ExcludeSemantics(
-            child: LayoutBuilder(
-              builder: (_, box) => LargeCard(
-                definition: card,
-                words: catalog.words,
-                width: box.maxWidth,
-              ),
-            ),
-          ),
+          child: ExcludeSemantics(child: CardThumbnail(card, catalog: catalog)),
         ),
       ),
     ),

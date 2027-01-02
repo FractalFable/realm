@@ -170,6 +170,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Voyage**: cross three seas on a map of islands, with 3 lives (2 from level 8), and a deck that grows. (2026-12-27)
 - **Survival Run**: choose it where you choose your Leader, and sail on, sea after sea, until you have lost your last life; opponents get stronger with each sea from sea 4 on, and your record of won fights is kept for each level. (2027-01-01)
 - **Upgrades and treasures**: make cards better and gain lasting powers, with markets, harbors, and encounters on the way. (2026-12-27)
+- **Cards in "What happened"**: after an encounter, each card that it names has a small picture; point at it to see the card large, or tap it for its details. (2027-01-02)
 - **Harder levels and new Leaders**: winning opens the next of nine levels, and beaten special Leaders can lead your next voyage. (2026-12-28)
 - **More Energy**: later seas give both sides more Energy than a normal match. (2026-12-27)
 
@@ -196,6 +197,8 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Your deck**: also in the menu; filter by cost, counter, type, color, attribute, and copies left. (2027-01-01)
 - **Joined in Arena and Voyage**: sort and filter your deck by after which match a card came. (2027-01-01)
 - **Cards that a deck loses**: both players see cards that go from a deck to the trash. (2026-12-31)
+- **Cards that go back into a deck**: cards that leave a trash for a deck are shown large side by side first. (2027-01-02)
+- **Targets of an effect**: a card that an effect has hit has red brackets until that is over, such as while its player decides whether to save it. (2027-01-02)
 - **Action log**: everything that happened, by turn, with filters by player and kind, and copy. (2026-12-26)
 - **Pictures in the action log**: press Pictures in the log to see small pictures of the cards instead of their names. Point at one or press it to see the card large. Names are the default, and the device remembers your choice. (2027-01-01)
 - **Coach**: **Ask the coach** in the table bar or menu shows up to three ideas and marks the cards; off at first. (2026-12-29)
