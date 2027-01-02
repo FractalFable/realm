@@ -104,6 +104,43 @@ void main() {
     expect(body, {'hello': 'Ana'});
   });
 
+  test('can keep the text of an answer while it is the same', () async {
+    var encoded = 0;
+    final big = Endpoint<_Json, _Json>.get(
+      '/big',
+      decodeRequest: _identity,
+      encodeRequest: _identity,
+      decodeResponse: _identity,
+      encodeResponse: (value) {
+        encoded++;
+        return value;
+      },
+      requiresAuth: false,
+    );
+    await start();
+    var answer = <String, Object?>{'name': 'Zoë'};
+    app.handle(big, (_, _) => Ok(answer), keepsAnswer: true);
+    Future<(String?, String)> get() async {
+      final response = await (await client.get(
+        '127.0.0.1',
+        port,
+        '/big',
+      )).close();
+      return (
+        '${response.headers.contentType}',
+        await utf8.decodeStream(response),
+      );
+    }
+
+    const type = 'application/json; charset=utf-8';
+    expect(await get(), (type, '{"name":"Zoë"}'));
+    expect(await get(), (type, '{"name":"Zoë"}'));
+    expect(encoded, 1);
+    answer = {'name': 'Ana'};
+    expect(await get(), (type, '{"name":"Ana"}'));
+    expect(encoded, 2);
+  });
+
   test('maps an ApiError to its status', () async {
     await start();
     final (status, body) = await post('{"name":"taken"}');

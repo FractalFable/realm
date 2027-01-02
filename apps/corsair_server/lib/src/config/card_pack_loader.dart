@@ -7,8 +7,8 @@ import 'package:corsair_core/corsair_core.dart';
 
 import 'corsair_server_config.dart';
 
-/// The largest card pack that [loadCardPack] reads.
-const maxCardPackBytes = 32 * 1024 * 1024;
+/// The largest card pack that [loadCardPack] reads. Most of it is the bot.
+const maxCardPackBytes = 128 * 1024 * 1024;
 
 /// Reads the card pack at [CorsairServerConfig.cardPackUrl], or returns `null`
 /// if none is set.
@@ -23,7 +23,7 @@ Future<CardPackManifest?> loadCardPack(
   CorsairServerConfig config, {
   Directory? brandingFolder,
   int attempts = 3,
-  Duration timeout = const Duration(seconds: 15),
+  Duration timeout = const Duration(minutes: 1),
   Duration pause = const Duration(seconds: 2),
 }) async {
   final text = config.cardPackUrl;

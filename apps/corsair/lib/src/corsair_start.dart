@@ -21,10 +21,15 @@ final class CorsairOpening._(
   /// Whether the cards of the server need a newer version of the app.
   required final bool _isTooOld,
 }) {
-  /// Asks the server through [api], or takes what [storage] has from last time.
-  static Future<CorsairOpening> load(ApiClient api, AppStorage storage) async {
+  /// Asks the server through [api], or takes what [storage] and [texts] have
+  /// from last time.
+  static Future<CorsairOpening> load(
+    ApiClient api,
+    AppStorage storage,
+    LongTexts texts,
+  ) async {
     final ((cards, isTooOld), branding) = await (
-      _loadCards(api, storage),
+      _loadCards(api, texts),
       loadServerBranding(api, storage),
     ).wait;
     return CorsairOpening._(api, cards, branding, isTooOld: isTooOld);
@@ -32,12 +37,9 @@ final class CorsairOpening._(
 }
 
 /// The cards of the server, and whether this version cannot read them.
-Future<(ServerCards?, bool)> _loadCards(
-  ApiClient api,
-  AppStorage storage,
-) async {
+Future<(ServerCards?, bool)> _loadCards(ApiClient api, LongTexts texts) async {
   try {
-    return (await ServerCards.load(api, storage), false);
+    return (await ServerCards.load(api, texts), false);
     // Whatever a newer server sends that this version does not know.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
@@ -53,6 +55,9 @@ Future<(ServerCards?, bool)> _loadCards(
 class const CorsairStart({
   required final ClientEndpointConfig config,
   required final AppStorage storage,
+
+  /// Where the cards of the server are.
+  required final LongTexts texts,
   required final ServerSession session,
 
   /// The answers for the first time.
@@ -110,7 +115,7 @@ class _CorsairStartState extends State<CorsairStart>
     final cards = _cards;
     AppUpdatesScope.maybeOf(context)?.getCards = cards == null
         ? null
-        : () => cards.getChanges(widget.storage);
+        : () => cards.getChanges(widget.texts);
   }
 
   void _readLink(Uri? address) {
@@ -167,7 +172,9 @@ class _CorsairStartState extends State<CorsairStart>
   }
 
   void _signedOut() {
-    ServerCards.forget(widget.storage);
+    if (_cards case final cards?) {
+      unawaited(cards.forget(widget.texts));
+    }
     if (mounted) {
       setState(() {
         _app = null;
@@ -192,7 +199,7 @@ class _CorsairStartState extends State<CorsairStart>
 
   /// Opens the app. Returns whether the server has said which cards it has.
   Future<bool> _signedIn() async {
-    final (cards, isTooOld) = await _loadCards(_api, widget.storage);
+    final (cards, isTooOld) = await _loadCards(_api, widget.texts);
     if (!mounted) {
       return true;
     }

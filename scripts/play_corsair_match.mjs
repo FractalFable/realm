@@ -136,6 +136,22 @@ async function check(before) {
   assert.equal((await red.get('players/me')).wins, before.red.profile.wins + 1);
 }
 
+/** Whether the page keeps cards of the server with [card] among them (`LongTexts`). */
+async function keptCards(card) {
+  const name = 'corsair-texts';
+  // Opening it would make an empty one, which the app could not use.
+  if (!(await indexedDB.databases()).some((one) => one.name === name)) return false;
+  const answer = (request) =>
+    new Promise((done, fail) => {
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => fail(request.error);
+    });
+  const database = await answer(indexedDB.open(name));
+  const text = await answer(database.transaction('texts').objectStore('texts').get('card_pack'));
+  database.close();
+  return text?.includes(card) ?? false;
+}
+
 /** Signs in for the owner's cards, loses the connection, and starts a solo match and goes on with it. */
 async function offline() {
   const { page, post } = await open();
@@ -144,7 +160,7 @@ async function offline() {
   await page.evaluate(() => navigator.serviceWorker.ready);
   // The page shows the sign-in form to guests, and loads the cards after it.
   await page.reload();
-  await page.waitForFunction(() => localStorage.getItem('corsair.card_pack')?.includes('OWN-002'));
+  await page.waitForFunction(keptCards, 'OWN-002');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.context().setOffline(true);
   const kept = () => page.evaluate(() => localStorage.getItem('corsair.local_match.soloBot'));

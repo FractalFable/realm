@@ -19,4 +19,16 @@ void main() {
     expect(storage.write('note', 'new'), isFalse);
     expect(storage.read('note'), 'old');
   });
+
+  test('keeps long texts, too', () async {
+    final storage = MemoryAppStorage();
+    final texts = openLongTexts('test', storage);
+    expect(await texts.read('book'), isNull);
+    expect(await texts.write('book', 'one'), isTrue);
+    storage.isFull = true;
+    expect(await texts.write('book', 'two'), isFalse);
+    expect(await texts.read('book'), 'one');
+    await texts.remove('book');
+    expect(await texts.read('book'), isNull);
+  });
 }
