@@ -6,6 +6,7 @@ library;
 export 'src/bot_labels.dart';
 export 'src/card_attributes.dart';
 export 'src/card_colors.dart';
+export 'src/copy_cards.dart';
 export 'src/deck_highlight.dart';
 export 'src/effect_text.dart';
 export 'src/open_picture.dart';

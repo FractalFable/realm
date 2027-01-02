@@ -41,6 +41,7 @@ import 'corsair_shell.dart';
 import 'decks_tab.dart';
 import 'kept_runs.dart';
 import 'leader_art.dart';
+import 'market_tab.dart';
 import 'mode_match.dart';
 import 'offline_repositories.dart';
 import 'page_exit/ask_before_page_exit.dart'
@@ -337,6 +338,7 @@ class _CorsairAppState extends _AppSession
     unawaited(_tableCubit.close());
     unawaited(_metaCubit.close());
     unawaited(_deckHelperCubit.close());
+    unawaited(_marketCubit.close());
     unawaited(_learningCubit.close());
     unawaited(_voyageCubit.close());
     unawaited(_arenaCubit.close());

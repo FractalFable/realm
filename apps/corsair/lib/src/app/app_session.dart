@@ -38,6 +38,7 @@ abstract class _AppSession extends State<CorsairApp> {
   };
   late final CardPrintRepository _cardPrints =
       widget.dependencies.cardPrints ?? FakeCardPrints();
+  late final MarketCubit _marketCubit = MarketCubit();
   late final CardPictures _cardPictures = CardPictures(
     widget.dependencies.cardPictures ?? MemoryCardPictureStore(),
     nameOf: (number) => _activeCatalog[number]?.name,

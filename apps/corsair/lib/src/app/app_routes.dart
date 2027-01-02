@@ -280,6 +280,18 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppSync, _AppTraining {
             builder: (_, _) => CardListsScreen(
               catalog: _activeCatalog,
               onOpenCatalog: () => _router.go(CorsairRoutes.catalog),
+              onCompareOrders: () => _router.go(CorsairRoutes.market),
+            ),
+          ),
+          GoRoute(
+            path: CorsairRoutes.market,
+            builder: (_, _) => BlocProvider.value(
+              value: _marketCubit,
+              child: MarketTab(
+                catalog: _activeCatalog,
+                files: _cardPictures.files,
+                onBack: () => _router.go(CorsairRoutes.cardLists),
+              ),
             ),
           ),
           GoRoute(

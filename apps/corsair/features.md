@@ -37,6 +37,7 @@ Each pull request that adds or changes something for players also updates this l
 | Click or drag on the chart | Match review | Jumps to that moment of the replay | 2026-12-28 |
 | Turn the mouse wheel or pinch, and drag | Cropping your own picture | Zooms and moves the picture | 2026-12-28 |
 | Press Ctrl+V, or drop a picture file (drop: browser only) | New Deck, From a picture (browser and Windows app) | Reads the deck from the copied or dropped picture | 2026-12-31 |
+| Press Ctrl+V, or drop picture files (drop: browser only) | My Lists, Orders and Wants Lists (browser and Windows app) | Adds the copied or dropped screenshots | 2027-01-02 |
 | Tap the small table | Settings, Card animations | Plays the animation again | 2026-12-31 |
 
 ### Keyboard Shortcuts
@@ -61,7 +62,7 @@ The app lists the keys of the table and replays itself: **Keyboard shortcuts** i
 | Arrow keys | Bars for giving Energy (Button) | Up or right: one Energy more; down or left: one less | 2026-12-27 |
 | 0 to 9 | Bars for giving Energy (Button) | Types the amount, also two digits | 2026-12-27 |
 | Enter or Space | Bars for giving Energy (Button) | Gives the Energy | 2026-12-27 |
-| Ctrl+V | Deck From a Picture | Pastes a picture | 2026-12-31 |
+| Ctrl+V | Deck From a Picture, Orders and Wants Lists | Pastes a picture | 2027-01-02 |
 
 ## Settings
 
@@ -235,6 +236,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Card packs**: **Import Card Pack JSON** adds your own cards; **Reset to Starting Cards** undoes it. (2026-12-24)
 - **My Lists**: Owned, wanted, and to buy, set in a card's details. (2026-12-26)
 - **Paste a List**: enter a whole collection as text. (2026-12-29)
+- **Orders and Wants Lists**: in **My Lists**, add screenshots of your orders and wants lists on Cardmarket; each list says what to delete and which numbers to lower. Lists can share their cards, and you can correct what was hard to read. (2027-01-02)
 - **Copy for Cardmarket**: copy a list in that form; prices show if the card pack has them. (2026-12-28)
 - **Meta**: let decks play each other, see who beats whom, and let decks improve. (2026-12-26)
 - **Select and copy text**: lists and card names can be copied. (2026-12-27)

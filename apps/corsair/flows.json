@@ -78,6 +78,27 @@
       ]
     },
     {
+      "name": "orders_and_wants_lists",
+      "args": [
+        "--tap",
+        "corsair_nav_catalog",
+        "--tap",
+        "corsair_catalog_lists_button",
+        "--tap",
+        "corsair_lists_compare_orders",
+        "--pick",
+        "corsair_market_pick=apps/corsair/test/pictures/order.png",
+        "--pick",
+        "corsair_market_pick=apps/corsair/test/pictures/wants_list.png",
+        "--expect",
+        "2 of 7 cards still to buy",
+        "--expect",
+        "Delete (1)",
+        "--expect",
+        "from 3 to 2"
+      ]
+    },
+    {
       "name": "browse_decks",
       "args": [
         "--tap",
