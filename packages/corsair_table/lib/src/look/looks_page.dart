@@ -639,24 +639,35 @@ class _LooksPageState extends State<_LooksPage> {
           .block => 'A card that can block',
           .chosen => 'A card that you have chosen',
         }),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final style in sign.styles)
-              if (style != .picture || hasPicture)
-                LookTile(
-                  id: 'corsair_look_sign_${style.name}',
-                  // Each set has one of the same name for every sign.
-                  label: 'Sign for ${sign.name}: ${style.label}',
-                  text: style.label,
-                  size: const Size(84, 84),
-                  isChosen: _look.signOf(sign) == style,
-                  onPressed: () => _looks.look = _look.withSign(style),
-                  child: _SignSample(style, word: words.counter),
-                ),
-          ],
-        ),
+        if (sign == .block)
+          _switch(
+            'corsair_look_block_sign',
+            'Show a shield on it',
+            note: 'The label ${words.keyword(.blocker)} is there either way.',
+            value: _look.showsBlockSign,
+            onChanged: (value) =>
+                _looks.look = _look.copyWith(showsBlockSign: value),
+          ),
+        // A choice that changes nothing on the table would look broken.
+        if (sign != .block || _look.showsBlockSign)
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final style in sign.styles)
+                if (style != .picture || hasPicture)
+                  LookTile(
+                    id: 'corsair_look_sign_${style.name}',
+                    // Each set has one of the same name for every sign.
+                    label: 'Sign for ${sign.name}: ${style.label}',
+                    text: style.label,
+                    size: const Size(84, 84),
+                    isChosen: _look.signOf(sign) == style,
+                    onPressed: () => _looks.look = _look.withSign(style),
+                    child: _SignSample(style, word: words.counter),
+                  ),
+            ],
+          ),
       ],
     ];
   }

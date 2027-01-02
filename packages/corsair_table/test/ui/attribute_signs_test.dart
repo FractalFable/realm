@@ -1,7 +1,9 @@
 import 'package:corsair_core/corsair_core.dart';
+import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realm_client/realm_client.dart';
 import 'package:realm_core/realm_core.dart';
 import 'package:realm_ui/realm_ui.dart';
 import 'package:realm_ui/testing.dart';
@@ -17,12 +19,19 @@ Future<void> _pumpTile(
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  // With the shield, so that all signs there can be are on the card.
+  final looks = PlayerLooks(MemoryAppStorage())
+    ..look = const PlayerLook(showsBlockSign: true);
+  addTearDown(looks.dispose);
   await tester.pumpWidget(
-    RealmApp(
-      title: 'Example Realm',
-      branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
-      brightness: brightness,
-      home: RealmPage(child: Center(child: child)),
+    LookScope(
+      looks: looks,
+      child: RealmApp(
+        title: 'Example Realm',
+        branding: AppBranding(name: 'Example Venue', primaryColorArgb: seed),
+        brightness: brightness,
+        home: RealmPage(child: Center(child: child)),
+      ),
     ),
   );
   await tester.pumpAndSettle();

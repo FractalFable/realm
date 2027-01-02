@@ -718,6 +718,9 @@ class const PlayerLook({
   /// The shape of the border around a card that can block.
   final BlockShape blockShape = .shield,
 
+  /// Whether a card that can block has a sign, too. Its label says it already.
+  final bool showsBlockSign = false,
+
   /// How it looks who has to act.
   final PriorityStyle priority = .spotlight,
 
@@ -783,6 +786,7 @@ class const PlayerLook({
     },
     borders: _readBorders(json),
     blockShape: BlockShape.values.asNameMap()[json['blockShape']] ?? .shield,
+    showsBlockSign: json['blockSign'] == true,
     priority: PriorityStyle.values.asNameMap()[json['priority']] ?? .spotlight,
     sparks: SparkStyle.values.asNameMap()[json['sparks']] ?? .colors,
     signs: {
@@ -858,6 +862,7 @@ class const PlayerLook({
         place.name: look.toJson(),
     },
     'blockShape': blockShape.name,
+    'blockSign': showsBlockSign,
     'priority': priority.name,
     'sparks': sparks.name,
     'signs': {
@@ -1039,6 +1044,7 @@ class const PlayerLook({
     ArrowColor? aimColor,
     Map<BorderPlace, BorderLook>? borders,
     BlockShape? blockShape,
+    bool? showsBlockSign,
     PriorityStyle? priority,
     SparkStyle? sparks,
     Map<CardSign, SignStyle>? signs,
@@ -1066,6 +1072,7 @@ class const PlayerLook({
     aimColor: aimColor ?? this.aimColor,
     borders: borders ?? this.borders,
     blockShape: blockShape ?? this.blockShape,
+    showsBlockSign: showsBlockSign ?? this.showsBlockSign,
     priority: priority ?? this.priority,
     sparks: sparks ?? this.sparks,
     signs: signs ?? this.signs,
@@ -1097,6 +1104,7 @@ class const PlayerLook({
       other.aimColor == aimColor &&
       mapEquals(other.borders, borders) &&
       other.blockShape == blockShape &&
+      other.showsBlockSign == showsBlockSign &&
       other.priority == priority &&
       other.sparks == sparks &&
       mapEquals(other.signs, signs) &&
@@ -1129,6 +1137,7 @@ class const PlayerLook({
         Object.hash(key, value),
     ]),
     blockShape,
+    showsBlockSign,
     priority,
     sparks,
     Object.hashAllUnordered(signs.values),
