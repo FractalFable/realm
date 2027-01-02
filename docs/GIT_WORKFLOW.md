@@ -41,7 +41,7 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
 
 ### Merged is not playable yet
 
-Players get a merged change only after the next update of their server ([Deploying Corsair](../deploy/corsair/README.md#update)): the browser when its page loads again, and the Windows app up to 10 minutes later, because a server hands out no app that is newer than itself. So say "merged" after a merge, and "you can play it" only once the server runs that commit or a later one. Agents update a server only if its owner asked for that.
+Players get a merged change only after the next update of their server ([Deploying Corsair](../deploy/corsair/README.md#update)): the browser when its page loads again, and the Windows app up to 10 minutes later, because a server hands out no app that is newer than itself. So say "merged" after a merge, and "you can play it" only once the server runs that commit or a later one. Agents update a server only if its owner asked for that, and turn on [updates by itself](../deploy/corsair/README.md#update-by-itself) only then, too.
 
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.
