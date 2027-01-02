@@ -8,7 +8,8 @@
 //
 // apps/<app>/flows.json:
 //   { "server": { "app": "tavern_server", "env": { "NAME": "value" } },   // optional
-//     "flows": [ { "name": "browse_menu", "args": ["--expect", "text"] } ] }
+//     "flows": [ { "name": "browse_menu", "args": ["--expect", "text"], "seconds": 40 } ] }
+// `seconds` is for one that takes longer than 30 in CI, so that the shares stay equal.
 // `args` are options of scripts/preview_app.mjs. The server starts in its own folder.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -97,11 +98,23 @@ if (args[0] === '--shard') {
   if (share > shares) fail(`there is no share ${args[1]}`);
   args.splice(0, 2);
 }
+/** The flows of this share. Each flow is in exactly one, and they take about as long. */
+function shareOf(flows) {
+  const seconds = (flow) => flow.seconds ?? 9;
+  const load = Array(shares).fill(0);
+  const mine = new Set();
+  for (const flow of [...flows].sort((a, b) => seconds(b) - seconds(a))) {
+    const lightest = load.indexOf(Math.min(...load));
+    load[lightest] += seconds(flow);
+    if (lightest === share - 1) mine.add(flow);
+  }
+  return flows.filter((flow) => mine.has(flow));
+}
 const selected = [...new Set(selectApps(args))];
 for (const app of selected) {
   const spec = specs.get(app);
   if (!spec.flows?.length) fail(`${app}: flows.json has no flows`);
-  spec.flows = spec.flows.filter((_, i) => i % shares === share - 1);
+  spec.flows = shareOf(spec.flows);
 }
 const apps = selected.filter((app) => specs.get(app).flows.length);
 const failed = [];

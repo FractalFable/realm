@@ -12,7 +12,8 @@
 // Real app, real server, and an empty
 // Postgres that is gone afterwards.
 //
-// Usage: node scripts/run_online_e2e.mjs [--no-build]
+// Usage: node scripts/run_online_e2e.mjs [--no-build] [--part meet|tournament]
+// `--part` runs only the tournament, or only all before it, so that CI can use two machines.
 // `--no-build` uses the web build that is there, such as that of run_flows.mjs.
 // Needs the Postgres programs, as the server tests do. Saves screenshots in
 // build/preview/online_e2e.
@@ -32,6 +33,8 @@ const webDir = join(root, 'apps/corsair/build/web');
 const outDir = join(root, 'build/preview/online_e2e');
 const { chromium } = createRequire(import.meta.url)('playwright');
 const cleanUp = [];
+const part = process.argv.includes('--part') ? process.argv[process.argv.indexOf('--part') + 1] : 'all';
+assert(['all', 'meet', 'tournament'].includes(part), `there is no part ${part}`);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const freePort = () =>
@@ -521,20 +524,11 @@ mkdirSync(outDir, { recursive: true });
 
 const players = [];
 let browser;
-try {
-  const port = await startCorsair(await startPostgres());
-  browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL ?? 'chromium' });
-  const enter = async (name, options) => {
-    const page = await (await browser.newContext(options)).newPage();
-    const player = new Player(name, page, await startLine(port));
-    players.push(player);
-    await player.open('/');
-    await player.post('players/register', { email: `${name}@example.com`, handle: name, password: 'seven calm harbors' });
-    await player.open('/lobby');
-    return player;
-  };
-  const ana = await enter('Ana', { viewport: { width: 1280, height: 800 } });
-  const ben = await enter('Ben', { viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+
+/** All before the tournament. Returns the three. */
+async function meet(enterAna, enterBen, enterCleo, port) {
+  const ana = await enterAna();
+  const ben = await enterBen();
 
   // Each has a look of their own, and another one for the bot.
   for (const [player, mat, sleeve] of [[ana, 'waves', 'stars'], [ben, 'rays', 'scales']]) {
@@ -660,7 +654,7 @@ try {
   await playUntil(players, 1);
   await seesLooks();
 
-  const cleo = await enter('Cleo', { viewport: { width: 1920, height: 1080 } });
+  const cleo = await enterCleo();
   await cleo.until('who plays whom', (things) =>
     isDoing('Ana', 'Playing Ben')(things) && isDoing('Ben', 'Playing Ana')(things));
   await cleo.shot('online_players');
@@ -722,11 +716,38 @@ try {
   const other = new Player('AnaToo', await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage(), await startLine(port));
   await changeDevice(ana, other);
   players.push(other);
-  await playTournament([ana, ben, cleo]);
+  return [ana, ben, cleo];
+}
+
+try {
+  const port = await startCorsair(await startPostgres());
+  browser = await chromium.launch({ channel: process.env.PREVIEW_CHANNEL ?? 'chromium' });
+  const enter = async (name, options) => {
+    const page = await (await browser.newContext(options)).newPage();
+    const player = new Player(name, page, await startLine(port));
+    players.push(player);
+    await player.open('/');
+    await player.post('players/register', { email: `${name}@example.com`, handle: name, password: 'seven calm harbors' });
+    await player.open('/lobby');
+    return player;
+  };
+  const enterAna = () => enter('Ana', { viewport: { width: 1280, height: 800 } });
+  const enterBen = () => enter('Ben', { viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+  const enterCleo = () => enter('Cleo', { viewport: { width: 1920, height: 1080 } });
+  if (part === 'tournament') {
+    await playTournament([await enterAna(), await enterBen(), await enterCleo()]);
+  } else {
+    const friends = await meet(enterAna, enterBen, enterCleo, port);
+    if (part === 'all') await playTournament(friends);
+  }
 
   const problems = players.flatMap(({ name, problems }) => problems.map((text) => `${name}: ${text}`));
   assert.equal(problems.length, 0, problems.join('\n'));
-  console.log('ONLINE_E2E_OK: two new players met with a code, played, lost their connections and came back, played again, met in the arena while a third watched, and all three played a tournament');
+  const did = [
+    part !== 'tournament' && 'two new players met with a code, played, lost their connections and came back, played again, and met in the arena while a third watched',
+    part !== 'meet' && 'three played a tournament',
+  ];
+  console.log(`ONLINE_E2E_OK: ${did.filter(Boolean).join(', and ')}`);
 } catch (error) {
   for (const player of players) await player.shot('failed').catch(() => {});
   console.error(`ONLINE_E2E_FAILED: ${[error.message, ...players.flatMap(({ problems }) => problems)].join('\n')}`);

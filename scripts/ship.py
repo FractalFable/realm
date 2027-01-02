@@ -3,7 +3,8 @@
 
     ./scripts/ship.py --title "feat: add x" --body /tmp/pr.md [--branch <remote>] [--no-merge]
 
-Rebases on develop, checks that no open PR takes the same migration number, runs pr_gate.py and check.sh, pushes, opens or updates the PR,
+Rebases on develop, checks that no open PR takes the same migration number, runs pr_gate.py and check.sh
+(without the tests, if `check.sh --changed` has passed with the same files), pushes, opens or updates the PR,
 and enables auto-merge. Stops at the first problem; safe to run again.
 
 Stacked work: keep one commit per PR, each on its own local branch on top of the
@@ -23,7 +24,7 @@ import subprocess
 import sys
 
 import reserved_names
-from changes import ROOT, changed_files, classify, merge_base
+from changes import ROOT, changed_files, classify, merge_base, was_tested
 from pr_gate import is_tier_4
 
 TITLE_RE = re.compile(r"(feat|fix|chore|docs|refactor|test|perf|ci)(\([\w-]+\))?!?: \S")
@@ -182,6 +183,7 @@ def main() -> int:
         stop(f"PR {open_prs[0]['number']} does not target develop")
     tip = replaceable_tip(pulls, owner, branch)
 
+    tested = was_tested(git("rev-parse", "HEAD^{tree}"))  # Before the rebase brings what others merged.
     rebase()
     files = changed_files(merge_base())
     if not files:
@@ -191,7 +193,8 @@ def main() -> int:
     if git("status", "--porcelain"):
         stop("`flutter pub get` changed files; commit them")
     run("./scripts/pr_gate.py", str(body))  # So that a wrong line in the text does not wait for the tests.
-    print(run("./scripts/check.sh", "--quiet", "--changed").stdout.strip())
+    # CI runs every test on the merged result anyway, so the same change is not tested here twice.
+    print(run("./scripts/check.sh", "--quiet", "--static" if tested else "--changed").stdout.strip())
     # Again, because the tests take minutes, and another PR can open or merge meanwhile, or the text change.
     print(run("./scripts/pr_gate.py", str(body)).stdout.strip())
     check_migrations(pulls, open_prs[0]["number"] if open_prs else None)

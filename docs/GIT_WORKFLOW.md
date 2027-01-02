@@ -36,8 +36,12 @@ Agents own the delivery loop ([AI Efficiency & Autonomy](AI_EFFICIENCY.md) §5).
    ```bash
    ./scripts/ship.py --title "<type>: <summary>" --body /tmp/pr.md
    ```
-   [`ship.py`](../scripts/ship.py) rebases on `develop`, runs `check.sh` and the PR gate, pushes, opens or updates the PR, and enables CI-gated auto-merge. For a stack of PRs, or a session that may push to only one branch (`--branch`), see its header.
+   [`ship.py`](../scripts/ship.py) rebases on `develop`, runs `check.sh` (without the tests, if `check.sh --changed` has passed with the same files) and the PR gate, pushes, opens or updates the PR, and enables CI-gated auto-merge. For a stack of PRs, or a session that may push to only one branch (`--branch`), see its header.
 4. **Report** the PR URL; fix and push again if CI fails (max 2 attempts, [AI Efficiency](AI_EFFICIENCY.md) §3).
+
+### Merged is not playable yet
+
+Players get a merged change only after the next update of their server ([Deploying Corsair](../deploy/corsair/README.md#update)): the browser when its page loads again, and the Windows app up to 10 minutes later, because a server hands out no app that is newer than itself. So say "merged" after a merge, and "you can play it" only once the server runs that commit or a later one. Agents update a server only if its owner asked for that.
 
 ### One-time repository setup (operator)
 CI-gated auto-merge needs, under GitHub **Settings**: *General → Allow auto-merge*, and a branch protection rule (or ruleset) on `develop` requiring the `check` status check from [`.github/workflows/check.yml`](../.github/workflows/check.yml). Without the required check, `--auto` either fails or merges immediately with no CI gate.

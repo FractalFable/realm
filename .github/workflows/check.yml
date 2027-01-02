@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false # show every failure in one run
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false # show every failure in one run
       matrix:
-        shard: [1, 2] # equal shares of each app's flows; to add one, add a number
+        shard: [1, 2, 3] # equal shares of each app's flows; to add one, add a number
     env:
       PREVIEW_CHANNEL: chrome # preinstalled on the runner
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
@@ -98,9 +98,10 @@ jobs:
       matrix:
         include:
           # From the QR code to the staff's board.
-          - { script: run_order_e2e, apps: tavern_ }
-          # Two players meet online, and lose their connections.
-          - { script: run_online_e2e, apps: corsair$ }
+          - { name: order, script: run_order_e2e, args: "", apps: tavern_ }
+          # Two players meet online, and lose their connections. Then three play a tournament.
+          - { name: online, script: run_online_e2e, args: --part meet, apps: corsair$ }
+          - { name: tournament, script: run_online_e2e, args: --part tournament, apps: corsair$ }
     env:
       PREVIEW_CHANNEL: chrome # preinstalled on the runner
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
@@ -131,11 +132,11 @@ jobs:
         run: |
           flutter pub get
           npm install --global "playwright@$PLAYWRIGHT_VERSION"
-          NODE_PATH="$(npm root -g)" node scripts/${{ matrix.script }}.mjs
+          NODE_PATH="$(npm root -g)" node scripts/${{ matrix.script }}.mjs ${{ matrix.args }}
       - if: always() && steps.plan.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots-${{ matrix.script }}
+          name: screenshots-${{ matrix.name }}-e2e
           path: build/preview
           if-no-files-found: ignore
           retention-days: 14
@@ -360,49 +361,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The same for the macOS app.
-  macos:
-    needs: release_plan
-    if: needs.release_plan.outputs.macos == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - id: pin
-        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ steps.pin.outputs.flutter }}
-          cache: true
-      - run: flutter pub get
-      - run: dart test --reporter=failures-only
-        working-directory: packages/realm_client
-      - run: flutter test --no-pub --reporter=expanded integration_test -d macos
-        working-directory: apps/corsair
-        env:
-          SCREENSHOTS: ${{ runner.temp }}
-      - run: flutter build macos --no-pub --release
-        working-directory: apps/corsair
-      - name: Open the app, fill the screen, and close it
-        run: ./scripts/test_macos_app.sh apps/corsair/build/macos/Build/Products/Release/Corsair.app "$RUNNER_TEMP"
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos
-          path: ${{ runner.temp }}/macos-*.png
-          if-no-files-found: ignore
-          retention-days: 14
-
   # Which apps' releases this change could break: a JSON list, often empty. And
-  # whether it could break the Windows app or the macOS app.
+  # whether it could break the Windows app. macos_app.yml tests the macOS app after the merge.
   release_plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
       windows: ${{ steps.plan.outputs.windows }}
-      macos: ${{ steps.plan.outputs.macos }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -417,11 +383,6 @@ jobs:
             windows=true
           fi
           echo "windows=$windows" | tee -a "$GITHUB_OUTPUT"
-          macos=false
-          if grep -qE '^(\.flutter-version|pubspec\.|apps/corsair/(macos/|integration_test/|pubspec\.yaml|lib/(main|src/app_window)\.dart)|packages/(corsair|realm)_[a-z_]+/pubspec\.yaml|packages/realm_client/|packages/corsair_meta/lib/src/players/|packages/corsair_review/lib/src/reviewers/|packages/corsair_table/(lib/src/sound|sounds)/|packages/corsair_looks/lib/src/pictures/|packages/corsair_music/(lib|music)/|scripts/test_macos_app\.sh|\.github/workflows/check\.yml)' <<< "$files"; then
-            macos=true
-          fi
-          echo "macos=$macos" | tee -a "$GITHUB_OUTPUT"
 
   # Builds and tests those releases as release.yml does, without the upload.
   release:
@@ -433,10 +394,10 @@ jobs:
       version: 0.0.0
 
   # The one status that branch rules require. Add every new job to `needs`.
-  # Only `release`, `windows`, and `macos` may be skipped, and only if the plan says so.
+  # Only `release` and `windows` may be skipped, and only if the plan says so.
   check:
     if: always()
-    needs: [tests, flows, e2e, deploy, deploy_corsair, deploy_grimoire, gate, release_plan, release, windows, macos]
+    needs: [tests, flows, e2e, deploy, deploy_corsair, deploy_grimoire, gate, release_plan, release, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -446,7 +407,6 @@ jobs:
           jq 'map_values(.result)' <<< "$NEEDS"
           jq -e '.release_plan.outputs as $plan | to_entries | all(
             .value.result == "success" or (.value.result == "skipped" and (
-              (.key == "release" and $plan.apps == "[]") or (.key == "windows" and $plan.windows == "false") or
-              (.key == "macos" and $plan.macos == "false")
+              (.key == "release" and $plan.apps == "[]") or (.key == "windows" and $plan.windows == "false")
             ))
           )' <<< "$NEEDS"
