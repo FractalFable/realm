@@ -17,7 +17,7 @@ cd "$folder"
 fail() { echo "DEPLOY_FAILED: $*" >&2; exit 1; }
 
 # These would belong to a real installation, which this must not touch.
-for path in .env secrets backups branding; do
+for path in .env secrets backups branding .auto_update; do
   [[ ! -e "$path" ]] || fail "$folder/$path is already there"
 done
 export COMPOSE_PROJECT_NAME=corsair_test
@@ -41,7 +41,7 @@ clean_up() {
   docker compose down --volumes --timeout 5 > /dev/null 2>&1 || true
   # Docker made the backup folder, so it belongs to root.
   docker run --rm --volume "$PWD:/here" postgres:16-alpine rm -rf /here/backups || true
-  rm -rf .env secrets branding "$local_ports" "$kept"
+  rm -rf .env secrets branding .auto_update "$local_ports" "$kept"
 }
 trap clean_up EXIT
 trap 'echo "DEPLOY_FAILED: line $LINENO" >&2' ERR
@@ -184,6 +184,35 @@ docker compose up --detach --no-build --wait --wait-timeout 120
 sleep 2 # It deletes old backups just after the first new one.
 [[ "$(newest)" != "$file" ]] || fail "the new server made no backup"
 [[ -e "backups/$file" ]] || fail "the new server deleted the backup that it was restored from"
+
+# The update by itself, with real containers. test_auto_update.py has the cases, also
+# with new versions. Here, Git says that there is none, so only new cards go live.
+if [[ "${1:-}" != --release ]]; then
+  mkdir "$kept/tools"
+  printf '#!/bin/sh\n[ "$1" != log ] || echo test\n' > "$kept/tools/git"
+  chmod +x "$kept/tools/git"
+  update() { PATH="$kept/tools:$PATH" ./auto_update.sh "$@"; }
+  stage() { cp "$1" branding/cards.json.new && touch -d '2 minutes ago' branding/cards.json.new; }
+  query "UPDATE matches SET status = 'finished'; DELETE FROM rooms; DELETE FROM matchmaking_queue" > /dev/null
+  query "UPDATE sessions SET last_used_at = now() - interval '40 minutes'" > /dev/null
+  said="$(update status)"
+  grep -q "could go live now" <<< "$said" || fail "auto_update.sh does not see that nobody is there: $said"
+  sed 's/"OWN-002"/"OWN-003"/' branding/cards.json > "$kept/cards.json"
+  stage "$kept/cards.json"
+  query 'UPDATE sessions SET last_used_at = now()' > /dev/null
+  exec 8<> /dev/tcp/127.0.0.1/443 # Somebody has it open.
+  update run
+  [[ -e branding/cards.json.new ]] || fail "it restarted while somebody was there"
+  exec 8>&-
+  query "UPDATE sessions SET last_used_at = now() - interval '40 minutes'" > /dev/null
+  update run
+  grep -q '"OWN-003"' branding/cards.json || fail "the new cards are not live"
+  echo '{' > "$kept/cards.json"
+  stage "$kept/cards.json"
+  ! update run || fail "it says nothing about cards that the server refuses"
+  grep -q '"OWN-003"' branding/cards.json || fail "the cards from before are not back"
+  docker compose up --detach --no-build --wait --wait-timeout 60
+fi
 
 # More old backups than BACKUP_KEEP_DAYS, 14, do go.
 docker compose exec -T backup sh -c 'cd /backups && for n in $(seq 10 40); do

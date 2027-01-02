@@ -173,6 +173,25 @@ docker compose up --detach --build --wait
 
 Then see [After a restore](#after-a-restore), and run `git switch develop` before the next update.
 
+### Update by itself
+
+A server that was built from a clone can do this alone. It is off until you turn it on:
+
+```bash
+./auto_update.sh on       # from now on
+./auto_update.sh status   # what runs, what waits, and whether somebody is using Corsair
+./auto_update.sh now      # once, and at once
+./auto_update.sh off
+```
+
+- **What it does**: every 5 minutes, it looks for changes on `develop` that concern Corsair, and builds them, which takes some minutes of all processor cores. It puts them live when there is no online match, room, waiting player, or running tournament, and either nobody has Corsair open and nobody has used it for 5 minutes, or nobody has used it for 30 minutes. The restart takes about 20 seconds, right after a backup.
+- **New cards**: put them next to the old ones as `branding/cards.json.new`. A minute later they count as complete, and go live in the same way. The old ones stay as `cards.json.old`.
+- **If the new version does not start**, the one from before comes back, with its cards. The refused cards stay as `cards.json.refused`, and the reason is in `.auto_update/failed.log`.
+- **What waits for you**: a change of the database or of `compose.yaml`, because the images from before may not work after it. `status` says so, and `now` puts it live. If that version does not start, go back as above, with the backup.
+- **`now`** also restarts while somebody has Corsair open, but never during an online match. It can interrupt a match against the bot.
+- **Trust**: it runs whatever is merged into `develop`, without asking. It needs `cron`, `git`, and 10 GB of free disk. It stops if you have changed files of the clone. A server from a release does not need it.
+- While it is on, build and restart nothing by hand: use `now`.
+
 ## Backups
 
 - Every day a custom-format dump goes to `BACKUP_DIR`. Files older than `BACKUP_KEEP_DAYS` are deleted, but only after a new backup succeeds, and never the newest ones, as many as that number. `docker compose ps` marks `backup` as unhealthy when the newest daily backup is more than 26 hours old.
