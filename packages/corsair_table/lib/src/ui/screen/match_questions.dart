@@ -108,7 +108,7 @@ String? aboutOf(TableActive active) => switch (askedOf(active)) {
 Set<String> answersOnCard(
   TableActive active,
   CardButtonsRoom room,
-  GameWords words,
+  CardCatalog catalog,
 ) {
   final labels = switch (askedOf(active)) {
     final ConfirmAbilityPrompt asked => {
@@ -117,7 +117,7 @@ Set<String> answersOnCard(
           for (final (_, label) in offersOnCard(
             asked,
             trigger.sourceInstanceId,
-            words,
+            catalog,
           ))
             label,
         ],
@@ -156,20 +156,21 @@ const whichFirst = 'Which ability goes first?';
 List<(int, String)> offersOnCard(
   ConfirmAbilityPrompt asked,
   String id,
-  GameWords words,
+  CardCatalog catalog,
 ) {
   final here = [
     for (final (index, trigger) in asked.all.indexed)
-      if (trigger.sourceInstanceId == id) (index, trigger.trigger),
+      if (trigger.sourceInstanceId == id) (index, trigger),
   ];
-  final isSame = here.map((offer) => offer.$2).toSet().length < here.length;
+  final isSame =
+      here.map((offer) => offer.$2.trigger).toSet().length < here.length;
   return [
     for (final (place, (index, trigger)) in here.indexed)
       (
         index,
         here.length == 1
             ? 'Activate'
-            : '${abilityTriggerLabel(trigger, words)}'
+            : '${abilityTriggerLabel(trigger.trigger, catalog.words, of: catalog[trigger.sourceCardId]?.type)}'
                   '${isSame ? ' ${place + 1}' : ''}',
       ),
   ];
@@ -180,9 +181,13 @@ String whichOf(
   TableActive active,
   List<PendingTrigger> all,
   PendingTrigger trigger,
-  GameWords words,
+  CardCatalog catalog,
 ) {
-  final label = abilityTriggerLabel(trigger.trigger, words);
+  final label = abilityTriggerLabel(
+    trigger.trigger,
+    catalog.words,
+    of: catalog[trigger.sourceCardId]?.type,
+  );
   final same = [
     for (final t in all)
       if (t.sourceCardId == trigger.sourceCardId) t,
@@ -202,43 +207,49 @@ String whichOf(
       : '$label · Place ${place + 1} on the table';
 }
 
-String abilityTriggerLabel(AbilityTrigger trigger, GameWords words) =>
-    switch (trigger) {
-      .onPlay => 'On Play',
-      .whenAttacking => 'When Attacking',
-      .onBlock => 'On Block',
-      .onKO => 'On ${words.knockedOut}',
-      .activateMain => 'Activate Main',
-      .counter => words.counter,
-      .lifeTrigger => '${words.life} ${words.trigger}',
-      .endOfTurn => 'End of Turn',
-      .yourTurnAura => 'Start of Turn',
-      .continuous => 'Always',
-      .onOpponentAttack => "On Opponent's Attack",
-      .onAttacked => 'When Attacked',
-      .endOfOpponentTurn => "End of Opponent's Turn",
-      .onRested => 'When Rested',
-      .onAttackDamage => 'On Damage',
-      .onBattleKo || .onCharacterKo => 'After a ${words.knockedOut}',
-      .onBattle => 'In Battle',
-      .onBattleEnd => 'After Battle',
-      .onCharacterLeft => '${words.character} Gone',
-      .onCharacterPlayed => '${words.character} Played',
-      .onEventPlayed => '${words.event} Used',
-      .onLifeLost => '${words.life} Lost',
-      .onBlockerUsed => '${words.keyword(.blocker)} Used',
-      .onLifeTriggerUsed => '${words.trigger} Used',
-      .onEnergyReturned => '${words.energy} Returned',
-      .onHandTrashed => 'Hand to ${words.trash}',
-      .onDraw => 'After Drawing',
-      .onEnergyAttached => '${words.energy} Attached',
-      .onGameStart => 'Start of the Match',
-      .onDamage => 'After Damage',
-      .insteadOfKo ||
-      .insteadOfLeaving ||
-      .insteadOfRest ||
-      .insteadOfDamage => 'Instead',
-    };
+/// What an ability with [trigger] is called on a card of the type [of]. Cards
+/// print Main for what an Event does when it is played.
+String abilityTriggerLabel(
+  AbilityTrigger trigger,
+  GameWords words, {
+  required CardType? of,
+}) => switch (trigger) {
+  .onPlay when of == .event => 'Main',
+  .onPlay => 'On Play',
+  .whenAttacking => 'When Attacking',
+  .onBlock => 'On Block',
+  .onKO => 'On ${words.knockedOut}',
+  .activateMain => 'Activate Main',
+  .counter => words.counter,
+  .lifeTrigger => '${words.life} ${words.trigger}',
+  .endOfTurn => 'End of Turn',
+  .yourTurnAura => 'Start of Turn',
+  .continuous => 'Always',
+  .onOpponentAttack => "On Opponent's Attack",
+  .onAttacked => 'When Attacked',
+  .endOfOpponentTurn => "End of Opponent's Turn",
+  .onRested => 'When Rested',
+  .onAttackDamage => 'On Damage',
+  .onBattleKo || .onCharacterKo => 'After a ${words.knockedOut}',
+  .onBattle => 'In Battle',
+  .onBattleEnd => 'After Battle',
+  .onCharacterLeft => '${words.character} Gone',
+  .onCharacterPlayed => '${words.character} Played',
+  .onEventPlayed => '${words.event} Used',
+  .onLifeLost => '${words.life} Lost',
+  .onBlockerUsed => '${words.keyword(.blocker)} Used',
+  .onLifeTriggerUsed => '${words.trigger} Used',
+  .onEnergyReturned => '${words.energy} Returned',
+  .onHandTrashed => 'Hand to ${words.trash}',
+  .onDraw => 'After Drawing',
+  .onEnergyAttached => '${words.energy} Attached',
+  .onGameStart => 'Start of the Match',
+  .onDamage => 'After Damage',
+  .insteadOfKo ||
+  .insteadOfLeaving ||
+  .insteadOfRest ||
+  .insteadOfDamage => 'Instead',
+};
 
 /// How large the pool is in a column beside the table that is high enough.
 const energyPoolSize = Size(132, 88);

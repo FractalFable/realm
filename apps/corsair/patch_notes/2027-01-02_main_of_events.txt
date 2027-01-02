@@ -1,0 +1,1 @@
+Fixed: Event cards say Main instead of On Play in the Action Log, in questions, and in the animation of their effect, as it is printed on them.

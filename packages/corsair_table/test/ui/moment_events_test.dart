@@ -23,6 +23,19 @@ void main() {
     }
   }
 
+  test('an effect at playing is called as on the card', () {
+    final words = {
+      for (final viewer in PlayerSeat.values)
+        for (final (_, _, moments) in steps(viewer))
+          for (final moment in moments)
+            if (moment case TableMoment(moment: .effect, :final by?))
+              (momentCatalog[by.cardId]!.type == .event, moment.word),
+    };
+    expect(words, contains((true, 'MAIN!')));
+    expect(words, contains((false, 'ON PLAY!')));
+    expect(words, isNot(contains((true, 'ON PLAY!'))));
+  });
+
   test('both players see every play, block, knockout and lost Life', () {
     for (final viewer in PlayerSeat.values) {
       final seen = <CardMoment, int>{};

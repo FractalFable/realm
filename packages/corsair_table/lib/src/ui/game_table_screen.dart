@@ -598,7 +598,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
         : null;
     final answersOn = cardButtons == null
         ? const <String>{}
-        : answersOnCard(active, cardButtons, catalog.words);
+        : answersOnCard(active, cardButtons, catalog);
     // Between the boards, a question covers no card.
     final isOnLine =
         hasEdges &&
