@@ -1103,6 +1103,19 @@ class const PendingRemoval({
     ],
   ];
 
+  /// What [offered] says of the ability [abilityId] of the card [sourceId], if
+  /// it can save the card [saved].
+  static String keyOf(String saved, String sourceId, String abilityId) =>
+      '$saved $sourceId $abilityId';
+
+  /// The cards that the ability [abilityId] of [sourceId] saves, which its
+  /// player has used and may still have to pay for.
+  Iterable<String> savedBy(String sourceId, String abilityId) => leaving.where(
+    (id) =>
+        !targetIds.contains(id) &&
+        offered.contains(keyOf(id, sourceId, abilityId)),
+  );
+
   /// This removal after the replacements [keys] were offered.
   PendingRemoval offering(Iterable<String> keys) =>
       _with(offered: {...offered, ...keys});

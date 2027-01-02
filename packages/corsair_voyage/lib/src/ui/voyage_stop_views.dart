@@ -437,9 +437,13 @@ class VoyageNewsView extends _StopView {
     required super.cubit,
     required super.run,
     required super.cardBuilder,
+    required this.smallCardBuilder,
     required this.stop,
     super.key,
   });
+
+  /// Draws the cards that the sentences name.
+  final VoyageCardBuilder smallCardBuilder;
 
   /// One sentence for each change, and the cards that are new or better.
   final AfterEncounter stop;
@@ -447,6 +451,9 @@ class VoyageNewsView extends _StopView {
   @override
   Widget build(BuildContext context) {
     final leave = _leave('Sail On', isLast: true);
+    final news = [
+      for (final line in stop.news) (line, engine.cardInNews(run, line)),
+    ];
     return Column(
       crossAxisAlignment: .stretch,
       spacing: 16,
@@ -454,7 +461,26 @@ class VoyageNewsView extends _StopView {
         VoyageSheet(
           title: 'What happened',
           children: [
-            for (final line in stop.news) GoldText(line),
+            for (final (line, card) in news)
+              if (card == null) GoldText(line),
+            if (news.any((it) => it.$2 != null))
+              // In one column, so that the pictures are below each other.
+              Column(
+                mainAxisSize: .min,
+                crossAxisAlignment: .start,
+                spacing: 10,
+                children: [
+                  for (final (index, (line, card)) in news.indexed)
+                    if (card != null)
+                      _CardNews(
+                        line,
+                        // One card can be in two sentences.
+                        key: ValueKey('corsair_voyage_named_$index'),
+                        card: card,
+                        picture: smallCardBuilder(card),
+                      ),
+                ],
+              ),
             for (final treasure in stop.treasures.map(engine.treasure)) ...[
               TreasurePicture(
                 treasure,
@@ -488,6 +514,42 @@ class VoyageNewsView extends _StopView {
       ],
     );
   }
+}
+
+/// A sentence about a [card], beside its picture. The mouse pointer on it shows
+/// the card large, and a tap opens it.
+class _CardNews extends StatelessWidget {
+  const _CardNews(
+    this.text, {
+    required this.card,
+    required this.picture,
+    super.key,
+  });
+
+  final String text;
+  final CardDefinition card;
+  final Widget picture;
+
+  /// Wide enough to recognize a card.
+  static const double _pictureWidth = 72;
+
+  @override
+  Widget build(BuildContext context) => CardMention(
+    card: card,
+    child: Row(
+      mainAxisSize: .min,
+      spacing: 14,
+      children: [
+        // The sentence says the name already, also to whoever copies it.
+        ExcludeSemantics(
+          child: SelectionContainer.disabled(
+            child: SizedBox(width: _pictureWidth, child: picture),
+          ),
+        ),
+        Flexible(child: Text(text, textAlign: .start)),
+      ],
+    ),
+  );
 }
 
 /// The end of a voyage.

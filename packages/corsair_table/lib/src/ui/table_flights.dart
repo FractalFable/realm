@@ -20,6 +20,9 @@ class const _Flight({
   /// Where [to] is at the moment, if it moves while the card flies.
   final ValueGetter<Rect?>? toNow,
 
+  /// Which of how many cards it is that are shown side by side.
+  final (int index, int count) inRow = (0, 1),
+
   /// Whether it tumbles on its way.
   final bool isThrown = false,
   super.key,
@@ -31,6 +34,7 @@ class const _Flight({
   Duration get duration => switch (move.style) {
     .plain => isThrown ? const Duration(milliseconds: 640) : plainTime,
     .shown => shownTime,
+    .returned => returnedCardsTime,
     .knockedOut => const Duration(milliseconds: 520),
   };
 
@@ -45,10 +49,21 @@ class const _Flight({
       220,
       math.min(screen.width * 0.42, screen.height * 0.5 / BoardCardTile.ratio),
     );
+    final (index, count) = inRow;
+    // So that even many fit beside each other, where each covers some of the
+    // one before it.
+    final room = boards.width * 0.86;
+    final inRowWidth = (room / (1 + (count - 1) * 0.8))
+        .clamp(large * 0.55, large)
+        .toDouble();
+    final step = count == 1
+        ? 0.0
+        : math.min(inRowWidth * 1.06, (room - inRowWidth) / (count - 1));
     final start = _widthIn(from);
     final end = _widthIn(to);
     final tileWidth = switch (move.style) {
       .shown => large.toDouble(),
+      .returned => inRowWidth,
       _ => math.max(start, end),
     };
     final card = move.card;
@@ -95,6 +110,21 @@ class const _Flight({
               off,
             )!;
             if (move.turnsUp) turn = _part(t, 0.02, 0.18) * 2 - 1;
+          case .returned:
+            final up = _part(t, 0, 0.2, Curves.easeOutCubic);
+            final off = _part(t, 0.8, 1, Curves.easeInCubic);
+            width =
+                start + (inRowWidth - start) * up - (inRowWidth - end) * off;
+            center = Offset.lerp(
+              Offset.lerp(
+                from.center,
+                boards.center.translate((index - (count - 1) / 2) * step, 0),
+                up,
+              ),
+              to.center,
+              off,
+            )!;
+            turn = 1 - _part(t, 0.76, 0.9) * 2;
           case .knockedOut:
             final off = _part(t, 0.5, 1, Curves.easeInCubic);
             final shake = 1 - _part(t, 0, 0.5);

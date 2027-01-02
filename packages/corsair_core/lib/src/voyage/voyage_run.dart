@@ -28,6 +28,11 @@ sealed class VoyageStop {
           // Older runs do not have them.
           cards: _texts(json['cards'] ?? const <Object?>[]),
           treasures: _texts(json['treasures'] ?? const <Object?>[]),
+          lostUpgrades: {
+            if (json['lostUpgrades'] case final Map<String, Object?> lost)
+              for (final MapEntry(:key, :value) in lost.entries)
+                key: _texts(value),
+          },
         ),
         'over' => VoyageOver(hasWon: json['hasWon']! as bool),
         final other => throw FormatException('Not a stop: $other'),
@@ -141,6 +146,7 @@ final class AfterEncounter extends VoyageStop {
     this.news, {
     this.cards = const [],
     this.treasures = const [],
+    this.lostUpgrades = const {},
   });
 
   /// What the player won and lost, a sentence each, apart from [treasures].
@@ -153,12 +159,17 @@ final class AfterEncounter extends VoyageStop {
   /// instead.
   final List<String> treasures;
 
+  /// The IDs of the upgrades of each card that left the deck, if it had some.
+  /// Older runs do not have them.
+  final Map<String, List<String>> lostUpgrades;
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'news',
     'news': news,
     if (cards.isNotEmpty) 'cards': cards,
     if (treasures.isNotEmpty) 'treasures': treasures,
+    if (lostUpgrades.isNotEmpty) 'lostUpgrades': lostUpgrades,
   };
 }
 

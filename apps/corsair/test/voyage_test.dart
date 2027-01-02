@@ -7,6 +7,7 @@ import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_voyage/corsair_voyage.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,6 +85,42 @@ void main() {
     await tap(tester, 'corsair_back');
     expect(find.text('You have lost to them 1 time'), findsOneWidget);
     expect(find.text('Continue Fight'), findsNothing);
+  });
+
+  testWidgets('a card in the news gets large below the mouse, and opens', (
+    tester,
+  ) async {
+    final engine = VoyageEngine(buildDefaultCorsairCatalog());
+    final leader = engine.startLeaders(5).first;
+    final run = engine.start(seed: 5, leaderId: leader.id);
+    final card = engine.card(run.deck.keys.first);
+    final line = '${card.nameWithId} leaves your deck.';
+    VoyageStore(storage).save(
+      run.copyWith(
+        deck: {...run.deck}..remove(card.id),
+        stop: AfterEncounter([line]),
+      ),
+    );
+    await open(tester, at: CorsairRoutes.voyage);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    final preview = byName('corsair_card_preview');
+    expect(preview, findsNothing);
+    await mouse.moveTo(tester.getCenter(find.text(line)));
+    await tester.pump(CardPreviewHost.delay);
+    await tester.pump();
+    expect(
+      find.descendant(of: preview, matching: find.text(card.nameWithId)),
+      findsOneWidget,
+    );
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(preview, findsNothing);
+
+    await tap(tester, 'corsair_voyage_named_0');
+    expect(find.byType(CardDetailSheet), findsOneWidget);
   });
 
   testWidgets('nothing else shows between the voyage and a fight', (

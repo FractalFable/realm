@@ -124,13 +124,12 @@ extension on _TableEffectsState {
     );
     var banner = ends;
     if (others.isNotEmpty) {
+      final large = timeOfLargest(others);
       final last =
           delay +
           firstDraw +
           const Duration(milliseconds: 90) * (others.length - 1) +
-          (others.any((move) => move.style == .shown)
-              ? shownCardTime
-              : _Flight.plainTime);
+          (large > .zero ? large : _Flight.plainTime);
       if (last > banner) banner = last;
     }
     // A new hand is no part of the turn.

@@ -1,0 +1,1 @@
+Better: After an encounter in Voyage, "What happened" shows a small picture of each card that it names. Point at it to see the card large, or tap it for all its details.

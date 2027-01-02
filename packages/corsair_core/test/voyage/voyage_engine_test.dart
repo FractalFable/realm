@@ -943,6 +943,87 @@ void main() {
     expect((gone.stop as AfterEncounter).treasures, isEmpty);
   });
 
+  test('the news of an encounter lead to each card, as it was', () {
+    var found = 0;
+    var lost = 0;
+    for (var seed = 1; seed <= 5; seed++) {
+      var run = start(seed).copyWith(gold: 200);
+      run = run.copyWith(
+        upgrades: {
+          for (final id in run.deck.keys)
+            if (voyage.upgradesFor(run, id).firstOrNull case final upgrade?)
+              id: [upgrade.id],
+        },
+      );
+      for (final encounter in voyage.content.encounters) {
+        for (final index in encounter.choices.indexed.map((it) => it.$1)) {
+          final before = run.copyWith(stop: AtEncounter(encounter.id));
+          final after = reopened(voyage.choose(before, index));
+          final stop = after.stop;
+          if (stop is! AfterEncounter) {
+            continue;
+          }
+          final gone = {
+            for (final id in before.deck.keys)
+              if (!after.deck.containsKey(id)) id,
+          };
+          final named = [
+            for (final line in stop.news) ?voyage.cardInNews(after, line),
+          ];
+          expect(
+            {for (final card in named) card.printedId},
+            {...gone, ...stop.cards},
+            reason: '${encounter.id} $index',
+          );
+          for (final card in named) {
+            final isGone = gone.contains(card.printedId);
+            expect(
+              card.upgradeNotes.length,
+              voyage
+                  .cardIn(isGone ? before : after, card.printedId)
+                  .upgradeNotes
+                  .length,
+            );
+            lost += isGone && card.changes != null ? 1 : 0;
+          }
+          found += named.length;
+        }
+      }
+    }
+    expect(found, greaterThan(lost));
+    expect(lost, greaterThan(0));
+    for (final line in ['You get 10 gold.', 'Gone (GONE-1) leaves.']) {
+      expect(voyage.cardInNews(start(), line), isNull);
+    }
+  });
+
+  test('a card that leaves with upgrades can join again without them', () {
+    final run = start();
+    final (id, upgrade) = run.deck.keys
+        .map((id) => (id, voyage.upgradesFor(run, id).firstOrNull))
+        .firstWhere((it) => it.$2 != null);
+    final before = voyage.cardIn(
+      run.copyWith(
+        upgrades: {
+          id: [upgrade!.id],
+        },
+      ),
+      id,
+    );
+    final after = run.copyWith(
+      stop: AfterEncounter(
+        const [],
+        lostUpgrades: {
+          id: [upgrade.id],
+        },
+      ),
+    );
+    CardDefinition? named(CardDefinition card) =>
+        voyage.cardInNews(after, '${card.nameWithId} is in a sentence.');
+    expect(named(before)?.id, before.id);
+    expect(named(voyage.card(id))?.id, id);
+  });
+
   /// [run] at the boss of its sea, with [stop] to do there.
   VoyageRun atBoss(VoyageRun run, VoyageStop stop, {int? sea}) => run.movedTo(
     sea: sea ?? run.sea,
