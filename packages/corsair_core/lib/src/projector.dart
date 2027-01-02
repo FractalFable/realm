@@ -7,6 +7,7 @@ import 'game_engine.dart';
 import 'game_rules.dart';
 import 'game_state.dart';
 import 'match_terms.dart';
+import 'targeted_cards.dart';
 
 /// Perspective from which an authoritative [GameState] is projected.
 enum ViewerRole {
@@ -464,6 +465,7 @@ class ProjectedGameState implements MatchView {
     this.nextTurnOf,
     this.pendingPrompt,
     List<ProjectedPendingTrigger> pendingTriggers = const [],
+    List<String> targetedIds = const [],
     this.winner,
     this.endReason,
     List<GameLogEntry> log = const [],
@@ -472,6 +474,7 @@ class ProjectedGameState implements MatchView {
        keywordModifiers = List.unmodifiable(keywordModifiers),
        restrictions = List.unmodifiable(restrictions),
        pendingTriggers = List.unmodifiable(pendingTriggers),
+       targetedIds = List.unmodifiable(targetedIds),
        log = List.unmodifiable(log);
 
   /// Decodes a [ProjectedGameState] from JSON.
@@ -524,6 +527,10 @@ class ProjectedGameState implements MatchView {
     pendingTriggers: [
       for (final raw in (json['pendingTriggers'] as List<Object?>?) ?? const [])
         ProjectedPendingTrigger.fromJson(_castMap(raw)),
+    ],
+    targetedIds: [
+      for (final id in (json['targetedIds'] as List<Object?>?) ?? const [])
+        id! as String,
     ],
     sequence: json['sequence']! as int,
     winner: json['winner'] == null
@@ -603,6 +610,10 @@ class ProjectedGameState implements MatchView {
   /// Public-only view of queued triggered abilities.
   final List<ProjectedPendingTrigger> pendingTriggers;
 
+  /// The cards in play that an effect has hit, until it is done with them. See
+  /// [targetedCards]. Older servers do not send them.
+  final List<String> targetedIds;
+
   /// Monotonic action sequence counter.
   final int sequence;
 
@@ -643,6 +654,7 @@ class ProjectedGameState implements MatchView {
         nextTurnOf: nextTurnOf,
         pendingPrompt: pendingPrompt,
         pendingTriggers: pendingTriggers,
+        targetedIds: targetedIds,
         winner: winner,
         endReason: endReason,
         log: log,
@@ -677,6 +689,7 @@ class ProjectedGameState implements MatchView {
           final other => other,
         },
         pendingTriggers: pendingTriggers,
+        targetedIds: targetedIds,
         winner: winner,
         endReason: endReason,
         log: log,
@@ -726,6 +739,7 @@ class ProjectedGameState implements MatchView {
     if (pendingPrompt != null) 'pendingPrompt': pendingPrompt!.toJson(),
     if (pendingTriggers.isNotEmpty)
       'pendingTriggers': [for (final t in pendingTriggers) t.toJson()],
+    if (targetedIds.isNotEmpty) 'targetedIds': targetedIds,
     'sequence': sequence,
     if (winner != null) 'winner': winner!.name,
     if (endReason != null) 'endReason': endReason!.name,
@@ -781,6 +795,7 @@ ProjectedGameState projectGameState(
   nextTurnOf: state.nextTurnOf,
   pendingPrompt: _projectPrompt(state.pendingPrompt, viewer),
   pendingTriggers: _projectPendingTriggers(state),
+  targetedIds: targetedCards(state),
   sequence: state.sequence,
   winner: state.winner,
   endReason: state.endReason,

@@ -13,7 +13,9 @@ import 'card_tilt.dart';
 import 'coach.dart';
 import 'label_marks.dart';
 import 'pile_places.dart';
+import 'pointer_ring.dart';
 import 'printed_face.dart';
+import 'target_brackets.dart';
 
 /// What the player can do with a highlighted card: a sign on the card, and
 /// words for screen readers.
@@ -27,7 +29,10 @@ enum CardCue {
   chosen(.chosen),
 
   /// A question is about it, that something else answers.
-  about(.target, 'the card that the question is about');
+  about(.target, 'the card that the question is about'),
+
+  /// An effect has hit it, and is not done with it.
+  targeted(.target);
 
   const CardCue(this.sign, [this.semantics]);
 
@@ -68,6 +73,7 @@ class BoardCardTile extends StatelessWidget {
     this.inBattle = false,
     this.isWaiting = false,
     this.isAbout = false,
+    this.isTargeted = false,
     this.isBlocker = false,
     this.isIdea = false,
     this.isUsedAtOnce = false,
@@ -166,6 +172,10 @@ class BoardCardTile extends StatelessWidget {
   /// glows like one that [isWaiting], and has a sign that says why.
   final bool isAbout;
 
+  /// Whether an effect has hit it and is not done with it, because a player
+  /// still has to answer something. It can be the card that [isWaiting], too.
+  final bool isTargeted;
+
   /// Whether it can block as things stand, which gets a shield.
   final bool isBlocker;
 
@@ -233,6 +243,8 @@ class BoardCardTile extends StatelessWidget {
         ? CardCue.chosen
         : highlighted
         ? this.cue
+        : isTargeted
+        ? CardCue.targeted
         : null;
 
     final isCounter = cue == .counter;
@@ -267,6 +279,8 @@ class BoardCardTile extends StatelessWidget {
         ? colors.ember
         : inBattle
         ? colors.danger
+        : isTargeted && !highlighted
+        ? TargetBrackets.red
         : !highlighted
         ? colors.line
         : warns
@@ -274,7 +288,8 @@ class BoardCardTile extends StatelessWidget {
         : (cue?.isAsked ?? false)
         ? colors.ember
         : colors.leaf;
-    final borderWidth = (selected || glows || inBattle || highlighted)
+    final borderWidth =
+        (selected || glows || inBattle || isTargeted || highlighted)
         ? 3.0
         : 1.0;
 
@@ -290,7 +305,7 @@ class BoardCardTile extends StatelessWidget {
     final framePadding = EdgeInsets.all(frame?.padding ?? 0);
     final innerWidth = width - framePadding.horizontal;
     final pointerRing = isPointedAt
-        ? _PointerRing(width: width, inset: borderWidth > 1 ? borderWidth : 0)
+        ? PointerRing(width: width, inset: borderWidth > 1 ? borderWidth : 0)
         : null;
 
     final semanticsParts = <String>[
@@ -298,6 +313,7 @@ class BoardCardTile extends StatelessWidget {
       if (rested) 'rested' else if (cannotAttack) 'cannot attack now',
       if (showsShield) 'can block',
       if (inBattle) 'in battle',
+      if (isTargeted) 'targeted by an effect',
       if (isWaiting) 'waits for your answer',
       if (lacksEnergy)
         'not enough ${words.energy}'
@@ -458,6 +474,13 @@ class BoardCardTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (isTargeted)
+                  Positioned.fill(
+                    child: TargetBrackets(
+                      key: const ValueKey('corsair_tile_targeted'),
+                      width: width,
+                    ),
+                  ),
                 if (sign != null && isCounter && sign != .edge)
                   // At the left, because the next card in the hand can cover
                   // the rest, and above the printed text.
@@ -525,39 +548,6 @@ class _PointedAtState extends State<_PointedAt> {
     onExit: (_) => setState(() => _isPointedAt = false),
     child: widget.builder(context, _isPointedAt),
   );
-}
-
-/// The ring in a card that the mouse pointer is on, in the color of a chosen
-/// one, which has a sign, too. White would be lost on the white edge that many
-/// cards have, and the line inside sets it off from a picture of its own color.
-/// It leaves room for the border that says what can be done with the card.
-class const _PointerRing({
-  /// That of the card.
-  required final double width,
-  required final double inset,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final thickness = (width * 0.028).clamp(3.0, 6.0);
-    final corner = 10 - inset;
-    return Padding(
-      key: const ValueKey('corsair_tile_pointer_ring'),
-      padding: EdgeInsets.all(inset),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(corner),
-          border: Border.all(color: colors.ground, width: thickness + 1.5),
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(corner),
-            border: Border.all(color: colors.brand, width: thickness),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The cost and power of a card, and what else its picture does not have.

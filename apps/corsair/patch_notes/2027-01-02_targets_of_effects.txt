@@ -1,0 +1,2 @@
+New: A card that an effect has targeted has red brackets until the effect is over, also while its player decides whether to save it.
+Fixed: Cards that go from a trash back into a deck are now shown large in the middle first. Before, nothing was seen of them.

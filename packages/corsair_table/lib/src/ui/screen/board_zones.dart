@@ -541,6 +541,7 @@ class BoardZoneSection extends StatelessWidget {
         aimedAt != null &&
         (aimedAt == card.instanceId || drag.attack?.id == card.instanceId);
     final isHighlighted = !isAimed && _isCardHighlighted(card, hints);
+    final isTargeted = projected.targetedIds.contains(card.instanceId);
     final canActivate =
         isBottom && usableAbilities(active, catalog, card).isNotEmpty;
     final numbers = numbersSeen(context, card.instanceId, (
@@ -575,6 +576,7 @@ class BoardZoneSection extends StatelessWidget {
             !isSelected &&
             !inBattle &&
             !isAimed &&
+            !isTargeted &&
             _isChoosing,
         cannotAttack: _cannotAttack(card, def),
         inBattle: inBattle || isAimed,
@@ -587,6 +589,7 @@ class BoardZoneSection extends StatelessWidget {
                     trigger.savesToo.contains(card.instanceId),
                   _ => false,
                 }),
+        isTargeted: isTargeted,
         isBlocker: projected.isBlocker(card, catalog),
         isIdea: ideaCards.contains(card.instanceId),
         onTap: !active.isInteractive
