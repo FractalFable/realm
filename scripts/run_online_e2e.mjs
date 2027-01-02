@@ -314,7 +314,7 @@ class Player {
   async move() {
     const things = (await this.things()).filter(({ isOff }) => !isOff);
     const answer = [
-      'go_first', 'keep_hand', 'arrange_done', 'no_block', 'pass_counter', 'take_none', 'skip_targets', 'skip_ability', 'end_turn',
+      'go_first', 'keep_hand', 'arrange_done', 'arrange_top', 'no_block', 'pass_counter', 'take_none', 'skip_targets', 'skip_ability', 'end_turn',
     ].map((name) => things.find(({ id }) => id === `corsair_${name}`)).find(Boolean);
     if (answer) await this.click(answer);
     return Boolean(answer);

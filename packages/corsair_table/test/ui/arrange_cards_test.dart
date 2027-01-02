@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:corsair_core/corsair_core.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
+import 'package:corsair_table/src/ui/card_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -117,7 +118,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('The top card of 4'), findsOneWidget);
-      for (final part in ['done', 'end_top', 'end_bottom']) {
+      for (final part in ['done', 'other_end']) {
         expect(_key(part), findsNothing);
       }
       await tester.tap(_key('top'));
@@ -140,7 +141,7 @@ void main() {
         find.text('The only card, so it stays where it is'),
         findsOneWidget,
       );
-      for (final part in ['top', 'bottom', 'end_top', 'end_bottom']) {
+      for (final part in ['top', 'bottom', 'other_end']) {
         expect(_key(part), findsNothing);
       }
       expect(find.text('OK'), findsOneWidget);
@@ -175,7 +176,9 @@ void main() {
     for (final word in ['Top', '2nd', 'Bottom']) {
       expect(find.text(word), findsOneWidget);
     }
-    expect(_key('end_bottom'), findsNothing);
+    for (final part in ['top', 'bottom', 'other_end']) {
+      expect(_key(part), findsNothing);
+    }
     await tester.tap(_key(ids[0]));
     await tester.pump();
     expect(find.text('Now tap its new place'), findsOneWidget);
@@ -187,28 +190,46 @@ void main() {
     expect(sent().bottom, isEmpty);
   });
 
-  testWidgets('cards go to the bottom and back', (tester) async {
-    final sent = await pump(tester, count: 2, inPile: 9, life: false);
-    // No empty place where nothing could go.
-    expect(_key('end_top'), findsNothing);
-    for (final id in [ids[0], ids[1]]) {
-      await tester.tap(_key(id));
-      await tester.pump();
-      await tester.tap(_key('end_bottom'));
+  testWidgets('all cards go to one end, and then they have an order', (
+    tester,
+  ) async {
+    Future<void> tap(String name) async {
+      await tester.tap(_key(name));
       await tester.pumpAndSettle();
     }
-    expect(_key('end_bottom'), findsNothing);
-    // Both say where they are in the deck of 9.
-    expect(find.text('2nd from bottom'), findsOneWidget);
-    expect(find.text('Bottom'), findsOneWidget);
-    await tester.tap(_key(ids[0]));
-    await tester.pump();
-    await tester.tap(_key('end_top'));
-    await tester.pumpAndSettle();
-    await tester.tap(_key('done'));
-    await tester.pumpAndSettle();
-    expect(sent().top, [ids[0]]);
-    expect(sent().bottom, [ids[1]]);
+
+    var sent = await pump(tester, count: 3, inPile: 9, life: false);
+    expect(_key('done'), findsNothing);
+    expect(find.text('2nd'), findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(CardPanel)).dy,
+      greaterThan(1080 * 0.35),
+      reason: 'The table stays in sight above a few cards.',
+    );
+    await tap('bottom');
+    expect(find.text("Bottom of Opponent's Deck"), findsOneWidget);
+    for (final place in ['3rd from bottom', '2nd from bottom', 'Bottom']) {
+      expect(find.text(place), findsOneWidget);
+    }
+    await tap(ids[2]);
+    await tap(ids[0]);
+    await tap('done');
+    expect(sent().top, isEmpty);
+    expect(sent().bottom, [ids[2], ids[0], ids[1]]);
+
+    // The order stays if the player wants the other end after all.
+    sent = await pump(tester, count: 3, inPile: 9, life: false);
+    await tap('bottom');
+    await tap(ids[2]);
+    await tap(ids[0]);
+    await tap('other_end');
+    expect(find.text("Top of Opponent's Deck"), findsOneWidget);
+    for (final place in ['Top', '2nd', '3rd']) {
+      expect(find.text(place), findsOneWidget);
+    }
+    await tap('done');
+    expect(sent().top, [ids[2], ids[0], ids[1]]);
+    expect(sent().bottom, isEmpty);
   });
 
   for (final size in const [
@@ -234,6 +255,30 @@ void main() {
               _key(part).hitTestable(),
               findsOneWidget,
               reason: '$part at $textScale',
+            );
+          }
+          await pump(
+            tester,
+            count: 5,
+            inPile: 9,
+            size: size,
+            brightness: brightness,
+            textScale: textScale,
+          );
+          for (final part in [ids.first, 'top', 'bottom']) {
+            expect(
+              _key(part).hitTestable(),
+              findsOneWidget,
+              reason: '$part of five at $textScale',
+            );
+          }
+          await tester.tap(_key('bottom'));
+          await tester.pumpAndSettle();
+          for (final part in [ids.first, 'other_end', 'done']) {
+            expect(
+              _key(part).hitTestable(),
+              findsOneWidget,
+              reason: '$part at the bottom at $textScale',
             );
           }
           await pump(

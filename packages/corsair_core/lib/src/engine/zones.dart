@@ -28,6 +28,30 @@ extension _Zones on GameEngine {
     ];
   }
 
+  /// The steps that put all of [ids] on the top or all at the bottom of a deck,
+  /// as the player says afterwards, and in their order. `null` if [effect] does
+  /// something else, or there is only one card. Each goes to its owner's deck.
+  List<EffectStep>? _atOneEnd(
+    GameState state,
+    EffectStep effect,
+    List<String> ids,
+  ) =>
+      effect is! MoveCardsEffect ||
+          effect.to != .deckTopOrBottom ||
+          ids.length < 2 ||
+          state.splitsEnds
+      ? null
+      : [
+          for (final step in effect.eachOf(ids.reversed.toList()))
+            step.placedAt(.deckTop),
+          for (final owner in const [TargetOwner.self, TargetOwner.opponent])
+            ArrangeCardsEffect(
+              among: ids,
+              owner: owner,
+              byOpponent: effect.byOpponent,
+            ),
+        ];
+
   /// Moves the next cards of a pile of [owner], as many as there are.
   GameState _movePile(
     GameState state,

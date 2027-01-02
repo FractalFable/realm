@@ -480,6 +480,14 @@ final class const ArrangeCardsEffect({
   /// Whether the first card goes on top of the deck, and only the others stay
   /// Life cards.
   final bool firstToDeck = false,
+
+  /// Set by the engine after an effect has put these cards on top of the deck,
+  /// though they may also go to the bottom. Instead of [count], and not in the
+  /// JSON.
+  final List<String>? among,
+
+  /// Whether the opponent of the controller arranges [among]. Not in the JSON.
+  final bool byOpponent = false,
 }) extends EffectStep {
   @override
   Map<String, Object?> toJson() => {

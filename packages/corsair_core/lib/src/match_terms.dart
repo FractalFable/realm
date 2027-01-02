@@ -83,6 +83,11 @@ class const MatchTerms({
   /// after a search and go to the bottom of the deck. Without it, they keep the
   /// order that they had.
   final bool choosersOrder = false,
+
+  /// Whether cards that go to the top or the bottom of a pile "in any order" can
+  /// be split between both. They cannot: all go to the same end. Only matches
+  /// from before that rule have `true`, or they could not be played again.
+  final bool splitsEnds = false,
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
@@ -96,6 +101,7 @@ class const MatchTerms({
     choosersPlace: (json['choosersPlace'] as bool?) ?? false,
     placesAtOnce: (json['placesAtOnce'] as bool?) ?? false,
     choosersOrder: (json['choosersOrder'] as bool?) ?? false,
+    splitsEnds: json['oneEnd'] != true,
   );
 
   /// These terms with other [choosers], who are asked for spots if [place], and
@@ -133,6 +139,8 @@ class const MatchTerms({
     if (choosersPlace) 'choosersPlace': true,
     if (placesAtOnce) 'placesAtOnce': true,
     if (choosersOrder) 'choosersOrder': true,
+    // Older matches do not say anything.
+    if (!splitsEnds) 'oneEnd': true,
   };
 
   @override
@@ -145,7 +153,8 @@ class const MatchTerms({
       other.choosers.containsAll(choosers) &&
       other.choosersPlace == choosersPlace &&
       other.placesAtOnce == placesAtOnce &&
-      other.choosersOrder == choosersOrder;
+      other.choosersOrder == choosersOrder &&
+      other.splitsEnds == splitsEnds;
 
   @override
   int get hashCode => Object.hash(
@@ -156,6 +165,7 @@ class const MatchTerms({
     choosersPlace,
     placesAtOnce,
     choosersOrder,
+    splitsEnds,
   );
 }
 

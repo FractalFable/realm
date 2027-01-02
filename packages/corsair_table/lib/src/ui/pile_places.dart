@@ -29,7 +29,8 @@ String _nth(int number) =>
 /// Where [effect] puts the cards that a player chooses for it, one after the
 /// other, or `null` if they go to no pile in which the order counts.
 ///
-/// Not for a [PayOrMoreEffect]: the match asks for the order afterwards.
+/// Not for a [PayOrMoreEffect]: the match asks for the order afterwards. It does
+/// that for [CardDestination.deckTopOrBottom], too.
 CardDestination? _pileOf(EffectStep effect) => switch (effect) {
   BottomDeckEffect() => .deckBottom,
   MoveCardsEffect(:final to) => switch (to) {
@@ -58,6 +59,9 @@ String? orderNote(SelectTargetsPrompt prompt) => !isOrderedBy(prompt)
     : switch (_pileOf(prompt.pendingEffect)) {
         .deckTop || .lifeTop => firstOnTop,
         .deckBottom || .lifeBottom => 'The last one goes to the bottom',
+        // All go to one end.
+        .deckTopOrBottom =>
+          'Next, you choose the top or the bottom, and the order',
         // The match asks about one after the other.
         _ => 'You place number 1 first, and number 2 above or below it',
       };

@@ -154,13 +154,14 @@ void main() {
     final inPlay = initial.p1.deck.lastWhere(
       (c) => catalog.of(c).type == .character,
     );
+    var asked = initial.sequence;
     Future<void> show(PendingPrompt prompt) async {
       final state = initial
           .withBoard(
             .p1,
             initial.p1.copyWith(hand: [card], characters: [inPlay]),
           )
-          .copyWith(pendingPrompt: prompt);
+          .copyWith(pendingPrompt: prompt, sequence: ++asked);
       repo.emit(
         MatchSnapshotMessage(
           state: projectGameState(state, .p1),
@@ -363,10 +364,12 @@ void main() {
     // It fits on a phone, too.
     await tester.binding.setSurfaceSize(const Size(360, 640));
     await tester.pumpAndSettle();
-    for (final part in ['done', first.instanceId, 'end_bottom']) {
+    for (final part in ['top', first.instanceId, 'bottom']) {
       expect(_key('corsair_arrange_$part').hitTestable(), findsOneWidget);
     }
     await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('corsair_arrange_bottom'));
     await tester.pumpAndSettle();
     // By tapping the card and then its place,
     await tester.tap(_key('corsair_arrange_${third.instanceId}'));
@@ -377,7 +380,7 @@ void main() {
     final from = tester.getCenter(_key('corsair_arrange_${first.instanceId}'));
     await tester.timedDragFrom(
       from,
-      tester.getCenter(_key('corsair_arrange_end_bottom')) - from,
+      tester.getCenter(_key('corsair_arrange_${second.instanceId}')) - from,
       const Duration(milliseconds: 250),
     );
     await tester.pumpAndSettle();
@@ -386,8 +389,12 @@ void main() {
     final arranged =
         repo.sentMessages.whereType<SubmitMatchActionMessage>().last.action
             as ArrangeCardsAction;
-    expect(arranged.top, [third.instanceId, second.instanceId]);
-    expect(arranged.bottom, [first.instanceId]);
+    expect(arranged.top, isEmpty);
+    expect(arranged.bottom, [
+      third.instanceId,
+      second.instanceId,
+      first.instanceId,
+    ]);
 
     await show(
       ArrangeCardsPrompt(
@@ -403,7 +410,7 @@ void main() {
     );
     expect(find.text('Bottom of Your Deck'), findsOneWidget);
     expect(find.text('Bottom'), findsOneWidget);
-    expect(_key('corsair_arrange_end_bottom'), findsNothing);
+    expect(_key('corsair_arrange_bottom'), findsNothing);
 
     await show(
       ArrangeCardsPrompt(

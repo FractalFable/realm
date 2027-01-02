@@ -146,11 +146,25 @@ void main() {
     }
   });
 
+  test('cards for one end of a deck get their order afterwards', () {
+    final asked = choosing(.deckTopOrBottom);
+    expect(
+      orderNote(asked.pendingPrompt! as SelectTargetsPrompt),
+      'Next, you choose the top or the bottom, and the order',
+    );
+    final next = engine
+        .applyAction(
+          asked,
+          .p1,
+          SelectTargetsAction(targetInstanceIds: ids.take(2).toList()),
+        )
+        .valueOrNull!;
+    expect(next.pendingPrompt, isA<ArrangeCardsPrompt>());
+  });
+
   test('of two cards for the same end, the second is further out', () {
     for (final (to, first) in [
-      (CardDestination.deckTopOrBottom, 0),
       (CardDestination.lifeTopOrBottom, 0),
-      (CardDestination.deckTopOrBottom, 1),
       (CardDestination.lifeTopOrBottom, 1),
     ]) {
       final asked = choosing(to);

@@ -684,6 +684,7 @@ abstract final class _AbilityChecks {
         'can only have "orBottom" for the cards of a pile.',
       MoveCardsEffect(
         :final target,
+        :final to,
         :final byOpponent,
         :final byChance,
         :final allTargets,
@@ -693,8 +694,11 @@ abstract final class _AbilityChecks {
                   target.owner != .self &&
                   !byOpponent &&
                   !byChance &&
-                  // A whole hand needs no look at it.
-                  !(allTargets && target.toJson().length == 2) =>
+                  // A whole hand needs no look at it, unless the player then
+                  // puts its cards in order.
+                  !(allTargets &&
+                      target.toJson().length == 2 &&
+                      to != .deckTopOrBottom) =>
         'cannot move cards from that zone.',
       ChooseOneEffect(:final options)
           when options.length < 2 ||

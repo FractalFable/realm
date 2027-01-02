@@ -554,6 +554,7 @@ class const GameEngine(
       choosersPlace: terms.choosersPlace,
       placesAtOnce: terms.placesAtOnce,
       choosersOrder: terms.choosersOrder,
+      splitsEnds: terms.splitsEnds,
       rngState: rng.state,
       sequence: 0,
       log: [

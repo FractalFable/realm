@@ -216,23 +216,13 @@ mixin _PromptPanels on _CardMoves {
   /// fewer they are, the larger is each.
   Size _panelSize(Size room, double textScale) {
     final prompt = askedOf(widget.active);
-    final (count, piles) = switch (prompt) {
-      SelectTargetsPrompt(:final candidateInstanceIds) => (
+    final count = switch (prompt) {
+      SelectTargetsPrompt(:final candidateInstanceIds) =>
         candidateInstanceIds.length,
-        1,
-      ),
-      SelectFromRevealedPrompt(:final revealedCards) => (
-        revealedCards.length,
-        1,
-      ),
-      ConfirmAbilityPrompt(:final all) => (all.length, 1),
-      // Each pile has a place at its end. A single card has only buttons.
-      final ArrangeCardsPrompt prompt =>
-        prompt.cards.length > 1 &&
-                ArrangeCards.splits(prompt, pileSize: _pileSizeOf(prompt))
-            ? (prompt.cards.length + 1, 2)
-            : (prompt.cards.length, 1),
-      _ => (0, 0),
+      SelectFromRevealedPrompt(:final revealedCards) => revealedCards.length,
+      ConfirmAbilityPrompt(:final all) => all.length,
+      ArrangeCardsPrompt(:final cards) => cards.length,
+      _ => 0,
     };
     if (count == 0) return room;
     final isOneTap =
@@ -255,17 +245,14 @@ mixin _PromptPanels on _CardMoves {
     );
     final wanted = math.max(least, most).clamp(120, 320);
     final columns = math.max(1, (inside + 8) ~/ (wanted + 8));
-    final rows = (count / columns).ceil() * piles;
+    final rows = (count / columns).ceil();
     final low = rows * (wanted * BoardCardTile.ratio + 12) + besides;
     final height = low > room.height * 0.65 ? room.height : low;
     // A question about a single ability has its own width.
     if (prompt case ConfirmAbilityPrompt(others: [])) {
       return Size(room.width, height);
     }
-    final width = cardWidthFor(
-      count,
-      Size(inside, (height - besides) / piles - 12),
-    );
+    final width = cardWidthFor(count, Size(inside, height - besides - 12));
     final inRow = math.max(1, math.min(count, (inside + 8) ~/ (width + 8)));
     // Of all ways to have as many rows, the narrowest one is taken.
     final lines = (count / inRow).ceil();
@@ -278,10 +265,7 @@ mixin _PromptPanels on _CardMoves {
           perRow * (width + 8) - 8 + CardPanel.sides,
         ),
       ),
-      math.min(
-        height,
-        lines * piles * (width * BoardCardTile.ratio + 12) + besides,
-      ),
+      math.min(height, lines * (width * BoardCardTile.ratio + 12) + besides),
     );
   }
 
