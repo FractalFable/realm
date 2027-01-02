@@ -1,0 +1,1 @@
+Better: The bot plays a little stronger. It tries three times as many guesses of the hidden cards, and takes no longer than before.
