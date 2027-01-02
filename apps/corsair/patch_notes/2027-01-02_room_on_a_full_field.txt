@@ -1,0 +1,1 @@
+Fixed: An effect that plays a Character from your trash now also works when all your places are taken. You choose which of your Characters makes room.

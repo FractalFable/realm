@@ -688,6 +688,18 @@ final class const PlayFromTrashEffect({
   final String? requiredTrait,
   final CardColor? requiredColor,
 }) extends EffectStep {
+  /// The same as the more general effect, which the engine carries out.
+  PlayCardEffect get asPlayCard => PlayCardEffect(
+    target: TargetFilter(
+      owner: .self,
+      zone: .trash,
+      cardTypes: const {.character},
+      maxCost: maxCost,
+      requiredTrait: requiredTrait,
+      requiredColor: requiredColor,
+    ),
+  );
+
   @override
   Map<String, Object?> toJson() => {
     'kind': 'playFromTrash',

@@ -476,62 +476,13 @@ extension _Effects on GameEngine {
           next = next.copyWith(
             moved: reached.where((id) => next.findInPlay(id) == null).length,
           );
-        case PlayFromTrashEffect(
-          :final maxCost,
-          :final requiredTrait,
-          :final requiredColor,
-        ):
-          final b = next.boardOf(controller);
-          if (b.characters.length >= _rules.maxCharacters) {
+        case PlayFromTrashEffect():
+          if (next.skipsWhenFull &&
+              next.boardOf(controller).characters.length >=
+                  _rules.maxCharacters) {
             continue;
           }
-          final filter = TargetFilter(
-            owner: .self,
-            zone: .trash,
-            cardTypes: const {.character},
-            maxCost: maxCost,
-            requiredTrait: requiredTrait,
-            requiredColor: requiredColor,
-          );
-          final candidates = [
-            for (final id in next.findTargets(
-              controller,
-              filter,
-              catalog,
-              sourceInstanceId: sourceInstanceId,
-            ))
-              if (_findCard(next, id) case (_, final card)?
-                  when next.mayPlay(controller, card, catalog, fromHand: false))
-                id,
-          ];
-          if (candidates.isEmpty) {
-            continue;
-          }
-          if (candidates.length == 1 &&
-              _rules.takesOnlyTarget &&
-              !_asksAlways(next, controller, filter)) {
-            next = _applyTargetedEffect(
-              next,
-              controller: controller,
-              sourceInstanceId: sourceInstanceId,
-              abilityId: abilityId,
-              effect: step,
-              targetIds: candidates,
-            );
-            continue;
-          }
-          return next.copyWith(
-            pendingPrompt: SelectTargetsPrompt(
-              player: controller,
-              sourceInstanceId: sourceInstanceId,
-              abilityId: abilityId,
-              candidateInstanceIds: candidates,
-              minTargets: 0,
-              maxTargets: 1,
-              pendingEffect: step,
-              remainingEffects: remaining,
-            ),
-          );
+          return resolve([step.asPlayCard, ...remaining]);
         case DrawThenTrashEffect(:final drawCount, :final trashCount):
           if (!_isForbidden(
             next,
@@ -1598,14 +1549,6 @@ extension _Effects on GameEngine {
     }
     if (effect is ReturnFromTrashEffect) {
       return _returnCardsFromTrashToHand(state, targetIds);
-    }
-    if (effect is PlayFromTrashEffect) {
-      return _playCharactersFromTrash(
-        state,
-        controller,
-        targetIds,
-        characterOf: _characterBehind(state, sourceInstanceId, abilityId),
-      );
     }
     if (effect is DrawThenTrashEffect) {
       return trashed(_trashCardsFromHand(state, controller, targetIds));

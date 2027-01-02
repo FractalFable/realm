@@ -319,6 +319,12 @@ extension _BotVoidMoves on SoloBot {
         effect: step,
         sourceInstanceId: card.instanceId,
       ),
+      PlayFromTrashEffect() => !_hasMatchingTarget(
+        state,
+        seat,
+        step.asPlayCard.target,
+        sourceInstanceId: card.instanceId,
+      ),
       _ => false,
     };
     return ability.effects.isNotEmpty && steps.every(changesNothing);

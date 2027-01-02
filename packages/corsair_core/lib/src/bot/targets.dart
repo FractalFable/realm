@@ -95,11 +95,17 @@ extension _BotTargets on SoloBot {
       return _chooseHandTrash(state, seat, legal);
     }
     if (effect is ReturnFromTrashEffect ||
-        effect is PlayFromTrashEffect ||
         effect is PlayCardEffect ||
         effect is ActivateEventEffect ||
         effect is MoveCardsEffect && effect.target.zone == .trash) {
       final first = _chooseTrashTarget(state, seat, legal);
+      // Nobody has to make room for a card that is worth less.
+      if (effect is PlayCardEffect &&
+          first is SelectTargetsAction &&
+          first.targetInstanceIds.isNotEmpty &&
+          !_isWorthRoom(state, seat, first.targetInstanceIds.first)) {
+        return _findEmptyTargetSelection(legal) ?? first;
+      }
       return effect is PlayCardEffect && prompt.maxTargets > 1
           ? _withMore(
               state,
@@ -345,19 +351,19 @@ extension _BotTargets on SoloBot {
     return best ?? legal.first;
   }
 
+  int _printedWorth(CardInstance card) {
+    final def = catalog.of(card);
+    return (def.cost ?? 0) * 1200 + (def.power ?? 0) ~/ 10;
+  }
+
   /// [ids] of cards of [seat] out of play, the most useful first.
   List<String> _byWorth(GameState state, PlayerSeat seat, List<String> ids) {
     final board = state.boardOf(seat);
-    int worth(CardInstance card) {
-      final def = catalog.of(card);
-      return (def.cost ?? 0) * 1200 + (def.power ?? 0) ~/ 10;
-    }
-
     return [
       for (final card in [
         ...board.trash,
         ...board.hand,
-      ]..sort((a, b) => worth(b).compareTo(worth(a))))
+      ]..sort((a, b) => _printedWorth(b).compareTo(_printedWorth(a))))
         if (ids.contains(card.instanceId)) card.instanceId,
     ];
   }

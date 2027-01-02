@@ -189,11 +189,11 @@ SELECT 'room', id, id, 1, '1', '{}', '{}', 'active' FROM accounts''');
       await insert();
       final rows = await pool.execute(
         'SELECT players_choose, players_place, players_place_at_once, '
-        'players_order, one_end FROM matches',
+        'players_order, one_end, makes_room FROM matches',
       );
       expect(rows, [
-        [false, false, false, false, false],
-        [false, false, false, false, false],
+        [false, false, false, false, false, false],
+        [false, false, false, false, false, false],
       ]);
     },
   );

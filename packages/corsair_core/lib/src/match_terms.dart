@@ -88,6 +88,11 @@ class const MatchTerms({
   /// be split between both. They cannot: all go to the same end. Only matches
   /// from before that rule have `true`, or they could not be played again.
   final bool splitsEnds = false,
+
+  /// Whether a `PlayFromTrashEffect` does nothing if the board is full. It does
+  /// not: the player chooses who makes room. Only matches from before that have
+  /// `true`, because they have no answers to that question.
+  final bool skipsWhenFull = false,
 }) {
   /// Decodes a [MatchTerms] from JSON.
   factory MatchTerms.fromJson(Map<String, Object?> json) => MatchTerms(
@@ -102,6 +107,7 @@ class const MatchTerms({
     placesAtOnce: (json['placesAtOnce'] as bool?) ?? false,
     choosersOrder: (json['choosersOrder'] as bool?) ?? false,
     splitsEnds: json['oneEnd'] != true,
+    skipsWhenFull: json['makesRoom'] != true,
   );
 
   /// These terms with other [choosers], who are asked for spots if [place], and
@@ -141,6 +147,7 @@ class const MatchTerms({
     if (choosersOrder) 'choosersOrder': true,
     // Older matches do not say anything.
     if (!splitsEnds) 'oneEnd': true,
+    if (!skipsWhenFull) 'makesRoom': true,
   };
 
   @override
@@ -154,7 +161,8 @@ class const MatchTerms({
       other.choosersPlace == choosersPlace &&
       other.placesAtOnce == placesAtOnce &&
       other.choosersOrder == choosersOrder &&
-      other.splitsEnds == splitsEnds;
+      other.splitsEnds == splitsEnds &&
+      other.skipsWhenFull == skipsWhenFull;
 
   @override
   int get hashCode => Object.hash(
@@ -166,6 +174,7 @@ class const MatchTerms({
     placesAtOnce,
     choosersOrder,
     splitsEnds,
+    skipsWhenFull,
   );
 }
 

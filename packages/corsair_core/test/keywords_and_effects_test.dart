@@ -572,65 +572,74 @@ void main() {
       );
     });
 
-    test(
-      'returnFromTrash, playFromTrash (maxCost + onPlay + full-board guard)',
-      () {
-        final catalog = _buildCatalog();
-        final engine = GameEngine(catalog);
-        final s = _state(
-          p1Hand: [
-            CardInstance(instanceId: 'r1', cardId: 'K-RETURN'),
-            CardInstance(instanceId: 'p1', cardId: 'K-REANIMATE'),
-          ],
-          p1Trash: [
-            CardInstance(instanceId: 't_cheap', cardId: 'K-ONPLAY-DRAW'),
-            CardInstance(instanceId: 't_big', cardId: 'K-BIG'),
-          ],
-        );
-        final ret = engine
-            .applyAction(s, .p1, const PlayCardAction(handInstanceId: 'r1'))
-            .valueOrNull!;
-        final afterRet = engine
-            .applyAction(
-              ret,
-              .p1,
-              SelectTargetsAction(targetInstanceIds: const ['t_big']),
-            )
-            .valueOrNull!;
-        expect(afterRet.p1.hand.any((c) => c.instanceId == 't_big'), isTrue);
+    test('returnFromTrash, playFromTrash (maxCost + onPlay + full board)', () {
+      final catalog = _buildCatalog();
+      final engine = GameEngine(catalog);
+      final s = _state(
+        p1Hand: [
+          CardInstance(instanceId: 'r1', cardId: 'K-RETURN'),
+          CardInstance(instanceId: 'p1', cardId: 'K-REANIMATE'),
+        ],
+        p1Trash: [
+          CardInstance(instanceId: 't_cheap', cardId: 'K-ONPLAY-DRAW'),
+          CardInstance(instanceId: 't_big', cardId: 'K-BIG'),
+        ],
+      );
+      final ret = engine
+          .applyAction(s, .p1, const PlayCardAction(handInstanceId: 'r1'))
+          .valueOrNull!;
+      final afterRet = engine
+          .applyAction(
+            ret,
+            .p1,
+            SelectTargetsAction(targetInstanceIds: const ['t_big']),
+          )
+          .valueOrNull!;
+      expect(afterRet.p1.hand.any((c) => c.instanceId == 't_big'), isTrue);
 
-        // playFromTrash auto-plays the only eligible maxCost <= 3 character and triggers its onPlay draw.
-        final afterPlay = engine
-            .applyAction(
-              afterRet,
-              .p1,
-              const PlayCardAction(handInstanceId: 'p1'),
-            )
-            .valueOrNull!;
-        expect(afterPlay.p1.characters.map((c) => c.instanceId), ['t_cheap']);
-        expect(afterPlay.p1.hand.any((c) => c.instanceId == 'p1_d0'), isTrue);
+      // playFromTrash auto-plays the only eligible maxCost <= 3 character and triggers its onPlay draw.
+      final afterPlay = engine
+          .applyAction(
+            afterRet,
+            .p1,
+            const PlayCardAction(handInstanceId: 'p1'),
+          )
+          .valueOrNull!;
+      expect(afterPlay.p1.characters.map((c) => c.instanceId), ['t_cheap']);
+      expect(afterPlay.p1.hand.any((c) => c.instanceId == 'p1_d0'), isTrue);
 
-        // Full board (5 characters) skips playFromTrash cleanly.
-        final full = _state(
-          p1Hand: [CardInstance(instanceId: 'p1', cardId: 'K-REANIMATE')],
-          p1Trash: [
-            CardInstance(instanceId: 't_cheap', cardId: 'K-ONPLAY-DRAW'),
-          ],
-          p1Chars: [
-            for (var i = 0; i < 5; i++)
-              CardInstance(instanceId: 'c$i', cardId: 'K-VAN'),
-          ],
-        );
-        final afterFull = engine
-            .applyAction(full, .p1, const PlayCardAction(handInstanceId: 'p1'))
-            .valueOrNull!;
-        expect(afterFull.p1.characters.length, 5);
-        expect(
-          afterFull.p1.trash.any((c) => c.instanceId == 't_cheap'),
-          isTrue,
-        );
-      },
-    );
+      // On a full board, one of the 5 Characters makes room.
+      final full = _state(
+        p1Hand: [CardInstance(instanceId: 'p1', cardId: 'K-REANIMATE')],
+        p1Trash: [CardInstance(instanceId: 't_cheap', cardId: 'K-ONPLAY-DRAW')],
+        p1Chars: [
+          for (var i = 0; i < 5; i++)
+            CardInstance(instanceId: 'c$i', cardId: 'K-VAN'),
+        ],
+      );
+      final afterFull = engine
+          .applyAction(full, .p1, const PlayCardAction(handInstanceId: 'p1'))
+          .valueOrNull!;
+      final room = afterFull.pendingPrompt! as SelectTargetsPrompt;
+      expect(room.candidateInstanceIds, ['c0', 'c1', 'c2', 'c3', 'c4']);
+      expect(room.minTargets, 1);
+      final done = engine
+          .applyAction(
+            afterFull,
+            .p1,
+            SelectTargetsAction(targetInstanceIds: const ['c1']),
+          )
+          .valueOrNull!;
+      expect(done.p1.characters.map((c) => c.instanceId), [
+        'c0',
+        'c2',
+        'c3',
+        'c4',
+        't_cheap',
+      ]);
+      expect(done.p1.trash.map((c) => c.instanceId), ['p1', 'c1']);
+      expect(done.p1.hand.single.instanceId, 'p1_d0', reason: '[On Play]');
+    });
 
     test('drawThenTrash prompts with redacted projection, handles multi-trash, and decks out', () {
       final catalog = _buildCatalog();

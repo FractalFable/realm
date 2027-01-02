@@ -1185,6 +1185,7 @@ class GameState implements MatchView {
     this.placesAtOnce = false,
     this.choosersOrder = false,
     this.splitsEnds = false,
+    this.skipsWhenFull = false,
     this.unplaced = const [],
     this.winner,
     this.endReason,
@@ -1232,6 +1233,7 @@ class GameState implements MatchView {
     required this.placesAtOnce,
     required this.choosersOrder,
     required this.splitsEnds,
+    required this.skipsWhenFull,
     required this.unplaced,
     required this.rngState,
     required this.sequence,
@@ -1346,6 +1348,10 @@ class GameState implements MatchView {
   /// `MatchTerms.splitsEnds`.
   final bool splitsEnds;
 
+  /// Whether a [PlayFromTrashEffect] does nothing if the board is full. See
+  /// `MatchTerms.skipsWhenFull`.
+  final bool skipsWhenFull;
+
   /// The Characters that effects have played for [choosers], who have not been
   /// asked for their spots yet.
   final List<String> unplaced;
@@ -1419,6 +1425,7 @@ class GameState implements MatchView {
     bool? placesAtOnce,
     bool? choosersOrder,
     bool? splitsEnds,
+    bool? skipsWhenFull,
     List<String>? unplaced,
     int? rngState,
     int? sequence,
@@ -1457,6 +1464,7 @@ class GameState implements MatchView {
     placesAtOnce: placesAtOnce ?? this.placesAtOnce,
     choosersOrder: choosersOrder ?? this.choosersOrder,
     splitsEnds: splitsEnds ?? this.splitsEnds,
+    skipsWhenFull: skipsWhenFull ?? this.skipsWhenFull,
     unplaced: _frozenOr(unplaced, this.unplaced),
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,

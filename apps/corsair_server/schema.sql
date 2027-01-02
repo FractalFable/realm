@@ -211,7 +211,10 @@ CREATE TABLE matches (
   -- Whether players order the cards that are left after a search.
   players_order boolean NOT NULL DEFAULT false,
   -- Whether cards for the top or the bottom of a deck all go to the same end.
-  one_end boolean NOT NULL DEFAULT false
+  one_end boolean NOT NULL DEFAULT false,
+  -- Whether an effect that plays a Character from the trash onto a full board
+  -- lets the player choose who makes room.
+  makes_room boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX matches_started_idx ON matches (started_at DESC);

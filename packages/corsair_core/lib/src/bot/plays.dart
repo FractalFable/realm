@@ -301,25 +301,8 @@ extension _BotPlays on SoloBot {
                 )) {
                   score += 1400;
                 }
-              case PlayFromTrashEffect(
-                :final maxCost,
-                :final requiredTrait,
-                :final requiredColor,
-              ):
-                if (board.characters.length < catalog.rules.maxCharacters &&
-                    _hasMatchingTarget(
-                      state,
-                      seat,
-                      TargetFilter(
-                        owner: .self,
-                        zone: .trash,
-                        cardTypes: const {.character},
-                        maxCost: maxCost,
-                        requiredTrait: requiredTrait,
-                        requiredColor: requiredColor,
-                      ),
-                      sourceInstanceId: card.instanceId,
-                    )) {
+              case PlayFromTrashEffect():
+                if (_findsUse(state, seat, step.asPlayCard, card.instanceId)) {
                   score += 2600;
                 }
               case DrawThenTrashEffect():

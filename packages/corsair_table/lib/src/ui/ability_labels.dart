@@ -76,27 +76,83 @@ String? wastedReason(
   CardInstance card,
   CardCatalog catalog,
 ) {
-  // Other costs can change what there is to give and who can get it.
-  if (ability.costs.any((cost) => cost is! RestSelfCost)) return null;
-  final gifts = ability.effects.whereType<AttachRestedEnergyEffect>();
-  if (gifts.isEmpty || gifts.length != ability.effects.length) return null;
-  if (view.boardOf(seat).restedEnergy <= 0) {
-    return 'Would do nothing now: you have no rested ${catalog.words.energy}.';
-  }
-  final hasTarget = gifts.any(
-    (gift) => view
-        .findTargets(
-          seat,
-          gift.target,
-          catalog,
-          sourceInstanceId: card.instanceId,
-        )
-        .isNotEmpty,
+  final words = catalog.words;
+  // Other costs can change what there is, and who can get it.
+  final onlyRests = ability.costs.every((cost) => cost is RestSelfCost);
+  final keepsPiles = ability.costs.every(
+    (cost) => cost is RestSelfCost || cost is RestEnergyCost,
   );
-  return hasTarget
+  List<String> fitting(TargetFilter target) => view.findTargets(
+    seat,
+    target,
+    catalog,
+    sourceInstanceId: card.instanceId,
+  );
+  String? problemOf(EffectStep step) => switch (step) {
+    AttachRestedEnergyEffect(:final target) when onlyRests =>
+      view.boardOf(seat).restedEnergy <= 0
+          ? 'you have no rested ${words.energy}'
+          : fitting(target).isEmpty
+          ? 'no card in play can get the ${words.energy}'
+          : null,
+    PlayFromTrashEffect() => problemOf(step.asPlayCard),
+    PlayCardEffect(:final target) when keepsPiles => _whyNothingToPlay(
+      target,
+      fitting(target),
+      view,
+      seat,
+      catalog,
+    ),
+    _ => null,
+  };
+  String? first;
+  for (final step in ability.effects) {
+    final problem = problemOf(step);
+    if (problem == null) return null;
+    first ??= problem;
+  }
+  return first == null ? null : 'Would do nothing now: $first.';
+}
+
+/// Why none of [ids], which fit [target], can be played by an effect of [seat],
+/// or `null` if one can or the player cannot know.
+String? _whyNothingToPlay(
+  TargetFilter target,
+  List<String> ids,
+  MatchView view,
+  PlayerSeat seat,
+  CardCatalog catalog,
+) {
+  const seen = {TargetZone.hand, TargetZone.trash};
+  if (target.owner != .self || !seen.containsAll(target.zones)) return null;
+  final words = catalog.words;
+  final board = view.boardOf(seat);
+  final cards = [
+    for (final card in [...board.knownHand, ...board.trash])
+      if (ids.contains(card.instanceId)) card,
+  ];
+  if (cards.isEmpty) {
+    final places = [
+      if (target.zones.contains(TargetZone.hand)) 'hand',
+      if (target.zones.contains(TargetZone.trash)) words.trash,
+    ];
+    return 'no card in your ${places.join(' or ')} fits';
+  }
+  final allowed = cards.where(
+    (card) => view.mayPlay(
+      seat,
+      card,
+      catalog,
+      fromHand: board.knownHand.contains(card),
+    ),
+  );
+  if (allowed.isEmpty) return 'you cannot play what fits';
+  final hasRoom =
+      catalog.rules.fullBoard == .replace ||
+      board.characters.length < catalog.rules.maxCharacters;
+  return hasRoom || allowed.any((card) => catalog.of(card).type == .stage)
       ? null
-      : 'Would do nothing now: no card in play can get the '
-            '${catalog.words.energy}.';
+      : 'all places are taken';
 }
 
 /// What the cards that [effect] takes have to be together, or nothing.

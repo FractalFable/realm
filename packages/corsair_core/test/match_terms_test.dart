@@ -144,7 +144,7 @@ void main() {
       p2Deck: full,
       actions: const [],
     );
-    expect(record.toJson()['terms'], {'oneEnd': true});
+    expect(record.toJson()['terms'], {'oneEnd': true, 'makesRoom': true});
     expect(ReplayRecord.fromJson(record.toJson()).terms, MatchTerms.standard);
   });
 }
