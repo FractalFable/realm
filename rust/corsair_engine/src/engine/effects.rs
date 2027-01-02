@@ -297,6 +297,27 @@ impl Engine<'_> {
                     });
                     return next;
                 }
+                Step::ArrangeAmong { ids, owner, by_opponent } => {
+                    let seat = seat_of(*owner, controller);
+                    let cards: Vec<Card> = next.board(seat).deck.iter().take_while(|card| ids.contains(&card.id)).cloned().collect();
+                    if cards.is_empty() {
+                        continue;
+                    }
+                    next.unseen().prompt = Some(Prompt::ArrangeCards {
+                        player: if *by_opponent { controller.opponent() } else { controller },
+                        source,
+                        ability_id: ability_id.clone(),
+                        owner: seat,
+                        life: false,
+                        cards,
+                        to_bottom: true,
+                        at_bottom: false,
+                        first_to_deck: false,
+                        controller: Some(controller),
+                        remaining_effects: remaining(),
+                    });
+                    return next;
+                }
                 Step::ArrangeCards { count, life, owner, stays_on_top, first_to_deck, .. } => {
                     let pile = |seat: Seat| if *life { &next.board(seat).life } else { &next.board(seat).deck };
                     if *owner == TargetOwner::Any {
@@ -905,7 +926,9 @@ impl Engine<'_> {
                             }
                             resolve!(with_rest(steps));
                         }
-                        Step::MoveCards(moving) if moving.to.ends().is_some() => resolve!(with_rest(moving.each_of(&reached))),
+                        Step::MoveCards(moving) if moving.to.ends().is_some() => {
+                            resolve!(with_rest(at_one_end(moving, &reached).unwrap_or_else(|| moving.each_of(&reached))))
+                        }
                         Step::SwapBasePower { first, second, duration, first_id: None } => {
                             let steps = reached
                                 .iter()

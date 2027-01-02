@@ -57,6 +57,20 @@ pub(super) fn take(state: &mut GameState, owner: Seat, card: &Card) {
     board.rested_energy += card.attached_energy;
 }
 
+/// The steps that put all of `ids` on the top or all at the bottom of a deck,
+/// as the player says afterwards, and in their order. Dart's `_atOneEnd`.
+pub(super) fn at_one_end(step: &MoveCards, ids: &[Iid]) -> Option<Vec<Step>> {
+    if step.to != CardDestination::DeckTopOrBottom || ids.len() < 2 {
+        return None;
+    }
+    let reversed: Vec<Iid> = ids.iter().rev().copied().collect();
+    let mut steps = step.placed_at(CardDestination::DeckTop).each_of(&reversed);
+    for owner in [TargetOwner::Me, TargetOwner::Opponent] {
+        steps.push(Step::ArrangeAmong { ids: ids.to_vec(), owner, by_opponent: step.by_opponent });
+    }
+    Some(steps)
+}
+
 impl Engine<'_> {
     /// The steps that let the players order what `effect` put at the bottom
     /// of their decks.
