@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:postgres/postgres.dart';
 
 import '../db/database.dart';
@@ -21,7 +22,11 @@ class TestPostgres._(
   final int _port,
 ) {
   /// Creates and starts an empty server.
-  static Future<TestPostgres> start() async {
+  ///
+  /// [nextPort] is for the test of this class.
+  static Future<TestPostgres> start({
+    @visibleForTesting Future<int> Function() nextPort = _freePort,
+  }) async {
     final bin = _findPrograms();
     final directory = Directory.systemTemp.createTempSync('realm_pg_');
     try {
@@ -33,19 +38,46 @@ class TestPostgres._(
         ...['--pgdata', data, '--username', 'postgres', '--auth', 'trust'],
         ...['--encoding', 'UTF8', '--locale', 'C', '--no-sync'],
       ], asServer: true);
-      final port = await _freePort();
+      return TestPostgres._(
+        bin,
+        directory,
+        await _startServer(bin, directory, nextPort),
+      );
+    } on Object {
+      directory.deleteSync(recursive: true);
+      rethrow;
+    }
+  }
+
+  /// Starts the server in [directory] and returns its port.
+  ///
+  /// Another test that runs at the same time can take a free port before this
+  /// server does, so this tries a few.
+  static Future<int> _startServer(
+    String bin,
+    Directory directory,
+    Future<int> Function() nextPort,
+  ) async {
+    for (var triesLeft = 4; ; triesLeft--) {
+      final port = await nextPort();
+      final log = '${directory.path}/log_$port';
       // Without fsync it is much faster, and nobody needs this data later.
       final options =
           '-p $port -c listen_addresses=127.0.0.1 -c fsync=off '
           '-c unix_socket_directories=';
-      await _run('$bin/pg_ctl', [
-        ...['start', '--wait', '--pgdata', data],
-        ...['--log', '${directory.path}/log', '--options', options],
-      ], asServer: true);
-      return TestPostgres._(bin, directory, port);
-    } on Object {
-      directory.deleteSync(recursive: true);
-      rethrow;
+      try {
+        await _run('$bin/pg_ctl', [
+          ...['start', '--wait', '--pgdata', '${directory.path}/data'],
+          ...['--log', log, '--options', options],
+        ], asServer: true);
+        return port;
+      } on _ProgramException catch (error) {
+        final file = File(log);
+        final said = file.existsSync() ? file.readAsStringSync() : '';
+        if (triesLeft == 0 || !said.contains('Address already in use')) {
+          throw _ProgramException('${error.message}\n$said');
+        }
+      }
     }
   }
 
@@ -101,6 +133,12 @@ class TestPostgres._(
   }
 }
 
+/// A program of Postgres ended with an error.
+class const _ProgramException(final String message) implements Exception {
+  @override
+  String toString() => message;
+}
+
 String _findPrograms() {
   final linux = Directory('/usr/lib/postgresql');
   final versions = [
@@ -148,7 +186,9 @@ Future<String> _run(
     workingDirectory: Directory.systemTemp.path,
   );
   if (result.exitCode != 0) {
-    throw StateError('$program failed:\n${result.stdout}${result.stderr}');
+    throw _ProgramException(
+      '$program failed:\n${result.stdout}${result.stderr}',
+    );
   }
   return '${result.stdout}';
 }
