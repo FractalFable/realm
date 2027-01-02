@@ -313,3 +313,6 @@ try {
 }
 if (problems.length) fail(`${problems.length} problem(s)\n${problems.join('\n')}`);
 console.log(`PREVIEW_OK: ${app}`);
+// An answer of the server that came after its page closed would keep Node alive, until the server
+// drops that connection: Dart's does so after 2 to 4 minutes.
+process.exit(0);
