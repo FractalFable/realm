@@ -641,14 +641,18 @@ class _Marks {
             // The text on the card says these, whatever its picture is.
             .difference(definition.ownKeywords.difference(definition.keywords));
 
-  /// Whether a card on the board has a label for a Blocker that is printed on it,
-  /// so that nobody has to read its text. It says what the card has, not if it can
-  /// block now: one that is rested or may not block keeps it.
-  late final bool namesBlocker =
-      inPlay &&
-      definition.type == .character &&
-      _now.contains(CardKeyword.blocker) &&
-      !newKeywords.contains(CardKeyword.blocker);
+  /// Printed keywords for which a card on the board has a label, so that nobody
+  /// has to read its text. They say what the card has, not what it can do now:
+  /// one that is rested or may not block is still a Blocker.
+  late final List<CardKeyword> namedKeywords = [
+    if (inPlay)
+      for (final keyword in [
+        // Only Characters can block.
+        if (definition.type == .character) CardKeyword.blocker,
+        if (_fights) CardKeyword.doubleAttack,
+      ])
+        if (_now.contains(keyword) && !newKeywords.contains(keyword)) keyword,
+  ];
 
   /// Keywords that the text of the card has in brackets, which a bare picture
   /// gets as well.
@@ -825,11 +829,11 @@ class CardMarks extends StatelessWidget {
           _formatCounterPill(counter),
           fontSize: 11,
         ),
-      if (_marks.namesBlocker)
+      for (final keyword in _marks.namedKeywords)
         pill(
-          key: const ValueKey('corsair_printed_blocker'),
-          mark: labelMarkOf(.blocker),
-          cardKeywordLabel(.blocker, words),
+          key: ValueKey('corsair_printed_${keyword.name}'),
+          mark: labelMarkOf(keyword),
+          cardKeywordLabel(keyword, words),
         ),
       for (final keyword in _marks.newKeywords)
         pill(

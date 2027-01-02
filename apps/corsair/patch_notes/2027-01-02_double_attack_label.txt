@@ -1,0 +1,1 @@
+Better: Each Leader and Character in play that has Double Attack now says "Double Attack" on a label, as with Blocker. "+Double Attack", which was "+2x Attack" before, still means that it got it from an effect or an upgrade.

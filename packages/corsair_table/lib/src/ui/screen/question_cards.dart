@@ -89,7 +89,7 @@ class PendingTriggerQueueTray extends StatelessWidget {
                     final fg = hidden ? colors.inkSoft : colors.ink;
                     final text = hidden
                         ? 'Hidden ${catalog.words.trigger.toLowerCase()}'
-                        : '${catalog[t.sourceCardId!]?.nameWithId ?? t.sourceCardId!} · ${abilityTriggerLabel(t.trigger, catalog.words)}';
+                        : '${catalog[t.sourceCardId!]?.nameWithId ?? t.sourceCardId!} · ${abilityTriggerLabel(t.trigger, catalog.words, of: catalog[t.sourceCardId!]?.type)}';
                     return DecoratedBox(
                       key: ValueKey('corsair_trigger_chip_$i'),
                       decoration: BoxDecoration(
