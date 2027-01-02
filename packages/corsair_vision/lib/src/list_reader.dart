@@ -17,6 +17,29 @@ typedef ListedCard = ({
   Area area,
 });
 
+/// Letters and digits that look alike count as the same.
+String plainText(String text) {
+  final plain = StringBuffer();
+  for (final letter in text.toUpperCase().split('')) {
+    plain.write(switch (letter) {
+      'O' || 'Q' || 'D' => '0',
+      'I' || 'L' || '!' || '[' || ']' => '1',
+      'S' => '5',
+      'B' => '8',
+      'Z' => '2',
+      'G' => '6',
+      _ when _isLetter(letter) => letter,
+      _ => '',
+    });
+  }
+  return plain.toString();
+}
+
+bool _isLetter(String letter) {
+  final code = letter.codeUnitAt(0);
+  return code >= 48 && code <= 57 || code >= 65 && code <= 90;
+}
+
 /// Finds the cards of a deck in the lines of a list, which may name them by
 /// number, by name, or both.
 class ListReader {
@@ -41,28 +64,7 @@ class ListReader {
   /// How certain the letters of a line have to be on average for it to be sure.
   static const _sureLine = 0.9;
 
-  /// Letters and digits that look alike count as the same.
-  static String _plain(String text) {
-    final plain = StringBuffer();
-    for (final letter in text.toUpperCase().split('')) {
-      plain.write(switch (letter) {
-        'O' || 'Q' || 'D' => '0',
-        'I' || 'L' || '!' || '[' || ']' => '1',
-        'S' => '5',
-        'B' => '8',
-        'Z' => '2',
-        'G' => '6',
-        _ when _isLetter(letter) => letter,
-        _ => '',
-      });
-    }
-    return plain.toString();
-  }
-
-  static bool _isLetter(String letter) {
-    final code = letter.codeUnitAt(0);
-    return code >= 48 && code <= 57 || code >= 65 && code <= 90;
-  }
+  static String _plain(String text) => plainText(text);
 
   /// The cards in [lines], from top to bottom, each one once.
   List<ListedCard> read(List<TextLine> lines) {
