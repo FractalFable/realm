@@ -1,0 +1,65 @@
+name: macos_app
+
+# Tests Corsair's macOS app after a merge. It is no required check, because GitHub has too
+# few Macs: on 1 January 2027, three PRs in a row waited 15 minutes for one and then failed
+# without it, and two waited as long and got one. The owner plays on Windows and in Chrome.
+# A failure here is a bug to fix on develop (docs/apps/corsair/macos.md).
+on:
+  push:
+    branches: [develop]
+    paths:
+      - .flutter-version
+      - .github/workflows/macos_app.yml
+      - pubspec.*
+      - apps/corsair/macos/**
+      - apps/corsair/integration_test/**
+      - apps/corsair/pubspec.yaml
+      - apps/corsair/lib/main.dart
+      - apps/corsair/lib/src/app_window.dart
+      - packages/corsair_*/pubspec.yaml
+      - packages/realm_*/pubspec.yaml
+      - packages/realm_client/**
+      - packages/corsair_meta/lib/src/players/**
+      - packages/corsair_review/lib/src/reviewers/**
+      - packages/corsair_table/lib/src/sound/**
+      - packages/corsair_table/sounds/**
+      - packages/corsair_looks/lib/src/pictures/**
+      - packages/corsair_music/lib/**
+      - packages/corsair_music/music/**
+      - scripts/test_macos_app.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+      - run: flutter pub get
+      - run: dart test --reporter=failures-only
+        working-directory: packages/realm_client
+      - run: flutter test --no-pub --reporter=expanded integration_test -d macos
+        working-directory: apps/corsair
+        env:
+          SCREENSHOTS: ${{ runner.temp }}
+      - run: flutter build macos --no-pub --release
+        working-directory: apps/corsair
+      - name: Open the app, fill the screen, and close it
+        run: ./scripts/test_macos_app.sh apps/corsair/build/macos/Build/Products/Release/Corsair.app "$RUNNER_TEMP"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: ${{ runner.temp }}/macos-*.png
+          if-no-files-found: ignore
+          retention-days: 14

@@ -126,8 +126,9 @@ class AutoMerge(unittest.TestCase):
 class Main(unittest.TestCase):
     """The order of outside effects, with git, GitHub, and the checks replaced."""
 
-    def ship(self, pr, tier=3, *flags):
+    def ship(self, pr, tier=3, *flags, tested=False):
         calls = []
+        self.commands = []
         self.bases = []
         report = mock.Mock(tier=tier)
 
@@ -142,6 +143,7 @@ class Main(unittest.TestCase):
             return {"branch": "feature", "remote": "https://example.com/o/r"}.get(args[0], "")
 
         def run(*cmd, **_):
+            self.commands.append(" ".join(cmd))
             self.bases.append(os.environ.get("REALM_BASE"))
             return mock.Mock(returncode=0, stdout="")
 
@@ -153,7 +155,7 @@ class Main(unittest.TestCase):
             mock.patch.multiple(
                 ship, api=api, git=git, run=run, rebase=mock.Mock(),
                 set_auto_merge=auto_merge,
-                merge_base=mock.Mock(), changed_files=mock.Mock(return_value={"a": 1}),
+                was_tested=mock.Mock(return_value=tested), merge_base=mock.Mock(), changed_files=mock.Mock(return_value={"a": 1}),
                 classify=mock.Mock(return_value=report),
             ),
             mock.patch("sys.argv", argv), mock.patch.dict("os.environ", REALM_BASE="elsewhere"), mock.patch("builtins.print"),
@@ -176,6 +178,13 @@ class Main(unittest.TestCase):
         pr = self.pr(auto_merge={"merge_method": "squash"})
         expected = ["auto-merge 7 off", "push", "update PR"]
         self.assertEqual(self.ship(pr, 4, "--no-merge"), expected)
+
+    def test_repeats_no_tests_that_passed_with_the_same_files(self):
+        self.ship(self.pr())
+        self.assertIn("./scripts/check.sh --quiet --changed", self.commands)
+        self.ship(self.pr(), tested=True)
+        self.assertIn("./scripts/check.sh --quiet --static", self.commands)
+        self.assertNotIn("./scripts/check.sh --quiet --changed", self.commands)
 
     def test_other_base_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "does not target develop"):

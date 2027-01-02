@@ -3,6 +3,7 @@
 import argparse
 import pathlib
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -102,7 +103,9 @@ class AffectedPackages(unittest.TestCase):
 
 class Shard(unittest.TestCase):
     def test_every_package_is_in_exactly_one_share(self):
-        seconds = changes.test_seconds(changes.workspace_deps())
+        packages = changes.test_seconds(changes.workspace_deps())
+        seconds = changes.split(packages)
+        self.assertEqual({name.partition("#")[0] for name in seconds}, set(packages))
         for count in range(1, 6):
             shares = [changes.shard(seconds, i + 1, count) for i in range(count)]
             self.assertEqual(sorted(sum(shares, [])), sorted(seconds))
@@ -112,17 +115,66 @@ class Shard(unittest.TestCase):
         self.assertEqual(changes.shard(seconds, 2, 2), ["d"])
         self.assertEqual(changes.shard(seconds, 1, 2), ["b", "e", "a", "c"])
 
-    def test_the_slow_packages_exist_and_the_slowest_do_not_share(self):
-        seconds = changes.test_seconds(changes.workspace_deps())
-        self.assertLessEqual(changes.SLOW_TESTS.keys(), seconds.keys())
-        slowest = sorted(changes.SLOW_TESTS, key=changes.SLOW_TESTS.get)[-3:]
-        for i in range(3):
-            self.assertEqual(len(set(slowest) & set(changes.shard(seconds, i + 1, 3))), 1)
+    def test_the_slow_packages_exist_and_no_share_is_much_longer(self):
+        packages = changes.test_seconds(changes.workspace_deps())
+        self.assertLessEqual(changes.SLOW_TESTS.keys(), packages.keys())
+        self.assertLessEqual(changes.SPLIT_TESTS.keys(), packages.keys())
+        seconds = changes.split(packages)
+        load = [sum(seconds[p] for p in changes.shard(seconds, i + 1, 4)) for i in range(4)]
+        load[0] += changes.STATIC_SECONDS
+        self.assertLess(max(load) - min(load), 60)
+
+    def test_every_file_of_a_split_package_is_in_exactly_one_part(self):
+        for package, count in changes.SPLIT_TESTS.items():
+            parts = [changes.test_files(f"{package}#{i + 1}/{count}") for i in range(count)]
+            there = (changes.ROOT / package / "test").rglob("*_test.dart")
+            self.assertEqual(
+                sorted(sum(parts, [])), sorted(str(p.relative_to(changes.ROOT / package)) for p in there)
+            )
+            self.assertTrue(all(parts))
 
     def test_refuses_a_share_that_does_not_exist(self):
         for value in ("0/3", "4/3", "3", "1/0", "", "a/b"):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 changes.shard_arg(value)
+
+
+class TestedTrees(unittest.TestCase):
+    """ship.py repeats no tests for files that have passed them, and only for those."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        patch = mock.patch.object(changes, "ROOT", self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.git("init", "-q")
+        (self.root / "a").write_text("1")
+        self.commit()
+
+    def git(self, *args):
+        flags = ("-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=")
+        return subprocess.run(["git", *flags, *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "a")
+
+    def test_a_commit_of_tested_files_counts_as_tested_and_an_edit_does_not(self):
+        (self.root / "a").write_text("2")
+        (self.root / "new").write_text("2")
+        before = self.git("status", "--porcelain")
+        changes.mark_tested(changes.working_tree())
+        self.assertEqual(self.git("status", "--porcelain"), before)  # It stages nothing.
+        self.commit()
+        self.assertTrue(changes.was_tested(self.git("rev-parse", "HEAD^{tree}")))
+        (self.root / "new").write_text("3")
+        self.commit()
+        self.assertFalse(changes.was_tested(self.git("rev-parse", "HEAD^{tree}")))
+
+    def test_nothing_counts_as_tested_at_first(self):
+        self.assertFalse(changes.was_tested(changes.working_tree()))
 
 
 class FlowApps(unittest.TestCase):

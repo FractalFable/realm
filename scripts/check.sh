@@ -6,7 +6,8 @@ set -euo pipefail
 #   ./scripts/check.sh                     # Full workspace check
 #   ./scripts/check.sh --quiet             # Single-line output on success (prints full errors on failure)
 #   ./scripts/check.sh --quiet --changed   # Tests only changed packages and their dependents
-#   ./scripts/check.sh --quiet --shard 1/3 # One of three shares of the full check, for CI; share 1 also does the rest
+#   ./scripts/check.sh --quiet --shard 1/4 # One of four shares of the full check, for CI; share 1 also does the rest
+#   ./scripts/check.sh --quiet --static    # Everything but the tests of packages
 #   ./scripts/check.sh [--quiet] <pkg_dir> # Scoped test run for one package + workspace format/analyze/hygiene
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,6 +20,7 @@ CORES="$(getconf _NPROCESSORS_ONLN)" # by itself, a test run uses only half of t
 QUIET=0
 CHANGED=0
 SHARD=
+STATIC=0
 TARGETS=()
 while [[ "$#" -gt 0 ]]; do
   arg="$1"
@@ -26,7 +28,8 @@ while [[ "$#" -gt 0 ]]; do
   case "$arg" in
     -q|--quiet) QUIET=1 ;;
     --changed) CHANGED=1 ;;
-    --shard) SHARD="${1:?check.sh: --shard needs a share such as 1/3}"; shift ;;
+    --static) STATIC=1 ;;
+    --shard) SHARD="${1:?check.sh: --shard needs a share such as 1/4}"; shift ;;
     -*) echo "check.sh: unknown option $arg" >&2; exit 2 ;;
     *) TARGETS+=("$arg") ;;
   esac
@@ -35,6 +38,14 @@ if [[ -n "$SHARD" && ( "$CHANGED" -eq 1 || "${#TARGETS[@]}" -gt 0 ) ]]; then
   echo "check.sh: --shard splits the full check; use it alone" >&2
   exit 2
 fi
+
+if [[ "$STATIC" -eq 1 && ( -n "$SHARD" || "$CHANGED" -eq 1 || "${#TARGETS[@]}" -gt 0 ) ]]; then
+  echo "check.sh: --static runs no tests of packages; use it alone" >&2
+  exit 2
+fi
+# ship.py does not repeat the tests of files that have passed them (`was_tested`).
+TREE=
+[[ "$CHANGED" -eq 0 ]] || TREE="$(./scripts/changes.py --tree)"
 
 run_step() {
   local label="$1"
@@ -58,18 +69,25 @@ if [[ -z "$SHARD" || "$SHARD" == 1/* ]]; then
   run_step "Testing scripts..." python3 -m unittest discover -s scripts -p "test_*.py"
 fi
 
+# $1 is a package, or a part of one such as packages/x#1/3 (SPLIT_TESTS in changes.py).
 run_tests_in() {
-  local dir="${1%/}"
+  local dir="${1%/}" part="" files=""
+  if [[ "$dir" == *"#"* ]]; then
+    part="$dir" dir="${dir%%#*}"
+    files="$(./scripts/changes.py --test-files "$part")" || return 1
+    [[ -n "$files" ]] || { echo "check.sh: no test files in $part" >&2; return 1; }
+    files="${files//$'\n'/ }"
+  fi
   [[ -f "$dir/pubspec.yaml" && -d "$dir/test" ]] || return 0
   local start="$SECONDS"
 
   if grep -qE '^[[:space:]]*sdk:[[:space:]]*flutter([[:space:]]|$)' "$dir/pubspec.yaml"; then
-    run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --concurrency=$CORES --reporter=failures-only"
+    run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --concurrency=$CORES --reporter=failures-only $files"
   else
-    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --timeout=2x --reporter=failures-only"
+    run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --timeout=2x --reporter=failures-only $files"
   fi
   # For SLOW_TESTS in changes.py.
-  [[ -z "$SHARD" ]] || echo "$((SECONDS - start)) s: $dir"
+  [[ -z "$SHARD" ]] || echo "$((SECONDS - start)) s: ${part:-$dir}"
 }
 
 # Several packages at once, because one seldom keeps more than one core busy. Each
@@ -106,14 +124,20 @@ elif [[ -n "$SHARD" ]]; then
   share="$(./scripts/changes.py --shard "$SHARD")"
   # shellcheck disable=SC2086
   run_tests $share
+elif [[ "$STATIC" -eq 1 ]]; then
+  :
 elif [[ "${#TARGETS[@]}" -gt 0 ]]; then
   run_tests "${TARGETS[@]}"
 else
   run_tests packages/* apps/*
 fi
 
+# Only if nobody has edited a file meanwhile.
+[[ -z "$TREE" || "$(./scripts/changes.py --tree)" != "$TREE" ]] || ./scripts/changes.py --tested "$TREE"
+
 if [[ "$QUIET" -eq 1 ]]; then
   scope="all tests"
+  [[ "$STATIC" -eq 0 ]] || scope="script tests (no package)"
   [[ "${#TARGETS[@]}" -gt 0 ]] && scope="tests in ${TARGETS[*]}"
   if [[ "$CHANGED" -eq 1 ]]; then
     scope="tests in ${changed//$'\n'/ }"

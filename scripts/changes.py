@@ -3,7 +3,8 @@
 
     ./scripts/changes.py             # Tier, reviewer, merge rule, size
     ./scripts/changes.py --packages  # Changed packages plus everything that depends on them
-    ./scripts/changes.py --shard 1/3 # One of three equal shares of all packages, for CI
+    ./scripts/changes.py --shard 1/4 # One of four equal shares of all packages, for CI
+    ./scripts/changes.py --test-files packages/x#1/3 # The test files of one part of a package
     ./scripts/changes.py --flows     # Apps whose flows.json must run (see run_flows.mjs)
     ./scripts/changes.py --releases  # Apps whose release build must run, as JSON for CI
     ./scripts/changes.py --fingerprint  # Id of the committed diff, for the PR's Critic line
@@ -22,6 +23,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 from check_hygiene import ROOT, extract_pubspec_dependencies
 
@@ -71,11 +73,15 @@ GLOBAL_FILES = ("pubspec.yaml", "pubspec.lock", ".flutter-version", "analysis_op
 # jobs print the time of each package; correct these when the shares drift apart. What
 # has the machine for itself, as corsair_core and the static checks, counts about double.
 SLOW_TESTS = {
-    "packages/corsair_table": 350, "apps/tavern_server": 300, "packages/corsair_core": 250,
-    "apps/corsair_server": 120, "apps/corsair": 150, "packages/corsair_meta": 105,
-    "packages/corsair_voyage": 85, "apps/realm_gallery": 80, "packages/corsair_decks": 80,
-    "packages/corsair_lobby": 75, "apps/tavern_staff": 70, "apps/grimoire": 65,
+    "packages/corsair_table": 750, "apps/tavern_server": 310, "packages/corsair_core": 250,
+    "apps/corsair": 220, "apps/corsair_server": 170, "packages/corsair_lobby": 125,
+    "packages/corsair_looks": 120, "apps/tavern_staff": 107, "packages/corsair_voyage": 105,
+    "packages/corsair_vision": 100, "packages/grimoire_vault": 98, "packages/corsair_catalog": 76,
+    "packages/corsair_decks": 62, "packages/corsair_meta": 61, "packages/corsair_review": 61,
 }
+# A package that alone takes longer than a share should: into how many parts its test
+# files are split. Each part is written as `packages/x#1/3`.
+SPLIT_TESTS = {"packages/corsair_table": 3}
 STATIC_SECONDS = 120
 # A change to one of these can break any app flow.
 FLOW_FILES = (
@@ -133,6 +139,32 @@ def git(*args: str) -> str:
     ).stdout
 
 
+def working_tree() -> str:
+    """Id of all files as they are now. Committing them as they are keeps it."""
+    with tempfile.TemporaryDirectory() as folder:
+        env = {**os.environ, "GIT_INDEX_FILE": str(pathlib.Path(folder) / "index")}
+        for args in (["read-tree", "HEAD"], ["add", "--all"]):
+            subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, env=env)
+        done = subprocess.run(["git", "write-tree"], cwd=ROOT, check=True, capture_output=True, text=True, env=env)
+    return done.stdout.strip()
+
+
+def tested_trees() -> pathlib.Path:
+    return pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-dir").strip()) / "realm-tested"
+
+
+def mark_tested(tree: str) -> None:
+    path = tested_trees()
+    before = path.read_text(encoding="utf-8").split() if path.exists() else []
+    path.write_text("\n".join([*before[-19:], tree]) + "\n", encoding="utf-8")
+
+
+def was_tested(tree: str) -> bool:
+    """Whether `check.sh --changed` has passed with exactly these files."""
+    path = tested_trees()
+    return path.exists() and tree in path.read_text(encoding="utf-8").split()
+
+
 def merge_base() -> str:
     for ref in (os.environ.get("REALM_BASE"), "origin/develop", "develop"):
         if not ref:
@@ -184,6 +216,35 @@ def workspace_deps() -> dict[str, set[str]]:
 def test_seconds(deps: dict[str, set[str]]) -> dict[str, int]:
     """Rough time to test each package. Only the balance of the shares depends on it."""
     return {p: SLOW_TESTS.get(p, 25 if "flutter" in names else 8) for p, names in deps.items()}
+
+
+def split(seconds: dict[str, int]) -> dict[str, int]:
+    """The same with the parts of each package in SPLIT_TESTS in its place."""
+    out = {}
+    for package, time in seconds.items():
+        parts = SPLIT_TESTS.get(package, 1)
+        names = [package] if parts == 1 else [f"{package}#{i + 1}/{parts}" for i in range(parts)]
+        out.update({name: time // parts for name in names})
+    return out
+
+
+def part_files(sizes: dict[str, int], index: int, count: int) -> list[str]:
+    """Part `index` (from 1) of `count`. Every file is in exactly one part, and a long one counts more."""
+    parts: list[list[str]] = [[] for _ in range(count)]
+    load = [0] * count
+    for path in sorted(sizes, key=lambda p: (-sizes[p], p)):
+        lightest = load.index(min(load))
+        parts[lightest].append(path)
+        load[lightest] += sizes[path]
+    return sorted(parts[index - 1])
+
+
+def test_files(part: str) -> list[str]:
+    """Test files of a part such as `packages/x#1/3`, from the folder of its package."""
+    package, _, share = part.partition("#")
+    folder = ROOT / package
+    sizes = {str(p.relative_to(folder)): p.stat().st_size for p in (folder / "test").rglob("*_test.dart")}
+    return part_files(sizes, *shard_arg(share))
 
 
 def shard(seconds: dict[str, int], index: int, count: int) -> list[str]:
@@ -299,10 +360,22 @@ def main() -> int:
     parser.add_argument("--releases", action="store_true")
     parser.add_argument("--fingerprint", action="store_true")
     parser.add_argument("--shard", type=shard_arg, metavar="I/N")
+    parser.add_argument("--tree", action="store_true", help="id of all files as they are now")
+    parser.add_argument("--tested", metavar="TREE", help="for check.sh: these files have passed")
+    parser.add_argument("--test-files", metavar="PACKAGE#I/N")
     args = parser.parse_args()
 
     if args.shard:
-        print("\n".join(shard(test_seconds(workspace_deps()), *args.shard)))
+        print("\n".join(shard(split(test_seconds(workspace_deps())), *args.shard)))
+        return 0
+    if args.tree:
+        print(working_tree())
+        return 0
+    if args.tested:
+        mark_tested(args.tested)
+        return 0
+    if args.test_files:
+        print("\n".join(test_files(args.test_files)))
         return 0
     base = merge_base()
     if args.fingerprint:
