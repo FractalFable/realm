@@ -1,0 +1,1 @@
+Better: The shield on Blockers is gone, because their label says it already. To get it back, turn on "Show a shield on it" in the settings, under Look of the table, where you choose the signs on cards.

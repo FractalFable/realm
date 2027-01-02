@@ -417,7 +417,16 @@ void main() {
 
   testWidgets('every sign on cards can be chosen', (tester) async {
     await open(tester);
-    var look = const PlayerLook();
+    // That of a Blocker only once it is on.
+    final blockSigns = [
+      for (final style in CardSign.block.styles) _key('sign_${style.name}'),
+    ];
+    for (final sign in blockSigns) {
+      expect(sign, findsNothing);
+    }
+    await tap(tester, 'block_sign');
+    var look = const PlayerLook(showsBlockSign: true);
+    expect(looks.look, look);
     for (final style in [
       ...SignStyle.values.where((style) => style != .picture),
       SignStyle.letters,
@@ -433,6 +442,9 @@ void main() {
     }
     // There is no picture for it.
     expect(_key('sign_picture'), findsNothing);
+    await tap(tester, 'block_sign');
+    expect(looks.look, look.copyWith(showsBlockSign: false));
+    expect(blockSigns.first, findsNothing);
   });
 
   testWidgets('a whole set of signs can be chosen', (tester) async {
@@ -451,6 +463,7 @@ void main() {
       expect(looks.look, const PlayerLook().withSet(set));
       expect(SignSet.values.where(isChosen), [set]);
     }
+    await tap(tester, 'block_sign');
     await tap(tester, 'sign_rogerBlock');
     expect(SignSet.values.where(isChosen), isEmpty);
   });

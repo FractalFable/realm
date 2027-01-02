@@ -92,7 +92,7 @@ void main() {
           await show(
             tester,
             tile(style.sign, width: width, isMarked: true),
-            look: const PlayerLook().withSign(style),
+            look: const PlayerLook(showsBlockSign: true).withSign(style),
             brightness: brightness,
             seed: seed,
           );
@@ -219,14 +219,18 @@ void main() {
       width: 114,
       isBlocker: true,
     );
+    // Its label says it already, so there is none until the player wants it.
     await show(tester, blocker);
+    expect(_key('shield'), findsNothing);
+    const look = PlayerLook(showsBlockSign: true);
+    await show(tester, blocker, look: look);
     expect(
       tester.widget<SignArt>(_key('shield')).style,
       SignStyle.stickerBlock,
     );
-    await show(tester, blocker, look: const PlayerLook().withSign(.shield));
+    await show(tester, blocker, look: look.withSign(.shield));
     expect(tester.widget(_key('shield')), isNot(isA<SignArt>()));
-    await show(tester, blocker, look: const PlayerLook().withSign(.crest));
+    await show(tester, blocker, look: look.withSign(.crest));
     expect(tester.widget<SignArt>(_key('shield')).style, SignStyle.crest);
 
     await show(tester, const EnergyToken(active: true, size: 40));

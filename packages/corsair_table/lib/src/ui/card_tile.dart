@@ -176,7 +176,8 @@ class BoardCardTile extends StatelessWidget {
   /// still has to answer something. It can be the card that [isWaiting], too.
   final bool isTargeted;
 
-  /// Whether it can block as things stand, which gets a shield.
+  /// Whether it can block as things stand. It gets a shield if the player wants
+  /// one ([PlayerLook.showsBlockSign]).
   final bool isBlocker;
 
   /// Whether the coach has an idea about it.
@@ -248,19 +249,21 @@ class BoardCardTile extends StatelessWidget {
         : null;
 
     final isCounter = cue == .counter;
+    final looks = LookScope.of(context);
     final sign = switch (cue?.sign) {
-      final sign? => LookScope.of(context).signOf(sign),
+      .block when !looks.showsBlockSign => null,
+      final sign? => looks.signOf(sign),
       null => null,
     };
     final warns = isCounter && isUsedAtOnce && onTap != null;
 
-    // Where a player is asked who blocks, the larger sign says it already.
-    final showsShield = isBlocker && cue != .block;
+    // Where a player is asked who blocks, the cue says it already.
+    final saysBlocker = isBlocker && cue != .block;
+    final showsShield = saysBlocker && looks.showsBlockSign;
 
     final glows = isWaiting || isAbout;
     final waits = glows || cue == .block;
     // What can be used has a glow only if the player wants it.
-    final looks = LookScope.of(context);
     final hasCounterGlow =
         warns ||
         (isCounter && !waits && looks.borderOf(.counter).style != null);
@@ -311,7 +314,7 @@ class BoardCardTile extends StatelessWidget {
     final semanticsParts = <String>[
       ...marks.semantics(words),
       if (rested) 'rested' else if (cannotAttack) 'cannot attack now',
-      if (showsShield) 'can block',
+      if (saysBlocker) 'can block',
       if (inBattle) 'in battle',
       if (isTargeted) 'targeted by an effect',
       if (isWaiting) 'waits for your answer',
@@ -640,7 +643,7 @@ class _Marks {
 
   /// Printed keywords for which a card on the board has a label, so that nobody
   /// has to read its text. They say what the card has, not what it can do now:
-  /// one that is rested or may not block is still a Blocker, and has no shield.
+  /// one that is rested or may not block is still a Blocker.
   late final List<CardKeyword> namedKeywords = [
     if (inPlay)
       for (final keyword in [
@@ -751,7 +754,8 @@ class CardMarks extends StatelessWidget {
   /// has only their names.
   final bool explains;
 
-  /// Whether there is a shield, because the card can block now.
+  /// Whether there is a shield, because the card can block now and the player
+  /// wants to see one.
   final bool showsShield;
 
   /// Whether a sign at the left says the Counter already. All else is beside it.
@@ -1144,7 +1148,7 @@ class const _Explained({
   }
 }
 
-/// On each Character that can block now.
+/// On each Character that can block now, if the player wants it.
 class const _Shield({required final double size}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

@@ -210,6 +210,7 @@ void main() {
         .counter: BorderLook(style: .waves),
         .usable: BorderLook(style: .hearts, color: .gold),
       },
+      showsBlockSign: true,
       priority: .cut,
       sparks: .ribbons,
       signs: {.energy: .coin, .chosen: .star},
