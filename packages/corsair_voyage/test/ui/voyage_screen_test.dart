@@ -76,6 +76,7 @@ void main() {
             value: cubit,
             child: VoyageScreen(
               cardBuilder: (card) => Text(card.name),
+              smallCardBuilder: (card) => Text('small ${card.id}'),
               onFight: fought.add,
               unfinishedFight: unfinishedFight,
             ),
@@ -670,6 +671,20 @@ void main() {
     );
     await tap(tester, 'corsair_voyage_leave');
     expect(find.textContaining('Sea ${run.sea}: '), findsOneWidget);
+  });
+
+  testWidgets('the news show a small picture of a card that is gone', (
+    tester,
+  ) async {
+    final run = runs[OnMap]!;
+    final card = engine.card(run.deck.keys.first);
+    final line = '${card.nameWithId} leaves your deck.';
+    await pump(
+      tester,
+      run: run.copyWith(stop: AfterEncounter(['You lose 1 life.', line])),
+    );
+    expect(find.text(line), findsOneWidget);
+    expect(find.textContaining('small '), findsOneWidget);
   });
 
   testWidgets('a treasure that an encounter brings is seen and explained', (

@@ -50,6 +50,7 @@ void main() {
             value: cubit,
             child: VoyageScreen(
               cardBuilder: (card) => const SizedBox(height: 80),
+              smallCardBuilder: (card) => const SizedBox(height: 80),
               onFight: (_) {},
             ),
           ),

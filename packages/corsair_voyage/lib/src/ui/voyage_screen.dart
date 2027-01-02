@@ -24,6 +24,7 @@ class VoyageScreen extends StatelessWidget {
   /// Creates a [VoyageScreen].
   const VoyageScreen({
     required this.cardBuilder,
+    required this.smallCardBuilder,
     required this.onFight,
     super.key,
     this.unfinishedFight,
@@ -32,6 +33,9 @@ class VoyageScreen extends StatelessWidget {
   /// Draws a card.
   final VoyageCardBuilder cardBuilder;
 
+  /// Draws a small card, which does nothing on a tap.
+  final VoyageCardBuilder smallCardBuilder;
+
   /// Opens the table for a fight.
   final void Function(VoyageFight fight) onFight;
 
@@ -39,91 +43,89 @@ class VoyageScreen extends StatelessWidget {
   final String? unfinishedFight;
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<VoyageCubit, VoyageState>(
-    builder: (context, state) {
-      final cubit = context.read<VoyageCubit>();
-      return switch (state) {
-        VoyageUnavailable() => const Center(
-          child: Padding(
-            padding: .all(24),
-            child: Text(
-              'No voyage can start with these cards.',
-              key: ValueKey('corsair_voyage_unavailable'),
-              textAlign: .center,
-            ),
+  Widget build(BuildContext context) => CardMentionPage(
+    child: BlocBuilder<VoyageCubit, VoyageState>(builder: _page),
+  );
+
+  Widget _page(BuildContext context, VoyageState state) {
+    final cubit = context.read<VoyageCubit>();
+    return switch (state) {
+      VoyageUnavailable() => const Center(
+        child: Padding(
+          padding: .all(24),
+          child: Text(
+            'No voyage can start with these cards.',
+            key: ValueKey('corsair_voyage_unavailable'),
+            textAlign: .center,
           ),
         ),
-        final VoyageChoosing state => _Scroll(
-          name: 'start',
-          maxWidth: cardPageWidth,
-          child: VoyageStartView(
-            cubit: cubit,
-            state: state,
-            cardBuilder: cardBuilder,
-          ),
+      ),
+      final VoyageChoosing state => _Scroll(
+        name: 'start',
+        maxWidth: cardPageWidth,
+        child: VoyageStartView(
+          cubit: cubit,
+          state: state,
+          cardBuilder: cardBuilder,
         ),
-        VoyageUnderway(:final run, :final isSaved) => Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            _Status(cubit: cubit, run: run, cardBuilder: cardBuilder),
-            if (!isSaved)
-              const Padding(
-                padding: .fromLTRB(16, 8, 16, 0),
-                child: RealmTag(
-                  key: ValueKey('corsair_voyage_not_saved'),
-                  tone: .bad,
-                  icon: Icon(RealmIcons.warning),
-                  child: Text(
-                    'This device has no room to keep your voyage. It is lost '
-                    'when you close the page.',
-                  ),
+      ),
+      VoyageUnderway(:final run, :final isSaved) => Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          _Status(cubit: cubit, run: run, cardBuilder: cardBuilder),
+          if (!isSaved)
+            const Padding(
+              padding: .fromLTRB(16, 8, 16, 0),
+              child: RealmTag(
+                key: ValueKey('corsair_voyage_not_saved'),
+                tone: .bad,
+                icon: Icon(RealmIcons.warning),
+                child: Text(
+                  'This device has no room to keep your voyage. It is lost '
+                  'when you close the page.',
                 ),
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final size = constraints.biggest;
-                  final room = size.height - 2 * _margin;
-                  final name = '${run.sea}/${run.row}/${run.stop.runtimeType}';
-                  final stop = _stop(cubit, run, room);
-                  if (run.stop is OnMap) {
-                    return _Scroll(
-                      name: name,
-                      maxWidth: .infinity,
-                      child: stop,
-                    );
-                  }
-                  final layout = _StopLayout.of(run.stop, size);
-                  return ClipRect(
-                    child: CustomMultiChildLayout(
-                      delegate: layout,
-                      children: [
-                        LayoutId(
-                          id: _Part.scene,
-                          child: _scene(cubit.engine, run, size),
-                        ),
-                        LayoutId(
-                          id: _Part.page,
-                          child: _Scroll(
-                            name: name,
-                            maxWidth: run.stop is BeforeFight
-                                ? _textWidth
-                                : cardPageWidth,
-                            top: layout.isBeside ? 0 : layout.sceneHeight,
-                            child: stop,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
             ),
-          ],
-        ),
-      };
-    },
-  );
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = constraints.biggest;
+                final room = size.height - 2 * _margin;
+                final name = '${run.sea}/${run.row}/${run.stop.runtimeType}';
+                final stop = _stop(cubit, run, room);
+                if (run.stop is OnMap) {
+                  return _Scroll(name: name, maxWidth: .infinity, child: stop);
+                }
+                final layout = _StopLayout.of(run.stop, size);
+                return ClipRect(
+                  child: CustomMultiChildLayout(
+                    delegate: layout,
+                    children: [
+                      LayoutId(
+                        id: _Part.scene,
+                        child: _scene(cubit.engine, run, size),
+                      ),
+                      LayoutId(
+                        id: _Part.page,
+                        child: _Scroll(
+                          name: name,
+                          maxWidth: run.stop is BeforeFight
+                              ? _textWidth
+                              : cardPageWidth,
+                          top: layout.isBeside ? 0 : layout.sceneHeight,
+                          child: stop,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    };
+  }
 
   /// The island where the player is, beside or above what happens there.
   static Widget _scene(VoyageEngine engine, VoyageRun run, Size around) {
@@ -193,6 +195,7 @@ class VoyageScreen extends StatelessWidget {
           cubit: cubit,
           run: run,
           cardBuilder: cardBuilder,
+          smallCardBuilder: smallCardBuilder,
           stop: stop,
         ),
         VoyageOver(:final hasWon) => VoyageOverView(
