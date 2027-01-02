@@ -455,6 +455,25 @@ void main() {
     expect(at(5).p2.trash, at(5).p2.trash);
     final few = _use(_state(['RUFFIAN'], cards: 1), 'ruffian');
     expect(few.p2.hand, isEmpty);
+    expect(few.log.last.message, startsWith('At random, PLAIN (PLAIN) went'));
+  });
+
+  test('the log says when chance has picked the cards of a hand', () {
+    final before = _state(['RUFFIAN'], cards: 5);
+    final after = _use(before, 'ruffian');
+    final entry = after.log.singleWhere((e) => e.type == 'cardsWentAtRandom');
+    expect(
+      entry.message,
+      "At random, PLAIN (PLAIN) and PLAIN (PLAIN) went from P2's hand to P2's "
+      '${_catalog.words.trash}.',
+    );
+    expect(entry.actor, PlayerSeat.p2);
+    expect(entry.revealedCardIds, ['PLAIN', 'PLAIN']);
+    expect(
+      entry.targetInstanceIds,
+      unorderedEquals([for (final c in after.p2.trash) c.instanceId]),
+    );
+    expect(after.log.where((e) => e.type == 'cardsWent'), isEmpty);
   });
 
   test('an Event is used without its cost', () {

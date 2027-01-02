@@ -13,11 +13,17 @@ enum RevealReason {
 
   /// They went from the deck to the trash.
   trashed,
+
+  /// They went from the hand to the trash, and chance picked them.
+  trashedAtRandom;
+
+  /// Whether they end in the trash.
+  bool get isTrashed => this == .trashed || this == .trashedAtRandom;
 }
 
 /// Cards that the player in `seat` showed to both players at once, or whose deck
-/// lost them to the trash. `lifeCardId` is the one that was a Life card until
-/// its trigger was used, and `trashedIds` are the copies from the deck.
+/// or hand lost them to the trash. `lifeCardId` is the one that was a Life card until
+/// its trigger was used, and `trashedIds` are the copies that went to the trash.
 typedef RevealedCards = ({
   PlayerSeat seat,
   List<String> cardIds,
@@ -44,7 +50,9 @@ List<RevealedCards> cardsRevealedBetween(
           // An effect of the other player can do it.
           seat: _ownerOf(after, entry) ?? seat,
           cardIds: entry.revealedCardIds,
-          reason: .trashed,
+          reason: entry.type == 'cardsWentAtRandom'
+              ? .trashedAtRandom
+              : .trashed,
           lifeCardId: null,
           trashedIds: entry.targetInstanceIds,
         )
@@ -69,8 +77,9 @@ List<RevealedCards> cardsRevealedBetween(
         ),
 ];
 
-/// The entries that have revealed cards only if a deck lost them to the trash.
-const _trashing = {'cardsMoved', 'cardsWent'};
+/// The entries that have revealed cards only if a deck or, by chance, a hand
+/// lost them to the trash.
+const _trashing = {'cardsMoved', 'cardsWent', 'cardsWentAtRandom'};
 
 /// In whose trash the cards of [entry] are.
 PlayerSeat? _ownerOf(ProjectedGameState state, GameLogEntry entry) => PlayerSeat

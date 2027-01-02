@@ -125,12 +125,12 @@ List<_PileCard> _pileCardsBetween(
         for (final _ in cards.cardIds) {
           move(effect, from: .deck(seat), to: .hand(seat));
         }
-      case .trashed:
+      case .trashed || .trashedAtRandom:
         for (final id in cards.trashedIds) {
           final card = inTrash(id);
           move(
             effect,
-            from: .deck(seat),
+            from: cards.reason == .trashed ? .deck(seat) : .hand(seat),
             to: card == null ? null : .trash(seat),
             card: card,
           );

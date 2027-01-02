@@ -4,7 +4,7 @@ part of 'table_effects.dart';
 /// until it is over.
 abstract class const _ToRead({super.key}) extends StatelessWidget;
 
-/// Cards that a player reveals or a deck loses to the trash, large in the middle
+/// Cards that a player reveals, or a deck or hand loses to the trash, large in the middle
 /// of both boards for as long as it takes to read them, with whose they are.
 class const _Reveal({
   required final List<CardDefinition> cards,
@@ -16,6 +16,9 @@ class const _Reveal({
   /// Whether they go from the deck of [by] to the trash, face up one after the
   /// other.
   required final bool isTrashed,
+
+  /// Whether they go there from the hand instead, and chance picked them.
+  required final bool isAtRandom,
 
   /// See [_Once.leaves].
   required final Listenable? leaves,
@@ -39,11 +42,14 @@ class const _Reveal({
 
   String get _text {
     if (isTrashed) {
-      final deck = by == namelessPlayer ? 'your deck' : "$by's deck";
+      final whose = by == namelessPlayer ? 'your' : "$by's";
+      final from = '$whose ${isAtRandom ? 'hand' : 'deck'}';
+      final chance = isAtRandom ? ' at random' : '';
       final trash = words.trash == 'Trash' ? 'trash' : words.trash;
       return switch (cards) {
-        [final card] => '${card.nameWithId} goes from $deck to the $trash',
-        _ => '${cards.length} cards go from $deck to the $trash',
+        [final card] =>
+          '${card.nameWithId} goes from $from to the $trash$chance',
+        _ => '${cards.length} cards go from $from to the $trash$chance',
       };
     }
     final verb = by == namelessPlayer ? 'reveal' : 'reveals';

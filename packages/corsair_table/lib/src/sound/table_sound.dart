@@ -135,7 +135,7 @@ Iterable<TimedSound> _matchSounds(TableActive before, TableActive after) sync* {
           others.add(.yourTurn);
         }
       case CardsRevealed(:final cards)
-          when cards.reason == .trashed && !kinds.contains(TableSound.knockOut):
+          when cards.reason.isTrashed && !kinds.contains(TableSound.knockOut):
         others.add(.discard);
       case AttackEnded() || CardsRevealed() || EnergyMoved():
         break;

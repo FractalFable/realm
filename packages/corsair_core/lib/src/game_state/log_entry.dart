@@ -16,6 +16,10 @@ class const LogMark._({
 
   /// What did not happen since then, and why. The engine adds to it.
   required final List<String> notes,
+
+  /// Cards that leave a hand because chance picked them. The engine adds them
+  /// right before they go.
+  required final Set<String> byChance,
 }) {
   /// The mark of [state] as it is now.
   factory LogMark.of(GameState state, List<String> notes) => LogMark._(
@@ -28,6 +32,7 @@ class const LogMark._({
     prompt: state.pendingPrompt,
     rngState: state.rngState,
     notes: notes,
+    byChance: {},
   );
 
   /// The board that [seat] had.
@@ -74,7 +79,8 @@ class const GameLogEntry({
   final PlayerSeat? hiddenFor,
 
   /// The IDs of the cards that [actor] showed to both players, or that went
-  /// from a deck to the trash, where both players see them. Not which copies
+  /// from a deck to the trash, or from a hand by chance, where both players see
+  /// them. Not which copies
   /// they are, because those can go back to where nobody may follow them.
   final List<String> revealedCardIds = const [],
 }) {

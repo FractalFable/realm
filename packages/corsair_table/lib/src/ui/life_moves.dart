@@ -33,7 +33,7 @@ class LifeMoves {
       } else if (isTold || entry.kind == 'life') {
         events.add(true);
       }
-      if (entry.type == 'cardsWent') {
+      if (entry.type == 'cardsWent' || entry.type == 'cardsWentAtRandom') {
         (entry.kind == 'life' ? open : elsewhere).addAll(
           entry.targetInstanceIds,
         );
