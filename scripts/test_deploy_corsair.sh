@@ -189,13 +189,13 @@ sleep 2 # It deletes old backups just after the first new one.
 # with new versions. Here, Git says that there is none, so only new cards go live.
 if [[ "${1:-}" != --release ]]; then
   mkdir "$kept/tools"
-  printf '#!/bin/sh\n[ "$1" != log ] || echo test\n' > "$kept/tools/git"
+  printf '#!/bin/sh\n[ "$1" != log ] || echo "%s test"\n' "$(docker compose exec -T caddy cat /windows_app_newest)" > "$kept/tools/git"
   chmod +x "$kept/tools/git"
   update() { PATH="$kept/tools:$PATH" ./auto_update.sh "$@"; }
   stage() { cp "$1" branding/cards.json.new && touch -d '2 minutes ago' branding/cards.json.new; }
   # A match, a room, and somebody in the queue, that were all left open.
   query "UPDATE matches SET status = 'active'; UPDATE rooms SET status = 'waiting'; UPDATE match_actions SET created_at = now();
-    INSERT INTO matchmaking_queue (account_id, mode, deck_jsonb, mmr) SELECT id, 'casual', '{}', 1000 FROM accounts LIMIT 1
+    INSERT INTO matchmaking_queue (account_id, mode, deck_jsonb, mmr) SELECT p1_account_id, 'casual', p1_deck_jsonb, 1000 FROM matches LIMIT 1
       ON CONFLICT (account_id) DO UPDATE SET matched_match_id = NULL" > /dev/null
   [[ "$(query "SELECT (SELECT count(*) FROM matches) > 0 AND (SELECT count(*) FROM match_actions) > 0")" == t ]] || fail "there is no match to leave open"
   said="$(update status)"

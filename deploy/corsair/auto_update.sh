@@ -99,6 +99,9 @@ needs_somebody() {
   ! (set -f && cd ../.. && git diff --quiet "$from" HEAD -- $one_way)
 }
 
+# What an update would start, for messages.
+what() { if has_new_images; then short; else echo "The same version"; fi; }
+
 # A file that changed just now may still be on its way.
 has_new_cards() { [ -n "$(find "$cards.new" -mmin +1 2> /dev/null)" ]; }
 
@@ -139,7 +142,7 @@ build() {
 
 # --- Going live -----------------------------------------------------------------
 
-start() { docker compose up --detach --no-build --wait --wait-timeout 180 --force-recreate > "$state/up.log" 2>&1 < /dev/null; }
+start() { docker compose up --detach --no-build --wait --wait-timeout 180 "$@" > "$state/up.log" 2>&1 < /dev/null; }
 
 go_live() {
   saved="$(docker compose exec -T backup sh /backup.sh now 2>&1 < /dev/null)" || stop "no backup, so no update: $saved"
@@ -157,7 +160,9 @@ go_live() {
     names="$names $name"
   done
   way_back=yes going_back= with_cards=
+  # With the same images, going back only brings back the cards.
   ! has_new_images || ! needs_somebody || way_back=
+  what="$(what)"
   ! has_new_cards || with_cards=yes
   keep_going
   finish
@@ -165,12 +170,16 @@ go_live() {
 
 # From here on, the next look finishes what was cut off.
 keep_going() {
-  printf "names='%s' way_back=%s going_back=%s with_cards=%s\n" "$names" "$way_back" "$going_back" "$with_cards" > "$state/going.new"
+  printf "names='%s' what='%s' way_back=%s going_back=%s with_cards=%s complete=yes\n" \
+    "$names" "$what" "$way_back" "$going_back" "$with_cards" > "$state/going.new"
+  sync "$state/going.new" # Or a power failure could leave it empty.
   mv "$state/going.new" "$state/going"
 }
 
 # Does what $state/going says, from the beginning or from where it was cut off.
 finish() {
+  # Later tries to go back leave alone what runs.
+  force=
   if [ -z "$going_back" ]; then
     if [ "$with_cards" = yes ]; then
       if [ -e "$cards.new" ]; then
@@ -182,16 +191,18 @@ finish() {
       with_cards=there
       keep_going
     fi
-    if start; then
+    force=--force-recreate
+    if start $force; then
       rm -f "$state/going" "$state/said"
-      say "LIVE: $(short)${with_cards:+, with new cards}."
+      runs="$(live)"
+      say "LIVE: $([ -z "$runs" ] && echo "$what" || short "$runs")${with_cards:+, with new cards}."
       return 0
     fi
     cp "$state/up.log" "$state/failed.log"
     docker compose logs --no-log-prefix --tail 100 corsair_server >> "$state/failed.log" 2>&1 || true
     if [ -z "$way_back" ]; then
       rm -f "$state/going"
-      stop "$(short) does not start, and there is no simple way back, so somebody has to do it by hand (README.md). See $state/failed.log."
+      stop "$what${with_cards:+ with the new cards} does not start, and there is no simple way back, so somebody has to do it by hand (README.md). See $state/failed.log."
     fi
     [ -z "$with_cards" ] || cp -p "$cards" "$cards.refused"
     going_back=yes
@@ -200,15 +211,18 @@ finish() {
 
   [ -z "$with_cards" ] || [ ! -e "$cards.old" ] || cp -p "$cards.old" "$cards"
   for name in $names; do docker tag "${name%:*}:before" "$name"; done
-  start || stop "$(short) does not start, and neither does the version before. That is tried again every minute until \`./auto_update.sh off\`. See $state/failed.log and $state/up.log."
+  start $force || stop "$what${with_cards:+ with the new cards} does not start, and neither does the version before. That is tried again every minute until \`./auto_update.sh off\`. See $state/failed.log and $state/up.log."
   rm -f "$state/going"
-  stop "$(short)${with_cards:+ with the new cards} does not start, so the version from before is back. See $state/failed.log. The next change is tried again."
+  stop "$what${with_cards:+ with the new cards} does not start, so the version from before is back. See $state/failed.log. The next change is tried again."
 }
 
 run() { # $1 is `now` or `quiet`.
   trap '' HUP # An update goes on when the connection of whoever began it ends.
-  if [ -e "$state/going" ]; then
-    . "$state/going"
+  complete=
+  [ ! -e "$state/going" ] || . "$state/going"
+  if [ -z "$complete" ]; then
+    rm -f "$state/going" # Damaged. What it was about still waits, and begins again.
+  else
     [ -n "$going_back" ] || say "The last restart was cut off. It goes on."
     finish
   fi
@@ -220,16 +234,16 @@ run() { # $1 is `now` or `quiet`.
     [ "$1" != now ] || say "Nothing new."
     return 0
   fi
-  # New cards restart with the compose.yaml of this clone, also after a build that failed.
-  if [ "$1" != now ] && { [ -e "$state/partial" ] || has_new_images; } && needs_somebody; then
-    say_once "WAITS FOR YOU: $(short) changes the database or compose.yaml, or nobody knows what runs, so there may be no simple way back. \`./auto_update.sh now\` puts it live."
+  # New cards, too, because they restart with the compose.yaml of this clone.
+  if [ "$1" != now ] && needs_somebody; then
+    say_once "WAITS FOR YOU: $(short), this clone, changes the database or compose.yaml, or nobody knows what runs, so there may be no simple way back. \`./auto_update.sh now\` puts it live."
     return 0
   fi
   look || stop "nobody knows who is using Corsair, so nothing restarts."
   if [ "$1" = now ]; then
     [ "$open" -eq 0 ] || stop "there are $open online matches, rooms, waiting players, or tournaments. Try again after them."
   elif ! is_quiet; then
-    say_once "$(short) waits until nobody is using Corsair."
+    say_once "$(what) waits until nobody is using Corsair."
     return 0
   fi
   go_live "$1"
@@ -265,7 +279,7 @@ status() {
     echo "Built and waiting."
   fi
   [ ! -e "$state/partial" ] || echo "The last build failed or is going on."
-  ! has_new_cards || echo "New cards are waiting."
+  ! has_new_cards || echo "New cards are waiting.$(! needs_somebody || echo " They need \`./auto_update.sh now\`, too, if compose.yaml or the database changed.")"
   if look; then
     echo "Online matches, rooms, waiting players, and tournaments: $open. Open connections: $connected. Last used $idle minutes ago."
     if is_quiet; then echo "An update could go live now."; else echo "An update would wait."; fi

@@ -46,7 +46,7 @@ elif a[:2] == ["compose", "build"]:
 elif "backup" in a:
     s["log"].append("backup"); end(s["backup_fails"])
 elif a[:2] == ["compose", "up"]:
-    s["log"].append("up")
+    s["log"].append("up --force-recreate" if "--force-recreate" in a else "up")
     if s["cut_off"]:
         s["cut_off"] -= 1; path.write_text(json.dumps(s)); os.kill(os.getppid(), 9); sys.exit()
     for name in s["running"]: s["running"][name] = s["tags"][f"corsair-{name}"]
@@ -139,12 +139,12 @@ class AutoUpdate(unittest.TestCase):
         code, said = self.run_it()
         self.assertEqual(code, 0, said)
         self.assertIn("LIVE", said)
-        self.assertEqual(self.fake["log"], ["build", "backup", "up"])
+        self.assertEqual(self.fake["log"], ["build", "backup", "up --force-recreate"])
         self.assertEqual(self.live(), {"new1"})
         self.assertEqual(self.fake["tags"]["corsair-caddy:before"], "old")
         self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), self.git(self.source, "rev-parse", "HEAD"))
         self.assertEqual(self.run_it(), (0, ""))  # And then it is done.
-        self.assertEqual(self.fake["log"], ["build", "backup", "up"])
+        self.assertEqual(self.fake["log"], ["build", "backup", "up --force-recreate"])
 
     def test_nothing_restarts_for_a_change_of_another_app(self):
         self.merge("apps/tavern_server/lib/a.dart")
@@ -246,7 +246,8 @@ class AutoUpdate(unittest.TestCase):
         self.set(build_fails=True)
         self.run_it()
         self.stage_cards("new")
-        self.assertIn("with new cards", self.run_it()[1])
+        runs = self.git(self.clone, "log", "-1", "--abbrev=12", "--format=%h", "HEAD^")
+        self.assertRegex(self.run_it()[1], f"LIVE: {runs}.*with new cards")
         self.assertEqual((self.live(), self.cards.read_text()), ({"old"}, "new"))
         self.set(build_fails=False)
         self.run_it("now")
@@ -279,12 +280,30 @@ class AutoUpdate(unittest.TestCase):
         self.assertIn("LIVE", self.run_it()[1])
         self.assertEqual((self.live(), self.cards.read_text()), ({"new1"}, "new"))
 
+    def test_begins_again_if_a_power_failure_damaged_what_was_going_on(self):
+        self.merge("apps/corsair/lib/a.dart")
+        self.set(cut_off=1)
+        self.run_it()
+        (self.server / ".auto_update/going").write_text("")
+        self.assertIn("LIVE", self.run_it()[1])
+        self.assertEqual(self.live(), {"new1"})
+
+    def test_new_cards_wait_after_going_back_by_hand_from_a_changed_database(self):
+        self.merge("apps/corsair_server/migrations/0099_a.sql")
+        self.run_it()
+        self.set(tags={f"corsair-{name}": "old" for name in SERVICES})
+        self.stage_cards("new")
+        self.run_it()
+        self.assertEqual((self.fake["log"], self.cards.read_text()), (["build"], "old"))
+
     def test_going_back_goes_on_if_it_was_cut_off(self):
         self.merge("apps/corsair/lib/a.dart")
         self.stage_cards("new")
         self.set(bad_images=["new1", "old"])
         self.assertIn("neither does the version before", self.run_it()[1])
         self.assertEqual(self.run_it(), (1, ""))  # Not said again every minute.
+        # What does run, for example in a match, stays.
+        self.assertEqual(self.fake["log"][-3:], ["up --force-recreate", "up --force-recreate", "up"])
         self.set(bad_images=["new1"])
         self.stage_cards("newer")
         self.assertIn("the version from before is back", self.run_it()[1])
