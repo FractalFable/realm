@@ -124,6 +124,20 @@ Widget? giveButton(
   );
 }
 
+/// Ends the turn, and is off while that is not possible.
+Widget endTurnButton(
+  BuildContext context,
+  TableActive active,
+  CardCatalog catalog,
+) => NamedButton(
+  name: 'corsair_end_turn',
+  kind: RealmButton.new,
+  onPressed: active.isViewerMainPhase
+      ? () => unawaited(context.read<TableCubit>().endTurn())
+      : null,
+  label: endLabelOf(active, catalog),
+);
+
 /// The buttons that are there all the time: giving Energy to a card, or
 /// skipping the steps of the bot, and the end of the turn.
 class const TurnButtons({
@@ -139,7 +153,6 @@ class const TurnButtons({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final cubit = context.read<TableCubit>();
     final attach = active.opponentActing
         ? skipButton(context)
         : giveButton(context, active, catalog);
@@ -153,14 +166,7 @@ class const TurnButtons({
               child: active.opponentActing ? attach : pool,
             ),
           );
-    final endTurn = NamedButton(
-      name: 'corsair_end_turn',
-      kind: RealmButton.new,
-      onPressed: active.isViewerMainPhase
-          ? () => unawaited(cubit.endTurn())
-          : null,
-      label: endLabelOf(active, catalog),
-    );
+    final endTurn = endTurnButton(context, active, catalog);
     return stacked
         ? Column(
             crossAxisAlignment: .stretch,

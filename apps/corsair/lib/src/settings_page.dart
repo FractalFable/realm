@@ -109,6 +109,11 @@ class const _SettingsPage({
         ),
       if (looks != null)
         _Section(
+          title: 'Layout of the table',
+          children: [TableLayoutOptions(looks: looks)],
+        ),
+      if (looks != null)
+        _Section(
           title: 'Confirm before it counts',
           children: [TapChoiceOptions(looks: looks, catalog: catalog)],
         ),

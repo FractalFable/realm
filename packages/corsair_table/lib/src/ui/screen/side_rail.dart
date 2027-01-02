@@ -13,6 +13,7 @@ import '../card_preview.dart';
 import '../card_sort.dart';
 import '../table_treasures.dart';
 import 'hand_cards.dart';
+import 'hand_sort_button.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
@@ -120,41 +121,10 @@ class const SideRail({
     final seated = isSeated(active);
     final theirs = treasures[active.topSeat] ?? const <Treasure>[];
     final listsTheirs = TreasureList.fits(theirs, treasureRows);
-    const icon = Icon(RealmIcons.arrowsDownUp);
-    final sorts = [
-      for (final sort in CardSort.values)
-        RealmOption(
-          key: ValueKey('corsair_hand_sort_${sort.name}'),
-          identifier: 'corsair_hand_sort_${sort.name}',
-          value: sort,
-          child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
-        ),
-    ];
-    final sort = Semantics(
-      identifier: 'corsair_hand_sort',
-      child: handSort == .none
-          ? RealmMenuButton<CardSort>(
-              key: const ValueKey('corsair_hand_sort'),
-              tooltip: 'Sort hand',
-              icon: icon,
-              selected: handSort,
-              onSelected: onSortHand,
-              options: sorts,
-            )
-          // It stays on, so it says how the hand is sorted.
-          : RealmMenuButton<CardSort>.text(
-              key: const ValueKey('corsair_hand_sort'),
-              icon: icon,
-              selected: handSort,
-              onSelected: onSortHand,
-              options: sorts,
-              child: Text(
-                handSort.labelIn(catalog.words, unsorted: ''),
-                semanticsLabel:
-                    'Hand sorted by '
-                    '${handSort.labelIn(catalog.words, unsorted: '')}',
-              ),
-            ),
+    final sort = HandSortButton(
+      sort: handSort,
+      words: catalog.words,
+      onSort: onSortHand,
     );
     return ColoredBox(
       color: context.colors.ground,
@@ -233,7 +203,7 @@ class const SideRail({
                     ),
                     child: SingleChildScrollView(
                       reverse: true,
-                      child: _RailActions(
+                      child: RailActions(
                         active: active,
                         catalog: catalog,
                         status: status,
@@ -279,7 +249,7 @@ class const SideRail({
 }
 
 /// What goes on and what can be done, in the column beside the table.
-class const _RailActions({
+class const RailActions({
   required final TableActive active,
   required final CardCatalog catalog,
   required final TableStatus status,
@@ -288,6 +258,7 @@ class const _RailActions({
   required final bool hasCardButtons,
   required final bool isTall,
   final int Function()? nowMs,
+  super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

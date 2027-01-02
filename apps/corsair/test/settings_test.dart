@@ -281,6 +281,24 @@ void main() {
     });
   });
 
+  testWidgets('the layout of the table is chosen here and kept', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'settings_button');
+    TableLayout kept() {
+      final looks = PlayerLooks(storage);
+      addTearDown(looks.dispose);
+      return looks.look.layout;
+    }
+
+    expect(kept(), TableLayout.wide);
+    await tap(tester, 'table_layout_playmats');
+    expect(kept(), TableLayout.playmats);
+    await tap(tester, 'table_layout_wide');
+    expect(kept(), TableLayout.wide);
+  });
+
   for (final isInMatch in [false, true]) {
     final place = isInMatch ? 'during a match' : 'at home';
     testWidgets('the open settings show new colors at once, $place', (

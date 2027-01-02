@@ -19,9 +19,11 @@ import '../card_sort.dart';
 import '../card_tile.dart';
 import '../deck_dialog.dart';
 import '../energy_gauge.dart';
+import '../energy_row.dart';
 import '../game_table_screen.dart';
 import '../life_area.dart';
 import '../pile_places.dart';
+import '../playmat_plan.dart';
 import '../table_dialogs.dart';
 import '../table_effects.dart';
 import '../table_zones.dart';
@@ -33,6 +35,10 @@ import 'table_edges.dart';
 class const BoardGround({
   required final bool isBottom,
   required final bool hasTurn,
+
+  /// Whether it is a mat of its own with a line around it, and not half of the
+  /// page.
+  final bool isFramed = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -47,7 +53,7 @@ class const BoardGround({
         ? Color.lerp(colors.ground, colors.brandSoft, 0.5)!
         : colors.sunken;
     final veil = look.veil + (hasTurn ? 0 : 0.16);
-    return OnMat(
+    final zone = OnMat(
       design: look.isOneMat ? null : mat,
       child: AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
@@ -55,10 +61,19 @@ class const BoardGround({
             : const Duration(milliseconds: 250),
         decoration: BoxDecoration(
           color: mat == null ? ground : ground.withValues(alpha: veil),
-          border: Border.symmetric(horizontal: BorderSide(color: colors.line)),
+          borderRadius: isFramed ? PlaymatPlan.corners : null,
+          border: isFramed
+              ? Border.all(
+                  color: hasTurn ? colors.brand : colors.lineStrong,
+                  width: 2,
+                )
+              : Border.symmetric(horizontal: BorderSide(color: colors.line)),
         ),
       ),
     );
+    return isFramed
+        ? ClipRRect(borderRadius: PlaymatPlan.corners, child: zone)
+        : zone;
   }
 }
 
@@ -74,6 +89,7 @@ class BoardZoneSection extends StatelessWidget {
     required this.answersOn,
     required this.isBottom,
     required this.edge,
+    required this.pool,
     required this.pendingMultiTargets,
     required this.unconfirmed,
     required this.isMakingRoom,
@@ -114,6 +130,9 @@ class BoardZoneSection extends StatelessWidget {
   /// How much room the cards leave on each side. If there is any, they also
   /// leave a line between the boards.
   final double edge;
+
+  /// Where the player takes Energy from, if that is on their playmat.
+  final Widget? pool;
   final List<String> pendingMultiTargets;
 
   /// The one card that is chosen, but not confirmed.
@@ -162,7 +181,8 @@ class BoardZoneSection extends StatelessWidget {
     // What the cards of this side lie on.
     final mat = look.isOneMat ? look.mine.mat : look.side(isMine: isBottom).mat;
 
-    final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight) = metrics;
+    final TableMetrics(:stacked, :gap, :sideWidth, :cardHeight, :plan) =
+        metrics;
     final seat = board.seat;
     final seen = pilesSeen(context, board);
     final life = EffectAnchor(
@@ -172,7 +192,7 @@ class BoardZoneSection extends StatelessWidget {
         catalog: catalog,
         isMine: isBottom,
         width: sideWidth,
-        height: cardHeight,
+        height: plan?.life.height ?? cardHeight,
         onInspect: (def) => unawaited(
           showCardInspectorDialog(context, definition: def, words: words),
         ),
@@ -189,8 +209,8 @@ class BoardZoneSection extends StatelessWidget {
         label: words.trash,
         words: words,
         count: seen.trash.length,
-        width: sideWidth,
-        height: pileHeight,
+        width: plan?.trash.width ?? sideWidth,
+        height: plan?.trash.height ?? pileHeight,
         top: topOfTrash,
         onPressed: () => unawaited(
           showTrashViewerDialog(
@@ -218,7 +238,7 @@ class BoardZoneSection extends StatelessWidget {
             words: words,
             isMine: isBottom,
             count: seen.deck,
-            width: sideWidth,
+            width: plan?.deck.width ?? sideWidth,
             height: pileHeight,
             onPressed: onOpenDeck,
           ),
@@ -304,6 +324,22 @@ class BoardZoneSection extends StatelessWidget {
           ),
         ),
     ];
+    if (plan != null) {
+      return _LandingMark(
+        name: '${seat.name}_board',
+        isShown: played != null && landing == null && drag.isOverTable,
+        isOver: true,
+        child: _onMat(
+          plan,
+          life: life,
+          leader: leaderAndStage.first,
+          stage: leaderAndStage.last,
+          deck: piles.first,
+          trash: piles.last,
+          characters: characters,
+        ),
+      );
+    }
     // The Characters of both players face each other across the middle.
     final rows = stacked
         ? [
@@ -372,6 +408,47 @@ class BoardZoneSection extends StatelessWidget {
       isShown: played != null && landing == null && drag.isOverTable,
       isOver: true,
       child: zone,
+    );
+  }
+
+  /// Everything in its place on a playmat.
+  Widget _onMat(
+    PlaymatPlan plan, {
+    required Widget life,
+    required Widget leader,
+    required Widget stage,
+    required Widget deck,
+    required Widget trash,
+    required List<Widget> characters,
+  }) {
+    Widget at(Rect place, Widget child) => Positioned.fromRect(
+      rect: isBottom ? place : plan.turned(place),
+      child: Center(child: child),
+    );
+    final label = catalog.words.energy;
+    return Stack(
+      // A glow goes beyond its card.
+      clipBehavior: .none,
+      children: [
+        at(plan.life, life),
+        at(
+          plan.energyDeck,
+          EnergyDeckPile(count: board.energyDeck, label: label),
+        ),
+        at(
+          plan.energy,
+          EffectAnchor(
+            place: .energy(board.seat),
+            child: pool ?? EnergyRow(board: board, label: label),
+          ),
+        ),
+        at(plan.trash, trash),
+        at(plan.deck, deck),
+        at(plan.stage, stage),
+        at(plan.leader, leader),
+        for (final (i, character) in characters.indexed)
+          at(plan.spot(i), character),
+      ],
     );
   }
 

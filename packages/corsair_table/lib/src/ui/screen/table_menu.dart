@@ -23,7 +23,9 @@ import 'table_status.dart';
 class const TableIcons({
   required final TableActive active,
   required final CardCatalog catalog,
-  required final VoidCallback onToggleActionLog,
+
+  /// Opens the log. `null` where it is always open.
+  required final VoidCallback? onToggleActionLog,
   required final CardSort handSort,
 
   /// Whether there may be a keyboard.
@@ -74,15 +76,16 @@ class const TableIcons({
               ? null
               : (emote) => unawaited(cubit.sendEmote(emote)),
         ),
-      Semantics(
-        identifier: 'corsair_combat_log',
-        child: RealmIconButton(
-          key: const ValueKey('corsair_combat_log'),
-          tooltip: 'Action Log',
-          icon: const Icon(RealmIcons.receipt),
-          onPressed: onToggleActionLog,
+      if (onToggleActionLog case final onToggle?)
+        Semantics(
+          identifier: 'corsair_combat_log',
+          child: RealmIconButton(
+            key: const ValueKey('corsair_combat_log'),
+            tooltip: 'Action Log',
+            icon: const Icon(RealmIcons.receipt),
+            onPressed: onToggle,
+          ),
         ),
-      ),
       if (onWatchView case final onPressed?)
         WatchViewButton(isOn: false, onPressed: onPressed),
       if (onToggleCoach case final onToggle? when hasCoachButton)

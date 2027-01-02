@@ -30,18 +30,21 @@ import 'coach.dart';
 import 'deck_dialog.dart';
 import 'energy_gauge.dart';
 import 'energy_pool.dart';
+import 'energy_row.dart';
 import 'floating_window.dart';
 import 'hand_fan.dart';
 import 'log_text.dart';
 import 'match_end_dialog.dart';
 import 'open_hand.dart';
 import 'pile_places.dart';
+import 'playmat_plan.dart';
 import 'reactions.dart';
 import 'replay_flags.dart';
 import 'screen/board_zones.dart';
 import 'screen/hand_cards.dart';
 import 'screen/match_questions.dart';
 import 'screen/player_strip.dart';
+import 'screen/playmat_columns.dart';
 import 'screen/question_cards.dart';
 import 'screen/replay_dock.dart';
 import 'screen/side_rail.dart';
@@ -439,10 +442,35 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   /// not in a column. Who only watches, or steps through a replay, has more to
   /// read than to do.
   @override
-  bool _hasEdges(Size page) =>
+  bool _hasEdges(Size page) => _isForPlayer(page) && _planOf(page) == null;
+
+  /// Whether the page is one for somebody who plays, and not for reading.
+  bool _isForPlayer(Size page) =>
       TableMetrics.hasRoomyRail(page) &&
       isSeated(widget.active) &&
-      TableEdges.fits(MediaQuery.textScalerOf(context).scale(10) / 10);
+      TableEdges.fits(_textScale);
+
+  double get _textScale => MediaQuery.textScalerOf(context).scale(10) / 10;
+
+  /// Where everything is if the player wants two playmats and the page has room
+  /// for them, below the line of the coach too, or else `null`.
+  @override
+  PlaymatPlan? _planOf(Size page) =>
+      LookScope.of(context).layout == .playmats && _isForPlayer(page)
+      ? PlaymatPlan.fit(
+          page,
+          textScale: _textScale,
+          places: TableMetrics.placesFor(
+            allowed: widget.catalog.rules.maxCharacters,
+          ),
+          above: _isCoached ? _coachLineHeight(page) + 4 : 0,
+        )
+      : null;
+
+  /// How high the line of the coach or the teacher is above the table.
+  double _coachLineHeight(Size page) => _isLesson
+      ? TeacherLine.heightFor(_textScale, isLow: page.height < 500)
+      : CoachLine.heightFor(_textScale);
 
   static const _reviewWidth = 320.0;
 
@@ -451,6 +479,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
   double _widthBesidesTable(Size page) {
     if (!TableMetrics.hasRail(page)) return 0;
     if (_onlyCards) return _WatchEdge.columnWidth;
+    if (_planOf(page) case final plan?) return plan.right;
     // Nothing else may be here that opens and closes during a match: the cards
     // would change their size and place each time.
     final hasColumn = _hasRoomBeside(page) && _review(isCompact: false) != null;
@@ -509,7 +538,6 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     final hasRail = TableMetrics.hasRail(page);
     final isRoomy = TableMetrics.hasRoomyRail(page);
     final hasRoomBeside = _hasRoomBeside(page);
-    final floatsLog = _actionLogFloats && hasRoomBeside;
     final review = hasRoomBeside ? _review(isCompact: false) : null;
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final onOpenTreasures = widget.treasures.values.every((own) => own.isEmpty)
@@ -526,10 +554,14 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     // Whoever plays needs no column: what they do is on the cards, and the rest
     // is beside them.
     final hasEdges = _hasEdges(page);
+    // With two playmats, the log is always open beside them.
+    final plan = _planOf(page);
+    final hasMats = plan != null;
+    final floatsLog = _actionLogFloats && hasRoomBeside && !hasMats;
     final icons = TableIcons(
       active: active,
       catalog: catalog,
-      onToggleActionLog: () => unawaited(_toggleActionLog()),
+      onToggleActionLog: hasMats ? null : () => unawaited(_toggleActionLog()),
       handSort: _handSort,
       onSortHand: hasRail ? null : _sortHand,
       onOpenSettings: widget.onOpenSettings,
@@ -537,21 +569,20 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       // Where there is room beside the table, they are in sight.
       onOpenTreasures: isRoomy ? null : onOpenTreasures,
       hasShortcuts: hasRail,
-      hasMarkButton: hasEdges || hasRail && SideRail.hasRoomToMark(page.width),
+      hasMarkButton:
+          hasEdges || hasMats || hasRail && SideRail.hasRoomToMark(page.width),
       onToggleCoach: _toggleCoach,
       isCoached: _isCoached,
       isLesson: _isLesson,
-      hasCoachButton: hasEdges,
+      hasCoachButton: hasEdges || hasMats,
       // A replay has it beside its other controls.
       onWatchView: active.mode == .replay || isSeated(active)
           ? null
           : _toggleWatchView,
     );
-    final lineHeight = !_isLesson
-        ? CoachLine.heightFor(textScale)
-        : hasEdges
+    final lineHeight = _isLesson && hasEdges
         ? TeacherLine.heightBetweenBoards
-        : TeacherLine.heightFor(textScale, isLow: page.height < 500);
+        : _coachLineHeight(page);
     final coachLine = !_isCoached
         ? null
         : _isLesson
@@ -580,17 +611,26 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                 coachHeight,
           );
     final edge = hasEdges ? TableEdges.widthFor(page.width) : 0.0;
-    final besides = 2 * edge;
-    final metrics = TableMetrics.fit(
-      hasEdges
-          ? Size(room.width - besides, room.height - TableEdges.bandHeight)
-          : room,
-      textScale: textScale,
-      isPhone: !hasRail,
-      places: TableMetrics.placesFor(allowed: catalog.rules.maxCharacters),
-      hands: _onlyCards && active.bottomBoard.visibleHand == null ? 0 : 1,
-      minCardWidth: _onlyCards ? _WatchEdge.minCardWidth : null,
-    );
+    // What is not for the cards in play, before and behind them.
+    final before = plan?.left ?? edge;
+    final besides = before + edge;
+    final metrics = plan != null
+        ? TableMetrics.onMats(plan)
+        : TableMetrics.fit(
+            hasEdges
+                ? Size(
+                    room.width - besides,
+                    room.height - TableEdges.bandHeight,
+                  )
+                : room,
+            textScale: textScale,
+            isPhone: !hasRail,
+            places: TableMetrics.placesFor(
+              allowed: catalog.rules.maxCharacters,
+            ),
+            hands: _onlyCards && active.bottomBoard.visibleHand == null ? 0 : 1,
+            minCardWidth: _onlyCards ? _WatchEdge.minCardWidth : null,
+          );
     // Small cards only have room for a word that says what can be used. Without
     // the column beside the table, nothing would say what a question is about.
     final cardButtons = isRoomy
@@ -636,7 +676,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       isNews: isNews,
       isGiving: _givingTo != null,
       onPutBack: _held > 0 ? _putEnergyBack : null,
-      onTakeAll: _onTakeAll,
+      // Beside two mats, that button is always there.
+      onTakeAll: hasMats ? null : _onTakeAll,
       isOnPanel: panel != null,
       isOnCard: answersOn.isNotEmpty,
       isPhone: !hasRail,
@@ -650,6 +691,21 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       hasTray: !isRoomy,
       edge: edge,
       review: hasRoomBeside ? null : _review(isCompact: true),
+      pool: plan == null ? null : _energyPool(page),
+      beside: plan == null
+          ? null
+          : (hand) => PlaymatHandColumn(
+              active: active,
+              catalog: catalog,
+              hand: hand,
+              handSort: _handSort,
+              onSortHand: _sortHand,
+              treasures: widget.treasures,
+              onOpenTreasures: onOpenTreasures,
+              width: plan.left,
+              onBack: widget.onBack,
+              nowMs: widget.nowMs,
+            ),
     );
     final noteHeight = page.height * 0.45;
     final note = switch (_moment) {
@@ -674,7 +730,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       final panelSize = panel == null || !isRoomy
           ? space
           : _panelSize(space, textScale);
-      final panelSide = edge + (space.width - panelSize.width) / 2;
+      final panelSide = (space.width - panelSize.width) / 2;
       return CardPreviewHost(
         isEnabled: _canPreview,
         above: floatsLog,
@@ -717,8 +773,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                     if (isArrowAbove) arrow,
                     if (panel != null)
                       Positioned(
-                        left: panelSide,
-                        right: panelSide,
+                        left: before + panelSide,
+                        right: edge + panelSide,
                         bottom: 0,
                         height: math.min(
                           panelSize.height + (hasEdges ? coachHeight : 0),
@@ -746,7 +802,23 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
               ),
             ),
             if (review != null) SizedBox(width: _reviewWidth, child: review),
-            if (!hasEdges)
+            if (plan != null)
+              SizedBox(
+                width: plan.right,
+                child: PlaymatLogColumn(
+                  active: active,
+                  catalog: catalog,
+                  status: status,
+                  icons: icons,
+                  log: _log(isNarrow: true),
+                  onPlay: _play,
+                  hasPool: _usesPool,
+                  onTakeAll: _onTakeAll,
+                  hasCardButtons: cardButtons != null,
+                  nowMs: widget.nowMs,
+                ),
+              )
+            else if (!hasEdges)
               SizedBox(
                 width: SideRail.widthFor(page.width),
                 child: SideRail(
@@ -921,21 +993,31 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     ),
     builder: (context, handle) => Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: ActionLogSheet(
-        entries: widget.active.projectedState.log,
-        p1Handle: widget.active.p1Handle,
-        p2Handle: widget.active.p2Handle,
-        viewerSeat: widget.active.ownSeat,
-        words: widget.catalog.words,
-        cards: LogCards(
-          catalog: widget.catalog,
-          match: widget.active.projectedState,
-        ),
-        storage: widget.storage,
+      child: _log(
         titleBuilder: handle,
         onClose: () => setState(() => _actionLogFloats = false),
       ),
     ),
+  );
+
+  Widget _log({
+    Widget Function(Widget title)? titleBuilder,
+    VoidCallback? onClose,
+    bool isNarrow = false,
+  }) => ActionLogSheet(
+    entries: widget.active.projectedState.log,
+    p1Handle: widget.active.p1Handle,
+    p2Handle: widget.active.p2Handle,
+    viewerSeat: widget.active.ownSeat,
+    words: widget.catalog.words,
+    cards: LogCards(
+      catalog: widget.catalog,
+      match: widget.active.projectedState,
+    ),
+    storage: widget.storage,
+    titleBuilder: titleBuilder,
+    onClose: onClose,
+    isNarrow: isNarrow,
   );
 
   /// [child], with [line] above it if there is one.
@@ -952,7 +1034,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     sort.keep(widget.storage, 'hand');
   }
 
-  /// Both boards and the hand, and nothing else.
+  /// Both boards and the hand, and nothing else. With [beside], the hand goes
+  /// into that column on the left, and [pool] onto the own playmat.
   Widget _buildTable({
     required TableMetrics pageMetrics,
     required bool hasCardButtons,
@@ -961,6 +1044,8 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
     required bool hasTray,
     required double edge,
     required Widget? review,
+    required Widget? pool,
+    required Widget Function(Widget? hand)? beside,
   }) {
     final active = widget.active;
     final catalog = widget.catalog;
@@ -979,6 +1064,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       answersOn: answersOn,
       isBottom: isBottom,
       edge: edge,
+      pool: isBottom ? pool : null,
       pendingMultiTargets: _pendingMultiTargets,
       unconfirmed: _unconfirmed?.id,
       isMakingRoom: _roomFor != null,
@@ -1043,9 +1129,12 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
               onPick: _handleBoardCardTap,
             ),
           );
-    final table = Column(
+    final plan = pageMetrics.plan;
+    final table = Flex(
+      direction: beside == null ? .vertical : .horizontal,
       crossAxisAlignment: .stretch,
       children: [
+        if (beside != null) SizedBox(width: plan?.left, child: beside(hand)),
         Expanded(
           key: const ValueKey('corsair_drop_zone'),
           child: EffectAnchor(
@@ -1117,14 +1206,20 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                                 active.bottomSeat,
                               ])
                                 Expanded(
-                                  child: BoardGround(
-                                    key: ValueKey(
-                                      'corsair_ground_${seat.name}',
+                                  child: Padding(
+                                    padding: EdgeInsets.all(
+                                      plan?.mat.left ?? 0,
                                     ),
-                                    isBottom: seat == active.bottomSeat,
-                                    hasTurn:
-                                        active.projectedState.activePlayer ==
-                                        seat,
+                                    child: BoardGround(
+                                      isFramed: plan != null,
+                                      key: ValueKey(
+                                        'corsair_ground_${seat.name}',
+                                      ),
+                                      isBottom: seat == active.bottomSeat,
+                                      hasTurn:
+                                          active.projectedState.activePlayer ==
+                                          seat,
+                                    ),
                                   ),
                                 ),
                             ],
@@ -1133,12 +1228,16 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
                         // On the ground and below the cards, which keep their
                         // colors.
                         Positioned.fill(
-                          child: PriorityMark(
-                            seat: active.actingSeat,
-                            bottomSeat: active.bottomSeat,
-                            top: top,
-                            boardHeight: height,
-                            edge: edge,
+                          child: ClipPath(
+                            clipper: plan == null ? null : PlaymatClipper(plan),
+                            clipBehavior: plan == null ? .none : .antiAlias,
+                            child: PriorityMark(
+                              seat: active.actingSeat,
+                              bottomSeat: active.bottomSeat,
+                              top: top,
+                              boardHeight: height,
+                              edge: edge,
+                            ),
                           ),
                         ),
                         Column(
@@ -1164,7 +1263,7 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
             ),
           ),
         ),
-        ?hand,
+        if (beside == null) ?hand,
       ],
     );
     // The cards take their own taps, so these are the ones between them. No card
@@ -1177,6 +1276,9 @@ class _ActivePlaymatState extends State<_ActivePlaymat>
       onSecondaryTap: _letGo,
       child: table,
     );
+    if (plan != null) {
+      return ColoredBox(color: context.colors.ground, child: page);
+    }
     if (!hasTray) return page;
     final hasHandCard = active.selectedHandInstanceId != null;
     return Stack(

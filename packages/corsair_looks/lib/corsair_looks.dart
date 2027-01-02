@@ -12,6 +12,7 @@ export 'src/look/power.dart';
 export 'src/options/app_look_options.dart';
 export 'src/options/energy_move_options.dart';
 export 'src/options/look_tile.dart';
+export 'src/options/table_layout_options.dart';
 export 'src/paint/attack_arrow.dart';
 export 'src/paint/band_mesh.dart';
 export 'src/paint/banner_letters.dart';

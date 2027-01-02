@@ -1,0 +1,1 @@
+New: A second layout of the table with two playmats, the Energy as cards, and the log always open. Choose Playmats in Settings, Layout of the table. Large cards stay the default.

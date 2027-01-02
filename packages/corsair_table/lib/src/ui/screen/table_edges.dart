@@ -17,6 +17,7 @@ import '../table_effects.dart';
 import '../table_treasures.dart';
 import '../table_zones.dart';
 import 'hand_cards.dart';
+import 'hand_sort_button.dart';
 import 'match_questions.dart';
 import 'player_strip.dart';
 import 'question_cards.dart';
@@ -466,44 +467,8 @@ class const TableEdges({
     );
   }
 
-  Widget _sortButton() {
-    const icon = Icon(RealmIcons.arrowsDownUp);
-    final options = [
-      for (final sort in CardSort.values)
-        RealmOption(
-          key: ValueKey('corsair_hand_sort_${sort.name}'),
-          identifier: 'corsair_hand_sort_${sort.name}',
-          value: sort,
-          child: Text(sort.labelIn(catalog.words, unsorted: 'As drawn')),
-        ),
-    ];
-    return Semantics(
-      identifier: 'corsair_hand_sort',
-      child: handSort == .none
-          ? RealmMenuButton<CardSort>(
-              key: const ValueKey('corsair_hand_sort'),
-              tooltip: 'Sort hand',
-              icon: icon,
-              selected: handSort,
-              onSelected: onSortHand,
-              options: options,
-            )
-          // It stays on, so it says how the hand is sorted.
-          : RealmMenuButton<CardSort>.text(
-              key: const ValueKey('corsair_hand_sort'),
-              icon: icon,
-              selected: handSort,
-              onSelected: onSortHand,
-              options: options,
-              child: Text(
-                handSort.labelIn(catalog.words, unsorted: ''),
-                semanticsLabel:
-                    'Hand sorted by '
-                    '${handSort.labelIn(catalog.words, unsorted: '')}',
-              ),
-            ),
-    );
-  }
+  Widget _sortButton() =>
+      HandSortButton(sort: handSort, words: catalog.words, onSort: onSortHand);
 
   /// What counts in a battle, on a piece of paper of its own.
   /// With [width], it is as wide with any text.

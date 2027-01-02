@@ -602,6 +602,21 @@ class const LeaderLook({
   int get hashCode => Object.hash(side, arrow, arrowColor);
 }
 
+/// Where everything of a match is on a wide page.
+enum TableLayout(final String label, final String note) {
+  /// Each side is one row as wide as the page, so that the cards are as large as
+  /// they can be.
+  wide('Large cards', 'Each side is one row across the whole screen'),
+
+  /// As on a real table: each side is a mat in the middle, with a place for
+  /// everything. The hand is on the left, and the log on the right.
+  playmats(
+    'Playmats',
+    'Two mats as on a real table, your hand on the left, and the log always '
+        'open on the right',
+  ),
+}
+
 /// How the player gives Energy to a card.
 enum EnergyGiving(final String label) {
   /// From a pool that looks like the sound a drum makes in a manga.
@@ -685,6 +700,9 @@ class const PlayerLook({
   /// How clearly the mats can be seen, up to [maxStrength].
   final int matStrength = 7,
 
+  /// Where everything is on a wide page.
+  final TableLayout layout = .wide,
+
   /// Whether places without a card can be seen.
   final bool showsPlaces = true,
 
@@ -764,6 +782,7 @@ class const PlayerLook({
       final int strength => strength.clamp(0, maxStrength),
       _ => 7,
     },
+    layout: TableLayout.values.asNameMap()[json['layout']] ?? .wide,
     showsPlaces: json['places'] != false,
     showsOthersPictures: json['othersPictures'] != false,
     arrow: .named(json['arrow']),
@@ -844,6 +863,7 @@ class const PlayerLook({
     'theirs': theirs._toJson(),
     'oneMat': isOneMat,
     'matStrength': matStrength,
+    'layout': layout.name,
     'places': showsPlaces,
     'othersPictures': showsOthersPictures,
     'arrow': arrow.name,
@@ -1033,6 +1053,7 @@ class const PlayerLook({
     SideLook? theirs,
     bool? isOneMat,
     int? matStrength,
+    TableLayout? layout,
     bool? showsPlaces,
     bool? showsOthersPictures,
     ArrowStyle? arrow,
@@ -1061,6 +1082,7 @@ class const PlayerLook({
     theirs: theirs ?? this.theirs,
     isOneMat: isOneMat ?? this.isOneMat,
     matStrength: matStrength ?? this.matStrength,
+    layout: layout ?? this.layout,
     showsPlaces: showsPlaces ?? this.showsPlaces,
     showsOthersPictures: showsOthersPictures ?? this.showsOthersPictures,
     arrow: arrow ?? this.arrow,
@@ -1093,6 +1115,7 @@ class const PlayerLook({
       other.theirs == theirs &&
       other.isOneMat == isOneMat &&
       other.matStrength == matStrength &&
+      other.layout == layout &&
       other.showsPlaces == showsPlaces &&
       other.showsOthersPictures == showsOthersPictures &&
       other.arrow == arrow &&
@@ -1123,6 +1146,7 @@ class const PlayerLook({
     theirs,
     isOneMat,
     matStrength,
+    layout,
     showsPlaces,
     showsOthersPictures,
     arrow,

@@ -91,6 +91,9 @@ class const HandRow({
   /// A finger slides to another card.
   required final ValueChanged<String> onSlide,
   required final Widget Function(String id) cardBuilder,
+
+  /// Whether the cards are held like a fan, and do not lie in a line.
+  final bool isFan = false,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -167,7 +170,18 @@ class _HandRowState extends State<HandRow> {
       ).lefts[then.indexOf(id)];
     }
 
+    /// From -1 for the first card to 1 for the last one.
+    double sideOf(String id) {
+      final i = ids.indexOf(id);
+      return i < 0 || ids.length < 2 ? 0 : 2 * i / (ids.length - 1) - 1;
+    }
+
+    // A few cards are hardly turned, and many no more than they can be read.
+    final most = math.min(0.1, (ids.length - 1) * 0.02);
+
     Widget place(String id, double left) {
+      final isUp = id == open || widget.isUp(id);
+      final side = widget.isFan && !isUp ? sideOf(id) : 0.0;
       final isComing = coming.contains(id);
       return AnimatedPositioned(
         key: ValueKey('hand_place_$id'),
@@ -196,8 +210,15 @@ class _HandRowState extends State<HandRow> {
                   curve: Curves.easeOutCubic,
                   left: 0,
                   // Up to the line around the table, and not over a card there.
-                  top: id == open || widget.isUp(id) ? -4 : 6,
-                  child: widget.cardBuilder(id),
+                  top: isUp ? -4 : 6 + 14 * side * side,
+                  child: widget.isFan
+                      ? AnimatedRotation(
+                          turns: side * most / (2 * math.pi),
+                          duration: duration,
+                          curve: Curves.easeOutCubic,
+                          child: widget.cardBuilder(id),
+                        )
+                      : widget.cardBuilder(id),
                 ),
               ],
             ),

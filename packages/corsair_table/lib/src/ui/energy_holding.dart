@@ -43,6 +43,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   TableDrag get _drag;
 
   bool _hasEdges(Size page);
+  PlaymatPlan? _planOf(Size page);
   double _widthBesidesTable(Size page);
 
   EnergyGiving get _giving => LookScope.of(context).energyGiving;
@@ -358,6 +359,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
                 pool: _placeOf(_pool),
                 before: _held + _inPool,
                 besides: _widthBesidesTable(size),
+                isCards: _planOf(size) != null,
               ),
             ),
           ),
@@ -370,6 +372,7 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
   Widget? _energyPool(Size page) {
     if (!_usesPool) return null;
     final board = widget.active.bottomBoard;
+    final plan = _planOf(page);
     Widget pool({required int count, required int total}) => EnergyPool(
       key: const ValueKey('corsair_energy_pool'),
       artKey: _pool,
@@ -379,7 +382,17 @@ mixin _EnergyHolding on State<_ActivePlaymat> {
       total: total,
       label: widget.catalog.words.energy,
       isUpright: _hasEdges(page),
-      size: _hasEdges(page)
+      cards: plan == null
+          ? null
+          : EnergyRow(
+              board: board,
+              active: count,
+              label: widget.catalog.words.energy,
+            ),
+      size: plan != null
+          // The line that shows the focus is around it.
+          ? Size(plan.energy.width - 4, plan.energy.height - 4)
+          : _hasEdges(page)
           ? Size(
               TableEdges.widthFor(page.width) - 16,
               (TableEdges.widthFor(page.width) - 16) *
