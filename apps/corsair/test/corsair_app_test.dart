@@ -907,7 +907,7 @@ void main() {
     );
     addTearDown(api.close);
     final catalog = (await tester.runAsync(
-      () => ServerCards.load(api, MemoryAppStorage()),
+      () => ServerCards.load(api, StoredLongTexts(MemoryAppStorage())),
     ))?.catalog;
     expect(catalog?.byId.keys, buildDefaultCorsairCatalog().byId.keys);
     expect(

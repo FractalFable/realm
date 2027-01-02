@@ -49,11 +49,12 @@ Future<void> main() async {
   );
   final config = _resolveEndpointConfig(installed);
   final storage = openAppStorage('corsair');
+  final texts = openLongTexts('corsair', storage);
   final session = openServerSession(config, storage);
   ApiClient openApi() =>
       ApiClient(config: config, httpClient: session.openHttp());
   final (opening, _, patchNotes) = await (
-    CorsairOpening.load(openApi(), storage),
+    CorsairOpening.load(openApi(), storage, texts),
     loadAppVersion(rootBundle),
     AppPatchNotes.load(rootBundle, storage),
   ).wait;
@@ -71,6 +72,7 @@ Future<void> main() async {
             child: CorsairStart(
               config: config,
               storage: storage,
+              texts: texts,
               session: session,
               opening: opening,
               openApi: openApi,

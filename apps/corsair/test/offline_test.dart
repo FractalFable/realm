@@ -25,7 +25,11 @@ import 'package:web_socket/web_socket.dart';
 
 void main() {
   late MemoryAppStorage storage;
-  setUp(() => storage = MemoryAppStorage());
+  late LongTexts texts;
+  setUp(() {
+    storage = MemoryAppStorage();
+    texts = StoredLongTexts(storage);
+  });
 
   group('what the server said last time', () {
     final own = CardPackManifest(
@@ -88,7 +92,7 @@ void main() {
     );
 
     Future<bool> hasOwn(ApiClient api) async =>
-        (await ServerCards.load(api, storage))!.catalog['OWN-001'] != null;
+        (await ServerCards.load(api, texts))!.catalog['OWN-001'] != null;
 
     test('counts without a connection, also after a refusal', () async {
       expect(await hasOwn(gone), isFalse);
@@ -103,16 +107,16 @@ void main() {
 
     test('does not count when the server wants a sign-in first', () async {
       expect(
-        await ServerCards.load(server((_) async => refusal), storage),
+        await ServerCards.load(server((_) async => refusal), texts),
         isNull,
       );
       await hasOwn(answering(own));
       expect(
-        await ServerCards.load(server((_) async => refusal), storage),
+        await ServerCards.load(server((_) async => refusal), texts),
         isNull,
       );
       expect(await hasOwn(gone), isTrue, reason: 'for a day without it');
-      ServerCards.forget(storage);
+      await (await ServerCards.load(gone, texts))!.forget(texts);
       expect(await hasOwn(gone), isFalse);
     });
 
@@ -147,7 +151,7 @@ void main() {
 
     test('can be another game, with its rules and decks', () async {
       Future<CardCatalog> load(ApiClient api) async =>
-          (await ServerCards.load(api, storage))!.catalog;
+          (await ServerCards.load(api, texts))!.catalog;
       final online = await load(answering(lanternPack()));
       expect(online.rules.id, 'lanterns');
       expect(online.byId, hasLength(6));
@@ -220,7 +224,7 @@ void main() {
                   answer.errorOrNull?.code == .unauthorized ? 401 : 502,
                 );
         });
-        final cards = await ServerCards.load(api, storage);
+        final cards = await ServerCards.load(api, texts);
         isBack = true;
         return cards!;
       }
@@ -242,7 +246,7 @@ void main() {
       await expectLater(still.check(), saying('Try again'));
       final out = await startOffline(() => server((_) async => refusal));
       await expectLater(out.check(), saying('Sign in again'));
-      await (await ServerCards.load(answering(changed), storage))!.check();
+      await (await ServerCards.load(answering(changed), texts))!.check();
 
       // This page is from before a release that changed a built-in card.
       final older = ServerCards(answering(null), buildStarterCatalog());
@@ -257,23 +261,88 @@ void main() {
 
     testWidgets('is enough when the server is slow', (tester) async {
       await tester.runAsync(() => hasOwn(answering(own)));
-      final late = Completer<Response>();
-      CardCatalog? catalog;
+      final late = Completer<void>();
+      final asked = <String>[];
+      final none = answering(null);
+      ServerCards? cards;
       unawaited(
         ServerCards.load(
-          server((_) => late.future),
-          storage,
-        ).then((value) => catalog = value?.catalog),
+          server((request) async {
+            asked.add(request.url.path);
+            await late.future;
+            final answer = request.url.path == getCardPack.path
+                ? (await none.call(
+                    getCardPack,
+                    const EmptyPayload(),
+                  )).valueOrNull!.toJson()
+                : (await none.call(
+                    getCardVersion,
+                    const EmptyPayload(),
+                  )).valueOrNull!.toJson();
+            return Response(jsonEncode(answer), 200);
+          }),
+          texts,
+        ).then((value) => cards = value),
       );
       await tester.pump(const Duration(seconds: 3));
-      expect(catalog, isNull);
+      expect(cards, isNull);
       await tester.pump(const Duration(seconds: 2));
-      expect(catalog?['OWN-001'], isNotNull);
+      expect(cards?.catalog['OWN-001'], isNotNull);
 
       // What it says then counts the next time.
-      late.complete(Response(jsonEncode({'pack': null}), 200));
+      late.complete();
+      bool? isNew;
+      unawaited(cards!.getChanges(texts).then((value) => isNew = value));
       await tester.pump();
+      expect(isNew, isTrue);
+      expect(asked.where((path) => path == getCardPack.path), hasLength(1));
       expect(await tester.runAsync(() => hasOwn(gone)), isFalse);
+    });
+
+    test('is not sent again while the server has the same', () async {
+      final asked = <String>[];
+      ApiClient counting(CardPackManifest? pack) {
+        final behind = answering(pack);
+        return server((request) async {
+          asked.add(request.url.path);
+          return Response(
+            jsonEncode(
+              request.url.path == getCardPack.path
+                  ? (await behind.call(
+                      getCardPack,
+                      const EmptyPayload(),
+                    )).valueOrNull!.toJson()
+                  : (await behind.call(
+                      getCardVersion,
+                      const EmptyPayload(),
+                    )).valueOrNull!.toJson(),
+            ),
+            200,
+          );
+        });
+      }
+
+      int packs() => asked.where((path) => path == getCardPack.path).length;
+      expect(await hasOwn(counting(own)), isTrue);
+      expect(packs(), 1);
+      expect(await hasOwn(counting(own)), isTrue);
+      expect(packs(), 1);
+
+      // Nor do they come back after signing out while newer ones are on their way.
+      final left = (await ServerCards.load(gone, texts))!;
+      final online = ServerCards(counting(null), left.catalog);
+      final coming = online.getChanges(texts);
+      await online.forget(texts);
+      expect(await coming, isFalse);
+      expect(await texts.read('card_pack'), isNull);
+      expect(packs(), 2);
+
+      // A device without room does not get them again and again either.
+      final cards = ServerCards(counting(null), left.catalog);
+      storage.isFull = true;
+      expect(await cards.getChanges(texts), isFalse);
+      expect(await cards.getChanges(texts), isFalse);
+      expect(packs(), 3);
     });
   });
 

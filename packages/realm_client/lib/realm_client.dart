@@ -7,8 +7,11 @@ export 'src/app_storage.dart';
 export 'src/find_downloads.dart'
     if (dart.library.js_interop) 'src/find_downloads_web.dart';
 export 'src/live_connection.dart';
+export 'src/long_texts.dart';
 export 'src/open_app_storage.dart'
     if (dart.library.js_interop) 'src/open_app_storage_web.dart';
+export 'src/open_long_texts.dart'
+    if (dart.library.js_interop) 'src/open_long_texts_web.dart';
 export 'src/open_server_session.dart'
     if (dart.library.js_interop) 'src/open_server_session_web.dart';
 export 'src/pick_files.dart'

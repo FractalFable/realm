@@ -118,6 +118,7 @@ RelicApp createCorsairServerApp({
             SessionAuthenticator.inBackground(auth),
             (_, _, _) => Ok(cardPackResponse),
             limiter: reads(),
+            keepsAnswer: true,
           )
           ..handleAs(
             getCardVersion,
@@ -131,6 +132,7 @@ RelicApp createCorsairServerApp({
             _ofAnyone(getCardPack),
             (_, _) => Ok(cardPackResponse),
             limiter: reads(),
+            keepsAnswer: true,
           )
           ..handle(
             _ofAnyone(getCardVersion),

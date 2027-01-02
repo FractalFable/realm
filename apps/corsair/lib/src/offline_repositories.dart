@@ -372,6 +372,16 @@ final class ServerCards {
     this.botVersion,
   });
 
+  /// Throws if a card has the ID of a built-in one, which a new version of the
+  /// app can have added.
+  factory ServerCards._of(ApiClient api, CardPackResponse response) =>
+      ServerCards(
+        api,
+        buildDefaultCorsairCatalog(customPack: response.pack),
+        isOnlyForPlayers: response.pack != null,
+        botVersion: response.botVersion,
+      );
+
   /// Without an answer, those that the server had last time still count: decks
   /// and a match on this device can have them. Load them before the app starts:
   /// a table that is open cannot change cards.
@@ -381,47 +391,87 @@ final class ServerCards {
   ///
   /// Throws if this version of the app cannot read them, and has none from last
   /// time.
-  static Future<ServerCards?> load(ApiClient api, AppStorage storage) async {
-    var isRefused = false;
-    var isUnreadable = false;
-    final cards = await _loadKept(
-      // It can be several megabytes, also on a slow line.
-      api.call(getCardPack, const EmptyPayload(), timeout: _packTimeout).then((
-        answer,
-      ) {
-        final error = answer.errorOrNull;
-        isRefused = error?.code == .unauthorized;
-        isUnreadable = error?.message == ApiClient.unreadable;
-        return answer;
-      }),
-      storage,
-      name: _name,
-      encode: (response) => response.toJson(),
-      // It throws if a card has the ID of a built-in one, which a new version
-      // of the app can have added, or if this version does not know the rules.
-      use: (json) {
-        if (json == null && isUnreadable) {
+  static Future<ServerCards?> load(ApiClient api, LongTexts texts) async {
+    // At once, because it takes a moment to read those from last time.
+    final version = api.call(getCardVersion, const EmptyPayload());
+    final kept = await _readKept(api, texts);
+    if (kept == null) {
+      // The app rather opens than waits for minutes for a server that does not
+      // even answer this.
+      final error = (await version).errorOrNull;
+      final answer = error == null || error.message == ApiClient.unreadable
+          ? await _ask(api)
+          : Err<CardPackResponse, ApiError>(error);
+      switch (answer) {
+        case Ok(:final value):
+          final cards = ServerCards._of(api, value);
+          unawaited(_keep(texts, value));
+          return cards;
+        case Err(:final error) when error.code == .unauthorized:
+          return null;
+        case Err(:final error) when error.message == ApiClient.unreadable:
           throw const FormatException(ApiClient.unreadable);
-        }
-        final response = json == null ? null : CardPackResponse.fromJson(json);
-        final pack = response?.pack;
-        return ServerCards(
-          api,
-          buildDefaultCorsairCatalog(customPack: pack),
-          isOnlyForPlayers: pack != null,
-          isKnown: json != null,
-          botVersion: response?.botVersion,
-        );
-      },
-    );
+        case Err():
+          return ServerCards(api, buildDefaultCorsairCatalog(), isKnown: false);
+      }
+    }
+    var isRefused = false;
+    // Also when they come too late for this start.
+    final next = version.then((answer) {
+      isRefused = answer.errorOrNull?.code == .unauthorized;
+      return switch (answer.valueOrNull) {
+        final version? => kept._getNew(texts, version),
+        null => null,
+      };
+    });
+    final (cards, _) =
+        await next.timeout(_patience, onTimeout: () => null) ?? (kept, true);
     return isRefused ? null : cards;
   }
 
-  /// Takes the cards of the server off this device.
-  static void forget(AppStorage storage) => storage.remove(_name);
+  /// Those from last time, or `null` if there are none that this version of the
+  /// app can read.
+  static Future<ServerCards?> _readKept(ApiClient api, LongTexts texts) async {
+    final text = await texts.read(_name);
+    if (text == null) {
+      return null;
+    }
+    try {
+      final json = jsonDecode(text) as Map<String, Object?>;
+      return ServerCards._of(api, CardPackResponse.fromJson(json));
+      // Damaged, or from another version, whatever is wrong with it.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// With a big bot, they can be a hundred megabytes, also on a slow line.
+  static Future<ApiResult<CardPackResponse>> _ask(ApiClient api) => api.call(
+    getCardPack,
+    const EmptyPayload(),
+    timeout: const Duration(minutes: 10),
+  );
+
+  /// Returns whether the device had room for it.
+  static Future<bool> _keep(LongTexts texts, CardPackResponse response) async {
+    final isKept = await texts.write(_name, jsonEncode(response.toJson()));
+    if (!isKept) {
+      await texts.remove(_name); // Better none than an old one.
+    }
+    return isKept;
+  }
+
+  /// Takes the cards of the server off this device. Newer ones that are still on
+  /// their way do not stay either.
+  Future<void> forget(LongTexts texts) {
+    _isForgotten = true;
+    return texts.remove(_name);
+  }
+
+  bool _isForgotten = false;
 
   static const _name = 'card_pack';
-  static const _packTimeout = Duration(minutes: 2);
 
   final ApiClient _api;
 
@@ -440,45 +490,59 @@ final class ServerCards {
 
   bool _isChecked = false;
 
-  /// The answer that [getChanges] has looked at last.
-  (String, String?)? _seen;
+  /// What the server had when [_getNew] was last asked, and what came of it.
+  ((String, String?), Future<(ServerCards, bool)?>)? _last;
 
   /// Whether the server has other cards or another bot than these, which are
-  /// then in [storage] for the next start. `false` if it does not say.
-  Future<bool> getChanges(AppStorage storage) async {
+  /// then in [texts] for the next start. `false` if it does not say.
+  Future<bool> getChanges(LongTexts texts) async {
     final version = (await _api.call(
       getCardVersion,
       const EmptyPayload(),
     )).valueOrNull;
     if (version == null) return false;
+    final (_, isKept) = await _getNew(texts, version) ?? (this, false);
+    return isKept;
+  }
+
+  /// The cards of the server if [version] is not that of these, and whether
+  /// [texts] had room for them. `null` if they do not come, or if this version
+  /// of the app cannot read them. It gets them only once.
+  Future<(ServerCards, bool)?> _getNew(
+    LongTexts texts,
+    CardVersionResponse version,
+  ) {
     final now = (version.catalogFingerprint, version.botVersion);
-    if (now == _seen || now == (catalog.fingerprint, botVersion)) return false;
-    final answer = await _api.call(
-      getCardPack,
-      const EmptyPayload(),
-      timeout: _packTimeout,
-    );
+    if (now == (catalog.fingerprint, botVersion)) return Future.value();
+    if (_last case (final last, final cards) when last == now) return cards;
+    final cards = _fetchNew(texts);
+    _last = (now, cards);
+    return cards;
+  }
+
+  Future<(ServerCards, bool)?> _fetchNew(LongTexts texts) async {
+    final answer = await _ask(_api);
     final response = answer.valueOrNull;
     if (response == null) {
-      if (answer.errorOrNull?.message == ApiClient.unreadable) _seen = now;
-      return false;
+      if (answer.errorOrNull?.message != ApiClient.unreadable) {
+        _last = null; // The next time it may come.
+      }
+      return null;
     }
-    final CardCatalog next;
+    final ServerCards next;
     try {
-      next = buildDefaultCorsairCatalog(customPack: response.pack);
+      next = ServerCards._of(_api, response);
       // Only a newer version can read them, whatever is wrong.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
-      _seen = now;
-      return false;
+      return null;
     }
-    if (next.fingerprint == catalog.fingerprint &&
-        response.botVersion == botVersion) {
-      // A server of another version can count the same cards differently.
-      _seen = now;
-      return false;
-    }
-    return storage.write(_name, jsonEncode(response.toJson()));
+    // A server of another version can count the same cards differently.
+    return _isForgotten ||
+            next.catalog.fingerprint == catalog.fingerprint &&
+                next.botVersion == botVersion
+        ? null
+        : (next, await _keep(texts, response));
   }
 
   /// Throws unless the server plays with the same cards as [catalog]. Both the

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:realm_protocol/realm_protocol.dart';
 import 'package:relic/relic.dart' hide Result;
@@ -26,14 +27,20 @@ extension EndpointHandler on RelicApp {
   /// Decodes the request (400 if it is invalid, 413 above [maxBodyBytes]),
   /// applies [limiter] (429), and encodes the result or its [ApiError]. An
   /// unexpected exception becomes a 500 that says nothing about the cause.
+  ///
+  /// With [keepsAnswer], it encodes a result only once as long as [run] gives
+  /// the same object. That is for a big answer that hardly changes.
   void handle<Req, Res>(
     Endpoint<Req, Res> endpoint,
     FutureOr<ApiResult<Res>> Function(Request request, Req body) run, {
     RateLimiter? limiter,
     int maxBodyBytes = 64 * 1024,
+    bool keepsAnswer = false,
   }) {
     _requirePublic(endpoint);
-    _serve<Req, Res>(endpoint, limiter, (request) async {
+    _serve<Req, Res>(endpoint, limiter, keepsAnswer: keepsAnswer, (
+      request,
+    ) async {
       final body = await _decode(endpoint, request, maxBodyBytes);
       return (await run(request, body)).map(Reply.new);
     });
@@ -70,22 +77,29 @@ extension EndpointHandler on RelicApp {
     run, {
     RateLimiter? limiter,
     int maxBodyBytes = 64 * 1024,
+    bool keepsAnswer = false,
   }) {
     if (!endpoint.requiresAuth) {
       throw UnsupportedError('${endpoint.path} is public, so use handle.');
     }
-    _serve<Req, Res>(endpoint, limiter, isPrivate: true, (request) async {
-      if (endpoint.method != .get && !isSameOrigin(request)) {
-        return Err(_otherSite);
-      }
-      switch (await authenticator.authenticate(request)) {
-        case Err(:final error):
-          return Err(error);
-        case Ok(value: final sender):
-          final body = await _decode(endpoint, request, maxBodyBytes);
-          return (await run(request, sender, body)).map(Reply.new);
-      }
-    });
+    _serve<Req, Res>(
+      endpoint,
+      limiter,
+      isPrivate: true,
+      keepsAnswer: keepsAnswer,
+      (request) async {
+        if (endpoint.method != .get && !isSameOrigin(request)) {
+          return Err(_otherSite);
+        }
+        switch (await authenticator.authenticate(request)) {
+          case Err(:final error):
+            return Err(error);
+          case Ok(value: final sender):
+            final body = await _decode(endpoint, request, maxBodyBytes);
+            return (await run(request, sender, body)).map(Reply.new);
+        }
+      },
+    );
   }
 
   /// Call it with both types written out. Left to Dart, they can come out wider
@@ -95,7 +109,23 @@ extension EndpointHandler on RelicApp {
     RateLimiter? limiter,
     Future<ApiResult<Reply<Res>>> Function(Request request) run, {
     bool isPrivate = false,
+    bool keepsAnswer = false,
   }) {
+    (Res, Uint8List)? last;
+    Response ok(Res value, Headers? headers) {
+      if (!keepsAnswer) {
+        return jsonOk(endpoint.encodeResponse(value), headers: headers);
+      }
+      final Uint8List bytes;
+      if (last case (final answer, final kept) when identical(answer, value)) {
+        bytes = kept;
+      } else {
+        bytes = jsonBytes(endpoint.encodeResponse(value));
+        last = (value, bytes);
+      }
+      return jsonBytesOk(bytes, headers: headers);
+    }
+
     Future<Response> answer(Request request) async {
       if (limiter != null && !limiter.allow(request)) {
         return _error(
@@ -104,10 +134,7 @@ extension EndpointHandler on RelicApp {
       }
       try {
         return switch (await run(request)) {
-          Ok(value: Reply(:final value, :final headers)) => jsonOk(
-            endpoint.encodeResponse(value),
-            headers: headers,
-          ),
+          Ok(value: Reply(:final value, :final headers)) => ok(value, headers),
           Err(:final error) => _error(error),
         };
       } on MaxBodySizeExceeded {

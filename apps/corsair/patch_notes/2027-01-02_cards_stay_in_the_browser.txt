@@ -1,0 +1,1 @@
+Better: In the browser, the cards and the bot now stay on your device. The game loads them again only when they are new, so it opens faster.

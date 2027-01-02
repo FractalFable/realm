@@ -128,7 +128,7 @@ class _Server {
         botVersion: botVersion,
       ).toJson();
     }
-    if (path == getCardVersion.path && isSignedIn) {
+    if (path == getCardVersion.path && (isSignedIn || pack == null)) {
       return CardVersionResponse(
         catalogFingerprint: buildDefaultCorsairCatalog(customPack: pack)
             .fingerprint,
@@ -210,7 +210,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.platformDispatcher.defaultRouteNameTestValue = address;
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
-    final opening = await CorsairOpening.load(server.connect(), storage);
+    final opening = await CorsairOpening.load(
+      server.connect(),
+      storage,
+      StoredLongTexts(storage),
+    );
     await tester.pumpWidget(
       AppUpdatesScope(
         updates: updates,
@@ -220,6 +224,7 @@ void main() {
             webOrigin: Uri.parse('http://localhost'),
           ),
           storage: storage,
+          texts: StoredLongTexts(storage),
           session: session,
           opening: opening,
           openApi: server.connect,
@@ -441,7 +446,7 @@ void main() {
       ClientEndpointConfig.resolve(webOrigin: Uri.parse('http://localhost')),
       api: api,
       session: const ServerSession(),
-      cards: (await ServerCards.load(api, storage))!,
+      cards: (await ServerCards.load(api, StoredLongTexts(storage)))!,
       storage: storage,
     );
     app.sessionStatus!.accountId = 'ana';
