@@ -949,6 +949,85 @@ void main() {
     expect(given, findsNothing);
   });
 
+  testWidgets('names a printed Double Attack on the board while it has it', (
+    tester,
+  ) async {
+    final label = _key('corsair_printed_doubleAttack');
+    final given = _key('corsair_granted_keyword_doubleAttack');
+    CardDefinition card(CardType type, Set<CardKeyword> keywords) =>
+        CardDefinition(
+          id: 'TEST-003',
+          name: 'Example Captain',
+          type: type,
+          colors: const {.blue},
+          cost: type == .leader ? null : 4,
+          life: type == .leader ? 5 : null,
+          power: 5000,
+          keywords: keywords,
+        );
+    Future<void> show(
+      CardDefinition card, {
+      Set<CardKeyword> granted = const {},
+      bool inPlay = true,
+      bool rested = false,
+      double width = 100,
+    }) => _pumpTile(
+      tester,
+      BoardCardTile(
+        definition: card,
+        words: const GameWords(),
+        width: width,
+        inPlay: inPlay,
+        instance: CardInstance(
+          instanceId: 'i',
+          cardId: card.id,
+          rested: rested,
+        ),
+        grantedKeywords: granted,
+      ),
+    );
+
+    for (final type in const <CardType>[.leader, .character]) {
+      final printed = card(type, const {.doubleAttack});
+      for (final rested in [false, true]) {
+        await show(printed, rested: rested);
+        expect(
+          find.descendant(of: label, matching: find.text('DOUBLE ATTACK')),
+          findsOneWidget,
+        );
+      }
+      // Given once more, it is nothing new.
+      await show(printed, granted: {.doubleAttack});
+      expect(label, findsOneWidget);
+      expect(given, findsNothing);
+      await show(printed, granted: {.silenced});
+      expect(label, findsNothing);
+      await show(printed, inPlay: false);
+      expect(label, findsNothing);
+
+      final plain = card(type, const {});
+      await show(plain);
+      expect(label, findsNothing);
+      await show(plain, granted: {.doubleAttack});
+      expect(label, findsNothing);
+      expect(find.text('+DOUBLE ATTACK'), findsOneWidget);
+    }
+
+    // Both labels of a card with both, one below the other.
+    for (final width in [48.0, 66.0, 100.0, 194.0]) {
+      await show(
+        card(.character, const {.blocker, .doubleAttack}),
+        width: width,
+      );
+      expect(tester.takeException(), isNull);
+      final tile = tester.getRect(find.byType(BoardCardTile));
+      final blocker = tester.getRect(_key('corsair_printed_blocker'));
+      final attack = tester.getRect(label);
+      expect(attack.deflate(1).overlaps(blocker), isFalse);
+      expect(tile.expandToInclude(attack), tile);
+    }
+  });
+
   testWidgets('has a shield while it can block, at every size', (tester) async {
     BoardCardTile tile({
       required double width,
