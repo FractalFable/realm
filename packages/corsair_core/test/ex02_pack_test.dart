@@ -34,11 +34,13 @@ void main() {
       expect(merged.manifest.cards, hasLength(84 + 40));
       expect(merged.packIdFor('EX01-001'), starterPackId);
       expect(merged.packIdFor('EX02-001'), ex02PackId);
-      expect(merged.formatById('standard')?.packIds, {
+      expect(merged.formatById('standard', now: DateTime.utc(2027))?.packIds, {
         starterPackId,
         ex02PackId,
       });
-      expect(merged.formatById('ex02-only')?.packIds, {ex02PackId});
+      expect(merged.formatById('ex02-only', now: DateTime.utc(2027))?.packIds, {
+        ex02PackId,
+      });
     });
 
     test('every EX02 card and ability round-trips JSON without Don tokens', () {
@@ -110,20 +112,28 @@ void main() {
       expect(deck.mainDeckCount, 50);
       expect(validateDeck(deck, merged), isEmpty);
       expect(
-        validateDeck(deck, merged, format: merged.formatById('ex02-only')),
+        validateDeck(
+          deck,
+          merged,
+          format: merged.formatById('ex02-only', now: DateTime.utc(2027)),
+        ),
         isEmpty,
       );
 
       final ex01Red = buildStarterDeck(.red);
       expect(
-        validateDeck(ex01Red, merged, format: merged.formatById('standard')),
+        validateDeck(
+          ex01Red,
+          merged,
+          format: merged.formatById('standard', now: DateTime.utc(2027)),
+        ),
         isEmpty,
       );
       expect(
         validateDeck(
           ex01Red,
           merged,
-          format: merged.formatById('ex02-only'),
+          format: merged.formatById('ex02-only', now: DateTime.utc(2027)),
         ).any((i) => i.code == .cardNotInFormat),
         isTrue,
       );

@@ -60,6 +60,31 @@ void main() {
     return cubit;
   }
 
+  test('a rotation takes a Leader away while the app is open', () {
+    final cubit = build();
+    final format = GameFormat(
+      id: 'standard',
+      name: 'Standard',
+      rotations: [
+        FormatRotation(
+          from: DateTime.utc(2027, 4),
+          baseIds: const {'EX01-001'},
+        ),
+      ],
+    );
+    Iterable<String> leaders(DateTime now) =>
+        cubit.leadersFor(format.on(now)).map((leader) => leader.id);
+    final (march, april) = (DateTime.utc(2027, 3, 31), DateTime.utc(2027, 4));
+    expect(leaders(march), contains('EX01-001'));
+    expect(leaders(april), isNot(contains('EX01-001')));
+
+    final deck = buildStarterDeck(.red);
+    cubit.open(deck, format: format.on(march));
+    expect(cubit.state.issues, isEmpty);
+    cubit.open(deck, format: format.on(april));
+    expect(cubit.state.issues.single.code, DeckIssueCode.rotatedCard);
+  });
+
   test('improves a deck, but keeps the marked cards and the limit', () async {
     final kept = red.mainDeck.first;
     final cubit = build()

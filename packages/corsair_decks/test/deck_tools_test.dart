@@ -181,7 +181,7 @@ void main() {
 
         // Adding another copy of the restricted card is blocked.
         final restrictedId = catalog
-            .formatById('strict')!
+            .formatById('strict', now: DateTime.now())!
             .restrictedBaseIds
             .keys
             .first;
@@ -196,6 +196,44 @@ void main() {
         expect(ready.isLegal, isTrue);
       },
     );
+
+    test('a card that is too old says so, not that it is forbidden', () async {
+      final pack = buildStarterPackManifest();
+      final catalog = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: pack.packId,
+          name: pack.name,
+          version: pack.version,
+          cards: pack.cards,
+          formats: [
+            GameFormat(
+              id: 'standard',
+              name: 'Standard',
+              rotations: [
+                FormatRotation(
+                  from: DateTime.utc(2020),
+                  baseIds: const {'EX01-002'},
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      final cubit = DeckBuilderCubit(
+        repository: FakeDeckRepository(catalog: catalog),
+        catalog: catalog,
+      );
+      addTearDown(cubit.close);
+      await cubit.load();
+      cubit
+        ..setFormat('standard')
+        ..addCard('EX01-002');
+      expect(
+        (cubit.state as DeckBuilderReady).statusMessage,
+        '${catalog.require('EX01-002').nameWithId} is too old for Standard: '
+        'its block has rotated out.',
+      );
+    });
 
     test(
       'imports CSR1 share code and rejects malformed code cleanly',

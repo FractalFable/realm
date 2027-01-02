@@ -788,7 +788,7 @@ class CardCatalog {
     required this.manifest,
     required this.rules,
     required this.packs,
-    required this.formats,
+    required this._formats,
     required this.byId,
     required this._packByCardId,
   });
@@ -830,7 +830,7 @@ class CardCatalog {
     manifest: manifest,
     rules: rules,
     packs: packs,
-    formats: formats,
+    formats: _formats,
     byId: Map.unmodifiable({...byId, for (final card in cards) card.id: card}),
     packByCardId: _packByCardId,
   );
@@ -1029,8 +1029,9 @@ class CardCatalog {
   /// Source pack manifests contributing cards to this catalog.
   final List<CardPackManifest> packs;
 
-  /// Constructed formats declared across [packs], merged by format ID.
-  final List<GameFormat> formats;
+  /// Constructed formats declared across [packs], merged by format ID. Nobody
+  /// gets them without saying when, or a rotation would be missed.
+  final List<GameFormat> _formats;
 
   /// Cards indexed by uppercase printing ID.
   final Map<String, CardDefinition> byId;
@@ -1081,16 +1082,52 @@ class CardCatalog {
   String? packIdFor(String cardId) =>
       _packByCardId[cardId.trim().toUpperCase()]?.packId;
 
-  /// Looks up a declared [GameFormat] by [id], or `null` if absent.
-  GameFormat? formatById(String id) {
+  /// The formats as they are at [now].
+  List<GameFormat> formatsOn(DateTime now) => [
+    for (final format in _formats) format.on(now),
+  ];
+
+  /// Looks up a declared [GameFormat] by [id] as it is at [now], or `null` if
+  /// absent.
+  GameFormat? formatById(String id, {required DateTime now}) {
     final target = id.trim();
-    for (final format in formats) {
+    for (final format in _formats) {
       if (format.id == target) {
-        return format;
+        return format.on(now);
       }
     }
     return null;
   }
+
+  /// The format in which people play against each other unless they choose
+  /// another one, as it is at [now]: the one with the ID `standard`.
+  ///
+  /// `null` if there is none or if it leaves out a whole pack, such as one of a
+  /// player that knows nothing of formats. Then every deck is allowed.
+  GameFormat? defaultFormat(DateTime now) {
+    final format = formatById('standard', now: now);
+    return format != null &&
+            packs.every((pack) => format.allowsPack(pack.packId))
+        ? format
+        : null;
+  }
+
+  /// Whether [baseId] may be in no deck of [format] only because it is too old.
+  bool isTooOld(String baseId, GameFormat? format) =>
+      format != null &&
+      format.rotatedBaseIds.contains(baseId) &&
+      !format.bannedBaseIds.contains(baseId) &&
+      !manifest.bannedBaseIds.contains(baseId);
+
+  /// Why [card], of which [maxCopiesFor] allows none, may be in no deck of
+  /// [format].
+  String whyForbidden(CardDefinition card, GameFormat? format) =>
+      isTooOld(card.baseCardId, format)
+      ? '${card.nameWithId} is too old for ${format!.name}: its block has '
+            'rotated out.'
+      : format == null
+      ? '${card.nameWithId} is forbidden.'
+      : '${card.nameWithId} is forbidden in ${format.name}.';
 
   /// The definition of [card], as [require] finds it.
   CardDefinition of(CardInstance card) => card.definitionIn(this);
@@ -1111,7 +1148,8 @@ class CardCatalog {
   int maxCopiesFor(String baseCardId, {GameFormat? format}) {
     final normalized = normalizeBaseCardId(baseCardId);
     if (manifest.bannedBaseIds.contains(normalized) ||
-        (format?.bannedBaseIds.contains(normalized) ?? false)) {
+        (format?.bannedBaseIds.contains(normalized) ?? false) ||
+        (format?.rotatedBaseIds.contains(normalized) ?? false)) {
       return 0;
     }
     var limit =
@@ -1230,6 +1268,27 @@ class CardCatalog {
           packIds: mergedPackIds,
           bannedBaseIds: {...existing.bannedBaseIds, ...format.bannedBaseIds},
           restrictedBaseIds: mergedRestricted,
+          rotatedBaseIds: {
+            ...existing.rotatedBaseIds,
+            ...format.rotatedBaseIds,
+          },
+          bannedPairs: [...existing.bannedPairs, ...format.bannedPairs],
+          rotations: [
+            for (final from in {
+              for (final rotation in [
+                ...existing.rotations,
+                ...format.rotations,
+              ])
+                rotation.from,
+            })
+              FormatRotation(
+                from: from,
+                baseIds: {
+                  ...existing.on(from).rotatedBaseIds,
+                  ...format.on(from).rotatedBaseIds,
+                },
+              ),
+          ],
         );
       }
     }
@@ -1267,6 +1326,13 @@ List<String> _optStrList(Map<String, Object?> json, String key) {
   }
   return [for (final item in value) item.toString()];
 }
+
+List<Object?> _optList(Map<String, Object?> json, String key) =>
+    switch (json[key]) {
+      null => const [],
+      final List<Object?> list => list,
+      final other => throw ArgumentError.value(other, key, 'Expected List.'),
+    };
 
 Map<String, Object?> _castMap(Object? value) {
   if (value is Map<String, Object?>) {

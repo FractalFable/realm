@@ -521,7 +521,7 @@ void main() {
       find.byKey(const ValueKey('corsair_decks_leader_option_EX01-001')),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('color(s) do not match'), findsWidgets);
+    expect(find.textContaining('do not match those of'), findsWidgets);
   });
 
   testWidgets('shows failure screen and retries successfully', (tester) async {

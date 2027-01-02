@@ -1,5 +1,45 @@
 part of '../card_catalog.dart';
 
+/// The day from which older cards are no longer allowed in a [GameFormat].
+@immutable
+class FormatRotation {
+  /// Creates a [FormatRotation] that begins at midnight UTC of [from].
+  FormatRotation({required DateTime from, required Set<String> baseIds})
+    : from = DateTime.utc(from.year, from.month, from.day),
+      baseIds = Set.unmodifiable({
+        for (final baseId in baseIds) normalizeBaseCardId(baseId),
+      });
+
+  /// Decodes a [FormatRotation] from JSON.
+  factory FormatRotation.fromJson(Map<String, Object?> json) {
+    final from = _reqStr(json, 'from');
+    final day = DateTime.tryParse('${from}T00:00:00Z');
+    // Days such as the 31st of April would become another one.
+    if (day == null || _dayOf(day) != from) {
+      throw ArgumentError.value(from, 'from', 'Expected a day: 2027-04-01.');
+    }
+    return FormatRotation(
+      from: day,
+      baseIds: _optStrList(json, 'baseIds').toSet(),
+    );
+  }
+
+  static String _dayOf(DateTime day) => day.toIso8601String().substring(0, 10);
+
+  /// When it begins. The same moment everywhere, so that an app and its server
+  /// agree.
+  final DateTime from;
+
+  /// All cards that are out from then on, until the next rotation.
+  final Set<String> baseIds;
+
+  /// Encodes this rotation to JSON.
+  Map<String, Object?> toJson() => {
+    'from': _dayOf(from),
+    'baseIds': baseIds.toList(),
+  };
+}
+
 /// Tournament or casual deckbuilding format specifying legal packs and banlist
 /// overrides.
 @immutable
@@ -13,6 +53,9 @@ class GameFormat {
     Set<String> packIds = const {},
     Set<String> bannedBaseIds = const {},
     Map<String, int> restrictedBaseIds = const {},
+    Set<String> rotatedBaseIds = const {},
+    List<(String, String)> bannedPairs = const [],
+    List<FormatRotation> rotations = const [],
   }) : id = _validateNonEmpty(id, 'id', 'Format id must not be empty.'),
        name = _validateNonEmpty(name, 'name', 'Format name must not be empty.'),
        packIds = Set.unmodifiable({
@@ -25,7 +68,26 @@ class GameFormat {
        restrictedBaseIds = Map.unmodifiable({
          for (final entry in restrictedBaseIds.entries)
            normalizeBaseCardId(entry.key): entry.value,
-       }) {
+       }),
+       rotatedBaseIds = Set.unmodifiable({
+         for (final baseId in rotatedBaseIds) normalizeBaseCardId(baseId),
+       }),
+       bannedPairs = List.unmodifiable(
+         // A pair that another pack has the other way round is the same.
+         {
+           for (final (a, b) in bannedPairs)
+             ({
+               normalizeBaseCardId(a),
+               normalizeBaseCardId(b),
+             }.toList()..sort()).join(' '): (
+               normalizeBaseCardId(a),
+               normalizeBaseCardId(b),
+             ),
+         }.values,
+       ),
+       rotations = List.unmodifiable(
+         rotations.toList()..sort((a, b) => a.from.compareTo(b.from)),
+       ) {
     for (final entry in this.restrictedBaseIds.entries) {
       if (entry.value < 0) {
         throw ArgumentError.value(
@@ -47,6 +109,22 @@ class GameFormat {
       json['restrictedBaseIds'],
       strict: true,
     ),
+    rotatedBaseIds: _optStrList(json, 'rotatedBaseIds').toSet(),
+    bannedPairs: [
+      for (final pair in _optList(json, 'bannedPairs'))
+        if (pair case [final String a, final String b])
+          (a, b)
+        else
+          throw ArgumentError.value(
+            pair,
+            'bannedPairs',
+            'Expected two card IDs.',
+          ),
+    ],
+    rotations: [
+      for (final rotation in _optList(json, 'rotations'))
+        FormatRotation.fromJson(_castMap(rotation)),
+    ],
   );
 
   /// Stable format identifier (e.g. `standard`, `ex01-block`).
@@ -64,6 +142,45 @@ class GameFormat {
   /// Base card IDs restricted to fewer than 4 copies in this format.
   final Map<String, int> restrictedBaseIds;
 
+  /// Base card IDs that were allowed once and are too old now.
+  final Set<String> rotatedBaseIds;
+
+  /// Base IDs of two cards each that may not be in one deck, its Leader
+  /// included.
+  final List<(String, String)> bannedPairs;
+
+  /// What changes on which day, the earliest first. They count only through
+  /// [on].
+  final List<FormatRotation> rotations;
+
+  late final List<GameFormat> _stages = [
+    for (final rotation in rotations)
+      GameFormat(
+        id: id,
+        name: name,
+        packIds: packIds,
+        bannedBaseIds: bannedBaseIds,
+        restrictedBaseIds: restrictedBaseIds,
+        rotatedBaseIds: {...rotatedBaseIds, ...rotation.baseIds},
+        bannedPairs: bannedPairs,
+      ),
+  ];
+
+  /// This format as it is at [now], without [rotations].
+  GameFormat on(DateTime now) {
+    final begun = rotations.lastIndexWhere((r) => !r.from.isAfter(now));
+    return begun < 0 ? this : _stages[begun];
+  }
+
+  /// Those of [others] that may not be in one deck with [baseId].
+  Iterable<String> foesOf(String baseId, Iterable<String> others) {
+    final foes = {
+      for (final (a, b) in bannedPairs)
+        if (a == baseId) b else if (b == baseId) a,
+    };
+    return foes.isEmpty ? const [] : others.where(foes.contains);
+  }
+
   /// Whether cards from [packId] are legal in this format.
   bool allowsPack(String packId) => packIds.isEmpty || packIds.contains(packId);
 
@@ -74,6 +191,13 @@ class GameFormat {
     if (packIds.isNotEmpty) 'packIds': packIds.toList(),
     if (bannedBaseIds.isNotEmpty) 'bannedBaseIds': bannedBaseIds.toList(),
     if (restrictedBaseIds.isNotEmpty) 'restrictedBaseIds': restrictedBaseIds,
+    if (rotatedBaseIds.isNotEmpty) 'rotatedBaseIds': rotatedBaseIds.toList(),
+    if (bannedPairs.isNotEmpty)
+      'bannedPairs': [
+        for (final (a, b) in bannedPairs) [a, b],
+      ],
+    if (rotations.isNotEmpty)
+      'rotations': [for (final rotation in rotations) rotation.toJson()],
   };
 }
 

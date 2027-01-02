@@ -152,7 +152,7 @@ void main() {
       () => DeckImprover(
         catalog: catalog,
         meta: meta,
-        format: catalog.formatById('ex02-only'),
+        format: catalog.formatById('ex02-only', now: DateTime.utc(2027)),
       ),
       throwsArgumentError,
     );

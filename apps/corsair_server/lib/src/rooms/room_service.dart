@@ -23,8 +23,8 @@ class RoomService(
   /// See `CorsairDatabase.adaptToCards`.
   Future<void> closeIllegalDecks() async {
     final waiting = await _repository.waitingDecks();
-    for (final MapEntry(key: roomId, value: deck) in waiting.entries) {
-      if (!_decks.isLegal(deck)) {
+    for (final (:roomId, :deck, :formatId) in waiting) {
+      if (!_decks.isLegal(deck, formatId: formatId)) {
         await _repository.closeWaiting(roomId);
       }
     }
@@ -65,10 +65,18 @@ class RoomService(
     if (await _matches.findActiveMatchForAccount(accountId) != null) {
       return Err(ApiError(code: .conflict, message: _activeMatchMessage));
     }
+    final String? formatId;
+    switch (_decks.formatFor(request.formatId)) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        formatId = value;
+    }
     await _profiles.getOrCreateProfile(accountId: accountId, email: email);
     final deckResult = await _decks.loadValidOwnedDeck(
       accountId,
       request.deckId,
+      formatId: formatId,
     );
     switch (deckResult) {
       case Err(:final error):
@@ -81,6 +89,7 @@ class RoomService(
           hostDeck: deck,
           allowSpectators: request.allowSpectators,
           allowCoach: request.allowCoach,
+          formatId: formatId,
           createdAt: clock().toUtc(),
         );
         onChanged?.call();
@@ -88,8 +97,8 @@ class RoomService(
     }
   }
 
-  /// Joins a room by its 6-character code, validating both decks and launching
-  /// an authoritative match.
+  /// Joins a room by its 6-character code, validating both decks, the guest's
+  /// also in the format of the room, and launching an authoritative match.
   Future<ApiResult<RoomSummaryDto>> joinRoom({
     required String accountId,
     required String email,
@@ -131,16 +140,22 @@ class RoomService(
                 required guestDeck,
                 required allowSpectators,
                 required allowCoach,
-              }) => _matches.insertValidatedMatch(
-                tx,
-                mode: 'room',
-                p1AccountId: hostAccountId,
-                p2AccountId: guestAccountId,
-                p1Deck: hostDeck,
-                p2Deck: guestDeck,
-                allowSpectators: allowSpectators,
-                allowCoach: allowCoach,
-              ),
+                required formatId,
+              }) async =>
+                  switch (_decks.refuse(guestDeck, formatId: formatId)) {
+                    final error? => Err(error),
+                    // The deck of the host fitted when the room opened.
+                    null => await _matches.insertValidatedMatch(
+                      tx,
+                      mode: 'room',
+                      p1AccountId: hostAccountId,
+                      p2AccountId: guestAccountId,
+                      p1Deck: hostDeck,
+                      p2Deck: guestDeck,
+                      allowSpectators: allowSpectators,
+                      allowCoach: allowCoach,
+                    ),
+                  },
         );
         if (joined case Ok(:final value)) {
           if (value.matchId case final matchId?) {

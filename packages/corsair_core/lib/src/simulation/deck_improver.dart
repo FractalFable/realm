@@ -495,6 +495,8 @@ class DeckImprover {
   /// if it has one. New ones are only cards that the engine can play as printed.
   Map<String, String> _pool(DeckList deck) {
     final leader = catalog.require(deck.leaderId);
+    // Cards that stay whatever happens.
+    final fixed = [leader.baseCardId, ...wishes.keep.keys];
     final pool = {
       for (final entry in deck.mainDeck.reversed)
         _base(entry.cardId): entry.cardId,
@@ -509,7 +511,8 @@ class DeckImprover {
           (format == null ||
               format!.packIds.isEmpty ||
               (pack != null && format!.allowsPack(pack))) &&
-          catalog.maxCopiesFor(card.baseCardId, format: format) > 0) {
+          catalog.maxCopiesFor(card.baseCardId, format: format) > 0 &&
+          (format?.foesOf(card.baseCardId, fixed).isEmpty ?? true)) {
         pool.putIfAbsent(card.baseCardId, () => card.id);
       }
     }
@@ -564,7 +567,9 @@ class DeckImprover {
       for (final card in result) {
         copies.update(_base(card), (n) => n + 1, ifAbsent: () => 1);
       }
-      int room(String base) => wishes.avoid.contains(base)
+      int room(String base) =>
+          wishes.avoid.contains(base) ||
+              (format?.foesOf(base, copies.keys).isNotEmpty ?? false)
           ? 0
           : wishes._most(base, catalog.maxCopiesFor(base, format: format)) -
                 (copies[base] ?? 0);

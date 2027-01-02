@@ -236,6 +236,39 @@ SELECT id, 'Ana_1' FROM accounts''');
     expect('$plan', contains('player_profiles_handle_key_idx'));
   });
 
+  test('rooms and tournaments from before the formats allow every deck', () async {
+    final before = Directory.systemTemp.createTempSync('corsair_migrations_');
+    addTearDown(() => before.deleteSync(recursive: true));
+    for (final file in _migrations.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (name.compareTo('0022') < 0) {
+        file.copySync('${before.path}/$name');
+      }
+    }
+    final pool = openDatabase(postgres.url(await postgres.createDatabase()));
+    addTearDown(pool.close);
+    Future<void> migrateTo(Directory directory) => migrate(pool, [
+      authMigrations(_authMigrations),
+      MigrationSource.fromDirectory('corsair', directory),
+    ]);
+    await migrateTo(before);
+    await pool.executeAll('''
+INSERT INTO accounts (email, role) VALUES ('a@example.com', 'member');
+INSERT INTO rooms (code, title, visibility, status, host_account_id,
+  host_deck_jsonb)
+SELECT 'ABCDEF', 'Old', 'publicRoom', 'waiting', id, '{}' FROM accounts;
+INSERT INTO tournaments (name, status, host_account_id)
+SELECT 'Old', 'signUp', id FROM accounts;''');
+    await migrateTo(_migrations);
+    final rows = await pool.execute(
+      'SELECT format_id FROM rooms UNION ALL SELECT format_id FROM tournaments',
+    );
+    expect(rows, [
+      [null],
+      [null],
+    ]);
+  });
+
   test('CorsairServerConfig parses defaults and validates values', () {
     final defaults = CorsairServerConfig.fromEnvironment(const {});
     expect(defaults.registrationMode, RegistrationMode.open);

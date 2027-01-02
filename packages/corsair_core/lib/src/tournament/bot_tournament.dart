@@ -119,15 +119,17 @@ abstract final class BotTournamentRules {
     'Yara', 'Zeno', 'Alma', 'Boris', 'Carla', 'Denis', 'Elsa', 'Fabio',
   ];
 
-  /// The decks of [catalog] that bots can play.
-  static List<DeckList> decksIn(CardCatalog catalog) => [
+  /// The decks of [catalog] that bots can play in [format].
+  static List<DeckList> decksIn(CardCatalog catalog, {GameFormat? format}) => [
     for (final starter in catalog.starterDecks)
-      if (validateDeck(starter.deck, catalog).isEmpty) starter.deck,
+      if (validateDeck(starter.deck, catalog, format: format).isEmpty)
+        starter.deck,
   ];
 
   /// Begins a tournament of [players], in which the person plays [deck]. No deck
   /// comes twice among the bots before each of [decksIn] is there, of which
-  /// there has to be one.
+  /// there has to be one in [format]. Who began in a format plays on when it
+  /// changes.
   static BotTournament start(
     CardCatalog catalog, {
     required DeckList deck,
@@ -136,9 +138,10 @@ abstract final class BotTournamentRules {
     required BotDifficulty difficulty,
     required int seed,
     int? bracketSize,
+    GameFormat? format,
   }) {
     final random = Random(seed);
-    final decks = decksIn(catalog)..shuffle(random);
+    final decks = decksIn(catalog, format: format)..shuffle(random);
     final mine = playerName.trim().toLowerCase();
     final names = [
       for (final name in _names)

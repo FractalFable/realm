@@ -59,6 +59,10 @@ class const RoomSummaryDto({
   /// Whether both players may ask the bot for advice. A server that does not say
   /// so has no coach.
   final bool allowCoach = false,
+
+  /// The ID of the format that both decks have to fit, or `null` if every deck
+  /// is allowed or the server does not say.
+  final String? formatId,
 }) {
   /// Decodes a [RoomSummaryDto] from JSON.
   factory RoomSummaryDto.fromJson(Map<String, Object?> json) => RoomSummaryDto(
@@ -73,6 +77,7 @@ class const RoomSummaryDto({
     matchId: json['matchId'] as String?,
     isHost: (json['isHost'] as bool?) ?? false,
     allowCoach: (json['allowCoach'] as bool?) ?? false,
+    formatId: json['formatId'] as String?,
     createdAt: DateTime.parse(json['createdAt']! as String).toUtc(),
   );
 
@@ -89,6 +94,7 @@ class const RoomSummaryDto({
     if (matchId != null) 'matchId': matchId,
     'isHost': isHost,
     'allowCoach': allowCoach,
+    'formatId': ?formatId,
     'createdAt': createdAt.toUtc().toIso8601String(),
   };
 }
@@ -128,6 +134,10 @@ class const CreateRoomRequest({
 
   /// Whether both players may ask the bot for advice.
   final bool allowCoach = true,
+
+  /// The ID of the format that both decks have to fit, or `null` for the usual
+  /// one, which is also what apps get that do not know of formats.
+  final String? formatId,
 }) {
   /// Decodes a [CreateRoomRequest] from JSON.
   factory CreateRoomRequest.fromJson(Map<String, Object?> json) =>
@@ -137,6 +147,7 @@ class const CreateRoomRequest({
         deckId: json['deckId']! as String,
         allowSpectators: (json['allowSpectators'] as bool?) ?? true,
         allowCoach: (json['allowCoach'] as bool?) ?? true,
+        formatId: json['formatId'] as String?,
       );
 
   /// Encodes this request to JSON.
@@ -146,6 +157,7 @@ class const CreateRoomRequest({
     'deckId': deckId,
     'allowSpectators': allowSpectators,
     'allowCoach': allowCoach,
+    'formatId': ?formatId,
   };
 }
 
