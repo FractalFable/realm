@@ -44,8 +44,9 @@ if [[ "$STATIC" -eq 1 && ( -n "$SHARD" || "$CHANGED" -eq 1 || "${#TARGETS[@]}" -
   exit 2
 fi
 # ship.py does not repeat the tests of files that have passed them (`was_tested`).
+# Another base would leave out packages that the PR changes.
 TREE=
-[[ "$CHANGED" -eq 0 ]] || TREE="$(./scripts/changes.py --tree)"
+[[ "$CHANGED" -eq 0 || "${REALM_BASE:-origin/develop}" != origin/develop ]] || TREE="$(./scripts/changes.py --tree)"
 
 run_step() {
   local label="$1"
