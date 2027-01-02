@@ -4,6 +4,8 @@ Multi-app monorepo for **Realm** (Dart & Flutter shared platform + modular backe
 
 **Setting up or running an app for an owner, not changing the code? Follow [SETUP.md](SETUP.md) and skip the rest of this file.**
 
+**Not Claude Code (Google Antigravity or another tool)? Read [Working Without Claude Code](docs/OTHER_AGENTS.md) before you change anything:** it has the owner's rules, what you must load yourself, Windows, and the review.
+
 ## Docs Index (Read On Demand Only)
 - [Project Overview](docs/PROJECT_OVERVIEW.md) — Multi-app scope, package naming (`realm_*` vs `<app>_*`), white-label, BYOK, and self-hosting rules.
 - [Architecture Decisions](docs/ARCHITECTURE.md) — Read §1 before scaffolding packages/apps or picking a library; then only the section for your task.

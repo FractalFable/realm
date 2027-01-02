@@ -256,6 +256,12 @@ class Fingerprint(unittest.TestCase):
         changes.git(*identity, "-c", "commit.gpgsign=false", "rebase", "-q", "develop")
         self.assertEqual(self.id(), reviewed)
 
+    def test_takes_the_bytes_as_they_are(self):
+        # Text would fail here, and on Windows it would give another id than in CI.
+        (self.root / "b.txt").write_bytes(b"caf\xe9\n")
+        self.commit("a.py", "x\n")
+        self.assertRegex(self.id(), r"\A[0-9a-f]{12}\Z")
+
     def test_changes_with_indentation(self):
         self.edit_first_line("return x\n")
         before = self.id()
