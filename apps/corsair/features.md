@@ -190,6 +190,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Energy that is enough**: while you give Energy, you see the new power and when it is enough. (2026-12-28)
 - **Sort your hand and trash**: by cost, Counter, or type; it stays for later matches. (2026-12-27)
 - **Blocker in words**: every Character in play that has Blocker says so on a label, also while it is rested or may not block; the shield is only on those that can block now. "+Blocker" is one that the card did not have in print. The label goes away while an effect takes Blocker from the card. (2027-01-01)
+- **Double Attack in words**: every Leader and Character in play that has Double Attack says so on a label, also while it is rested. "+Double Attack" is one that the card did not have in print. The label goes away while an effect takes it from the card. (2027-01-02)
 - **Attributes of cards**: a round sign beside the power says if a card is Strike, Slash, Ranged, Special, or Wisdom. The large card has it in words, too. (2027-01-01)
 - **Filter a trash**: by cost, counter, type, color, and attribute, in the trash of both players. (2027-01-01)
 - **Take several cards of a search**: if you may take more than one, choose all of them, then press **Take**; they move together, in the order of their numbers. (2027-01-01)

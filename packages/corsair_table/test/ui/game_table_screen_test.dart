@@ -490,7 +490,7 @@ void main() {
         expect(
           find.descendant(
             of: _key('corsair_battle_kw_doubleAttack'),
-            matching: find.text('2x Attack'),
+            matching: find.text('Double Attack'),
           ),
           findsOneWidget,
         );

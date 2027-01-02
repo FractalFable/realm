@@ -3,9 +3,7 @@ import 'package:corsair_looks/corsair_looks.dart';
 
 /// Short human-readable label for a [CardKeyword].
 String cardKeywordLabel(CardKeyword keyword, GameWords words) =>
-    keyword == .doubleAttack && !words.keywordNames.containsKey(keyword)
-    ? '2x Attack'
-    : words.keyword(keyword);
+    words.keyword(keyword);
 
 /// What [keyword] does, if its label alone does not say it. Right for both
 /// players, and for several cards that have it.
