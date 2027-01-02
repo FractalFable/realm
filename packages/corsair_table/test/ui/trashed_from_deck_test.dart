@@ -157,6 +157,77 @@ void main() {
     }
   });
 
+  final holding = start.withBoard(
+    .p2,
+    start.p2.copyWith(
+      hand: start.p2.deck.take(5).toList(),
+      deck: start.p2.deck.skip(5).toList(),
+    ),
+  );
+
+  /// The first [count] cards of the hand of Ben are in the trash by chance.
+  GameState lost(int count) {
+    final cards = holding.p2.hand.take(count).toList();
+    return holding
+        .withBoard(
+          .p2,
+          holding.p2.copyWith(
+            hand: holding.p2.hand.skip(count).toList(),
+            trash: cards,
+          ),
+        )
+        .copyWith(
+          sequence: start.sequence + 1,
+          log: [
+            ...start.log,
+            GameLogEntry(
+              sequence: start.sequence + 1,
+              turnNumber: 1,
+              actor: .p2,
+              type: 'cardsWentAtRandom',
+              message: 'At random, cards went to the trash.',
+              targetInstanceIds: [for (final card in cards) card.instanceId],
+              revealedCardIds: [for (final card in cards) card.cardId],
+            ),
+          ],
+        );
+  }
+
+  testWidgets('those that a hand loses by chance say so to both players', (
+    tester,
+  ) async {
+    final name = catalog.of(holding.p2.hand.first).nameWithId;
+    for (final (viewer, count, text) in [
+      (ViewerRole.p1, 2, "2 cards go from Ben's hand to the trash at random"),
+      (ViewerRole.p2, 2, '2 cards go from your hand to the trash at random'),
+      (ViewerRole.p1, 1, "$name goes from Ben's hand to the trash at random"),
+    ]) {
+      await show(tester, table(holding, viewer));
+      await tester.pumpAndSettle();
+      await show(tester, table(lost(count), viewer));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.widget<Text>(caption).data, text);
+      expect(find.byType(BoardCardTile), findsNWidgets(count));
+      await tester.pumpAndSettle();
+      expect(caption, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('those that a hand loses by chance fly once, and leave no deck', () {
+    for (final viewer in [ViewerRole.p1, ViewerRole.p2]) {
+      final effects = tableEffectsBetween(
+        table(holding, viewer).projectedState,
+        table(lost(2), viewer).projectedState,
+      );
+      final shown = effects.whereType<CardsRevealed>().single.cards;
+      expect(shown.seat, PlayerSeat.p2);
+      expect(shown.reason, RevealReason.trashedAtRandom);
+      expect(effects.whereType<CardMoved>(), isEmpty);
+    }
+  });
+
   testWidgets('they turn face up one after the other', (tester) async {
     await show(tester, table(start));
     await tester.pumpAndSettle();

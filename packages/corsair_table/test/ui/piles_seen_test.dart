@@ -202,6 +202,39 @@ void main() {
     }
   }
 
+  testWidgets('a hand loses cards by chance once they are shown', (
+    tester,
+  ) async {
+    final board = start.p2;
+    final full = start.withBoard(
+      .p2,
+      board.copyWith(
+        hand: board.deck.take(5).toList(),
+        deck: board.deck.skip(5).toList(),
+      ),
+    );
+    final cards = full.p2.hand.take(2).toList();
+    final after = next(
+      full,
+      .p2,
+      full.p2.copyWith(hand: full.p2.hand.skip(2).toList(), trash: cards),
+      type: 'cardsWentAtRandom',
+      targets: cards,
+      revealed: cards,
+    );
+    await show(tester, full);
+    await tester.pumpAndSettle();
+    await show(tester, after);
+    final old = countsIn(full, .p2);
+    expect(counts(.p2), old);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(caption, findsOneWidget);
+    expect(counts(.p2), (old.$1, old.$2, old.$3, old.$4 - 2));
+    await tester.pumpAndSettle();
+    expect(counts(.p2), countsIn(after, .p2));
+  });
+
   testWidgets('the next cards wait until the first ones were shown', (
     tester,
   ) async {

@@ -1417,6 +1417,7 @@ extension _Effects on GameEngine {
                 ..._withPaid(next, remaining, reached),
               ]);
             }
+            next.mark?.byChance.addAll(byChance ?? const []);
             final removal = _removal(
               next,
               controller: controller,

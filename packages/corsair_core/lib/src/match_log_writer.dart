@@ -104,7 +104,7 @@ class const MatchLogWriter(final CardCatalog catalog) {
     final atBottom = {
       for (final card in deck.reversed.takeWhile(isNew)) card.instanceId,
     };
-    final groups = <(_Place, _Place, bool, String), List<CardInstance>>{};
+    final groups = <(_Place, _Place, bool, String, bool), List<CardInstance>>{};
     for (final id in {...before.keys, ...after.keys}) {
       final old = before[id];
       final now = after[id];
@@ -133,9 +133,12 @@ class const MatchLogWriter(final CardCatalog catalog) {
           : atBottom.contains(id)
           ? 'the bottom of '
           : '';
-      (groups[(from, to, isPublic, end)] ??= []).add((now ?? old!).card);
+      final atRandom = from == .hand && mark.byChance.contains(id);
+      (groups[(from, to, isPublic, end, atRandom)] ??= []).add(
+        (now ?? old!).card,
+      );
     }
-    for (final MapEntry(key: (from, to, isPublic, end), value: cards)
+    for (final MapEntry(key: (from, to, isPublic, end, atRandom), value: cards)
         in groups.entries) {
       final names = _names(cards);
       final count = counted(cards.length, 'card');
@@ -145,12 +148,19 @@ class const MatchLogWriter(final CardCatalog catalog) {
         (_, .shown) => '${_of(seat)} looked at $what.',
         (_, .play) => '$what went from ${_zone(seat, from)} to the board.',
         (.shown, _) => '$what went to $end${_zone(seat, to)}.',
-        _ => '$what went from ${_zone(seat, from)} to $end${_zone(seat, to)}.',
+        // Or it reads as if the owner of the hand had chosen them.
+        _ =>
+          '${atRandom ? 'At random, ' : ''}$what went from '
+              '${_zone(seat, from)} to $end${_zone(seat, to)}.',
       };
       final ownerSees =
           from == .hand || to == .hand || from == .shown || to == .shown;
       yield _Line(
-        from == .deck && to == .hand ? 'cardsDrawn' : 'cardsWent',
+        atRandom
+            ? 'cardsWentAtRandom'
+            : from == .deck && to == .hand
+            ? 'cardsDrawn'
+            : 'cardsWent',
         switch ((from, to)) {
           (.deck, .hand) => 'draw',
           (.life, _) || (_, .life) => 'life',
@@ -170,6 +180,7 @@ class const MatchLogWriter(final CardCatalog catalog) {
         revealed: [
           if (to == .trash &&
               (from == .deck ||
+                  atRandom ||
                   from == .shown && mark.prompt is SelectFromRevealedPrompt))
             for (final c in cards) c.cardId,
         ],

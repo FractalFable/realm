@@ -819,18 +819,20 @@ class _TableEffectsState extends State<TableEffects> {
                   cards: definitions,
                   words: widget.catalog.words,
                   by: by,
-                  isTrashed: cards.reason == .trashed,
+                  isTrashed: cards.reason.isTrashed,
+                  isAtRandom: cards.reason == .trashedAtRandom,
                   // The player goes on, and needs the table.
-                  leaves: cards.reason == .trashed ? _presses : null,
+                  leaves: cards.reason.isTrashed ? _presses : null,
                   isMine: isMine,
                   boards: boards,
                   from: switch (cards.reason) {
                     .taken || .trashed => _rectOf(.deck(cards.seat)),
+                    .trashedAtRandom => _rectOf(.hand(cards.seat)),
                     .shown || .trigger => null,
                   },
                   to: switch (cards.reason) {
                     .taken => _rectOf(.hand(cards.seat)),
-                    .trashed => _rectOf(.trash(cards.seat)),
+                    .trashed || .trashedAtRandom => _rectOf(.trash(cards.seat)),
                     .shown || .trigger => null,
                   },
                   time: time,

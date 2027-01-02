@@ -1,0 +1,1 @@
+New: When a card trashes cards from a hand at random, both players see them large, and the table and the log say that it was at random.
