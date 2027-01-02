@@ -1,5 +1,5 @@
 name: corsair_scan
-description: "Builds a deck from a picture of one: reads it on the device, and lets the player check what was unclear."
+description: "Reads decks, orders, and wants lists from pictures on the device, and lets the player check what was unclear."
 version: 0.1.0
 publish_to: none
 
