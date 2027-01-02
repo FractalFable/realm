@@ -4,18 +4,20 @@ import 'dart:typed_data';
 import 'raster.dart';
 
 /// Finds lines of printed text in a picture.
-class LineFinder(final Raster _picture) {
+class LineFinder(
+  final Raster _picture, {
+
+  /// The most lines, and how long all of them together may be for each unit of
+  /// their height.
+  final int _mostLines = 400,
+  final double _longest = 2500,
+}) {
   static const _smallest = 6;
   static const _largest = 72;
 
   /// A list has far fewer of these. A photo of grass has more, and would take
   /// minutes.
   static const _mostLetters = 8000;
-
-  /// The most lines, and how long all of them together may be for each unit of
-  /// their height.
-  static const _mostLines = 400;
-  static const _longest = 2500;
 
   /// The lines, from top to bottom. Where there is a wide gap, such as between
   /// the columns of a table, another one starts. Some may be no text at all.

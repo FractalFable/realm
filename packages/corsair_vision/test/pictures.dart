@@ -60,6 +60,8 @@ class Drawing(final int width, final int height, {int color = 0xF4F4F0}) {
 
   static const _strokes = {
     ' ': '',
+    '(': '3021152536',
+    ')': '1021252516',
     '-': '0333',
     '0': '103041453616050110',
     '1': '022026 0646',

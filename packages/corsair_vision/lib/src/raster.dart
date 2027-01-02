@@ -131,6 +131,13 @@ class Raster {
     }
   }
 
+  /// The rows of this picture from [top] to before [bottom].
+  Raster rows(int top, int bottom) {
+    Uint8List part(Uint8List layer) =>
+        Uint8List.sublistView(layer, top * width, bottom * width);
+    return Raster._(width, bottom - top, part(light), part(blue), part(red));
+  }
+
   /// This picture with no side longer than [longest].
   Raster within(int longest) {
     final side = math.max(width, height);
@@ -145,6 +152,59 @@ class Raster {
       _shrink(blue, w, h),
       _shrink(red, w, h),
     );
+  }
+
+  /// This picture without its colors, [factor] times as large, for reading small
+  /// text.
+  Raster grayTimes(double factor) {
+    final w = math.max(1, (width * factor).round());
+    final h = math.max(1, (height * factor).round());
+    final none = Uint8List(w * h)..fillRange(0, w * h, 128);
+    final light = factor < 1
+        ? _shrink(this.light, w, h)
+        : factor == 1
+        ? this.light
+        : _enlarge(_enlarge(this.light, width, height, w), height, w, h);
+    return Raster._(w, h, light, none, none);
+  }
+
+  /// [from] with [columns] pixels in each row instead of [width], and with its
+  /// rows as columns, so that doing it twice enlarges both sides. Curves between
+  /// the pixels keep the strokes of letters sharp.
+  static Uint8List _enlarge(
+    Uint8List from,
+    int width,
+    int height,
+    int columns,
+  ) {
+    final to = Uint8List(columns * height);
+    final scale = width / columns;
+    for (var x = 0; x < columns; x++) {
+      final at = (x + 0.5) * scale - 0.5;
+      final left = at.floor();
+      final t = at - left;
+      final a = ((-0.5 * t + 1) * t - 0.5) * t;
+      final b = (1.5 * t - 2.5) * t * t + 1;
+      final c = ((-1.5 * t + 2) * t + 0.5) * t;
+      final d = (0.5 * t - 0.5) * t * t;
+      final i0 = (left - 1).clamp(0, width - 1);
+      final i1 = left.clamp(0, width - 1);
+      final i2 = (left + 1).clamp(0, width - 1);
+      final i3 = (left + 2).clamp(0, width - 1);
+      for (var y = 0, row = 0; y < height; y++, row += width) {
+        final value =
+            a * from[row + i0] +
+            b * from[row + i1] +
+            c * from[row + i2] +
+            d * from[row + i3];
+        to[x * height + y] = value < 0
+            ? 0
+            : value > 255
+            ? 255
+            : value.round();
+      }
+    }
+    return to;
   }
 
   Uint8List _shrink(Uint8List from, int w, int h) {
