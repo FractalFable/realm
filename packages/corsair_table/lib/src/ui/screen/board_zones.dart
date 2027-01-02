@@ -423,7 +423,7 @@ class BoardZoneSection extends StatelessWidget {
           for (final (index, label) in offersOnCard(
             asked,
             card.instanceId,
-            catalog.words,
+            catalog,
           ))
             CardButton(
               id: index == 0
@@ -503,7 +503,7 @@ class BoardZoneSection extends StatelessWidget {
   /// Which ability a tap on the card [id] uses, if it is the only one there.
   int? _offeredOn(String id) => switch (askedOf(active)) {
     final ConfirmAbilityPrompt asked when answersOn.contains(id) =>
-      switch (offersOnCard(asked, id, catalog.words)) {
+      switch (offersOnCard(asked, id, catalog)) {
         [(final index, _)] => index,
         _ => null,
       },

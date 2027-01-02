@@ -744,12 +744,11 @@ extension _Triggers on GameEngine {
       kind: 'ability',
       sourceInstanceId: isPublic ? source.instanceId : null,
       message: isPublic
-          ? '${_abilityNameOf(trigger.trigger)} of ${catalog.require(trigger.sourceCardId).nameWithId} happened.'
+          ? '${_abilityOf(trigger.trigger, catalog.require(trigger.sourceCardId))} happened.'
           : '${trigger.controller.name.toUpperCase()} used an ability.',
       hidden: isPublic
           ? null
-          : '${_abilityNameOf(trigger.trigger)} of '
-                '${catalog.of(source).nameWithId} happened.',
+          : '${_abilityOf(trigger.trigger, catalog.of(source))} happened.',
       hiddenFor: trigger.controller,
       abilityId: isPublic ? trigger.abilityId : null,
     );

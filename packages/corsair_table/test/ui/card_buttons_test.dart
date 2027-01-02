@@ -6,6 +6,7 @@ import 'package:corsair_looks/corsair_looks.dart';
 import 'package:corsair_protocol/corsair_protocol.dart';
 import 'package:corsair_table/corsair_table.dart';
 import 'package:corsair_table/src/ui/card_buttons.dart';
+import 'package:corsair_table/src/ui/card_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -373,6 +374,31 @@ void main() {
       await tester.tap(find.text('On Play 2'));
       await tester.pumpAndSettle();
       expect(lastSent(repo), sends(use: true, index: 1));
+    });
+
+    testWidgets('say Main for an Event that was played', (tester) async {
+      final event = CardInstance(
+        instanceId: 'event',
+        cardId: catalog.byId.values.firstWhere((c) => c.type == .event).id,
+      );
+      await pump(
+        tester,
+        prompt: ConfirmAbilityPrompt(
+          waits(character, trigger: .onPlay),
+          others: [waits(event, trigger: .onPlay)],
+        ),
+      );
+      for (final (pick, caption) in [(1, 'Main'), (0, 'On Play')]) {
+        await tester.tap(_key('corsair_pick_$pick'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(CardPicker),
+            matching: find.text(caption),
+          ),
+          findsOneWidget,
+        );
+      }
     });
 
     testWidgets('are cards to pick from if one has left play, or is too small '

@@ -58,6 +58,25 @@ void main() {
     ),
   ];
 
+  test('what a card does when it is played is called as on the card', () {
+    final names = <(bool, String)>{};
+    for (final (catalog, first, second) in matches) {
+      _play(catalog, first, second, 7, (before, after) {
+        for (final entry in _new(before, after)) {
+          if (entry.type != 'abilityTriggered') continue;
+          final card = _places(after)[entry.sourceInstanceId]?.$2;
+          if (card == null) continue;
+          final name = RegExp(r'^\[(Main|On Play)\] of ')
+              .firstMatch(entry.message)
+              ?.group(1);
+          if (name == null) continue;
+          names.add((catalog.of(card).type == .event, name));
+        }
+      });
+    }
+    expect(names, {(true, 'Main'), (false, 'On Play')});
+  });
+
   group('the log of whole matches', () {
     test('names every card that has moved, with its number', () {
       var searches = 0;

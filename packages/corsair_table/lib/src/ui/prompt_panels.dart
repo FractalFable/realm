@@ -159,7 +159,7 @@ mixin _PromptPanels on _CardMoves {
           },
           captions: {
             for (final (index, trigger) in all.indexed)
-              '$index': whichOf(active, all, trigger, words),
+              '$index': whichOf(active, all, trigger, catalog),
           },
           eligible: {for (var i = 0; i < all.length; i++) '$i'},
           min: 1,

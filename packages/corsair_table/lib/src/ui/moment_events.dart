@@ -765,7 +765,7 @@ class _Reader(
         .firstOrNull
         ?.trigger;
     final words = switch (trigger) {
-      .onPlay => 'On Play',
+      .onPlay => card?.type == .event ? 'Main' : 'On Play',
       .whenAttacking => 'Attack',
       .onBlock => 'On Block',
       .onKO => 'On ${catalog.words.knockedOut}',

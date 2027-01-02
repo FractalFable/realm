@@ -338,7 +338,7 @@ extension _MainPhase on GameEngine {
       sourceInstanceId: card.instanceId,
       message:
           '${actor.name.toUpperCase()} used '
-          '${_abilityNameOf(ability.trigger)} of ${def.nameWithId}.',
+          '${_abilityOf(ability.trigger, def)}.',
       abilityId: ability.id,
     );
     next = _executeEffectQueue(

@@ -111,31 +111,36 @@ extension _Log on GameEngine {
           null => '',
         };
 
-  /// What the log calls an ability with [trigger].
-  String _abilityNameOf(AbilityTrigger trigger) => switch (trigger) {
-    .onPlay => '[On Play]',
-    .whenAttacking => '[When Attacking]',
-    .onBlock => '[On Block]',
-    .onKO => '[On ${catalog.words.knockedOut}]',
-    .activateMain => '[Activate: Main]',
-    .counter => '[${catalog.words.counter}]',
-    .lifeTrigger => '[${catalog.words.trigger}]',
-    .endOfTurn => '[End of Turn]',
-    .yourTurnAura => '[Start of Turn]',
-    .onOpponentAttack => "[On Opponent's Attack]",
-    .onAttacked => '[When Attacked]',
-    .endOfOpponentTurn => "[End of Opponent's Turn]",
-    .onGameStart => '[Start of Game]',
-    _ => 'An ability',
-  };
+  /// What the log calls the ability of [card] with [trigger]. Cards print "Main"
+  /// for what an Event does when it is played.
+  String _abilityOf(AbilityTrigger trigger, CardDefinition card) {
+    final name = switch (trigger) {
+      .onPlay when card.type == .event => '[Main]',
+      .onPlay => '[On Play]',
+      .whenAttacking => '[When Attacking]',
+      .onBlock => '[On Block]',
+      .onKO => '[On ${catalog.words.knockedOut}]',
+      .activateMain => '[Activate: Main]',
+      .counter => '[${catalog.words.counter}]',
+      .lifeTrigger => '[${catalog.words.trigger}]',
+      .endOfTurn => '[End of Turn]',
+      .yourTurnAura => '[Start of Turn]',
+      .onOpponentAttack => "[On Opponent's Attack]",
+      .onAttacked => '[When Attacked]',
+      .endOfOpponentTurn => "[End of Opponent's Turn]",
+      .onGameStart => '[Start of Game]',
+      _ => 'An ability',
+    };
+    return '$name of ${card.nameWithId}';
+  }
 
   /// [state] after its player did not use the optional ability of [trigger].
   GameState _declined(GameState state, PendingTrigger trigger) {
-    final name = catalog.require(trigger.sourceCardId).nameWithId;
+    final card = catalog.require(trigger.sourceCardId);
     final isPublic = state.findInPlay(trigger.sourceInstanceId) != null;
     final text =
         '${trigger.controller.name.toUpperCase()} did not use '
-        '${_abilityNameOf(trigger.trigger)} of $name.';
+        '${_abilityOf(trigger.trigger, card)}.';
     return _appendLog(
       state,
       actor: trigger.controller,
