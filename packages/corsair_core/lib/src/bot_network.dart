@@ -7,6 +7,7 @@ import 'package:meta/meta.dart';
 import 'ability.dart';
 import 'card_catalog.dart';
 import 'card_facts.dart';
+import 'fast_sums.dart' if (dart.library.js_interop) 'fast_sums_web.dart';
 import 'game_engine.dart';
 import 'game_state.dart';
 import 'json_fields.dart';
@@ -1404,21 +1405,19 @@ class NetworkInput {
 /// trainer.
 class NetworkRun {
   /// [isFixed] promises that nobody changes the numbers of [network] any more.
-  /// It is faster then, and works out exactly the same.
+  /// It is many times as fast then, but it rounds a little more.
   NetworkRun(this.network, {bool isFixed = false})
-    : _pairs = isFixed && _NumberPairs.canHold(network.layout)
-          ? _NumberPairs(network)
-          : null;
+    : _fast = isFixed ? FastSums.of(network) : null;
 
   final BotNetwork network;
-  final _NumberPairs? _pairs;
+  final FastSums? _fast;
   late final Float64List firstSums = Float64List(network.layout.first);
   late final Float64List secondSums = Float64List(network.layout.second);
 
   /// Works out both layers for the state in [input].
   void readState(NetworkInput input) {
-    if (_pairs case final pairs?) {
-      pairs.readState(input, firstSums, secondSums);
+    if (_fast case final fast?) {
+      fast.readState(input, firstSums, secondSums);
       return;
     }
     final NetworkLayout(:first, :second) = network.layout;
@@ -1481,6 +1480,9 @@ class NetworkRun {
   /// How good each move in [input] looks. A move that is 1 ahead of another is
   /// about three times as likely to be the best.
   Float64List scoresOf(NetworkInput input) {
+    if (_fast case final fast?) {
+      return fast.scoresOf(input);
+    }
     final layout = network.layout;
     final NetworkLayout(:second, :moveAt, :mixAt, :topAt) = layout;
     final values = network.values;
@@ -1494,7 +1496,6 @@ class NetworkRun {
         active[activeCount++] = j;
       }
     }
-    final pairs = _pairs;
     // Most moves have features in common.
     _round++;
     final starts = input.moveStarts;
@@ -1502,9 +1503,7 @@ class NetworkRun {
     final amounts = input.moveAmounts;
     for (var m = 0; m < result.length; m++) {
       var sum = 0.0;
-      if (pairs == null) {
-        mixed.setAll(0, secondSums);
-      }
+      mixed.setAll(0, secondSums);
       for (var f = starts[m]; f < starts[m + 1]; f++) {
         final amount = amounts[f];
         final feature = features[f];
@@ -1518,15 +1517,12 @@ class NetworkRun {
           }
           _partOf[feature] = part;
         }
-        if (pairs == null) {
-          final mixRow = mixAt + feature * second;
-          for (var j = 0; j < second; j++) {
-            mixed[j] += amount * values[mixRow + j];
-          }
+        final mixRow = mixAt + feature * second;
+        for (var j = 0; j < second; j++) {
+          mixed[j] += amount * values[mixRow + j];
         }
         sum += _partOf[feature] * amount;
       }
-      pairs?.mix(input, m, secondSums, mixed);
       for (var j = 0; j < second; j++) {
         if (mixed[j] > 0) {
           sum += mixed[j] * values[topAt + j];
@@ -1545,181 +1541,4 @@ class NetworkRun {
   late final Float64List _partOf = Float64List(network.layout.moves);
   late final Int32List _roundOf = Int32List(network.layout.moves);
   int _round = 0;
-}
-
-/// The numbers of both layers of a [BotNetwork], two in one, because a processor
-/// can add and multiply two at a time.
-///
-/// Every sum is added up in the same order as one by one, so the results are
-/// the same to the last bit. A browser has nothing like that.
-class _NumberPairs {
-  _NumberPairs(BotNetwork network)
-    : _first = network.layout.first ~/ 2,
-      _second = network.layout.second ~/ 2,
-      _denseAt = network.layout.denseAt,
-      _rows = _pairsOf(network.values, 0, network.layout.hiddenAt),
-      _hidden = _pairsOf(
-        network.values,
-        network.layout.hiddenAt,
-        network.layout.valueAt,
-      ),
-      _network = network;
-
-  static const _isWeb = identical(0, 0.0);
-
-  /// Both layers are worked out in steps of eight sums.
-  static bool canHold(NetworkLayout layout) =>
-      !_isWeb && layout.first % 8 == 0 && layout.second % 8 == 0;
-
-  static Float64x2List _pairsOf(Float32List values, int from, int to) {
-    final result = Float64x2List((to - from) ~/ 2);
-    for (var i = 0; i < result.length; i++) {
-      result[i] = Float64x2(values[from + 2 * i], values[from + 2 * i + 1]);
-    }
-    return result;
-  }
-
-  final int _first;
-  final int _second;
-  final int _denseAt;
-
-  /// The rows of the cards and of the dense numbers.
-  final Float64x2List _rows;
-
-  /// What each first sum adds to the second ones, and then what is added to
-  /// each of those anyway.
-  final Float64x2List _hidden;
-
-  final BotNetwork _network;
-
-  /// What each feature of a move adds to each second sum. One that only judges
-  /// tables never needs it.
-  late final Float64x2List _mixes = _pairsOf(
-    _network.values,
-    _network.layout.mixAt,
-    _network.layout.topAt,
-  );
-
-  /// Where the rows are that count now, and how much.
-  final Int32List _places = Int32List(NetworkLayout.dense);
-  final Float64x2List _amounts = Float64x2List(NetworkLayout.dense);
-  late final Int32List _hiddenPlaces = Int32List(_first * 2);
-  late final Float64x2List _hiddenAmounts = Float64x2List(_first * 2);
-
-  void readState(NetworkInput input, Float64List first, Float64List second) {
-    final numbers = _rows;
-    final rows = input.rows;
-    final rowCount = input.rowCount;
-    final dense = input.dense;
-    var count = 0;
-    for (var i = 0; i < dense.length; i++) {
-      if (dense[i] != 0) {
-        _places[count] = _denseAt ~/ 2 + i * _first;
-        _amounts[count++] = Float64x2.splat(dense[i]);
-      }
-    }
-    for (var at = 0; at < _first; at += 4) {
-      var a = Float64x2.zero();
-      var b = Float64x2.zero();
-      var c = Float64x2.zero();
-      var d = Float64x2.zero();
-      for (var r = 0; r < rowCount; r++) {
-        final row = (rows[r] >> 1) + at;
-        a += numbers[row];
-        b += numbers[row + 1];
-        c += numbers[row + 2];
-        d += numbers[row + 3];
-      }
-      for (var i = 0; i < count; i++) {
-        final row = _places[i] + at;
-        final amount = _amounts[i];
-        a += amount * numbers[row];
-        b += amount * numbers[row + 1];
-        c += amount * numbers[row + 2];
-        d += amount * numbers[row + 3];
-      }
-      _write(first, 2 * at, a, b, c, d);
-    }
-
-    final hidden = _hidden;
-    count = 0;
-    for (var i = 0; i < first.length; i++) {
-      if (first[i] > 0) {
-        _hiddenPlaces[count] = i * _second;
-        _hiddenAmounts[count++] = Float64x2.splat(first[i]);
-      }
-    }
-    final added = first.length * _second;
-    final none = Float64x2.zero();
-    for (var at = 0; at < _second; at += 4) {
-      var a = hidden[added + at];
-      var b = hidden[added + at + 1];
-      var c = hidden[added + at + 2];
-      var d = hidden[added + at + 3];
-      for (var i = 0; i < count; i++) {
-        final row = _hiddenPlaces[i] + at;
-        final amount = _hiddenAmounts[i];
-        a += amount * hidden[row];
-        b += amount * hidden[row + 1];
-        c += amount * hidden[row + 2];
-        d += amount * hidden[row + 3];
-      }
-      _write(
-        second,
-        2 * at,
-        a.max(none),
-        b.max(none),
-        c.max(none),
-        d.max(none),
-      );
-    }
-  }
-
-  /// Adds what the features of [move] say to the sums in [second], in [mixed].
-  void mix(
-    NetworkInput input,
-    int move,
-    Float64List second,
-    Float64List mixed,
-  ) {
-    final mixes = _mixes;
-    final features = input.moveFeatures;
-    final amounts = input.moveAmounts;
-    final from = input.moveStarts[move];
-    final to = input.moveStarts[move + 1];
-    for (var at = 0; at < _second; at += 4) {
-      var a = Float64x2(second[2 * at], second[2 * at + 1]);
-      var b = Float64x2(second[2 * at + 2], second[2 * at + 3]);
-      var c = Float64x2(second[2 * at + 4], second[2 * at + 5]);
-      var d = Float64x2(second[2 * at + 6], second[2 * at + 7]);
-      for (var f = from; f < to; f++) {
-        final row = features[f] * _second + at;
-        final amount = Float64x2.splat(amounts[f]);
-        a += amount * mixes[row];
-        b += amount * mixes[row + 1];
-        c += amount * mixes[row + 2];
-        d += amount * mixes[row + 3];
-      }
-      _write(mixed, 2 * at, a, b, c, d);
-    }
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _write(
-    Float64List to,
-    int at,
-    Float64x2 a,
-    Float64x2 b,
-    Float64x2 c,
-    Float64x2 d,
-  ) {
-    to[at] = a.x;
-    to[at + 1] = a.y;
-    to[at + 2] = b.x;
-    to[at + 3] = b.y;
-    to[at + 4] = c.x;
-    to[at + 5] = c.y;
-    to[at + 6] = d.x;
-    to[at + 7] = d.y;
-  }
 }
