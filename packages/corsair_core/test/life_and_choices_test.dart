@@ -491,8 +491,11 @@ void main() {
       expect(seen.toLowerCase(), isNot(contains('loot')));
     });
 
-    test('each of several cards can go to either end', () {
-      final state = _state('SORTER', hand: ['LOOT', 'PLAIN', 'TAKER']);
+    test('before the rule, each of several cards could go to either end', () {
+      final state = _state(
+        'SORTER',
+        hand: ['LOOT', 'PLAIN', 'TAKER'],
+      ).copyWith(splitsEnds: true);
       var next = _choose(_use(state), ['loot', 'taker']);
       // The answers do not name the card, but the question and the log do.
       expect(_choice(next).labels, ['Top of the Deck', 'Bottom of the Deck']);
@@ -635,15 +638,16 @@ void main() {
 
       final done = _do(
         asked,
-        const ArrangeCardsAction(top: ['p1_d2', 'p1_d0'], bottom: ['p1_d1']),
+        const ArrangeCardsAction(top: ['p1_d2', 'p1_d0', 'p1_d1']),
       );
       expect(_ids(done.p1.hand), ['p1_d2']);
-      expect(done.p1.deck.first.instanceId, 'p1_d0');
-      expect(done.p1.deck.last.instanceId, 'p1_d1');
+      expect(_ids(done.p1.deck).take(3), ['p1_d0', 'p1_d1', 'p1_d3']);
 
       for (final wrong in const [
         ArrangeCardsAction(top: ['p1_d0', 'p1_d1']),
         ArrangeCardsAction(top: ['p1_d0', 'p1_d1', 'p1_d3']),
+        // Some on top and some at the bottom.
+        ArrangeCardsAction(top: ['p1_d2', 'p1_d0'], bottom: ['p1_d1']),
         ArrangeCardsAction(top: ['p1_d0', 'p1_d1'], bottom: ['p1_d1']),
       ]) {
         final result = _engine.applyAction(asked, .p1, wrong);
@@ -695,10 +699,12 @@ void main() {
       expect(
         told(
           _use(_state('SCOUT', onDeck: ['GEM'])),
-          const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_gem', 'p1_d0']),
+          const ArrangeCardsAction(
+            top: [],
+            bottom: ['p1_d1', 'p1_gem', 'p1_d0'],
+          ),
         ),
-        'put on top: PLAIN (PLAIN), and put at the bottom: GEM (GEM), '
-        'PLAIN (PLAIN)',
+        'put at the bottom: PLAIN (PLAIN), GEM (GEM), PLAIN (PLAIN)',
       );
     });
 
@@ -743,19 +749,16 @@ void main() {
       );
       final played = next.p1.characters.last;
       expect((played.instanceId, played.rested), ('p1_loot', true));
-      next = _do(
-        next,
-        const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_d0']),
-      );
+      next = _do(next, const ArrangeCardsAction(top: ['p1_d1', 'p1_d0']));
       expect(_ids(next.p1.hand), ['p1_d1']);
-      expect(next.p1.deck.last.instanceId, 'p1_d0');
+      expect(next.p1.deck.first.instanceId, 'p1_d0');
     });
 
     test('a shown card is still moved after another question', () {
       final asked = _use(_state('PROPHET'));
       final done = _do(
         asked,
-        const ArrangeCardsAction(top: ['p1_d1'], bottom: ['p1_d0']),
+        const ArrangeCardsAction(top: ['p1_d1', 'p1_d0']),
       );
       expect(_ids(done.p1.hand), ['p1_d0']);
       expect(done.p1.deck.first.instanceId, 'p1_d1');

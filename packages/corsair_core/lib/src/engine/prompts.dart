@@ -416,9 +416,8 @@ extension _Prompts on GameEngine {
         chosenIds,
       ),
       PayOrMoreEffect(:final cost) => [cost.paidWith(chosenIds)],
-      MoveCardsEffect(:final to) when to.ends != null => effect.eachOf(
-        chosenIds,
-      ),
+      MoveCardsEffect(:final to) when to.ends != null =>
+        _atOneEnd(state, effect, chosenIds) ?? effect.eachOf(chosenIds),
       SwapBasePowerEffect(firstId: null) => [
         for (final id in chosenIds) effect.from(id),
       ],
@@ -489,11 +488,15 @@ extension _Prompts on GameEngine {
     if (ids.length != byId.length ||
         ids.toSet().length != ids.length ||
         !ids.every(byId.containsKey) ||
-        !prompt.toBottom && arranged.bottom.isNotEmpty) {
+        !prompt.toBottom && arranged.bottom.isNotEmpty ||
+        !state.splitsEnds &&
+            arranged.top.isNotEmpty &&
+            arranged.bottom.isNotEmpty) {
       return const EngineErr(
         RuleError(
           code: .invalidPromptResponse,
-          message: 'Every card needs one place.',
+          message:
+              'Every card needs one place, and all of them go to the same end.',
         ),
       );
     }
@@ -565,8 +568,8 @@ extension _Prompts on GameEngine {
       hidden:
           '${prompt.player.name.toUpperCase()} looked at the '
           '${prompt.life ? catalog.words.life : 'deck'} of '
-          '${prompt.owner.name.toUpperCase()}. From the top: '
-          '${arranged.top.isEmpty ? 'nothing' : _namesOf([for (final id in arranged.top) byId[id]!])}'
+          '${prompt.owner.name.toUpperCase()}'
+          '${arranged.top.isEmpty ? '' : '. From the top: ${_namesOf([for (final id in arranged.top) byId[id]!])}'}'
           '${arranged.bottom.isEmpty ? '' : '. At the bottom: ${_namesOf([for (final id in arranged.bottom) byId[id]!])}'}.',
       hiddenFor: prompt.player,
     );
@@ -881,30 +884,24 @@ extension _Prompts on GameEngine {
   }
 }
 
-/// Some of the many answers: every split of up to five cards into top and
-/// bottom, and every card as the top one.
+/// Some of the many answers. If the cards can go to the bottom: all of them
+/// there, and each two of up to five as the first ones on top. If not, each as
+/// the first one.
 List<ArrangeCardsAction> _arrangements(ArrangeCardsPrompt prompt) {
   final ids = [for (final card in prompt.cards) card.instanceId];
-  final splits = !prompt.toBottom
-      ? 1
-      : ids.length <= 5
-      ? 1 << ids.length
-      : 2;
-  bool goesDown(int split, int i) =>
-      ids.length <= 5 ? split & (1 << i) != 0 : split == 1;
+  List<String> startingWith(List<String> first) => [
+    ...first,
+    ...ids.where((id) => !first.contains(id)),
+  ];
   return [
-    for (var split = 0; split < splits; split++)
-      ArrangeCardsAction(
-        top: [
-          for (final (i, id) in ids.indexed)
-            if (!goesDown(split, i)) id,
-        ],
-        bottom: [
-          for (final (i, id) in ids.indexed)
-            if (goesDown(split, i)) id,
-        ],
-      ),
-    for (final id in ids.skip(1))
-      ArrangeCardsAction(top: [id, ...ids.where((other) => other != id)]),
+    ArrangeCardsAction(top: ids),
+    if (prompt.toBottom) ArrangeCardsAction(top: const [], bottom: ids),
+    if (prompt.toBottom && ids.length <= 5) ...[
+      for (final (i, id) in ids.indexed)
+        for (final (j, next) in ids.indexed)
+          if (i != j && (i != 0 || j != 1))
+            ArrangeCardsAction(top: startingWith([id, next])),
+    ] else
+      for (final id in ids.skip(1)) ArrangeCardsAction(top: startingWith([id])),
   ];
 }

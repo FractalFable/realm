@@ -1,0 +1,1 @@
+Fixed: Cards that go to the top or the bottom of your deck all go to the same end. You choose the end first, and then their order.

@@ -1171,6 +1171,7 @@ class GameState implements MatchView {
     this.choosersPlace = false,
     this.placesAtOnce = false,
     this.choosersOrder = false,
+    this.splitsEnds = false,
     this.unplaced = const [],
     this.winner,
     this.endReason,
@@ -1217,6 +1218,7 @@ class GameState implements MatchView {
     required this.choosersPlace,
     required this.placesAtOnce,
     required this.choosersOrder,
+    required this.splitsEnds,
     required this.unplaced,
     required this.rngState,
     required this.sequence,
@@ -1327,6 +1329,10 @@ class GameState implements MatchView {
   /// at the bottom of the deck. See `MatchTerms.choosersOrder`.
   final bool choosersOrder;
 
+  /// Whether cards can be split between the top and the bottom of a pile. See
+  /// `MatchTerms.splitsEnds`.
+  final bool splitsEnds;
+
   /// The Characters that effects have played for [choosers], who have not been
   /// asked for their spots yet.
   final List<String> unplaced;
@@ -1399,6 +1405,7 @@ class GameState implements MatchView {
     bool? choosersPlace,
     bool? placesAtOnce,
     bool? choosersOrder,
+    bool? splitsEnds,
     List<String>? unplaced,
     int? rngState,
     int? sequence,
@@ -1436,6 +1443,7 @@ class GameState implements MatchView {
     choosersPlace: choosersPlace ?? this.choosersPlace,
     placesAtOnce: placesAtOnce ?? this.placesAtOnce,
     choosersOrder: choosersOrder ?? this.choosersOrder,
+    splitsEnds: splitsEnds ?? this.splitsEnds,
     unplaced: _frozenOr(unplaced, this.unplaced),
     rngState: rngState ?? this.rngState,
     sequence: sequence ?? this.sequence,

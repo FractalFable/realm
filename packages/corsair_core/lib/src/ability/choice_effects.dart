@@ -11,6 +11,8 @@ enum CardDestination {
 
   /// The player who moves the card chooses one of the two ends for each.
   lifeTopOrBottom,
+
+  /// The player chooses one of the two ends for all cards, and their order.
   deckTopOrBottom,
 
   /// Anywhere in the deck, which is shuffled then.

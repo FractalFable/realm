@@ -980,7 +980,7 @@ class ReplayRecord {
         ReplayActionEntry.fromJson(_castMap(raw)),
     ],
     terms: json['terms'] == null
-        ? .standard
+        ? MatchTerms.fromJson(const {})
         : MatchTerms.fromJson(_castMap(json['terms'])),
     checkpoints: [
       for (final step in json['checkpoints'] as List<Object?>? ?? const [])
@@ -1044,7 +1044,7 @@ class ReplayRecord {
     'seed': seed,
     'p1Deck': p1Deck.toJson(),
     'p2Deck': p2Deck.toJson(),
-    if (terms != .standard) 'terms': terms.toJson(),
+    'terms': terms.toJson(),
     'actions': [for (final entry in actions) entry.toJson()],
     if (checkpoints.isNotEmpty) 'checkpoints': checkpoints,
   };

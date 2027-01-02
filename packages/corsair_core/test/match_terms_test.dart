@@ -135,7 +135,7 @@ void main() {
     expect(replayed.value.p2.activeEnergy, 1);
   });
 
-  test('a normal match is stored as before', () {
+  test('a normal match is stored with the rules that it has', () {
     final record = ReplayRecord(
       matchId: 'm',
       packVersion: '1',
@@ -144,7 +144,7 @@ void main() {
       p2Deck: full,
       actions: const [],
     );
-    expect(record.toJson(), isNot(contains('terms')));
+    expect(record.toJson()['terms'], {'oneEnd': true});
     expect(ReplayRecord.fromJson(record.toJson()).terms, MatchTerms.standard);
   });
 }

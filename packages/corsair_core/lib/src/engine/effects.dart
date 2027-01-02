@@ -371,6 +371,30 @@ extension _Effects on GameEngine {
               remainingEffects: remaining,
             ),
           );
+        case ArrangeCardsEffect(:final among?, :final owner):
+          final seat = owner == .self ? controller : controller.opponent;
+          final cards = [
+            ...next
+                .boardOf(seat)
+                .deck
+                .takeWhile((card) => among.contains(card.instanceId)),
+          ];
+          if (cards.isEmpty) {
+            continue;
+          }
+          return next.copyWith(
+            pendingPrompt: ArrangeCardsPrompt(
+              player: step.byOpponent ? controller.opponent : controller,
+              controller: controller,
+              sourceInstanceId: sourceInstanceId,
+              abilityId: abilityId,
+              owner: seat,
+              life: false,
+              cards: cards,
+              toBottom: true,
+              remainingEffects: remaining,
+            ),
+          );
         case ArrangeCardsEffect(:final count, :final life, :final owner):
           List<CardInstance> pile(PlayerSeat seat) =>
               life ? next.boardOf(seat).life : next.boardOf(seat).deck;
@@ -1368,6 +1392,9 @@ extension _Effects on GameEngine {
                 ),
                 ...remaining,
               ]);
+            }
+            if (_atOneEnd(next, step, reached) case final steps?) {
+              return resolve([...steps, ...remaining]);
             }
             if (step is MoveCardsEffect && step.to.ends != null) {
               return resolve([...step.eachOf(reached), ...remaining]);

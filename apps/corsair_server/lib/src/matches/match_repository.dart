@@ -235,20 +235,20 @@ INSERT INTO matches (
   mode, p1_account_id, p2_account_id, seed, pack_version,
   p1_deck_jsonb, p2_deck_jsonb, allow_spectators, allow_coach, status,
   started_at, players_choose, players_place, players_place_at_once,
-  players_order, ends_at, tournament_id
+  players_order, one_end, ends_at, tournament_id
 )
 VALUES (
   @mode, @p1:uuid, @p2:uuid, @seed, @packVersion,
   @p1Deck:jsonb, @p2Deck:jsonb, @allowSpectators:boolean, @allowCoach:boolean,
   'active',
-  @startedAt:timestamptz, true, true, true, true, @endsAt:timestamptz,
+  @startedAt:timestamptz, true, true, true, true, true, @endsAt:timestamptz,
   @tournament:uuid
 )
 RETURNING id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
   p1_coached, p2_coached, players_choose, players_place, ends_at, last_turn,
-  players_place_at_once, players_order'''),
+  players_place_at_once, players_order, one_end'''),
       parameters: {
         'mode': mode,
         'p1': p1AccountId,
@@ -359,7 +359,7 @@ SELECT id::text, mode, p1_account_id::text, p2_account_id::text, seed,
   pack_version, p1_deck_jsonb, p2_deck_jsonb, allow_spectators, status,
   winner_seat, end_reason, started_at, ended_at, allow_coach,
   p1_coached, p2_coached, players_choose, players_place, ends_at, last_turn,
-  players_place_at_once, players_order
+  players_place_at_once, players_order, one_end
 FROM matches
 WHERE id = @id:uuid'''),
       parameters: {'id': matchId},
@@ -865,8 +865,9 @@ MatchRow _matchFromRow(ResultRow row) => MatchRow(
           choosersPlace: row[18]! as bool,
           placesAtOnce: row[21]! as bool,
           choosersOrder: row[22]! as bool,
+          splitsEnds: !(row[23]! as bool),
         )
-      : .standard,
+      : const MatchTerms(splitsEnds: true),
   endsAt: (row[19] as DateTime?)?.toUtc(),
   lastTurn: row[20] as int?,
 );
