@@ -582,7 +582,7 @@ void main() {
         expect(MatchTerms.fromJson(json as Map<String, Object?>), terms);
         expect(terms.isFair, isTrue);
       }
-      expect(old.toJson().keys, ['choosers', 'oneEnd']);
+      expect(old.toJson().keys, ['choosers', 'oneEnd', 'makesRoom']);
       expect(asks.placesAtOnce, isTrue);
       expect(
         MatchTerms.fromJson({

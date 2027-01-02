@@ -354,7 +354,7 @@ void main() {
     expect(terms, isNot(MatchTerms.standard));
     expect(terms.isFair, isTrue);
     expect(const MatchTerms(freeDecks: true).isFair, isFalse);
-    expect(MatchTerms.standard.toJson(), {'oneEnd': true});
+    expect(MatchTerms.standard.toJson(), {'oneEnd': true, 'makesRoom': true});
     final deck = buildStarterDeck(.red);
     final started = GameEngine(buildStarterCatalog())
         .createMatch(

@@ -437,58 +437,6 @@ extension _Zones on GameEngine {
     return next;
   }
 
-  GameState _playCharactersFromTrash(
-    GameState state,
-    PlayerSeat controller,
-    List<String> targetIds, {
-    PlayerSeat? characterOf,
-  }) {
-    var next = state;
-    for (final id in targetIds) {
-      final b = next.boardOf(controller);
-      if (b.characters.length >= _rules.maxCharacters) {
-        break;
-      }
-      final idx = b.trash.indexWhere((c) => c.instanceId == id);
-      if (idx == -1) {
-        continue;
-      }
-      final trash = List<CardInstance>.of(b.trash);
-      final card = trash.removeAt(idx);
-      final played = card.copyWith(
-        turnPlayed: next.turnNumber,
-        rested: next.leaderHas(controller, .playsRested, catalog),
-        attachedEnergy: 0,
-        usedOncePerTurnAbilityIds: const {},
-      );
-      next = next.withBoard(
-        controller,
-        b.copyWith(trash: trash, characters: [...b.characters, played]),
-      );
-      next = _leaveSpotOpen(next, controller, id);
-      next = _appendLog(
-        next,
-        actor: controller,
-        type: 'cardPlayed',
-        kind: 'play',
-        sourceInstanceId: played.instanceId,
-        message:
-            '${controller.name.toUpperCase()} played ${catalog.of(played).nameWithId} from ${catalog.words.trash}.',
-        explained: {played.instanceId},
-      );
-      next = _asNewCard(next, played);
-      next = _reactToPlay(
-        next,
-        controller,
-        played,
-        from: .trash,
-        effectOf: controller,
-        characterOf: characterOf,
-      );
-    }
-    return next;
-  }
-
   GameState _trashCardsFromHand(
     GameState state,
     PlayerSeat controller,

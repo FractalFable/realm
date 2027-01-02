@@ -998,6 +998,86 @@ void main() {
       expect(press(), isNull);
     });
 
+    testWidgets('a card that can attack also says that its ability is wasted', (
+      tester,
+    ) async {
+      final digger = CardDefinition(
+        id: 'TEST-DIG',
+        name: 'Test Digger',
+        type: .character,
+        colors: const {.red},
+        cost: 1,
+        power: 9000,
+        abilities: const [
+          CardAbility(
+            id: 'dig',
+            trigger: .activateMain,
+            costs: [RestSelfCost()],
+            effects: [PlayFromTrashEffect(maxCost: 3)],
+          ),
+        ],
+      );
+      final diggers = CardCatalog.fromManifest(
+        CardPackManifest(
+          packId: catalog.manifest.packId,
+          name: catalog.manifest.name,
+          version: catalog.manifest.version,
+          cards: [...catalog.manifest.cards, digger],
+        ),
+      );
+      final repo = FakeMatchSessionRepository();
+      addTearDown(repo.dispose);
+      final cubit = TableCubit(catalog: diggers, onlineRepository: repo);
+      addTearDown(cubit.close);
+      await cubit.joinOnlineMatch(matchId: 'dig-test');
+      final base = baseState('dig-test');
+      var sequence = base.sequence;
+      void show({List<String> trash = const []}) => repo.emit(
+        MatchSnapshotMessage(
+          state: ProjectedGameState(
+            matchId: base.matchId,
+            turnNumber: 5,
+            firstPlayer: .p1,
+            activePlayer: .p1,
+            phase: .main,
+            viewer: .p1,
+            p1: ProjectedPlayerBoard.fromJson({
+              ...base.p1.toJson(),
+              'characters': [
+                CardInstance(
+                  instanceId: 'digger',
+                  cardId: digger.id,
+                  turnPlayed: 1,
+                ).toJson(),
+              ],
+              'trash': [
+                for (final id in trash)
+                  CardInstance(instanceId: 't_$id', cardId: id).toJson(),
+              ],
+            }),
+            p2: base.p2,
+            sequence: ++sequence,
+          ),
+          p1Handle: 'Alpha',
+          p2Handle: 'Bravo',
+        ),
+      );
+      final status = _key('corsair_selected_status');
+      Finder says(String text) =>
+          find.descendant(of: status, matching: find.textContaining(text));
+
+      show();
+      await pumpTable(tester, cubit);
+      await tapKey(tester, 'corsair_card_digger');
+      expect(says('Attack with Test Digger (TEST-DIG)'), findsOneWidget);
+      expect(says('Would do nothing now'), findsOneWidget);
+
+      show(trash: [digger.id]);
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'corsair_card_digger');
+      expect(says('Would do nothing now'), findsNothing);
+    });
+
     testWidgets(
       'gates readable Activate Main buttons, shows Used, respects resourceLabel, and updates center hint',
       (tester) async {

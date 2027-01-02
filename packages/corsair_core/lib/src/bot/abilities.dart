@@ -371,25 +371,8 @@ extension _BotAbilities on SoloBot {
           )) {
             anyBeneficial = true;
           }
-        case PlayFromTrashEffect(
-          :final maxCost,
-          :final requiredTrait,
-          :final requiredColor,
-        ):
-          if (board.characters.length < catalog.rules.maxCharacters &&
-              _hasMatchingTarget(
-                state,
-                seat,
-                TargetFilter(
-                  owner: .self,
-                  zone: .trash,
-                  cardTypes: const {.character},
-                  maxCost: maxCost,
-                  requiredTrait: requiredTrait,
-                  requiredColor: requiredColor,
-                ),
-                sourceInstanceId: sourceInstanceId,
-              )) {
+        case PlayFromTrashEffect():
+          if (_findsUse(state, seat, step.asPlayCard, sourceInstanceId)) {
             anyBeneficial = true;
           }
         case KoTargetEffect(:final target) ||
@@ -555,14 +538,14 @@ extension _BotAbilities on SoloBot {
     String sourceInstanceId,
   ) => switch (effect) {
     PlayCardEffect(:final target) =>
-      state.boardOf(seat).characters.length < catalog.rules.maxCharacters &&
-          _hasMatchingTarget(
-            state,
+      state
+          .findTargets(
             seat,
             target,
-            effect: effect,
+            catalog,
             sourceInstanceId: sourceInstanceId,
-          ),
+          )
+          .any((id) => _isWorthRoom(state, seat, id)),
     MoveCardsEffect(:final target, :final to) =>
       (target.owner == .opponent ||
               target.zone == .trash ||
@@ -576,6 +559,23 @@ extension _BotAbilities on SoloBot {
           ),
     _ => false,
   };
+
+  /// Whether [seat] gains by having the card [id] played for free, though on a
+  /// full board one of their Characters makes room for it.
+  bool _isWorthRoom(GameState state, PlayerSeat seat, String id) {
+    final board = state.boardOf(seat);
+    if (board.characters.length < catalog.rules.maxCharacters) return true;
+    final card = [
+      ...board.hand,
+      ...board.trash,
+      ...board.deck,
+      ...board.life,
+    ].where((card) => card.instanceId == id).firstOrNull;
+    // A Stage needs no room there.
+    if (card == null || catalog.of(card).type != .character) return true;
+    return catalog.rules.fullBoard == .replace &&
+        board.characters.any((own) => _printedWorth(own) < _printedWorth(card));
+  }
 
   bool _hasRestedAttackerMatching(
     GameState state,

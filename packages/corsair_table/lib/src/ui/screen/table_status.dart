@@ -673,11 +673,33 @@ TableStatus _selectedStatus(
   return TableStatus(
     key: const ValueKey('corsair_selected_status'),
     title: canAttack ? 'Attack with $name' : name,
-    note: canAttack ? null : _whyNot(active, catalog, owner, card),
+    note: canAttack
+        ? _whyWasted(active, catalog, owner, card)
+        : _whyNot(active, catalog, owner, card),
     tone: .own,
     buttons: [?confirmButton],
   );
 }
+
+/// What speaks against the only ability that a card can use now, which could
+/// also attack, or `null` if nothing does.
+String? _whyWasted(
+  TableActive active,
+  CardCatalog catalog,
+  PlayerSeat owner,
+  CardInstance card,
+) => switch (owner == active.bottomSeat
+    ? usableAbilities(active, catalog, card)
+    : const <CardAbility>[]) {
+  [final ability] => wastedReason(
+    ability,
+    active.projectedState,
+    owner,
+    card,
+    catalog,
+  ),
+  _ => null,
+};
 
 /// Why a chosen card of the board can do nothing, or `null` if it has an
 /// ability that can be used.

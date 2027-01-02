@@ -219,7 +219,7 @@ void main() {
         .cast<String, Object?>();
     expect(ReplayRecord.fromJson(json).terms, MatchTerms.standard);
     final old = ReplayRecord.fromJson({...json}..remove('terms'));
-    expect(old.terms, const MatchTerms(splitsEnds: true));
+    expect(old.terms, const MatchTerms(splitsEnds: true, skipsWhenFull: true));
     expect(old.terms.isFair, isTrue);
     final again = (jsonDecode(jsonEncode(old.toJson())) as Map)
         .cast<String, Object?>();
