@@ -1,0 +1,1 @@
+Better: The bot thinks several times as fast, in the browser and on Windows.

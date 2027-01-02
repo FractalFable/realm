@@ -86,6 +86,11 @@ run_tests_in() {
     run_step "Running flutter test in $dir..." bash -c "cd \"$dir\" && flutter test --concurrency=$CORES --reporter=failures-only $files"
   else
     run_step "Running dart test in $dir..." bash -c "cd \"$dir\" && dart test --concurrency=$CORES --timeout=2x --reporter=failures-only $files"
+    local web
+    web="$(cd "$dir" && grep -ls "^@Tags(\['web'\])" ${files:-test/*_test.dart} | tr '\n' ' ' || true)"
+    if [[ -n "$web" ]]; then
+      run_step "Running the web tests in $dir..." bash -c "cd \"$dir\" && dart test --platform=node --reporter=failures-only $web"
+    fi
   fi
   # For SLOW_TESTS in changes.py.
   [[ -z "$SHARD" ]] || echo "$((SECONDS - start)) s: ${part:-$dir}"
