@@ -170,6 +170,7 @@ On means the first click chooses and you confirm. Off means one click is enough.
 - **Voyage**: cross three seas on a map of islands, with 3 lives (2 from level 8), and a deck that grows. (2026-12-27)
 - **Survival Run**: choose it where you choose your Leader, and sail on, sea after sea, until you have lost your last life; opponents get stronger with each sea from sea 4 on, and your record of won fights is kept for each level. (2027-01-01)
 - **Upgrades and treasures**: make cards better and gain lasting powers, with markets, harbors, and encounters on the way. (2026-12-27)
+- **Cards in "What happened"**: after an encounter, each card that it names has a small picture; point at it to see the card large, or tap it for its details. (2027-01-02)
 - **Harder levels and new Leaders**: winning opens the next of nine levels, and beaten special Leaders can lead your next voyage. (2026-12-28)
 - **More Energy**: later seas give both sides more Energy than a normal match. (2026-12-27)
 

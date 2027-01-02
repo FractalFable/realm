@@ -133,6 +133,8 @@ mixin _AppRoutes on _AppSession, _AppModes, _AppSync, _AppTraining {
               (_) => VoyageScreen(
                 cardBuilder: (card) =>
                     VoyageCard(card, catalog: _activeCatalog),
+                smallCardBuilder: (card) =>
+                    CardThumbnail(card, catalog: _activeCatalog),
                 unfinishedFight: unfinishedModeMatch(
                   _modeStorage,
                   voyageSlot,

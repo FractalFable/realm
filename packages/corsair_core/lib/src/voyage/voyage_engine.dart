@@ -502,6 +502,7 @@ class VoyageEngine {
         AfterEncounter(:final news, :final cards, :final treasures) =>
           AfterEncounter(
             news,
+            lostUpgrades: stop.lostUpgrades,
             cards: [...cards.where(exists)],
             treasures: [...treasures.where(_treasures.containsKey)],
           ),
@@ -816,6 +817,7 @@ class VoyageEngine {
       choice = isLucky ? choice : otherwise;
     }
     final cards = <String>{};
+    final lostUpgrades = <String, List<String>>{};
     var next = run;
     if (choice.gold != 0) {
       next = next.copyWith(gold: next.gold + choice.gold);
@@ -846,6 +848,9 @@ class VoyageEngine {
     )) {
       if (canRemove(next, id)) {
         news.add('${cardIn(next, id).nameWithId} leaves your deck.');
+        if (next.upgrades[id] case final upgrades?) {
+          lostUpgrades[id] = upgrades;
+        }
         next = _without(next, id);
       }
     }
@@ -883,9 +888,44 @@ class VoyageEngine {
               List.unmodifiable(news),
               cards: List.unmodifiable(cards),
               treasures: List.unmodifiable(treasures),
+              lostUpgrades: Map.unmodifiable(lostUpgrades),
             ),
           );
   }
+
+  /// The card that [line] of the [AfterEncounter.news] of [run] names: as it is
+  /// now, or as it was when it left the deck.
+  ///
+  /// Kept voyages have no more than the sentence, so its number is what counts.
+  CardDefinition? cardInNews(VoyageRun run, String line) {
+    for (final match in _cardNumber.allMatches(line)) {
+      final id = match[1]!;
+      // With upgrades, more follows the name.
+      if (!(isCustom(id) || base[id] != null) ||
+          !line.substring(0, match.start).contains(card(id).name)) {
+        continue;
+      }
+      final now = cardIn(run, id);
+      final lost = switch (run.stop) {
+        AfterEncounter(:final lostUpgrades) => lostUpgrades[id],
+        _ => null,
+      };
+      if (lost == null) {
+        return now;
+      }
+      final before = cardIn(
+        run.copyWith(upgrades: {...run.upgrades, id: lost}),
+        id,
+      );
+      // The same card can have joined the deck again, as it is printed.
+      return !run.deck.containsKey(id) || line.contains(before.nameWithId)
+          ? before
+          : now;
+    }
+    return null;
+  }
+
+  static final _cardNumber = RegExp(r'\(([^()\s]+)\)');
 
   VoyageRun _withCard(VoyageRun run, String id) => run.copyWith(
     deck: {...run.deck, id: (run.deck[id] ?? 0) + copiesPerOffer},
