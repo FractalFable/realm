@@ -346,14 +346,12 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
         return;
       }
 
-      final maxAllowed = catalog.maxCopiesFor(
-        card.baseCardId,
-        format: ready.selectedFormat(catalog),
-      );
+      final format = ready.selectedFormat(catalog);
+      final maxAllowed = catalog.maxCopiesFor(card.baseCardId, format: format);
       if (maxAllowed == 0) {
         emit(
           ready.copyWith(
-            statusMessage: () => '${card.name} (${card.baseCardId}) is banned.',
+            statusMessage: () => catalog.whyForbidden(card, format),
           ),
         );
         return;

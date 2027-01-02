@@ -273,24 +273,11 @@ List<DeckValidationIssue> validateDeck(
   String nameOf(String baseId) =>
       (cards[baseId] ?? catalog[baseId])?.nameWithId ?? baseId;
   DeckValidationIssue forbidden(String cardId, String baseId) =>
-      format != null &&
-          format.rotatedBaseIds.contains(baseId) &&
-          !format.bannedBaseIds.contains(baseId) &&
-          !catalog.manifest.bannedBaseIds.contains(baseId)
-      ? DeckValidationIssue(
-          code: .rotatedCard,
-          cardId: cardId,
-          message:
-              '${nameOf(baseId)} is too old for ${format.name}: its block has '
-              'rotated out.',
-        )
-      : DeckValidationIssue(
-          code: .bannedCard,
-          cardId: cardId,
-          message: format == null
-              ? '${nameOf(baseId)} is forbidden.'
-              : '${nameOf(baseId)} is forbidden in ${format.name}.',
-        );
+      DeckValidationIssue(
+        code: catalog.isTooOld(baseId, format) ? .rotatedCard : .bannedCard,
+        cardId: cardId,
+        message: catalog.whyForbidden(cards[baseId]!, format),
+      );
   if (leader == null) {
     issues.add(
       DeckValidationIssue(
@@ -358,7 +345,8 @@ List<DeckValidationIssue> validateDeck(
           code: .leaderInMainDeck,
           cardId: card.id,
           message:
-              '${words.leader} "${card.id}" cannot be placed in the main deck.',
+              '${card.nameWithId} is a ${words.leader} and cannot be in the main '
+              'deck.',
         ),
       );
     }
@@ -370,7 +358,8 @@ List<DeckValidationIssue> validateDeck(
           code: .colorMismatch,
           cardId: card.id,
           message:
-              '"${card.id}" color(s) do not match ${words.leader} "${leader.id}".',
+              'The color(s) of ${card.nameWithId} do not match those of '
+              '${leader.nameWithId}.',
         ),
       );
     }
@@ -380,8 +369,8 @@ List<DeckValidationIssue> validateDeck(
           code: .notAllowedByLeader,
           cardId: card.id,
           message:
-              '${words.leader} "${leader.id}" does not allow "${card.id}" in '
-              'its deck.',
+              '${leader.nameWithId} does not allow ${card.nameWithId} in its '
+              'deck.',
         ),
       );
     }

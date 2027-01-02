@@ -72,10 +72,19 @@ class GameFormat {
        rotatedBaseIds = Set.unmodifiable({
          for (final baseId in rotatedBaseIds) normalizeBaseCardId(baseId),
        }),
-       bannedPairs = List.unmodifiable({
-         for (final (a, b) in bannedPairs)
-           (normalizeBaseCardId(a), normalizeBaseCardId(b)),
-       }),
+       bannedPairs = List.unmodifiable(
+         // A pair that another pack has the other way round is the same.
+         {
+           for (final (a, b) in bannedPairs)
+             ({
+               normalizeBaseCardId(a),
+               normalizeBaseCardId(b),
+             }.toList()..sort()).join(' '): (
+               normalizeBaseCardId(a),
+               normalizeBaseCardId(b),
+             ),
+         }.values,
+       ),
        rotations = List.unmodifiable(
          rotations.toList()..sort((a, b) => a.from.compareTo(b.from)),
        ) {

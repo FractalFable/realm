@@ -147,9 +147,8 @@ class DeckForge {
       for (final entry in start.mainDeck) catalog.require(entry.cardId),
     ]);
     final scores = {
-      for (final card in cardsFor(leader))
-        if (!avoid.contains(card.baseCardId))
-          ?_printingFor(card, format): worth(card, leader) + 4 * fit.of(card),
+      for (final card in _candidates(start, format, avoid, owned).keys)
+        ?_printingFor(card, format): worth(card, leader) + 4 * fit.of(card),
     };
     final ranked = scores.keys.toList()
       ..sort((a, b) {
@@ -161,10 +160,7 @@ class DeckForge {
       var missing = min(wanted, left);
       for (final card in cards) {
         final has = counts[card.baseCardId] ?? 0;
-        final room = _most(card.baseCardId, format, owned, [
-          leader.baseCardId,
-          ...counts.keys,
-        ]);
+        final room = _most(card.baseCardId, format, owned);
         final count = min(missing, room - has);
         if (count > 0) {
           counts[card.baseCardId] = has + count;
@@ -203,7 +199,23 @@ class DeckForge {
     GameFormat? format,
     Set<String> avoid = const {},
     Map<String, int>? owned,
-  }) {
+  }) => _candidates(
+    start,
+    format,
+    avoid,
+    owned,
+  ).values.fold(0, (sum, more) => sum + more);
+
+  /// What can come into [start], and how many copies more of each. Of two cards
+  /// that may not be together, only the one is there that leaves more to choose
+  /// from, or else the better one.
+  Map<CardDefinition, int> _candidates(
+    DeckList start,
+    GameFormat? format,
+    Set<String> avoid,
+    Map<String, int>? owned,
+  ) {
+    final leader = catalog.require(start.leaderId);
     final counts = <String, int>{};
     for (final DeckEntry(:cardId, :count) in start.mainDeck) {
       counts.update(
@@ -212,33 +224,43 @@ class DeckForge {
         ifAbsent: () => count,
       );
     }
-    final leader = catalog.require(start.leaderId);
     final beside = {leader.baseCardId, ...counts.keys};
-    var room = 0;
+    final cards = <String, CardDefinition>{};
+    final more = <String, int>{};
     for (final card in cardsFor(leader)) {
       final base = card.baseCardId;
-      if (!avoid.contains(base) && _printingFor(card, format) != null) {
-        final more = _most(base, format, owned, beside) - (counts[base] ?? 0);
-        if (more > 0) {
-          room += more;
-          // Of two cards that may not be together, only one counts.
-          beside.add(base);
-        }
+      if (avoid.contains(base) ||
+          _printingFor(card, format) == null ||
+          (format?.foesOf(base, beside).isNotEmpty ?? false)) {
+        continue;
+      }
+      final room = _most(base, format, owned) - (counts[base] ?? 0);
+      if (room > 0) {
+        cards[base] = card;
+        more[base] = room;
       }
     }
-    return room;
+    if (format != null) {
+      int lossOf(String base) => format
+          .foesOf(base, cards.keys)
+          .fold(0, (sum, foe) => sum + more[foe]!);
+      for (final (a, b) in format.bannedPairs) {
+        // A card in the deck stays, and its foes have gone above.
+        if (!cards.containsKey(a) || !cards.containsKey(b)) continue;
+        final gains = (more[a]! - lossOf(a)).compareTo(more[b]! - lossOf(b));
+        final isFirstBetter = gains != 0
+            ? gains > 0
+            : worth(cards[a]!, leader) >= worth(cards[b]!, leader);
+        cards.remove(isFirstBetter ? b : a);
+      }
+    }
+    return {
+      for (final MapEntry(:key, :value) in cards.entries) value: more[key]!,
+    };
   }
 
-  /// How many copies of [base] a deck can have that has the cards [beside].
-  int _most(
-    String base,
-    GameFormat? format,
-    Map<String, int>? owned,
-    Iterable<String> beside,
-  ) {
-    if (format != null && format.foesOf(base, beside).isNotEmpty) {
-      return 0;
-    }
+  /// How many copies of [base] a deck can have.
+  int _most(String base, GameFormat? format, Map<String, int>? owned) {
     final allowed = catalog.maxCopiesFor(base, format: format);
     return owned == null ? allowed : min(allowed, owned[base] ?? 0);
   }
@@ -305,7 +327,8 @@ class DeckForge {
       });
 
     // [start] with up to [size] cards of [copies], those that [rank] puts first.
-    DeckList extended(
+    // `null` if they leave too few others to fill it.
+    DeckList? extended(
       Map<String, int> copies,
       int size,
       double Function(String base) rank,
@@ -333,40 +356,41 @@ class DeckForge {
         final count = [
           left,
           copies[base]!,
-          _most(base, format, owned, beside) - (counts[base] ?? 0),
+          _most(base, format, owned) - (counts[base] ?? 0),
         ].reduce(min);
-        if (card != null && count > 0) {
+        if (card != null &&
+            count > 0 &&
+            (format?.foesOf(base, beside).isEmpty ?? true)) {
           rows.update(card.id, (n) => n + count, ifAbsent: () => count);
           beside.add(base);
           left -= count;
         }
       }
-      return complete(
-        DeckList(
-          name: start.name,
-          leaderId: start.leaderId,
-          mainDeck: [
-            for (final MapEntry(:key, :value) in rows.entries)
-              DeckEntry(cardId: key, count: value),
-          ],
-        ),
-        format: format,
-        avoid: avoid,
-        owned: owned,
+      final begun = DeckList(
+        name: start.name,
+        leaderId: start.leaderId,
+        mainDeck: [
+          for (final MapEntry(:key, :value) in rows.entries)
+            DeckEntry(cardId: key, count: value),
+        ],
       );
+      final room = roomFor(begun, format: format, avoid: avoid, owned: owned);
+      return room < catalog.rules.minDeckSize - begun.mainDeckCount
+          ? null
+          : complete(begun, format: format, avoid: avoid, owned: owned);
     }
 
     double fitOf(String base) => fit.of(cards[base]!);
     final copies = catalog.rules.copies;
     drafts.addAll([
       if (popular.isNotEmpty)
-        extended(
+        ?extended(
           popular.map((base, _) => MapEntry(base, copies)),
           (size * 0.7).round(),
           (base) => popular[base]! / copies + fitOf(base),
         ),
       for (final (_, (_, usable)) in byUse.take(most))
-        extended(usable, size, fitOf),
+        ?extended(usable, size, fitOf),
     ]);
     final seen = <String>{};
     return [

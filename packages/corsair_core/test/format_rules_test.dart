@@ -131,6 +131,67 @@ void main() {
     }
   });
 
+  test('of a forbidden pair, the card comes in that leaves enough others', () {
+    final forge = DeckForge(catalog);
+    final start = DeckList(name: 'Idea', leaderId: red.leaderId, mainDeck: []);
+    final pool = forge.cardsFor(catalog.require(red.leaderId));
+    for (final (one, many) in [(0, 1), (1, 0)]) {
+      // 50 cards, but only without the single copy of the one.
+      final owned = {
+        for (final (i, card) in pool.take(14).indexed)
+          card.baseCardId: i == one
+              ? 1
+              : i == 13
+              ? 2
+              : 4,
+      };
+      final (a, b) = (pool[one].baseCardId, pool[many].baseCardId);
+      final format = standard(pairs: [(a, b)]);
+      expect(forge.roomFor(start, format: format, owned: owned), 50);
+      final drafts = forge.drafts(
+        start,
+        models: [
+          DeckList(
+            name: 'Model',
+            leaderId: red.leaderId,
+            mainDeck: [
+              DeckEntry(cardId: a, count: 4),
+              for (final card in pool.skip(2).take(10))
+                DeckEntry(cardId: card.id, count: 4),
+            ],
+          ),
+        ],
+        format: format,
+        owned: owned,
+      );
+      for (final draft in drafts) {
+        expect(problems(format, draft), isEmpty);
+      }
+    }
+    // One card against two that go together.
+    final [a, b, c, ...] = pool;
+    expect(
+      forge.roomFor(start) -
+          forge.roomFor(
+            start,
+            format: standard(
+              pairs: [
+                (a.baseCardId, b.baseCardId),
+                (a.baseCardId, c.baseCardId),
+              ],
+            ),
+          ),
+      4,
+    );
+  });
+
+  test('a pair that is there twice, the other way round, counts once', () {
+    final format = standard(
+      pairs: [('EX01-002', 'EX01-003'), ('EX01-003', 'EX01-002')],
+    );
+    expect(problems(format), hasLength(1));
+  });
+
   test('bots of a tournament play decks of its format', () {
     final run = BotTournamentRules.start(
       catalog,

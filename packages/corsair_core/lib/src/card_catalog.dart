@@ -1112,6 +1112,23 @@ class CardCatalog {
         : null;
   }
 
+  /// Whether [baseId] may be in no deck of [format] only because it is too old.
+  bool isTooOld(String baseId, GameFormat? format) =>
+      format != null &&
+      format.rotatedBaseIds.contains(baseId) &&
+      !format.bannedBaseIds.contains(baseId) &&
+      !manifest.bannedBaseIds.contains(baseId);
+
+  /// Why [card], of which [maxCopiesFor] allows none, may be in no deck of
+  /// [format].
+  String whyForbidden(CardDefinition card, GameFormat? format) =>
+      isTooOld(card.baseCardId, format)
+      ? '${card.nameWithId} is too old for ${format!.name}: its block has '
+            'rotated out.'
+      : format == null
+      ? '${card.nameWithId} is forbidden.'
+      : '${card.nameWithId} is forbidden in ${format.name}.';
+
   /// The definition of [card], as [require] finds it.
   CardDefinition of(CardInstance card) => card.definitionIn(this);
 

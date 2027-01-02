@@ -46,7 +46,8 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
     if (current != null &&
         current.leaderId == deck.leaderId &&
         current.name == deck.name &&
-        state.format?.id == format?.id &&
+        // Not its ID: a rotation changes what it allows.
+        state.format == format &&
         deckDifference(current, deck).isEmpty) {
       emit(state.copyWith(next: () => null));
       return;
@@ -111,9 +112,9 @@ class DeckHelperCubit extends Cubit<DeckHelperState> {
 
   /// The Leaders for whom [build] can make a deck in [format].
   List<CardDefinition> leadersFor(GameFormat? format) =>
-      _leaders[format?.id] ??= DeckForge(catalog).leadersFor(format);
+      _leaders[format] ??= DeckForge(catalog).leadersFor(format);
 
-  final Map<String?, List<CardDefinition>> _leaders = {};
+  final Map<GameFormat?, List<CardDefinition>> _leaders = {};
 
   CardDefinition? _anyLeader(GameFormat? format) {
     final all = leadersFor(format);
