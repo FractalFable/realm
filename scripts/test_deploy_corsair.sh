@@ -193,7 +193,15 @@ if [[ "${1:-}" != --release ]]; then
   chmod +x "$kept/tools/git"
   update() { PATH="$kept/tools:$PATH" ./auto_update.sh "$@"; }
   stage() { cp "$1" branding/cards.json.new && touch -d '2 minutes ago' branding/cards.json.new; }
-  query "UPDATE matches SET status = 'finished'; DELETE FROM rooms; DELETE FROM matchmaking_queue" > /dev/null
+  # A match, a room, and somebody in the queue, that were all left open.
+  query "UPDATE matches SET status = 'active'; UPDATE rooms SET status = 'waiting'; UPDATE match_actions SET created_at = now();
+    INSERT INTO matchmaking_queue (account_id, mode, deck_jsonb, mmr) SELECT id, 'casual', '{}', 1000 FROM accounts LIMIT 1
+      ON CONFLICT (account_id) DO UPDATE SET matched_match_id = NULL" > /dev/null
+  [[ "$(query "SELECT (SELECT count(*) FROM matches) > 0 AND (SELECT count(*) FROM match_actions) > 0")" == t ]] || fail "there is no match to leave open"
+  said="$(update status)"
+  grep -q "would wait" <<< "$said" || fail "auto_update.sh does not see a match: $said"
+  query "UPDATE matches SET started_at = now() - interval '5 hours'; UPDATE match_actions SET created_at = now() - interval '4 hours';
+    UPDATE rooms SET created_at = now() - interval '5 hours'; UPDATE matchmaking_queue SET enqueued_at = now() - interval '5 hours'" > /dev/null
   query "UPDATE sessions SET last_used_at = now() - interval '40 minutes'" > /dev/null
   said="$(update status)"
   grep -q "could go live now" <<< "$said" || fail "auto_update.sh does not see that nobody is there: $said"
@@ -223,4 +231,10 @@ docker compose up --detach --no-build --wait --wait-timeout 60 backup
 sleep 2
 left="$(docker compose exec -T backup sh -c 'ls /backups/*.dump | wc -l')"
 [[ "$left" == 14 ]] || fail "$left backups are left, not the 14 newest"
+# Also if the newest backup is not from `daily`.
+docker compose exec -T backup sh -c 'cd /backups && touch -d "@$(($(date +%s) - 90 * 86400))" corsair-old-41.dump'
+docker compose restart backup
+sleep 5
+left="$(docker compose exec -T backup sh -c 'ls /backups/*.dump | wc -l')"
+[[ "$left" == 14 ]] || fail "$left backups are left after a backup by hand, not the 14 newest"
 echo "DEPLOY_OK: installed, played, and restored a backup, also on a new server"

@@ -20,7 +20,7 @@ parts="deploy/corsair apps/corsair apps/corsair_server packages/corsair_* packag
 # After a change of these, the images from before may not work any more.
 one_way="deploy/corsair/compose.yaml deploy/corsair/create-database.sh apps/corsair_server/migrations packages/realm_auth/migrations"
 
-say() { echo "$(date -u '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$state/log"; }
+say() { echo "$(date -u '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$state/log" || true; }
 # Says it once, and not again every minute.
 say_once() {
   [ "$(cat "$state/said" 2> /dev/null || true)" != "$*" ] || return 0
@@ -30,18 +30,21 @@ say_once() {
 stop() { say_once "STOPPED: $*"; exit 1; }
 is_number() { case "$1" in '' | *[!0-9]*) return 1 ;; esac; }
 short() { git log -1 --abbrev=12 --format=%h_%cs "${1:-HEAD}"; }
+commit() { git rev-parse --verify --quiet "$1^{commit}"; }
 
 # --- Who is using Corsair -----------------------------------------------------
 
 # Matches, rooms, players who wait, and tournaments, and the minutes since anybody did
-# something: "0|12".
+# something: "0|12". Without the ones that were left open: nothing ends a match when both
+# players close the app, or takes one who closes it out of the queue.
 activity() {
   docker compose exec -T postgres psql -U postgres -d corsair -XAt -v ON_ERROR_STOP=1 -c "
-    SELECT (SELECT count(*) FROM matches WHERE status = 'active')
-      + (SELECT count(*) FROM rooms WHERE status IN ('waiting', 'active'))
-      + (SELECT count(*) FROM matchmaking_queue WHERE matched_match_id IS NULL)
-      + (SELECT count(*) FROM arena_runs WHERE waiting_since IS NOT NULL)
-      + (SELECT count(*) FROM tournaments WHERE status = 'running'),
+    SELECT (SELECT count(*) FROM matches m WHERE status = 'active' AND greatest(started_at,
+        (SELECT max(created_at) FROM match_actions a WHERE a.match_id = m.id)) > now() - interval '1 hour')
+      + (SELECT count(*) FROM rooms WHERE status = 'waiting' AND created_at > now() - interval '1 hour')
+      + (SELECT count(*) FROM matchmaking_queue WHERE matched_match_id IS NULL AND enqueued_at > now() - interval '1 hour')
+      + (SELECT count(*) FROM arena_runs WHERE asked_at > now() - interval '2 minutes')
+      + (SELECT count(*) FROM tournaments WHERE status = 'running' AND changed_at > now() - interval '1 hour'),
       (SELECT coalesce(floor(extract(epoch FROM now() - max(last_used_at)) / 60), 9999)::int FROM sessions)" < /dev/null
 }
 
@@ -66,51 +69,68 @@ is_quiet() {
 
 # --- What is new ----------------------------------------------------------------
 
-image_of() { docker inspect --format '{{.Config.Image}}' "$(docker compose ps --quiet "$1")"; }
-running() { docker inspect --format '{{.Image}}' "$(docker compose ps --quiet "$1")"; }
+# Also of a service that has stopped.
+container() { docker compose ps --all --quiet "$1" | head -1; }
+image_of() { docker inspect --format '{{.Config.Image}}' "$(container "$1")"; }
+running() { docker inspect --format '{{.Image}}' "$(container "$1")"; }
 newest() { docker image inspect --format '{{.Id}}' "$1"; }
 
 has_new_images() {
+  # Of a build that failed, only some may be there.
+  [ ! -e "$state/partial" ] || return 1
   for service in $services; do
-    name="$(image_of "$service")" && old="$(running "$service")" && new="$(newest "$name")" || stop "$service does not run."
+    name="$(image_of "$service")" && old="$(running "$service")" && new="$(newest "$name")" || stop "$service is missing. Start Corsair by hand (README.md)."
     [ "$old" = "$new" ] || return 0
   done
   return 1
 }
 
+# The commit that runs, or nothing if nobody knows: its images say when it was made.
+live() {
+  made="$(docker compose exec -T caddy cat /windows_app_newest < /dev/null 2> /dev/null)" && is_number "$made" || return 0
+  TZ=UTC git log --date=format-local:%Y%m%d%H%M%S --format='%cd %H' HEAD | awk -v made="$made" '$1 == made { last = $2 } END { print last }'
+}
+
+# Whether the images from before may not work after what is built.
+needs_somebody() {
+  from="$(live)"
+  [ -n "$from" ] || return 0
+  # Patterns for Git, not for the shell.
+  ! (set -f && cd ../.. && git diff --quiet "$from" HEAD -- $one_way)
+}
+
 # A file that changed just now may still be on its way.
 has_new_cards() { [ -n "$(find "$cards.new" -mmin +1 2> /dev/null)" ]; }
 
-# Gets and builds the newest version, if it changes anything here.
+# Gets and builds the newest version, if it changes anything here. $1 is `now` or `quiet`.
 build() {
   [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "somebody changed files of this clone. Commit or undo that."
-  git fetch --quiet origin develop || { say_once "GitHub does not answer. The next try is in 5 minutes."; return 0; }
-  ! git merge-base --is-ancestor origin/develop HEAD || return 0
-  [ "$(git symbolic-ref --short HEAD 2> /dev/null)" = develop ] || stop "this clone is not on the branch develop."
-  git merge-base --is-ancestor HEAD origin/develop || stop "this clone has commits of its own."
-  # Patterns for Git, not for the shell.
-  set -f
-  changed="$(cd ../.. && git diff --name-only HEAD origin/develop -- $parts)"
-  held="$(cd ../.. && git diff --name-only HEAD origin/develop -- $one_way)"
-  set +f
-  [ -n "$changed" ] || return 0
+  GIT_TERMINAL_PROMPT=0 timeout 120 git fetch --quiet origin develop || { say_once "GitHub does not answer. The next try is in 5 minutes."; return 0; }
+  if git merge-base --is-ancestor origin/develop HEAD; then
+    to=HEAD
+  else
+    [ "$(git symbolic-ref --short HEAD 2> /dev/null)" = develop ] || stop "this clone is not on the branch develop."
+    git merge-base --is-ancestor HEAD origin/develop || stop "this clone has commits of its own."
+    to=origin/develop
+  fi
+  target="$(commit "$to")"
+  [ "$target" != "$(cat "$state/built" 2> /dev/null || true)" ] || return 0
+  [ "$1" = now ] || [ "$target" != "$(cat "$state/failed" 2> /dev/null || true)" ] || return 0
+  # Compared with what was built last, or else with what runs.
+  from="$(commit "$(cat "$state/built" 2> /dev/null || live)" || true)"
+  if [ -n "$from" ] && [ ! -e "$state/partial" ] && (set -f && cd ../.. && git diff --quiet "$from" "$target" -- $parts); then return 0; fi
   free="$(df -Pk . | awk 'NR == 2 { print int($4 / 1048576) }')"
   [ "$free" -ge 10 ] || stop "only $free GB of the disk are free, and a build needs 10."
 
-  say "Building $(short origin/develop)."
-  [ -z "$held" ] || echo "$held" > "$state/held"
-  echo building > "$state/build"
-  git merge --quiet --ff-only origin/develop
-  finish_build
-}
-
-# Also after a build that failed or was cut off. The images only count when all are built.
-finish_build() {
-  if ! docker compose build --pull --build-arg "CORSAIR_BUILD=$(short)" > "$state/build.log" 2>&1 < /dev/null; then
-    echo failed > "$state/build"
-    stop "$(short) could not be built. The reason is at the end of $state/build.log. The next version is tried again."
+  [ "$to" = HEAD ] || git merge --quiet --ff-only origin/develop || stop "Git could not change this clone to $(short origin/develop)."
+  say "Building $(short)."
+  touch "$state/partial"
+  if ! timeout 3600 docker compose build --pull --build-arg "CORSAIR_BUILD=$(short)" > "$state/build.log" 2>&1 < /dev/null; then
+    echo "$target" > "$state/failed"
+    stop "$(short) could not be built. The reason is at the end of $state/build.log. The next change is tried again, or this one with \`./auto_update.sh now\`."
   fi
-  rm -f "$state/build"
+  echo "$target" > "$state/built"
+  rm -f "$state/partial" "$state/failed"
   say "Built $(short)."
   # Only images of Corsair that nothing uses, and old steps of builds.
   docker image prune --force --filter until=72h --filter label=com.docker.compose.project=corsair > /dev/null 2>&1 || true
@@ -132,48 +152,77 @@ go_live() {
   names=
   for service in $services; do
     name="$(image_of "$service")" && old="$(running "$service")" && docker tag "$old" "${name%:*}:before" || stop "the running images cannot be kept, so no update."
+    # Of a build that failed, nothing goes live. New cards still do.
+    [ ! -e "$state/partial" ] || docker tag "$old" "$name"
     names="$names $name"
   done
-  with_cards=
-  if has_new_cards; then
-    with_cards=yes
-    [ ! -e "$cards" ] || cp -p "$cards" "$cards.old"
-    mv "$cards.new" "$cards"
-    chmod a+r "$cards"
-  fi
-  if start; then
-    rm -f "$state/held" "$state/said"
-    say "LIVE: $(short)${with_cards:+, with new cards}."
-    return 0
+  way_back=yes going_back= with_cards=
+  ! has_new_images || ! needs_somebody || way_back=
+  ! has_new_cards || with_cards=yes
+  keep_going
+  finish
+}
+
+# From here on, the next look finishes what was cut off.
+keep_going() {
+  printf "names='%s' way_back=%s going_back=%s with_cards=%s\n" "$names" "$way_back" "$going_back" "$with_cards" > "$state/going.new"
+  mv "$state/going.new" "$state/going"
+}
+
+# Does what $state/going says, from the beginning or from where it was cut off.
+finish() {
+  if [ -z "$going_back" ]; then
+    if [ "$with_cards" = yes ]; then
+      if [ -e "$cards.new" ]; then
+        rm -f "$cards.old"
+        [ ! -e "$cards" ] || cp -p "$cards" "$cards.old"
+        chmod a+r "$cards.new"
+        mv "$cards.new" "$cards"
+      fi
+      with_cards=there
+      keep_going
+    fi
+    if start; then
+      rm -f "$state/going" "$state/said"
+      say "LIVE: $(short)${with_cards:+, with new cards}."
+      return 0
+    fi
+    cp "$state/up.log" "$state/failed.log"
+    docker compose logs --no-log-prefix --tail 100 corsair_server >> "$state/failed.log" 2>&1 || true
+    if [ -z "$way_back" ]; then
+      rm -f "$state/going"
+      stop "$(short) does not start, and there is no simple way back, so somebody has to do it by hand (README.md). See $state/failed.log."
+    fi
+    [ -z "$with_cards" ] || cp -p "$cards" "$cards.refused"
+    going_back=yes
+    keep_going
   fi
 
-  cp "$state/up.log" "$state/failed.log"
-  docker compose logs --no-log-prefix --tail 100 corsair_server >> "$state/failed.log" 2>&1 || true
-  if [ -s "$state/held" ]; then
-    stop "$(short) does not start, and it changed the database or compose.yaml, so somebody has to go back by hand (README.md). See $state/failed.log."
-  fi
-  if [ -n "$with_cards" ]; then
-    mv "$cards" "$cards.refused"
-    [ ! -e "$cards.old" ] || cp -p "$cards.old" "$cards"
-  fi
+  [ -z "$with_cards" ] || [ ! -e "$cards.old" ] || cp -p "$cards.old" "$cards"
   for name in $names; do docker tag "${name%:*}:before" "$name"; done
-  start || stop "$(short) does not start, and neither does the version before. See $state/failed.log and $state/up.log."
-  stop "$(short)${with_cards:+ with the new cards} does not start, so the version from before is back. See $state/failed.log. The next version is tried again."
+  start || stop "$(short) does not start, and neither does the version before. That is tried again every minute until \`./auto_update.sh off\`. See $state/failed.log and $state/up.log."
+  rm -f "$state/going"
+  stop "$(short)${with_cards:+ with the new cards} does not start, so the version from before is back. See $state/failed.log. The next change is tried again."
 }
 
 run() { # $1 is `now` or `quiet`.
+  trap '' HUP # An update goes on when the connection of whoever began it ends.
+  if [ -e "$state/going" ]; then
+    . "$state/going"
+    [ -n "$going_back" ] || say "The last restart was cut off. It goes on."
+    finish
+  fi
   if [ "$1" = now ] || [ -z "$(find "$state/looked" -mmin -5 2> /dev/null)" ]; then
     touch "$state/looked"
-    build
+    build "$1"
   fi
-  if [ -e "$state/build" ]; then
-    # A build that failed is not repeated by itself, but one that was cut off is.
-    [ "$(cat "$state/build")" = building ] || [ "$1" = now ] || return 0
-    finish_build
+  if ! has_new_images && ! has_new_cards; then
+    [ "$1" != now ] || say "Nothing new."
+    return 0
   fi
-  has_new_images || has_new_cards || { rm -f "$state/held"; [ "$1" != now ] || say "Nothing new."; return 0; }
-  if [ "$1" != now ] && [ -s "$state/held" ]; then
-    say_once "WAITS FOR YOU: $(short) changes the database or compose.yaml, and there is no simple way back from that. \`./auto_update.sh now\` puts it live."
+  # New cards restart with the compose.yaml of this clone, also after a build that failed.
+  if [ "$1" != now ] && { [ -e "$state/partial" ] || has_new_images; } && needs_somebody; then
+    say_once "WAITS FOR YOU: $(short) changes the database or compose.yaml, or nobody knows what runs, so there may be no simple way back. \`./auto_update.sh now\` puts it live."
     return 0
   fi
   look || stop "nobody knows who is using Corsair, so nothing restarts."
@@ -208,9 +257,15 @@ turn_off() {
 status() {
   if is_on; then echo "On: looks every minute."; else echo "Off."; fi
   echo "This clone is at $(short)."
-  if has_new_images; then echo "Built and waiting."; else echo "No built version is waiting."; fi
+  if ! has_new_images; then
+    echo "No built version is waiting."
+  elif needs_somebody; then
+    echo "Built. Needs \`./auto_update.sh now\`, because it changes the database or compose.yaml, or nobody knows what runs."
+  else
+    echo "Built and waiting."
+  fi
+  [ ! -e "$state/partial" ] || echo "The last build failed or is going on."
   ! has_new_cards || echo "New cards are waiting."
-  [ ! -s "$state/held" ] || echo "Needs \`./auto_update.sh now\`, because it changes the database or compose.yaml."
   if look; then
     echo "Online matches, rooms, waiting players, and tournaments: $open. Open connections: $connected. Last used $idle minutes ago."
     if is_quiet; then echo "An update could go live now."; else echo "An update would wait."; fi
@@ -230,7 +285,7 @@ main() {
     now | run)
       # Only one at a time. cron comes again in a minute.
       exec 9> "$state/lock"
-      if [ "$1" = now ]; then flock 9; run now; else flock -n 9 || exit 0; run quiet; fi
+      if [ "$1" = now ]; then flock -w 1800 9 || stop "another update is still going on."; run now; else flock -n 9 || exit 0; run quiet; fi
       ;;
     *) sed -n '2,10s/^# \{0,1\}//p' "$here/auto_update.sh"; exit 64 ;;
   esac

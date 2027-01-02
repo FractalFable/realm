@@ -42,7 +42,9 @@ case "${1:-}" in
       # Old backups go only after a new one, so a broken database keeps them. The
       # newest ones stay at any age: a new and still empty server, or one that was
       # off for a month, must not delete what it can be restored from.
-      if ! is_recent 1430 && now; then
+      # Backups before an update count, too, so there may never be one from here.
+      is_recent 1430 || now || true
+      if is_recent 1430; then
         ls -t | grep '\.dump$' | tail -n "+$((BACKUP_KEEP_DAYS + 1))" | while IFS= read -r old; do
           find "./$old" -mmin "+$((BACKUP_KEEP_DAYS * 1440))" -delete
         done

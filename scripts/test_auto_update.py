@@ -16,7 +16,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SERVICES = ("caddy", "corsair_server", "windows_app")
 DOCKER = r'''
-import json, os, pathlib, sys
+import json, os, pathlib, subprocess, sys
 path = pathlib.Path(os.environ["FAKE"]); s = json.loads(path.read_text()); a = sys.argv[1:]; line = " ".join(a)
 cards = pathlib.Path("branding/cards.json")
 def end(code=0):
@@ -27,20 +27,28 @@ if "psql" in a:
 elif "netstat" in a:
     for i in range(s["connected"]): print(f"tcp 0 0 172.18.0.2:443 198.51.100.7:{5000 + i} ESTABLISHED")
     print("tcp 0 0 172.18.0.2:5001 172.18.0.3:8080 ESTABLISHED")
+elif a[:4] == ["compose", "ps", "--all", "--quiet"]: print(a[4])
 elif a[:3] == ["compose", "ps", "--quiet"]: print(a[3])
+elif "/windows_app_newest" in a:
+    print(s["made"][s["running"]["caddy"]])
 elif a[0] == "inspect": print(f"corsair-{a[3]}" if "Config" in a[2] else s["running"][a[3]])
 elif a[:2] == ["image", "inspect"]: print(s["tags"][a[4]])
 elif a[0] == "tag":
     s["tags"][a[2]] = s["tags"].get(a[1], a[1])
 elif a[:2] == ["compose", "build"]:
     s["log"].append("build")
-    if s["build_fails"]: end(1)
     s["builds"] += 1
+    if s["build_fails"]:
+        s["tags"]["corsair-corsair_server"] = f"new{s['builds']}"; end(1)
+    s["made"][f"new{s['builds']}"] = subprocess.run(["git", "log", "-1", "--date=format-local:%Y%m%d%H%M%S", "--format=%cd"],
+        env={**os.environ, "TZ": "UTC"}, capture_output=True, text=True).stdout.strip()
     for name in s["running"]: s["tags"][f"corsair-{name}"] = f"new{s['builds']}"
 elif "backup" in a:
     s["log"].append("backup"); end(s["backup_fails"])
 elif a[:2] == ["compose", "up"]:
     s["log"].append("up")
+    if s["cut_off"]:
+        s["cut_off"] -= 1; path.write_text(json.dumps(s)); os.kill(os.getppid(), 9); sys.exit()
     for name in s["running"]: s["running"][name] = s["tags"][f"corsair-{name}"]
     bad = s["running"]["caddy"] in s["bad_images"] or (cards.exists() and cards.read_text() == "bad")
     end(1 if bad else 0)
@@ -68,6 +76,7 @@ class AutoUpdate(unittest.TestCase):
             **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
             "PATH": f"{tools}:{os.environ['PATH']}", "FAKE": str(self.tmp / "fake.json"), "GIT_CONFIG_GLOBAL": os.devnull,
         }
+        self.commits = 0
         self.source = self.tmp / "source"
         self.server = self.source / "deploy/corsair"
         self.server.mkdir(parents=True)
@@ -84,7 +93,7 @@ class AutoUpdate(unittest.TestCase):
         self.set(
             running=dict.fromkeys(SERVICES, "old"), tags={f"corsair-{name}": "old" for name in SERVICES},
             activity=["0|7"], connected=0, builds=0, bad_images=[], log=[],
-            build_fails=False, backup_fails=False, sql_fails=False,
+            made={"old": "20270101000001"}, cut_off=0, build_fails=False, backup_fails=False, sql_fails=False,
         )
 
     def git(self, where, *args):
@@ -98,6 +107,8 @@ class AutoUpdate(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(str(time.time_ns()))
         self.git(self.source, "add", "-A")
+        self.commits += 1
+        self.env["GIT_COMMITTER_DATE"] = f"2027-01-01T00:{self.commits // 60:02}:{self.commits % 60:02}Z"
         self.git(self.source, "commit", "-qm", "a")
 
     @property
@@ -228,12 +239,70 @@ class AutoUpdate(unittest.TestCase):
         self.set(build_fails=False)
         self.merge("apps/corsair/lib/a.dart")
         self.run_it()
-        self.assertEqual(self.live(), {"new1"})
+        self.assertEqual(self.live(), {"new2"})
+
+    def test_new_cards_go_live_after_a_build_that_failed_but_nothing_of_it(self):
+        self.merge("apps/corsair/lib/a.dart")
+        self.set(build_fails=True)
+        self.run_it()
+        self.stage_cards("new")
+        self.assertIn("with new cards", self.run_it()[1])
+        self.assertEqual((self.live(), self.cards.read_text()), ({"old"}, "new"))
+        self.set(build_fails=False)
+        self.run_it("now")
+        self.assertEqual(self.live(), {"new2"})
+
+    def test_new_cards_wait_after_a_build_that_failed_if_compose_changed(self):
+        self.merge("deploy/corsair/compose.yaml")
+        self.set(build_fails=True)
+        self.run_it()
+        self.stage_cards("new")
+        self.assertIn("WAITS FOR YOU", self.run_it()[1])
+        self.assertEqual(self.cards.read_text(), "old")
 
     def test_a_build_that_was_cut_off_is_repeated(self):
-        state = self.server / ".auto_update"
-        state.mkdir()
-        (state / "build").write_text("building\n")
+        self.merge("apps/corsair/lib/a.dart")
+        self.set(build_fails=True)
+        self.run_it()
+        (self.server / ".auto_update/failed").unlink()  # As if it had been cut off.
+        self.set(build_fails=False)
+        self.run_it()
+        self.assertEqual(self.live(), {"new2"})
+
+    def test_a_restart_that_was_cut_off_goes_on(self):
+        self.merge("apps/corsair/lib/a.dart")
+        self.stage_cards("new")
+        self.set(cut_off=1)
+        self.run_it()
+        self.assertEqual(self.live(), {"old"})
+        self.set(activity=["1|0"])  # It is down, so whoever plays there waits for it.
+        self.assertIn("LIVE", self.run_it()[1])
+        self.assertEqual((self.live(), self.cards.read_text()), ({"new1"}, "new"))
+
+    def test_going_back_goes_on_if_it_was_cut_off(self):
+        self.merge("apps/corsair/lib/a.dart")
+        self.stage_cards("new")
+        self.set(bad_images=["new1", "old"])
+        self.assertIn("neither does the version before", self.run_it()[1])
+        self.assertEqual(self.run_it(), (1, ""))  # Not said again every minute.
+        self.set(bad_images=["new1"])
+        self.stage_cards("newer")
+        self.assertIn("the version from before is back", self.run_it()[1])
+        self.assertEqual((self.live(), self.cards.read_text()), ({"old"}, "old"))
+        self.assertEqual(self.cards.with_name("cards.json.refused").read_text(), "new")
+
+    def test_waits_for_somebody_if_nobody_knows_what_runs(self):
+        self.set(made={"old": "20200101000000"})
+        self.merge("apps/corsair/lib/a.dart")
+        self.assertIn("WAITS FOR YOU", self.run_it()[1])
+        self.assertEqual(self.live(), {"old"})
+
+    def test_a_merge_that_git_refuses_is_tried_again(self):
+        self.merge("deploy/corsair/new.txt")
+        (self.server / "new.txt").write_text("in the way")
+        self.assertIn("Git could not change this clone", self.run_it()[1])
+        self.assertEqual(self.fake["log"], [])
+        (self.server / "new.txt").unlink()
         self.run_it()
         self.assertEqual(self.live(), {"new1"})
 
