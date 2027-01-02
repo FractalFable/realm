@@ -33,7 +33,7 @@ use life::{face_down, from_own_life, turnable};
 use prompts::arrangements;
 use targets::{starts_to_move, target_combinations};
 use turn::without_modifiers;
-use zones::{as_new_card, put, put_all, put_from, take};
+use zones::{as_new_card, at_one_end, put, put_all, put_from, take};
 
 const SEATS: [Seat; 2] = [Seat::P1, Seat::P2];
 

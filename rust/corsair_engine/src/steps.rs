@@ -369,6 +369,11 @@ pub enum Step {
     /// `revealed_id` is not part of the JSON.
     RevealTopDeck { filter: TargetFilter, effects: Vec<Step>, to: Option<CardDestination>, revealed_id: Option<Iid>, life: bool },
     ArrangeCards { count: Option<i64>, life: bool, owner: TargetOwner, stays_on_top: bool, at_bottom: bool, first_to_deck: bool },
+    /// Dart's `ArrangeCardsEffect.among`: the player puts these cards, which
+    /// lie on top of the deck, all there or all at the bottom. Only the engine
+    /// makes it, and as in Dart, `ids` and `by_opponent` are not part of the
+    /// JSON, which Rust never reads back.
+    ArrangeAmong { ids: Vec<Iid>, owner: TargetOwner, by_opponent: bool },
     TrashFaceUpLife,
     RevealFromHand(Aim),
     /// `returned` is not part of the JSON.
@@ -946,6 +951,10 @@ impl Step {
                 }
                 flag!("atBottom", *at_bottom);
                 flag!("firstToDeck", *first_to_deck);
+                owner!(owner);
+            }
+            Step::ArrangeAmong { owner, .. } => {
+                put!("kind", "arrangeTopDeck");
                 owner!(owner);
             }
             Step::TrashFaceUpLife => {

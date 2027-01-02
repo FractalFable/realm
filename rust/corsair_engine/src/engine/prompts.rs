@@ -196,7 +196,7 @@ impl Engine<'_> {
                 .collect(),
             Step::WithTarget { effects, .. } => self.with_chosen(state, effects, chosen),
             Step::PayOrMore { cost, .. } => vec![cost.paid_with(chosen)],
-            Step::MoveCards(step) if step.to.ends().is_some() => step.each_of(chosen),
+            Step::MoveCards(step) if step.to.ends().is_some() => at_one_end(step, chosen).unwrap_or_else(|| step.each_of(chosen)),
             Step::SwapBasePower { first, second, duration, first_id: None } => chosen
                 .iter()
                 .map(|id| Step::SwapBasePower { first: first.clone(), second: second.clone(), duration: *duration, first_id: Some(*id) })
@@ -255,8 +255,11 @@ impl Engine<'_> {
         let (player, owner, source) = (*player, *owner, *source);
         let ids: Vec<Iid> = top.iter().chain(bottom).copied().collect();
         let by_id = |id: &Iid| cards.iter().find(|card| card.id == *id);
-        if ids.len() != cards.len() || unique(ids.iter().copied()).len() != ids.len() || !ids.iter().all(|id| by_id(id).is_some()) || !to_bottom && !bottom.is_empty() {
-            return refuse(RuleErrorCode::InvalidPromptResponse, "Every card needs one place.");
+        if ids.len() != cards.len() || unique(ids.iter().copied()).len() != ids.len() || !ids.iter().all(|id| by_id(id).is_some())
+            || !to_bottom && !bottom.is_empty()
+            || !top.is_empty() && !bottom.is_empty()
+        {
+            return refuse(RuleErrorCode::InvalidPromptResponse, "Every card needs one place, and all of them go to the same end.");
         }
         let controller = controller.unwrap_or(player);
         let order: Vec<Card> = top.iter().map(|id| by_id(id).unwrap().clone()).collect();
@@ -430,25 +433,25 @@ fn must_answer() -> EngineResult {
 /// The ways to answer `prompt` that the engine offers. Dart's `_arrangements`.
 pub(super) fn arrangements(cards: &[Card], to_bottom: bool) -> Vec<Action> {
     let ids: Vec<Iid> = cards.iter().map(|card| card.id).collect();
-    let splits = if !to_bottom {
-        1
-    } else if ids.len() <= 5 {
-        1 << ids.len()
-    } else {
-        2
+    let starting_with = |first: &[Iid]| {
+        let mut top = first.to_vec();
+        top.extend(ids.iter().filter(|id| !first.contains(id)));
+        Action::ArrangeCards { top, bottom: Vec::new() }
     };
-    let goes_down = |split: usize, i: usize| if ids.len() <= 5 { split & (1 << i) != 0 } else { split == 1 };
-    let mut all = Vec::new();
-    for split in 0..splits {
-        all.push(Action::ArrangeCards {
-            top: ids.iter().enumerate().filter(|(i, _)| !goes_down(split, *i)).map(|(_, id)| *id).collect(),
-            bottom: ids.iter().enumerate().filter(|(i, _)| goes_down(split, *i)).map(|(_, id)| *id).collect(),
-        });
+    let mut all = vec![starting_with(&[])];
+    if to_bottom {
+        all.push(Action::ArrangeCards { top: Vec::new(), bottom: ids.clone() });
     }
-    for id in ids.iter().skip(1) {
-        let mut top = vec![*id];
-        top.extend(ids.iter().filter(|other| *other != id));
-        all.push(Action::ArrangeCards { top, bottom: Vec::new() });
+    if to_bottom && ids.len() <= 5 {
+        for (i, id) in ids.iter().enumerate() {
+            for (j, next) in ids.iter().enumerate() {
+                if i != j && (i, j) != (0, 1) {
+                    all.push(starting_with(&[*id, *next]));
+                }
+            }
+        }
+    } else {
+        all.extend(ids.iter().skip(1).map(|id| starting_with(&[*id])));
     }
     all
 }
