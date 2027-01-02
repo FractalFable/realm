@@ -92,7 +92,7 @@ class BotNetwork {
     final layers = fields.list('layers');
     if (layers.isNotEmpty &&
         (layers.length != 2 ||
-            layers.any((size) => size is! int || size < 1 || size > 1024))) {
+            layers.any((size) => size is! int || size < 1 || size > 4096))) {
       fields.refuse('layers', 'must be the sizes of both layers.');
     }
     final [first, second] = layers.isEmpty ? [48, 32] : layers.cast<int>();
