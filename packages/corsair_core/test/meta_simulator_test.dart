@@ -78,7 +78,7 @@ void main() {
           MetaDeck(deck: red),
           MetaDeck(deck: buildEx02StarterDeck()),
         ],
-        format: catalog.formatById('ex02-only'),
+        format: catalog.formatById('ex02-only', now: DateTime.utc(2027)),
       ),
       throwsArgumentError,
     );

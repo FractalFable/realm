@@ -93,16 +93,61 @@ class DeckService(
     return const Ok(EmptyPayload());
   }
 
-  /// Whether [deck] can be played with the server's active [CardCatalog].
-  bool isLegal(DeckList deck) => validateDeck(deck, _catalog).isEmpty;
+  /// What keeps [deck] from being played with the server's active
+  /// [CardCatalog], or `null`. With [formatId], it also has to fit that format
+  /// as it is today. One that is gone from the cards forbids nothing.
+  String? problemOf(DeckList deck, {String? formatId}) => validateDeck(
+    deck,
+    _catalog,
+    format: formatId == null
+        ? null
+        : _catalog.formatById(formatId, now: clock()),
+  ).firstOrNull?.message;
+
+  /// Whether [deck] can be played, as in [problemOf].
+  bool isLegal(DeckList deck, {String? formatId}) =>
+      problemOf(deck, formatId: formatId) == null;
+
+  /// The format for which a player asks with [formatId]. Without one, it is the
+  /// usual one, or `null` if these cards have none.
+  ApiResult<String?> formatFor(String? formatId) {
+    if (formatId == null) {
+      return Ok(_catalog.defaultFormat(clock())?.id);
+    }
+    final format = _catalog.formatById(formatId, now: clock());
+    return format == null
+        ? Err(
+            ApiError(
+              code: .validationFailed,
+              message: 'This server does not know that format.',
+              fieldErrors: const {'formatId': 'unknown'},
+            ),
+          )
+        : Ok(format.id);
+  }
+
+  ApiError _refusal(String problem) => ApiError(
+    code: .validationFailed,
+    message: 'Deck is not legal: $problem',
+    fieldErrors: const {'deckId': 'invalidDeck'},
+  );
+
+  /// Why [deck] cannot be played in the format with [formatId], or `null`.
+  ApiError? refuse(DeckList deck, {required String? formatId}) =>
+      switch (problemOf(deck, formatId: formatId)) {
+        null => null,
+        final problem => _refusal(problem),
+      };
 
   /// Loads a deck owned by [accountId], or one of [CardCatalog.readyDecks],
   /// which everyone can play, and verifies it is currently legal
-  /// against the server's active [CardCatalog].
+  /// against the server's active [CardCatalog], and in the format with
+  /// [formatId] if there is one.
   Future<ApiResult<DeckList>> loadValidOwnedDeck(
     String accountId,
-    String deckId,
-  ) async {
+    String deckId, {
+    String? formatId,
+  }) async {
     final DeckList deckList;
     if (_catalog.readyDecks[deckId] case final ready?) {
       deckList = ready;
@@ -118,16 +163,9 @@ class DeckService(
       }
       deckList = existing.deck.toDeckList();
     }
-    final issues = validateDeck(deckList, _catalog);
-    if (issues.isNotEmpty) {
-      return Err(
-        ApiError(
-          code: .validationFailed,
-          message: 'Deck is not legal: ${issues.first.message}',
-          fieldErrors: const {'deckId': 'invalidDeck'},
-        ),
-      );
-    }
-    return Ok(deckList);
+    return switch (refuse(deckList, formatId: formatId)) {
+      null => Ok(deckList),
+      final error => Err(error),
+    };
   }
 }

@@ -146,6 +146,7 @@ class TournamentService(
                     ?.accountId],
               _ => null,
             },
+            formatId: row.formatId,
           ),
       ],
       mine: mine == null ? null : _dtoOf(mine, accountId, names),
@@ -175,10 +176,21 @@ class TournamentService(
         ),
       );
     }
+    final String? formatId;
+    switch (_decks.formatFor(request.formatId)) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(:final value):
+        formatId = value;
+    }
     await _profiles.getOrCreateProfile(accountId: accountId, email: email);
     DeckList? deck;
     if (request.deckId case final deckId?) {
-      switch (await _decks.loadValidOwnedDeck(accountId, deckId)) {
+      switch (await _decks.loadValidOwnedDeck(
+        accountId,
+        deckId,
+        formatId: formatId,
+      )) {
         case Err(:final error):
           return Err(error);
         case Ok(:final value):
@@ -207,6 +219,7 @@ class TournamentService(
         name: request.name.trim(),
         hostAccountId: accountId,
         bracketSize: request.bracketSize,
+        formatId: formatId,
         now: clock(),
       );
       if (deck != null) {
@@ -294,6 +307,9 @@ class TournamentService(
           if (row.status != .signUp) {
             return Err(_conflict('Nobody can sign up any more.'));
           }
+          if (_decks.refuse(deck, formatId: row.formatId) case final error?) {
+            return Err(error);
+          }
           if (await MatchRepository.whyRemoved(tx, [accountId])
               case final error?) {
             return Err(error);
@@ -333,7 +349,7 @@ class TournamentService(
         continue;
       }
       numbers.add(number);
-      if (!_decks.isLegal(player.deck)) {
+      if (!_decks.isLegal(player.deck, formatId: row.formatId)) {
         withoutDeck.add(player.accountId);
       }
     }
@@ -342,7 +358,7 @@ class TournamentService(
       return Err(_conflict('At least two players have to sign up.'));
     }
     if (withoutDeck.isNotEmpty) {
-      return Err(_conflict('The cards have changed.'));
+      return Err(_conflict('Some decks are no longer allowed.'));
     }
     return Ok(
       (await _repository.load(tx, row.id))!.copyWith(
@@ -361,7 +377,7 @@ class TournamentService(
   Future<ApiError> _needsDecks(List<String> accountIds) async {
     final names = await _profiles.findHandles(accountIds);
     return _conflict(
-      'The cards have changed. A new deck is needed from: '
+      'The rules for decks have changed. A new deck is needed from: '
       '${[for (final id in accountIds) names[id] ?? 'a player'].join(', ')}.',
     );
   }
@@ -524,6 +540,8 @@ class TournamentService(
         null;
     for (final player in active) {
       final entry = row.players[player.number];
+      // Only the cards count here. A deck that fitted the format at the start
+      // stays until the end, also over the day of a rotation.
       if (entry == null ||
           !_decks.isLegal(entry.deck) ||
           (wasRemoved &&
@@ -634,6 +652,7 @@ class TournamentService(
       me: me,
       deckName: row.players[me]?.deck.name,
       tournament: row.tournament,
+      formatId: row.formatId,
     );
   }
 }

@@ -484,7 +484,9 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   /// re-validates the active draft.
   void setFormat(String? formatId) {
     if (state case final DeckBuilderReady ready) {
-      final resolved = formatId == null ? null : catalog.formatById(formatId);
+      final resolved = formatId == null
+          ? null
+          : catalog.formatById(formatId, now: DateTime.now());
       if (formatId != null && resolved == null) {
         emit(
           ready.copyWith(statusMessage: () => 'Unknown format "$formatId".'),
@@ -563,7 +565,7 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
               ...validateDeck(
                 parsedResult.deck!,
                 catalog,
-                format: catalog.formatById(formatId),
+                format: catalog.formatById(formatId, now: DateTime.now()),
               ),
             ],
           )
@@ -875,6 +877,8 @@ class DeckBuilderCubit extends Cubit<DeckBuilderState> {
   }) => validateDeck(
     DeckList(name: name, leaderId: leaderId, mainDeck: entries),
     catalog,
-    format: formatId == null ? null : catalog.formatById(formatId),
+    format: formatId == null
+        ? null
+        : catalog.formatById(formatId, now: DateTime.now()),
   );
 }

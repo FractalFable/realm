@@ -17,14 +17,17 @@ class MatchmakingService(
 }) {
   /// Takes everyone out of the queue whose deck is not legal any more, because
   /// nobody could be matched with them. See `CorsairDatabase.adaptToCards`.
+  /// Everybody here plays in the usual format.
   Future<void> dropIllegalDecks() async {
     final waiting = await _repository.waitingDecks();
     for (final MapEntry(key: accountId, value: deck) in waiting.entries) {
-      if (!_decks.isLegal(deck)) {
+      if (!_decks.isLegal(deck, formatId: _formatId)) {
         await _repository.cancel(accountId);
       }
     }
   }
+
+  String? get _formatId => _decks.formatFor(null).valueOrNull;
 
   /// Validates the player's deck and enters the matchmaking queue, pairing
   /// immediately if a compatible opponent is waiting in the same mode.
@@ -45,6 +48,7 @@ class MatchmakingService(
     final deckResult = await _decks.loadValidOwnedDeck(
       accountId,
       request.deckId,
+      formatId: _formatId,
     );
     switch (deckResult) {
       case Err(:final error):

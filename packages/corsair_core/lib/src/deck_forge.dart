@@ -161,7 +161,10 @@ class DeckForge {
       var missing = min(wanted, left);
       for (final card in cards) {
         final has = counts[card.baseCardId] ?? 0;
-        final room = _most(card.baseCardId, format, owned);
+        final room = _most(card.baseCardId, format, owned, [
+          leader.baseCardId,
+          ...counts.keys,
+        ]);
         final count = min(missing, room - has);
         if (count > 0) {
           counts[card.baseCardId] = has + count;
@@ -209,18 +212,33 @@ class DeckForge {
         ifAbsent: () => count,
       );
     }
+    final leader = catalog.require(start.leaderId);
+    final beside = {leader.baseCardId, ...counts.keys};
     var room = 0;
-    for (final card in cardsFor(catalog.require(start.leaderId))) {
+    for (final card in cardsFor(leader)) {
       final base = card.baseCardId;
       if (!avoid.contains(base) && _printingFor(card, format) != null) {
-        room += max(0, _most(base, format, owned) - (counts[base] ?? 0));
+        final more = _most(base, format, owned, beside) - (counts[base] ?? 0);
+        if (more > 0) {
+          room += more;
+          // Of two cards that may not be together, only one counts.
+          beside.add(base);
+        }
       }
     }
     return room;
   }
 
-  /// How many copies of [base] a deck can have.
-  int _most(String base, GameFormat? format, Map<String, int>? owned) {
+  /// How many copies of [base] a deck can have that has the cards [beside].
+  int _most(
+    String base,
+    GameFormat? format,
+    Map<String, int>? owned,
+    Iterable<String> beside,
+  ) {
+    if (format != null && format.foesOf(base, beside).isNotEmpty) {
+      return 0;
+    }
     final allowed = catalog.maxCopiesFor(base, format: format);
     return owned == null ? allowed : min(allowed, owned[base] ?? 0);
   }
@@ -302,6 +320,7 @@ class DeckForge {
           ifAbsent: () => count,
         );
       }
+      final beside = {leader.baseCardId, ...counts.keys};
       final ranks = {for (final base in copies.keys) base: rank(base)};
       final order = copies.keys.toList()
         ..sort((a, b) {
@@ -314,10 +333,11 @@ class DeckForge {
         final count = [
           left,
           copies[base]!,
-          _most(base, format, owned) - (counts[base] ?? 0),
+          _most(base, format, owned, beside) - (counts[base] ?? 0),
         ].reduce(min);
         if (card != null && count > 0) {
           rows.update(card.id, (n) => n + count, ifAbsent: () => count);
+          beside.add(base);
           left -= count;
         }
       }

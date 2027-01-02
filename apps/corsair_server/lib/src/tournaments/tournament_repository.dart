@@ -22,6 +22,10 @@ class const TournamentRow({
 
   /// Who has signed up, by their number.
   required final Map<int, TournamentEntry> players,
+
+  /// The format that the decks have to fit when it starts, or `null` if every
+  /// deck is allowed, as in those from before there were formats.
+  required final String? formatId,
 }) {
   /// The number of [accountId], or `null` if they have not signed up.
   int? numberOf(String accountId) => players.entries
@@ -50,6 +54,7 @@ class const TournamentRow({
         bracketSize: bracketSize,
         tournament: tournament ?? this.tournament,
         players: players,
+        formatId: formatId,
       );
 }
 
@@ -60,7 +65,8 @@ class TournamentRepository(final Pool<void> _pool) {
       _pool.runTx(action);
 
   static const _columns = '''
-id::text, name, status, host_account_id::text, bracket_size, tournament_jsonb''';
+id::text, name, status, host_account_id::text, bracket_size, tournament_jsonb,
+format_id''';
 
   /// The tournament with [id], which nobody else changes until the end of [tx].
   Future<TournamentRow?> load(TxSession tx, String id) async {
@@ -146,6 +152,7 @@ ORDER BY number'''),
             _ => null,
           },
           players: players[row[0]] ?? const {},
+          formatId: row[6] as String?,
         ),
     ];
   }
@@ -156,21 +163,24 @@ ORDER BY number'''),
     required String name,
     required String hostAccountId,
     required int? bracketSize,
+    required String? formatId,
     required DateTime now,
   }) async {
     final rows = await tx.execute(
       Sql.named('''
 INSERT INTO tournaments (
-  name, status, host_account_id, bracket_size, created_at, changed_at
+  name, status, host_account_id, bracket_size, format_id, created_at, changed_at
 )
 VALUES (
-  @name, 'signUp', @host:uuid, @size:integer, @now:timestamptz, @now:timestamptz
+  @name, 'signUp', @host:uuid, @size:integer, @format:text, @now:timestamptz,
+  @now:timestamptz
 )
 RETURNING id::text'''),
       parameters: {
         'name': name,
         'host': hostAccountId,
         'size': bracketSize,
+        'format': formatId,
         'now': now.toUtc(),
       },
     );

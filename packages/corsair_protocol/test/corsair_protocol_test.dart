@@ -355,6 +355,34 @@ void main() {
     );
   });
 
+  test('a room says its format, and apps from before ask for none', () {
+    final room = RoomSummaryDto(
+      id: 'r',
+      code: 'ABCDEF',
+      title: 'Room',
+      visibility: .publicRoom,
+      status: .waiting,
+      hostHandle: 'Host',
+      allowSpectators: true,
+      createdAt: DateTime.utc(2026),
+      formatId: 'extra',
+    );
+    expect(RoomSummaryDto.fromJson(room.toJson()).formatId, 'extra');
+    final old = room.toJson()..remove('formatId');
+    expect(RoomSummaryDto.fromJson(old).formatId, isNull);
+    const request = CreateRoomRequest(
+      title: 'Room',
+      visibility: .publicRoom,
+      deckId: 'd',
+      formatId: 'extra',
+    );
+    expect(CreateRoomRequest.fromJson(request.toJson()).formatId, 'extra');
+    expect(
+      CreateRoomRequest.fromJson(request.toJson()..remove('formatId')).formatId,
+      isNull,
+    );
+  });
+
   test('rematch messages survive the wire', () {
     expect(
       MatchClientMessage.fromJson(const AskForRematchMessage().toJson()),

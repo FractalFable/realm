@@ -115,7 +115,9 @@ CREATE TABLE rooms (
   match_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   -- Whether the players may ask the bot for advice.
-  allow_coach boolean NOT NULL DEFAULT true
+  allow_coach boolean NOT NULL DEFAULT true,
+  -- The format that both decks have to fit, or NULL for every deck.
+  format_id text CHECK (char_length(format_id) BETWEEN 1 AND 120)
 );
 
 CREATE INDEX rooms_status_visibility_idx
@@ -149,6 +151,8 @@ CREATE TABLE tournaments (
   last_number integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   changed_at timestamptz NOT NULL DEFAULT now(),
+  -- The format that the decks have to fit when it starts, or NULL for every one.
+  format_id text CHECK (char_length(format_id) BETWEEN 1 AND 120),
   CHECK (status NOT IN ('running', 'finished') OR tournament_jsonb IS NOT NULL),
   CHECK (status <> 'signUp' OR tournament_jsonb IS NULL)
 );

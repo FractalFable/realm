@@ -297,7 +297,7 @@ class _LeaderBanner extends StatelessWidget {
                     identifier: 'corsair_decks_format_all',
                     child: Text('All Packs'),
                   ),
-                  for (final format in catalog.formats)
+                  for (final format in catalog.formatsOn(DateTime.now()))
                     RealmOption(
                       value: format.id,
                       key: ValueKey('corsair_decks_format_${format.id}'),

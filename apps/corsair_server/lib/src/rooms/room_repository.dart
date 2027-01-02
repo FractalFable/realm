@@ -29,7 +29,8 @@ SELECT r.id::text, r.code, r.title, r.visibility, r.status,
   r.match_id::text,
   r.created_at,
   r.host_account_id = @accountId:uuid,
-  r.allow_coach
+  r.allow_coach,
+  r.format_id
 FROM rooms r
 LEFT JOIN player_profiles h ON h.account_id = r.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = r.guest_account_id
@@ -55,6 +56,7 @@ ORDER BY r.created_at DESC'''),
     required DeckList hostDeck,
     required bool allowSpectators,
     required bool allowCoach,
+    required String? formatId,
     required DateTime createdAt,
   }) => _pool.runTx((tx) async {
     await MatchRepository.lockStarts(tx);
@@ -69,15 +71,17 @@ ORDER BY r.created_at DESC'''),
 WITH inserted AS (
   INSERT INTO rooms (
     code, title, visibility, status, host_account_id, host_deck_jsonb,
-    allow_spectators, allow_coach, created_at
+    allow_spectators, allow_coach, format_id, created_at
   )
   VALUES (
     @code, @title, @visibility, 'waiting', @host:uuid, @deck:jsonb,
-    @allowSpectators:boolean, @allowCoach:boolean, @createdAt:timestamptz
+    @allowSpectators:boolean, @allowCoach:boolean, @formatId:text,
+    @createdAt:timestamptz
   )
   ON CONFLICT (code) DO NOTHING
   RETURNING id, code, title, visibility, status, host_account_id,
-    guest_account_id, allow_spectators, allow_coach, match_id, created_at
+    guest_account_id, allow_spectators, allow_coach, format_id, match_id,
+    created_at
 )
 SELECT i.id::text, i.code, i.title, i.visibility, i.status,
   coalesce(h.handle, 'Host'),
@@ -86,7 +90,8 @@ SELECT i.id::text, i.code, i.title, i.visibility, i.status,
   i.match_id::text,
   i.created_at,
   true,
-  i.allow_coach
+  i.allow_coach,
+  i.format_id
 FROM inserted i
 LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
         parameters: {
@@ -97,6 +102,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
           'deck': hostDeck.toJson(),
           'allowSpectators': allowSpectators,
           'allowCoach': allowCoach,
+          'formatId': formatId,
           'createdAt': createdAt.toUtc(),
         },
       );
@@ -121,6 +127,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
       required DeckList guestDeck,
       required bool allowSpectators,
       required bool allowCoach,
+      required String? formatId,
     })
     createMatchInTx,
   }) => _pool.runTx((tx) async {
@@ -128,7 +135,7 @@ LEFT JOIN player_profiles h ON h.account_id = i.host_account_id'''),
     final rows = await tx.execute(
       Sql.named('''
 SELECT id::text, code, title, visibility, status, host_account_id::text,
-  host_deck_jsonb, allow_spectators, allow_coach
+  host_deck_jsonb, allow_spectators, allow_coach, format_id
 FROM rooms
 WHERE code = @code
 FOR UPDATE'''),
@@ -146,6 +153,7 @@ FOR UPDATE'''),
     );
     final allowSpectators = row[7]! as bool;
     final allowCoach = row[8]! as bool;
+    final formatId = row[9] as String?;
 
     if (status != .waiting) {
       return Err(
@@ -181,6 +189,7 @@ FOR UPDATE'''),
       guestDeck: guestDeck,
       allowSpectators: allowSpectators,
       allowCoach: allowCoach,
+      formatId: formatId,
     );
     final MatchRow match;
     switch (matchResult) {
@@ -199,7 +208,8 @@ WITH updated AS (
     match_id = @matchId:uuid
   WHERE id = @id:uuid
   RETURNING id, code, title, visibility, status, host_account_id,
-    guest_account_id, allow_spectators, allow_coach, match_id, created_at
+    guest_account_id, allow_spectators, allow_coach, format_id, match_id,
+    created_at
 )
 SELECT u.id::text, u.code, u.title, u.visibility, u.status,
   coalesce(h.handle, 'Host'),
@@ -208,7 +218,8 @@ SELECT u.id::text, u.code, u.title, u.visibility, u.status,
   u.match_id::text,
   u.created_at,
   false,
-  u.allow_coach
+  u.allow_coach,
+  u.format_id
 FROM updated u
 LEFT JOIN player_profiles h ON h.account_id = u.host_account_id
 LEFT JOIN player_profiles g ON g.account_id = u.guest_account_id'''),
@@ -262,17 +273,20 @@ WHERE id = @id:uuid'''),
     });
   }
 
-  /// The host's deck in every room that waits for a guest, by room ID.
-  Future<Map<String, DeckList>> waitingDecks() async {
-    final rows = await _pool.execute(
-      "SELECT id::text, host_deck_jsonb FROM rooms WHERE status = 'waiting'",
-    );
-    return {
+  /// The host's deck and the format of every room that waits for a guest.
+  Future<List<({String roomId, DeckList deck, String? formatId})>>
+  waitingDecks() async {
+    final rows = await _pool.execute('''
+SELECT id::text, host_deck_jsonb, format_id FROM rooms
+WHERE status = 'waiting' ''');
+    return [
       for (final row in rows)
-        row[0]! as String: DeckList.fromJson(
-          Map<String, Object?>.from(row[1]! as Map),
+        (
+          roomId: row[0]! as String,
+          deck: DeckList.fromJson(Map<String, Object?>.from(row[1]! as Map)),
+          formatId: row[2] as String?,
         ),
-    };
+    ];
   }
 
   /// Closes a room that still waits for a guest.
@@ -336,4 +350,5 @@ RoomSummaryDto _summaryFromRow(ResultRow row) => RoomSummaryDto(
   createdAt: (row[9]! as DateTime).toUtc(),
   isHost: row[10]! as bool,
   allowCoach: row[11]! as bool,
+  formatId: row[12] as String?,
 );

@@ -101,8 +101,9 @@ final class DeckBuilderReady extends DeckBuilderState {
   final String? statusMessage;
 
   /// Resolves the active [GameFormat] from [catalog], or `null` for all packs.
-  GameFormat? selectedFormat(CardCatalog catalog) =>
-      selectedFormatId == null ? null : catalog.formatById(selectedFormatId!);
+  GameFormat? selectedFormat(CardCatalog catalog) => selectedFormatId == null
+      ? null
+      : catalog.formatById(selectedFormatId!, now: DateTime.now());
 
   /// Total number of cards currently in [entries].
   int get totalMainDeckCards =>

@@ -181,7 +181,7 @@ void main() {
 
         // Adding another copy of the restricted card is blocked.
         final restrictedId = catalog
-            .formatById('strict')!
+            .formatById('strict', now: DateTime.now())!
             .restrictedBaseIds
             .keys
             .first;

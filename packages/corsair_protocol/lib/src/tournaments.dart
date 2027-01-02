@@ -43,6 +43,9 @@ class const TournamentSummaryDto({
 
   /// Who won, once it is finished.
   final String? winnerHandle,
+
+  /// As in [TournamentDto.formatId].
+  final String? formatId,
 }) {
   /// Decodes a [TournamentSummaryDto] from JSON.
   factory TournamentSummaryDto.fromJson(Map<String, Object?> json) =>
@@ -54,6 +57,7 @@ class const TournamentSummaryDto({
         playerCount: json['playerCount']! as int,
         isMine: json['isMine']! as bool,
         winnerHandle: json['winnerHandle'] as String?,
+        formatId: json['formatId'] as String?,
       );
 
   /// Encodes this summary to JSON.
@@ -65,6 +69,7 @@ class const TournamentSummaryDto({
     'playerCount': playerCount,
     'isMine': isMine,
     'winnerHandle': ?winnerHandle,
+    'formatId': ?formatId,
   };
 }
 
@@ -84,6 +89,7 @@ class TournamentDto {
     this.me,
     this.deckName,
     this.tournament,
+    this.formatId,
   }) : players = Map.unmodifiable(players);
 
   /// Decodes a [TournamentDto] from JSON.
@@ -107,6 +113,7 @@ class TournamentDto {
       ),
       _ => null,
     },
+    formatId: json['formatId'] as String?,
   );
 
   final String id;
@@ -135,6 +142,10 @@ class TournamentDto {
 
   /// Its rounds, once it has started.
   final Tournament? tournament;
+
+  /// The ID of the format that all decks have to fit when it starts, or `null`
+  /// if every deck is allowed or the server does not say.
+  final String? formatId;
 
   /// The name of the player with [number].
   String nameOf(int number) => players[number] ?? 'Player $number';
@@ -172,6 +183,7 @@ class TournamentDto {
     'me': ?me,
     'deckName': ?deckName,
     'tournament': ?tournament?.toJson(),
+    'formatId': ?formatId,
   };
 }
 
@@ -224,6 +236,10 @@ class const CreateTournamentRequest({
 
   /// The deck of the host, or `null` if they do not play.
   final String? deckId,
+
+  /// The ID of the format that all decks have to fit, or `null` for the usual
+  /// one, which is also what apps get that do not know of formats.
+  final String? formatId,
 }) {
   /// Decodes a [CreateTournamentRequest] from JSON.
   factory CreateTournamentRequest.fromJson(Map<String, Object?> json) {
@@ -237,6 +253,7 @@ class const CreateTournamentRequest({
       name: json['name']! as String,
       bracketSize: bracketSize,
       deckId: json['deckId'] as String?,
+      formatId: json['formatId'] as String?,
     );
   }
 
@@ -245,6 +262,7 @@ class const CreateTournamentRequest({
     'name': name,
     'bracketSize': ?bracketSize,
     'deckId': ?deckId,
+    'formatId': ?formatId,
   };
 }
 

@@ -107,6 +107,12 @@ enum DeckIssueCode {
   nonPositiveCount,
   cardNotInFormat,
   restrictedExceeded,
+
+  /// The card was allowed in the format once, and is too old now.
+  rotatedCard,
+
+  /// Two cards that the format does not allow together.
+  bannedPair,
 }
 
 /// Structured deck parsing or legality issue.
@@ -263,6 +269,28 @@ List<DeckValidationIssue> validateDeck(
   final words = catalog.words;
   final issues = <DeckValidationIssue>[];
   final leader = catalog[deck.leaderId];
+  final cards = <String, CardDefinition>{};
+  String nameOf(String baseId) =>
+      (cards[baseId] ?? catalog[baseId])?.nameWithId ?? baseId;
+  DeckValidationIssue forbidden(String cardId, String baseId) =>
+      format != null &&
+          format.rotatedBaseIds.contains(baseId) &&
+          !format.bannedBaseIds.contains(baseId) &&
+          !catalog.manifest.bannedBaseIds.contains(baseId)
+      ? DeckValidationIssue(
+          code: .rotatedCard,
+          cardId: cardId,
+          message:
+              '${nameOf(baseId)} is too old for ${format.name}: its block has '
+              'rotated out.',
+        )
+      : DeckValidationIssue(
+          code: .bannedCard,
+          cardId: cardId,
+          message: format == null
+              ? '${nameOf(baseId)} is forbidden.'
+              : '${nameOf(baseId)} is forbidden in ${format.name}.',
+        );
   if (leader == null) {
     issues.add(
       DeckValidationIssue(
@@ -281,6 +309,7 @@ List<DeckValidationIssue> validateDeck(
       ),
     );
   } else {
+    cards[leader.baseCardId] = leader;
     if (format != null && format.packIds.isNotEmpty) {
       final leaderPack = catalog.packIdFor(leader.id);
       if (leaderPack == null || !format.allowsPack(leaderPack)) {
@@ -288,20 +317,13 @@ List<DeckValidationIssue> validateDeck(
           DeckValidationIssue(
             code: .cardNotInFormat,
             cardId: leader.id,
-            message:
-                '${words.leader} "${leader.id}" is not legal in format "${format.name}".',
+            message: '${leader.nameWithId} is not allowed in ${format.name}.',
           ),
         );
       }
     }
     if (catalog.maxCopiesFor(leader.baseCardId, format: format) == 0) {
-      issues.add(
-        DeckValidationIssue(
-          code: .bannedCard,
-          cardId: leader.id,
-          message: '${words.leader} "${leader.id}" is banned.',
-        ),
-      );
+      issues.add(forbidden(leader.id, leader.baseCardId));
     }
   }
 
@@ -370,12 +392,12 @@ List<DeckValidationIssue> validateDeck(
           DeckValidationIssue(
             code: .cardNotInFormat,
             cardId: card.id,
-            message:
-                'Card "${card.id}" is not legal in format "${format.name}".',
+            message: '${card.nameWithId} is not allowed in ${format.name}.',
           ),
         );
       }
     }
+    cards[card.baseCardId] ??= card;
     copiesByBaseId[card.baseCardId] =
         (copiesByBaseId[card.baseCardId] ?? 0) + entry.count;
   }
@@ -383,13 +405,7 @@ List<DeckValidationIssue> validateDeck(
   for (final MapEntry(key: baseId, value: copies) in copiesByBaseId.entries) {
     final maxAllowed = catalog.maxCopiesFor(baseId, format: format);
     if (maxAllowed == 0) {
-      issues.add(
-        DeckValidationIssue(
-          code: .bannedCard,
-          cardId: baseId,
-          message: 'Card "$baseId" is banned.',
-        ),
-      );
+      issues.add(forbidden(baseId, baseId));
     } else if (copies > maxAllowed) {
       final formatLimit = format?.restrictedBaseIds[baseId];
       if (formatLimit != null && formatLimit == maxAllowed) {
@@ -398,8 +414,8 @@ List<DeckValidationIssue> validateDeck(
             code: .restrictedExceeded,
             cardId: baseId,
             message:
-                'Card "$baseId" is restricted to $formatLimit copies in format '
-                '"${format!.name}" (found $copies).',
+                '${nameOf(baseId)} is limited to $formatLimit in '
+                '${format!.name}, and the deck has $copies.',
           ),
         );
       } else {
@@ -408,10 +424,27 @@ List<DeckValidationIssue> validateDeck(
             code: .copyLimitExceeded,
             cardId: baseId,
             message:
-                'Card "$baseId" has $copies copies (max $maxAllowed allowed).',
+                '${nameOf(baseId)} has $copies copies (max $maxAllowed '
+                'allowed).',
           ),
         );
       }
+    }
+  }
+
+  for (final (a, b) in format?.bannedPairs ?? const <(String, String)>[]) {
+    if (cards.containsKey(a) && cards.containsKey(b)) {
+      // The one that can leave the deck.
+      final (stays, goes) = b == leader?.baseCardId ? (b, a) : (a, b);
+      issues.add(
+        DeckValidationIssue(
+          code: .bannedPair,
+          cardId: goes,
+          message:
+              '${nameOf(goes)} may not be in one deck with ${nameOf(stays)} '
+              'in ${format!.name}.',
+        ),
+      );
     }
   }
 

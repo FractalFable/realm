@@ -841,7 +841,10 @@ ${[for (var i = 2; i <= 13; i++) '4xTST-${i.toString().padLeft(3, '0')}'].join('
       expect(merged.packIdFor('TST-L01'), 'test-pack');
       expect(merged.packIdFor('exb-001'), 'pack-b');
       expect(merged.packIdFor('MISSING'), isNull);
-      expect(merged.formatById('standard')?.name, 'Standard');
+      expect(
+        merged.formatById('standard', now: DateTime.utc(2027))?.name,
+        'Standard',
+      );
       expect(merged.maxCopiesFor('TST-RES1'), 1);
       expect(merged.maxCopiesFor('TST-014'), 0);
       expect(
@@ -880,7 +883,7 @@ ${[for (var i = 2; i <= 13; i++) '4xTST-${i.toString().padLeft(3, '0')}'].join('
         ],
       );
       final merged = CardCatalog.merge([packA, packB]);
-      final shared = merged.formatById('shared')!;
+      final shared = merged.formatById('shared', now: DateTime.utc(2027))!;
       expect(shared.packIds, {'pack-a', 'pack-b'});
       expect(shared.bannedBaseIds, {'TST-002', 'TST-003'});
       expect(shared.restrictedBaseIds, {'TST-001': 1});

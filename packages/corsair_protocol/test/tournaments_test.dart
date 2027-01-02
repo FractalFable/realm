@@ -22,6 +22,7 @@ void main() {
     bracketSize: 2,
     me: me,
     deckName: 'Red',
+    formatId: 'standard',
     tournament: TournamentRules.start([1, 3], random: Random(1), now: now),
   );
 
@@ -36,12 +37,15 @@ void main() {
           playerCount: 4,
           isMine: false,
           winnerHandle: 'Cleo',
+          formatId: 'extra',
         ),
       ],
       mine: running(),
     );
     final back = TournamentsResponse.fromJson(_sent(response.toJson()));
     expect(back.toJson(), response.toJson());
+    expect(back.tournaments.single.formatId, 'extra');
+    expect(back.mine!.formatId, 'standard');
     expect(back.mine!.nameOf(3), 'Ben');
     expect(back.mine!.nameOf(2), 'Player 2');
     expect(back.mine!.myPairing!.since, now);
@@ -86,9 +90,14 @@ void main() {
   });
 
   test('only brackets that exist can be asked for', () {
-    const request = CreateTournamentRequest(name: 'Cup', bracketSize: 8);
+    const request = CreateTournamentRequest(
+      name: 'Cup',
+      bracketSize: 8,
+      formatId: 'extra',
+    );
     final back = CreateTournamentRequest.fromJson(_sent(request.toJson()));
     expect((back.name, back.bracketSize, back.deckId), ('Cup', 8, null));
+    expect(back.formatId, 'extra');
     expect(
       () => CreateTournamentRequest.fromJson(const {
         'name': 'Cup',
